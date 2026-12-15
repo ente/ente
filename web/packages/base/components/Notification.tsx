@@ -24,6 +24,8 @@ import { isSxArray } from "ente-base/components/utils/sx";
 import { t } from "i18next";
 import React from "react";
 
+export const defaultNotificationAutoHideDuration = 3000;
+
 export interface NotificationAttributes {
     color: ButtonProps["color"];
     startIcon?: IconSvgElement | null;
@@ -96,7 +98,7 @@ export const Notification: React.FC<NotificationProps> = ({
         autoHideDuration === undefined
             ? onClick
                 ? null
-                : 3000
+                : defaultNotificationAutoHideDuration
             : autoHideDuration;
     const neutral = !color || color === "inherit";
     const isClickable = !!onClick || !keepOpenOnClick;

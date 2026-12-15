@@ -57,29 +57,14 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
         let consent_off = "machine learning is off for this account";
         let not_synced = "no local people data; run the command online first";
 
-        assert!(failure(&home.run(&["photos", "person", "list"])).contains(consent_off));
+        assert!(failure(&home.run(&["photos", "people", "list"])).contains(consent_off));
         assert!(
-            failure(&home.run(&["--offline", "photos", "person", "list"])).contains(not_synced)
+            failure(&home.run(&["--offline", "photos", "people", "list"])).contains(not_synced)
         );
         set_consent(&origin, &owner, true).await;
-        assert_eq!(home.json(&["photos", "person", "list"]), json!([]));
+        assert_eq!(home.json(&["photos", "people", "list"]), json!([]));
 
-        let key = Key::generate();
-        let wrapped = secretbox::encrypt(
-            key.as_bytes(),
-            &Key::try_from_slice(&owner.secrets.master_key).unwrap(),
-        );
-        api(Method::POST, &origin, &owner, "/user-entity/key")
-            .json(&json!({
-                "type": "cgroup",
-                "encryptedKey": b64::encode(&wrapped.encrypted_data),
-                "header": b64::encode(wrapped.nonce.as_bytes()),
-            }))
-            .send()
-            .await
-            .unwrap()
-            .error_for_status()
-            .unwrap();
+        let key = create_people_key(&origin, &owner).await;
         let person = |name: &str, faces: &[i64]| {
             json!({
                 "name": name,
@@ -104,7 +89,7 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
         sorted_twins.sort();
         let twin_files = |id: &str| if *id == twins[0] { beach } else { garden };
         assert_eq!(
-            home.json(&["photos", "person", "list"]),
+            home.json(&["photos", "people", "list"]),
             json!([
                 view(&ada, "Ada", false, 3),
                 view(&ignored, "(ignored)", true, 1),
@@ -121,7 +106,7 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
                 view(&twins[1], "Twin", false, 1),
             ])
         );
-        let output = success(home.run(&["photos", "person", "list", "--limit", "2"]));
+        let output = success(home.run(&["photos", "people", "list", "--limit", "2"]));
         let table = String::from_utf8(output.stdout).unwrap();
         let rows = table
             .lines()
@@ -172,9 +157,9 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
             view(&ignored, "(ignored)", true, 1),
             view(&twins[0], "Twin", false, 1),
         ]);
-        assert_eq!(home.json(&["photos", "person", "list"]), refreshed);
+        assert_eq!(home.json(&["photos", "people", "list"]), refreshed);
         assert_eq!(
-            home.json(&["--offline", "photos", "person", "list"]),
+            home.json(&["--offline", "photos", "people", "list"]),
             refreshed
         );
         let output = success(home.run(&[
@@ -195,19 +180,19 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
         );
 
         let broken = save_person(&origin, &owner, &key, None, &json!({"name": 5})).await;
-        let output = home.run(&["photos", "person", "list", "--json"]);
+        let output = home.run(&["photos", "people", "list", "--json"]);
         let error = failure(&output);
         assert!(error.contains(&format!("person {broken}:")), "{error}");
-        assert!(error.contains("person list is incomplete"), "{error}");
+        assert!(error.contains("people list is incomplete"), "{error}");
         assert_eq!(
             serde_json::from_slice::<Value>(&output.stdout).unwrap(),
             refreshed
         );
 
         set_consent(&origin, &owner, false).await;
-        assert!(failure(&home.run(&["photos", "person", "list"])).contains(consent_off));
+        assert!(failure(&home.run(&["photos", "people", "list"])).contains(consent_off));
         assert!(
-            failure(&home.run(&["--offline", "photos", "person", "list"])).contains(not_synced)
+            failure(&home.run(&["--offline", "photos", "people", "list"])).contains(not_synced)
         );
         assert!(
             failure(&home.run(&["--offline", "photos", "file", "list", "--person", "Ada"]))
@@ -220,8 +205,8 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
         assert_eq!(ids(&[]).len(), 4);
 
         set_consent(&origin, &owner, true).await;
-        let output = home.run(&["photos", "person", "list", "--json"]);
-        assert!(failure(&output).contains("person list is incomplete"));
+        let output = home.run(&["photos", "people", "list", "--json"]);
+        assert!(failure(&output).contains("people list is incomplete"));
         assert_eq!(
             serde_json::from_slice::<Value>(&output.stdout).unwrap(),
             refreshed
@@ -250,8 +235,8 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
         assert_eq!(listed(&output), [beach]);
 
         save_person(&origin, &owner, &key, None, &person("Bell\u{7}", &[garden])).await;
-        let output = home.run(&["photos", "person", "list"]);
-        assert!(failure(&output).contains("person list is incomplete"));
+        let output = home.run(&["photos", "people", "list"]);
+        assert!(failure(&output).contains("people list is incomplete"));
         let table = String::from_utf8(output.stdout).unwrap();
         assert!(table.contains("Bell\\u{7}"), "{table}");
         assert!(!table.contains('\u{7}'), "{table}");
@@ -259,7 +244,7 @@ fn people_list_and_filter_files_against_museum() -> TestResult {
     })
 }
 
-fn api(
+pub(super) fn api(
     method: Method,
     origin: &str,
     owner: &AuthenticatedAccount,
@@ -271,7 +256,7 @@ fn api(
         .header("x-client-package", "io.ente.photos")
 }
 
-async fn set_consent(origin: &str, owner: &AuthenticatedAccount, granted: bool) {
+pub(super) async fn set_consent(origin: &str, owner: &AuthenticatedAccount, granted: bool) {
     api(Method::POST, origin, owner, "/remote-store/update")
         .json(&json!({"key": "faceSearchEnabled", "value": granted.to_string()}))
         .send()
@@ -281,7 +266,27 @@ async fn set_consent(origin: &str, owner: &AuthenticatedAccount, granted: bool) 
         .unwrap();
 }
 
-async fn save_person(
+pub(super) async fn create_people_key(origin: &str, owner: &AuthenticatedAccount) -> Key {
+    let key = Key::generate();
+    let wrapped = secretbox::encrypt(
+        key.as_bytes(),
+        &Key::try_from_slice(&owner.secrets.master_key).unwrap(),
+    );
+    api(Method::POST, origin, owner, "/user-entity/key")
+        .json(&json!({
+            "type": "cgroup",
+            "encryptedKey": b64::encode(&wrapped.encrypted_data),
+            "header": b64::encode(wrapped.nonce.as_bytes()),
+        }))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    key
+}
+
+pub(super) async fn save_person(
     origin: &str,
     owner: &AuthenticatedAccount,
     key: &Key,

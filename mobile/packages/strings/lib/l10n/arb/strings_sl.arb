@@ -76,7 +76,6 @@
   "@autoLockFeatureDescription": {
     "description": "Description of auto lock feature"
   },
-  "bothIssuerAndAccountCanNotBeEmpty": "Izdajatelj in račun ne moreta biti prazna",
   "cancel": "Prekliči",
   "@cancel": {
     "description": "Cancel button label"
@@ -705,7 +704,6 @@
   "search": "Iskanje",
   "searchHint": "Iskanje...",
   "secret": "Skrivni ključ",
-  "secretCanNotBeEmpty": "Skrivni ključ ne more biti prazen",
   "security": "Varnost",
   "selectAll": "Izberi vse",
   "selectALocation": "Izberi lokacijo",

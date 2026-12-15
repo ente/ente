@@ -38,7 +38,7 @@ Photos deleted from your Ente account move to Trash. On Android 11 and newer, ph
 2. Click the trash icon or press the Delete key
 3. Confirm the deletion
 
-![Delete action highlighted in the header on Ente Photos web](https://docs-assets.ente.com/screenshots/web-photo-delete-action-callout.png){width=720px}
+![Delete button highlighted in the selection bar with one photo selected on Ente Photos web](https://docs-assets.ente.com/screenshots/web-photo-delete-action-callout.png){width=720px}
 
 The selected photos will be moved to Trash.
 
@@ -64,7 +64,7 @@ Photos deleted from your Ente account will be moved to Trash together.
 
 ![Delete action highlighted in the selection toolbar on Ente Photos web](https://docs-assets.ente.com/screenshots/web-bulk-delete-callout.png){width=720px}
 
-![Delete files confirmation dialog to move selection to trash on Ente Photos web](https://docs-assets.ente.com/screenshots/web-bulk-delete-confirm.png){width=720px}
+![Delete 6 items? confirmation dialog with Move to trash and Cancel on Ente Photos web](https://docs-assets.ente.com/screenshots/web-bulk-delete-confirm.png){width=720px}
 
 ## The Trash Folder
 
@@ -96,10 +96,10 @@ Trash is a special folder where deleted photos are held temporarily before perma
 
 **On web/desktop:**
 
-1. Open **Albums**
-2. Select **Trash**
+1. Click **Albums** in the navigation rail
+2. Select **Trash** in the list
 
-![Trash view showing deleted photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-view.png){width=720px}
+![Trash view showing deleted photos with days remaining on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-view.png){width=720px}
 
 ### Android device trash
 
@@ -150,12 +150,11 @@ If you accidentally deleted photos from your Ente account, you can restore them 
 
 ### On web/desktop
 
-1. Open the sidebar menu
-2. Click on "Trash"
-3. Select the items to restore
-4. Click the "Restore" button
+1. Click **Albums** in the navigation rail and select **Trash**
+2. Select the items to restore
+3. Click the **Restore** button (clock icon) in the selection bar
 
-![Restore action highlighted in the header on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-restore-callout.png){width=720px}
+![Restore button highlighted in the selection bar in Trash on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-restore-callout.png){width=720px}
 
 Restored photos will be moved to an album of choice.
 
@@ -184,7 +183,7 @@ To free up storage space immediately, you can permanently delete items from Tras
 **On mobile and web/desktop:**
 
 1. Open Trash
-2. Click/tap "Empty trash" or the trash icon
+2. Click/tap "Empty trash" or the trash icon (on web/desktop, at the top right of Trash)
 3. Confirm that you want to permanently delete all items
 
 ![Empty trash control highlighted on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-empty-callout.png){width=720px}
@@ -199,10 +198,10 @@ All items in the selected trash will be permanently deleted and storage space wi
 
 1. Open Trash
 2. Select the items you want to permanently delete
-3. Choose "Delete permanently" from the menu
+3. Choose "Delete permanently" from the menu (on web/desktop, the red trash icon in the selection bar)
 4. Confirm the action
 
-![Delete permanently control highlighted for a selected item in Trash on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-delete-permanently-callout.png){width=720px}
+![Delete permanently button highlighted in the selection bar for a selected item in Trash on Ente Photos web](https://docs-assets.ente.com/screenshots/web-trash-delete-permanently-callout.png){width=720px}
 
 Only the selected items will be permanently deleted.
 
@@ -227,9 +226,9 @@ When you delete an album in Ente, you'll be given two options:
 
 Choose carefully based on whether you want to keep the photos or remove them entirely.
 
-![Delete album confirmation dialog on Ente Photos web with Keep photos Delete photos and Cancel](https://docs-assets.ente.com/screenshots/web-delete-album-confirm.png){width=720px}
+![Delete album? confirmation dialog on Ente Photos web with Keep photos, Delete photos, and Cancel](https://docs-assets.ente.com/screenshots/web-delete-album-confirm.png){width=720px}
 
-![Holidays 2024 album with the overflow menu (three dots) highlighted, then the red Delete action, then the Delete this album? dialog with Keep photos and Delete photos highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/delete-album-steps-v2.png){width=560px}
+![Holidays 2024 album with the overflow menu (three dots) highlighted, then the red Delete action, then the Delete this album? dialog with Keep photos and Delete photos highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-delete-album-steps-v1371.png){width=560px}
 
 ### Deleting from collaborative albums
 

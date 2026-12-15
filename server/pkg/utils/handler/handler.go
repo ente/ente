@@ -101,6 +101,7 @@ func requestFailureLogLevel(err error, apiErr *ente.ApiError) *log.Level {
 		errors.Is(err, ente.ErrUserDeleted) ||
 		errors.Is(err, sql.ErrNoRows) ||
 		errors.Is(err, errBindJSON) ||
+		errors.Is(err, ente.ErrBatchSizeTooLarge) ||
 		isRequestBodyTooLarge(err) ||
 		isRequestIOError(err) ||
 		(apiErr != nil && apiErr.HttpStatusCode >= 400 && apiErr.HttpStatusCode < 500) {

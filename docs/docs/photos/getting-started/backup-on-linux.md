@@ -21,8 +21,8 @@ This gives you phone backup, search and sharing without running anything yoursel
 
 1. **Install the desktop app.** Download the Linux build from [ente.com/download](https://ente.com/download/). It comes as an AppImage, DEB, RPM or Flathub package.
 2. **Sign in** or create an account. The free plan includes 10 GB ([Sign up](/photos/getting-started/signup)).
-3. **Set up watch folders.** Open **Watch folders** in the sidebar and point Ente at your photo folders, for example `~/Pictures`. Ente uploads new files automatically. The sync is one-way: if you delete a file locally, Ente moves its copy to Uncategorized rather than deleting it. Learn more in [Watch folders](/photos/features/backup-and-sync/watch-folders).
-4. **Keep a local copy (optional).** Open **Export data** in the sidebar and turn on **Continuous export**. Ente then keeps an up-to-date copy of your library on a local or external drive, including new files, album moves and deletions. Learn more in [Export](/photos/features/backup-and-sync/export).
+3. **Set up watch folders.** Open `Settings > Watch folders` and point Ente at your photo folders, for example `~/Pictures`. Ente uploads new files automatically. The sync is one-way: if you delete a file locally, Ente moves its copy to Uncategorized rather than deleting it. Learn more in [Watch folders](/photos/features/backup-and-sync/watch-folders).
+4. **Keep a local copy (optional).** Open `Settings > Export data` and turn on **Continuous export**. Ente then keeps an up-to-date copy of your library on a local or external drive, including new files, album moves and deletions. Learn more in [Export](/photos/features/backup-and-sync/export).
 
 Prefer the terminal? The Ente CLI runs on Linux, macOS and Windows and can export your library to a local disk or NAS ([Account creation FAQ](/photos/faq/account-creation#install-cli)).
 

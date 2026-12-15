@@ -39,11 +39,11 @@ fn family_view_shows_storage_and_members() {
         home.json(&["account", "family", "view"]),
         json!({"storageBytes": 210 * GB, "usedBytes": 53 * GB, "expiresAt": "2126-08-10T07:35:44.746699Z",
         "members": [
-            {"id": "00000000-0000-4000-8000-00000000000a", "email": "fixture@example.org", "status": "SELF",
+            {"id": "00000000-0000-4000-8000-00000000000a", "email": "fixture@example.org", "status": "admin",
                 "admin": true, "usedBytes": 50 * GB, "storageLimitBytes": null},
-            {"id": "00000000-0000-4000-8000-00000000000b", "email": "bob@example.org", "status": "ACCEPTED",
+            {"id": "00000000-0000-4000-8000-00000000000b", "email": "bob@example.org", "status": "member",
                 "admin": false, "usedBytes": 3 * GB, "storageLimitBytes": 5 * GB},
-            {"id": "00000000-0000-4000-8000-00000000000c", "email": "carol@example.org", "status": "INVITED",
+            {"id": "00000000-0000-4000-8000-00000000000c", "email": "carol@example.org", "status": "invited",
                 "admin": false, "usedBytes": 0, "storageLimitBytes": null}
         ]})
     );
@@ -57,4 +57,16 @@ fn family_view_shows_storage_and_members() {
          carol@example.org    invited  0 bytes  none   00000000-0000-4000-8000-00000000000c\n"
     );
     family.assert();
+}
+
+#[test]
+fn set_limit_takes_a_size_or_no_limit() {
+    let home = TestHome::new();
+    let member = ["account", "family", "member"];
+    let set_limit = [&member[..], &["set-limit", "bob@example.org"]].concat();
+    let error = failure(&home.run(&set_limit));
+    assert!(error.contains("<--storage <SIZE>|--no-limit>"), "{error}");
+    let both = [&set_limit[..], &["--storage", "1GB", "--no-limit"]].concat();
+    let error = failure(&home.run(&both));
+    assert!(error.contains("cannot be used with"), "{error}");
 }

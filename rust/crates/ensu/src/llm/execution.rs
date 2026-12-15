@@ -124,6 +124,7 @@ impl ExecutionControl {
 pub(super) struct ExecutionContext<'a> {
     pub model: &'a LlamaModel,
     inner: Option<LlamaContext<'a>>,
+    epoch: u64,
     context_size: u32,
     batch_size: u32,
     pub control: Option<Arc<ExecutionControl>>,
@@ -145,6 +146,7 @@ impl<'a> ExecutionContext<'a> {
             context_size: context.n_ctx(),
             batch_size: context.n_batch(),
             inner: Some(context),
+            epoch: 0,
             control: None,
             base,
             applied,
@@ -162,6 +164,16 @@ impl<'a> ExecutionContext<'a> {
         self.inner
             .as_mut()
             .ok_or(Error::Unsupported("Inference context is unavailable"))
+    }
+
+    pub(super) fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    pub(super) fn available_memory(&self) -> Option<u64> {
+        self.control
+            .as_ref()
+            .map(|control| (control.available_memory)())
     }
 
     pub fn can_checkpoint_partially(&self) -> bool {
@@ -238,6 +250,7 @@ impl<'a> ExecutionContext<'a> {
         params: ExecutionParams,
         snapshot: Option<&SeqState>,
     ) -> Result<(), Error> {
+        self.epoch = self.epoch.wrapping_add(1);
         self.inner = None;
         let mut replacement = self
             .model

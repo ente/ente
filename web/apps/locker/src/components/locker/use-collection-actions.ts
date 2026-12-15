@@ -28,7 +28,6 @@ const COLLECTION_MUTATION_REFRESH_DELAY_MS = 750;
 
 interface UseCollectionActionsProps {
     collections: LockerCollection[];
-    masterKey?: string;
     selectedCollectionID: number | null;
     routerPathname: string;
     navigateHome: () => void;
@@ -40,7 +39,6 @@ interface UseCollectionActionsProps {
 
 export const useCollectionActions = ({
     collections,
-    masterKey,
     selectedCollectionID,
     routerPathname,
     navigateHome,
@@ -105,24 +103,14 @@ export const useCollectionActions = ({
         }
     }, [refreshData]);
 
-    const createUploadCollection = useCallback(
-        async (name: string) => {
-            if (!masterKey) {
-                throw new Error("No master key");
-            }
-            return createCollectionAPI(name, masterKey);
-        },
-        [masterKey],
-    );
-
     const handleCreateCollection = useCallback(
         async (name: string) => {
-            const id = await createUploadCollection(name);
+            const id = await createCollectionAPI(name);
             await refreshData();
             setToast(t("createCollectionSuccess"));
             return id;
         },
-        [createUploadCollection, refreshData, setToast],
+        [refreshData, setToast],
     );
 
     const handleRenameCollection = useCallback(
@@ -188,10 +176,7 @@ export const useCollectionActions = ({
             if (dialogState.deleteFromEverywhere) {
                 await deleteCollectionAPI(collection.id);
             } else if (collection.items.length > 0) {
-                if (!masterKey) {
-                    throw new Error("Missing master key");
-                }
-                await deleteCollectionKeepingFiles(collection, masterKey);
+                await deleteCollectionKeepingFiles(collection);
             } else {
                 await deleteCollectionAPI(collection.id, { keepFiles: true });
             }
@@ -221,7 +206,6 @@ export const useCollectionActions = ({
     }, [
         collections,
         deleteCollectionDialog,
-        masterKey,
         navigateHome,
         refreshCollectionsAfterMutation,
         removeCollectionFromState,
@@ -294,7 +278,7 @@ export const useCollectionActions = ({
         shareCollectionID,
         setShareCollectionID,
         handleCreateCollection,
-        createUploadCollection,
+        createUploadCollection: createCollectionAPI,
         handleRenameCollection,
         handleDeleteCollection,
         handleConfirmDeleteCollection,

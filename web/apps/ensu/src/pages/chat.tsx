@@ -30,6 +30,7 @@ import {
     createSession,
     deleteAttachmentBytes,
     deleteSession,
+    finishPreparedReply,
     getBranchSelections,
     listMessages,
     listSessions,
@@ -68,7 +69,6 @@ import {
 import type {
     DownloadProgress,
     GenerateEvent,
-    GenerateSummary,
     LlmMessage,
     ModelInfo,
     ModelSettings,
@@ -171,50 +171,6 @@ const imageProcessingFailureDialog = (
         title: "Image could not be attached",
         message: `${subject} could not be processed. Try a different image or attach it again after resizing it.`,
     };
-};
-
-const loadingPhraseVerbs = [
-    "Generating",
-    "Thinking through",
-    "Assembling",
-    "Drafting",
-    "Composing",
-    "Crunching",
-    "Exploring",
-    "Piecing together",
-    "Reviewing",
-    "Organizing",
-    "Synthesizing",
-    "Sketching",
-    "Refining",
-    "Shaping",
-];
-
-const loadingPhraseTargets = [
-    "your reply",
-    "an answer",
-    "ideas",
-    "context",
-    "details",
-    "the response",
-    "the next steps",
-    "a solution",
-    "the summary",
-    "insights",
-    "the draft",
-    "the explanation",
-];
-
-const randomLoadingPhrase = () => {
-    const verb =
-        loadingPhraseVerbs[
-            Math.floor(Math.random() * loadingPhraseVerbs.length)
-        ] ?? "Generating";
-    const target =
-        loadingPhraseTargets[
-            Math.floor(Math.random() * loadingPhraseTargets.length)
-        ] ?? "your reply";
-    return `${verb} ${target}`;
 };
 
 const MEDIA_MARKER = "<__media__>";
@@ -626,8 +582,6 @@ const Page: React.FC = () => {
     const [isSessionSummaryGenerating, setIsSessionSummaryGenerating] =
         useState(false);
     const [isStreamingOutro, setIsStreamingOutro] = useState(false);
-    const [loadingPhrase, setLoadingPhrase] = useState<string | null>(null);
-    const [loadingDots, setLoadingDots] = useState(1);
     const [isDownloading, setIsDownloading] = useState(false);
     const [isChatStoreBridgeReady, setIsChatStoreBridgeReady] = useState(false);
     const [attachmentPreviews, setAttachmentPreviews] = useState<
@@ -1416,6 +1370,7 @@ const Page: React.FC = () => {
         beginGenerationStop();
         const jobId = currentJobIdRef.current;
         currentJobIdRef.current = null;
+        const stopPreparedReply = preparedReplyRef.current?.stop();
         preparedReplyRef.current = undefined;
         activeKnowledgeSourcesRef.current = [];
         generationActiveRef.current = false;
@@ -1430,13 +1385,14 @@ const Page: React.FC = () => {
         streamingCreatedAtRef.current = null;
         lastGenerationRef.current = null;
 
-        const provider = providerRef.current;
-        if (!provider) {
+        const cancellation =
+            stopPreparedReply ??
+            providerRef.current?.cancelGeneration(jobId ?? -1);
+        if (!cancellation) {
             endGenerationStop();
             return;
         }
-        void provider
-            .cancelGeneration(jobId ?? -1)
+        void cancellation
             .catch((error: unknown) => {
                 log.error(
                     "Failed to cancel generation during navigation",
@@ -1492,23 +1448,6 @@ const Page: React.FC = () => {
         setStickToBottom(true);
         currentJobIdRef.current = null;
     }, [currentSessionId, resetPendingImages]);
-
-    useEffect(() => {
-        if (!isGenerating || streamingText.trim().length > 0) {
-            setLoadingPhrase(null);
-            setLoadingDots(1);
-            return;
-        }
-
-        setLoadingPhrase((prev) => prev ?? randomLoadingPhrase());
-        const timer = window.setInterval(() => {
-            setLoadingDots((prev) => (prev % 3) + 1);
-        }, 450);
-
-        return () => {
-            window.clearInterval(timer);
-        };
-    }, [isGenerating, streamingText]);
 
     const inferImageMime = useCallback((name: string) => {
         const extension = name.split(".").pop()?.toLowerCase();
@@ -2483,7 +2422,9 @@ const Page: React.FC = () => {
         [stripHiddenParts],
     );
 
-    const reloadTodoTurns = useRef<(() => void) | undefined>(undefined);
+    const reloadTodoTurns = useRef<(() => Promise<void>) | undefined>(
+        undefined,
+    );
     const pendingTodoTurnChangeRef = useRef<
         Promise<ToolTurnStatus> | undefined
     >(undefined);
@@ -2523,7 +2464,7 @@ const Page: React.FC = () => {
                 pendingTodoTurnChangeRef.current = pending;
                 const status = await pending;
                 setTodoTurns((prev) => ({ ...prev, [replyId]: status }));
-                reloadTodoTurns.current?.();
+                void reloadTodoTurns.current?.();
             } catch (error) {
                 showMiniDialog({
                     title: failure,
@@ -3037,6 +2978,31 @@ const Page: React.FC = () => {
         }, 100);
     }, [flushStreamingText]);
 
+    const restorePreviousSelection = useCallback(
+        async (
+            parentMessageUuid: string,
+            previousSelection: string | null | undefined,
+        ) => {
+            if (previousSelection) {
+                await updateBranchSelectionState(
+                    parentMessageUuid,
+                    previousSelection,
+                );
+            } else {
+                setBranchSelections((prev) => {
+                    if (prev[parentMessageUuid] !== STREAMING_SELECTION_KEY)
+                        return prev;
+                    return Object.fromEntries(
+                        Object.entries(prev).filter(
+                            ([key]) => key !== parentMessageUuid,
+                        ),
+                    );
+                });
+            }
+        },
+        [updateBranchSelectionState],
+    );
+
     const handleStopGeneration = useCallback(() => {
         const jobId = currentJobIdRef.current;
         generationTokenRef.current += 1;
@@ -3046,14 +3012,14 @@ const Page: React.FC = () => {
         flushStreamingText();
         const finalText = streamingBufferRef.current.replaceAll("\0", "");
         const trimmedText = finalText.trim();
-        const parentMessageUuid = streamingParentId;
+        const last = lastGenerationRef.current;
+        const parentMessageUuid = streamingParentId ?? last?.parentMessageUuid;
         const activeSessionId = currentSessionIdRef.current ?? currentSessionId;
         const activeKnowledgeSources = activeKnowledgeSourcesRef.current;
         const preparedReply = preparedReplyRef.current;
         preparedReplyRef.current = undefined;
         activeKnowledgeSourcesRef.current = [];
 
-        const last = lastGenerationRef.current;
         lastGenerationRef.current = null;
 
         generationActiveRef.current = false;
@@ -3071,27 +3037,30 @@ const Page: React.FC = () => {
         };
 
         const persistStoppedGeneration = async () => {
-            if (
-                trimmedText &&
-                parentMessageUuid &&
-                activeSessionId &&
-                chatKey
-            ) {
-                try {
-                    const assistantMessage = await (preparedReply
-                        ? preparedReply
-                              .finish(finalText)
-                              .then((finished) => finished.message)
-                        : addMessage(
-                              activeSessionId,
-                              "assistant",
-                              finalText,
-                              chatKey,
-                              parentMessageUuid,
-                              [],
-                              activeKnowledgeSources,
-                          ));
+            if (currentSessionIdRef.current !== activeSessionId) return;
+            try {
+                let assistantMessage: ChatMessage | undefined;
+                if (preparedReply) {
+                    assistantMessage = (await preparedReply.finish(true))
+                        ?.message;
+                } else if (
+                    trimmedText &&
+                    parentMessageUuid &&
+                    activeSessionId &&
+                    chatKey
+                ) {
+                    assistantMessage = await addMessage(
+                        activeSessionId,
+                        "assistant",
+                        finalText,
+                        chatKey,
+                        parentMessageUuid,
+                        [],
+                        activeKnowledgeSources,
+                    );
+                }
 
+                if (assistantMessage && parentMessageUuid && activeSessionId) {
                     await updateBranchSelectionState(
                         parentMessageUuid,
                         assistantMessage.messageUuid,
@@ -3103,20 +3072,14 @@ const Page: React.FC = () => {
                         assistantMessageUuid: assistantMessage.messageUuid,
                         wasInterrupted: false,
                     });
-                } catch (error) {
-                    log.error("Failed to finalize stopped generation", error);
-                    if (last?.previousSelection) {
-                        await updateBranchSelectionState(
-                            last.parentMessageUuid,
-                            last.previousSelection,
-                        );
-                    }
+                    return;
                 }
-                return;
+            } catch (error) {
+                log.error("Failed to finalize stopped generation", error);
             }
 
-            if (last?.previousSelection) {
-                await updateBranchSelectionState(
+            if (last) {
+                await restorePreviousSelection(
                     last.parentMessageUuid,
                     last.previousSelection,
                 );
@@ -3125,9 +3088,13 @@ const Page: React.FC = () => {
 
         const cancelNativeGeneration = async () => {
             try {
-                const provider =
-                    providerRef.current ?? (await ensureProvider());
-                await provider.cancelGeneration(jobId ?? -1);
+                if (preparedReply) {
+                    await preparedReply.stop();
+                } else {
+                    const provider =
+                        providerRef.current ?? (await ensureProvider());
+                    await provider.cancelGeneration(jobId ?? -1);
+                }
             } catch (error) {
                 log.error("Failed to cancel generation", error);
             }
@@ -3135,11 +3102,12 @@ const Page: React.FC = () => {
 
         void (async () => {
             try {
-                const results = await Promise.allSettled([
-                    cancelNativeGeneration(),
+                const cancellation = cancelNativeGeneration();
+                if (preparedReply) await cancellation;
+                for (const result of await Promise.allSettled([
+                    cancellation,
                     persistStoppedGeneration(),
-                ]);
-                for (const result of results) {
+                ])) {
                     if (result.status === "rejected") {
                         log.error(
                             "Stopped generation cleanup failed",
@@ -3160,6 +3128,7 @@ const Page: React.FC = () => {
         endGenerationStop,
         ensureProvider,
         flushStreamingText,
+        restorePreviousSelection,
         scheduleSessionTitle,
         streamingParentId,
         updateBranchSelectionState,
@@ -3491,7 +3460,6 @@ const Page: React.FC = () => {
                             historyQuery: resolutionToken
                                 ? undefined
                                 : knowledgeQuery,
-                            maxTokens,
                             groundingCandidates: resolutionToken
                                 ? undefined
                                 : knowledgeContext?.candidates,
@@ -3505,6 +3473,7 @@ const Page: React.FC = () => {
                                     "Remembering earlier messages",
                                 ),
                         },
+                        { finish: finishPreparedReply },
                     );
                     if (!isActiveGeneration()) return;
                     setConversationStatus(null);
@@ -3531,8 +3500,21 @@ const Page: React.FC = () => {
                     throw new Error("MMProj model not available");
                 }
 
-                const generate = () =>
-                    (preparedReplyRef.current ?? provider).generateChatStream(
+                const preparedReply = preparedReplyRef.current;
+                const sampling = {
+                    temperature: 0.7,
+                    topP: 0.9,
+                    repeatPenalty: REPEAT_PENALTY,
+                };
+                const generate = () => {
+                    if (preparedReply) {
+                        return preparedReply.generate(sampling, (text) => {
+                            if (!isActiveGeneration() || !text) return;
+                            streamingChunksRef.current.push(text);
+                            scheduleStreamingFlush();
+                        });
+                    }
+                    return provider.generateChatStream(
                         {
                             messages,
                             imagePaths: nativeImagePaths,
@@ -3541,9 +3523,7 @@ const Page: React.FC = () => {
                                 ? (mediaMarker ?? MEDIA_MARKER)
                                 : undefined,
                             maxTokens,
-                            temperature: 0.7,
-                            topP: 0.9,
-                            repeatPenalty: REPEAT_PENALTY,
+                            ...sampling,
                         },
                         (event: GenerateEvent) => {
                             if (!isActiveGeneration()) {
@@ -3565,9 +3545,9 @@ const Page: React.FC = () => {
                             }
                         },
                     );
-                let summary: GenerateSummary | undefined;
+                };
                 try {
-                    summary = await generate();
+                    await generate();
                 } catch (error) {
                     const { name } = tauriCommandError(error);
                     if (
@@ -3581,7 +3561,7 @@ const Page: React.FC = () => {
                         activeKnowledgeSourcesRef.current = [];
                         messages = normalMessages;
                         try {
-                            summary = await generate();
+                            await generate();
                         } catch (retryError) {
                             errorMessage =
                                 retryError instanceof Error
@@ -3603,63 +3583,52 @@ const Page: React.FC = () => {
                 flushStreamingText();
                 const finalText = streamingBufferRef.current;
 
-                const preparedReply = preparedReplyRef.current;
-                const appliesTools =
-                    !!summary?.tools?.calls.length &&
-                    !!preparedReply &&
-                    !errorMessage;
-
-                if (!finalText.trim() && !appliesTools) {
-                    if (errorMessage) {
-                        showMiniDialog({
-                            title: "Generation failed",
-                            message: errorMessage,
-                        });
-                    }
-                    if (previousSelection) {
-                        void updateBranchSelectionState(
-                            parentMessageUuid,
-                            previousSelection,
-                        );
-                    }
-                    return;
-                }
-
                 const rawAssistantText = finalText.replaceAll("\0", "");
-                if (!appliesTools) {
+                if (rawAssistantText.trim()) {
                     setIsStreamingOutro(true);
 
                     await new Promise<void>((resolve) => {
                         window.setTimeout(resolve, STREAMING_OUTRO_DURATION_MS);
                     });
 
-                    if (!isActiveGeneration()) {
-                        return;
-                    }
-
-                    activeKnowledgeSourcesRef.current = [];
+                    if (!isActiveGeneration()) return;
                 }
+                activeKnowledgeSourcesRef.current = [];
 
-                const { message: assistantMessage, toolTurn } =
-                    await (preparedReply
-                        ? preparedReply.finish(rawAssistantText)
-                        : addMessage(
-                              activeSessionId,
-                              "assistant",
-                              rawAssistantText,
-                              chatKey,
-                              parentMessageUuid,
-                              [],
-                              activeSources,
-                          ).then((message) => ({ message, toolTurn: null })));
-
+                const finished = preparedReply
+                    ? await preparedReply.finish(false)
+                    : rawAssistantText.trim()
+                      ? await addMessage(
+                            activeSessionId,
+                            "assistant",
+                            rawAssistantText,
+                            chatKey,
+                            parentMessageUuid,
+                            [],
+                            activeSources,
+                        ).then((message) => ({ message, toolTurn: null }))
+                      : null;
                 if (!isActiveGeneration()) return;
+                if (!finished) {
+                    if (errorMessage) {
+                        showMiniDialog({
+                            title: "Generation failed",
+                            message: errorMessage,
+                        });
+                    }
+                    void restorePreviousSelection(
+                        parentMessageUuid,
+                        previousSelection,
+                    );
+                    return;
+                }
+                const { message: assistantMessage, toolTurn } = finished;
                 if (toolTurn) {
                     setTodoTurns((prev) => ({
                         ...prev,
                         [assistantMessage.messageUuid]: toolTurn,
                     }));
-                    reloadTodoTurns.current?.();
+                    void reloadTodoTurns.current?.();
                 }
                 void updateBranchSelectionState(
                     parentMessageUuid,
@@ -3697,12 +3666,10 @@ const Page: React.FC = () => {
                         });
                     }
                 }
-                if (previousSelection) {
-                    void updateBranchSelectionState(
-                        parentMessageUuid,
-                        previousSelection,
-                    );
-                }
+                void restorePreviousSelection(
+                    parentMessageUuid,
+                    previousSelection,
+                );
             } finally {
                 if (isActiveGeneration()) {
                     activeKnowledgeSourcesRef.current = [];
@@ -3738,6 +3705,7 @@ const Page: React.FC = () => {
             formatErrorMessage,
             scheduleStreamingFlush,
             flushStreamingText,
+            restorePreviousSelection,
             scheduleSessionTitle,
             systemPrompt,
             isTauriRuntime,
@@ -3931,7 +3899,7 @@ const Page: React.FC = () => {
         return () => {
             window.cancelAnimationFrame(frame);
         };
-    }, [displayMessages, isGenerating, loadingDots, stickToBottom]);
+    }, [displayMessages, isGenerating, stickToBottom]);
 
     const handleOpenSessionSearch = useCallback(() => {
         setShowSessionSearch(true);
@@ -4858,9 +4826,7 @@ const Page: React.FC = () => {
                             messages={displayMessages}
                             attachmentPreviews={attachmentPreviews}
                             branchSwitchers={branchSwitchers}
-                            loadingPhrase={loadingPhrase}
                             preparationStatus={conversationStatus}
-                            loadingDots={loadingDots}
                             isGenerating={isGenerating}
                             isStreamingOutro={isStreamingOutro}
                             stickToBottom={stickToBottom}

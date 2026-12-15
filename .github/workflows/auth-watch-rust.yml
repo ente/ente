@@ -1,0 +1,33 @@
+name: "Build (Auth watch Rust)"
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        runs-on: macos-latest
+        defaults:
+            run:
+                working-directory: rust
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Build watchOS libraries
+              env:
+                  CONFIGURATION: Release
+              run: |
+                  export WATCHOS_DEPLOYMENT_TARGET=$(sed -n 's/^WATCHOS_DEPLOYMENT_TARGET = //p' ../mobile/apps/auth/ios/Watch/Watch.xcconfig)
+                  for platform in "watchos:arm64_32 arm64" "watchsimulator:arm64"; do
+                      PLATFORM_NAME=${platform%%:*} ARCHS=${platform#*:} PODS_CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/${platform%%:*}" \
+                          sh ../mobile/apps/auth/ios/AuthWatchRust/build-rust.sh
+                  done
+
+            - name: Build Wear OS libraries
+              run: |
+                  min_sdk=$(sed -n 's/^ *minSdk //p' ../mobile/apps/auth/wear/app/build.gradle)
+                  bash ../mobile/apps/auth/wear/scripts/build-rust.sh \
+                      "$(echo "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/*)" "$min_sdk" "$RUNNER_TEMP/wear-jni"

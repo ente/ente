@@ -33,7 +33,7 @@ pub(in crate::rewind) fn people_race(
             .into_iter()
             .map(|(person, files)| RacePerson {
                 person_id: person.id.clone(),
-                photo_count: count(files.len()),
+                file_count: count(files.len()),
                 monthly_counts: monthly_counts(&files),
                 face_ids: best_faces(ranking, people, person, library, RACE_FACES),
                 file_ids: ranking.pick(
@@ -189,7 +189,7 @@ mod tests {
             .collect();
         assert_eq!(ids, ["alice", "bob", "carol"]);
         let alice = &race.people[0];
-        assert_eq!(alice.photo_count, 12);
+        assert_eq!(alice.file_count, 12);
         assert_eq!(alice.monthly_counts, vec![12; 12]);
         assert_eq!(race.people[2].monthly_counts[..3], [0, 10, 10]);
         assert_eq!(alice.file_ids, [7, 1, 2, 4, 6, 8, 9, 10, 11, 3, 5]);

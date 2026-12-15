@@ -46,7 +46,7 @@ Add notes to collections to group related content together. For example, create 
 
 ### Search
 
-Find notes quickly using the search function. Search matches against the title of your notes.
+Find notes quickly using the search function. Search matches against the title and text of your notes.
 
 ## Editing notes
 

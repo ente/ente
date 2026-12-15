@@ -34,4 +34,5 @@ enum PeopleEventType {
   addedClusterToPerson,
   reviewedSuggestion,
   automaticallyMergedClustersIntoPerson,
+  regroupedFaces,
 }

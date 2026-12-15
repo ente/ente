@@ -74,16 +74,9 @@ export const GalleryLoadingSkeleton = ({
                         </Stack>
                         <Skeleton
                             variant="rounded"
-                            width={88}
-                            height={14}
-                            sx={{ mb: "12px" }}
-                        />
-                        <Box sx={gridSx}>{thumbnails(1)}</Box>
-                        <Skeleton
-                            variant="rounded"
                             width={112}
                             height={14}
-                            sx={{ mt: "20px", mb: "12px" }}
+                            sx={{ mb: "12px" }}
                         />
                         <Box sx={gridSx}>
                             {thumbnails(Math.ceil(height / (itemHeight + gap)))}

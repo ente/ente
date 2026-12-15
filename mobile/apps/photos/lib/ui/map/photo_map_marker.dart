@@ -1,176 +1,223 @@
 import "dart:math" as math;
 
+import "package:ente_components/theme/motion.dart";
+import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
 import "package:photos/theme/ente_theme.dart";
+import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_gallery_tile_badge.dart";
+import "package:photos/ui/map/map_live_photo_preview.dart";
+import "package:photos/ui/viewer/file/hero_image.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 
 class PhotoMapMarker extends StatelessWidget {
-  static const _sideInset = 12.0;
-  static const _topInset = 9.0;
-  static const _pointerHeight = 5.0;
-  static const _frameWidth = 2.0;
+  static const heroTagPrefix = "map_pin_";
+  static const _compactSide = 46.0;
+  static const _anchorHeight = 10.0;
+  static const markerSize = Size(174, 148 + _anchorHeight);
+  static const compactSize = Size(_compactSide, _compactSide + _anchorHeight);
 
   final EnteFile file;
   final int count;
+  final bool focused;
+  final ValueChanged<BuildContext>? onTap;
 
-  const PhotoMapMarker({super.key, required this.file, required this.count});
+  const PhotoMapMarker({
+    super.key,
+    required this.file,
+    required this.count,
+    this.focused = false,
+    this.onTap,
+  });
 
-  static const _bodySize = Size(64, 64);
-
-  static Size get markerSize {
-    const body = _bodySize;
-    return Size(
-      body.width + _sideInset * 2,
-      body.height + _topInset + _pointerHeight,
-    );
+  Size _photoSize(BuildContext context) {
+    if (!focused) return const Size.square(_compactSide);
+    final ratio = file.width > 0 && file.height > 0
+        ? (file.width / file.height).clamp(0.76, 1.58)
+        : 1.35;
+    var height = math.min(148.0, math.sqrt(19000 / ratio));
+    if (MediaQuery.sizeOf(context).height < 500) height *= 0.72;
+    return Size(height * ratio, height);
   }
 
   @override
   Widget build(BuildContext context) {
-    const body = _bodySize;
-    const radius = 13.0;
     final colors = getEnteColorScheme(context);
-    final frameColor = colors.backgroundElevated2;
-
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: CustomPaint(
-            painter: _PhotoPinFramePainter(
-              body: Rect.fromLTWH(
-                _sideInset,
-                _topInset,
-                body.width,
-                body.height,
+    final frame = EnteTheme.isDark(context)
+        ? Color.alphaBlend(colors.strokeMuted, colors.backgroundElevated2)
+        : colors.backgroundElevated;
+    final callback = onTap;
+    final name = file.mapDisplayName;
+    final label = [
+      if (name.isNotEmpty) name,
+      if (count > 1 || name.isEmpty) context.strings.itemCount(count: count),
+    ].join(", ");
+    final thumbnail = ThumbnailWidget(file, rawThumbnail: true);
+    final image = callback == null
+        ? thumbnail
+        : Hero(
+            tag: heroTagPrefix + file.tag,
+            createRectTween: imageHeroRectTween,
+            placeholderBuilder: imageHeroPlaceholderBuilder,
+            flightShuttleBuilder: imageHeroFlightShuttleBuilder,
+            transitionOnUserGestures: true,
+            child: thumbnail,
+          );
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final duration = disableAnimations ? Duration.zero : Motion.standard;
+    final pin = TweenAnimationBuilder<Size?>(
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      tween: SizeTween(end: _photoSize(context)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(focused ? 13 : 9),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            image,
+            if (focused &&
+                file.hasMapPreview &&
+                !disableAnimations &&
+                TickerMode.valuesOf(context).enabled &&
+                (ModalRoute.isCurrentOf(context) ?? true))
+              MapLivePhotoPreview(file, key: ValueKey(file.tag)),
+            if (count > 1)
+              PositionedDirectional(
+                top: 4,
+                end: 4,
+                child: _PhotoCount(count, showIcon: focused),
               ),
-              radius: radius,
-              color: frameColor,
-            ),
-          ),
-        ),
-        Positioned(
-          left: _sideInset + _frameWidth,
-          top: _topInset + _frameWidth,
-          width: body.width - _frameWidth * 2,
-          height: body.height - _frameWidth * 2,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius - _frameWidth),
-            child: ThumbnailWidget(file, rawThumbnail: true),
-          ),
-        ),
-        if (count > 1)
-          Positioned(
-            top: 0,
-            right: 0,
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 24, minHeight: 22),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFDADADA)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A000000),
-                    blurRadius: 3,
-                    offset: Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Text(
-                MapGalleryTileBadge.formatNumber(count),
-                textAlign: TextAlign.center,
-                textScaler: TextScaler.noScaling,
-                style: const TextStyle(
-                  fontSize: 12,
-                  height: 1.2,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF242424),
+            if (focused && count == 1 && file.fileType == FileType.video)
+              const PositionedDirectional(
+                start: 6,
+                bottom: 6,
+                child: Icon(
+                  Icons.play_circle_fill_rounded,
+                  size: 25,
+                  color: Colors.white,
+                  shadows: [Shadow(blurRadius: 5, color: Colors.black54)],
                 ),
               ),
+          ],
+        ),
+      ),
+      builder: (context, size, photo) => Semantics(
+        button: callback != null,
+        selected: focused,
+        excludeSemantics: true,
+        label: label,
+        onTap: callback == null ? null : () => callback(context),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: callback == null ? null : () => callback(context),
+          child: SizedBox(
+            width: size!.width,
+            height: size.height + _anchorHeight,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                Positioned(
+                  bottom: 2,
+                  child: ColoredBox(
+                    color: frame,
+                    child: const SizedBox(width: 2, height: _anchorHeight),
+                  ),
+                ),
+                Positioned.fill(
+                  bottom: _anchorHeight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: frame,
+                      borderRadius: BorderRadius.circular(focused ? 16 : 11),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x33000000),
+                          blurRadius: 7,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(focused ? 3 : 2),
+                      child: photo,
+                    ),
+                  ),
+                ),
+                Container(
+                  width: focused ? 9 : 7,
+                  height: focused ? 9 : 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: focused ? colors.greenDark : frame,
+                    border: Border.all(color: frame, width: 1.5),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 2),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
+    );
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          tween: Tween(begin: 0, end: 1),
+          child: pin,
+          builder: (context, shown, child) => Opacity(
+            opacity: shown,
+            child: Transform.scale(
+              scale: 0.8 + 0.2 * shown,
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _PhotoPinFramePainter extends CustomPainter {
-  static (Rect, double, Size)? _cachedGeometry;
-  static Path? _cachedFrame;
+class _PhotoCount extends StatelessWidget {
+  const _PhotoCount(this.count, {required this.showIcon});
 
-  final Rect body;
-  final double radius;
-  final Color color;
-
-  const _PhotoPinFramePainter({
-    required this.body,
-    required this.radius,
-    required this.color,
-  });
+  final int count;
+  final bool showIcon;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final geometry = (body, radius, size);
-    if (_cachedGeometry != geometry) {
-      _cachedFrame = _buildFrame(size);
-      _cachedGeometry = geometry;
-    }
-    final frame = _cachedFrame!;
-    canvas.drawShadow(frame, const Color(0x45000000), 3, false);
-    canvas.drawPath(frame, Paint()..color = color);
-  }
-
-  Path _buildFrame(Size size) {
-    final center = body.center.dx;
-    const halfWidth = 6.0;
-    const pointerRadius = 1.0;
-    const curveRadius = Radius.circular(pointerRadius);
-    final tangentHeight = size.height - body.bottom - pointerRadius * 2;
-    final angle =
-        math.atan2(tangentHeight, halfWidth) +
-        math.asin(
-          pointerRadius *
-              2 /
-              math.sqrt(halfWidth * halfWidth + tangentHeight * tangentHeight),
-        );
-    final tangentX = pointerRadius * math.sin(angle);
-    final tangentY = pointerRadius * math.cos(angle);
-    final pointer = Path()
-      ..moveTo(center - halfWidth, body.bottom - 1)
-      ..lineTo(center - halfWidth, body.bottom)
-      ..arcToPoint(
-        Offset(
-          center - halfWidth + tangentX,
-          body.bottom + pointerRadius - tangentY,
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const ShapeDecoration(
+        color: Color(0xD1212422),
+        shape: StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showIcon) ...[
+              const Icon(Icons.layers_outlined, size: 12, color: Colors.white),
+              const SizedBox(width: 3),
+            ],
+            Text(
+              MapGalleryTileBadge.formatNumber(count),
+              textScaler: TextScaler.noScaling,
+              style: getEnteTextTheme(
+                context,
+              ).tinyBold.copyWith(color: Colors.white, height: 1.2),
+            ),
+          ],
         ),
-        radius: curveRadius,
-      )
-      ..lineTo(center - tangentX, size.height - pointerRadius + tangentY)
-      ..arcToPoint(
-        Offset(center + tangentX, size.height - pointerRadius + tangentY),
-        radius: curveRadius,
-        clockwise: false,
-      )
-      ..lineTo(
-        center + halfWidth - tangentX,
-        body.bottom + pointerRadius - tangentY,
-      )
-      ..arcToPoint(Offset(center + halfWidth, body.bottom), radius: curveRadius)
-      ..lineTo(center + halfWidth, body.bottom - 1)
-      ..close();
-    return Path.combine(
-      PathOperation.union,
-      Path()..addRRect(RRect.fromRectAndRadius(body, Radius.circular(radius))),
-      pointer,
+      ),
     );
   }
-
-  @override
-  bool shouldRepaint(_PhotoPinFramePainter oldDelegate) =>
-      body != oldDelegate.body ||
-      radius != oldDelegate.radius ||
-      color != oldDelegate.color;
 }

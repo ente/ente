@@ -3,8 +3,10 @@ import "dart:async";
 import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
+import "package:ente_ui/components/buttons/resend_code_button.dart";
 import "package:ente_ui/utils/dialog_util.dart" as shared_dialogs;
 import "package:flutter/material.dart";
+import "package:flutter_easyloading/flutter_easyloading.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/services/account/user_service.dart";
@@ -15,15 +17,23 @@ import "package:photos/utils/dialog_util.dart";
 import "accounts_test_support.dart";
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final client = FakeAccountsClient();
+  var emailIndex = 0;
+  late String email;
 
   setUpAll(() => initializeAccountsTest(client));
 
   setUp(() {
+    email = "person-${emailIndex++}@example.com";
+    ResendCodeButton.now = () => binding.clock.now();
     client.requests.clear();
     client.pendingRequest = null;
     client.failure = null;
+  });
+
+  tearDown(() {
+    ResendCodeButton.now = DateTime.now;
   });
 
   // The onboarding illustrations animate continuously, so the tree never
@@ -32,6 +42,29 @@ void main() {
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+  }
+
+  Future<void> advanceResendCooldown(WidgetTester tester) async {
+    final countdown = find.textContaining(RegExp(r"^Resend in \d+s$"));
+    expect(countdown, findsOneWidget);
+    final countdownButton = find.ancestor(
+      of: countdown,
+      matching: find.byType(TextButton),
+    );
+    expect(tester.widget<TextButton>(countdownButton).onPressed, isNull);
+
+    final requestsBeforeTap = client.requests.length;
+    await tester.tap(countdown, warnIfMissed: false);
+    await tester.pump();
+    expect(client.requests, hasLength(requestsBeforeTap));
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, "Resend code"))
+          .onPressed,
+      isNotNull,
+    );
   }
 
   Widget app(
@@ -49,7 +82,7 @@ void main() {
         data: MediaQuery.of(
           context,
         ).copyWith(textScaler: TextScaler.linear(scale)),
-        child: child!,
+        child: EasyLoading.init()(context, child),
       ),
       home: home,
     );
@@ -86,7 +119,7 @@ void main() {
                 body: TextButton(
                   onPressed: () => UserService.instance.sendOtt(
                     context,
-                    "person@example.com",
+                    email,
                     isCreateAccountScreen: mode == "signup",
                     isChangeEmail: mode == "change",
                     isResetPasswordScreen:
@@ -119,6 +152,8 @@ void main() {
         await tester.pump();
 
         for (var resend = 0; resend < 2; resend++) {
+          await advanceResendCooldown(tester);
+          expect(pin.controller.text, "12");
           await tester.tap(find.text("Resend code"));
           await settle(tester);
           expect(
@@ -130,7 +165,7 @@ void main() {
         expect(client.requests, hasLength(3));
         for (final request in client.requests) {
           expect(request, {
-            "email": "person@example.com",
+            "email": email,
             "purpose": mode == "reset" || mode == "recreate" ? "" : mode,
             "mobile": false,
           });
@@ -166,7 +201,7 @@ void main() {
                     body: TextButton(
                       onPressed: () => UserService.instance.sendOtt(
                         context,
-                        "person@example.com",
+                        email,
                         isCreateAccountScreen: true,
                         onChangeEmail: () => Navigator.of(context).pop(),
                       ),
@@ -185,6 +220,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text("Password fallback"));
     await settle(tester);
+    await advanceResendCooldown(tester);
     await tester.tap(find.text("Resend code"));
     await settle(tester);
     await tester.tap(find.text("Change email"));
@@ -198,9 +234,7 @@ void main() {
   testWidgets("pending resend blocks duplicate sends and code submission", (
     tester,
   ) async {
-    await tester.pumpWidget(
-      app(const OTTVerificationPage("person@example.com")),
-    );
+    await tester.pumpWidget(app(OTTVerificationPage(email)));
     client.pendingRequest = Completer<void>();
     await tester.tap(find.text("Resend code"));
     await tester.pump(const Duration(milliseconds: 300));
@@ -223,15 +257,14 @@ void main() {
           .isDisabled,
       isFalse,
     );
+    await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets("failed resend preserves the page and permits a retry", (
     tester,
   ) async {
-    await tester.pumpWidget(
-      app(const OTTVerificationPage("person@example.com")),
-    );
+    await tester.pumpWidget(app(OTTVerificationPage(email)));
     client.failure = const AccountsError.notRegistered();
     await tester.tap(find.text("Resend code"));
     await settle(tester);
@@ -244,15 +277,15 @@ void main() {
     await settle(tester);
     expect(client.requests, hasLength(2));
     expect(find.byType(OTTVerificationPage), findsOneWidget);
+    expect(find.text("Code resent!"), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets("disposed resend does not navigate after the response", (
     tester,
   ) async {
-    await tester.pumpWidget(
-      app(const OTTVerificationPage("person@example.com")),
-    );
+    await tester.pumpWidget(app(OTTVerificationPage(email)));
     client.pendingRequest = Completer<void>();
     await tester.tap(find.text("Resend code"));
     await tester.pump(const Duration(milliseconds: 300));
@@ -273,7 +306,7 @@ void main() {
         addTearDown(tester.view.reset);
         await tester.pumpWidget(
           app(
-            const OTTVerificationPage("person@example.com"),
+            OTTVerificationPage(email),
             locale: const Locale("ru"),
             theme: theme,
             scale: 2,

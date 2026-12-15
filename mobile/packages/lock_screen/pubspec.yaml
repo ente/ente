@@ -11,20 +11,21 @@ dependencies:
     path: ../accounts
   ente_components:
     path: ../ente_components
-  ente_configuration:
-    path: ../configuration
-  ente_crypto_api:
-    path: ../ente_crypto_api
+  ente_frb:
+    path: ../frb
   ente_pure_utils:
     path: ../ente_pure_utils
   ente_screen_cover:
     path: ../screen_cover
+  ente_secure_storage:
+    path: ../secure_storage
   ente_strings:
     path: ../strings
   ente_ui:
     path: ../ui
   ente_utils:
     path: ../utils
+  ffi: 2.2.0
   flutter:
     sdk: flutter
   flutter_animate: 4.5.2

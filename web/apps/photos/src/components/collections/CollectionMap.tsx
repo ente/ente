@@ -1468,7 +1468,7 @@ const MapControls = React.memo(function MapControls({
                         left: "auto",
                         top: "auto",
                         right: 24,
-                        bottom: 48,
+                        bottom: 90,
                     },
                 })}
             >

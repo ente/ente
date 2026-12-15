@@ -26,6 +26,8 @@ When another app asks you to attach a photo or video, it may offer Ente Photos i
 
 The picker opens directly in Ente without interrupting your normal session, and the original app receives the files you selected.
 
+![Ente Photos picker on Android with search, Photos and Albums tabs and Device for attaching photos to another app](https://docs-assets.ente.com/screenshots/phone-android-picker-ente-browse.png){width=320px}
+
 This opens Ente's own picker. It does not add your Ente cloud library as a source inside Android's system Photo Picker. A cloud-only item may need to download before Ente can return it; Ente can reuse a cached copy. Learn more in the [picker FAQ](/photos/faq/backup-and-sync#pick-photos-in-other-apps).
 
 Ente registers as a handler for the standard Android picker intents, so it works with:

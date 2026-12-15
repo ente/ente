@@ -7,6 +7,14 @@ description: Release notes of recent updates to Ente Locker
 
 A short summary list of changes to Ente Locker.
 
+## v1.0.14 (mobile) - Dec 2026
+
+- Open PDFs directly in Locker on iOS and Android.
+- Collection and contact names with accents now sort alongside their base letters.
+- Screen readers now announce the Home menu button and the selected language in the language picker.
+- Corrected translations for passkeys, recovery keys, Legacy kits, sharing, and security prompts.
+- Fixed sign-in on iOS for self-hosted servers that use a private certificate authority trusted by your device.
+
 ## v1.0.13 (mobile) - Nov 2026
 
 - Fix unlocking with existing desktop PINs containing letters or symbols.

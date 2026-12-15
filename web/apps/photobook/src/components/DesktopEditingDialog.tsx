@@ -71,8 +71,8 @@ export default function DesktopEditingDialog({
                             id="desktop-editing-description"
                             sx={dialogDescriptionSx}
                         >
-                            Use the desktop version to arrange photos, change
-                            layouts and edit page text.
+                            Open Ente Photobook in a browser on your computer to
+                            arrange photos, change layouts and edit page text.
                         </Typography>
                     </Box>
                     <Button

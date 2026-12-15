@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ente_auth/models/code.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/components/buttons/icon_button_widget.dart';
 import 'package:ente_auth/ui/components/scanner_camera_view.dart';
 import 'package:ente_auth/ui/settings/data/import/google_auth_import.dart';
 import 'package:ente_auth/ui/settings/data/import/google_auth_migration_tracker.dart';
 import 'package:ente_auth/utils/gallery_import_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_qr_scanner/ente_qr_scanner.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -67,16 +67,10 @@ class ScannerPageState extends State<ScannerPage> {
     final bool showGalleryImport = PlatformDetector.isMobile();
     final bool showTorch = showGalleryImport && _isFlashOn != null;
     final bool isFlashOn = _isFlashOn == true;
-    final theme = Theme.of(context);
-    final colorScheme = getEnteColorScheme(context);
-    final bool isLight = theme.brightness == Brightness.light;
-    final Color actionBackgroundColor = isLight
-        ? Colors.black.withValues(alpha: 0.035)
-        : Colors.white.withValues(alpha: 0.18);
-    final Color actionPressedColor = isLight
-        ? Colors.black.withValues(alpha: 0.07)
-        : Colors.white.withValues(alpha: 0.26);
-    final Color actionIconColor = isLight ? Colors.black : Colors.white;
+    final colors = context.componentColors;
+    final Color actionBackgroundColor = colors.fillDark;
+    final Color actionPressedColor = colors.fillDarker;
+    final Color actionIconColor = colors.textBase;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.scan)),
       body: Column(
@@ -85,9 +79,9 @@ class ScannerPageState extends State<ScannerPage> {
             flex: 5,
             child: ScannerCameraView(
               overlay: EnteQrScannerOverlay(
-                borderColor: colorScheme.primary700,
+                borderColor: colors.primary,
                 cutOutSize: 320,
-                overlayColor: Colors.black.withValues(alpha: 0.45),
+                overlayColor: colors.specialScrim,
               ),
               onScannerCreated: _onScannerCreated,
               onError: _handleScannerError,
@@ -131,13 +125,13 @@ class ScannerPageState extends State<ScannerPage> {
                                 onTap: _isTogglingFlash ? null : _toggleFlash,
                                 disabled: _isTogglingFlash,
                                 defaultColor: isFlashOn
-                                    ? colorScheme.primary700
+                                    ? colors.primary
                                     : actionBackgroundColor,
                                 pressedColor: isFlashOn
-                                    ? colorScheme.primary500
+                                    ? colors.primaryDark
                                     : actionPressedColor,
                                 iconColor: isFlashOn
-                                    ? Colors.white
+                                    ? colors.specialWhite
                                     : actionIconColor,
                               ),
                             _scannerActionButton(

@@ -1,30 +1,44 @@
 mod clip_scan;
 mod cluster_averages;
 mod clustering;
+mod clustering_preview;
 mod face_distances;
+mod face_graph;
 mod fill;
+mod graph_clustering;
 mod index;
 mod lock;
 mod state;
+mod vector_rewrite;
 mod writes;
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, PoisonError};
 
-use ente_vecdb::{VecDb, VecDbError};
+use ente_core::crypto::Key;
+use ente_vecdb::VecDb;
 
-use crate::ml_db::MlDb;
+use crate::db::{self, Connection};
+use crate::ml_db::{MlDb, VectorPrecision};
 
 pub use clip_scan::{ClipQuery, ClipSimilarity};
 pub use cluster_averages::MeanSuggestion;
 pub use clustering::{
     ClusteredBucket, FaceClusteringPlan, FaceClusteringRequest, FaceClusteringRun,
 };
-pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats};
+pub use clustering_preview::{ClusteringPreview, ClusteringPreviewRequest, PreviewClusters};
+pub use ente_vecdb::{KeyMatches, Match, SearchParams, Stats, VecDbError, quantize_i8};
 pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFaces};
+pub use face_graph::{FaceGraph, NO_NEIGHBOUR};
 pub use fill::{FillOutcome, FillReport};
+pub use graph_clustering::{
+    GraphClustering, GraphClusteringRequest, GraphRegroup, GraphUpdate, RegroupPolicy,
+    RegroupReason,
+};
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};
 pub use state::FillState;
+pub use vector_rewrite::{VectorRewrite, VectorStorage};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -36,6 +50,8 @@ pub enum Error {
     InvalidArgument(String),
     #[error("{0:?} index is not filled")]
     NotFilled(Index),
+    #[error("face clustering run is stale due to concurrent cluster changes")]
+    StaleClusteringRun,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -50,18 +66,52 @@ pub struct MlStore {
 
 impl MlStore {
     pub fn open(db_path: impl AsRef<Path>) -> Result<Self> {
-        let db_path = db_path.as_ref();
+        Self::open_with_precision(db_path, VectorPrecision::Float32)
+    }
+
+    pub fn open_with_precision(
+        db_path: impl AsRef<Path>,
+        precision: VectorPrecision,
+    ) -> Result<Self> {
+        Self::open_with_setup(db_path.as_ref(), |_| Ok(()), None, precision)
+    }
+
+    pub fn open_encrypted(
+        db_path: impl AsRef<Path>,
+        setup: impl Fn(&Connection) -> db::Result<()>,
+        index_key: Key,
+    ) -> Result<Self> {
+        Self::open_with_setup(
+            db_path.as_ref(),
+            setup,
+            Some(index_key),
+            VectorPrecision::Float32,
+        )
+    }
+
+    fn open_with_setup(
+        db_path: &Path,
+        setup: impl Fn(&Connection) -> db::Result<()>,
+        index_key: Option<Key>,
+        precision: VectorPrecision,
+    ) -> Result<Self> {
         let db_stem = index::db_stem(db_path)?;
-        let db = MlDb::open(db_path)?;
+        let db = MlDb::open_with_setup(db_path, setup)?.with_vector_precision(precision);
+        let index_key = index_key.map(Arc::new);
         Ok(Self {
             db,
             locks: lock::for_database(db_path),
-            indexes: Index::ALL.map(|index| index::Slot::new(index, db_path, &db_stem)),
+            indexes: Index::ALL
+                .map(|index| index::Slot::new(index, db_path, &db_stem, index_key.clone())),
         })
     }
 
     pub fn db(&self) -> &MlDb {
         &self.db
+    }
+
+    pub fn index_path(&self, index: Index) -> &Path {
+        self.indexes[index.position()].path()
     }
 
     pub fn release(&self) -> Result<()> {
@@ -70,6 +120,10 @@ impl MlStore {
             outcome = outcome.and(slot.release());
         }
         outcome
+    }
+
+    pub fn release_index(&self, index: Index) -> Result<()> {
+        self.indexes[index.position()].release()
     }
 
     pub fn build_pending_graphs(&self, max_vectors: usize) -> Result<usize> {
@@ -137,6 +191,23 @@ impl MlStore {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn current_cluster_mutation_epoch(&self) -> u64 {
+        let _mutations = self.lock_mutations();
+        self.cluster_mutation_epoch()
+    }
+
+    pub(super) fn cluster_mutation_epoch(&self) -> u64 {
+        self.locks.cluster_mutation_epoch.load(Ordering::Acquire)
+    }
+
+    pub(super) fn bump_cluster_mutation_epoch(&self) -> u64 {
+        let next = lock::next_cluster_mutation_epoch();
+        self.locks
+            .cluster_mutation_epoch
+            .store(next, Ordering::Release);
+        next
+    }
+
     fn lock_fill(&self, index: Index) -> MutexGuard<'_, ()> {
         self.locks.fills[index.position()]
             .lock()
@@ -191,7 +262,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{CLUSTER_CENTROID_DIMENSIONS, FillOutcome, FillReport, FillState, Index, MlStore};
-    use crate::ml_db::vector_encoding::{decode_evector, encode_evector};
+    use crate::ml_db::vector_encoding::{decode_vector, encode_evector};
     use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, ClipEmbedding, ClusterSummary, FaceRow};
 
     pub(super) const DB_FILE: &str = "ente.ml.db";
@@ -300,7 +371,8 @@ mod tests {
             .unwrap()
             .remove(cluster_id)
             .unwrap();
-        (decode_evector(&summary.avg).unwrap(), summary.count)
+        let mean = decode_vector(&summary.avg).unwrap();
+        (mean.into_iter().map(f64::from).collect(), summary.count)
     }
 
     pub(super) fn assert_direction(actual: &[f64], degrees: f64) {
@@ -396,6 +468,7 @@ mod tests {
             store.fill_state(Index::ClusterCentroid).unwrap(),
             FillState::Stale
         );
+        assert_eq!(store.fill_state(Index::Face).unwrap(), FillState::Stale);
     }
 
     #[test]
@@ -444,6 +517,22 @@ mod tests {
         assert_eq!(reopened.fill_state(Index::Clip).unwrap(), FillState::Filled);
         assert!(reopened.contains(Index::Clip, "2").unwrap());
         assert_eq!(live_count(&reopened, Index::Clip), 2);
+    }
+
+    #[test]
+    fn release_index_flushes_one_index_and_keeps_the_others_open() {
+        let (_directory, store) = open();
+        store.fill_clip_index(false).unwrap();
+        store.fill_face_index(false).unwrap();
+        store.put_clip(&clips([1])).unwrap();
+        store.bulk_insert_faces(&[face(1, 0.0)]).unwrap();
+
+        store.release_index(Index::Face).unwrap();
+
+        assert!(!store.indexes[Index::Face.position()].is_open());
+        assert!(store.indexes[Index::Clip.position()].is_open());
+        assert!(store.contains(Index::Face, "1_0").unwrap());
+        assert!(store.indexes[Index::Face.position()].is_open());
     }
 
     #[test]

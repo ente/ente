@@ -1,8 +1,49 @@
 {
-  "bringMemoriesTogether": "Соберите свои воспоминания вместе",
+  "allCleanedUp": "Все очищено!",
+  "collectionCount": "{count, plural, one{{count} коллекция} other{{count} коллекций}}",
+  "@collectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bringMemoriesTogether": "Соберите воспоминания в одном месте",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Создать мой аккаунт",
-  "localGalleryPermissionDesc": "Разрешите доступ к фотографиям и их организацию с помощью распознавания лиц. Вся обработка выполняется на вашем устройстве.",
-  "onboardingOrganizeDesc": "Организуйте свои фото и видео. Все воспоминания в одном месте.",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
+  "localGalleryPermissionDesc": "Предоставьте разрешение для доступа и организации ваших фото с использованием распознавания лиц; обработка происходит на вашем устройстве.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
+  "onboardingOrganizeDesc": "Организуйте ваши фотографии и видео. Все воспоминания в одном месте.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
+  "oneDayInMonth": "Один день в {month}",
+  "@oneDayInMonth": {
+    "description": "Title of a memory telling the story of a single day, when the place is unknown",
+    "placeholders": {
+      "month": {
+        "type": "String",
+        "example": "April 2022"
+      }
+    }
+  },
+  "oneDayInPlace": "Один день в {place}",
+  "@oneDayInPlace": {
+    "description": "Title of a memory telling the story of a single day spent in a city",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kyoto"
+      }
+    }
+  },
   "wallpaper": "Обои",
   "setWallpaper": "Установить как обои",
   "wallpaperHome": "Домашний экран",
@@ -50,6 +91,7 @@
   "add": "Добавить",
   "addAlbumWidgetPrompt": "Добавьте виджет альбома на главный экран, чтобы настроить его здесь.",
   "addANameAndPhoto": "Добавьте имя и фото",
+  "addAnyway": "Все равно добавить",
   "addCode": "Добавить код",
   "addedAMemoryTo": "добавил(а) воспоминание в {albumName}",
   "@addedAMemoryTo": {
@@ -121,6 +163,7 @@
       "count": {}
     }
   },
+  "addItems": "Добавить элементы",
   "addLocation": "Добавить местоположение",
   "addLocationButton": "Добавить",
   "addMember": "Добавить участника",
@@ -156,6 +199,7 @@
   "addTo": "Добавить в",
   "addToAlbum": "Добавить в альбом",
   "addToCollection": "Добавить в коллекцию",
+  "addToCollections": "Добавить в коллекцию",
   "addToEnte": "Добавить в Ente",
   "addToHiddenAlbum": "Добавить в скрытый альбом",
   "addToPerson": "Добавить нового человека",
@@ -197,9 +241,25 @@
     }
   },
   "albumsOnDevicePermissionCta": "Разрешить доступ",
+  "albumsOnDevicePermissionDescription": "Ваши фотографии будут организованы с помощью распознавания лиц прямо на вашем устройстве.",
+  "@albumsOnDevicePermissionDescription": {
+    "description": "Body of the on-device albums empty state shown before photo access is granted"
+  },
   "albumsOnEnteEmptyCta": "Выберите альбомы для резервного копирования",
+  "albumsOnEnteEmptyDescription": "Получайте к ним доступ на любом устройстве и делитесь ими с близкими.",
+  "@albumsOnEnteEmptyDescription": {
+    "description": "Body of the Ente albums empty state, under the title 'Back up your memories'"
+  },
   "albumsOnEnteEmptyTitle": "Сохраняйте воспоминания",
-  "albumsReceivedEmptyTitle": "Просматривайте воспоминания, которыми с вами поделились",
+  "albumsReceivedEmptyDescription": "Альбомы, которыми с вами поделились, появятся здесь, готовые к просмотру и сохранению.",
+  "@albumsReceivedEmptyDescription": {
+    "description": "Body of the received albums empty state"
+  },
+  "albumsReceivedEmptyTitle": "Воспоминания, которыми поделились с вами",
+  "albumsSharedEmptyDescription": "Близкие смогут просматривать, ставить реакции и оставлять комментарии — без регистрации.",
+  "@albumsSharedEmptyDescription": {
+    "description": "Body of the shared albums and feed empty states, under the title 'Share your memories'"
+  },
   "albumsSharedEmptyTitle": "Делитесь воспоминаниями",
   "albumsWidgetDesc": "Выберите альбомы, которые хотите видеть на главном экране.",
   "albumTitle": "Название альбома",
@@ -358,7 +418,7 @@
   "authToInitiateAccountDeletion": "Разблокируйте, чтобы удалить свой аккаунт",
   "authToInitiateSignIn": "Пожалуйста, авторизуйтесь, чтобы получить доступ к резервному копированию.",
   "authToManageLegacy": "Пожалуйста, авторизуйтесь для управления доверенными контактами",
-  "authToManageLegacyKit": "Авторизуйтесь для управления наборами наследия",
+  "authToManageLegacyKit": "Пройдите аутентификацию, чтобы управлять наборами «Наследия»",
   "authToSetBackupPassword": "Авторизуйтесь для установки пароля резервной копии",
   "authToUpdateBackupPassword": "Авторизуйтесь для обновления пароля резервной копии",
   "authToViewPasskey": "Пожалуйста, авторизуйтесь для просмотра ключа доступа",
@@ -390,6 +450,7 @@
   "autoUploadFromThisDeviceFolder": "Автозагрузка из этой папки устройства",
   "autumnColors": "Очаровательная осень",
   "babySmiles": "Детские улыбки",
+  "backedUp": "Резервная копия создана",
   "backedUpAutomatically": "Резервное копирование выполняется автоматически",
   "backedUpFolders": "Папки для резервного копирования",
   "background": "Фон",
@@ -407,6 +468,10 @@
   "backupFailed": "Резервное копирование не удалось",
   "backupFile": "Резервное копирование файла",
   "backupFolderLabel": "Папка резервного копирования:",
+  "backupLatestPhotos": "Резервное копирование последних фото",
+  "@backupLatestPhotos": {
+    "description": "Button on the photo permission screen that backs up only recent photos"
+  },
   "backupLocationChoiceDescription": "Где вы хотите сохранить резервные копии?",
   "backupMode": "Режим резервного копирования",
   "backupModeBackingUpItems": "{count, plural, one{Резервное копирование {formattedCount} элемент} other{Резервное копирование {formattedCount} элементов}}",
@@ -424,13 +489,13 @@
   },
   "backupModeCheckingForMoreItems": "Проверка наличия других товаров",
   "backupModeFinishYourBackup": "Завершите резервное копирование",
-  "backupModeKeepAppOpen": "Не закрывайте приложение",
+  "backupModeKeepAppOpen": "Включить режим резервного копирования",
   "backupModeNoBackupInProgress": "Резервное копирование не выполняется",
   "backupModeNoBackupInProgressDescription": "Начните резервное копирование, затем вернитесь в режим резервного копирования.",
   "backupModePlugInPhone": "Подключите телефон к зарядке. Резервные копии расходуют заряд батареи.",
   "backupModePreservingYourMemories": "Сохраните свои воспоминания",
   "backupModeScreenDimmingDescription": "Экран приглушается для экономии заряда батареи. Коснитесь его в любом месте, чтобы вернуться к яркости.",
-  "backupModeScreenWillDim": "Экран автоматически приглушится для экономии заряда батареи",
+  "backupModeScreenWillDim": "Не закрывайте Ente, до завершения резервного копирования.",
   "backupModeSettingsDescription": "Не закрывайте приложение, до завершения резервного копирования",
   "backupModeStart": "Начать резервное копирование",
   "backupModeStayInEnte": "Оставайтесь в Ente. Переключение между приложениями приостанавливает резервное копирование.",
@@ -465,7 +530,6 @@
   "blockLegacyKitRecoveryMessage": "Заблокировать текущую попытку восстановления\nОбратите внимание, что они могут начать новую попытку восстановления",
   "blog": "Блог",
   "blurred": "Размытый",
-  "bothIssuerAndAccountCanNotBeEmpty": "И эмитент, и аккаунт не могут быть пустыми",
   "bringYourFamilyAlong": "Пригласите свою семью",
   "browseHelpPages": "Просмотреть справку",
   "brushColor": "Цвет кисти",
@@ -567,6 +631,10 @@
   "checkStatus": "Проверить статус",
   "@checkStatus": {
     "description": "Check status button label"
+  },
+  "chooseAlbumsToBackup": "Выберите альбомы для резервного копирования",
+  "@chooseAlbumsToBackup": {
+    "description": "Button on the photo permission screen that opens album selection for backup"
   },
   "chooseARecoveryTime": "Выберите время восстановления",
   "chooseBackupLocation": "Выберите место для резервной копии",
@@ -766,6 +834,10 @@
   "@couldNotLoadLikes": {
     "description": "Error when likes fail to load"
   },
+  "couldNotLoadPhotos": "Не удалось загрузить выбранное фото",
+  "@couldNotLoadPhotos": {
+    "description": "Shown in a memory when its photos cannot be loaded, next to a retry button"
+  },
   "couldNotLoadSelectedPhoto": "Не удалось загрузить выбранное фото",
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
@@ -780,6 +852,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Не удалось запустить режим \"картинка в картинке\"",
   "couldNotUpdateSubscription": "Не удалось обновить подписку",
   "count": "Количество",
   "cozyCafes": "Кофейный уголок",
@@ -811,18 +884,20 @@
     }
   },
   "createKit": "Создать набор",
-  "createLegacyKit": "Создать набор наследия",
+  "createLegacyKit": "Создать набор «Наследия»",
   "createNewTag": "Создать новый тег",
   "createPublicLink": "Создать публичную ссылку",
   "createStream": "Создать прямую трансляцию",
   "creatingLink": "Создание ссылки...",
   "creatingStream": "Создание потока",
+  "creatingVideo": "Создание вашего видео",
   "credentialName": "Аккаунт",
   "credentialNameHint": "Название сервиса",
   "credentialNotes": "Дополнительные заметки",
   "credentialNotesHint": "Методы восстановления, секретные вопросы, ...",
   "criticalUpdateAvailable": "Доступно критическое обновление",
   "crop": "Обрезать",
+  "cropAndRotate": "Кадрировать и вращать",
   "curatedMemories": "Отобранные воспоминания",
   "currentBackupFolder": "Текущая папка резервного копирования:",
   "currentlyRunning": "выполняется",
@@ -871,6 +946,48 @@
   "deleteAlbum": "Удалить альбом",
   "deleteAlbumDialog": "Также удалить фото (и видео), находящиеся в этом альбоме, из <bold>всех</bold> других альбомов, частью которых они являются?",
   "deleteAlbumQuestion": "Удалить этот альбом?",
+  "requireApproval": "Необходимо подтверждение",
+  "requireApprovalDescription": "Владелец альбома и администраторы проверяют загруженные публичные файлы",
+  "turnOffApprovalQuestion": "Отключить подтверждение?",
+  "turnOffApprovalWarning": "Новые загрузки будут отображаться немедленно. Загрузки, ожидающие проверки, останутся скрытыми, пока вы снова не включите функцию подтверждения.",
+  "turnOffApproval": "Отключить подтверждение",
+  "reviewUploads": "Просмотр загрузок",
+  "approve": "Разрешить",
+  "reject": "Отклонить",
+  "refreshUploads": "Обновить загрузки",
+  "noPhotosToReview": "Нет фотографий для просмотра",
+  "newUploadsAppearHere": "Новые загрузки будут показаны здесь.",
+  "backToAlbum": "Вернуться к альбому",
+  "reviewChoices": "Просмотрите варианты",
+  "photosApproved": "Фотографии одобрены",
+  "photosRejected": "Фотографии отклонены",
+  "photosReviewed": "Фотографии просмотрены",
+  "continueReview": "Продолжить обзор",
+  "finishThisReview": "Закончить этот обзор?",
+  "reviewChoiceCounts": "{approveCount} на одобрение, {rejectCount} на отклонение",
+  "@reviewChoiceCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCompletedCounts": "{approveCount} одобрено, {rejectCount} отклонено",
+  "@reviewCompletedCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewOwnerTrashRecovery": "Вы можете восстановить их из корзины в приложении.",
+  "reviewAdminTrashRecovery": "Владелец может восстановить их из корзины в приложении.",
   "deleteAlbumsDialogBody": "Это удалит все пустые альбомы. Это может быть полезно, если вы хотите навести порядок в списке альбомов.",
   "deleteAll": "Удалить всё",
   "deleteCodeAuthMessage": "Аутентификация для удаления кода",
@@ -1040,7 +1157,9 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Устройство не найдено",
-  "didYouKnow": "Знаете ли вы?",
+  "devicePickerLimitedAccess": "Показываются разрешенные вами фотографии",
+  "devicePickerPermissionHint": "Чтобы добавить фото и видео в этот альбом, разрешите доступ в настройках.",
+  "devicePickerSelectionChanged": "Некоторые выбранные элементы не найдены. Проверьте свой выбор и повторите попытку.",
   "digits": "Цифр",
   "disableBackup": "Отключить резервное копирование",
   "disableDownloadWarningBody": "Зрители всё ещё могут делать скриншоты или сохранять копии ваших фото с помощью внешних инструментов",
@@ -1055,6 +1174,8 @@
   "disablingTwofactorAuthentication": "Отключение двухфакторной аутентификации...",
   "discardChanges": "Отменить",
   "discardEditsQuestion": "Отменить изменения?",
+  "discardUploadMessage": "Выбранные вами элементы не будут сохранены.",
+  "discardUploadTitle": "Отменить загрузку?",
   "discover": "Откройте для себя",
   "@discover": {
     "description": "The text to display for the discover section under which we show receipts, screenshots, sunsets, greenery, etc."
@@ -1085,6 +1206,10 @@
   "doesGroupContainMultiplePeople": "Много ли людей в этой группе?",
   "dog": "Собака",
   "done": "Готово",
+  "dontShowAgain": "Не показывать снова",
+  "@dontShowAgain": {
+    "description": "Checkbox label for hiding an informational notice after confirming the action"
+  },
   "doNotSignOut": "Не выходить",
   "@doNotSignOut": {
     "description": "Do not sign out button label"
@@ -1320,6 +1445,7 @@
   },
   "enterAlbumName": "Введите название альбома",
   "enterAnEmailAddress": "Введите адрес электронной почты",
+  "enterAnIssuerOrAccount": "Введите эмитента или аккаунт",
   "enterAppLockPassword": "Введите пароль блокировки приложения",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1328,6 +1454,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Введите секретный ключ",
   "enterAValidEmailAddress": "Введите действительный адрес электронной почты",
   "enterCode": "Введите код",
   "enterCodeDescription": "Введите код, предоставленный вашим другом, чтобы вы оба могли получить бесплатное хранилище",
@@ -1451,7 +1578,7 @@
       }
     }
   },
-  "memoryLaneCaptionYearsAgo": "{name} {count, plural, one{{number} год назад} other{{number} лет назад}}",
+  "memoryLaneCaptionYearsAgo": "{name} {count, plural, one{{number} год назад} few{{number} года назад} many{{number} лет назад} other{{number} года назад}}",
   "@memoryLaneCaptionYearsAgo": {
     "description": "Memory Lane caption in elapsed years. Always keep the number, including for one.",
     "placeholders": {
@@ -1467,6 +1594,23 @@
       }
     }
   },
+  "memoryLaneCaptionNow": "{name} {now}",
+  "@memoryLaneCaptionNow": {
+    "description": "Memory Lane caption for a photo taken less than a year ago, without a number. Keep both placeholders in the natural word order for your language.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "now": {
+        "type": "String",
+        "description": "The localized word for now, styled like the year numbers. Keep this placeholder rather than writing the word directly."
+      }
+    }
+  },
+  "memoryLaneNow": "сейчас",
+  "@memoryLaneNow": {
+    "description": "The current moment in a Memory Lane caption, such as Ashil now. This word is styled separately from the person's name."
+  },
   "facesTimelinePlaybackPause": "Приостановить",
   "@facesTimelinePlaybackPause": {
     "description": "Tooltip or semantics label for the pause button"
@@ -1480,6 +1624,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Не удалось создать миниатюры лиц",
+  "failed": "Ошибка",
   "failedToApplyCode": "Не удалось применить код",
   "failedToCancel": "Не удалось отменить",
   "failedToDecrypt2FASExport": "Не удалось расшифровать экспорт 2FAS",
@@ -1573,7 +1718,6 @@
     "description": "FAQ link label"
   },
   "faqs": "Часто задаваемые вопросы",
-  "fasterUploads": "Ускоренная загрузка",
   "favorite": "В избранное",
   "feastingWithThem": "Пир с {name}",
   "@feastingWithThem": {
@@ -1654,8 +1798,96 @@
     }
   },
   "fileSavedToGallery": "Файл сохранён в галерею",
+  "filesCanBeRestoredFromTrash": "{count, plural, one{Элемент не сохранён в резервной копии. Его можно восстановить из корзины.} few{Элементы не сохранены в резервной копии. Их можно восстановить из корзины.} many{Элементы не сохранены в резервной копии. Их можно восстановить из корзины.} other{Элементы не сохранены в резервной копии. Их можно восстановить из корзины.}}",
+  "@filesCanBeRestoredFromTrash": {
+    "description": "Delete confirmation message for device-only items that will be moved to trash.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "filesDeleted": "Файлы удалены",
+  "filesDeletedPermanently": "{count, plural, one{{count} элемент удален навсегда} other{{count} элементов удалены безвозвратно}}",
+  "@filesDeletedPermanently": {
+    "description": "Success message when items are permanently deleted from trash",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "filesInAlbumSafelyOnEnte": "{count, plural, one{{formattedNumber} элемент в альбоме уже сохранён в облаке Ente. Удалите копию с устройства, чтобы освободить место, не потеряв его.} few{Все {formattedNumber} элемента в альбоме уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} many{Все {formattedNumber} элементов в альбоме уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} other{Все {formattedNumber} элемента в альбоме уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.}}",
+  "@filesInAlbumSafelyOnEnte": {
+    "description": "Explains that device copies for files in an album can be deleted because the files are stored on Ente",
+    "placeholders": {
+      "count": {
+        "example": "395",
+        "type": "int"
+      },
+      "formattedNumber": {
+        "example": "395",
+        "type": "String"
+      }
+    }
+  },
+  "filesMarkedAsImportant": "{count, plural, one{{count} элемент помечен как важный} other{{count} элементов помечено как важные}}",
+  "@filesMarkedAsImportant": {
+    "description": "Success message when items are marked as important",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "filesRemovedFromOffline": "{count, plural, one{{count} файл удален из оффлайн-режима} other{{count} файлов удалено из оффлайн-режима}}",
+  "@filesRemovedFromOffline": {
+    "description": "Success message when offline copies are removed",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "filesRestoredSuccessfully": "{count, plural, one{{count} элемент успешно восстановлен} other{{count} элементов успешно восстановлено}}",
+  "@filesRestoredSuccessfully": {
+    "description": "Success message when items are restored from trash",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "filesSafelyOnEnte": "{count, plural, one{{formattedNumber} элемент уже сохранён в облаке Ente. Удалите копию с устройства, чтобы освободить место, не потеряв его.} few{Все {formattedNumber} элемента уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} many{Все {formattedNumber} элементов уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.} other{Все {formattedNumber} элемента уже сохранены в облаке Ente. Удалите копии с устройства, чтобы освободить место, не потеряв их.}}",
+  "@filesSafelyOnEnte": {
+    "description": "Explains that device copies can be deleted because the files are stored on Ente",
+    "placeholders": {
+      "count": {
+        "example": "395",
+        "type": "int"
+      },
+      "formattedNumber": {
+        "example": "395",
+        "type": "String"
+      }
+    }
+  },
   "filesSavedToGallery": "Файлы сохранены в галерею",
+  "filesSelected": "{count, plural, =0{Элементы не выбраны} one{{count} элемент выбран} other{{count} элементы выбраны}}",
+  "@filesSelected": {
+    "description": "Number of items selected for upload",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "fileTypes": "Типы файлов",
   "fileUpdatedSuccessfully": "Элемент успешно обновлён!",
   "filter": "Фильтр",
@@ -1677,10 +1909,12 @@
   "@forgotPassword": {
     "description": "Forgot password link label"
   },
+  "forgotPasswordPrompt": "Забыли пароль?",
   "forgotRecoveryKey": "Забыли ключ восстановления?",
   "free10GB": "10ГБ бесплатно в <bold-green>ente</bold-green> Фото",
   "freeStorageOffer": "Скидка 10% на <bold-green>ente</bold-green> фото",
   "freeStorageOfferDescription": "Используйте код \"AUTH\", чтобы получить скидку 10% в первый год",
+  "free": "Бесплатно",
   "freeTrial": "Бесплатный пробный период",
   "freeUpAmount": "Освободить {sizeInMBorGB}",
   "@freeUpAmount": {
@@ -1713,7 +1947,7 @@
     "description": "Generating encryption keys title"
   },
   "getAnotherPartOfKitFrom": "Дополнительную часть комплекта можно получить здесь",
-  "getInTouch": "Связь",
+  "getInTouch": "Свяжитесь с нами",
   "getStarted": "Начать",
   "gettingReady": "Идет подготовка",
   "gettingStarted": "Начало работы",
@@ -1737,6 +1971,9 @@
   "grantPermissionDesc": "Разрешите Ente доступ к вашей библиотеке, чтобы мы могли упорядочить её с помощью распознавания лиц. Вся обработка происходит на вашем устройстве.",
   "greenery": "Зелёная жизнь",
   "grid": "Сетка",
+  "photosInOriginalProportions": "Фото в оригинальных пропорциях",
+  "squarePhotos": "Квадратные фотографии",
+  "photosPerRow": "Фотографии в каждой строке",
   "groupBy": "Группировать по",
   "groupByDay": "День",
   "groupByMonth": "Месяц",
@@ -1780,7 +2017,7 @@
   "hintForDesktop": "Щелкните правой кнопкой мыши по коду, чтобы редактировать его или удалить.",
   "hintForMobile": "Нажмите и удерживайте код, чтобы отредактировать или удалить его.",
   "historicSites": "Историческое место",
-  "homeEmptyStateLegacyDescription": "Создайте систему завещаний таким образом, чтобы ваши близкие могли получить доступ к важной информации в ваше отсутствие",
+  "homeEmptyStateLegacyDescription": "Настройте «Наследие», чтобы ваши близкие могли получить доступ к важным данным, если вас не будет рядом",
   "@homeEmptyStateLegacyDescription": {
     "description": "Description shown in the empty Locker home state above the Legacy setup action"
   },
@@ -1795,13 +2032,48 @@
   "ignore": "Игнорировать",
   "ignored": "игнорируется",
   "ignorePerson": "Игнорировать людей",
+  "imageEditorAlignCenter": "Выровнять по центру",
+  "imageEditorAlignLeft": "Выровнять по левому краю",
+  "imageEditorAlignRight": "Выровнять по правому краю",
+  "imageEditorBackgroundColor": "Цвет фона",
+  "imageEditorBlue": "Синий",
+  "imageEditorBold": "Жирный",
   "imageEditorBrightness": "Яркость",
   "imageEditorContrast": "Контраст",
+  "imageEditorCustomColor": "Выбрать цвет",
+  "imageEditorDuplicate": "Дублировать",
+  "imageEditorEnterText": "Введите текст",
   "imageEditorExposure": "Экспозиция",
   "imageEditorFade": "Затухание",
+  "imageEditorGreen": "Зеленый",
   "imageEditorHue": "Оттенок",
+  "imageEditorItalic": "Курсив",
+  "imageEditorNoBackground": "Без фона",
+  "@imageEditorNoBackground": {
+    "description": "Text background style with no visible background"
+  },
+  "imageEditorOrange": "Оранжевый",
+  "imageEditorPink": "Розовый",
+  "imageEditorPurple": "Фиолетовый",
+  "imageEditorRed": "Красный",
   "imageEditorSaturation": "Насыщенность",
+  "imageEditorSolidBackground": "Сплошной фон",
+  "@imageEditorSolidBackground": {
+    "description": "Text background style with a fully opaque color"
+  },
+  "imageEditorTeal": "Бирюзовый",
   "imageEditorTemperature": "Температура",
+  "imageEditorText": "Текст",
+  "@imageEditorText": {
+    "description": "Tool for adding text to a photo"
+  },
+  "imageEditorTextColor": "Цвет текста",
+  "imageEditorTint": "Оттенок",
+  "imageEditorTranslucentBackground": "Полупрозрачный фон",
+  "@imageEditorTranslucentBackground": {
+    "description": "Text background style with a half-transparent color"
+  },
+  "imageEditorWhite": "Белый",
   "imageNotAnalyzed": "Изображение не проанализировано",
   "immediate": "Мгновенно",
   "immediately": "Немедленно",
@@ -1820,6 +2092,15 @@
   "importEnteEncGuide": "Выберите зашифрованный JSON файл, экспортированный из Ente",
   "importEnterSetupKey": "Ввести ключ настройки",
   "importFailureDesc": "Не удалось обработать выбранный файл.",
+  "importFileTooLarge": "Выбранный файл слишком большой. Максимальный размер: {size}.",
+  "@importFileTooLarge": {
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "10 MiB"
+      }
+    }
+  },
   "importFromGallery": "Импорт из галереи",
   "importGoogleAuthConfirmation": "{codeCount, plural, one{Импортировать 1 код из Google Authenticator?} few{Импортируйте {codeCount} коды из Google Authenticator?} many{Импортируйте {codeCount} коды из Google Authenticator?} other{Импортируйте {codeCount} коды из Google Authenticator?}}",
   "@importGoogleAuthConfirmation": {
@@ -1835,7 +2116,8 @@
   "importInstruction": "Пожалуйста, выберите файл, содержащий список ваших кодов в следующем формате",
   "importLabel": "Импорт",
   "importLastpassGuide": "Используйте опцию \"Перенести аккаунты\" в настройках Lastpass Authenticator и нажмите на \"Экспортировать учетные записи в файл\". Импортируйте загружённый JSON-файл.",
-  "importOtpAuthGuide": "Для экспорта зашифрованной резервной копии из OTP Auth выберите файл с расширением .otpauthdb или .otpauthdp. Поддерживается также экспорт файлов .otpauth для одной учетной записи.",
+  "importOpenAuthenticatorGuide": "Используйте \"Резервные копии\" в настройках Open Authenticator, чтобы создать резервную копию, а затем поделиться ею или экспортировать.\n\nВам нужно будет ввести пароль для резервной копии, который вы установили при её создании.",
+  "importOtpAuthGuide": "Экспортируйте зашифрованную резервную копию из OTP Auth, затем выберите файл с расширением .otpauthdb или .otpauthdp. Также можно импортировать файл .otpauth, экспортированный для одной учётной записи.",
   "importProtonAuthGuide": "Используйте опцию «Экспорт» в настройках Proton Authenticator.\n\nЕсли ваш экспорт защищен паролем, вам потребуется ввести его для расшифровки.",
   "importRaivoGuide": "Используйте опцию «Экспорт OTP-кодов в Zip-архив» в настройках Raivo.\n\nРаспакуйте zip-архив и импортируйте JSON-файл.",
   "importSelectAppExport": "Выбрать файл экспорта {appName}",
@@ -1906,6 +2188,7 @@
   "invalidQRCode": "Неверный QR-код",
   "invalidRecoveryKey": "Введенный вами ключ восстановления недействителен. Убедитесь, что он содержит 24 слова, и проверьте правильность написания каждого символа.\n\nЕсли вы ввели старый код восстановления, убедитесь, что он состоит из 64 символов, и проверьте каждый из них.",
   "invalidReferralCode": "Неверный код",
+  "invalidSecretKey": "Неверный секретный ключ",
   "invite": "Пригласить",
   "inviteLimitReached": "Вы добавили 5 приглашений. Удалите одно, чтобы добавить другое",
   "inviteMembers": "Пригласить участников",
@@ -1942,6 +2225,8 @@
       }
     }
   },
+  "itemsLabel": "Элементы",
+  "itemsQueuedForDeletion": "Элементы в очереди на удаление",
   "itemsShowTheNumberOfDaysRemainingBeforePermanentDeletion": "На элементах отображается количество дней, оставшихся до их безвозвратного удаления",
   "itemsStored": "Сохранено элементов",
   "itemsWillBeDeletedFromAllCollections": "{count, plural, one{Этот элемент будет удален из всех коллекций. Вы можете восстановить его из корзины.} other{Эти элементы будут удалены из всех коллекций. Вы можете восстановить их из корзины.}}",
@@ -1967,6 +2252,11 @@
   "joinAlbumConfirmationDialogBody": "Если вы присоединитесь к альбому, ваша электронная почта станет видимой для его участников.",
   "joinAlbumSubtext": "чтобы просматривать и добавлять свои фото",
   "joinAlbumSubtextViewer": "чтобы добавить это в общие альбомы",
+  "keep": "Оставить",
+  "@keep": {
+    "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
+  },
+  "keepEnteOpenUntilVideoIsReady": "Оставьте Ente открытым, пока ваше видео не будет готово",
   "keepOffline": "Оставаться в автономном режиме",
   "keepPhotos": "Оставить фото",
   "kiloMeterUnit": "км",
@@ -2003,13 +2293,13 @@
     }
   },
   "legacy": "Наследие",
-  "legacyAccounts": "Наследуемые аккаунты",
-  "legacyCongratulationsMessage": "Вы успешно настроили свою систему Legacy.\nНачните сохранять важную информацию.",
-  "legacyDesc": "Надежные контакты, Legacy-набор и план восстановления аккаунта",
-  "legacyEmptyStateDescription": "В ваше отсутствие Legacy поможет вашим близким получить доступ к вашей информации в Locker.",
+  "legacyAccounts": "Аккаунты «Наследия»",
+  "legacyCongratulationsMessage": "Вы успешно настроили «Наследие».\nНачните сохранять важную информацию.",
+  "legacyDesc": "Доверенные контакты, набор «Наследия» и планирование восстановления аккаунта",
+  "legacyEmptyStateDescription": "Если вас не будет рядом, «Наследие» поможет вашим близким получить доступ к информации в Locker.",
   "legacyIntroCard1": "Мы даем вам 3 карты",
-  "legacyIntroCard2": "Поделитесь ими с\n3 человека, которым вы доверяете",
-  "legacyIntroCard3": "Любые 2 из 3 карт могут разблокировать вашу информацию в Locker",
+  "legacyIntroCard2": "Поделитесь ими с\n3 людьми, которым вы доверяете",
+  "legacyIntroCard3": "Любые 2 из 3 могут разблокировать вашу информацию в Locker",
   "legacyIntroTitle": "Помогите близким получить доступ к важной информации в ваше отсутствие.",
   "legacyInvite": "{email} пригласил вас стать доверенным контактом",
   "@legacyInvite": {
@@ -2021,11 +2311,11 @@
     }
   },
   "legacyKitAllSetDescription": "Вы можете в любое время настроить Legacy-набор или отозвать доступ.",
-  "legacyKitAllSetTitle": "Ваш комплект Legacy полностью готов!",
+  "legacyKitAllSetTitle": "Ваш набор «Наследия» готов!",
   "legacyKitEmptyDescription": "Дайте возможность людям, которым вы доверяете, объединиться для восстановления вашего аккаунта",
-  "legacyKitMaxReached": "Вы можете создать до 5 наборов наследия.",
+  "legacyKitMaxReached": "Вы можете создать до 5 наборов «Наследия».",
   "legacyKitRecoveryAttemptInProgress": "Попытка восстановления в процессе",
-  "legacyKitRecoveryAttemptMessage": "Было инициировано восстановление с использованием этого набора наследия, и они получат доступ к учетной записи {availableAt}.\n\nВы можете отклонить запрос на восстановление в любое время до этого момента.",
+  "legacyKitRecoveryAttemptMessage": "Было инициировано восстановление с использованием этого набора «Наследия», и они получат доступ к учетной записи {availableAt}.\n\nВы можете отклонить запрос на восстановление в любое время до этого момента.",
   "@legacyKitRecoveryAttemptMessage": {
     "placeholders": {
       "availableAt": {
@@ -2035,8 +2325,8 @@
     }
   },
   "legacyKitRecoveryInProgress": "Восстановление в процессе",
-  "legacyKitRecoveryWarning": "Кто-то пытается восстановить вашу учетную запись, используя набор наследия",
-  "legacyKits": "Наборы наследия",
+  "legacyKitRecoveryWarning": "Выполняется попытка восстановить ваш аккаунт с помощью набора «Наследия»",
+  "legacyKits": "Наборы «Наследия»",
   "legacyPageDesc": "Наследие позволяет доверенным контактам получить доступ к вашему аккаунту в ваше отсутствие.",
   "legacyPageDesc2": "Доверенные контакты могут начать восстановление аккаунта. Если не отменить это в течение 30 дней, то они смогут сбросить пароль и получить доступ.",
   "letsTryThatAgain": "Давай попробуем ещё раз",
@@ -2126,15 +2416,82 @@
   "librarySharingFailedDescription": "Не удалось обновить выбранные альбомы.",
   "librarySharingFailedTitle": "Поделиться не удалось",
   "librarySharingHiddenAlbumsDescription": "Скрытые альбомы не будут доступны для просмотра. Вы можете прекратить доступ к любому альбому в любое время.",
+  "librarySharingMemberSubtitle": "{count, plural, =0{Нет общих альбомов• {storageUsage}} one{{count} общий альбом • {storageUsage}} other{{count} общие альбомы • {storageUsage}}}",
+  "@librarySharingMemberSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      },
+      "storageUsage": {
+        "type": "String",
+        "example": "2 GB"
+      }
+    }
+  },
   "librarySharingMixed": "Смешанное",
   "librarySharingNoAlbumsToShare": "Пока нет альбомов для общего доступа",
+  "librarySharingPreviouslyUnsharedDescription": "{count, plural, one{Ранее доступ к этому альбому был остановлен, поэтому он больше не публикуется.} other{Ранее доступ к этим альбомам был прекращен, поэтому они больше не публикуются.}}",
+  "@librarySharingPreviouslyUnsharedDescription": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "librarySharingPreviouslyUnsharedTitle": "{count, plural, one{{count} альбом не опубликован} other{{count} альбомов не опубликовано}}",
+  "@librarySharingPreviouslyUnsharedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "librarySharingRetryFailedAlbums": "Повторить для проблемных альбомов",
   "librarySharingRole": "Роль",
   "librarySharingRoles": "Роли",
+  "librarySharingShareAlbumCount": "{count, plural, one{Поделиться {count} альбомом} other{Поделиться {count} альбомами}}",
+  "@librarySharingShareAlbumCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "librarySharingShareAlbums": "Поделиться альбомами",
+  "librarySharingSharedAlbumCount": "{count, plural, =0{Нет общих альбомов} one{{count} общий альбом} other{{count} общих альбомов}}",
+  "@librarySharingSharedAlbumCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "librarySharingShareWith": "Поделиться с",
   "librarySharingSharingWith": "Поделиться с",
   "librarySharingStopSharing": "Закрыть доступ",
+  "librarySharingStopSharingDescription": "{count, plural, one{Они потеряют этот альбом, а все добавленные ими фотографии останутся с ними. Вы сможете поделиться ими позже.} other{Они потеряют эти альбомы, а все добавленные ими фотографии уйдут вместе с ними. Вы сможете поделиться ими позже.}}",
+  "@librarySharingStopSharingDescription": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "librarySharingStopSharingTitle": "{count, plural, one{Перестать делиться {count} альбомом?} other{Перестать делиться {count} альбомами?}}",
+  "@librarySharingStopSharingTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "librarySharingTitle": "Совместное использование библиотеки",
   "librarySharingUpdateRoles": "Обновить роли",
   "limit": "Лимит",
@@ -2162,31 +2519,6 @@
   "loadingGallery": "Загрузка галереи...",
   "loadingModel": "Загрузка моделей...",
   "loadingYourPhotos": "Загрузка ваших фото...",
-  "loadMessage1": "Вы можете поделиться подпиской с вашей семьёй",
-  "loadMessage2": "До сих пор мы сохранили свыше {memoriesCountInMillions} миллионов воспоминаний",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Мы храним 3 копии ваших данных, одну из них — в бункере",
-  "loadMessage4": "Все наши приложения имеют открытый исходный код",
-  "loadMessage5": "Наш исходный код и криптография прошли внешний аудит",
-  "loadMessage6": "Вы можете делиться ссылками на свои альбомы с близкими",
-  "loadMessage7": "Наши мобильные приложения работают в фоновом режиме, чтобы шифровать и сохранять все новые фото, которые вы снимаете",
-  "loadMessage8": "На {webUrl} есть удобный загрузчик",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Мы используем Xchacha20Poly1305 для безопасного шифрования ваших данных",
   "localBackupDailyManualCopy": "Создает одну локальную резервную копию в день при открытии приложения. Используйте кнопку «Создать резервную копию сейчас», чтобы выполнить резервное копирование вручную. Доступно до 5 резервных копий.",
   "localBackupSidebarTitle": "Локальная резервная копия",
   "localGallery": "Локальная галерея",
@@ -2269,6 +2601,7 @@
   },
   "maps": "Карты",
   "mapsPrivacyNotice": "Приблизительные координаты будут отправлены заботящимся о конфиденциальности третьим сторонам, таким как OpenStreetMap, для отображения карты и местоположения.",
+  "markAsReviewed": "Отметить как просмотренный",
   "markingAsImportant": "Отметка как важное...",
   "me": "Я",
   "mediaManagementHintMessage": "Включите управление мультимедиа для Ente в настройках, чтобы отключить подтверждения.",
@@ -2278,6 +2611,10 @@
   "mediaManagementHintTitle": "Устали от подтверждения каждого удаления?",
   "@mediaManagementHintTitle": {
     "description": "Title of a sheet prompting Android users to enable media management permission."
+  },
+  "meetEnteLocker": "Познакомьтесь с Ente Locker",
+  "@meetEnteLocker": {
+    "description": "Button in the Photos changelog that opens the Ente Locker website"
   },
   "members": "Участники",
   "memberStorageUsed": "Использовано {amount}",
@@ -2290,6 +2627,8 @@
     }
   },
   "memories": "Воспоминания",
+  "memoriesReadyNotificationTitle": "Освежите ваши воспоминания ✨",
+  "memoriesReadyNotificationBody": "Специально для вас, на вашем телефоне",
   "memoriesWidgetDesc": "Выберите типы воспоминаний, которые хотите видеть на главном экране.",
   "memoryCount": "{count, plural, =0{нет воспоминаний} one{{formattedCount} воспоминание}  other{{formattedCount} воспоминаний}}",
   "@memoryCount": {
@@ -2336,6 +2675,15 @@
   "message": "Сообщение",
   "minimizeAppOnCopy": "Сворачивать приложение при копировании",
   "minimizeToTrayOnClose": "Сворачивать в трей при закрытии",
+  "minutesCountShort": "{count} м",
+  "@minutesCountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
   "mixedGrouping": "Смешанная группа?",
   "mlConsent": "Включить машинное обучение",
   "mlConsentConfirmation": "Я понимаю и хочу включить машинное обучение",
@@ -2365,6 +2713,7 @@
   "modifyYourQueryOrTrySearchingFor": "Измените запрос или попробуйте поискать",
   "moments": "Моменты",
   "month": "месяц",
+  "mostPopular": "Самое популярное",
   "monthly": "Ежемесячно",
   "@monthly": {
     "description": "The text to display for monthly plans",
@@ -2453,7 +2802,7 @@
   },
   "nightLights": "Неоновая ночь",
   "no": "Нет",
-  "noAlbumsOnThisDevice": "Нет альбомов на этом устройстве",
+  "noAlbumsOnThisDevice": "На этом устройстве нет альбомов",
   "noAppToOpenFileDownloadInstead": "Нет приложения для предварительного просмотра этого файла. Вы можете скачать его и открыть с помощью другого приложения.",
   "@noAppToOpenFileDownloadInstead": {
     "description": "Message shown when Android cannot find an app to open or preview a file"
@@ -2517,6 +2866,7 @@
   },
   "noResult": "Ничего не найдено",
   "noResultsFound": "Ничего не найдено",
+  "noMatchingResultsFound": "Совпадений не найдено",
   "noSessionsFound": "Сеансов не найдено!",
   "noSimilarImagesFound": "Подходящих фотографий не найдено",
   "noSuggestionsForPerson": "Нет предложений для {personName}",
@@ -2550,10 +2900,13 @@
       }
     }
   },
+  "nothingToReviewYet": "Пока нечего просматривать",
+  "nothingToReviewYetDesc": "Ваши фотографии будут показаны здесь, месяц за месяцем.",
   "nothingToSeeHere": "Здесь ничего нет",
   "nothingToCleanUp": "Нечего очищать",
   "nothingToTidyUpHere": "Здесь очень вкусно",
   "notifications": "Уведомления",
+  "notificationNewActivity": "Новая активность",
   "notifyMe": "Уведомить меня",
   "notPersonLabel": "Не {name}?",
   "@notPersonLabel": {
@@ -2578,7 +2931,7 @@
   "offlineFacesBannerSubtitle": "Зарегистрируйтесь, чтобы помечать людей и легко находить их позже.",
   "offlineFacesBannerTitle": "Хотите сохранить эти лица?",
   "offlineHomeSignupBannerAction": "Создать резервную копию",
-  "offlineHomeSignupBannerDescription": "Зашифрованные резервные копии в 3 местах, чтобы сохранить ваши воспоминания.",
+  "offlineHomeSignupBannerDescription": "Зашифрованные резервные копии в 2 местах для сохранности ваших воспоминаний",
   "offlineHomeSignupBannerTitle": "Защитите воспоминания навсегда",
   "offlineKeyUnavailableMessage": "Ente Auth не имеет доступа к ключу для ваших офлайн-кодов.",
   "offlineModeWarning": "Вы решили продолжить без резервных копий. Пожалуйста, создайте резервные копии вручную, чтобы убедиться, что ваши коды в безопасности.",
@@ -2586,6 +2939,8 @@
   "offlineNameFaceBannerTitle": "Назовите это лицо",
   "offlineSettingsBannerDesc": "Шифрование с нулевым разглашением означает, что ваши воспоминания остаются только вашими.",
   "offlineSettingsBannerTitle": "Мы никогда не сможем видеть ваши фотографии. Никогда.",
+  "oldPhotos": "Старые фотографии",
+  "oldPhotosDesc": "Оглянитесь назад, сохраните то, что действительно важно",
   "onboardingDesc": "Сохраните ваши фотографии и видео. Каждое воспоминание в одном месте.",
   "onboardingTitle": "Для того, что нельзя забывать",
   "onDevice": "На устройстве",
@@ -2627,6 +2982,7 @@
   "openAlbumInBrowser": "Открыть альбом в браузере",
   "openAlbumInBrowserTitle": "Пожалуйста, используйте веб-версию, чтобы добавить фото в этот альбом",
   "openFile": "Открыть файл",
+  "openInAnotherApp": "Открыть в другом приложении",
   "openLink": "Открыть ссылку",
   "openSettings": "Открыть настройки",
   "openstreetmapContributors": "Участники OpenStreetMap",
@@ -2712,6 +3068,8 @@
       }
     }
   },
+  "pdfNeedsPassword": "Для этого PDF требуется пароль",
+  "pdfPasswordNotSupportedOnDevice": "Это устройство не может разблокировать PDF-файлы, защищенные паролем. Откройте их в другом приложении.",
   "pending": "Ожидание",
   "pendingSync": "Ожидание синхронизации",
   "pendingSyncs": "Предупреждение",
@@ -2813,6 +3171,7 @@
   "physicalRecordsDescription": "Сохраняйте местоположение реальных предметов.",
   "pickCenterPoint": "Выбрать центральную точку",
   "picnicDays": "Воспоминания о пикниках",
+  "pictureInPicture": "Картинка в картинке",
   "pin": "Прикрепить",
   "pinLock": "Pin блокировка",
   "@pinLock": {
@@ -2925,6 +3284,7 @@
     }
   },
   "publicLink": "Публичная ссылка",
+  "publicCollectionLinkAccessDescription": "Любой, у кого есть эта ссылка, может открыть коллекцию без аккаунта Ente.",
   "publicLinkAccessDescription": "Любой, у кого есть ссылка, может открыть альбом без аккаунта Ente.",
   "publicLinkCollectDescription": "Любой, у кого есть эта ссылка, может добавить фотографии в ваш альбом.",
   "publicLinkEnabled": "Публичная ссылка включена",
@@ -3082,7 +3442,7 @@
   },
   "recoveryWaitTime": "Ожидание восстановления",
   "recoveryWaitTimeChangeWarning": "Изменение этого параметра приведет к отмене всех текущих попыток.",
-  "recoveryWaitTimeDescription": "Как скоро можно восстановить учетную запись после сканирования набора наследия?",
+  "recoveryWaitTimeDescription": "Как скоро можно восстановить учетную запись после сканирования набора «Наследия»?",
   "recoveryWarning": "Доверенный контакт пытается получить доступ к вашему аккаунту",
   "recoveryWarningBody": "{email} пытается восстановить ваш аккаунт.",
   "@recoveryWarningBody": {
@@ -3290,7 +3650,59 @@
   "retake": "Переснять",
   "retry": "Повторить",
   "review": "Предложения",
+  "reviewAgain": "Просмотрите еще раз",
+  "reviewKeptEverything": "В этом месяце вы сохранили всё.",
+  "reviewLetsGetStartedWith": "Давайте начнем с",
+  "@reviewLetsGetStartedWith": {
+    "description": "Caption above the month name on the Review old photos banner before any month has been started."
+  },
+  "reviewNextMonth": "Обзор в следующем месяце",
+  "reviewOldPhotos": "Просмотрите старые фотографии",
+  "reviewPercentReviewed": "{percent}% просмотрено",
+  "@reviewPercentReviewed": {
+    "placeholders": {
+      "percent": {
+        "example": "40",
+        "type": "int"
+      }
+    }
+  },
+  "reviewPickUpAgain": "Продолжить",
+  "@reviewPickUpAgain": {
+    "description": "Caption above the month name on the Review old photos banner when a month is partly reviewed."
+  },
+  "reviewProgressCount": "{reviewed} / {total} проверено",
+  "@reviewProgressCount": {
+    "placeholders": {
+      "reviewed": {
+        "example": "40",
+        "type": "int"
+      },
+      "total": {
+        "example": "60",
+        "type": "int"
+      }
+    }
+  },
+  "reviewRemovedItemsSummary": "{count, plural, one{Вы удалили {count} элемент.} other{Вы удалили {count} элементоа.}}",
+  "@reviewRemovedItemsSummary": {
+    "placeholders": {
+      "count": {
+        "example": "24",
+        "type": "int"
+      }
+    }
+  },
   "reviewSuggestions": "Посмотреть предложения",
+  "reviewYouReviewedYear": "Вы просмотрели {year}!",
+  "@reviewYouReviewedYear": {
+    "placeholders": {
+      "year": {
+        "example": "2026",
+        "type": "String"
+      }
+    }
+  },
   "revoke": "Отозвать",
   "revokeInvite": "Отозвать приглашение",
   "@revokeInvite": {
@@ -3306,7 +3718,7 @@
     }
   },
   "revokeInviteConfirmTitle": "Отозвать приглашение?",
-  "revokeLegacyKit": "Отозвать набор наследия",
+  "revokeLegacyKit": "Отозвать набор «Наследия»",
   "right": "Вправо",
   "ritualAddedToAlbum": "Добавлено в альбом",
   "ritualAddedToAlbumWithName": "Добавлено в {albumName}",
@@ -3492,6 +3904,7 @@
   "searchLocationEmptySection": "Группируйте фото, снятые в определённом радиусе от фото",
   "searchPeopleEmptySection": "Приглашайте людей, и здесь появятся все фото, которыми они поделились",
   "searchPersonsEmptySection": "Люди появятся здесь после завершения обработки и синхронизации",
+  "searchPhotosPeoplePlaces": "Поиск фотографий, людей, мест...",
   "searchResultCameraMake": "Производитель камеры",
   "@searchResultCameraMake": {
     "description": "Search result subtitle label for camera make matches"
@@ -3549,11 +3962,21 @@
     }
   },
   "searchSettings": "Настройки поиска",
+  "secondsCountShort": "{count} с",
+  "@secondsCountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
   "secret": "Секрет",
-  "secretCanNotBeEmpty": "Секретный код не может быть пустым",
   "security": "Безопасность",
   "securityDesc": "Шифрование, ключи восстановления, блокировка приложений и защита аккаунта",
-  "seeAllCollections": "Смотреть все коллекции",
+  "seeAll": "Показать все",
+  "seeAllCollections": "Все коллекции",
+  "seeLess": "Показать меньше",
   "seePublicAlbumLinksInApp": "Просматривать публичные ссылки на альбомы в приложении",
   "selectAlbumsToBackUpToEnte": "Выберите альбомы для резервного копирования в Ente",
   "selectAlbumToLikePhoto": "Выберите альбом, чтобы поставить отметку \"Нравится\" на это фото",
@@ -3565,6 +3988,7 @@
     "description": "Instruction for liking video"
   },
   "selectAll": "Выбрать все",
+  "selectAllConfirmationBody": "Все ваши дальнейшие действия, например, удаление, будут применяться ко всем элементам.",
   "selectAllShort": "Все",
   "@selectAllShort": {
     "description": "Text that appears in bottom right when you start to select multiple photos. When clicked, it selects all photos."
@@ -3588,6 +4012,20 @@
       "count": {
         "type": "int",
         "example": "3"
+      }
+    }
+  },
+  "selectedCountWithLimit": "{count}/{limit} выбрано",
+  "@selectedCountWithLimit": {
+    "description": "Selected item count and the selection limit",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      },
+      "limit": {
+        "type": "int",
+        "example": "50"
       }
     }
   },
@@ -3647,6 +4085,16 @@
   },
   "selectStartOfRange": "Выберите начало диапазона",
   "selectTime": "Выбрать время",
+  "selectYear": "Выбрать {year}",
+  "@selectYear": {
+    "description": "Accessibility label of the control that selects every month of a year.",
+    "placeholders": {
+      "year": {
+        "example": "2026",
+        "type": "String"
+      }
+    }
+  },
   "selectYourFace": "Выберите своё лицо",
   "selfiesWithThem": "Селфи с {name}",
   "@selfiesWithThem": {
@@ -3658,6 +4106,10 @@
   "@send": {
     "description": "Label for send button"
   },
+  "sendACopy": "Отправить копию",
+  "@sendACopy": {
+    "description": "Share a copy of the current photo or video using the system share sheet, as opposed to sending a viewing link"
+  },
   "sendCountInvites": "{count, plural, =0{Отправить приглашения} one{Отправить {count} приглашение} few{Отправить {count} приглашения} many{Отправить {count} приглашений} other{Отправить {count} приглашения}}",
   "@sendCountInvites": {
     "placeholders": {
@@ -3667,9 +4119,17 @@
       }
     }
   },
+  "sendFileToAnotherApp": "Отправить файл в другое приложение",
+  "@sendFileToAnotherApp": {
+    "description": "Subtitle for sending a copy of the current photo or video from the file viewer"
+  },
   "sendInvite": "Отправить приглашение",
   "sendLink": "Отправить ссылку",
   "sendLogsDescription": "Это отправит все журналы, чтобы помочь нам отладить вашу проблему. Хотя мы принимаем меры предосторожности, чтобы конфиденциальная информация не регистрировалась, мы рекомендуем вам просмотреть эти журналы, прежде чем делиться ими.",
+  "sendPhoto": "Отправить фото",
+  "@sendPhoto": {
+    "description": "Share a copy of the current photo using the system share sheet, as opposed to sending a viewing link"
+  },
   "sendQrCode": "Отправить QR-код",
   "sendToEmail": "Отправить на {email}",
   "@sendToEmail": {
@@ -3679,6 +4139,10 @@
         "example": "support@ente.com"
       }
     }
+  },
+  "sendVideo": "Отправить видео",
+  "@sendVideo": {
+    "description": "Share a copy of the current video using the system share sheet, as opposed to sending a viewing link"
   },
   "serverEndpoint": "Конечная точка сервера",
   "@serverEndpoint": {
@@ -3726,14 +4190,15 @@
   "settings": "Настройки",
   "setupComplete": "Настройка завершена",
   "setupFirstAccount": "Настройте свой аккаунт",
-  "setupLegacy": "Настроить Наследие",
+  "setupLegacy": "Настроить «Наследие»",
   "@setupLegacy": {
     "description": "Short action label on the home banner that opens Legacy setup"
   },
-  "setupLegacyDescription": "Выберите 3 человек, которым вы доверяете. Любые 2 из них вместе могут получить доступ к вашей информации - но не один из них.",
+  "setupLegacyDescription": "Выберите 3 доверенных людей. Любые двое из них вместе смогут получить доступ к вашей информации, но один человек не сможет этого сделать никогда.",
   "setupYourLegacy": "Настроить Наследие",
   "share": "Поделиться",
   "shareALink": "Поделиться ссылкой",
+  "shareAsVideo": "Поделиться в формате видео",
   "shareAnAlbum": "Поделиться альбомом",
   "shareCodeEarnStorage": "Удвойте объем вашего хранилища на Ente",
   "shareCodes": "Поделиться кодами",
@@ -3754,10 +4219,25 @@
     }
   },
   "sharedPhotoNotifications": "Новые общие фото и альбомы",
+  "sharedPhotoLocationWarningTitle": "Сохранить местоположение фото",
+  "sharedPhotoLocationWarningMessage": "На фотографиях, опубликованных в других приложениях, может отсутствовать их местоположение. Используйте “{addFromDevice}” в альбоме, чтобы сохранить их.",
+  "@sharedPhotoLocationWarningMessage": {
+    "description": "Precaution before backing up photos shared from another app. addFromDevice is the localized action label.",
+    "placeholders": {
+      "addFromDevice": {
+        "type": "String"
+      }
+    }
+  },
   "sharedPhotoNotificationsExplanation": "Новые фотографии и альбомы, на которых вы есть или которыми с вами поделились",
   "sharedWith": "Поделились с",
   "shareKey": "Поделиться ключом",
+  "shareLegacyDescription": "Отправьте каждую карту человеку, которому она предназначена. Ни одна карта не работает в одиночку.",
   "shareLink": "Поделиться ссылкой",
+  "shareLinkToThisItem": "Поделиться ссылкой на этот элемент",
+  "@shareLinkToThisItem": {
+    "description": "Subtitle for sending a viewing link to the current photo or video from the file viewer"
+  },
   "shareMemory": "Поделиться воспоминаниями",
   "shareMyVerificationID": "Вот мой идентификатор подтверждения: {verificationID} для ente.com.",
   "@shareMyVerificationID": {
@@ -3858,9 +4338,11 @@
   },
   "skip": "Пропустить",
   "skippedFiles": "Пропущенные файлы",
+  "sharedFilesSkipped": "Некоторые общие файлы не могут быть прочитаны или имеют такое же имя. Они были пропущены.",
   "slideshow": "Слайд-шоу",
   "slideshowSettings": "Настройки слайд-шоу",
   "smartMemories": "Умные воспоминания",
+  "smartRouting": "Умная маршрутизация",
   "smartSuggestions": "Умные рекомендации",
   "snowAdventures": "Зимнее приключение",
   "socialNotifications": "Лайки и комментарии",
@@ -3900,7 +4382,9 @@
   "sortAToZ": "А-Я",
   "sortNewestFirst": "Сначала новые",
   "sortOldestFirst": "Сначала старые",
+  "sortPhotos": "Сортировать фото",
   "sortZToA": "Я-А",
+  "speed": "Скорость",
   "sportsAction": "Игра",
   "sportsWithThem": "Спорт с {name}",
   "@sportsWithThem": {
@@ -3927,7 +4411,7 @@
       }
     }
   },
-  "startSnappingYourPhotosWillShowUpHere": "Начните снимать, и ваши фотографии появятся здесь",
+  "startSnappingYourPhotosWillShowUpHere": "Начните снимать, и ваши фотографии появятся здесь.",
   "startWithAddingPhotosOrFamiliarFaces": "Начните с добавления фотографий или знакомых лиц",
   "status": "Статус",
   "sticker": "Стикер",
@@ -3963,6 +4447,7 @@
       }
     }
   },
+  "straighten": "Выровнять",
   "streamDetails": "Информация о потоке",
   "streetArt": "Уличное искусство",
   "streetFood": "Уличная еда",
@@ -3982,6 +4467,48 @@
   "subscribe": "Подписаться",
   "subscribeToChangeLinkSetting": "Вам нужна платная подписка, чтобы изменить эту ссылку.",
   "subscribeToEnableSharing": "Вам нужна активная платная подписка, чтобы включить общий доступ.",
+  "subscriptionLearnMore": "Узнать больше",
+  "subscriptionCurrentPlan": "Текущий тариф",
+  "subscriptionFaqDescription": "Ответы на ваши вопросы",
+  "subscriptionFamilyDescription": "Поделитесь вашим тарифом с семьей",
+  "subscriptionPaidPlansLockerNote": "Все платные тарифы включают в себя {count} элементов в {appName}.",
+  "@subscriptionPaidPlansLockerNote": {
+    "description": "Note below Photos subscription plans. The Locker app name is styled as a link.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "subscriptionContinueWithPlan": "Продолжить с тарифом {storage}",
+  "@subscriptionContinueWithPlan": {
+    "description": "Continue button on the Photos plan picker with the selected storage allowance",
+    "placeholders": {
+      "storage": {
+        "type": "String"
+      }
+    }
+  },
+  "subscriptionLockerItems": "+ {count} элементов в {appName}",
+  "@subscriptionLockerItems": {
+    "description": "Locker allowance included with a Photos plan",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "appName": {
+        "type": "String",
+        "description": "Placeholder for the styled Locker app name"
+      }
+    }
+  },
+  "subscriptionLockerTitle": "Некоторые вещи\nзаслуживают Locker.",
+  "subscriptionLockerDescription": "Паспорта, свидетельства и другие важные документы. Храните их в тайне и вместе.",
   "subscription": "Подписка",
   "subscriptionRequiredForSharing": "Для публикации ссылок требуется платная подписка",
   "subWillBeCancelledOn": "Ваша подписка будет отменена {endDate}",
@@ -4133,6 +4660,7 @@
   },
   "totalSize": "Общий размер",
   "trash": "Корзина",
+  "trashAutoDeleteNotice": "Элементы в корзине окончательно удаляются через 30 дней",
   "restoreOrPermanentlyDeleteItems": "Восстановить или навсегда удалить элементы",
   "trashClearedSuccessfully": "Корзина успешно очищена",
   "trashCode": "Удалить код?",
@@ -4237,6 +4765,7 @@
   "unavailableReferralCode": "Этот код уже используется",
   "uncategorized": "Без категории",
   "uncategorizedItemsWillShowUpHere": "Элементы без категории будут отображаться здесь",
+  "uncategorizedUploadHint": "Если вы пропустите это, то элемент станет «Без категории»",
   "undo": "Отменить",
   "unhide": "Не скрывать",
   "unhideToAlbum": "Перенести в альбом",
@@ -4247,6 +4776,7 @@
   "@unlock": {
     "description": "Short action label used as the system authentication reason when unlocking the app"
   },
+  "unlockPdf": "Разблокировать",
   "unnamedCollection": "Коллекция без названия",
   "unnamedPeopleDoingSomethingTogether": "Делаем вместе",
   "unnamedPeopleSpotlight": "Знакомое лицо",
@@ -4335,6 +4865,7 @@
     }
   },
   "uploadingSingleMemory": "Сохранение 1 воспоминания...",
+  "uploadItemsRemoved": "Нет элементов для загрузки",
   "uploadIsIgnoredDueToIgnorereason": "Загрузка игнорируется из-за {ignoreReason}",
   "@uploadIsIgnoredDueToIgnorereason": {
     "placeholders": {
@@ -4372,6 +4903,10 @@
   "@useRecoveryKey": {
     "description": "Use recovery key button label"
   },
+  "useTwoFactorInstead": "Вместо этого использовать 2FA",
+  "@useTwoFactorInstead": {
+    "description": "Link on the passkey verification screen to verify with an authenticator code instead"
+  },
   "username": "Имя пользователя",
   "usernameHint": "Логин или email",
   "useSelectedPhoto": "Использовать выбранное фото",
@@ -4383,6 +4918,10 @@
         "example": "20 GB"
       }
     }
+  },
+  "validEmailAddress": "Действительный email-адрес",
+  "@validEmailAddress": {
+    "description": "Success message under the email field once the address is valid"
   },
   "validTill": "Действительно до {endDate}",
   "@validTill": {
@@ -4507,6 +5046,16 @@
       "name": {}
     }
   },
+  "yearInAFlash": "{year} в мгновение ока",
+  "@yearInAFlash": {
+    "description": "Title of a memory that flips quickly through the photos of one year",
+    "placeholders": {
+      "year": {
+        "type": "int",
+        "example": "2023"
+      }
+    }
+  },
   "yearly": "Ежегодно",
   "@yearly": {
     "description": "The text to display for yearly plans",
@@ -4518,6 +5067,10 @@
       "count": {}
     }
   },
+  "year": "год",
+  "@year": {
+    "description": "Billing period suffix on the pricing page (/year)"
+  },
   "yearShort": "год",
   "@yearShort": {
     "description": "Appears in pricing page (/yr)"
@@ -4526,7 +5079,7 @@
   "yesCancel": "Да, отменить",
   "yesConvertToViewer": "Да, перевести в зрители",
   "yesDelete": "Да, удалить",
-  "yesDeleteCollections": "Да, удалить {count, plural, one{коллекция} other{коллекций}}",
+  "yesDeleteCollections": "Да, удалить {count, plural, one{коллекцию} other{коллекций}}",
   "@yesDeleteCollections": {
     "description": "Button label for confirming deletion of one or more collections",
     "placeholders": {
@@ -4555,7 +5108,7 @@
     }
   },
   "youAreOnTheLatestVersion": "Вы используете последнюю версию",
-  "youCannotAddYourselfAsLegacyContact": "Вы не можете добавить себя в качестве доверенного контакта",
+  "youCannotAddYourselfAsLegacyContact": "Вы не можете добавить себя в качестве контакта своего «Наследия»",
   "youCannotDowngradeToThisPlan": "Вы не можете понизить до этого тарифа",
   "youCannotShareWithYourself": "Вы не можете поделиться с самим собой",
   "youHaveNoFileSuggestedForDeletion": "У вас нет файлов, которые были предложены для удаления",
@@ -4587,6 +5140,31 @@
   "youveNoDuplicateCodesThatCanBeCleared": "У вас нет повторяющихся кодов, которые можно было бы удалить",
   "youveNoDuplicateFilesThatCanBeCleared": "У вас нет дубликатов файлов, которые можно удалить",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "В этом альбоме нет файлов, которые можно удалить",
+  "go": "Вперед",
+  "nearestMapPlace": "Ближайший {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kochi"
+      },
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "nearestPhotosAway": "Ближайшие фотографии находятся на {distance} от вас",
+  "@nearestPhotosAway": {
+    "placeholders": {
+      "distance": {
+        "type": "String",
+        "example": "52 km"
+      }
+    }
+  },
+  "zoomIn": "Увеличить",
+  "zoomOut": "Уменьшить",
   "zoomOutToSeePhotos": "Уменьшите масштаб, чтобы увидеть фото",
   "backupPausedFreeUpDeviceStorage": "Резервное копирование приостановлено. Освободите место на этом устройстве, чтобы продолжить.",
   "cameraPermissionRequired": "Для фотографирования необходим доступ к камере.",
@@ -4607,6 +5185,24 @@
     "description": "Written in the voice of the account owner, addressed to the sheet holder"
   },
   "legacyKitSheetHowToRecover": "Как восстановить мой аккаунт",
+  "legacyKitSheetStepGetAnother": "Это лист {index} из {total}. Попросите {names} прислать свои. Вам нужен еще всего один.",
+  "@legacyKitSheetStepGetAnother": {
+    "description": "First recovery step. {names} is a list of the other sheet holders, already joined and emphasised",
+    "placeholders": {
+      "index": {
+        "type": "int",
+        "example": "1"
+      },
+      "total": {
+        "type": "int",
+        "example": "3"
+      },
+      "names": {
+        "type": "String",
+        "example": "Alex or Lawyer"
+      }
+    }
+  },
   "legacyKitSheetNameJoinerOr": " или ",
   "@legacyKitSheetNameJoinerOr": {
     "description": "Joins the last two sheet holder names in legacyKitSheetStepGetAnother. Keep the surrounding spaces"
@@ -4647,7 +5243,7 @@
   },
   "grantAccess": "Предоставить доступ",
   "sharePhotos": "Поделиться фотографиями",
-  "sharePersonPhotos": "Поделиться фотографиями с {name}",
+  "sharePersonPhotos": "Поделиться фотографиями: {name}",
   "@sharePersonPhotos": {
     "placeholders": {
       "name": {
@@ -4674,7 +5270,7 @@
   },
   "personShareFailedTitle": "Не удалось поделиться фотографиями",
   "personShareFailedBody": "Не удалось создать общий альбом. Ваши фотографии и выбранные изображения остались без изменений. Пожалуйста, попробуйте еще раз.",
-  "personShareRollbackFailed": "Публикация не завершилась, и удалить альбом “{name}” не удалось. Он остается в альбомах и может содержать активную общедоступную ссылку. Просмотрите или удалите её, прежде чем повторять попытку. Ваши исходные фотографии в безопасности.",
+  "personShareRollbackFailed": "Публикация не завершилась, и удалить альбом “{name}” не удалось. Он остается в альбомах и может содержать активную общедоступную ссылку. Прежде чем повторить попытку, откройте этот альбом в разделе «Альбомы» и проверьте его содержимое или удалите альбом. Ваши исходные фотографии в безопасности.",
   "@personShareRollbackFailed": {
     "placeholders": {
       "name": {
@@ -4694,7 +5290,7 @@
   "youAreViewer": "Вы смотрите",
   "youAreCollaborator": "Вы соавтор",
   "youAreAdmin": "Вы админ",
-  "emptyAlbumShareMessage": "Вы еще ни с кем не делились этим альбомом.",
+  "emptyAlbumShareMessage": "Добавьте человека, чтобы\nподелиться с ним своим альбомом",
   "addPeople": "Добавить людей",
   "fromYourContacts": "Из ваших контактов",
   "chooseAccess": "Выберите доступ",
@@ -4702,9 +5298,57 @@
   "viewerRoleDescription": "Просмотреть и скачать фотографии",
   "collaboratorRoleDescription": "Плюс добавляют свои собственные фотографии",
   "adminRoleDescription": "Плюс добавление и удаление людей",
+  "addAsViewers": "{count, plural, one{Добавить на просмотр} other{Добавить на просмотры}}",
+  "@addAsViewers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addAsCollaborators": "{count, plural, one{Добавить в качестве соавтора} other{Добавить в качестве соавторов}}",
+  "@addAsCollaborators": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addAsAdmins": "{count, plural, one{Добавить в качестве администратора} other{Добавить в качестве администраторов}}",
+  "@addAsAdmins": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "noEnteAccountWithThisEmail": "Нет аккаунта Ente с таким адресом электронной почты.",
   "shareALinkInline": "Поделиться ссылкой.",
   "personAlreadyHasAccess": "У этого человека уже есть доступ.",
+  "removePersonTitle": "Удалить {name}?",
+  "@removePersonTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removePersonBody": "{count, plural, =0{Они потеряют доступ к этому альбому.} one{Они потеряют доступ к этому альбому. Фотографии {count} которые они добавили, будут удалены.} other{Они потеряют доступ к этому альбому. Фотографии {count} которые они добавили, будут удалены.}}",
+  "@removePersonBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leaveAlbumTitle": "Покинуть {album}?",
+  "@leaveAlbumTitle": {
+    "placeholders": {
+      "album": {
+        "type": "String"
+      }
+    }
+  },
   "notEnoughStorageTitle": "Недостаточно места для хранения",
   "notEnoughStorageBody": "У вас недостаточно свободного места на Ente для добавления новых фотографий. Освободите место или обновите тариф, чтобы продолжать добавлять фотографии."
 }

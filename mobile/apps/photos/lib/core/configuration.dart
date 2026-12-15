@@ -2,12 +2,15 @@ import "dart:async";
 import "dart:io";
 
 import 'package:backup_exclusion/backup_exclusion.dart';
-import 'package:ente_account_deletion/account_deletion.dart';
+import 'package:ente_account_settings/account_settings.dart';
+import 'package:ente_base/models/accounts.dart' show accountsKeyAttributes;
 import 'package:ente_contacts/contacts.dart';
 import "package:ente_crypto/ente_crypto.dart";
 import 'package:ente_lock_screen/lock_screen_host.dart';
+import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:flutter/services.dart";
+import "package:flutter/widgets.dart";
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
@@ -35,6 +38,7 @@ import 'package:photos/events/user_logged_out_event.dart';
 import 'package:photos/gateways/users/models/key_attributes.dart';
 import 'package:photos/module/upload/upload_artifact.dart';
 import 'package:photos/service_locator.dart';
+import 'package:photos/services/account/user_service.dart';
 import 'package:photos/services/authenticated_session.dart';
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/favorites_service.dart';
@@ -51,15 +55,24 @@ import 'package:photos/services/photos_contacts_service.dart';
 import 'package:photos/services/search_service.dart';
 import 'package:photos/services/sync/sync_service.dart';
 import 'package:photos/services/video_preview_service.dart';
+import 'package:photos/settings/local_settings.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
+import 'package:photos/src/rust/third_party/ente_frb_lib/active_sessions.dart'
+    as active_sessions;
+import 'package:photos/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
+import 'package:photos/src/rust/third_party/ente_frb_lib/security.dart'
+    as security;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-class Configuration implements LockScreenHost, AccountDeletionHost {
+class Configuration implements LockScreenHost, AccountSettingsHost {
   Configuration._privateConstructor();
 
   static final Configuration instance = Configuration._privateConstructor();
+
+  @override
+  late final LockPolicy lockPolicy = lock.lockPolicy(legacyPhotos: true);
 
   static const emailKey = "email";
   static const keyAttributesKey = "key_attributes";
@@ -69,6 +82,7 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
   static const tokenKey = "token";
   static const hasSecureTokenKey = "has_secure_token";
   static const encryptedTokenKey = "encrypted_token";
+  static const pqEncryptedTokenKey = "pq_encrypted_token";
   static const userIDKey = "user_id";
   static const hasMigratedSecureStorageKey = "has_migrated_secure_storage";
   static const anonymousUserIDKey = "anonymous_user_id";
@@ -136,7 +150,15 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
           await logout(autoLogout: true);
         }
       }
-      if (_cachedToken == null) {
+      if (_cachedToken == null &&
+          LocalSettings(preferences).isLocalGalleryMode) {
+        await _secureStorage.delete(key: tokenKey);
+        await setKey(null);
+        await setSecretKey(null);
+        if (Platform.isAndroid) {
+          await NotificationKeyService.setNotificationPrivateKey(null);
+        }
+      } else if (_cachedToken == null) {
         _logger.info(
           "(for debugging) Token not found, deleting all secure storage data",
         );
@@ -289,6 +311,13 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
       _logger.warning("Failed to clear video cache", e);
     }
 
+    try {
+      await deleteDirectoryContents(_thumbnailCacheDirectory);
+      await deleteDirectoryContents(_personFaceThumbnailCacheDirectory);
+    } catch (e) {
+      _logger.warning("Failed to clear thumbnail cache", e);
+    }
+
     await SimilarImagesService.instance.clearCache();
     await IgnoredFilesService.instance.reset();
     unawaited(HomeWidgetService.instance.clearWidget(autoLogout));
@@ -335,6 +364,7 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
     } else {
       await _preferences.setBool("auto_logout", true);
     }
+    await LockScreenSettings.instance.clearAfterLogout();
   }
 
   Future<void> _clearTempFolderOnLogout() async {
@@ -384,6 +414,19 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
   }
 
   @override
+  LockScreenData? get lockScreenData {
+    if (LocalSettings(_preferences).isLocalGalleryMode) {
+      return const LockScreenData();
+    }
+    if (hasConfiguredAccount()) {
+      return LockScreenData(logoutThisDevice: logoutThisDevice);
+    }
+    return isLoggedIn() || _preferences.containsKey(hasSecureTokenKey)
+        ? const LockScreenData()
+        : null;
+  }
+
+  @override
   bool isLoggedIn() {
     return getToken() != null;
   }
@@ -405,14 +448,35 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
     await _preferences.setBool(hasSecureTokenKey, true);
   }
 
-  Future<void> setEncryptedToken(String encryptedToken) async {
-    await _preferences.setString(encryptedTokenKey, encryptedToken);
+  Future<void> setEncryptedToken(
+    String? encryptedToken,
+    String? pqEncryptedToken,
+  ) async {
+    for (final (key, token) in [
+      (encryptedTokenKey, encryptedToken),
+      (pqEncryptedTokenKey, pqEncryptedToken),
+    ]) {
+      if (token == null) {
+        await _preferences.remove(key);
+      } else {
+        await _preferences.setString(key, token);
+      }
+    }
   }
 
   String? getEncryptedToken() {
     return _preferences.getString(encryptedTokenKey);
   }
 
+  String? getPqEncryptedToken() {
+    return _preferences.getString(pqEncryptedTokenKey);
+  }
+
+  bool hasEncryptedToken() {
+    return getEncryptedToken() != null || getPqEncryptedToken() != null;
+  }
+
+  @override
   String? getEmail() {
     return _preferences.getString(emailKey);
   }
@@ -452,14 +516,45 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
 
   @override
   Future<void> deleteAccount({
-    required String encryptedChallenge,
+    required String challenge,
     required String reason,
     String? feedback,
   }) => account_deletion.deleteAccount(
     session: authenticatedSession(),
-    encryptedChallenge: encryptedChallenge,
+    challenge: challenge,
     reason: reason,
     feedback: feedback,
+  );
+
+  @override
+  Future<void> logoutLocally() => logout();
+
+  @override
+  Future<List<ActiveSession>> listActiveSessions() =>
+      active_sessions.listActiveSessions(session: authenticatedSession());
+
+  @override
+  Future<void> revokeActiveSession(String id) => active_sessions
+      .revokeActiveSession(session: authenticatedSession(), id: id);
+
+  @override
+  Future<void> logoutThisDevice(BuildContext context) =>
+      UserService.instance.logout(context);
+
+  @override
+  Future<void> setEmailMfa(bool enabled) async {
+    await security.setEmailMfa(
+      session: authenticatedSession(),
+      enabled: enabled,
+    );
+    await UserService.instance.setEmailMFAStatus(enabled);
+  }
+
+  @override
+  Future<void> setupSrp(String password) => security.setupSrp(
+    session: authenticatedSession(),
+    password: password,
+    keyAttributes: accountsKeyAttributes(getKeyAttributes()!.toMap()),
   );
 
   Future<void> setKey(String? key) async {
@@ -516,6 +611,14 @@ class Configuration implements LockScreenHost, AccountDeletionHost {
 
   bool hasConfiguredAccount() {
     return isLoggedIn() && _key != null;
+  }
+
+  bool get isMissingRecoveryKey {
+    if (!hasConfiguredAccount()) return false;
+    final attributes = getKeyAttributes();
+    return attributes != null &&
+        ((attributes.recoveryKeyEncryptedWithMasterKey ?? '').isEmpty ||
+            (attributes.recoveryKeyDecryptionNonce ?? '').isEmpty);
   }
 
   void setVolatilePassword(String volatilePassword) {

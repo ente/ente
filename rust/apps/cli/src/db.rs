@@ -33,19 +33,25 @@ pub fn connect(path: &Path, key: &DbKey, create: bool) -> Result<Connection> {
     connection
         .query_row("PRAGMA cipher_version", [], |row| row.get::<_, String>(0))
         .context("this CLI build does not support encrypted databases")?;
-    let mut encoded_key = Zeroizing::new(String::from("x'"));
-    for byte in &key.0 {
-        use std::fmt::Write;
-        write!(encoded_key, "{byte:02x}")?;
-    }
-    encoded_key.push('\'');
-    connection.pragma_update(None, "key", encoded_key.as_str())?;
+    connection.pragma_update(None, "key", sqlcipher_key(key).as_str())?;
     connection
         .query_row("SELECT count(*) FROM sqlite_master", [], |row| {
             row.get::<_, i64>(0)
         })
         .context("cannot open the encrypted database")?;
     Ok(connection)
+}
+
+pub fn sqlcipher_key(key: &DbKey) -> Zeroizing<String> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = Zeroizing::new(String::with_capacity(key.0.len() * 2 + 3));
+    encoded.push_str("x'");
+    for byte in &key.0 {
+        encoded.push(char::from(HEX[usize::from(byte >> 4)]));
+        encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    encoded.push('\'');
+    encoded
 }
 
 pub fn scratch(path: &Path) -> Result<Connection> {

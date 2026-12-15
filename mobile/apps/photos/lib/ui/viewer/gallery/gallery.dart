@@ -182,6 +182,8 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
   ModalRoute<dynamic>? _layoutPreviewRoute;
   bool _needsLayoutRefresh = false;
   int _activeFileLoads = 0;
+  bool _isLoadingFiles = false;
+  bool _needsAnotherFullReload = false;
   List<EnteFile> _allGalleryFiles = [];
   final _scrollController = ScrollController();
   final _headerKey = GlobalKey();
@@ -267,14 +269,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
           _logger.info(
             "${isPriorityEvent ? 'Priority' : 'Soft'} refresh on ${event.reason}",
           );
-          final result = await _loadFiles();
-          final bool hasTriggeredSetState = _onFilesLoaded(result.files);
-          if (hasTriggeredSetState && kDebugMode) {
-            _logger.info("Reloaded gallery on ${event.reason}");
-          }
-          if (!hasTriggeredSetState && mounted) {
-            _updateGalleryGroups();
-          }
+          _loadFilesOneAtATime();
         });
       });
     }
@@ -306,8 +301,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
                 if (!mounted) return;
                 groupHeaderExtent = measuredHeaderExtent ?? groupHeaderExtent;
               }
-              final result = await _loadFiles();
-              _setFilesAndReload(result.files);
+              _loadFilesOneAtATime();
             });
           }),
         );
@@ -319,16 +313,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
       _onFilesLoaded(widget.initialFiles!);
     }
 
-    _loadFiles(limit: kInitialLoadLimit).then((result) async {
-      _setFilesAndReload(result.files);
-      if (result.hasMore) {
-        final result = await _loadFiles();
-        _setFilesAndReload(result.files);
-        _allFilesLoaded = true;
-      } else {
-        _allFilesLoaded = true;
-      }
-    });
+    _loadFilesOneAtATime(firstLimit: kInitialLoadLimit);
 
     if (!_groupType.showGroupHeader()) {
       groupHeaderExtent = GalleryGroups.spacing;
@@ -738,10 +723,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         final updateFile = genIDToUploadedFiles[file.generatedID!];
         if (updateFile != null &&
             updateFile.localID == file.localID &&
-            areFromSameDay(
-              updateFile.creationTime ?? 0,
-              file.creationTime ?? 0,
-            )) {
+            _keepsGalleryPosition(updateFile, file)) {
           final file = _allGalleryFiles[i];
           if (widget.selectedFiles != null) {
             widget.selectedFiles!.mutateFile(file, () {
@@ -841,11 +823,19 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
             .toList()
           ..sort(_compareGalleryFiles);
     if (filesToAdd.isNotEmpty) {
+      if (_allGalleryFiles.isNotEmpty &&
+          _carriesLocalDateTime(_allGalleryFiles) !=
+              _carriesLocalDateTime(filesToAdd)) {
+        return false;
+      }
       _setFilesAndReload(_mergeGalleryFiles(filesToAdd));
     }
     _logger.info('Added ${filesToAdd.length} new local files in memory');
     return true;
   }
+
+  bool _carriesLocalDateTime(List<EnteFile> files) =>
+      files.any((file) => file.localDateTime != null);
 
   List<EnteFile> _mergeGalleryFiles(List<EnteFile> filesToAdd) {
     final merged = <EnteFile>[];
@@ -868,8 +858,17 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
     return merged;
   }
 
+  bool _keepsGalleryPosition(EnteFile uploaded, EnteFile shown) {
+    final shownLocalDateTime = shown.localDateTime;
+    return shownLocalDateTime == null
+        ? areFromSameDay(uploaded.creationTime ?? 0, shown.creationTime ?? 0)
+        : uploaded.metadataWallClock == shownLocalDateTime;
+  }
+
   int _compareGalleryFiles(EnteFile first, EnteFile second) {
-    var result = (first.creationTime ?? 0).compareTo(second.creationTime ?? 0);
+    var result = (first.localDateTime ?? first.creationTime ?? 0).compareTo(
+      second.localDateTime ?? second.creationTime ?? 0,
+    );
     if (result == 0) {
       result = (first.modificationTime ?? 0).compareTo(
         second.modificationTime ?? 0,
@@ -885,6 +884,40 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         allFiles: _allFilesWithDummies,
         selectedFiles: widget.selectedFiles!,
       );
+    }
+  }
+
+  void _loadFilesOneAtATime({int? firstLimit}) {
+    if (_isLoadingFiles) {
+      _needsAnotherFullReload = true;
+      return;
+    }
+    _isLoadingFiles = true;
+    unawaited(
+      _drainFileLoads(firstLimit).whenComplete(() => _isLoadingFiles = false),
+    );
+  }
+
+  Future<void> _drainFileLoads(int? firstLimit) async {
+    int? limit = firstLimit;
+    do {
+      _needsAnotherFullReload = false;
+      try {
+        await _loadAndShowFiles(limit);
+      } catch (_) {
+        if (!_needsAnotherFullReload || !mounted) rethrow;
+      }
+      limit = null;
+    } while (_needsAnotherFullReload && mounted);
+  }
+
+  Future<void> _loadAndShowFiles(int? limit) async {
+    final result = await _loadFiles(limit: limit);
+    _setFilesAndReload(result.files);
+    if (limit != null && result.hasMore) {
+      _needsAnotherFullReload = true;
+    } else {
+      _allFilesLoaded = true;
     }
   }
 

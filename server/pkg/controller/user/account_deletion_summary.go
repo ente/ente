@@ -16,7 +16,7 @@ func (c *UserController) GetAccountDeletionSummary(ctx context.Context, userID i
 
 	g := new(errgroup.Group)
 	g.Go(func() error {
-		count, err := c.UserCacheController.GetUserFileCountWithCache(userID, ente.Photos)
+		_, count, err := c.UserCacheController.GetUsageAndFileCount(ctx, userID, ente.Photos)
 		if err != nil {
 			return stacktrace.Propagate(err, "failed to get photos file count")
 		}
@@ -24,7 +24,7 @@ func (c *UserController) GetAccountDeletionSummary(ctx context.Context, userID i
 		return nil
 	})
 	g.Go(func() error {
-		count, err := c.UserCacheController.GetUserFileCountWithCache(userID, ente.Locker)
+		_, count, err := c.UserCacheController.GetUsageAndFileCount(ctx, userID, ente.Locker)
 		if err != nil {
 			return stacktrace.Propagate(err, "failed to get locker file count")
 		}

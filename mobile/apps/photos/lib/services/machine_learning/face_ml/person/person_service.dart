@@ -2,14 +2,13 @@ import "dart:async";
 import "dart:convert";
 import "dart:developer";
 
-import "package:computer/computer.dart";
 import "package:ente_contacts/contacts.dart" as contacts;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
-import "package:photos/db/ml/base.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/events/diff_sync_complete_event.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/gateways/entity/models/type.dart";
@@ -28,6 +27,7 @@ import "package:photos/utils/contact_string_util.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:photos/utils/face_crop_util.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:worker_pool/worker_pool.dart";
 
 typedef ManualPersonAssignmentResult = ({
   PersonEntity person,
@@ -44,7 +44,7 @@ class PersonService {
   static const String _appliedCGroupSyncTimeKeyPrefix =
       "person_feedback_applied_cgroup_sync_time";
   final EntityService entityService;
-  final IMLDataDB<int> faceMLDataDB;
+  final MLDataDB faceMLDataDB;
   final SharedPreferences prefs;
   final PhotosContactsService _contactsService;
   final Future<Uint8List?> Function(PersonEntity) _contactPhotoBuilder;
@@ -95,7 +95,7 @@ class PersonService {
 
   static void init(
     EntityService entityService,
-    IMLDataDB<int> faceMLDataDB,
+    MLDataDB faceMLDataDB,
     SharedPreferences prefs,
   ) {
     final bool isFirstInit = _instance == null;
@@ -222,21 +222,27 @@ class PersonService {
       _cachedRemoteSyncTime = remoteSyncTime;
       _invalidatePersonCache();
     }
-    if (_cachedPersonsFuture == null) {
-      final generation = _personCacheGeneration;
-      _cachedPersonsFuture = _fetchAndCachePersons(generation);
+    final cached = _cachedPersonsFuture;
+    if (cached != null) return cached;
+
+    final load = _fetchAndCachePersons(_personCacheGeneration);
+    _cachedPersonsFuture = load;
+    try {
+      return await load;
+    } catch (_) {
+      if (identical(_cachedPersonsFuture, load)) {
+        _cachedPersonsFuture = null;
+      }
+      rethrow;
     }
-    return _cachedPersonsFuture!;
   }
 
   Future<List<PersonEntity>> _fetchAndCachePersons(int generation) async {
     logger.finest("reading all persons from local db");
     final entities = await entityService.getEntities(EntityType.cgroup);
-    final persons = await Computer.shared().compute(
-      _decodePersonEntities,
-      param: {"entity": entities},
-      taskName: "decode_person_entities",
-    );
+    final persons = await WorkerPool.shared.run(_decodePersonEntities, {
+      "entity": entities,
+    }, name: "decode_person_entities");
     if (generation != _personCacheGeneration) {
       return persons;
     }

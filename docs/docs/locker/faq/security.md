@@ -42,13 +42,15 @@ Your data is as safe as your password is strong.
 
 ### Where is my data stored? {#locker-data-location}
 
-Your encrypted data is stored redundantly across multiple providers in the EU:
+Your data is stored in data centers in different countries in the EU. Your
+encrypted files are replicated to 2 providers, and our servers and database run
+with a third:
 
-- Amsterdam, Netherlands
-- Paris, France
-- Frankfurt, Germany
+- Amsterdam, Netherlands (object storage)
+- Frankfurt, Germany (object storage)
+- Paris, France (servers and database)
 
-We store 3 copies across 3 providers in 3 countries for reliability.
+We store 2 copies across 2 providers in 2 countries for reliability.
 
 ## Account Security
 

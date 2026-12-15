@@ -32,7 +32,7 @@ async fn start_email_login(
         .await;
     let ott = server.mock("POST", "/users/ott").create_async().await;
     server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .with_body(response.to_string())
         .create_async()
         .await;
@@ -66,6 +66,63 @@ async fn login_without_srp_requests_an_email_code() {
 }
 
 #[tokio::test]
+async fn login_without_srp_sets_it_up_with_the_new_token_and_ignores_failures() {
+    let generated =
+        auth::generate_keys_with_strength("password", KeyDerivationStrength::Interactive).unwrap();
+    let token = [255; 32];
+    let mut server = Server::new_async().await;
+    server
+        .mock("GET", "/users/srp/attributes?email=user%40example.org")
+        .with_status(404)
+        .create_async()
+        .await;
+    server.mock("POST", "/users/ott").create_async().await;
+    server
+        .mock("POST", "/users/verify-email?pq=true")
+        .with_body(
+            json!({"id": 77, "keyAttributes": generated.key_attributes,
+            "token": b64::encode_url_safe(&token)})
+            .to_string(),
+        )
+        .create_async()
+        .await;
+    let setup = server
+        .mock("POST", "/users/srp/setup")
+        .match_header("x-auth-token", b64::encode_url_safe(&token).as_str())
+        .with_status(400)
+        .with_body(r#"{"code":"BAD_REQUEST","message":"SRP setup already complete"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let details = server
+        .mock("GET", "/users/details/v2")
+        .match_header("x-auth-token", Matcher::Missing)
+        .with_body(r#"{"email":"user@example.org"}"#)
+        .create_async()
+        .await;
+    let client = make_client(server.url());
+    let (mut flow, _) = LoginFlow::start(&client, "user@example.org".into())
+        .await
+        .unwrap();
+    assert!(matches!(
+        flow.submit_code(&client, "123456").await.unwrap(),
+        LoginStep::Password
+    ));
+    assert!(matches!(
+        flow.submit_password(&client, "wrong").await,
+        Err(Error::IncorrectPassword)
+    ));
+    let LoginStep::Complete(account) = flow.submit_password(&client, "password").await.unwrap()
+    else {
+        panic!("login did not complete");
+    };
+    assert_eq!(account.secrets.token, token);
+    setup.assert_async().await;
+    client.email().await.unwrap();
+    details.assert_async().await;
+}
+
+#[tokio::test]
 async fn email_login_retries_password_and_accepts_plain_token() {
     let generated =
         auth::generate_keys_with_strength("password", KeyDerivationStrength::Interactive).unwrap();
@@ -80,6 +137,11 @@ async fn email_login_retries_password_and_accepts_plain_token() {
         json!({"id": 77, "keyAttributes": attributes, "token": b64::encode_url_safe(&token)}),
     )
     .await;
+    let setup = server
+        .mock("POST", "/users/srp/setup")
+        .expect(0)
+        .create_async()
+        .await;
 
     assert!(matches!(
         flow.submit_password(&client, "password").await,
@@ -111,6 +173,7 @@ async fn email_login_retries_password_and_accepts_plain_token() {
         flow.submit_password(&client, "password").await,
         Err(Error::InvalidInput(_))
     ));
+    setup.assert_async().await;
 }
 
 #[tokio::test]
@@ -178,9 +241,10 @@ async fn login_retries_email_and_totp() {
         auth::generate_keys_with_strength(password, KeyDerivationStrength::Interactive).unwrap();
     let key_attributes = generated.key_attributes;
     let public_key = b64::decode(&key_attributes.public_key).unwrap();
+    let token = [b"auth-token".as_slice(), &[7; 32]].concat();
     let encrypted_token = b64::encode(
         &crypto::sealed::seal(
-            b"plain-auth-token",
+            &token,
             &crypto::PublicKey::try_from_slice(&public_key).unwrap(),
         )
         .unwrap(),
@@ -220,25 +284,25 @@ async fn login_retries_email_and_totp() {
         .await;
 
     let expired_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"ott": "expired"})))
         .with_status(410)
         .create_async()
         .await;
     let incorrect_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"ott": "wrong"})))
         .with_status(401)
         .create_async()
         .await;
     let invalid_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(json!({"ott": "invalid"})))
         .with_status(400)
         .create_async()
         .await;
     let verify_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"ott": "123456"})))
         .with_status(200)
         .with_body(
@@ -254,13 +318,13 @@ async fn login_retries_email_and_totp() {
         .await;
 
     let incorrect_totp = server
-        .mock("POST", "/users/two-factor/verify")
+        .mock("POST", "/users/two-factor/verify?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({"code": "wrong"})))
         .with_status(401)
         .create_async()
         .await;
     let verify_totp = server
-        .mock("POST", "/users/two-factor/verify")
+        .mock("POST", "/users/two-factor/verify?pq=true")
         .match_body(Matcher::PartialJson(
             serde_json::json!({"sessionID": "session-1", "code": "654321"}),
         ))
@@ -315,7 +379,7 @@ async fn login_retries_email_and_totp() {
     };
 
     assert_eq!(result.user_id, 77);
-    assert_eq!(result.secrets.token, b"plain-auth-token");
+    assert_eq!(result.secrets.token, token);
     assert_eq!(result.recovery_key, recovery_key);
 
     srp_attrs.assert_async().await;
@@ -347,7 +411,7 @@ async fn totp_errors_are_preserved() {
             LoginStep::SecondFactor { totp: true, .. }
         ));
         let verify = server
-            .mock("POST", "/users/two-factor/verify")
+            .mock("POST", "/users/two-factor/verify?pq=true")
             .with_status(status)
             .create_async()
             .await;
@@ -406,9 +470,8 @@ fn recovery_unlocks_the_same_account_for_hex_and_mnemonic() {
     .unwrap();
     let recovery_key = &*keys.private_key_attributes.recovery_key;
     let mnemonic = auth::recovery_key_to_mnemonic(&hex::decode(recovery_key).unwrap()).unwrap();
-    let client = make_client("https://api.ente.com".into());
     for value in [recovery_key, mnemonic.as_str()] {
-        let account = client.recover_account(&response, value).unwrap();
+        let account = recover_account(&response, value).unwrap();
         assert_eq!(account.secrets.token, token);
         assert_eq!(
             b64::encode(&account.secrets.master_key),
@@ -420,13 +483,13 @@ fn recovery_unlocks_the_same_account_for_hex_and_mnemonic() {
         );
     }
     assert!(matches!(
-        client.recover_account(&response, &hex::encode([0; 32])),
+        recover_account(&response, &hex::encode([0; 32])),
         Err(Error::IncorrectRecoveryKey)
     ));
 }
 
 #[test]
-fn encrypted_tokens_require_the_login_tag_on_enforced_endpoints() {
+fn encrypted_tokens_require_the_login_tag() {
     let keys = auth::generate_keys_with_strength("pw", KeyDerivationStrength::Interactive).unwrap();
     let attributes = &keys.key_attributes;
     let kek = derive_kek(
@@ -439,34 +502,68 @@ fn encrypted_tokens_require_the_login_tag_on_enforced_endpoints() {
     let master_key = b64::decode(&keys.private_key_attributes.key).unwrap();
     let public_key =
         crypto::PublicKey::try_from_slice(&b64::decode(&attributes.public_key).unwrap()).unwrap();
-    for origin in ["http://localhost:8080", "https://self-hosted.example"] {
-        let client = make_client(origin.into());
-        for (token, tagged) in [
-            ([b"auth-token".as_slice(), &[1; 32]].concat(), true),
-            (vec![1; 32], false),
-            ([b"auth-token".as_slice(), &[1; 31]].concat(), false),
-            ([b"auth-token".as_slice(), &[1; 33]].concat(), false),
-            (b"delete-jwtheader.payload.signature".to_vec(), false),
+    for (token, tagged) in [
+        ([b"auth-token".as_slice(), &[1; 32]].concat(), true),
+        (vec![1; 32], false),
+        ([b"auth-token".as_slice(), &[1; 31]].concat(), false),
+        ([b"auth-token".as_slice(), &[1; 33]].concat(), false),
+        (b"delete-jwtheader.payload.signature".to_vec(), false),
+    ] {
+        let mut response: AuthResponse = serde_json::from_value(json!({
+            "id": 77, "keyAttributes": attributes,
+            "encryptedToken": b64::encode(&crypto::sealed::seal(&token, &public_key).unwrap()),
+        }))
+        .unwrap();
+        for result in [
+            unlock(&response, &kek),
+            unlock_with_master_key(&response, &master_key),
+            recover_account(&response, &keys.private_key_attributes.recovery_key),
         ] {
-            let mut response: AuthResponse = serde_json::from_value(json!({
-                "id": 77, "keyAttributes": attributes,
-                "encryptedToken": b64::encode(&crypto::sealed::seal(&token, &public_key).unwrap()),
-            }))
-            .unwrap();
-            for result in [
-                client.unlock(&response, &kek),
-                client.unlock_with_master_key(&response, &master_key),
-                client.recover_account(&response, &keys.private_key_attributes.recovery_key),
-            ] {
-                if tagged || origin == "https://self-hosted.example" {
-                    assert_eq!(result.unwrap().secrets.token, token);
-                } else {
-                    assert!(matches!(result, Err(Error::Protocol(_))));
-                }
+            if tagged {
+                assert_eq!(result.unwrap().secrets.token, token);
+            } else {
+                assert!(matches!(result, Err(Error::Protocol(_))));
             }
-            response.encrypted_token = None;
-            response.token = Some(b64::encode_url_safe(&token));
-            assert_eq!(client.unlock(&response, &kek).unwrap().secrets.token, token);
         }
+        response.encrypted_token = None;
+        response.token = Some(b64::encode_url_safe(&token));
+        assert_eq!(unlock(&response, &kek).unwrap().secrets.token, token);
     }
+}
+
+#[test]
+fn opens_a_pq_token_with_the_pq_key_in_the_key_attributes() {
+    let mut keys =
+        auth::generate_keys_with_strength("pw", KeyDerivationStrength::Interactive).unwrap();
+    let master_key = b64::decode(&keys.private_key_attributes.key).unwrap();
+    let pq_secret_key = crypto::hpke::SecretKey::generate();
+    keys.key_attributes.pq_key_attributes = Some(pq::KeyAttributes::lock(
+        &pq_secret_key,
+        &Key::try_from_slice(&master_key).unwrap(),
+    ));
+    let token = [b"auth-token".as_slice(), &[1; 32]].concat();
+    let response = |sealed_for: i64| -> AuthResponse {
+        let sealed = crypto::hpke::seal(
+            &token,
+            &pq_secret_key.public_key(),
+            pq::SESSION_TOKEN.as_bytes(),
+            &pq::aad(sealed_for),
+        )
+        .unwrap();
+        serde_json::from_value(json!({
+            "id": 77, "keyAttributes": keys.key_attributes,
+            "encryptedToken": "a passkey sign-in carries both",
+            "pqEncryptedToken": b64::encode(&sealed),
+        }))
+        .unwrap()
+    };
+
+    assert_eq!(
+        unlock_with_master_key(&response(77), &master_key)
+            .unwrap()
+            .secrets
+            .token,
+        token
+    );
+    assert!(unlock_with_master_key(&response(78), &master_key).is_err());
 }

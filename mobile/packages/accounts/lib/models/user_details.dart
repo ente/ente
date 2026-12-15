@@ -104,11 +104,6 @@ class UserDetails {
     return null;
   }
 
-  int getPlanPlusAddonStorage() {
-    return (isPartOfFamily() ? familyData!.storage : subscription.storage) +
-        bonusData!.totalAddOnBonus();
-  }
-
   factory UserDetails.fromMap(Map<String, dynamic> map) {
     return UserDetails(
       map['email'] as String,
@@ -191,19 +186,16 @@ class FamilyMember {
 }
 
 class ProfileData {
-  bool canDisableEmailMFA;
   bool isEmailMFAEnabled;
   bool isTwoFactorEnabled;
 
   ProfileData({
-    this.canDisableEmailMFA = false,
     this.isEmailMFAEnabled = false,
     this.isTwoFactorEnabled = false,
   });
 
   factory ProfileData.fromJson(Map<String, dynamic>? json) {
     return ProfileData(
-      canDisableEmailMFA: json?['canDisableEmailMFA'] ?? false,
       isEmailMFAEnabled: json?['isEmailMFAEnabled'] ?? false,
       isTwoFactorEnabled: json?['isTwoFactorEnabled'] ?? false,
     );
@@ -211,7 +203,6 @@ class ProfileData {
 
   Map<String, dynamic> toJson() {
     return {
-      'canDisableEmailMFA': canDisableEmailMFA,
       'isEmailMFAEnabled': isEmailMFAEnabled,
       'isTwoFactorEnabled': isTwoFactorEnabled,
     };

@@ -12,6 +12,8 @@ import "package:figma_squircle/figma_squircle.dart";
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
+import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
+    show PlatformInt64;
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:package_info_plus/package_info_plus.dart";
@@ -53,6 +55,8 @@ import "package:photos/services/favorites_service.dart";
 import "package:photos/services/ignored_files_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/settings/local_settings.dart";
+import "package:photos/src/rust/api/ml_db_api.dart"
+    show MlStore, VectorPrecision;
 import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/collections/album/row_item.dart";
 import "package:photos/ui/collections/collection_list_page.dart";
@@ -85,6 +89,7 @@ void main() {
   late PathProviderPlatform previousPathProvider;
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
     tempDir = await Directory.systemTemp.createTemp("collection_page_cover_");
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
@@ -1192,8 +1197,8 @@ void main() {
   testWidgets(
     "retries failed faces on refresh without reloading loaded faces",
     (tester) async {
+      EntePhotosRust.dispose();
       EntePhotosRust.initMock(api: _FakePhotosRustApi());
-      MLDataDB.initialize(preferRust: false);
       Future<void> cacheFace(String cluster, int id) async {
         final face = FaceWithoutEmbedding(
           "${id}_0_0_0_0",
@@ -1491,9 +1496,56 @@ class _FakePathProvider extends PathProviderPlatform {
 const _onePixelPng =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-class _FakePhotosRustApi extends Fake implements EntePhotosRustApi {
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
   @override
-  bool crateApiMlDbApiDecideMlDbBackend({required bool preferRust}) => false;
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
+}
+
+class _FakePhotosRustApi extends _LocalTimeRustApi {
+  @override
+  Future<MlStore> crateApiMlDbApiMlStoreOpen({
+    required String path,
+    required VectorPrecision precision,
+  }) async => _FakeMlStore();
+}
+
+class _FakeMlStore extends Fake implements MlStore {
+  final _cachedFaceIDs = <String, String>{};
+
+  @override
+  Future<void> putFaceIdCachedForPersonOrCluster({
+    required String personOrClusterId,
+    required String faceId,
+  }) async {
+    _cachedFaceIDs[personOrClusterId] = faceId;
+  }
+
+  @override
+  Future<String?> getFaceIdUsedForPersonOrCluster({
+    required String personOrClusterId,
+  }) async => _cachedFaceIDs[personOrClusterId];
+
+  @override
+  Future<void> removeFaceIdCachedForPersonOrCluster({
+    required String personOrClusterId,
+  }) async {
+    _cachedFaceIDs.remove(personOrClusterId);
+  }
+
+  @override
+  Future<List<String>> getFaceIdsForClusterOrderedByScore({
+    required String clusterId,
+    required PlatformInt64 limit,
+  }) async => const [];
+
+  @override
+  Future<List<String>> getFaceIdsForCluster({
+    required String clusterId,
+  }) async => const [];
 }
 
 class _PendingEntityService extends Fake implements EntityService {

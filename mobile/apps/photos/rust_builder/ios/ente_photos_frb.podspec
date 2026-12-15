@@ -16,6 +16,7 @@ A new Flutter FFI plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*'
   s.dependency 'Flutter'
+  s.frameworks = 'CoreImage', 'ImageIO'
   s.platform = :ios, '15.1'
 
   # Flutter.framework does not contain an i386 slice, and ONNX Runtime 1.28

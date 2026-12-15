@@ -1,7 +1,7 @@
 use bip39::{Language, Mnemonic};
 
 use ente_core::b64;
-use ente_core::crypto::{self, Key, SecretVec, secretbox};
+use ente_core::crypto::{self, Key, SecretVec, hash, secretbox};
 
 use super::KeyAttributes;
 use crate::error::{Error, Result};
@@ -83,6 +83,10 @@ pub fn recovery_key_to_mnemonic(recovery_key: &[u8]) -> Result<String> {
         .map_err(|e| Error::InvalidKey(format!("recovery_key: {e}")))
 }
 
+pub fn verification_id(public_key: &[u8]) -> Result<String> {
+    recovery_key_to_mnemonic(&hash::sha256(public_key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +140,20 @@ mod tests {
             hex::decode(&*gen_result.private_key_attributes.recovery_key)
                 .unwrap()
                 .as_slice()
+        );
+    }
+
+    #[test]
+    fn test_verification_id_matches_mobile_words() {
+        let first_key = b64::decode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
+        let second_key = b64::decode("3+n1gk8n0mG5Sn9yIhq3ZoA9QK6t8u1nVqJgV4bWlHM=").unwrap();
+        assert_eq!(
+            verification_id(&first_key).unwrap(),
+            "glide hover engage snow drip rebuild dust enhance emerge talk nothing paper donkey false impact grant ready earn vacant idle like twist drop planet"
+        );
+        assert_eq!(
+            verification_id(&second_key).unwrap(),
+            "rabbit payment asthma tag rug forward occur flame pool mixture achieve inquiry dream practice patient awake old sweet bid install hollow negative burger rescue"
         );
     }
 }

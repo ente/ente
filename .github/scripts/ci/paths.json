@@ -8,12 +8,14 @@
         "rust/Cargo.toml",
         "rust/bindings/uniffi/**",
         "rust/crates/assets/**",
+        "rust/crates/auth/**",
         "rust/crates/cast/**",
         "rust/crates/core/**",
         "rust/crates/ensu/**",
         "rust/crates/ensu-crypto/**",
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
+        "rust/crates/lock/**",
         "rust/tools/codegen/**"
     ],
     "apple-lint": [
@@ -25,13 +27,28 @@
         "rust/Cargo.toml",
         "rust/bindings/uniffi/**",
         "rust/crates/assets/**",
+        "rust/crates/auth/**",
         "rust/crates/cast/**",
         "rust/crates/core/**",
         "rust/crates/ensu/**",
         "rust/crates/ensu-crypto/**",
         "rust/crates/image/**",
         "rust/crates/live-photo/**",
+        "rust/crates/lock/**",
         "rust/tools/codegen/**"
+    ],
+    "auth-watch-rust": [
+        ".github/workflows/auth-watch-rust.yml",
+        "mobile/apps/auth/ios/AuthWatchRust/**",
+        "mobile/apps/auth/ios/Watch/Watch.xcconfig",
+        "mobile/apps/auth/wear/app/build.gradle",
+        "mobile/apps/auth/wear/scripts/**",
+        "rust/.cargo/config.toml",
+        "rust/Cargo.lock",
+        "rust/Cargo.toml",
+        "rust/bindings/uniffi/auth-watch/**",
+        "rust/crates/auth/**",
+        "rust/crates/core/**"
     ],
     "dependency-review": [
         "**/Cargo.lock",
@@ -56,6 +73,7 @@
         "rust/Cargo.toml",
         "rust/bindings/napi/**",
         "rust/crates/assets/**",
+        "rust/crates/core/**",
         "rust/crates/image/**",
         "rust/crates/ml/**",
         "rust/crates/vecdb/**",
@@ -73,6 +91,13 @@
         ".github/workflows/infra-lint-staff.yml",
         "infra/staff/**"
     ],
+    "locker-e2e": [
+        ".github/actions/setup-flutter/**",
+        ".github/workflows/locker-build.yml",
+        ".github/workflows/mobile-e2e.yml",
+        "mobile/mobile-tests/locker/**",
+        "rust/crates/test-support/**"
+    ],
     "mobile-lint": [
         ".github/actions/restore-frb-outputs/**",
         ".github/actions/restore-rust-target/**",
@@ -83,6 +108,8 @@
         "rust/Cargo.lock",
         "rust/Cargo.toml",
         "rust/bindings/frb/**",
+        "rust/bindings/uniffi/auth-autofill/**",
+        "rust/bindings/uniffi/auth-watch/**",
         "rust/crates/accounts/**",
         "rust/crates/assets/**",
         "rust/crates/auth/**",
@@ -95,6 +122,7 @@
         "rust/crates/legacy/**",
         "rust/crates/live-photo/**",
         "rust/crates/location/**",
+        "rust/crates/lock/**",
         "rust/crates/locker/**",
         "rust/crates/ml/**",
         "rust/crates/photos/**",
@@ -112,6 +140,17 @@
         "mobile/**/pubspec.yaml"
     ],
     "repo-lint": null,
+    "rust-apple-test": [
+        ".github/actions/restore-rust-target/**",
+        ".github/workflows/rust-apple-test.yml",
+        "infra/ml/test/ml_indexing/**",
+        "rust/.cargo/config.toml",
+        "rust/Cargo.lock",
+        "rust/Cargo.toml",
+        "rust/crates/assets/**",
+        "rust/crates/image/**",
+        "rust/crates/ml/**"
+    ],
     "rust-cli-test": [
         ".github/actions/restore-rust-target/**",
         ".github/workflows/rust-cli-test.yml",

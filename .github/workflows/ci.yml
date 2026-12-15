@@ -34,6 +34,11 @@ jobs:
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'apple-lint') }}
         uses: ./.github/workflows/apple-lint.yml
 
+    auth-watch-rust:
+        needs: select
+        if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'auth-watch-rust') }}
+        uses: ./.github/workflows/auth-watch-rust.yml
+
     dependency-review:
         needs: select
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'dependency-review') }}
@@ -59,6 +64,13 @@ jobs:
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'infra-lint-staff') }}
         uses: ./.github/workflows/infra-lint-staff.yml
 
+    locker-e2e:
+        needs: select
+        if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'locker-e2e') }}
+        uses: ./.github/workflows/mobile-e2e.yml
+        with:
+            app: locker
+
     mobile-lint:
         needs: select
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'mobile-lint') }}
@@ -73,6 +85,11 @@ jobs:
         needs: select
         if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'repo-lint') }}
         uses: ./.github/workflows/repo-lint.yml
+
+    rust-apple-test:
+        needs: select
+        if: ${{ contains(fromJSON(needs.select.outputs.jobs), 'rust-apple-test') }}
+        uses: ./.github/workflows/rust-apple-test.yml
 
     rust-cli-test:
         needs: select
@@ -111,14 +128,17 @@ jobs:
             - select
             - android-lint
             - apple-lint
+            - auth-watch-rust
             - dependency-review
             - desktop-lint
             - docs-verify-build
             - ensu-desktop-build
             - infra-lint-staff
+            - locker-e2e
             - mobile-lint
             - mobile-podfile-lock
             - repo-lint
+            - rust-apple-test
             - rust-cli-test
             - rust-lint
             - rust-test

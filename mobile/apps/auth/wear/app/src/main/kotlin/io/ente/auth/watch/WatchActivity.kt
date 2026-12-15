@@ -1,6 +1,7 @@
 package io.ente.auth.watch
 
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
@@ -74,10 +76,14 @@ import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import io.ente.auth.watch.app.R
+import io.ente.auth.watch.bindings.Codes
+import io.ente.auth.watch.bindings.Entry
+import io.ente.auth.watch.bindings.formatCode
 import kotlinx.coroutines.delay
 
 class WatchActivity : ComponentActivity() {
@@ -90,7 +96,11 @@ class WatchActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setBackgroundDrawableResource(android.R.color.black)
         companion = WatchCompanion(this)
-        companion.onChange = { next -> companionState = next }
+        companion.onChange = { next ->
+            val previous = companionState.codes
+            companionState = next
+            if (previous !== next.codes) previous?.close()
+        }
         setContent {
             AuthWatchTheme {
                 AuthWatchRoot(
@@ -117,6 +127,8 @@ class WatchActivity : ComponentActivity() {
 
     override fun onDestroy() {
         companion.close()
+        companionState.codes?.close()
+        companionState = WatchCompanion.State()
         super.onDestroy()
     }
 
@@ -141,8 +153,11 @@ private fun AuthWatchRoot(
 ) {
     val context = LocalContext.current
     var selectedEntryId by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedTag by remember { mutableStateOf<String?>(null) }
+    val preferences = remember { context.getSharedPreferences(WatchCompanion.PREFERENCES, Context.MODE_PRIVATE) }
+    var selectedTag by remember { mutableStateOf(preferences.getString(WatchCompanion.SELECTED_TAG_KEY, null)) }
+    var hideCodes by remember { mutableStateOf(preferences.getBoolean("hideCodes", false)) }
     var pickingTag by rememberSaveable { mutableStateOf(false) }
+    var managing by rememberSaveable { mutableStateOf(false) }
     val accountsListState = rememberTransformingLazyColumnState()
     var seconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
 
@@ -166,6 +181,16 @@ private fun AuthWatchRoot(
     val currentTag = selectedTag?.takeIf { it in availableTags }
     val selectedEntry = state.entries.firstOrNull { it.id == selectedEntryId }
 
+    LaunchedEffect(selectedTag) {
+        preferences.edit {
+            if (selectedTag == null) remove(WatchCompanion.SELECTED_TAG_KEY)
+            else putString(WatchCompanion.SELECTED_TAG_KEY, selectedTag)
+        }
+    }
+    LaunchedEffect(hideCodes) {
+        preferences.edit { putBoolean("hideCodes", hideCodes) }
+    }
+
     val isHidden = state.message == WatchCompanion.Message.hidden
     LaunchedEffect(isHidden, state.entries, availableTags) {
         if (!isHidden) {
@@ -178,6 +203,9 @@ private fun AuthWatchRoot(
     }
     BackHandler(enabled = !isHidden && pickingTag) {
         pickingTag = false
+    }
+    BackHandler(enabled = !isHidden && managing) {
+        managing = false
     }
 
     AppScaffold {
@@ -196,6 +224,7 @@ private fun AuthWatchRoot(
             if (selectedEntry != null) {
                 CodeScreen(
                     entry = selectedEntry,
+                    codes = state.codes,
                     seconds = seconds,
                 )
             } else if (pickingTag) {
@@ -207,6 +236,16 @@ private fun AuthWatchRoot(
                         pickingTag = false
                     },
                 )
+            } else if (managing) {
+                ManageScreen(
+                    hideCodes = hideCodes,
+                    onHideCodesChange = { hideCodes = it },
+                    onRetry = companion::retry,
+                    onErase = {
+                        companion.erase()
+                        managing = false
+                    },
+                )
             } else {
                 AccountsScreen(
                     state = state,
@@ -214,12 +253,12 @@ private fun AuthWatchRoot(
                     seconds = seconds,
                     availableTags = availableTags,
                     selectedTag = currentTag,
+                    hideCodes = hideCodes,
                     onPickTag = { pickingTag = true },
                     onSelectEntry = { selectedEntryId = it },
                     onEnroll = companion::enroll,
                     onUnlock = onRequestUnlock,
-                    onRetry = companion::retry,
-                    onErase = companion::erase,
+                    onManage = { managing = true },
                 )
             }
         }
@@ -233,14 +272,13 @@ private fun AccountsScreen(
     seconds: Long,
     availableTags: List<String>,
     selectedTag: String?,
+    hideCodes: Boolean,
     onPickTag: () -> Unit,
     onSelectEntry: (String) -> Unit,
     onEnroll: () -> Unit,
     onUnlock: () -> Unit,
-    onRetry: () -> Unit,
-    onErase: () -> Unit,
+    onManage: () -> Unit,
 ) {
-    var confirmErase by remember { mutableStateOf(false) }
     val transformationSpec = rememberTransformationSpec()
     val statusText = remember(state.message, state.entries) {
         if (state.message == WatchCompanion.Message.offline && state.entries.isNotEmpty()) null
@@ -291,8 +329,9 @@ private fun AccountsScreen(
             items(filteredEntries, key = { it.id }) { entry ->
                 AccountCard(
                     entry = entry,
+                    codes = state.codes,
                     seconds = seconds,
-                    hideCodes = state.hideCodes,
+                    hideCodes = hideCodes,
                     onClick = { onSelectEntry(entry.id) },
                     transformation = SurfaceTransformation(transformationSpec),
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
@@ -310,28 +349,72 @@ private fun AccountsScreen(
                 }
             }
             if (state.canErase) {
-                item(key = "sync") {
+                item(key = "manage") {
                     Button(
-                        onClick = onRetry,
+                        onClick = onManage,
                         colors = ButtonDefaults.filledTonalButtonColors(),
                         transformation = SurfaceTransformation(transformationSpec),
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
                     ) {
-                        Text(stringResource(R.string.sync))
+                        Text(stringResource(R.string.manage))
                     }
                 }
-                item(key = "erase") {
-                    Button(
-                        onClick = { confirmErase = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Black,
-                            contentColor = WatchStyle.destructive,
-                        ),
-                        transformation = SurfaceTransformation(transformationSpec),
-                        modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
-                    ) {
-                        Text(stringResource(R.string.erase))
-                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageScreen(
+    hideCodes: Boolean,
+    onHideCodesChange: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+    onErase: () -> Unit,
+) {
+    var confirmErase by remember { mutableStateOf(false) }
+    val listState = rememberTransformingLazyColumnState()
+    val transformationSpec = rememberTransformationSpec()
+
+    ScreenScaffold(scrollState = listState) { contentPadding ->
+        TransformingLazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "title") {
+                ScreenTitle(stringResource(R.string.manage))
+            }
+            item(key = "hide-codes") {
+                SwitchButton(
+                    checked = hideCodes,
+                    onCheckedChange = onHideCodesChange,
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
+                ) {
+                    Text(stringResource(R.string.hide_codes))
+                }
+            }
+            item(key = "sync") {
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
+                ) {
+                    Text(stringResource(R.string.sync))
+                }
+            }
+            item(key = "erase") {
+                Button(
+                    onClick = { confirmErase = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Black,
+                        contentColor = WatchStyle.destructive,
+                    ),
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
+                ) {
+                    Text(stringResource(R.string.erase))
                 }
             }
         }
@@ -444,6 +527,7 @@ private fun TagOption(
 @Composable
 private fun AccountCard(
     entry: Entry,
+    codes: Codes?,
     seconds: Long,
     hideCodes: Boolean,
     onClick: () -> Unit,
@@ -451,8 +535,9 @@ private fun AccountCard(
     modifier: Modifier = Modifier,
 ) {
     val label = listOf(entry.issuer, entry.account).filter { it.isNotEmpty() }.joinToString(", ")
-    val codeValue = if (hideCodes) null else entry.code(seconds)
-    val remaining = if (hideCodes) null else (entry.period - seconds % entry.period).toInt()
+    val period = entry.period.toLong()
+    val codeValue = if (hideCodes) null else codes?.code(entry.id, seconds.toULong())
+    val remaining = if (hideCodes) null else (period - seconds % period).toInt()
     val spokenDesc = codeValue?.let {
         "$label, ${stringResource(R.string.code_spoken, it.toCharArray().joinToString(" "))}"
     } ?: label
@@ -510,7 +595,7 @@ private fun AccountCard(
             }
             Spacer(modifier = Modifier.height(4.dp))
             CountdownBar(
-                progress = remaining.toFloat() / entry.period,
+                progress = remaining.toFloat() / period,
                 color = if (isWarning) WatchStyle.warning else WatchStyle.accent,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -519,17 +604,19 @@ private fun AccountCard(
 }
 
 @Composable
-private fun CodeScreen(entry: Entry, seconds: Long) {
+private fun CodeScreen(entry: Entry, codes: Codes?, seconds: Long) {
     val scrollState = rememberScrollState()
-    val codeValue = entry.code(seconds)
+    val period = entry.period.toLong()
+    val codeValue = codes?.code(entry.id, seconds.toULong()) ?: "—"
     val formatted = formatCode(codeValue)
     val spoken = stringResource(R.string.code_spoken, codeValue.toCharArray().joinToString(" "))
-    val remaining = (entry.period - seconds % entry.period).toInt()
+    val remaining = (period - seconds % period).toInt()
     val isWarning = remaining <= 5
+    val spokenRemaining = pluralStringResource(R.plurals.seconds_remaining, remaining, remaining)
 
     ScreenScaffold(scrollState = scrollState) { contentPadding ->
         CountdownRing(
-            progress = remaining.toFloat() / entry.period,
+            progress = remaining.toFloat() / period,
             color = if (isWarning) WatchStyle.warning else WatchStyle.accent,
             modifier = Modifier.fillMaxSize().padding(3.dp),
         )
@@ -567,28 +654,21 @@ private fun CodeScreen(entry: Entry, seconds: Long) {
                     maxLines = 1,
                     softWrap = false,
                     autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 34.sp),
-                    modifier = Modifier.semantics { contentDescription = spoken },
+                    modifier = Modifier.semantics { contentDescription = "$spoken, $spokenRemaining" },
                 )
             }
-            Text(
-                text = pluralStringResource(R.plurals.seconds_remaining, remaining, remaining),
-                style = MaterialTheme.typography.bodySmall,
-                color = WatchStyle.secondary,
+            val nextCodeValue = codes?.code(entry.id, (seconds + period).toULong()) ?: "—"
+            val spokenNext = stringResource(
+                R.string.next_code_spoken, nextCodeValue.toCharArray().joinToString(" "),
             )
-            if (isWarning) {
-                val nextCodeValue = entry.code(seconds + entry.period)
-                val spokenNext = stringResource(
-                    R.string.next_code_spoken, nextCodeValue.toCharArray().joinToString(" "),
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = stringResource(R.string.next_code, formatCode(nextCodeValue)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isWarning) Color.White else WatchStyle.secondary,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = spokenNext },
                 )
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
-                        text = stringResource(R.string.next_code, formatCode(nextCodeValue)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WatchStyle.secondary,
-                        maxLines = 1,
-                        modifier = Modifier.semantics { contentDescription = spokenNext },
-                    )
-                }
             }
         }
     }
@@ -649,7 +729,7 @@ private fun EraseConfirmation(visible: Boolean, onDismiss: () -> Unit, onErase: 
 private fun statusStringRes(message: WatchCompanion.Message): Int? = when (message) {
     WatchCompanion.Message.setup -> R.string.setup_instructions
     WatchCompanion.Message.approvePhone -> R.string.approve_phone
-    WatchCompanion.Message.selectAccounts -> R.string.select_accounts
+    WatchCompanion.Message.noAccounts -> R.string.no_accounts
     WatchCompanion.Message.offline -> R.string.offline
     WatchCompanion.Message.unlockWatch -> R.string.unlock_watch
     WatchCompanion.Message.storageFailed -> R.string.storage_failed

@@ -38,6 +38,7 @@ Jump to a category:
 - [Why is the latest version not available on F-Droid?](/photos/faq/account-creation#fdroid-delay)
 - [How can I manually setup Ente Photos installation with Obtainium?](/photos/faq/account-creation#manual-obtanium)
 - [How do I update to the latest version?](/photos/faq/account-creation#update-latest)
+- [How do I change the app's language?](/photos/faq/account-creation#change-app-language)
 - [Why is my language not an option in Ente?](/photos/faq/account-creation#language-not-available)
 
 ### Multi-Device Setup
@@ -70,6 +71,7 @@ Jump to a category:
 
 - [How do I change an album's cover or description?](/photos/faq/albums-and-organization#edit-album-details)
 - [Why does an album show a blank cover?](/photos/faq/albums-and-organization#album-cover-missing)
+- [How do I remove a photo from an album without deleting it?](/photos/faq/albums-and-organization#remove-from-album)
 - [Can I sort my home timeline oldest first?](/photos/faq/albums-and-organization#timeline-sort)
 - [Can I sort my albums by the date of the photos in them?](/photos/faq/albums-and-organization#sort-albums-list)
 - [Can Ente albums be nested?](/photos/faq/albums-and-organization#nested-albums)
@@ -84,6 +86,7 @@ Jump to a category:
 - [How do I change the gallery layout?](/photos/faq/albums-and-organization#gallery-layout)
 - [How do I change how many photos fit on my screen?](/photos/faq/albums-and-organization#gallery-photos-per-row)
 - [How do I view only my starred or Favorite photos?](/photos/faq/albums-and-organization#view-favorites)
+- [Do favorites from my phone's gallery app carry over to Ente?](/photos/faq/albums-and-organization#device-favorites)
 
 ### Uncategorized
 
@@ -272,6 +275,7 @@ Jump to a category:
 - [Can I import Google Takeout on my phone or on the web?](/photos/faq/migration#takeout-desktop-only)
 - [How much Ente storage do I need when importing my Google Photos Takeout?](/photos/faq/migration#google-takeout-storage)
 - [I imported Google Takeout, but the same photos are on my Android phone. How do I avoid uploading them again?](/photos/faq/migration#takeout-android-existing-photos)
+- [Why are some files skipped as "Hidden file"?](/photos/faq/migration#skipped-hidden-file)
 
 ## Search and Discovery
 
@@ -301,6 +305,8 @@ Jump to a category:
 - [How do I enable face recognition?](/photos/faq/search-and-discovery#enable-face-recognition)
 - [Does face recognition or Magic search include photos from albums shared with me?](/photos/faq/search-and-discovery#ml-shared-albums)
 - [Can I merge or de-merge persons recognized by the app?](/photos/faq/search-and-discovery#merge-persons)
+- [How do I merge two face groups that already have names?](/photos/faq/search-and-discovery#merge-named-people)
+- [Why is the same person split into several groups?](/photos/faq/search-and-discovery#same-person-several-groups)
 - [How can I remove an incorrectly grouped face from a person?](/photos/faq/search-and-discovery#remove-incorrect-face)
 - [How do I change the cover for a recognized person?](/photos/faq/search-and-discovery#change-person-cover)
 - [Can I tell the app to ignore certain recognized person?](/photos/faq/search-and-discovery#ignore-person)
@@ -312,6 +318,7 @@ Jump to a category:
 - [Why does Machine Learning stay just below 100%?](/photos/faq/search-and-discovery#ml-stuck-below-100)
 - [Why does Machine Learning say processing is paused?](/photos/faq/search-and-discovery#ml-indexing-paused)
 - [Will I lose my faces and search results if I turn machine learning off?](/photos/faq/search-and-discovery#ml-turn-back-on)
+- [How do I remove the machine learning banner, or turn off AI features?](/photos/faq/search-and-discovery#ml-banner-dismiss)
 - [Why does my desktop app show different unnamed people than my phone?](/photos/faq/search-and-discovery#unnamed-people-differ)
 
 ### Magic Search
@@ -454,8 +461,10 @@ Jump to a category:
 - [Can I switch between monthly and yearly plans?](/photos/faq/storage-and-plans#switch-billing-cycle)
 - [Can I choose the day my subscription renews?](/photos/faq/storage-and-plans#choose-renewal-date)
 - [How can I update my payment method?](/photos/faq/storage-and-plans#update-payment)
+- [Switching from Apple to direct billing](/photos/faq/storage-and-plans#apple-direct-billing)
 - [Why did I get an "Ente account on hold" email?](/photos/faq/storage-and-plans#account-on-hold)
 - [How can I cancel my subscription?](/photos/faq/storage-and-plans#cancel-subscription)
+- [I cancelled my plan or it expired. How do I go back to the free plan?](/photos/faq/storage-and-plans#return-to-free-plan)
 
 ## Troubleshooting
 
@@ -485,8 +494,11 @@ Jump to a category:
 - [Why is ML stuck on Windows (or models never download)?](/photos/faq/troubleshooting#windows-ml-stuck)
 - [Why aren't my watch folders syncing?](/photos/faq/troubleshooting#watch-folders-troubleshooting)
 - [Can I upload from a network drive (NAS)?](/photos/faq/troubleshooting#nas)
+- [Why can't the Windows desktop app see the folders on my phone?](/photos/faq/troubleshooting#upload-from-phone-usb)
 - [Can I safely close the desktop app while it's uploading?](/photos/faq/troubleshooting#close-during-upload)
+- [Does the desktop app stop if I close its window?](/photos/faq/troubleshooting#desktop-keeps-running)
 - [How do I stop an upload that's in progress on desktop or web?](/photos/faq/troubleshooting#stop-upload)
+- [Why are files I add during an upload skipped on desktop or web?](/photos/faq/troubleshooting#add-files-during-upload)
 
 ### Platform-Specific Issues
 
@@ -545,8 +557,10 @@ Jump to a category:
 - [Video streaming isn't working correctly, what should I do?](/photos/faq/advanced-features#stream-issues)
 - [Why is Streamable videos stuck just below 100%?](/photos/faq/advanced-features#stream-progress-stuck)
 - [Why does a video look lower quality than the original?](/photos/faq/advanced-features#video-lower-quality)
+- [Can I watch a video in picture in picture?](/photos/faq/advanced-features#video-picture-in-picture)
 - [How does Cast work?](/photos/faq/advanced-features#how-does-cast-work)
 - [Can I use Ente as a photo frame on a tablet or TV?](/photos/faq/advanced-features#photo-frame)
+- [Can I change how long each photo stays on the TV when casting?](/photos/faq/advanced-features#cast-slide-timing)
 - [Can I use Cast without Chromecast?](/photos/faq/advanced-features#cast-without-chromecast)
 - [App crashes with video streaming enabled](/photos/faq/advanced-features#app-crashes-video-streaming)
 - [Video upload failures with streaming enabled](/photos/faq/advanced-features#video-upload-failures-streaming)
@@ -572,6 +586,7 @@ Jump to a category:
 
 - [What are the different ways to share in Ente?](/photos/faq/sharing-and-collaboration#sharing-methods)
 - [What's the difference between public links and quick links?](/photos/faq/sharing-and-collaboration#link-types)
+- [Why doesn't Links show all my public links?](/photos/faq/sharing-and-collaboration#links-view-missing-albums)
 - [Can I use my own domain for public links?](/photos/faq/sharing-and-collaboration#custom-domains)
 - [Do Trip albums work with custom domains?](/photos/faq/sharing-and-collaboration#trip-custom-domains)
 
@@ -591,6 +606,7 @@ Jump to a category:
 - [Do collected photos count against my storage?](/photos/faq/sharing-and-collaboration#collect-storage)
 - [Can I set limits on public links?](/photos/faq/sharing-and-collaboration#link-limits)
 - [Can I stop people from adding more photos to a collect link?](/photos/faq/sharing-and-collaboration#disable-collect-link)
+- [Can I approve photos before they appear in my collect link album?](/photos/faq/sharing-and-collaboration#collect-link-approval)
 - [Can I see who added photos to my collect link?](/photos/faq/sharing-and-collaboration#collect-link-attribution)
 
 ### Public Link Features

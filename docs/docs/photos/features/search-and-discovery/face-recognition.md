@@ -31,9 +31,9 @@ Open `Settings > Machine learning`, enable **Machine learning** and/or **Local i
 
 **On desktop:**
 
-Open `Settings > Preferences > Machine learning`, enable **Machine learning** and/or **Local indexing**, and monitor indexing progress.
+Open `Settings > Preferences > Machine learning`, enable **Machine learning** and/or **Local indexing**, and monitor indexing progress. You can also click **People** in the navigation rail; if machine learning is off, Ente asks you to enable it there.
 
-![Enable machine learning button highlighted on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-ml-enable-callout.png){width=720px}
+![Machine learning prompt on Ente Photos desktop with the I understand checkbox and Enable machine learning button highlighted](https://docs-assets.ente.com/screenshots/desktop-ml-enable-callout.png){width=720px}
 
 > [!NOTE]
 >
@@ -54,7 +54,7 @@ After enabling face recognition:
 - Keep the app open during initial indexing
 - Once indexed on one device, the indexes sync to other devices
 
-![Machine learning indexing progress showing Enabled and Processed percent on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-ml-indexing-progress.png){width=720px}
+![Machine learning in Settings on Ente Photos desktop showing Enabled, Indexing Done, and Processed 100%](https://docs-assets.ente.com/screenshots/desktop-ml-indexing-progress.png){width=720px}
 
 Learn more about [Machine learning](/photos/features/search-and-discovery/machine-learning).
 
@@ -70,9 +70,10 @@ Learn more about [Machine learning](/photos/features/search-and-discovery/machin
 
 **On desktop:**
 
-- Access the People section through the top tab
+- Click **People** in the navigation rail
+- Named people are listed on the left; click **Show more faces** to see groupings that aren't named yet
 
-![Named person with populated memories on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-named-person.png){width=720px}
+![Marcus in the People view on Ente Photos desktop with the People list on the left and his photos on the right](https://docs-assets.ente.com/screenshots/desktop-face-named-person.png){width=720px}
 
 ### Naming persons
 
@@ -89,15 +90,15 @@ Once faces are grouped, you can assign names to identify people:
 **On desktop:**
 
 1. Open a person grouping
-2. Click **Add a name**
+2. Click the overflow menu (three dots) at the top right and select **Add a name**
 3. If other named people exist, search for and select the person, or select **New person** to create one
 4. When creating a new person, enter the name and click **Add**
 
-![New person tile highlighted in the Add name dialog on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-add-name-callout.png){width=720px}
+![Add name dialog on Ente Photos desktop with the New person tile highlighted next to Lily and Ava](https://docs-assets.ente.com/screenshots/desktop-face-add-name-callout.png){width=720px}
 
-![New person dialog with name entered on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-new-person-dialog.png){width=720px}
+![New person dialog on Ente Photos desktop with the name Marcus entered and the Add button](https://docs-assets.ente.com/screenshots/desktop-face-new-person-dialog.png){width=720px}
 
-![Named person with populated memories on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-named-person.png){width=720px}
+![Marcus in the People view on Ente Photos desktop with the People list on the left and his photos on the right](https://docs-assets.ente.com/screenshots/desktop-face-named-person.png){width=720px}
 
 After naming, you can search for that person by typing their name in the search bar.
 
@@ -134,10 +135,10 @@ If the same person is split into multiple groupings, you can merge them by assig
 
 **On desktop:**
 
-- Similarly, use the **Add a name** button
+- Similarly, select **Add a name** from the overflow menu (three dots)
 - Select an existing person from the list to merge
 
-![Merge by selecting an existing named person in Add name on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-merge-callout.png){width=720px}
+![Add name dialog on Ente Photos desktop with the existing person Ava highlighted to merge into](https://docs-assets.ente.com/screenshots/desktop-face-merge-callout.png){width=720px}
 
 ### De-merging persons
 
@@ -214,10 +215,10 @@ You can tell the app not to show certain face groupings.
 
 **On desktop:**
 
-- Use the **Ignore** option from the top right menu
+- Select **Ignore** from the overflow menu (three dots) at the top right
 - To undo, open that person via file info and select **Show person**
 
-![Ignore person menu row highlighted on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-ignore-callout.png){width=720px}
+![Ignore highlighted in the person overflow menu on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-ignore-callout.png){width=720px}
 
 ## Special Cases
 

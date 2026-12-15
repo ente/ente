@@ -78,6 +78,7 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
   Map<String, IfdTag>? exifData;
   String? cameraMake;
   String? cameraModel;
+  FFProbeProps? videoProps;
 
   final asset = await _getAsset(file);
   file.fileSubType = asset.subtype;
@@ -93,7 +94,10 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
         cameraModel = extractPrintableExifValue(exifData['Image Model']);
       }
     }
-    await _decorateEnteFileData(file, asset, sourceFile, exifData);
+    if (file.fileType == FileType.video) {
+      videoProps = await getVideoProps(sourceFile);
+    }
+    await _decorateEnteFileData(file, asset, sourceFile, exifData, videoProps);
     fileHash = CryptoUtil.bin2base64(await CryptoUtil.getHash(sourceFile));
 
     if (file.fileType == FileType.livePhoto && Platform.isIOS) {
@@ -145,6 +149,7 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
         cameraModel: cameraModel,
         motionPhotoStartIndex: motionPhotoStartingIndex,
         exifData: exifData,
+        videoCaptureTime: videoCaptureTime(videoProps),
       ),
     );
   } catch (_) {
@@ -169,6 +174,9 @@ Future<AssetEntity> _getAsset(EnteFile file) async {
       });
   if (asset == null) {
     throw InvalidFileError("", InvalidReason.assetDeleted);
+  }
+  if (asset.isTrashed) {
+    throw InvalidFileError("id: ${file.localID}", InvalidReason.assetTrashed);
   }
   _assertFileType(asset, file);
   return asset;
@@ -277,6 +285,7 @@ Future<void> _decorateEnteFileData(
   AssetEntity asset,
   File sourceFile,
   Map<String, IfdTag>? exifData,
+  FFProbeProps? videoProps,
 ) async {
   // Fetch missing Android Q+ location data lazily during upload.
   if (!file.hasLocation) {
@@ -288,7 +297,11 @@ Future<void> _decorateEnteFileData(
       );
     }
   }
-  await updateLocationFromEmbeddedMetadata(file, sourceFile, exifData);
+  if (file.isVideo) {
+    _applyVideoLocation(file, videoProps);
+  } else {
+    await updateLocationFromEmbeddedMetadata(file, sourceFile, exifData);
+  }
   if (Platform.isIOS) {
     final originalTitle = await asset.titleAsync;
     if (originalTitle.isNotEmpty) {
@@ -308,6 +321,7 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
   Map<String, IfdTag>? exifData;
   String? cameraMake;
   String? cameraModel;
+  FFProbeProps? videoProps;
   const bool isDeleted = false;
   final localPath = getSharedMediaFilePath(file);
   sourceFile = File(localPath);
@@ -340,13 +354,8 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
       sourceFile,
       sourceVideoInfo: thumbnailResult.videoInfo,
     );
-  }
-
-  if (!file.hasLocation && file.isVideo && Platform.isAndroid) {
-    final FFProbeProps? props = await getVideoProps(sourceFile);
-    if (props?.location != null) {
-      file.location = props!.location;
-    }
+    videoProps = await getVideoProps(sourceFile);
+    _applyVideoLocation(file, videoProps);
   }
   return MediaUploadData(
     sourceFile: sourceFile,
@@ -359,8 +368,16 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
       cameraMake: cameraMake,
       cameraModel: cameraModel,
       exifData: exifData,
+      videoCaptureTime: videoCaptureTime(videoProps),
     ),
   );
+}
+
+void _applyVideoLocation(EnteFile file, FFProbeProps? videoProps) {
+  final location = videoProps?.location;
+  if (Platform.isAndroid && !file.hasLocation && location != null) {
+    file.location = location;
+  }
 }
 
 Future<({Uint8List? data, NativeVideoInfo? videoInfo})>

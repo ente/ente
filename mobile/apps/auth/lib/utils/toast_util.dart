@@ -1,4 +1,4 @@
-import 'package:ente_auth/ente_theme_data.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,21 +14,19 @@ void showToast(
   double mobileBottomMargin = 16,
 }) async {
   final bool isMobile = PlatformDetector.isMobile();
+  final colors = context.componentColors;
 
   if (isMobile) {
     final baseToast = Container(
       padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(25.0),
-        color: Theme.of(context).colorScheme.toastBackgroundColor,
+        color: colors.fillBase,
       ),
       child: Text(
         message,
         textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.toastTextColor,
-          fontSize: 16.0,
-        ),
+        style: TextStyles.body.copyWith(color: colors.textReverse),
       ),
     );
 
@@ -76,8 +74,8 @@ void showToast(
       toastLength: toastLength,
       gravity: ToastGravity.BOTTOM,
       timeInSecForIosWeb: 1,
-      backgroundColor: Theme.of(context).colorScheme.toastBackgroundColor,
-      textColor: Theme.of(context).colorScheme.toastTextColor,
+      backgroundColor: colors.fillBase,
+      textColor: colors.textReverse,
       fontSize: 16.0,
     );
   } on MissingPluginException catch (_) {
@@ -87,14 +85,11 @@ void showToast(
       padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(25.0),
-        color: Theme.of(context).colorScheme.toastBackgroundColor,
+        color: colors.fillBase,
       ),
       child: Text(
         message,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.toastTextColor,
-          fontSize: 16.0,
-        ),
+        style: TextStyles.body.copyWith(color: colors.textReverse),
       ),
     );
 

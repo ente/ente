@@ -106,7 +106,15 @@ class _DuplicateCodePageState extends State<DuplicateCodePage> {
           ),
         ),
         const SizedBox(height: Spacing.sm),
-        for (final code in codes) CodeWidget(code, isCompactMode: false),
+        for (final code in codes)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: CodeWidget(
+              code,
+              isCompactMode: false,
+              backgroundColor: context.componentColors.fillLight,
+            ),
+          ),
         const SizedBox(height: Spacing.xl),
       ]);
     }

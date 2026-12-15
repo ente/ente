@@ -131,7 +131,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 test("membership updates deduplicate targets and add before moving the removed owned membership", async () => {
-    await updateItemCollections(10, [2, 3, 3], "master-key");
+    await updateItemCollections(10, [2, 3, 3]);
     expect(ensureAuthenticatedSession).toHaveBeenCalledOnce();
     expect(requests()).toEqual([
         {
@@ -185,7 +185,7 @@ test("adding to multiple collections acquires one session", async () => {
 
 test("removing a shared membership detaches it without moving the file", async () => {
     seed([10], true);
-    await updateItemCollections(10, [2], "master-key");
+    await updateItemCollections(10, [2]);
     expect(requests()).toEqual([
         {
             url: "/collections/v3/remove-files",
@@ -197,7 +197,7 @@ test("removing a shared membership detaches it without moving the file", async (
 
 test("a failed addition leaves existing memberships untouched", async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
-    await expect(updateItemCollections(10, [3], "master-key")).rejects.toThrow(
+    await expect(updateItemCollections(10, [3])).rejects.toThrow(
         "Request failed",
     );
     expect(requests().map((request) => request.url)).toEqual([
@@ -206,7 +206,7 @@ test("a failed addition leaves existing memberships untouched", async () => {
 });
 
 test("an empty target selection falls back to Uncategorized before removing current memberships", async () => {
-    await updateItemCollections(10, [], "master-key");
+    await updateItemCollections(10, []);
     expect(requests().map((request) => request.body)).toEqual([
         {
             collectionID: 9,
@@ -248,7 +248,6 @@ test("keeping files batches owned moves, detaches other owners' files, then dele
     seed(ids);
     await deleteCollectionKeepingFiles(
         source([...ids.map((id) => item(id)), item(200, 2)]),
-        "master-key",
     );
     expect(ensureAuthenticatedSession).toHaveBeenCalledOnce();
     const calls = requests();
@@ -277,7 +276,7 @@ test("keeping files batches owned moves, detaches other owners' files, then dele
 test("a failed move prevents the final collection deletion", async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
     await expect(
-        deleteCollectionKeepingFiles(source([item(10)]), "master-key"),
+        deleteCollectionKeepingFiles(source([item(10)])),
     ).rejects.toThrow("Request failed");
     expect(requests().map((request) => request.url)).toEqual([
         "/collections/move-files",

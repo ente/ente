@@ -87,10 +87,8 @@ class _SettingsBody extends StatelessWidget {
                 onGetStarted: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => const EmailEntryPage(
-                        showReferralSourceField: false,
-                        referralSource: "Offline",
-                      ),
+                      builder: (_) =>
+                          const EmailEntryPage(referralSource: "Offline"),
                     ),
                   );
                 },
@@ -168,7 +166,7 @@ class _SettingsBody extends StatelessWidget {
             ],
             MoreFromEnteFooter(
               currentApp: ComponentApp.photos,
-              onVersionTap: () => showChangeLogSheet(context),
+              onVersionTap: () => showChangeLogPage(context),
             ),
             if (hasLoggedIn &&
                 !isLocalGalleryMode &&

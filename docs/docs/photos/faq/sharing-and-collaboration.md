@@ -76,6 +76,15 @@ Both support the same features: password protection, expiry, device limits, coll
 
 Learn more: [Public links guide](/photos/features/sharing-and-collaboration/public-links)
 
+### Why doesn't Links show all my public links? {#links-view-missing-albums}
+
+**Links** lists quick links, the links you create by selecting photos. On mobile, it also lists shared memory links. Albums you shared with a public link are listed with your shared albums instead:
+
+- **On mobile:** Open the Albums tab and tap **Shared**.
+- **On web/desktop:** Click **Albums** in the navigation rail and select the **Shared** group.
+
+Archived albums don't appear in **Shared**, so check your archived albums too. To turn off an album's link, open the album's share settings and remove the link. See [Delete a link](/photos/features/sharing-and-collaboration/public-links#delete-a-link).
+
 ### Can I use my own domain for public links? {#custom-domains}
 
 Yes! Ente's custom domains feature lets you serve your public album links using your own personalized domain instead of `albums.ente.com`.
@@ -128,6 +137,16 @@ Any new photos backed up to these folders will automatically be shared and synce
 Yes. On iOS or Android, open `Settings > Family`, select a family member, and tap **Share albums**. You can share all the albums you own and enable library sharing to automatically share new albums as you create them.
 
 Hidden albums, albums you previously stopped sharing, and albums shared with you by someone else are not shared automatically. See the [library sharing guide](/photos/features/sharing-and-collaboration/library-sharing) for details.
+
+### How do I share all photos of one person, such as my child, with another Ente account? {#share-person-photos}
+
+Use an album that adds that person's photos automatically, and share the album:
+
+1. In the mobile app, create an album, open its three-dot menu and choose **Auto-add people**.
+2. Select the person and tap **Save**. The album fills with photos of them and keeps adding new matching photos you upload.
+3. [Share the album](#share-with-users) with the other person's Ente account.
+
+The person must be named in People and machine learning must be turned on. Only photos you upload are added automatically. See [Auto-add people to albums](/photos/features/albums-and-organization/auto-add-people).
 
 ## Collaboration
 
@@ -430,6 +449,8 @@ For a quick link on mobile, open **Albums**, tap the down-arrow, choose **Links*
 
 See [Edit link settings](/photos/features/sharing-and-collaboration/public-links#edit-link-settings) for the other link types and platforms.
 
+This setting is only for public links. People you add to an album with their Ente account can always view and download its photos, whatever their role. To share without the download option, send a public link with downloads turned off instead of adding people to the album.
+
 ### Can I set limits on public links? {#link-limits}
 
 Yes! Public links (including collect links) support these controls:
@@ -451,6 +472,14 @@ Yes, you have several options:
 4. **Change to view-only**: Convert the collect link to a regular public link (view only)
 
 You can manage these settings by opening the shared album (under the "Shared" tab in the Albums section) and selecting the link you want to modify.
+
+### Can I approve photos before they appear in my collect link album? {#collect-link-approval}
+
+Yes, in the mobile app. Open the album, tap the Share icon, open **Link settings** for the collect link, and turn on **Require approval**. Photos that people add through the link then wait for review instead of appearing in the album right away.
+
+To review them, open the album and tap the shield icon (**Review uploads**). The album owner and admins can approve or reject each upload. Approved photos appear in the album. Rejected photos move to the album owner's Trash.
+
+If you turn off **Require approval**, new uploads appear right away. Uploads still waiting for review stay hidden until you turn approval on again.
 
 ### Can I see who added photos to my collect link? {#collect-link-attribution}
 

@@ -13,6 +13,7 @@ import "package:photos/services/filter/db_filters.dart";
 import "package:photos/ui/actions/collection/collection_file_actions.dart";
 import "package:photos/ui/actions/collection/collection_sharing_actions.dart";
 import "package:photos/ui/components/bottom_action_bar/action_bar_widget.dart";
+import "package:photos/ui/components/progress_button.dart";
 import "package:photos/ui/device_picker/device_picker_page.dart";
 import "package:photos/ui/viewer/gallery/gallery.dart";
 import "package:photos/ui/viewer/gallery/state/boundary_reporter_mixin.dart";
@@ -53,10 +54,15 @@ class AddPhotosPhotoWidget extends StatefulWidget {
 
 class _AddPhotosPhotoWidgetState extends State<AddPhotosPhotoWidget> {
   final _selectedFiles = SelectedFiles();
+  final _uploadProgress = ValueNotifier<CollectionUploadProgress?>(null);
+  bool? _addingFromDevice;
+
+  bool get _isAdding => _addingFromDevice != null;
 
   @override
   void dispose() {
     _selectedFiles.dispose();
+    _uploadProgress.dispose();
     super.dispose();
   }
 
@@ -119,37 +125,52 @@ class _AddPhotosPhotoWidgetState extends State<AddPhotosPhotoWidget> {
             ),
             const SizedBox(height: Spacing.lg),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  DelayedGallery(
-                    hiddenCollectionIDs: hiddenCollectionIDs,
-                    selectedFiles: _selectedFiles,
-                  ),
-                  PositionedDirectional(
-                    start: Spacing.lg,
-                    end: Spacing.lg,
-                    bottom: Spacing.md,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: ListenableBuilder(
-                        listenable: _selectedFiles,
-                        builder: (context, _) => _selectedFiles.files.isEmpty
-                            ? const SizedBox.shrink()
-                            : ActionBarWidget(
-                                selectedFiles: _selectedFiles,
-                                onCancel: () => _selectedFiles.clearAll(),
-                              ),
+              child: IgnorePointer(
+                ignoring: _isAdding,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DelayedGallery(
+                      hiddenCollectionIDs: hiddenCollectionIDs,
+                      selectedFiles: _selectedFiles,
+                    ),
+                    PositionedDirectional(
+                      start: Spacing.lg,
+                      end: Spacing.lg,
+                      bottom: Spacing.md,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: ListenableBuilder(
+                          listenable: _selectedFiles,
+                          builder: (context, _) => _selectedFiles.files.isEmpty
+                              ? const SizedBox.shrink()
+                              : ActionBarWidget(
+                                  selectedFiles: _selectedFiles,
+                                  onCancel: () => _selectedFiles.clearAll(),
+                                ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             ListenableBuilder(
-              listenable: _selectedFiles,
+              listenable: Listenable.merge([_selectedFiles, _uploadProgress]),
               builder: (context, _) {
                 final isFileSelected = _selectedFiles.files.isNotEmpty;
+                final isAddingSelected = _addingFromDevice == false;
+                final isAddingFromDevice = _addingFromDevice == true;
+                final upload = _uploadProgress.value;
+                final progressLabel = upload == null
+                    ? context.strings.addingPhotos
+                    : context.strings.uploadedFilesProgress(
+                        completed: upload.completed,
+                        total: upload.total,
+                      );
+                final progress = upload == null || upload.completed == 0
+                    ? null
+                    : upload.completed / upload.total;
                 return _SheetBoundary(
                   position: BoundaryPosition.bottom,
                   child: Center(
@@ -168,34 +189,29 @@ class _AddPhotosPhotoWidgetState extends State<AddPhotosPhotoWidget> {
                               duration: const Duration(milliseconds: 300),
                               switchInCurve: Curves.easeInOutExpo,
                               switchOutCurve: Curves.easeInOutExpo,
-                              child: ButtonComponent(
-                                key: ValueKey(isFileSelected),
-                                variant: ButtonComponentVariant.primary,
-                                isDisabled: !isFileSelected,
+                              child: ProgressButton(
+                                key: ValueKey(
+                                  isFileSelected || isAddingSelected,
+                                ),
+                                isDisabled: !isFileSelected || _isAdding,
                                 label: context.strings.addSelected,
-                                onTap: () async {
-                                  final selectedFile = _selectedFiles.files;
-                                  final ca = CollectionActions(
-                                    CollectionsService.instance,
-                                  );
-                                  await ca.addToCollection(
-                                    context,
-                                    widget.collection.id,
-                                    false,
-                                    selectedFiles: selectedFile.toList(),
-                                  );
-                                  if (!context.mounted) return;
-                                  Navigator.pop(context, selectedFile);
-                                },
+                                progressLabel: isAddingSelected
+                                    ? progressLabel
+                                    : null,
+                                progress: progress,
+                                onTap: _addToAlbum,
                               ),
                             ),
                             const SizedBox(height: Spacing.md),
-                            ButtonComponent(
+                            ProgressButton(
                               variant: ButtonComponentVariant.secondary,
+                              isDisabled: _isAdding,
                               label: context.strings.addFromDevice,
-                              onTap: () async {
-                                await _onPickFromDeviceClicked(context);
-                              },
+                              progressLabel: isAddingFromDevice
+                                  ? progressLabel
+                                  : null,
+                              progress: progress,
+                              onTap: () => _addToAlbum(fromDevice: true),
                             ),
                           ],
                         ),
@@ -211,17 +227,38 @@ class _AddPhotosPhotoWidgetState extends State<AddPhotosPhotoWidget> {
     );
   }
 
-  Future<void> _onPickFromDeviceClicked(BuildContext context) async {
-    final result = await showDevicePicker(context);
-    if (!context.mounted || result == null || result.isEmpty) return;
-    final added = await CollectionActions(CollectionsService.instance)
-        .addToCollection(
-          context,
-          widget.collection.id,
-          false,
-          picketAssets: result,
-        );
-    if (context.mounted && added) Navigator.of(context).pop();
+  Future<void> _addToAlbum({bool fromDevice = false}) async {
+    if (_isAdding) return;
+    final pickedAssets = fromDevice ? await showDevicePicker(context) : null;
+    if (!mounted ||
+        _isAdding ||
+        (fromDevice && pickedAssets?.isNotEmpty != true)) {
+      return;
+    }
+    final selectedFiles = fromDevice ? null : _selectedFiles.files.toList();
+    if (selectedFiles?.isEmpty == true) return;
+    setState(() => _addingFromDevice = fromDevice);
+    try {
+      final added = await CollectionActions(CollectionsService.instance)
+          .addToCollection(
+            context,
+            widget.collection.id,
+            false,
+            selectedFiles: selectedFiles,
+            picketAssets: pickedAssets,
+            onUploadProgress: (progress) {
+              if (mounted) _uploadProgress.value = progress;
+            },
+          );
+      if (mounted && added && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop(selectedFiles?.toSet());
+      }
+    } finally {
+      if (mounted) {
+        _uploadProgress.value = null;
+        setState(() => _addingFromDevice = null);
+      }
+    }
   }
 }
 

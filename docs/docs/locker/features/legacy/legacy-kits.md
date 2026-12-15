@@ -71,7 +71,7 @@ The person helping you does not need Ente installed and does not need an Ente ac
 
 **On web:**
 
-1. Open the recovery URL printed on a recovery sheet. Ente Cloud sheets use [legacy.ente.com](https://legacy.ente.com).
+1. Open the recovery URL printed on a recovery sheet. Kits created on Ente's hosted service use [legacy.ente.com](https://legacy.ente.com).
 2. Add any 2 sheets from the same kit.
 3. Follow the browser recovery flow.
 4. Wait until the recovery attempt is ready.

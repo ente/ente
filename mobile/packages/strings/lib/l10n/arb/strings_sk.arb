@@ -83,7 +83,6 @@
   "backupLocationChoiceDescription": "Kde si želáte uložiť vaše zálohy?",
   "backupPasswordCleared": "Heslo pre zálohu bolo odstránené",
   "backupPasswordHint": "Vaša záloha bude zašifrovaná pomocou tohto hesla.",
-  "bothIssuerAndAccountCanNotBeEmpty": "Vydavateľ aj účet nemôžu byť prázdne",
   "cancel": "Zrušiť",
   "@cancel": {
     "description": "Cancel button label"
@@ -708,7 +707,6 @@
   "search": "Hľadať",
   "searchHint": "Hľadať...",
   "secret": "Tajný kľúč",
-  "secretCanNotBeEmpty": "Tajný kľúč nemôže ostať prázdny",
   "security": "Zabezpečenie",
   "selectAll": "Vyber všetko",
   "selectBackupFolder": "Vybrať priečinok pre zálohy",

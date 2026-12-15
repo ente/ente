@@ -33,8 +33,6 @@ class UserCancelledUploadError extends Error {}
 
 class LockAlreadyAcquiredError extends Error {}
 
-class UnauthorizedError extends Error {}
-
 class RequestCancelledError extends Error {}
 
 class InvalidSyncStatusError extends AssertionError {
@@ -46,5 +44,3 @@ class UnauthorizedEditError extends AssertionError {}
 class InvalidStateError extends AssertionError {
   InvalidStateError(String super.message);
 }
-
-class AuthenticatorKeyNotFound extends Error {}

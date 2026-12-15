@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ente_accounts/services/user_service.dart';
@@ -26,10 +27,18 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../helpers/lock.dart';
+import '../../helpers/rust.dart';
+
 void main() {
+  group('home keyboard', _tests, skip: rustTestSkipReason);
+}
+
+void _tests() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    await initializeTestRust();
     final root = await Directory.systemTemp.createTemp('auth_keyboard_');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -49,8 +58,6 @@ void main() {
 
     SharedPreferences.setMockInitialValues({
       Configuration.hasOptedForOfflineModeKey: true,
-      LockScreenSettings.keyAppLockSet: true,
-      LockScreenSettings.keyHasMigratedLockScreenChanges: true,
     });
     FlutterSecureStorage.setMockInitialValues({});
     PackageInfo.setMockInitialValues(
@@ -74,10 +81,7 @@ void main() {
     await AuthenticatorService.instance.init();
     await CodeStore.instance.init();
     await CodeDisplayStore.instance.init();
-    await LockScreenSettings.instance.init(
-      Configuration.instance,
-      hasOptedForOfflineMode: true,
-    );
+    await LockScreenSettings.instance.init(Configuration.instance);
     await OfflineAuthenticatorDB.instance.getAll();
   });
 
@@ -87,14 +91,16 @@ void main() {
         '${usePin ? "PIN" : "password"} keeps keyboard focus after manual lock '
         'with search ${searchOpen ? "open" : "closed"}',
         (tester) async {
-          const storage = FlutterSecureStorage();
-          await storage.delete(
-            key: usePin ? LockScreenSettings.password : LockScreenSettings.pin,
+          await const FlutterSecureStorage().write(
+            key: LockScreenSettings.configKey,
+            value: jsonEncode({
+              'v': 1,
+              'method': usePin ? 'pin' : 'password',
+              'autoLockMs': 5000,
+              ...testLockVerifier,
+            }),
           );
-          await storage.write(
-            key: usePin ? LockScreenSettings.pin : LockScreenSettings.password,
-            value: 'unused-hash',
-          );
+          await LockScreenSettings.instance.init(Configuration.instance);
           await _pumpHome(tester);
           final homeSearch = tester.widget<TextField>(
             find.descendant(
@@ -145,37 +151,100 @@ void main() {
     }
   }
 
-  testWidgets('Home search resumes after unlocking', (tester) async {
+  for (final width in [200.0, 380.0, 1000.0]) {
+    final wide = width >= 720;
+    testWidgets('Home search resumes after unlocking at width $width', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, width == 200 ? 400 : 800);
+      addTearDown(tester.view.reset);
+      await _pumpHome(tester);
+      final context = tester.element(find.byType(HomePage));
+      final homeSearch = tester.widget<TextField>(
+        find.byType(TextField, skipOffstage: false),
+      );
+      final lock = AppLock.of(context)!;
+      final lockFuture = lock.showLockScreen(manual: true);
+      expect(lock.showLockScreen(), same(lockFuture));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pump();
+      expect(homeSearch.focusNode!.hasFocus, isFalse);
+      lock.didUnlock();
+      await lockFuture;
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), wide ? findsOneWidget : findsNothing);
+      expect(homeSearch.focusNode!.hasFocus, isFalse);
+      await _typeKey(tester, LogicalKeyboardKey.keyA, 'a', 'a');
+      expect(tester.getSize(find.byType(TextField)).width, greaterThan(100));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'a',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byType(TextField), wide ? findsOneWidget : findsNothing);
+      expect(homeSearch.focusNode!.hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('the desktop magnifier focuses search and clear resets it', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 800);
+    addTearDown(tester.view.reset);
     await _pumpHome(tester);
-    final context = tester.element(find.byType(HomePage));
-    final homeSearch = tester.widget<TextField>(
-      find.byType(TextField, skipOffstage: false),
-    );
-    final lock = AppLock.of(context)!;
-    final lockFuture = lock.showManualLockScreen();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
-    await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
-    await tester.pump();
-    expect(homeSearch.focusNode!.hasFocus, isFalse);
-    lock.didUnlock();
-    await lockFuture;
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
-    await _typeKey(tester, LogicalKeyboardKey.keyA, 'a', 'a');
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'a',
-    );
+    final field = find.byType(TextField);
+    final input = tester.widget<TextField>(field);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(input.focusNode!.hasFocus, isFalse);
+    await tester.tapAt(tester.getRect(field).centerLeft - const Offset(26, 0));
     await tester.pump();
-    expect(find.byType(TextField), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
-    await tester.pump();
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-      isTrue,
-    );
+    expect(input.focusNode!.hasFocus, isTrue);
+    await tester.enterText(field, 'Paper');
+    await tester.pumpAndSettle();
+    final strings = StringsLocalizations.of(tester.element(field));
+    await tester.tap(find.byTooltip(strings.clearSearch));
+    await tester.pumpAndSettle();
+    expect(input.controller!.text, isEmpty);
+    expect(find.byTooltip(strings.clearSearch), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('resizing keeps a dismissed search field unfocused', (
+    tester,
+  ) async {
+    final preferences = PreferenceService.instance;
+    final previous = preferences.shouldAutoFocusOnSearchBar();
+    await preferences.setAutoFocusOnSearchBar(true);
+    addTearDown(() => preferences.setAutoFocusOnSearchBar(previous));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 800);
+    addTearDown(tester.view.reset);
+    await _pumpHome(tester);
+    final focus = tester.widget<TextField>(find.byType(TextField)).focusNode!;
+    expect(focus.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    for (final width in [380.0, 200.0]) {
+      tester.view.physicalSize = Size(width, 600);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(focus.hasFocus, isFalse);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -194,13 +263,25 @@ void main() {
     await _typeKey(tester, LogicalKeyboardKey.keyA, 'a', 'a');
     await _typeKey(tester, LogicalKeyboardKey.slash, '/', 'a/');
     expect(controller.text, 'a/');
-    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byType(HomePage),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller!
+          .text,
+      isEmpty,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
 }
 
 Future<void> _pumpHome(WidgetTester tester, {Widget? sibling}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   Widget app() => MaterialApp(
     theme: lightThemeData,
     localizationsDelegates: StringsLocalizations.localizationsDelegates,

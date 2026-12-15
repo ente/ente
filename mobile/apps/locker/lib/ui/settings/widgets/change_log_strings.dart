@@ -19,17 +19,8 @@ class ChangeLogStrings {
     "en": ChangeLogStrings(
       entries: [
         ChangeLogEntryStrings(
-          title: "Image viewer",
-          description:
-              "Open images right in Locker. Pinch or double-tap to zoom.",
-        ),
-        ChangeLogEntryStrings(
-          title: "New upload screen",
-          description: "A fresh look for adding files to Locker.",
-        ),
-        ChangeLogEntryStrings(
-          title: "Now in Korean",
-          description: "You can now use Locker in Korean.",
+          title: "PDF viewer",
+          description: "Open PDFs right in Locker.",
         ),
       ],
     ),

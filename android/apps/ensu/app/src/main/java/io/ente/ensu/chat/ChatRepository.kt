@@ -18,7 +18,7 @@ import io.ente.ensu.storage.CredentialStore
 import io.ente.ensu.storage.FilePathManager
 import java.io.File
 
-internal data class TodoTurn(val reply: ChatMessage, val status: ToolTurnStatus)
+internal data class TodoTurn(val reply: ChatMessage, val status: ToolTurnStatus?)
 
 class ChatRepository(
     context: Context,
@@ -158,25 +158,12 @@ class ChatRepository(
         check(db === prepared.owner && dbFile.exists()) { "Conversation changed; retry the reply" }
     }
 
-    internal fun validateConversation(prepared: PreparedConversation) {
+    internal fun finishTurn(prepared: PreparedConversation, stopped: Boolean): TodoTurn? {
         checkConversationOwner(prepared)
-        prepared.work.validate()
-    }
-
-    internal fun insertPreparedAnswer(
-        prepared: PreparedConversation,
-        text: String,
-    ): ChatMessage {
-        checkConversationOwner(prepared)
-        return toMessage(prepared.work.finish(text, emptyList()).message, emptyList())
-    }
-
-    internal fun applyToolCalls(prepared: PreparedConversation): TodoTurn {
-        checkConversationOwner(prepared)
-        val finished = prepared.work.finish("", emptyList())
+        val finished = prepared.work.finish(stopped) ?: return null
         return TodoTurn(
             reply = toMessage(finished.message, emptyList()),
-            status = checkNotNull(finished.toolTurn),
+            status = finished.toolTurn,
         )
     }
 
@@ -196,9 +183,10 @@ class ChatRepository(
         db.createTodo(title, dueAtMs)
     }
 
-    fun updateTodo(todo: TodoItem, title: String, dueAtMs: Long?): TodoItem = withDbRecovery {
-        db.updateTodo(todo.id, todo.version, title, dueAtMs)
-    }
+    fun updateTodo(id: String, version: ULong, title: String, dueAtMs: Long?): TodoItem =
+        withDbRecovery {
+            db.updateTodo(id, version, title, dueAtMs)
+        }
 
     fun setTodoCompleted(todo: TodoItem, completed: Boolean): TodoItem = withDbRecovery {
         db.setTodoCompleted(todo.id, todo.version, completed)

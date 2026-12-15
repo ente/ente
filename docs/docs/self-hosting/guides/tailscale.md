@@ -134,6 +134,7 @@ s3:
         region: eu-central-2
         bucket: wasabi-eu-central-2-v3
         compliance: false
+    # Optional cold storage; omit if you only want 2-bucket hot replication
     scw-eu-fr-v3:
         key: test # change me
         secret: testtest # change me
@@ -141,6 +142,10 @@ s3:
         region: eu-central-2
         bucket: scw-eu-fr-v3
 ```
+
+> [!NOTE]
+>
+> `scw-eu-fr-v3` is optional cold storage. If you omit it from `credentials.yaml` (and do not enable replication, or only configure `b2-eu-cen` and `wasabi-eu-central-2-v3` for 2-bucket hot replication), you can also skip creating `scw-eu-fr-v3` below.
 
 In the same directory run `sudo nano minio-provision.sh` and populate it with the following contant:
 

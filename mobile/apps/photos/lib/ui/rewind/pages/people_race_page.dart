@@ -153,7 +153,7 @@ class _PeopleRaceState extends State<_PeopleRace>
   int? get _pick => _reel && !_clip ? null : widget.page._pick;
 
   double get _top => _runners
-      .map((runner) => runner.person.photoCount)
+      .map((runner) => runner.person.fileCount)
       .fold(1, (a, b) => max(a, b))
       .toDouble();
 
@@ -319,7 +319,7 @@ class _PeopleRaceState extends State<_PeopleRace>
 
   void _finishInstantly() {
     for (final (i, runner) in _runners.indexed) {
-      _lanes[i].count = runner.person.photoCount.toDouble();
+      _lanes[i].count = runner.person.fileCount.toDouble();
     }
     _order = List.generate(_runners.length, (i) => i);
     for (final (rank, runner) in _order.indexed) {

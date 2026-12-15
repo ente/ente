@@ -16,7 +16,7 @@ type PushTokenRepository struct {
 }
 
 const (
-	androidPushRolloutPercentage = 50
+	androidPushRolloutPercentage = 100
 	androidPushRollout           = "android-album-share-v1"
 )
 

@@ -1,7 +1,23 @@
 import 'dart:convert';
 
+import 'package:ente_auth/src/rust/api/autofill_api.dart' as autofill;
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
+
+enum IconSource {
+  simpleIcon('simpleIcon'),
+  customIcon('customIcon'),
+  website('website');
+
+  const IconSource(this.value);
+  final String value;
+
+  static IconSource fromValue(String? value) => switch (value) {
+    'simpleIcon' => IconSource.simpleIcon,
+    'website' => IconSource.website,
+    _ => IconSource.customIcon,
+  };
+}
 
 class CodeDisplay {
   final bool pinned;
@@ -10,6 +26,7 @@ class CodeDisplay {
   final int tapCount;
   String note;
   final List<String> tags;
+  final List<String> websites;
   int position;
   String iconSrc;
   String iconID;
@@ -20,6 +37,7 @@ class CodeDisplay {
     this.lastUsedAt = 0,
     this.tapCount = 0,
     this.tags = const [],
+    this.websites = const [],
     this.note = '',
     this.position = 0,
     this.iconSrc = '',
@@ -34,6 +52,7 @@ class CodeDisplay {
     int? lastUsedAt,
     int? tapCount,
     List<String>? tags,
+    List<String>? websites,
     String? note,
     int? position,
     String? iconSrc,
@@ -55,6 +74,7 @@ class CodeDisplay {
       lastUsedAt: updatedLastUsedAt,
       tapCount: updatedTapCount,
       tags: updatedTags,
+      websites: websites ?? this.websites,
       note: updatedNote,
       position: updatedPosition,
       iconSrc: updatedIconSrc,
@@ -66,12 +86,19 @@ class CodeDisplay {
     if (json == null) {
       return CodeDisplay();
     }
+    final sites = json['websites'];
+    final domains = sites is List
+        ? sites.whereType<String>().toList()
+        : const <String>[];
     return CodeDisplay(
       pinned: json['pinned'] ?? false,
       trashed: json['trashed'] ?? false,
       lastUsedAt: json['lastUsedAt'] ?? 0,
       tapCount: json['tapCount'] ?? 0,
       tags: List<String>.from(json['tags'] ?? []),
+      websites: domains.isEmpty
+          ? const []
+          : autofill.normalizeDomains(domains: domains),
       note: json['note'] ?? '',
       position: json['position'] ?? 0,
       iconSrc: json['iconSrc'] ?? 'ente',
@@ -113,6 +140,7 @@ class CodeDisplay {
       'lastUsedAt': lastUsedAt,
       'tapCount': tapCount,
       'tags': tags,
+      if (websites.isNotEmpty) 'websites': websites,
       'note': note,
       'position': position,
       'iconSrc': iconSrc,
@@ -130,7 +158,8 @@ class CodeDisplay {
         other.lastUsedAt == lastUsedAt &&
         other.tapCount == tapCount &&
         other.note == note &&
-        listEquals(other.tags, tags);
+        listEquals(other.tags, tags) &&
+        listEquals(other.websites, websites);
   }
 
   @override
@@ -140,6 +169,7 @@ class CodeDisplay {
         lastUsedAt.hashCode ^
         tapCount.hashCode ^
         note.hashCode ^
-        tags.hashCode;
+        Object.hashAll(tags) ^
+        Object.hashAll(websites);
   }
 }

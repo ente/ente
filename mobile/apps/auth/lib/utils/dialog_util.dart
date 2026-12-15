@@ -14,7 +14,6 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
 import 'package:ente_ui/components/buttons/models/button_type.dart';
-import 'package:ente_ui/components/loading_widget.dart';
 import 'package:ente_ui/components/progress_dialog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -276,6 +275,23 @@ Future<ButtonResult?> showChoiceDialog(
   );
 }
 
+Future<bool> confirmEnableRemoteIcons(BuildContext context) async {
+  final result = await showChoiceDialog(
+    context,
+    title: pendingTranslation('Use website icons?'),
+    icon: Icons.public,
+    body: pendingTranslation(
+      "Search for a website (like ente.com) in the icon picker to use its "
+      "icon. Requests go through our server and aren't logged or linked to "
+      "you.",
+    ),
+    firstButtonLabel: pendingTranslation('Enable'),
+    firstButtonType: ButtonType.primary,
+    secondButtonLabel: context.strings.cancel,
+  );
+  return result?.action == ButtonAction.first;
+}
+
 Future<ButtonResult?> showChoiceActionSheet(
   BuildContext context, {
   required String title,
@@ -299,7 +315,6 @@ Future<ButtonResult?> showChoiceActionSheet(
       isInAlert: true,
       onTap: firstButtonOnTap,
       buttonAction: firstButtonAction,
-      shouldStickToDarkTheme: true,
     ),
     ButtonWidget(
       buttonType: secondButtonType,
@@ -307,7 +322,6 @@ Future<ButtonResult?> showChoiceActionSheet(
       isInAlert: true,
       onTap: secondButtonOnTap,
       buttonAction: secondButtonAction,
-      shouldStickToDarkTheme: true,
     ),
   ];
   return showActionSheet(
@@ -315,6 +329,8 @@ Future<ButtonResult?> showChoiceActionSheet(
     title: title,
     body: body,
     buttons: buttons,
+    icon: icon,
+    isCritical: isCritical,
     isDismissible: isDismissible,
   );
 }
@@ -324,19 +340,20 @@ ProgressDialog createProgressDialog(
   String message, {
   isDismissible = false,
 }) {
+  final colors = context.componentColors;
   final dialog = ProgressDialog(
     context,
     type: ProgressDialogType.normal,
     isDismissible: isDismissible,
-    barrierColor: Colors.black12,
+    barrierColor: colors.specialScrim.withValues(alpha: 0.55),
   );
   dialog.style(
     message: message,
-    messageTextStyle: Theme.of(context).textTheme.labelMedium,
-    backgroundColor: Theme.of(context).dialogTheme.backgroundColor,
-    progressWidget: const EnteLoadingWidget(),
-    borderRadius: 10,
-    elevation: 10.0,
+    messageTextStyle: TextStyles.body.copyWith(color: colors.textBase),
+    backgroundColor: colors.fillLight,
+    progressWidget: const Center(child: LoadingComponent()),
+    borderRadius: Radii.sheet,
+    elevation: 0,
     insetAnimCurve: Curves.easeInOut,
   );
   return dialog;

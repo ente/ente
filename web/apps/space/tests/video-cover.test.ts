@@ -83,6 +83,8 @@ test("canceling cover generation does not return a prepared cover", async () => 
 const videoEdit = { start: 0, end: 3.45, coverTime: 0, muted: false };
 
 test("posting joins the draft export and uses the latest cover without encoding twice", async () => {
+    mocks.duration.mockResolvedValue(20);
+    const edit = { ...videoEdit, end: 20 };
     let finish!: (bytes: Uint8Array) => void;
     mocks.transcode.mockImplementationOnce(
         () =>
@@ -91,11 +93,11 @@ test("posting joins the draft export and uses the latest cover without encoding 
             }),
     );
     const file = new File(["source"], "source.mov");
-    const job = startSpaceVideoExport(file, videoEdit);
+    const job = startSpaceVideoExport(file, edit);
     await vi.waitFor(() => expect(mocks.transcode).toHaveBeenCalledOnce());
     const prepared = prepareSpaceVideo(
         file,
-        { ...videoEdit, coverTime: 1.25 },
+        { ...edit, coverTime: 1.25 },
         undefined,
         job.promise,
     );
@@ -103,7 +105,7 @@ test("posting joins the draft export and uses the latest cover without encoding 
     const result = await prepared;
     expect(mocks.transcode).toHaveBeenCalledOnce();
     expect(result.video.file).toBe((await job.promise).file);
-    expect(result.video.durationMs).toBe(3450);
+    expect(result.video.durationMs).toBe(20000);
     expect(mocks.frames).toHaveBeenCalledWith(
         result.video.file,
         [1.25],
@@ -168,14 +170,14 @@ test("canceling during output validation does not cache an abandoned export", as
     expect(mocks.transcode).toHaveBeenCalledTimes(2);
 });
 
-test.each([0, Number.NaN, 10.04])(
+test.each([0, Number.NaN, 20.04])(
     "rejects an invalid exported duration (%s)",
     async (duration) => {
         mocks.duration.mockResolvedValue(duration);
         const file = new File(["source"], "source.mov");
         await expect(
             startSpaceVideoExport(file, videoEdit).promise,
-        ).rejects.toThrow("Couldn't export a video within 10 seconds");
+        ).rejects.toThrow("Couldn't export a video within 20 seconds");
     },
 );
 

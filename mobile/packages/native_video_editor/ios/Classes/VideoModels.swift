@@ -256,6 +256,21 @@ public struct SlideshowMusic: Sendable {
     }
 }
 
+public struct SlideshowOpening: Sendable {
+    public let url: URL
+    public let holdMs: Int64
+    public let fadeMs: Int64
+
+    public init(url: URL, holdMs: Int64, fadeMs: Int64) throws {
+        guard url.isFileURL, holdMs > 0, fadeMs > 0 else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+        }
+        self.url = url.standardizedFileURL.resolvingSymlinksInPath()
+        self.holdMs = holdMs
+        self.fadeMs = fadeMs
+    }
+}
+
 public struct SlideshowExportRequest: Sendable {
     public let outputURL: URL
     public let width: Int
@@ -265,6 +280,8 @@ public struct SlideshowExportRequest: Sendable {
     public let videoBitrate: Int
     public let items: [SlideshowItem]
     public let music: SlideshowMusic?
+    public let opening: SlideshowOpening?
+    public let endingURL: URL?
 
     public init(
         outputURL: URL,
@@ -274,10 +291,13 @@ public struct SlideshowExportRequest: Sendable {
         crossfadeMs: Int64,
         videoBitrate: Int,
         items: [SlideshowItem],
-        music: SlideshowMusic?
+        music: SlideshowMusic?,
+        opening: SlideshowOpening? = nil,
+        endingURL: URL? = nil
     ) throws {
         let outputURL = outputURL.standardizedFileURL.resolvingSymlinksInPath()
         let inputURLs = items.map { $0.url.standardizedFileURL.resolvingSymlinksInPath() }
+        let endingURL = endingURL?.standardizedFileURL.resolvingSymlinksInPath()
         guard !items.isEmpty,
             width > 0, height > 0, width % 2 == 0, height % 2 == 0,
             (1...60).contains(frameRate),
@@ -302,6 +322,25 @@ public struct SlideshowExportRequest: Sendable {
                 throw VideoEditorError.invalidRequest("Video clips must exceed the crossfade")
             }
         }
+        if let opening {
+            guard case .photo(_, let durationMs, _) = items[0],
+                opening.holdMs <= durationMs, opening.fadeMs <= durationMs - opening.holdMs,
+                opening.url != outputURL,
+                (try? opening.url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile)
+                    == true
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+            }
+        }
+        if let endingURL {
+            guard case .photo = items[items.count - 1],
+                endingURL.isFileURL, endingURL != outputURL,
+                (try? endingURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile)
+                    == true
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow ending")
+            }
+        }
         self.outputURL = outputURL
         self.width = width
         self.height = height
@@ -310,5 +349,7 @@ public struct SlideshowExportRequest: Sendable {
         self.videoBitrate = videoBitrate
         self.items = items
         self.music = music
+        self.opening = opening
+        self.endingURL = endingURL
     }
 }

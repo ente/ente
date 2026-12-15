@@ -1,3 +1,4 @@
+import { imageMimeType, isSupportedImage } from "@/lib/imageFormats";
 import { decryptBlobBytes, decryptStreamBytes } from "ente-base/crypto";
 import { isHTTP401Error } from "ente-base/http";
 import { getKVS, setKV } from "ente-base/kv";
@@ -13,50 +14,68 @@ import {
     getPublicCollectionInfo,
     verifyPublicCollectionPassword,
 } from "ente-media/public-albums";
+import { AlbumImportBlockedError } from "./import-error";
 import type { EnteCredentials, EnteFileDescriptor } from "./types";
 import { parseEnteAlbumUrl } from "./url";
 
 export async function prepareEnteAlbum(
     albumUrl: string,
-    requestPassword: () => Promise<string | null>,
+    requestPassword: (error?: string) => Promise<string | null>,
+    linkDeviceToken?: string,
 ) {
-    const { collectionKey, ...parsedCredentials } = parseEnteAlbumUrl(albumUrl);
+    let parsed;
+    try {
+        parsed = parseEnteAlbumUrl(albumUrl);
+    } catch (error) {
+        throw new AlbumImportBlockedError(
+            error instanceof Error
+                ? error.message
+                : "This album link is invalid.",
+        );
+    }
+    const { collectionKey, ...parsedCredentials } = parsed;
     const deviceTokenKey = `public-collection-link-device-token:${await apiOrigin()}:${parsedCredentials.accessToken}`;
     const credentials: EnteCredentials = {
         ...parsedCredentials,
-        linkDeviceToken: await getKVS(deviceTokenKey),
+        linkDeviceToken: linkDeviceToken ?? (await getKVS(deviceTokenKey)),
         downloadOrigin:
             (await customAPIOrigin()) ?? "https://public-albums.ente.com",
     };
     const info = await getPublicCollectionInfo(credentials);
     if (info.linkDeviceToken) {
         credentials.linkDeviceToken = info.linkDeviceToken;
-        await setKV(deviceTokenKey, info.linkDeviceToken);
     }
+    if (credentials.linkDeviceToken)
+        await setKV(deviceTokenKey, credentials.linkDeviceToken);
     const publicURL = info.collection.publicURLs[0];
-    if (!publicURL) throw new Error("Public album share has no active URL.");
+    if (!publicURL)
+        throw new AlbumImportBlockedError(
+            "This album no longer has an active public link.",
+        );
     if (!publicURL.enableDownload)
         throw new Error(
-            "This album cannot be imported because downloads are disabled for this public link.",
+            "Downloads are disabled for this album. Enable downloads in the album's sharing settings, then try again.",
         );
     if (publicURL.passwordEnabled) {
-        const password = await requestPassword();
-        if (password === null)
-            throw Object.assign(new Error("Album import cancelled."), {
-                cancelled: true,
-            });
-        try {
-            credentials.accessTokenJWT = await verifyPublicCollectionPassword(
-                credentials,
-                publicURL,
-                password,
-            );
-        } catch (error) {
-            if (isHTTP401Error(error))
-                throw new Error("That password is incorrect.", {
-                    cause: error,
+        let passwordError: string | undefined;
+        while (true) {
+            const password = await requestPassword(passwordError);
+            if (password === null)
+                throw Object.assign(new Error("Album import cancelled."), {
+                    cancelled: true,
                 });
-            throw error;
+            try {
+                credentials.accessTokenJWT =
+                    await verifyPublicCollectionPassword(
+                        credentials,
+                        publicURL,
+                        password,
+                    );
+                break;
+            } catch (error) {
+                if (!isHTTP401Error(error)) throw error;
+                passwordError = "That password is incorrect.";
+            }
         }
     }
     const remote = new Map<number, RemoteEnteFile>();
@@ -74,6 +93,7 @@ export async function prepareEnteAlbum(
         if (!hasMore || !diff.length) break;
     }
     const files: EnteFileDescriptor[] = [];
+    const skippedPhotos: string[] = [];
     const pending = remote.values();
     await Promise.all(
         Array.from({ length: Math.min(6, remote.size) }, async () => {
@@ -86,6 +106,14 @@ export async function prepareEnteAlbum(
                     const kind = decrypted.metadata.fileType;
                     if (kind !== FileType.image && kind !== FileType.livePhoto)
                         continue;
+                    const fileName = fileFileName(decrypted);
+                    if (
+                        kind === FileType.image &&
+                        !isSupportedImage(fileName)
+                    ) {
+                        skippedPhotos.push(fileName);
+                        continue;
+                    }
                     files.push({
                         enteFileId: decrypted.id,
                         fileKey: decrypted.key,
@@ -94,7 +122,7 @@ export async function prepareEnteAlbum(
                         thumbnailDecryptionHeader:
                             decrypted.thumbnail.decryptionHeader,
                         fileDecryptionHeader: decrypted.file.decryptionHeader,
-                        fileName: fileFileName(decrypted),
+                        fileName,
                         dateTaken: Math.round(
                             fileCreationTime(decrypted) / 1000,
                         ),
@@ -109,7 +137,7 @@ export async function prepareEnteAlbum(
         }),
     );
     files.sort((a, b) => a.dateTaken - b.dateTaken);
-    return { credentials, files };
+    return { credentials, files, skippedPhotos };
 }
 
 export async function fetchAndDecryptThumbnail(
@@ -143,7 +171,7 @@ export async function fetchAndDecryptOriginal(
         { encryptedData, decryptionHeader: file.fileDecryptionHeader },
         file.fileKey,
     );
-    return new Blob([bytes], { type: guessMimeFromName(file.fileName) });
+    return new Blob([bytes], { type: imageMimeType(file.fileName) });
 }
 
 export async function extractRenderableImage(
@@ -157,28 +185,7 @@ export async function extractRenderableImage(
         originalBlob,
     );
     return {
-        blob: new Blob([imageData], { type: guessMimeFromName(imageFileName) }),
+        blob: new Blob([imageData], { type: imageMimeType(imageFileName) }),
         fileName: imageFileName,
     };
-}
-
-function guessMimeFromName(name: string): string {
-    const ext = name.toLowerCase().split(".").pop() ?? "";
-    switch (ext) {
-        case "jpg":
-        case "jpeg":
-            return "image/jpeg";
-        case "png":
-            return "image/png";
-        case "webp":
-            return "image/webp";
-        case "heic":
-            return "image/heic";
-        case "heif":
-            return "image/heif";
-        case "gif":
-            return "image/gif";
-        default:
-            return "image/jpeg";
-    }
 }

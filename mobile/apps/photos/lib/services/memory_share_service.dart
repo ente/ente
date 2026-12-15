@@ -17,6 +17,7 @@ import 'package:photos/gateways/entity/models/type.dart';
 import 'package:photos/models/api/memory_share/memory_share.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/memories/memory.dart';
+import 'package:photos/models/memories/special_memory.dart';
 import 'package:photos/models/memory_lane/memory_lane_models.dart';
 import 'package:photos/models/metadata/file_magic.dart';
 import 'package:photos/models/ml/face/face_with_embedding.dart';
@@ -68,6 +69,7 @@ class MemoryShareService {
   Future<(String, int)> _createMemoryLink({
     required List<EnteFile> files,
     required String title,
+    Map<String, dynamic> details = const {},
     String? memoryHash,
   }) async {
     List<EnteFile> uploadedFiles = const [];
@@ -82,7 +84,7 @@ class MemoryShareService {
       final secretPayload = await _prepareShareSecret();
       final shareKey = secretPayload.shareKey;
 
-      final metadata = jsonEncode({'name': title});
+      final metadata = jsonEncode({'name': title, ...details});
       final metadataBytes = utf8.encode(metadata);
       _validateMetadataSize(metadataBytes.length);
       final encryptedMetadata = CryptoUtil.encryptSync(
@@ -625,6 +627,35 @@ class MemoryShareService {
     }
   }
 
+  Future<(String, int)> getOrCreateSpecialMemoryLink({
+    required SpecialMemory memory,
+    required String title,
+  }) async {
+    try {
+      final files = uniqueUploadedFiles(
+        Memory.filesFromMemories(memory.memories),
+      ).take(_maxMemoryShareFiles).toList();
+      if (memory is ThenAndNowMemory && files.length < 2) {
+        throw Exception("Both Then & now photos must be uploaded to share");
+      }
+      final memoryHash = _getMemoryHash(files, format: memory.format);
+      final existingShare = await _findMemoryShareByHash(memoryHash);
+      if (existingShare != null &&
+          Uri.parse(existingShare.url).fragment.isNotEmpty) {
+        return (existingShare.url, existingShare.id);
+      }
+      return await _createMemoryLink(
+        files: files,
+        title: title,
+        details: {'format': memory.format, ...memory.details},
+        memoryHash: memoryHash,
+      );
+    } catch (e, s) {
+      _logger.severe("Failed to create special memory share link data", e, s);
+      rethrow;
+    }
+  }
+
   Future<(String, int)> getOrCreateMemoryLaneLink({
     required List<MemoryLaneEntry> entries,
     required String title,
@@ -778,7 +809,7 @@ class MemoryShareService {
     _memoryShareByHashCache.removeWhere((_, share) => share.id == shareID);
   }
 
-  String _getMemoryHash(List<EnteFile> files) {
+  String _getMemoryHash(List<EnteFile> files, {String? format}) {
     final uploadedFileIDs = files
         .map((file) => file.uploadedFileID)
         .whereType<int>()
@@ -786,7 +817,10 @@ class MemoryShareService {
     if (uploadedFileIDs.isEmpty) {
       throw Exception("No uploaded files to share");
     }
-    final hashInput = "${uploadedFileIDs.length}:${uploadedFileIDs.join(',')}";
+    final hashInput = [
+      ?format,
+      "${uploadedFileIDs.length}:${uploadedFileIDs.join(',')}",
+    ].join(':');
     return sha256.convert(utf8.encode(hashInput)).toString();
   }
 
@@ -848,7 +882,7 @@ class MemoryShareService {
             'fileID': laneItems[i].file.uploadedFileID,
             'position': i,
             ..._buildLaneFaceMetadata(
-              laneItems[i].entry,
+              laneItems[i],
               faces: facesByFileID?[laneItems[i].entry.fileId],
             ),
           },
@@ -879,16 +913,17 @@ class MemoryShareService {
   }
 
   Map<String, dynamic> _buildLaneFaceMetadata(
-    MemoryLaneEntry entry, {
+    _MemoryLaneShareItem item, {
     List<FaceWithoutEmbedding>? faces,
   }) {
+    final entry = item.entry;
     final faceBox = resolveLaneFaceBox(entry.faceId, faces: faces);
     final crop = computePaddedFaceCropBox(faceBox);
     return {
       'faceID': entry.faceId,
       'faceBox': faceBox.toJson(),
       'crop': crop.toJson(),
-      'creationTime': entry.creationTimeMicros,
+      'creationTime': item.file.creationTime,
       'year': entry.year,
     };
   }

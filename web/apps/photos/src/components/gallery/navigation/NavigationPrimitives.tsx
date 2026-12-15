@@ -24,6 +24,10 @@ import type {
 } from "ente-new/photos/services/collection-summary";
 import { t } from "i18next";
 import React, { useId, useRef, type ReactNode } from "react";
+import { navigationRailTopPadding } from "../header-styles";
+
+const navigationHeaderHeight = 38;
+const desktopNavigationTitleLineHeight = 32;
 
 export interface GalleryBarPresentationProps {
     collapsed: boolean;
@@ -32,6 +36,7 @@ export interface GalleryBarPresentationProps {
 
 interface NavigationFrameProps {
     title: ReactNode;
+    alignWithRailLogo?: boolean;
     actions: ReactNode;
     searchPlaceholder: string;
     searchQuery: string;
@@ -42,6 +47,7 @@ interface NavigationFrameProps {
 
 export const NavigationFrame = ({
     title,
+    alignWithRailLogo = false,
     actions,
     searchPlaceholder,
     searchQuery,
@@ -71,14 +77,18 @@ export const NavigationFrame = ({
                 height: "100%",
                 minHeight: 0,
                 px: mobile ? "12px" : "16px",
-                py: mobile ? "14px" : 0,
-                borderLeft: mobile ? 0 : "2px solid",
-                borderColor: "rgba(224, 224, 224, 0.5)",
+                pt: mobile
+                    ? "14px"
+                    : alignWithRailLogo
+                      ? `${navigationRailTopPadding - (navigationHeaderHeight - desktopNavigationTitleLineHeight) / 2}px`
+                      : 0,
+                pb: mobile ? "14px" : 0,
+                borderLeft: mobile ? 0 : "2.5px solid",
+                borderColor: "fill.fainter",
                 gap: "16px",
                 letterSpacing: 0,
                 ...theme.applyStyles("dark", {
                     "--gallery-navigation-surface": "#212121",
-                    borderColor: "rgba(62, 62, 62, 0.5)",
                 }),
             })}
         >
@@ -87,7 +97,7 @@ export const NavigationFrame = ({
                 sx={{
                     alignItems: "center",
                     flexShrink: 0,
-                    height: 38,
+                    height: navigationHeaderHeight,
                     gap: 0.5,
                     "& .MuiIconButton-root": {
                         width: 38,
@@ -109,7 +119,9 @@ export const NavigationFrame = ({
                         fontFamily: '"Outfit Variable", Outfit, sans-serif',
                         fontSize: mobile ? 20 : 24,
                         fontWeight: 600,
-                        lineHeight: mobile ? "26px" : "32px",
+                        lineHeight: mobile
+                            ? "26px"
+                            : `${desktopNavigationTitleLineHeight}px`,
                     }}
                 >
                     {title}

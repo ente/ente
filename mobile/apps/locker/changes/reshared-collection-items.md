@@ -1,0 +1,1 @@
+- Fixed a collection appearing empty after it was shared with you again.

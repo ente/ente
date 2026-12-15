@@ -175,13 +175,9 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
           : AvatarType.xs,
       shouldShowVideoDuration: true,
     );
-    final thumbnail = ClipRRect(
-      borderRadius: borderRadius,
-      child: thumbnailWidget,
-    );
     final heroChild = isPhoto
-        ? KeyedSubtree(key: _heroThumbnailKey, child: thumbnail)
-        : thumbnail;
+        ? KeyedSubtree(key: _heroThumbnailKey, child: thumbnailWidget)
+        : thumbnailWidget;
     return GestureDetector(
       onTap: disableSelection
           ? null
@@ -354,7 +350,12 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
 
   Future<void> _returnPickerResult(EnteFile file) async {
     final uri = await getPickerResultUri(file);
-    if (uri != null) await MediaExtension().setResult(uri);
+    if (uri == null) return;
+    try {
+      await MediaExtension().setResult(uri);
+    } on PlatformException {
+      _logger.warning("Could not return picker result");
+    }
   }
 
   void _routeToDetailPage(EnteFile file, BuildContext context) {

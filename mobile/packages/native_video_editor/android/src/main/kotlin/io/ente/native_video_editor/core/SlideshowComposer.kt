@@ -24,6 +24,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.audio.DefaultGainProvider
 import androidx.media3.common.audio.GainProcessor
+import androidx.media3.common.util.ConstantRateTimestampIterator
 import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
@@ -50,12 +51,10 @@ import kotlinx.coroutines.ensureActive
 @UnstableApi
 internal class SlideshowComposer(
     private val context: Context,
-    private val request: SlideshowExportRequest
+    private val frameWidth: Int,
+    private val frameHeight: Int
 ) : Closeable {
     private val workDir = File(context.cacheDir, "slideshow-${UUID.randomUUID()}")
-    private val frameWidth = request.width
-    private val frameHeight = request.height
-    private val crossfadeUs = request.crossfadeMs * 1_000L
     private val bitmaps = SlideshowBitmapBudget()
 
     private sealed class Segment(val durationUs: Long) {
@@ -81,20 +80,61 @@ internal class SlideshowComposer(
 
     private class VideoBackdrop(val backgroundFile: File, val window: Rect)
 
-    suspend fun compose(): Composition {
+    suspend fun compose(request: SlideshowExportRequest): Composition {
         require(workDir.mkdirs() || workDir.isDirectory) { "Cannot create slideshow work directory" }
         val outputFile = File(request.outputPath).canonicalFile
+        val crossfadeUs = request.crossfadeMs * 1_000L
+        val holdFrameUs = (1_000_000L + request.frameRate - 1) / request.frameRate
+        val ending = request.endingPath?.let { path ->
+            val file = File(path).canonicalFile
+            require(file.isFile && file != outputFile) { "Invalid slideshow ending input" }
+            val format = videoFormats(file).singleOrNull()
+            require(
+                format != null &&
+                    format.intOrNull(MediaFormat.KEY_WIDTH) == frameWidth &&
+                    format.intOrNull(MediaFormat.KEY_HEIGHT) == frameHeight &&
+                    format.intOr(MediaFormat.KEY_ROTATION, 0) == 0 &&
+                    format.floatOr(MediaFormatUtil.KEY_PIXEL_WIDTH_HEIGHT_RATIO_FLOAT, 1f) == 1f
+            ) {
+                "Slideshow ending must match the output size"
+            }
+            val presentation = Presentation.createForWidthAndHeight(
+                frameWidth,
+                frameHeight,
+                Presentation.LAYOUT_SCALE_TO_FIT
+            )
+            EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(file)))
+                .setDurationUs(format.getLong(MediaFormat.KEY_DURATION))
+                .setFrameRate(request.frameRate)
+                .setRemoveAudio(true)
+                .setEffects(Effects(emptyList(), listOf(presentation)))
+                .build()
+        }
+        val opening = request.opening?.let { settings ->
+            val file = File(settings.path).canonicalFile
+            require(file.isFile && file != outputFile) { "Invalid slideshow opening input" }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            require(
+                bounds.outMimeType == MimeTypes.IMAGE_PNG &&
+                    bounds.outWidth == frameWidth &&
+                    bounds.outHeight == frameHeight
+            ) { "Slideshow opening must be a PNG matching the output size" }
+            OpeningOverlay(budget = bitmaps, holdMs = settings.holdMs, fadeMs = settings.fadeMs) {
+                val options = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inPremultiplied = false
+                }
+                BitmapFactory.decodeFile(file.path, options)
+                    ?: throw IllegalStateException("Cannot decode slideshow opening")
+            }
+        }
         val segments = request.items.mapIndexed { index, item ->
             currentCoroutineContext().ensureActive()
             val file = File(item.path).canonicalFile
             require(file.isFile && file != outputFile) { "Invalid slideshow input: ${item.path}" }
             when (item) {
-                is SlideshowItem.Photo -> Segment.Photo(
-                    file = file,
-                    backgroundFile = writeBackground(decodePhoto(file, maxLongSide = BACKGROUND_SAMPLE_SIZE), index),
-                    motion = item.motion,
-                    durationUs = item.durationMs * 1_000L
-                )
+                is SlideshowItem.Photo -> preparePhoto(item, file, index)
 
                 is SlideshowItem.Video -> {
                     val fullDurationUs = mediaDurationUs(file)
@@ -136,10 +176,27 @@ internal class SlideshowComposer(
             )
             when (segment) {
                 is Segment.Photo -> {
+                    val title = opening.takeIf { index == 0 }
+                    val holdForEnding = ending != null && index == segments.lastIndex
+                    val lastMotionFrameUs = if (holdForEnding) {
+                        finalPhotoSampleUs(segment.durationUs, request.frameRate).also { lastUs ->
+                            require(dissolve == null || lastUs >= crossfadeUs) {
+                                "The final slideshow photo must finish dissolving before the ending"
+                            }
+                            val openingSettings = request.opening
+                            require(
+                                title == null || openingSettings == null ||
+                                    lastUs / 1_000 >= openingSettings.holdMs + openingSettings.fadeMs
+                            ) { "The slideshow opening must finish fading before the ending" }
+                        }
+                    } else {
+                        segment.durationUs
+                    }
                     val photo = PhotoOverlay(
                         index = index,
                         budget = bitmaps,
                         durationUs = segment.durationUs,
+                        lastMotionFrameUs = lastMotionFrameUs,
                         motion = segment.motion,
                         frameWidth = frameWidth,
                         frameHeight = frameHeight,
@@ -154,10 +211,13 @@ internal class SlideshowComposer(
                             .build()
                     )
                         .setFrameRate(request.frameRate)
+                        .apply {
+                            if (holdForEnding) setDurationUs(segment.durationUs + holdFrameUs)
+                        }
                         .setEffects(
                             Effects(
                                 emptyList(),
-                                listOf(presentation, OverlayEffect(listOfNotNull(photo, dissolve)))
+                                listOf(presentation, OverlayEffect(listOfNotNull(photo, dissolve, title)))
                             )
                         )
                         .build()
@@ -190,7 +250,7 @@ internal class SlideshowComposer(
                     .build()
                 }
             }
-        }
+        } + listOfNotNull(ending)
 
         val musicSettings = request.music
         val musicFile = musicSettings?.let { File(it.path).canonicalFile }
@@ -208,12 +268,55 @@ internal class SlideshowComposer(
                 .build()
         )
         if (musicSettings != null && musicFile != null && musicDurationUs != null) {
-            sequences.add(musicSequence(segments, musicFile, musicDurationUs, musicSettings))
+            val endingDurationUs = ending?.let { it.durationUs + holdFrameUs } ?: 0L
+            sequences.add(musicSequence(segments, musicFile, musicDurationUs, musicSettings, endingDurationUs))
         }
         return Composition.Builder(sequences)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
     }
+
+    suspend fun renderPhotoEnd(photo: SlideshowItem.Photo, outputPath: String, frameRate: Int): String {
+        val input = File(photo.path).canonicalFile
+        val output = File(outputPath).canonicalFile
+        require(input.isFile && input != output && !output.isDirectory) {
+            "Invalid slideshow photo or output path"
+        }
+        require(workDir.mkdirs() || workDir.isDirectory) { "Cannot create slideshow work directory" }
+        val segment = preparePhoto(photo, input, 0)
+        val lastSampleUs = finalPhotoSampleUs(segment.durationUs, frameRate)
+        currentCoroutineContext().ensureActive()
+        val frame = previousFrame(
+            segment,
+            decodedPhoto = null,
+            photoProgress = smoothstep(lastSampleUs.toFloat() / segment.durationUs)
+        )
+        try {
+            currentCoroutineContext().ensureActive()
+            output.parentFile?.mkdirs()
+            try {
+                FileOutputStream(output).use { stream ->
+                    check(frame.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                        "Cannot write final slideshow photo"
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+            } catch (error: Exception) {
+                output.delete()
+                throw error
+            }
+            return outputPath
+        } finally {
+            frame.recycle()
+        }
+    }
+
+    private fun preparePhoto(photo: SlideshowItem.Photo, file: File, index: Int) = Segment.Photo(
+        file = file,
+        backgroundFile = writeBackground(decodePhoto(file, maxLongSide = BACKGROUND_SAMPLE_SIZE), index),
+        motion = photo.motion,
+        durationUs = photo.durationMs * 1_000L
+    )
 
     private fun readAudioStartUs(file: File): Long? {
         val extractor = MediaExtractorCompat(context)
@@ -259,9 +362,10 @@ internal class SlideshowComposer(
         segments: List<Segment>,
         music: File,
         trackDurationUs: Long,
-        settings: SlideshowMusic
+        settings: SlideshowMusic,
+        endingDurationUs: Long
     ): EditedMediaItemSequence {
-        val totalUs = segments.sumOf { it.durationUs }
+        val totalUs = segments.sumOf { it.durationUs } + endingDurationUs
         val envelope = MusicEnvelope(
             totalUs = totalUs,
             fadeInUs = settings.fadeInMs * 1_000L,
@@ -317,9 +421,9 @@ internal class SlideshowComposer(
         return VideoBackdrop(writeBackground(shrink(frame, BACKGROUND_SAMPLE_SIZE), index), window)
     }
 
-    private fun videoWindow(video: File): Rect? {
+    private fun videoFormats(video: File): List<MediaFormat> {
         val extractor = MediaExtractorCompat(context)
-        val videoFormats = try {
+        return try {
             extractor.setDataSource(Uri.fromFile(video), 0L)
             (0 until extractor.trackCount)
                 .map(extractor::getTrackFormat)
@@ -327,6 +431,10 @@ internal class SlideshowComposer(
         } finally {
             extractor.release()
         }
+    }
+
+    private fun videoWindow(video: File): Rect? {
+        val videoFormats = videoFormats(video)
         if (videoFormats.size > 1) {
             val trackIds = videoFormats.map { it.intOrNull(TRACK_ID_KEY) }
             if (null in trackIds || trackIds.distinct().size > 1) return null
@@ -405,17 +513,34 @@ internal class SlideshowComposer(
         return decodePhoto(segment.file, maxLongSide = (max(frameWidth, frameHeight) * maxScale).roundToInt())
     }
 
-    private fun previousFrame(segment: Segment?, decodedPhoto: Bitmap?): Bitmap {
+    private fun previousFrame(
+        segment: Segment?,
+        decodedPhoto: Bitmap?,
+        photoProgress: Float? = null
+    ): Bitmap {
         val frame = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
         frame.eraseColor(Color.BLACK)
         val canvas = Canvas(frame)
         when (segment) {
             null -> Unit
             is Segment.Photo -> {
-                drawBackground(canvas, segment.backgroundFile)
                 val photo = decodedPhoto ?: decodePhotoForOverlay(segment)
                 try {
-                    drawPhoto(canvas, photo, segment.motion.endScale, segment.motion.endX, segment.motion.endY)
+                    val matchOverlayAlpha = photoProgress != null && photo.hasAlpha()
+                    if (matchOverlayAlpha) frame.eraseColor(Color.TRANSPARENT)
+                    else drawBackground(canvas, segment.backgroundFile)
+                    val motion = segment.motion
+                    drawPhoto(
+                        canvas,
+                        photo,
+                        photoProgress?.let { lerp(motion.startScale, motion.endScale, it) } ?: motion.endScale,
+                        photoProgress?.let { lerp(motion.startX, motion.endX, it) } ?: motion.endX,
+                        photoProgress?.let { lerp(motion.startY, motion.endY, it) } ?: motion.endY
+                    )
+                    if (matchOverlayAlpha) {
+                        modulateOverlayAlpha(frame)
+                        drawBackground(canvas, segment.backgroundFile, BEHIND_PAINT)
+                    }
                 } finally {
                     if (photo !== decodedPhoto) photo.recycle()
                 }
@@ -445,24 +570,24 @@ internal class SlideshowComposer(
         return frame
     }
 
-    private fun drawBackground(canvas: Canvas, file: File) {
+    private fun drawBackground(canvas: Canvas, file: File, paint: Paint = FILTER_PAINT) {
         val background = BitmapFactory.decodeFile(file.path)
             ?: throw IllegalStateException("Cannot read slideshow background")
         try {
-            drawCovered(canvas, background)
+            drawCovered(canvas, background, paint)
         } finally {
             background.recycle()
         }
     }
 
-    private fun drawCovered(canvas: Canvas, bitmap: Bitmap) {
+    private fun drawCovered(canvas: Canvas, bitmap: Bitmap, paint: Paint = FILTER_PAINT) {
         val scale = max(frameWidth.toFloat() / bitmap.width, frameHeight.toFloat() / bitmap.height)
         val matrix = Matrix().apply {
             postTranslate(-bitmap.width / 2f, -bitmap.height / 2f)
             postScale(scale, scale)
             postTranslate(frameWidth / 2f, frameHeight / 2f)
         }
-        canvas.drawBitmap(bitmap, matrix, FILTER_PAINT)
+        canvas.drawBitmap(bitmap, matrix, paint)
     }
 
     private fun drawPhoto(canvas: Canvas, bitmap: Bitmap, scale: Float, offsetX: Float, offsetY: Float) {
@@ -489,10 +614,33 @@ internal class SlideshowComposer(
         const val WINDOW_EDGE_OVERLAP = 1
         const val TRACK_ID_KEY = "track-id"
         val FILTER_PAINT = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val BEHIND_PAINT = Paint(FILTER_PAINT).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OVER) }
         val CLEAR_PAINT = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
 
         fun windowMargin(margin: Float) =
             if (margin < 0.5f) 0 else ceil(margin).toInt() + WINDOW_EDGE_OVERLAP
+    }
+}
+
+private fun modulateOverlayAlpha(frame: Bitmap) {
+    val row = IntArray(frame.width)
+    for (y in 0 until frame.height) {
+        frame.getPixels(row, 0, row.size, 0, y, row.size, 1)
+        var changed = false
+        for (x in row.indices) {
+            val color = row[x]
+            val alpha = Color.alpha(color)
+            if (alpha in 1..254) {
+                row[x] = Color.argb(
+                    alpha,
+                    (Color.red(color) * alpha + 127) / 255,
+                    (Color.green(color) * alpha + 127) / 255,
+                    (Color.blue(color) * alpha + 127) / 255
+                )
+                changed = true
+            }
+        }
+        if (changed) frame.setPixels(row, 0, row.size, 0, y, row.size, 1)
     }
 }
 
@@ -523,6 +671,12 @@ internal fun smoothstep(value: Float): Float {
     val t = value.coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
+
+private fun finalPhotoSampleUs(durationUs: Long, frameRate: Int): Long =
+    ConstantRateTimestampIterator(durationUs, frameRate.toFloat()).lastTimestampUs
+
+private fun lerp(start: Float, end: Float, fraction: Float): Float =
+    start + (end - start) * fraction
 
 private fun mediaDurationUs(file: File): Long {
     val retriever = MediaMetadataRetriever()
@@ -658,6 +812,7 @@ private class PhotoOverlay(
     index: Int,
     budget: SlideshowBitmapBudget,
     private val durationUs: Long,
+    private val lastMotionFrameUs: Long,
     private val motion: SlideshowMotion,
     private val frameWidth: Int,
     private val frameHeight: Int,
@@ -665,10 +820,10 @@ private class PhotoOverlay(
 ) : LazyBitmapOverlay(index, budget, load) {
     override fun settingsAt(elapsedUs: Long): OverlaySettings {
         val bitmap = getBitmap(elapsedUs)
-        val progress = smoothstep(elapsedUs.toFloat() / durationUs)
-        val scale = motion.startScale + (motion.endScale - motion.startScale) * progress
-        val offsetX = motion.startX + (motion.endX - motion.startX) * progress
-        val offsetY = motion.startY + (motion.endY - motion.startY) * progress
+        val progress = smoothstep(min(elapsedUs, lastMotionFrameUs).toFloat() / durationUs)
+        val scale = lerp(motion.startScale, motion.endScale, progress)
+        val offsetX = lerp(motion.startX, motion.endX, progress)
+        val offsetY = lerp(motion.startY, motion.endY, progress)
         val contain = min(frameWidth.toFloat() / bitmap.width, frameHeight.toFloat() / bitmap.height)
         val overlayScale = contain * scale
         return StaticOverlaySettings.Builder()
@@ -693,6 +848,19 @@ private class DissolveOverlay(
             1f - smoothstep(elapsedUs.toFloat() / crossfadeUs)
         }
         return StaticOverlaySettings.Builder().setAlphaScale(alpha).build()
+    }
+}
+
+@UnstableApi
+private class OpeningOverlay(
+    budget: SlideshowBitmapBudget,
+    private val holdMs: Long,
+    private val fadeMs: Long,
+    load: () -> Bitmap
+) : LazyBitmapOverlay(0, budget, load) {
+    override fun settingsAt(elapsedUs: Long): OverlaySettings {
+        val fadeProgress = ((elapsedUs / 1_000.0 - holdMs) / fadeMs).toFloat()
+        return StaticOverlaySettings.Builder().setAlphaScale(1f - smoothstep(fadeProgress)).build()
     }
 }
 

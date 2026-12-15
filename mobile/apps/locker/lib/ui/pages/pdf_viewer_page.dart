@@ -7,6 +7,9 @@ import "package:ente_pdf_renderer/ente_pdf_renderer.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
+import "package:locker/services/ocr/document_ocr.dart";
+import "package:locker/ui/viewer/copy_recognized_text.dart";
+import "package:locker/ui/viewer/document_text_selection.dart";
 import "package:locker/ui/viewer/pdf_page_layout.dart";
 import "package:logging/logging.dart";
 
@@ -18,6 +21,7 @@ class PdfViewerPage extends StatefulWidget {
   const PdfViewerPage({
     super.key,
     required this.localFile,
+    required this.ocrEnabled,
     required this.fileName,
     required this.onOpenExternally,
     this.onDownload,
@@ -25,6 +29,7 @@ class PdfViewerPage extends StatefulWidget {
   });
 
   final File localFile;
+  final bool ocrEnabled;
   final String fileName;
   final PdfViewerAction onOpenExternally;
   final PdfViewerAction? onDownload;
@@ -42,6 +47,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   static const _maxPages = 500;
 
   final _transformation = TransformationController();
+  late final DocumentOcr? _ocr = widget.ocrEnabled ? DocumentOcr() : null;
   final _currentPage = ValueNotifier(1);
   final _password = TextEditingController();
   final _tiles = <int, (MemoryImage, int)>{};
@@ -52,6 +58,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   PdfPageLayout? _layout;
   _Status _status = _Status.loading;
   bool _wrongPassword = false;
+  int? _selectionPage;
   int _renderScale = 1;
   double _pixelRatio = 1;
   bool _rendering = false;
@@ -67,6 +74,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
 
   @override
   void dispose() {
+    _ocr?.dispose();
     _transformation.dispose();
     _currentPage.dispose();
     _password.dispose();
@@ -95,6 +103,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
         _document = document;
         _status = _Status.ready;
       });
+      _ocr?.preloadWhenOpened(ModalRoute.of(context)?.animation);
     } on PdfPasswordRequiredException {
       if (mounted) setState(() => _status = _Status.locked);
     } on PdfPasswordIncorrectException {
@@ -106,6 +115,15 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
       _logger.warning("Failed to open PDF", e, s);
       if (mounted) setState(() => _status = _Status.failed);
     }
+  }
+
+  Future<void> _copyPageText(BuildContext context) {
+    final document = _document!;
+    final page = _currentPage.value;
+    return copyRecognizedText(
+      context,
+      () => _ocr!.recognizePdfPageText(document, page),
+    );
   }
 
   void _evictTiles() {
@@ -229,6 +247,12 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
     _transformation.value = matrix;
   }
 
+  void _toggleToolbar() => setState(() => _toolbarVisible = !_toolbarVisible);
+
+  void _hideToolbar() {
+    if (_toolbarVisible) setState(() => _toolbarVisible = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ready = _status == _Status.ready;
@@ -242,13 +266,12 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
         onShare: widget.onShare,
         onDownload: widget.onDownload,
         onOpenExternally: widget.onOpenExternally,
+        onCopyText: ready && _ocr != null ? _copyPageText : null,
       ),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTap: canHideToolbar
-            ? () => setState(() => _toolbarVisible = !_toolbarVisible)
-            : null,
+        onTap: canHideToolbar ? _toggleToolbar : null,
         onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
         onDoubleTap: ready ? _toggleZoom : null,
         child: Stack(
@@ -337,19 +360,43 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
                     left: PdfPageLayout.horizontalPadding,
                     width: layout.contentWidth,
                     height: layout.pageHeight(index),
-                    child: RepaintBoundary(
-                      child: _PageTile(
-                        image: _tiles[index]?.$1,
-                        failed: _failed.contains(index),
-                        onOpenExternally: widget.onOpenExternally,
-                      ),
-                    ),
+                    child: RepaintBoundary(child: _pageTile(index, layout)),
                   ),
               ],
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget _pageTile(int index, PdfPageLayout layout) {
+    final image = _tiles[index]?.$1;
+    final tile = _PageTile(
+      image: image,
+      failed: _failed.contains(index),
+      onOpenExternally: widget.onOpenExternally,
+    );
+    final ocr = _ocr;
+    if (image == null || ocr == null) return tile;
+    final canHideToolbar = !MediaQuery.accessibleNavigationOf(context);
+    return DocumentTextSelection(
+      transformation: _transformation,
+      viewport: Size(layout.viewportWidth, layout.viewportHeight),
+      sceneOrigin: Offset(
+        PdfPageLayout.horizontalPadding,
+        layout.pageTop(index),
+      ),
+      active: _selectionPage == index,
+      panFirst: true,
+      onActivate: () => setState(() => _selectionPage = index),
+      recognize: () => ocr.recognizePdfPageText(_document!, index + 1),
+      onTap: canHideToolbar ? _toggleToolbar : null,
+      onLongPressSelection: canHideToolbar ? _hideToolbar : null,
+      topInset:
+          MediaQuery.viewPaddingOf(context).top +
+          (canHideToolbar ? 0 : kToolbarHeight),
+      child: tile,
     );
   }
 }
@@ -361,6 +408,7 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
     required this.onOpenExternally,
     this.onShare,
     this.onDownload,
+    this.onCopyText,
   });
 
   final bool visible;
@@ -368,6 +416,7 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
   final PdfViewerAction onOpenExternally;
   final PdfViewerAction? onShare;
   final PdfViewerAction? onDownload;
+  final PdfViewerAction? onCopyText;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -376,50 +425,53 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final colors = context.componentColors;
     final l10n = context.strings;
-    return AnimatedSlide(
-      offset: visible ? Offset.zero : const Offset(0, -1),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
-      child: AppBar(
-        backgroundColor: colors.backgroundBase,
-        foregroundColor: colors.textBase,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        actionsPadding: const EdgeInsetsDirectional.only(end: Spacing.sm),
-        leading: IconButtonComponent(
-          icon: const HugeIcon(icon: HugeIcons.strokeRoundedArrowLeft01),
-          variant: IconButtonComponentVariant.unfilled,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onTap: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          fileName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyles.display3.copyWith(color: colors.textBase),
-        ),
-        actions: [
-          if (onShare != null)
-            IconButtonComponent(
-              icon: const HugeIcon(icon: HugeIcons.strokeRoundedShare08),
-              variant: IconButtonComponentVariant.unfilled,
-              tooltip: l10n.shareLink,
-              shouldSurfaceExecutionStates: false,
-              onTap: () => onShare!(context),
-            ),
-          Builder(
-            builder: (buttonContext) => IconButtonComponent(
-              icon: const HugeIcon(icon: HugeIcons.strokeRoundedMoreVertical),
-              variant: IconButtonComponentVariant.unfilled,
-              tooltip: l10n.more,
-              shouldSurfaceExecutionStates: false,
-              onTap: () => _showMenu(buttonContext),
-            ),
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedSlide(
+        offset: visible ? Offset.zero : const Offset(0, -1),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        child: AppBar(
+          backgroundColor: colors.backgroundBase,
+          foregroundColor: colors.textBase,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+          actionsPadding: const EdgeInsetsDirectional.only(end: Spacing.sm),
+          leading: IconButtonComponent(
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedArrowLeft01),
+            variant: IconButtonComponentVariant.unfilled,
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onTap: () => Navigator.maybePop(context),
           ),
-        ],
+          title: Text(
+            fileName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyles.display3.copyWith(color: colors.textBase),
+          ),
+          actions: [
+            if (onShare != null)
+              IconButtonComponent(
+                icon: const HugeIcon(icon: HugeIcons.strokeRoundedShare08),
+                variant: IconButtonComponentVariant.unfilled,
+                tooltip: l10n.shareLink,
+                shouldSurfaceExecutionStates: false,
+                onTap: () => onShare!(context),
+              ),
+            Builder(
+              builder: (buttonContext) => IconButtonComponent(
+                icon: const HugeIcon(icon: HugeIcons.strokeRoundedMoreVertical),
+                variant: IconButtonComponentVariant.unfilled,
+                tooltip: l10n.more,
+                shouldSurfaceExecutionStates: false,
+                onTap: () => _showMenu(buttonContext),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -429,6 +481,8 @@ class _Toolbar extends StatelessWidget implements PreferredSizeWidget {
     final action = await showEntePopupMenu<PdfViewerAction>(
       context: context,
       options: [
+        if (onCopyText != null)
+          EntePopupMenuOption(value: onCopyText!, label: l10n.copyPageText),
         if (onDownload != null)
           EntePopupMenuOption(value: onDownload!, label: l10n.download),
         EntePopupMenuOption(

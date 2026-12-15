@@ -1,14 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_auth/models/code.dart';
-import 'package:ente_auth/models/watch/snapshot.dart';
 import 'package:ente_auth/models/watch/state.dart';
-import 'package:ente_auth/services/watch/selection.dart';
 import 'package:ente_auth/services/watch/service.dart';
-import 'package:ente_auth/store/code_store.dart';
-import 'package:ente_auth/ui/settings/components/auth_settings_navigation.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
+import 'package:ente_auth/ui/settings/watch_omitted_accounts.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/local_authentication_service.dart';
@@ -16,6 +12,8 @@ import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher_string.dart';
 
 class WatchSettingsPage extends StatefulWidget {
   const WatchSettingsPage({super.key});
@@ -24,7 +22,7 @@ class WatchSettingsPage extends StatefulWidget {
   State<WatchSettingsPage> createState() => _WatchSettingsPageState();
 }
 
-enum _WatchAction { disable, refresh }
+enum _WatchAction { install, approve, disable, refresh }
 
 class _WatchSettingsPageState extends State<WatchSettingsPage> {
   final service = WatchService.instance;
@@ -46,112 +44,59 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
       final warningColor = Theme.of(context).brightness == Brightness.light
           ? colors.warningDarker
           : colors.warning;
-      final canRefresh = switch (state.phase) {
-        WatchPhase.unavailable => service.isPlatformSupported,
-        WatchPhase.pending ||
-        WatchPhase.retiring ||
-        WatchPhase.failed ||
-        WatchPhase.ambiguous => true,
-        _ => false,
-      };
       final statusText = switch (state.phase) {
-        WatchPhase.unavailable =>
-          Platform.isIOS
-              ? pendingTranslation(
-                  "Requires iOS 17 or later and watchOS 10 or later. Pair your Apple Watch and install Ente Auth on it.",
-                )
-              : pendingTranslation(
-                  "Wear OS sync needs Android 8 or later, Wear OS 3 or later, the Google Play version of Ente Auth, and Google Play services on both devices.",
-                ),
-        WatchPhase.setup => pendingTranslation(
-          "Open Ente Auth on your watch and select Set up watch.",
-        ),
-        WatchPhase.approval => null,
-        WatchPhase.pending => pendingTranslation(
-          "Changes are waiting for your watch. Open Ente Auth on it to sync.",
-        ),
-        WatchPhase.synced => pendingTranslation(
-          "Your watch has the latest shared accounts.",
-        ),
-        WatchPhase.retiring => pendingTranslation(
-          "Removal is waiting for your watch. Open Ente Auth on it to finish.",
-        ),
-        WatchPhase.disabled => pendingTranslation(
-          "Watch sharing is off. Set up the watch again to share codes.",
-        ),
+        WatchPhase.pending || WatchPhase.synced
+            when state.device != WatchDevice.missing =>
+          pendingTranslation("Your codes are shared with this watch."),
         WatchPhase.failed => pendingTranslation(
-          "Could not update the watch. Keep both apps open and try again.",
+          "Couldn't update your watch. Open Ente Auth on both devices and try again.",
         ),
         WatchPhase.replacement => pendingTranslation(
-          "A new watch setup is waiting. Stop sharing with the previous watch, then approve the new setup.",
+          "Another watch wants your codes. Stop sharing with this watch first.",
         ),
         WatchPhase.ambiguous => pendingTranslation(
-          "More than one watch is requesting setup. Connect only the watch you want to set up, then try again.",
+          "More than one watch is asking. Keep only one nearby and try again.",
         ),
+        _ when Platform.isIOS && state.device == WatchDevice.unsupported =>
+          pendingTranslation("Apple Watch works only with iPhone."),
+        _
+            when !service.isPlatformSupported ||
+                state.device == WatchDevice.unsupported =>
+          pendingTranslation(
+            "Needs Android 8, Wear OS 3, Google Play services and matching Ente Auth on both devices.",
+          ),
+        _ => null,
       };
       return AuthSettingsPageScaffold(
         title: pendingTranslation("Watch"),
         children: [
           MenuGroupComponent(
             items: [
-              if (statusText != null &&
-                  (!state.canPublish || service.sharing != null))
+              if (statusText != null)
                 Padding(
                   padding: const EdgeInsets.all(Spacing.lg),
                   child: Text(
                     statusText,
                     style: TextStyles.body.copyWith(color: colors.textBase),
                   ),
-                ),
-              if (state.canPublish)
-                SettingsItem(
-                  title: pendingTranslation("Accounts on watch"),
-                  subtitle: switch (service.sharing?.mode) {
-                    WatchSharingMode.all => pendingTranslation("All accounts"),
-                    WatchSharingMode.tags => pendingTranslation(
-                      "Selected tags",
-                    ),
-                    null => pendingTranslation("Choose what to share"),
-                  },
-                  onTap: busy
-                      ? null
-                      : () => pushAuthSettingsPage(
-                          context,
-                          _WatchSharingPage(
-                            target: state,
-                            scope: service.vaultScope(),
-                          ),
-                        ),
-                ),
+                )
+              else
+                ..._steps(state),
             ],
           ),
           if (service.errorCode != null) ...[
             const SizedBox(height: Spacing.md),
             Text(
-              _errorMessage(context, service.errorCode!),
+              _errorMessage(service.errorCode!),
               style: TextStyles.body.copyWith(color: warningColor),
             ),
           ],
-          if (service.omittedCount > 0) ...[
+          if (state.canPublish && service.omittedCodes.isNotEmpty) ...[
             const SizedBox(height: Spacing.md),
-            Text(
-              _watchOmittedAccounts(service.omittedCount),
-              style: TextStyles.body.copyWith(color: colors.textLight),
-            ),
+            WatchOmittedAccounts(accounts: service.omittedCodes),
           ],
-          if (state.phase == WatchPhase.approval) ...[
-            const SizedBox(height: Spacing.lg),
-            ButtonComponent(
-              label: pendingTranslation("Set up sharing"),
-              isDisabled: busy,
-              shouldShowSuccessState: false,
-              onTap: () => pushAuthSettingsPage(
-                context,
-                _WatchSharingPage(target: state, scope: service.vaultScope()),
-              ),
-            ),
-          ],
-          if (canRefresh) ...[
+          if (state.phase == WatchPhase.failed ||
+              state.phase == WatchPhase.ambiguous) ...[
             const SizedBox(height: Spacing.lg),
             ButtonComponent(
               label: pendingTranslation("Check again"),
@@ -166,20 +111,15 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
             MenuGroupComponent(
               items: [
                 MenuComponent(
-                  title: pendingTranslation("Stop sharing with this watch"),
+                  title: pendingTranslation("Stop sharing"),
                   titleColor: warningColor,
                   showOnlyLoadingState: true,
                   onTap: busy && activeAction != _WatchAction.disable
                       ? null
-                      : () {
-                          final target = service.state;
-                          final scope = service.vaultScope();
-                          return _run(_WatchAction.disable, () async {
-                            if (await _authenticate(context) && mounted) {
-                              await service.disable(target, scope);
-                            }
-                          });
-                        },
+                      : () => _run(
+                          _WatchAction.disable,
+                          () => changeWatchSharing(context, service.disable),
+                        ),
                 ),
               ],
             ),
@@ -188,6 +128,116 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
       );
     },
   );
+
+  List<Widget> _steps(WatchState state) {
+    final requested = state.phase == WatchPhase.approval;
+    final current = requested
+        ? 3
+        : state.device == WatchDevice.ready
+        ? 2
+        : 1;
+    const independent = appFlavor == 'independent';
+    return [
+      _WatchStep(
+        number: 1,
+        current: current,
+        title: switch (state.device) {
+          _ when current > 1 =>
+            Platform.isIOS
+                ? pendingTranslation("Installed on your Apple Watch")
+                : pendingTranslation("Installed on your watch"),
+          WatchDevice.missing =>
+            Platform.isIOS
+                ? pendingTranslation("Install on your Apple Watch")
+                : pendingTranslation("Install on your watch"),
+          _ =>
+            Platform.isIOS
+                ? pendingTranslation("Pair an Apple Watch")
+                : pendingTranslation("Connect a watch"),
+        },
+        body: switch (state.device) {
+          WatchDevice.missing when Platform.isIOS => pendingTranslation(
+            "In the Watch app, tap My Watch, find Ente Auth under Available Apps and tap Install. Needs watchOS 10 or later.",
+          ),
+          WatchDevice.missing when independent => pendingTranslation(
+            "Download the ente-watch APK for this version from GitHub and install it on your watch with adb. Needs Wear OS 3 or later.",
+          ),
+          WatchDevice.missing => pendingTranslation(
+            "Opens Ente Auth in Play Store on your watch. Needs Wear OS 3 or later.",
+          ),
+          _ when Platform.isIOS => pendingTranslation(
+            "Pair your watch with this iPhone in the Watch app. Needs watchOS 10 or later.",
+          ),
+          _ => pendingTranslation(
+            "Connect a watch with Wear OS 3 or later to this phone.",
+          ),
+        },
+        action: state.device == WatchDevice.missing || Platform.isIOS
+            ? ButtonComponent(
+                label: Platform.isIOS
+                    ? pendingTranslation("Open Watch app")
+                    : independent
+                    ? pendingTranslation("Download watch app")
+                    : pendingTranslation("Install on watch"),
+                isDisabled: busy && activeAction != _WatchAction.install,
+                shouldShowSuccessState: false,
+                onTap: () => _run(
+                  _WatchAction.install,
+                  independent ? _openRelease : _install,
+                ),
+              )
+            : null,
+      ),
+      _WatchStep(
+        number: 2,
+        current: current,
+        title: pendingTranslation("Open Ente Auth on your watch"),
+        body: pendingTranslation(
+          "Your watch asks for your codes when it opens. If it shows Set up watch, tap it.",
+        ),
+      ),
+      _WatchStep(
+        number: 3,
+        current: current,
+        title: pendingTranslation("Share codes"),
+        body: pendingTranslation(
+          "Your watch keeps a copy of all your codes so they work without your phone.",
+        ),
+        action: ButtonComponent(
+          label: pendingTranslation("Share codes"),
+          isDisabled: busy && activeAction != _WatchAction.approve,
+          shouldShowSuccessState: false,
+          onTap: () => _run(
+            _WatchAction.approve,
+            () => changeWatchSharing(context, service.approve),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _install() async {
+    try {
+      await service.install();
+    } on PlatformException {
+      if (mounted) {
+        showToast(
+          context,
+          Platform.isIOS
+              ? pendingTranslation("Couldn't open the Watch app.")
+              : pendingTranslation("Couldn't reach your watch."),
+        );
+      }
+    }
+  }
+
+  Future<void> _openRelease() async {
+    final version = (await PackageInfo.fromPlatform()).version;
+    await launchUrlString(
+      "https://github.com/ente/ente/releases/tag/auth-v$version",
+      mode: LaunchMode.externalApplication,
+    );
+  }
 
   Future<void> _run(_WatchAction kind, Future<void> Function() action) async {
     if (busy) return;
@@ -195,247 +245,100 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
     try {
       await action();
     } on Object catch (error) {
-      if (mounted) {
-        showToast(context, _errorMessage(context, _errorCode(error)));
-      }
+      if (mounted) showToast(context, watchErrorMessage(error));
     } finally {
       if (mounted) setState(() => activeAction = null);
     }
   }
 }
 
-class _WatchSharingPage extends StatefulWidget {
-  const _WatchSharingPage({required this.target, required this.scope});
-  final WatchState target;
-  final String scope;
+class _WatchStep extends StatelessWidget {
+  const _WatchStep({
+    required this.number,
+    required this.current,
+    required this.title,
+    required this.body,
+    this.action,
+  });
+
+  final int number;
+  final int current;
+  final String title;
+  final String body;
+  final Widget? action;
 
   @override
-  State<_WatchSharingPage> createState() => _WatchSharingPageState();
-}
-
-class _WatchSharingPageState extends State<_WatchSharingPage> {
-  final service = WatchService.instance;
-  late final Future<List<Code>> codes;
-  late final Set<String> initialTags;
-  WatchSharingMode? mode;
-  final selectedTags = <String>{};
-  bool busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final sharing = service.sharing;
-    mode = sharing?.mode;
-    initialTags = {...?sharing?.tags};
-    selectedTags.addAll(initialTags);
-    codes = CodeStore.instance.getAllCodes(requireCompleteRead: true);
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<Code>>(
-    future: codes,
-    builder: (context, snapshot) {
-      final l10n = context.strings;
-      final colors = context.componentColors;
-      final tags = {
-        ...initialTags,
-        for (final code in snapshot.data ?? <Code>[])
-          if (!code.hasError && !code.isTrashed) ...code.display.tags,
-      }.toList()..sort();
-      final sharing = mode == null
-          ? null
-          : WatchSharing(mode: mode!, tags: selectedTags);
-      final count = snapshot.data
-          ?.where(WatchSnapshot.supports)
-          .where((code) => sharing?.includes(code) ?? false)
-          .length;
-      final hasUnsupportedCodes =
-          snapshot.data?.any(
-            (code) =>
-                !code.hasError &&
-                !code.isTrashed &&
-                !WatchSnapshot.supports(code),
-          ) ??
-          false;
-      return AuthSettingsPageScaffold(
-        title: pendingTranslation("Accounts on watch"),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(Spacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (mode != null && count != null && !snapshot.hasError) ...[
-                  Text(
-                    _watchAccountCount(count),
-                    style: TextStyles.body,
-                    textAlign: TextAlign.center,
+  Widget build(BuildContext context) {
+    final colors = context.componentColors;
+    final done = number < current;
+    final active = number == current;
+    return Padding(
+      padding: const EdgeInsets.all(Spacing.lg),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: IconSizes.medium,
+            height: IconSizes.medium,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: done
+                  ? colors.primaryLight
+                  : active
+                  ? colors.primary
+                  : colors.fillDark,
+            ),
+            child: done
+                ? Icon(Icons.check, size: IconSizes.tiny, color: colors.primary)
+                : Text(
+                    "$number",
+                    style: TextStyles.mini.copyWith(
+                      color: active ? colors.specialWhite : colors.textLight,
+                    ),
                   ),
-                  const SizedBox(height: Spacing.md),
-                ],
-                ButtonComponent(
-                  label: l10n.save,
-                  isDisabled:
-                      !snapshot.hasData ||
-                      snapshot.hasError ||
-                      mode == null ||
-                      (mode == WatchSharingMode.tags && selectedTags.isEmpty),
-                  shouldShowSuccessState: false,
-                  onTap: _save,
+          ),
+          const SizedBox(width: Spacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: (active ? TextStyles.bodyBold : TextStyles.body)
+                      .copyWith(
+                        color: active ? colors.textBase : colors.textLight,
+                      ),
                 ),
+                if (active) ...[
+                  const SizedBox(height: Spacing.xs),
+                  Text(
+                    body,
+                    style: TextStyles.body.copyWith(color: colors.textLight),
+                  ),
+                  if (action != null) ...[
+                    const SizedBox(height: Spacing.md),
+                    action!,
+                  ],
+                ],
               ],
             ),
           ),
-        ),
-        children: [
-          Text(
-            pendingTranslation("Copies two-factor secrets to your watch."),
-            style: TextStyles.body.copyWith(color: colors.textLight),
-          ),
-          const SizedBox(height: Spacing.lg),
-          MenuGroupComponent(
-            items: [
-              _modeRow(
-                WatchSharingMode.all,
-                pendingTranslation("All accounts"),
-                pendingTranslation("Includes future accounts."),
-              ),
-              _modeRow(
-                WatchSharingMode.tags,
-                pendingTranslation("Selected tags"),
-                pendingTranslation("Includes future matches."),
-              ),
-            ],
-          ),
-          if (mode == WatchSharingMode.tags) ...[
-            const SizedBox(height: Spacing.lg),
-            if (tags.isEmpty && snapshot.hasData)
-              Text(
-                pendingTranslation("Add tags to your accounts first."),
-                style: TextStyles.body,
-              )
-            else
-              MenuGroupComponent(
-                items: [
-                  for (final tag in tags)
-                    _tagRow(
-                      tag,
-                      snapshot.data
-                              ?.where(WatchSnapshot.supports)
-                              .where((code) => code.display.tags.contains(tag))
-                              .length ??
-                          0,
-                    ),
-                ],
-              ),
-          ],
-          if (snapshot.hasError) ...[
-            const SizedBox(height: Spacing.lg),
-            Text(
-              pendingTranslation(
-                "Could not update the watch. Keep both apps open and try again.",
-              ),
-              style: TextStyles.body,
-            ),
-          ] else if (!snapshot.hasData) ...[
-            const SizedBox(height: Spacing.lg),
-            const Center(child: CircularProgressIndicator()),
-          ],
-          if (hasUnsupportedCodes) ...[
-            const SizedBox(height: Spacing.md),
-            Text(
-              pendingTranslation(
-                "Counter-based (HOTP) codes aren’t supported.",
-              ),
-              style: TextStyles.mini.copyWith(color: colors.textLight),
-            ),
-          ],
         ],
-      );
-    },
-  );
-
-  Widget _modeRow(WatchSharingMode value, String title, String description) {
-    void choose() => setState(() => mode = value);
-    return _choiceRow(
-      title: title,
-      description: description,
-      selected: mode == value,
-      mutuallyExclusive: true,
-      onTap: choose,
-      control: RadioComponent(
-        selected: mode == value,
-        onChanged: busy ? null : (_) => choose(),
       ),
     );
   }
+}
 
-  Widget _tagRow(String tag, int count) {
-    final selected = selectedTags.contains(tag);
-    void toggle() => setState(() {
-      if (!selectedTags.remove(tag)) selectedTags.add(tag);
-    });
-    return _choiceRow(
-      title: tag,
-      description: _watchAccountCount(count),
-      selected: selected,
-      onTap: toggle,
-      control: CheckboxComponent(
-        selected: selected,
-        onChanged: busy ? null : (_) => toggle(),
-      ),
-    );
-  }
-
-  Widget _choiceRow({
-    required String title,
-    required String description,
-    required bool selected,
-    required VoidCallback onTap,
-    required Widget control,
-    bool mutuallyExclusive = false,
-  }) {
-    return Semantics(
-      checked: selected,
-      inMutuallyExclusiveGroup: mutuallyExclusive,
-      enabled: !busy,
-      label: '$title. $description',
-      onTap: busy ? null : onTap,
-      child: ExcludeSemantics(
-        child: MenuComponent(
-          title: title,
-          subtitle: description,
-          selected: selected,
-          trailing: control,
-          isDisabled: busy,
-          onTap: onTap,
-          titleBold: true,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _save() async {
-    setState(() => busy = true);
-    try {
-      if (!await _authenticate(context) || !mounted) return;
-      await service.share(
-        widget.target,
-        widget.scope,
-        WatchSharing(
-          mode: mode!,
-          tags: mode == WatchSharingMode.tags ? Set.of(selectedTags) : {},
-        ),
-      );
-      if (mounted) Navigator.of(context).pop();
-    } on Object catch (error) {
-      if (mounted) {
-        showToast(context, _errorMessage(context, _errorCode(error)));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
+Future<void> changeWatchSharing(
+  BuildContext context,
+  Future<void> Function(WatchState target, String scope) action,
+) async {
+  final service = WatchService.instance;
+  final target = service.state;
+  final scope = service.vaultScope();
+  if (await _authenticate(context) && context.mounted) {
+    await action(target, scope);
   }
 }
 
@@ -446,47 +349,26 @@ Future<bool> _authenticate(BuildContext context) async {
   if (!supported && !LockScreenSettings.instance.getIsAppLockSet()) {
     showToast(
       context,
-      pendingTranslation(
-        "Set up a device passcode or an Ente app PIN or password first.",
-      ),
+      pendingTranslation("Set up a device passcode or an Ente app lock first."),
     );
     return false;
   }
   return auth.requestLocalAuthentication(
     context,
-    pendingTranslation(
-      "Authenticate to change what you share with your watch.",
-    ),
+    pendingTranslation("Authenticate to change watch sharing."),
     useDebugAuthCache: false,
   );
 }
 
-String _errorCode(Object error) =>
-    error is PlatformException ? error.code : 'watchUnavailable';
+String watchErrorMessage(Object error) =>
+    _errorMessage(error is PlatformException ? error.code : 'watchUnavailable');
 
-String _errorMessage(BuildContext context, String code) => switch (code) {
+String _errorMessage(String code) => switch (code) {
   'payloadTooLarge' => pendingTranslation(
-    "These accounts exceed the watch transfer limit. Use Selected tags in Watch settings and choose fewer tags.",
-  ),
-  'wrongEnrollment' || 'staleVault' => pendingTranslation(
-    "The account or watch changed. Open this page again.",
+    "You have too many accounts to sync to your watch.",
   ),
   'phoneLocked' => pendingTranslation("Unlock Ente Auth, then try again."),
   _ => pendingTranslation(
-    "Could not update the watch. Keep both apps open and try again.",
+    "Couldn't update your watch. Open Ente Auth on both devices and try again.",
   ),
 };
-
-String _watchAccountCount(int count) => switch (count) {
-  0 => pendingTranslation("No matches"),
-  1 => pendingTranslation("1 account"),
-  _ => pendingTranslation("$count accounts"),
-};
-
-String _watchOmittedAccounts(int count) => count == 1
-    ? pendingTranslation(
-        "One account could not be sent. Check its OTP settings.",
-      )
-    : pendingTranslation(
-        "$count accounts could not be sent. Check their OTP settings.",
-      );

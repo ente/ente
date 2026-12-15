@@ -390,7 +390,6 @@
   "search": "Etsi",
   "searchHint": "Etsi...",
   "secret": "Salaisuus",
-  "secretCanNotBeEmpty": "Salaisuus ei voi olla tyhjä",
   "security": "Turvallisuus",
   "selectFile": "Valitse tiedosto",
   "selectLanguage": "Valitse kieli",

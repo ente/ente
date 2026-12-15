@@ -1,3 +1,5 @@
+import type { DeliveryDestination } from "@/lib/checkout";
+import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
 import type { AddPhotosOptions } from "@/lib/photoPlacement";
 import type {
     AppView,
@@ -20,26 +22,27 @@ export interface BookContextValue {
     appView: AppView;
     setAppView: (view: AppView) => void;
     loading: boolean;
+    saveStatus: "saving" | "saved" | null;
+    deliveryDestination: DeliveryDestination | null;
+    setDeliveryDestination: (destination: DeliveryDestination | null) => void;
 
     photos: Photo[];
     getPhoto: (id: string) => Photo | undefined;
     thumbnailUrls: Map<string, string>;
     photoUrls: Map<string, string>;
     retainPreviews: (photoIds: string[]) => () => void;
-    addPhotos: (
-        files: File[],
-        options?: AddPhotosOptions,
-    ) => Promise<string | undefined>;
+    addPhotos: (files: File[], options?: AddPhotosOptions) => Promise<string[]>;
     addEntePhotos: (
-        albumUrl: string,
-        requestPassword: () => Promise<string | null>,
-    ) => Promise<void>;
+        credentials: EnteCredentials,
+        files: EnteFileDescriptor[],
+    ) => Promise<string[]>;
     processingPhotos: boolean;
     processingProgress: number;
-    processingMessage: string;
-    importNotice: string | null;
-    clearImportNotice: () => void;
-    pendingEnteOriginals: Set<string>;
+    skippedOnRestore: string[];
+    clearSkippedOnRestore: () => void;
+    spreadPageNotice: number;
+    clearSpreadPageNotice: () => void;
+    blockedEntePhotos: Photo[];
     waitForEnteOriginals: (
         photoIds: string[],
         onProgress?: (done: number, total: number) => void,
@@ -55,7 +58,7 @@ export interface BookContextValue {
     canUndo: boolean;
     canRedo: boolean;
 
-    addPage: (afterIndex?: number) => string;
+    addPage: (afterIndex?: number, count?: number) => string;
     removePage: (pageId: string) => void;
     reorderPages: (fromIndex: number, toIndex: number) => void;
     updatePage: (pageId: string, updates: Partial<BookPage>) => void;
@@ -76,6 +79,7 @@ export interface BookContextValue {
         fromSlotId: string,
         toPageId: string,
     ) => void;
+    addPhotoToPage: (photoId: string, pageId: string, slotId?: string) => void;
     setPageLayout: (pageId: string, variantKey: string) => void;
     addTextBlock: (pageId: string) => TextBlock;
     updateTextBlock: (

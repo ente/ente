@@ -7,6 +7,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { Box, Button, Dialog, styled, Typography } from "@mui/material";
 import {
+    defaultNotificationAutoHideDuration,
     Notification,
     type NotificationAttributes,
 } from "ente-base/components/Notification";
@@ -219,7 +220,11 @@ export const DownloadStatusNotifications: React.FC<
                         })}
                         open={true}
                         onClose={createOnClose(group)}
-                        autoHideDuration={null}
+                        autoHideDuration={
+                            isComplete && !hasErrors
+                                ? defaultNotificationAutoHideDuration
+                                : null
+                        }
                         keepOpenOnClick
                         attributes={{
                             color: hasErrors ? "critical" : "secondary",

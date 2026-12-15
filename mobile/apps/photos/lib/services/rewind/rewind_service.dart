@@ -11,7 +11,7 @@ import "package:path_provider/path_provider.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/rust_db.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/events/app_mode_changed_event.dart";
 import "package:photos/events/diff_sync_complete_event.dart";
 import "package:photos/events/files_updated_event.dart";
@@ -72,6 +72,7 @@ class RewindService {
   final _state = ValueNotifier<rust.RewindState?>(null);
   final _story = ValueNotifier<RewindStory?>(null);
   final _revealed = ValueNotifier<bool>(false);
+  final _savedPhotoIDs = <int>{};
   int? _storyComputedAt;
   String? _hiddenReason;
   String _missingStateReason = "no state";
@@ -79,6 +80,7 @@ class RewindService {
   var _hasRefreshed = false;
   var _videoGeneration = 0;
   Timer? _localMetadataTimer;
+  Timer? _assetsRetryTimer;
   final assets = RewindAssetStore();
   late final music = MemoryMusicService.remote(
     manifestURL: "https://rewind-assets.ente.com/rewind-2026-music.json",
@@ -87,6 +89,7 @@ class RewindService {
 
   static const _startupDelay = Duration(seconds: 5);
   static const _startupRetryDelay = Duration(seconds: 30);
+  static const _assetsRetryDelay = Duration(seconds: 10);
   static const _refreshInterval = Duration(days: 1);
   static const _toleratedShare = 0.1;
   static const _mostChangesBeforeRecompute = 50;
@@ -374,6 +377,7 @@ class RewindService {
     _state.value = null;
     _hiddenReason = null;
     _missingStateReason = "no state";
+    _savedPhotoIDs.clear();
     _setStory(null, null);
   }
 
@@ -429,9 +433,7 @@ class RewindService {
   }
 
   Future<int?> _shownOwner(DateTime now) async {
-    final reason =
-        _unavailableReason(now) ??
-        (await assets.prepare() ? null : "assets are unavailable");
+    final reason = _unavailableReason(now) ?? await _assetsUnavailableReason();
     final changed = reason != _hiddenReason;
     if (reason == null) {
       _hiddenReason = null;
@@ -450,6 +452,24 @@ class RewindService {
     if (_owner == null) return "no owner";
     if (!_hasSyncedLibrary) return "library has not synced yet";
     return null;
+  }
+
+  Future<String?> _assetsUnavailableReason() async {
+    switch (await assets.prepare()) {
+      case RewindAssetsStatus.ready:
+        return null;
+      case RewindAssetsStatus.unpackingElsewhere:
+        _retryAfterOtherEngineUnpacks();
+        return "another engine is unpacking the assets";
+      case RewindAssetsStatus.unavailable:
+        return "assets are unavailable";
+    }
+  }
+
+  void _retryAfterOtherEngineUnpacks() {
+    if (isProcessBg) return;
+    _assetsRetryTimer?.cancel();
+    _assetsRetryTimer = Timer(_assetsRetryDelay, () => unawaited(refresh()));
   }
 
   Future<void> _publishCached(int owner, rust.RewindState? stored) {
@@ -571,8 +591,12 @@ class RewindService {
   Future<void> _cachePhotos(RewindStory story, int from) async {
     final timer = Stopwatch()..start();
     bool isCurrent() => identical(_story.value, story);
-    final (:cached, :total) = await story.cachePhotos(from, isCurrent);
-    if (!isCurrent()) return;
+    final (:cached, :total) = await story.cachePhotos(
+      from,
+      isCurrent,
+      _savedPhotoIDs,
+    );
+    if (!isCurrent() || total == 0) return;
     _logger.info(
       "Cached $cached of $total Rewind photos in "
       "${timer.elapsedMilliseconds} ms",
@@ -604,9 +628,7 @@ class RewindService {
   }
 
   Future<MlStore> get _mlStore =>
-      (isLocalGalleryMode
-              ? RustMLDataDB.localGalleryInstance
-              : RustMLDataDB.instance)
+      (isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance)
           .store;
 
   int? get _owner =>

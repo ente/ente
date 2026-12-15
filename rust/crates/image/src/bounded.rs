@@ -1,13 +1,14 @@
 use std::{
     fs::File,
     io::{BufRead, BufReader, Cursor, Seek},
+    mem,
 };
 
 use image::metadata::Orientation;
 
 use crate::{DecodedImage, Dimensions, ImageError, ImageResult};
 
-const MAX_SIDE: u32 = 6000;
+pub(crate) const MAX_SIDE: u32 = 6000;
 pub(crate) const MAX_SOURCE_PIXELS: u64 = 500_000_000;
 const TRANSPOSE_TILE: usize = 16;
 
@@ -37,7 +38,7 @@ pub struct BoundedDecodedImage {
     pub original_dimensions: Dimensions,
 }
 
-enum Format {
+pub(crate) enum Format {
     Png,
     Heif,
     Jpeg,
@@ -46,6 +47,14 @@ enum Format {
 pub fn decode_bounded(
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
+) -> ImageResult<BoundedDecodedImage> {
+    decode_bounded_reusing(input, options, Vec::new())
+}
+
+pub fn decode_bounded_reusing(
+    input: ImageInput<'_>,
+    options: BoundedDecodeOptions,
+    reusable: Vec<u8>,
 ) -> ImageResult<BoundedDecodedImage> {
     if !(1..=MAX_SIDE).contains(&options.max_side) {
         return Err(ImageError::Postprocess(format!(
@@ -61,13 +70,15 @@ pub fn decode_bounded(
             let header = reader
                 .fill_buf()
                 .map_err(|error| ImageError::Decode(error.to_string()))?;
-            decode_format(sniff(header), reader, input, options)
+            decode_format(sniff(header), reader, input, options, reusable)
         }
-        ImageInput::Bytes(bytes) => decode_format(sniff(bytes), Cursor::new(bytes), input, options),
+        ImageInput::Bytes(bytes) => {
+            decode_format(sniff(bytes), Cursor::new(bytes), input, options, reusable)
+        }
     }
 }
 
-fn sniff(header: &[u8]) -> Option<Format> {
+pub(crate) fn sniff(header: &[u8]) -> Option<Format> {
     if header.starts_with(crate::png::SIGNATURE) {
         Some(Format::Png)
     } else if has_heif_brand(header) {
@@ -113,15 +124,31 @@ fn decode_format<R: BufRead + Seek>(
     reader: R,
     input: ImageInput<'_>,
     options: BoundedDecodeOptions,
+    reusable: Vec<u8>,
 ) -> ImageResult<BoundedDecodedImage> {
     match format {
-        Some(Format::Png) => crate::png::decode(reader, options),
-        Some(Format::Heif) => crate::heif::decode(input, options),
-        Some(Format::Jpeg) => crate::jpeg::decode(input, options),
+        Some(Format::Png) => {
+            drop(reusable);
+            crate::png::decode(reader, options)
+        }
+        Some(Format::Heif) => {
+            drop(reusable);
+            crate::heif::decode(input, options)
+        }
+        Some(Format::Jpeg) => crate::jpeg::decode(input, options, reusable),
         None => Err(ImageError::Decode(
             "unsupported format for bounded decoding: only PNG, HEIC and JPEG are supported".into(),
         )),
     }
+}
+
+pub(crate) fn output_buffer(mut reusable: Vec<u8>, length: usize) -> Vec<u8> {
+    if reusable.capacity() == length {
+        reusable.resize(length, 0);
+        return reusable;
+    }
+    drop(reusable);
+    vec![0; length]
 }
 
 pub(crate) fn target_dimensions(source: &Dimensions, max_side: u32) -> Dimensions {
@@ -136,6 +163,209 @@ pub(crate) fn target_dimensions(source: &Dimensions, max_side: u32) -> Dimension
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Placement {
+    transpose: bool,
+    reverse_rows: bool,
+    reverse_columns: bool,
+}
+
+impl Placement {
+    pub(crate) fn new(orientation: Orientation) -> Self {
+        let (transpose, reverse_rows, reverse_columns) = match orientation {
+            Orientation::NoTransforms => (false, false, false),
+            Orientation::FlipHorizontal => (false, false, true),
+            Orientation::FlipVertical => (false, true, false),
+            Orientation::Rotate180 => (false, true, true),
+            Orientation::Rotate90 => (true, false, true),
+            Orientation::Rotate270 => (true, true, false),
+            Orientation::Rotate90FlipH => (true, false, false),
+            Orientation::Rotate270FlipH => (true, true, true),
+        };
+        Self {
+            transpose,
+            reverse_rows,
+            reverse_columns,
+        }
+    }
+
+    pub(crate) fn transposes(self) -> bool {
+        self.transpose
+    }
+
+    pub(crate) fn flip(self, rgb: &mut [u8], width: usize, height: usize) {
+        let pixels = rgb.as_chunks_mut::<3>().0;
+        match (self.reverse_rows, self.reverse_columns) {
+            (false, false) => {}
+            (true, true) => pixels.reverse(),
+            (false, true) => {
+                for row in pixels.chunks_exact_mut(width) {
+                    row.reverse();
+                }
+            }
+            (true, false) => {
+                let (top, bottom) = pixels.split_at_mut(height / 2 * width);
+                for (upper, lower) in top
+                    .chunks_exact_mut(width)
+                    .zip(bottom.rchunks_exact_mut(width))
+                {
+                    upper.swap_with_slice(lower);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn image(
+        self,
+        rgb: Vec<u8>,
+        source: &Dimensions,
+        target: &Dimensions,
+    ) -> BoundedDecodedImage {
+        BoundedDecodedImage {
+            image: DecodedImage {
+                dimensions: self.oriented(target),
+                rgb,
+            },
+            original_dimensions: self.oriented(source),
+        }
+    }
+
+    fn oriented(self, dimensions: &Dimensions) -> Dimensions {
+        if self.transpose {
+            Dimensions {
+                width: dimensions.height,
+                height: dimensions.width,
+            }
+        } else {
+            dimensions.clone()
+        }
+    }
+
+    fn reverses_source_rows(self) -> bool {
+        if self.transpose {
+            self.reverse_columns
+        } else {
+            self.reverse_rows
+        }
+    }
+}
+
+pub(crate) struct OrientedOutput<'a> {
+    lines: Vec<&'a mut [[u8; 3]]>,
+    width: usize,
+    placement: Placement,
+}
+
+impl<'a> OrientedOutput<'a> {
+    pub(crate) fn new(rgb: &'a mut [u8], dimensions: &Dimensions, placement: Placement) -> Self {
+        let line_length = if placement.transpose {
+            dimensions.height
+        } else {
+            dimensions.width
+        };
+        Self {
+            lines: rgb
+                .as_chunks_mut::<3>()
+                .0
+                .chunks_exact_mut(line_length as usize)
+                .collect(),
+            width: dimensions.width as usize,
+            placement,
+        }
+    }
+
+    pub(crate) fn take(&mut self, rows: usize) -> OrientedRows<'a> {
+        let from_end = self.placement.reverses_source_rows();
+        let lines = if self.placement.transpose {
+            self.lines
+                .iter_mut()
+                .map(|line| {
+                    let remaining = mem::take(line);
+                    let split = if from_end {
+                        remaining.len() - rows
+                    } else {
+                        rows
+                    };
+                    let (front, back) = remaining.split_at_mut(split);
+                    if from_end {
+                        *line = front;
+                        back
+                    } else {
+                        *line = back;
+                        front
+                    }
+                })
+                .collect()
+        } else if from_end {
+            self.lines.split_off(self.lines.len() - rows)
+        } else {
+            self.lines.drain(..rows).collect()
+        };
+        OrientedRows {
+            lines,
+            rows,
+            width: self.width,
+            placement: self.placement,
+        }
+    }
+}
+
+pub(crate) struct OrientedRows<'a> {
+    lines: Vec<&'a mut [[u8; 3]]>,
+    rows: usize,
+    width: usize,
+    placement: Placement,
+}
+
+impl OrientedRows<'_> {
+    pub(crate) fn transposes(&self) -> bool {
+        self.placement.transpose
+    }
+
+    pub(crate) fn write(&mut self, first_row: usize, rgb: &[u8]) {
+        let pixels = rgb.as_chunks::<3>().0;
+        let rows = self.rows;
+        let reverse = self.placement.reverses_source_rows();
+        let local = |row: usize| if reverse { rows - 1 - row } else { row };
+        if !self.placement.transpose {
+            for (row, source) in pixels.chunks_exact(self.width).enumerate() {
+                let line = &mut self.lines[local(first_row + row)];
+                if self.placement.reverse_columns {
+                    for (target, pixel) in line.iter_mut().rev().zip(source) {
+                        *target = *pixel;
+                    }
+                } else {
+                    line.copy_from_slice(source);
+                }
+            }
+            return;
+        }
+        let width = self.width;
+        let count = pixels.len() / width;
+        for start in (0..width).step_by(TRANSPOSE_TILE) {
+            let end = (start + TRANSPOSE_TILE).min(width);
+            let lines = if self.placement.reverse_rows {
+                &mut self.lines[width - end..width - start]
+            } else {
+                &mut self.lines[start..end]
+            };
+            for row in 0..count {
+                let target = local(first_row + row);
+                let source = &pixels[row * width + start..row * width + end];
+                if self.placement.reverse_rows {
+                    for (line, pixel) in lines.iter_mut().rev().zip(source) {
+                        line[target] = *pixel;
+                    }
+                } else {
+                    for (line, pixel) in lines.iter_mut().zip(source) {
+                        line[target] = *pixel;
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn oriented_output(
     mut rgb: Vec<u8>,
     source: Dimensions,
@@ -147,50 +377,20 @@ pub(crate) fn oriented_output(
             "invalid bounded image buffer".into(),
         ));
     }
+    let placement = Placement::new(orientation);
     let (width, height) = (target.width as usize, target.height as usize);
-    let pixels = rgb.as_chunks_mut::<3>().0;
-    let transpose_output = |pixels: &[[u8; 3]], mirror_columns, mirror_rows| BoundedDecodedImage {
-        image: DecodedImage {
-            dimensions: Dimensions {
-                width: target.height,
-                height: target.width,
-            },
-            rgb: transposed(pixels, width, height, mirror_columns, mirror_rows),
-        },
-        original_dimensions: Dimensions {
-            width: source.height,
-            height: source.width,
-        },
-    };
-    match orientation {
-        Orientation::NoTransforms => {}
-        Orientation::Rotate180 => pixels.reverse(),
-        Orientation::FlipHorizontal => {
-            for row in pixels.chunks_exact_mut(width) {
-                row.reverse();
-            }
-        }
-        Orientation::FlipVertical => {
-            let (top, bottom) = pixels.split_at_mut(height / 2 * width);
-            for (upper, lower) in top
-                .chunks_exact_mut(width)
-                .zip(bottom.rchunks_exact_mut(width))
-            {
-                upper.swap_with_slice(lower);
-            }
-        }
-        Orientation::Rotate90 => return Ok(transpose_output(pixels, true, false)),
-        Orientation::Rotate270 => return Ok(transpose_output(pixels, false, true)),
-        Orientation::Rotate90FlipH => return Ok(transpose_output(pixels, false, false)),
-        Orientation::Rotate270FlipH => return Ok(transpose_output(pixels, true, true)),
+    if placement.transpose {
+        let rgb = transposed(
+            rgb.as_chunks::<3>().0,
+            width,
+            height,
+            placement.reverse_columns,
+            placement.reverse_rows,
+        );
+        return Ok(placement.image(rgb, &source, &target));
     }
-    Ok(BoundedDecodedImage {
-        image: DecodedImage {
-            dimensions: target,
-            rgb,
-        },
-        original_dimensions: source,
-    })
+    placement.flip(&mut rgb, width, height);
+    Ok(placement.image(rgb, &source, &target))
 }
 
 fn transposed(

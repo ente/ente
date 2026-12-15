@@ -2,19 +2,18 @@ import "dart:async";
 import "dart:math" show min;
 
 import "package:collection/collection.dart";
-import "package:computer/computer.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
 import "package:photos/events/ml_consent_changed_event.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";
 import "package:photos/models/ml/face/face_with_embedding.dart";
 import "package:photos/models/ml/face/person.dart";
@@ -24,6 +23,7 @@ import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/memory_lane/memory_lane_cache_service.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
+import "package:worker_pool/worker_pool.dart";
 
 class MemoryLaneService {
   MemoryLaneService._internal() {
@@ -35,23 +35,23 @@ class MemoryLaneService {
   static const _minimumYears = 2;
   static const _minimumFacesPerYear = 4;
   static const _recomputeCooldown = Duration(hours: 2);
-  static const _timelineLogicVersion = 4;
+  static const _timelineLogicVersion = 5;
   static const _minimumFaceSidePixels = 128;
   static const _startupBackfillDelay = Duration(seconds: 15);
   static const _startupBackfillBatchSize = 200;
 
   final Logger _logger = Logger("MemoryLaneService");
   final MemoryLaneCacheService _cacheService = MemoryLaneCacheService.instance;
-  IMLDataDB<int> get _mlDataDB =>
+  MLDataDB get _mlDataDB =>
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
   final FilesDB _filesDB = FilesDB.instance;
   final OfflineFilesDB _offlineFilesDB = OfflineFilesDB.instance;
-  final TaskQueue<_TimelineRequest> _precomputeQueue = TaskQueue(
+  final TaskQueue<_TimelineRequest, void> _precomputeQueue = TaskQueue(
     maxConcurrentTasks: 1,
     taskTimeout: const Duration(minutes: 5),
     maxQueueSize: 1000,
   );
-  final TaskQueue<String> _cropReadinessQueue = TaskQueue(
+  final TaskQueue<String, void> _cropReadinessQueue = TaskQueue(
     maxConcurrentTasks: 1,
     taskTimeout: const Duration(minutes: 5),
     maxQueueSize: 1000,
@@ -571,15 +571,15 @@ class MemoryLaneService {
         continue;
       }
       final file = fileMap[fileId];
-      final creationTime = file?.creationTime;
-      if (creationTime == null || creationTime <= 0) {
+      if (file == null || (file.creationTime ?? 0) <= 0) {
         continue;
       }
+      final captureTime = file.captureWallClock;
       if (minCreationTimeMicros != null &&
-          creationTime < minCreationTimeMicros) {
+          captureTime < minCreationTimeMicros) {
         continue;
       }
-      final year = DateTime.fromMicrosecondsSinceEpoch(creationTime).year;
+      final year = wallClockDateTime(captureTime).year;
       counts[year] = (counts[year] ?? 0) + 1;
     }
     return counts;
@@ -750,8 +750,7 @@ class MemoryLaneService {
       if (file == null || file.fileType == FileType.video) {
         continue;
       }
-      final creationTime = file.creationTime;
-      if (creationTime == null || creationTime <= 0) {
+      if ((file.creationTime ?? 0) <= 0) {
         continue;
       }
       Map<String, FaceWithoutEmbedding>? facesForFile = facesByFileId[fileId];
@@ -770,13 +769,13 @@ class MemoryLaneService {
       }
       final faceScore = faceDetails?.score ?? 0.0;
       final blurScore = faceDetails?.blur ?? 0.0;
-      final date = DateTime.fromMicrosecondsSinceEpoch(creationTime);
+      final captureTime = file.captureWallClock;
       faces.add(
         _TimelineFaceData(
           faceId: faceId,
           fileId: fileId,
-          creationTimeMicros: creationTime,
-          year: date.year,
+          creationTimeMicros: captureTime,
+          year: wallClockDateTime(captureTime).year,
           score: faceScore,
           blur: blurScore,
         ),
@@ -802,16 +801,13 @@ class MemoryLaneService {
       );
     }
 
-    final selectionResult = await Computer.shared().compute(
-      _selectTimelineEntriesTask,
-      param: {
-        "faces": faces.map((face) => face.toJson()).toList(),
-        "minYears": _minimumYears,
-        "minFaces": _minimumFacesPerYear,
-        "minCreationTime": minCreationTimeMicros,
-      },
-      taskName: "faces_timeline_select",
-    );
+    final selectionResult = await WorkerPool.shared
+        .run(_selectTimelineEntriesTask, {
+          "faces": faces.map((face) => face.toJson()).toList(),
+          "minYears": _minimumYears,
+          "minFaces": _minimumFacesPerYear,
+          "minCreationTime": minCreationTimeMicros,
+        }, name: "faces_timeline_select");
 
     if (!(selectionResult["isEligible"] as bool)) {
       return (
@@ -1219,7 +1215,7 @@ List<_TimelineFaceData> _pickFacesForYear(List<_TimelineFaceData> faces) {
   });
 
   final byDays = groupBy(byQuality, (face) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(face.creationTimeMicros);
+    final date = wallClockDateTime(face.creationTimeMicros);
     return date.year * 10000 + date.month * 100 + date.day;
   });
 
@@ -1245,8 +1241,8 @@ int? _eligibleCreationTimeCutoffMicros(String? birthDateString) {
     return null;
   }
   final year = birthDate.year + 3;
-  final lastDay = DateTime(year, birthDate.month + 1, 0).day;
-  return DateTime(
+  final lastDay = DateTime.utc(year, birthDate.month + 1, 0).day;
+  return DateTime.utc(
     year,
     birthDate.month,
     birthDate.day.clamp(1, lastDay),

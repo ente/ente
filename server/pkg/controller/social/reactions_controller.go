@@ -13,7 +13,7 @@ import (
 )
 
 type FileLikePushSender interface {
-	NotifyFileLike(ctx context.Context, recipients []int64)
+	NotifyFileLike(ctx context.Context, recipients []int64, collectionID int64)
 }
 
 type ReactionsController struct {

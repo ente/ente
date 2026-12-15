@@ -815,47 +815,61 @@ impl VecDb {
         exact: bool,
         restrict_to_input: bool,
     ) -> Result<Vec<KeyMatches>, VecDbError> {
+        let mut results = Vec::new();
+        self.for_each_stored_search(
+            keys,
+            count,
+            max_distance,
+            exact,
+            restrict_to_input,
+            |key, matches| {
+                results.push(KeyMatches {
+                    key: key.to_owned(),
+                    matches,
+                });
+            },
+        )?;
+        Ok(results)
+    }
+
+    pub fn for_each_stored_search(
+        &self,
+        keys: &[String],
+        count: usize,
+        max_distance: Option<f32>,
+        exact: bool,
+        restrict_to_input: bool,
+        visit: impl FnMut(&str, Vec<Match>),
+    ) -> Result<(), VecDbError> {
         let view = self.search_view(!exact)?;
-        let resolved: Vec<(&String, u32)> = keys
-            .iter()
-            .filter_map(|key| view.arena.slot_of_key(key).map(|slot| (key, slot)))
-            .collect();
-        let degenerate =
-            max_distance.is_some_and(|distance| !distance.is_finite() || distance < 0.0);
+        let resolved = resolve_keys(&view, keys);
         let allowed_slots: Option<HashSet<u32>> =
             restrict_to_input.then(|| resolved.iter().map(|(_, slot)| *slot).collect());
-        let params = SearchParams {
-            limit: Some(count),
-            max_distance: None,
+        stored_search_in(
+            &view,
+            resolved,
+            count,
+            max_distance,
             exact,
-            allowed_keys: None,
-        };
-        let mut results = Vec::with_capacity(resolved.len());
-        for (key, slot) in resolved {
-            if degenerate {
-                results.push(KeyMatches {
-                    key: key.clone(),
-                    matches: Vec::new(),
-                });
-                continue;
-            }
-            let mut matches = search_stored(
-                view.graph(),
-                &view.arena,
-                slot,
-                &params,
-                allowed_slots.as_ref(),
-            );
-            if let Some(cap) = max_distance {
-                let keep = matches.partition_point(|entry| entry.distance <= cap);
-                matches.truncate(keep);
-            }
-            results.push(KeyMatches {
-                key: key.clone(),
-                matches,
-            });
-        }
-        Ok(results)
+            allowed_slots,
+            visit,
+        );
+        Ok(())
+    }
+
+    pub fn for_each_stored_search_among(
+        &self,
+        keys: &[String],
+        candidates: &[String],
+        count: usize,
+        exact: bool,
+        visit: impl FnMut(&str, Vec<Match>),
+    ) -> Result<(), VecDbError> {
+        let view = self.search_view(!exact)?;
+        let resolved = resolve_keys(&view, keys);
+        let allowed_slots = resolve_allowed_slots(&view, Some(candidates));
+        stored_search_in(&view, resolved, count, None, exact, allowed_slots, visit);
+        Ok(())
     }
 
     pub fn flush(&self) -> Result<(), VecDbError> {
@@ -1079,6 +1093,49 @@ fn resolve_allowed_slots(
             .filter_map(|key| state.arena.slot_of_key(key))
             .collect()
     })
+}
+
+fn resolve_keys<'k>(state: &SearchState, keys: &'k [String]) -> Vec<(&'k String, u32)> {
+    keys.iter()
+        .filter_map(|key| state.arena.slot_of_key(key).map(|slot| (key, slot)))
+        .collect()
+}
+
+fn stored_search_in(
+    view: &SearchView<'_>,
+    resolved: Vec<(&String, u32)>,
+    count: usize,
+    max_distance: Option<f32>,
+    exact: bool,
+    allowed_slots: Option<HashSet<u32>>,
+    mut visit: impl FnMut(&str, Vec<Match>),
+) {
+    let degenerate = max_distance.is_some_and(|distance| !distance.is_finite() || distance < 0.0);
+    let params = SearchParams {
+        limit: Some(count),
+        max_distance: None,
+        exact,
+        allowed_keys: None,
+    };
+    for (key, slot) in resolved {
+        if degenerate {
+            visit(key, Vec::new());
+            continue;
+        }
+        let mut matches = search_stored(
+            view.graph(),
+            &view.arena,
+            slot,
+            &params,
+            allowed_slots.as_ref(),
+        );
+        if let Some(cap) = max_distance {
+            let keep = matches.partition_point(|entry| entry.distance <= cap);
+            matches.truncate(keep);
+            matches.shrink_to_fit();
+        }
+        visit(key, matches);
+    }
 }
 
 fn build_pending_graph(shared: &Shared, max_vectors: usize) -> usize {
@@ -1322,13 +1379,12 @@ fn compact(shared: &Shared, half: &mut WriterHalf) -> Result<(), VecDbError> {
         return Err(error);
     }
     let compacted_checkpoint = temp_log.checkpoint();
-    let temp_file = temp_log.into_file();
-    if let Err(source) = temp_file.sync_all() {
-        drop(temp_file);
+    if let Err(error) = temp_log.sync_all() {
+        drop(temp_log);
         let _ = std::fs::remove_file(&temp_path);
-        return Err(VecDbError::io(&temp_path, source));
+        return Err(error);
     }
-    drop(temp_file);
+    drop(temp_log);
     let WriterState {
         lock,
         log,
@@ -4751,18 +4807,10 @@ mod tests {
     fn promote_compacted_log_replaces_the_log_durably() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("db");
-        drop(
-            Log::create(&path, DIMS, StorageKind::F32, None)
-                .unwrap()
-                .into_file(),
-        );
+        drop(Log::create(&path, DIMS, StorageKind::F32, None).unwrap());
         let old_generation = generation_of(&path);
         let temp = temp_sibling(&path);
-        drop(
-            Log::create(&temp, DIMS, StorageKind::F32, None)
-                .unwrap()
-                .into_file(),
-        );
+        drop(Log::create(&temp, DIMS, StorageKind::F32, None).unwrap());
         let new_generation = generation_of(&temp);
         promote_compacted_log(&temp, &path).unwrap();
         assert!(!temp.exists());
@@ -5195,11 +5243,7 @@ mod tests {
         let old_checkpoint = log.checkpoint();
         drop(log);
         remove_data_files(&path).unwrap();
-        drop(
-            Log::create(&path, DIMS, StorageKind::F32, None)
-                .unwrap()
-                .into_file(),
-        );
+        drop(Log::create(&path, DIMS, StorageKind::F32, None).unwrap());
         {
             let mut half = db.shared.writer_half();
             recover_after_failed_reset(&db.shared, &mut half, lock, old_checkpoint, 5);
@@ -5684,6 +5728,56 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn for_each_stored_search_visits_each_stored_key_once_in_input_order() {
+        let dir = TempDir::new().unwrap();
+        let db = open_writer(&dir.path().join("db"));
+        bulk_add(&db, &bulk_entries(0, 30, 840)).unwrap();
+        let input: Vec<String> = ["key-7", "missing", "key-3", "key-21"]
+            .map(String::from)
+            .to_vec();
+        for exact in [false, true] {
+            let mut visited = Vec::new();
+            db.for_each_stored_search(&input, 5, None, exact, true, |key, matches| {
+                assert_eq!(matches.len(), 2);
+                assert!(
+                    matches
+                        .iter()
+                        .all(|found| found.key != key && input.contains(&found.key))
+                );
+                visited.push(key.to_owned());
+            })
+            .unwrap();
+            assert_eq!(visited, ["key-7", "key-3", "key-21"]);
+        }
+    }
+
+    #[test]
+    fn stored_search_among_candidates_finds_neighbours_only_among_them() {
+        let dir = TempDir::new().unwrap();
+        let db = open_writer(&dir.path().join("db"));
+        bulk_add(&db, &bulk_entries(0, 30, 870)).unwrap();
+        let keys: Vec<String> = ["key-2", "missing", "key-9"].map(String::from).to_vec();
+        let candidates: Vec<String> = (0..12)
+            .map(|index| format!("key-{index}"))
+            .chain(["absent".to_string()])
+            .collect();
+        for exact in [false, true] {
+            let mut visited = Vec::new();
+            db.for_each_stored_search_among(&keys, &candidates, 20, exact, |key, matches| {
+                assert_eq!(matches.len(), 11);
+                assert!(
+                    matches
+                        .iter()
+                        .all(|found| found.key != key && candidates.contains(&found.key))
+                );
+                visited.push(key.to_owned());
+            })
+            .unwrap();
+            assert_eq!(visited, ["key-2", "key-9"]);
+        }
     }
 
     #[test]
@@ -6768,7 +6862,7 @@ mod tests {
         };
         let exact = db.search(&query, &exact_params).unwrap();
         drop(db);
-        assert!(snapshot_exists(&path));
+        let snapshot = fs::read(snapshot_path(&path)).unwrap();
         let verify = |db: &VecDb| {
             assert_eq!(db.len().unwrap(), 49);
             assert!(!db.contains("key-0").unwrap());
@@ -6790,6 +6884,7 @@ mod tests {
             approximate
         );
         drop(reader);
+        assert_eq!(fs::read(snapshot_path(&path)).unwrap(), snapshot);
         fs::remove_file(snapshot_path(&path)).unwrap();
         verify(&open_sealed(&path, &key));
     }

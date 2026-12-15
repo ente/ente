@@ -1,6 +1,7 @@
 use ente_core::{
     b64,
     crypto::{Key, SecretVec},
+    http::Api,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -12,6 +13,7 @@ use crate::{
         self, GeneratedSrpSetup, KeyDerivationStrength, KeyGenResult, SrpAttributes, SrpSession,
         decrypt_keys_only, derive_kek, generate_srp_setup_with_login_key, get_recovery_key,
     },
+    client,
     models::{AuthResponse, SetupSrpRequest},
 };
 
@@ -136,7 +138,7 @@ impl Signup {
             .as_ref()
             .ok_or_else(|| Error::InvalidInput("Prepare signup keys first".into()))?;
         self.authorize(client);
-        complete_signup(
+        let (_, key_attributes) = complete_signup(
             client,
             &self.email,
             &keys.attributes,
@@ -150,7 +152,7 @@ impl Signup {
         .await?;
         Ok(AuthenticatedAccount {
             user_id: self.user_id,
-            key_attributes: keys.attributes.clone(),
+            key_attributes,
             secrets: AccountSecrets {
                 token: self.token.clone(),
                 master_key: keys.master_key.clone(),
@@ -171,16 +173,21 @@ pub async fn complete_signup(
     key_attributes: &KeyAttributes,
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
-) -> Result<SrpAttributes> {
-    let remote = client.get_session_validity().await?;
-    match (remote.has_set_keys, remote.key_attributes) {
-        (false, None) => {
-            client
-                .set_user_key_attributes(key_attributes.clone())
-                .await?
-        }
-        (true, Some(attributes)) if attributes == *key_attributes => {}
-        _ => return Err(Error::AccountAlreadyExists),
+) -> Result<(SrpAttributes, KeyAttributes)> {
+    let mut remote = client.get_session_validity().await?;
+    if !remote.has_set_keys {
+        client
+            .set_user_key_attributes(key_attributes.clone())
+            .await?;
+        remote = client.get_session_validity().await?;
+    }
+    let stored = remote.key_attributes.ok_or(Error::AccountAlreadyExists)?;
+    let mut ours = key_attributes.clone();
+    if stored.pq_key_attributes.is_none() {
+        ours.pq_key_attributes = None;
+    }
+    if stored != ours {
+        return Err(Error::AccountAlreadyExists);
     }
     if let Err(error) = setup_srp(client, srp_user_id, srp).await
         && !matches!(&error, Error::Http(error) if error.status_code() == Some(400))
@@ -189,7 +196,7 @@ pub async fn complete_signup(
     }
     let remote = client.get_srp_attributes(email).await?;
     remote.validate_setup(srp_user_id, &srp.srp_salt, key_attributes, "signup")?;
-    Ok(remote)
+    Ok((remote, stored))
 }
 
 pub async fn setup_srp(
@@ -197,22 +204,30 @@ pub async fn setup_srp(
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
 ) -> Result<()> {
+    register_srp(&client.api, srp_user_id, srp).await
+}
+
+pub(crate) async fn register_srp(
+    api: &Api,
+    srp_user_id: Uuid,
+    srp: &GeneratedSrpSetup,
+) -> Result<()> {
     let mut srp_session =
         SrpSession::new(&srp_user_id.to_string(), &srp.srp_salt, &srp.login_sub_key)?;
     let srp_a = b64::encode(&srp_session.public_a());
-    let response = client
-        .setup_srp(&SetupSrpRequest {
+    let response = client::post_srp_setup(
+        api,
+        &SetupSrpRequest {
             srp_user_id: srp_user_id.to_string(),
             srp_salt: b64::encode(&srp.srp_salt),
             srp_verifier: b64::encode(&srp.srp_verifier),
             srp_a,
-        })
-        .await?;
+        },
+    )
+    .await?;
     let srp_b = b64::decode(&response.srp_b)?;
     let srp_m1 = b64::encode(&srp_session.compute_m1(&srp_b)?);
-    let complete = client
-        .complete_srp_setup(&response.setup_id, &srp_m1)
-        .await?;
+    let complete = client::post_srp_complete(api, &response.setup_id, &srp_m1).await?;
     srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
     Ok(())
 }

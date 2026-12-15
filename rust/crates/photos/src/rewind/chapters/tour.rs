@@ -101,7 +101,7 @@ pub(in crate::rewind) fn tour(cities: &[City<'_, '_>], ranking: &Ranking<'_>) ->
                 country_code: stop.city.country_code.clone(),
                 month: stop.first.month,
                 day: stop.first.day_of_month,
-                photo_count: count(stop.photos),
+                file_count: count(stop.photos),
             })
             .collect(),
         city_count,
@@ -157,7 +157,7 @@ mod tests {
         let stops: Vec<(&str, u32, u32, u32)> = tour
             .stops
             .iter()
-            .map(|stop| (stop.city.as_str(), stop.month, stop.day, stop.photo_count))
+            .map(|stop| (stop.city.as_str(), stop.month, stop.day, stop.file_count))
             .collect();
         assert_eq!(
             stops,
@@ -192,7 +192,7 @@ mod tests {
         let stops: Vec<(&str, u32, u32, u32)> = tour
             .stops
             .iter()
-            .map(|stop| (stop.city.as_str(), stop.month, stop.day, stop.photo_count))
+            .map(|stop| (stop.city.as_str(), stop.month, stop.day, stop.file_count))
             .collect();
         assert_eq!(
             stops,
@@ -228,7 +228,7 @@ mod tests {
         let stops: Vec<(&str, u32, u32, u32)> = tour
             .stops
             .iter()
-            .map(|stop| (stop.city.as_str(), stop.month, stop.day, stop.photo_count))
+            .map(|stop| (stop.city.as_str(), stop.month, stop.day, stop.file_count))
             .collect();
         assert_eq!(
             stops,

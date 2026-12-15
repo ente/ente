@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:adaptive_theme/adaptive_theme.dart';
-import 'package:ente_account_deletion/account_deletion.dart';
+import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/install_source_handler.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_components/ente_components.dart' as components;
@@ -88,7 +88,6 @@ Future<void> _runInForeground() async {
         builder: (args) =>
             App(locale: locale, savedThemeMode: adaptiveThemeMode),
         lockScreen: LockScreen(Configuration.instance),
-        enabled: await LockScreenSettings.instance.shouldShowLockScreen(),
         locale: locale,
         lightTheme: components.ComponentTheme.themeForApp(
           components.ComponentApp.locker,
@@ -182,6 +181,12 @@ Future<void> _init(bool bool, {String? via}) async {
     await Configuration.instance.init([LockerDB.instance]);
 
     await Network.instance.init(Configuration.instance);
+    ServiceLocator.instance.init(
+      preferences,
+      Network.instance.enteDio,
+      Network.instance.getDio(),
+      packageInfo,
+    );
     FeatureFlagService.instance.init(preferences);
     final installSourceService = InstallSourceService(
       Network.instance.enteDio,
@@ -203,19 +208,13 @@ Future<void> _init(bool bool, {String? via}) async {
       Configuration.instance,
       hideAppContentDefault: true,
     );
-    AccountDeletionSettings.instance.init(host: Configuration.instance);
+    AccountSettings.instance.init(host: Configuration.instance);
     await CollectionApiClient.instance.init();
     await CollectionService.instance.init(preferences);
     await FavoritesService.instance.init();
     await OfflineFilesService.instance.init();
     await LinksClient.instance.init();
     await LinksService.instance.init();
-    ServiceLocator.instance.init(
-      preferences,
-      Network.instance.enteDio,
-      Network.instance.getDio(),
-      packageInfo,
-    );
     await UpdateService.instance.init(preferences, packageInfo);
     await TrashService.instance.init(preferences);
     await LockerContactsDisplayService.init(preferences: preferences);

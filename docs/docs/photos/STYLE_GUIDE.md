@@ -13,7 +13,7 @@ This guide ensures consistency across all Ente Photos documentation.
 **Exception**: Use "we" when:
 
 - Offering support ("we'll be happy to help")
-- Making commitments ("we store 3 copies")
+- Making commitments ("we keep your data end-to-end encrypted")
 - Explaining company decisions ("we chose this approach because...")
 
 ### Imperative voice for instructions

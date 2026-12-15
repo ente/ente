@@ -2,6 +2,7 @@ import "package:photos/core/exceptions.dart";
 
 enum InvalidReason {
   assetDeleted,
+  assetTrashed,
   assetDeletedEvent,
   sourceFileMissing,
   livePhotoToImageTypeChanged,

@@ -1,11 +1,15 @@
 import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/lock.dart';
+import '../helpers/rust.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -134,6 +138,7 @@ void main() {
   });
 
   test('keeps the session while secure storage is unavailable', () async {
+    await initializeTestRust();
     SharedPreferences.setMockInitialValues({
       BaseConfiguration.hasSecureTokenKey: true,
       BaseConfiguration.userIDKey: 1,
@@ -141,7 +146,9 @@ void main() {
     secureValues.addAll({
       BaseConfiguration.tokenKey: 'token',
       BaseConfiguration.keyKey: 'a2V5',
-      LockScreenSettings.pin: 'pin-hash',
+      Configuration.autoBackupPasswordKey: 'backup-password',
+      'ls_pin': testPinHash,
+      'ls_salt': testLockSalt,
     });
     failingCalls.addAll([
       'read:${BaseConfiguration.tokenKey}',
@@ -149,13 +156,19 @@ void main() {
     ]);
 
     await config.init([]);
+    final lock = LockScreenSettings.instance;
+    await lock.init(config);
+    await LocalBackupService.instance.init();
 
     expect(config.isLoggedIn(), true);
-    expect(secureValues[LockScreenSettings.pin], 'pin-hash');
+    expect(lock.recoveryLogout, isNull);
+    expect(await lock.shouldShowLockScreen(), isTrue);
+    expect(lock.lockMethod, LockMethod.pin);
+    expect(await config.getBackupPassword(), 'backup-password');
 
     failingCalls.clear();
     await config.init([]);
 
     expect(config.getToken(), 'token');
-  });
+  }, skip: rustTestSkipReason);
 }

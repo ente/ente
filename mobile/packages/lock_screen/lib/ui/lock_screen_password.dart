@@ -2,25 +2,16 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_lock_screen/lock_screen_settings.dart";
 import 'package:ente_lock_screen/ui/lock_screen_app_bar_logo.dart';
 import "package:ente_lock_screen/ui/lock_screen_confirm_password.dart";
-import "package:ente_lock_screen/ui/lock_screen_options.dart";
 import "package:ente_lock_screen/ui/lock_screen_submit_fab.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:logging/logging.dart";
 
 class LockScreenPassword extends StatefulWidget {
-  const LockScreenPassword({
-    super.key,
-    this.isChangingLockScreenSettings = false,
-    this.isAuthenticatingOnAppLaunch = false,
-    this.isAuthenticatingForInAppChange = false,
-    this.authPass,
-  });
+  const LockScreenPassword({super.key, this.verify = false});
 
-  final bool isChangingLockScreenSettings;
-  final bool isAuthenticatingOnAppLaunch;
-  final bool isAuthenticatingForInAppChange;
-  final String? authPass;
+  final bool verify;
   @override
   State<LockScreenPassword> createState() => _LockScreenPasswordState();
 }
@@ -30,15 +21,8 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
   final _focusNode = FocusNode();
   final _isFormValid = ValueNotifier<bool>(false);
   final _submitNotifier = ValueNotifier(false);
-  int invalidAttemptsCount = 0;
 
   final _lockscreenSetting = LockScreenSettings.instance;
-  @override
-  void initState() {
-    super.initState();
-    invalidAttemptsCount = _lockscreenSetting.getInvalidAttemptCount();
-  }
-
   @override
   void dispose() {
     super.dispose();
@@ -51,6 +35,12 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
   @override
   Widget build(BuildContext context) {
     final colorTheme = context.componentColors;
+    final strings = context.strings;
+    final acceptsPin =
+        widget.verify && _lockscreenSetting.hasLegacyPinCandidate;
+    final title = widget.verify
+        ? strings.enterAppLockPassword
+        : strings.setNewPassword;
 
     return Scaffold(
       backgroundColor: colorTheme.backgroundBase,
@@ -89,9 +79,7 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  widget.isChangingLockScreenSettings
-                      ? context.strings.enterAppLockPassword
-                      : context.strings.setNewPassword,
+                  acceptsPin ? strings.appLock : title,
                   textAlign: TextAlign.center,
                   style: TextStyles.bodyBold,
                 ),
@@ -102,7 +90,9 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
                     focusNode: _focusNode,
                     child: TextInputComponent(
                       controller: _passwordController,
-                      hintText: context.strings.password,
+                      hintText: acceptsPin
+                          ? "${strings.pin} / ${strings.password}"
+                          : strings.password,
                       autofocus: true,
                       focusNode: _focusNode,
                       textCapitalization: TextCapitalization.none,
@@ -127,61 +117,51 @@ class _LockScreenPasswordState extends State<LockScreenPassword> {
     );
   }
 
-  Future<bool> _confirmPasswordAuth(String inputtedPassword) async {
-    final matched = _lockscreenSetting.useLegacyHashFallback
-        ? await _lockscreenSetting.verifyWithLegacyFallback(
-            text: inputtedPassword,
-            storedHash: widget.authPass,
-            storageKey: LockScreenSettings.password,
-          )
-        : await _lockscreenSetting.verify(
-            text: inputtedPassword,
-            storedHash: widget.authPass,
-          );
-    if (matched) {
-      await _lockscreenSetting.setInvalidAttemptCount(0);
-
+  Future<void> _verifyPassword(String inputtedPassword) async {
+    final bool verified;
+    try {
+      verified = await _lockscreenSetting.verifySecret(inputtedPassword);
+    } catch (error, stack) {
+      Logger("AppLock").warning("Could not verify the password", error, stack);
       if (mounted) {
-        widget.isAuthenticatingOnAppLaunch ||
-                widget.isAuthenticatingForInAppChange
-            ? Navigator.of(context).pop(true)
-            : Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (context) => const LockScreenOptions(),
-                ),
-              );
+        _passwordController.clear();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.strings.somethingWentWrong)),
+        );
       }
-      return true;
-    } else {
-      if (widget.isAuthenticatingOnAppLaunch) {
-        invalidAttemptsCount++;
-        await _lockscreenSetting.setInvalidAttemptCount(invalidAttemptsCount);
-        if (invalidAttemptsCount > 4 && mounted) {
-          Navigator.of(context).pop(false);
-        }
-      }
-
-      await HapticFeedback.vibrate();
-      throw Exception("Incorrect password");
+      return;
     }
+    if (!mounted) return;
+    if (verified) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    if (!_lockscreenSetting.canAttempt) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+    _passwordController.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.strings.incorrectPasswordTitle)),
+    );
+    await HapticFeedback.vibrate();
   }
 
   Future<void> _confirmPassword() async {
     if (_passwordController.text.isEmpty) return;
 
-    if (widget.isChangingLockScreenSettings) {
-      await _confirmPasswordAuth(_passwordController.text);
+    if (widget.verify) {
+      await _verifyPassword(_passwordController.text);
       return;
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (BuildContext context) =>
-              LockScreenConfirmPassword(password: _passwordController.text),
-        ),
-      );
-      if (mounted) {
-        _passwordController.clear();
-      }
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (BuildContext context) =>
+            LockScreenConfirmPassword(password: _passwordController.text),
+      ),
+    );
+    if (mounted) {
+      _passwordController.clear();
     }
   }
 }

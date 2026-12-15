@@ -9,7 +9,7 @@ struct NotesSettingsView: View {
     @State private var removing: NoteCollectionState?
 
     var body: some View {
-        ScrollView {
+        SheetScrollView {
             VStack(alignment: .leading, spacing: EnsuSpacing.md) {
                 Text(
                     "Choose notes for future messages in all chats. Existing answers stay unchanged."
@@ -110,9 +110,9 @@ struct NotesSettingsView: View {
             }
             .padding(EnsuSpacing.lg)
         }
+        .sheetPage()
         .background(EnsuColor.backgroundBase)
-        .navigationTitle("Your Notes")
-        .navigationBarTitleDisplayMode(.inline)
+        .ensuNavigationTitle("Your Notes")
         .sheet(isPresented: $showPicker) {
             NotesFolderPicker { url in
                 store.add(url)

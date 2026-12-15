@@ -273,6 +273,7 @@ fn admin_interactive_subscription() -> TestResult {
                 .arg(cli_binary())
                 .args([email.as_str(), mode])
                 .env_clear()
+                .env("TZ", "UTC")
                 .env("ENTE_CLI_HOME", home.dir.path())
                 .env("ENTE_CLI_VAULT_KEY", b64::encode(home.key.as_bytes()))
                 .output()?;

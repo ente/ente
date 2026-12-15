@@ -17,6 +17,7 @@ class FlagService {
   static const int _cfUploadWorkerRolloutPercent = 50;
 
   static const String _userIdKey = "user_id";
+  static const String _clusteringV2Key = "ls.clustering_v2";
 
   final SharedPreferences _prefs;
   final Dio _enteDio;
@@ -81,14 +82,6 @@ class FlagService {
 
   bool get enableVectorDb => hasGrantedMLConsent;
 
-  bool get usearchForSearch => true;
-
-  bool get usearchForSuggestions => true;
-
-  bool get rustMlDb => true;
-
-  bool get rustMemories => true;
-
   bool get newMemories => internalUser;
 
   bool get rewind => true;
@@ -104,8 +97,6 @@ class FlagService {
   bool get videoEditorSpeedEnabled => internalUser;
 
   bool get memoryVideoExportEnabled => internalUser;
-
-  bool get progressiveOriginalVideoPlayback => internalUser;
 
   bool get facesTimeline => true;
   bool get ritualsFlag => true;
@@ -136,6 +127,14 @@ class FlagService {
   bool get syncRecoveryDiagnostics => internalUser;
 
   bool get mLHydrationStaleFileRecovery => internalUser;
+
+  bool get continuousML => internalUser;
+
+  bool get clusteringV2 =>
+      internalUser && (_prefs.getBool(_clusteringV2Key) ?? false);
+
+  Future<void> setClusteringV2(bool enabled) =>
+      _prefs.setBool(_clusteringV2Key, enabled);
 
   bool get enableMultiCast =>
       internalUser || _isServerFlagEnabled(_castSessionsV2Flag);

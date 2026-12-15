@@ -29,10 +29,10 @@ impl AccountSpaceCtx {
             || &plaintext[4..8] != b"ftyp"
             || width <= 0
             || height <= 0
-            || !(1..=10_000).contains(&duration_ms)
+            || !(1..=20_000).contains(&duration_ms)
         {
             return Err(Error::InvalidInput(
-                "Videos must be MP4 and at most 10 seconds".into(),
+                "Videos must be MP4 and at most 20 seconds".into(),
             ));
         }
         let mut object = self

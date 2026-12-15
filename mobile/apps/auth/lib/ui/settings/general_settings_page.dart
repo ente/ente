@@ -3,12 +3,16 @@ import 'dart:io';
 import 'package:ente_auth/app/view/app.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
 import 'package:ente_auth/locale.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
+import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/ui/settings/app_icon_selection_screen.dart';
+import 'package:ente_auth/ui/settings/autofill_settings_page.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_navigation.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
 import 'package:ente_auth/ui/settings/language_picker.dart';
 import 'package:ente_auth/ui/settings/watch_settings_page.dart';
+import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
@@ -32,7 +36,7 @@ class GeneralSettingsPage extends StatelessWidget {
           icon: HugeIcons.strokeRoundedLanguageSquare,
           onTap: () => _openLanguage(context),
         ),
-        if (Platform.isIOS || Platform.isAndroid) ...[
+        if (AppIconSupport.isSupported) ...[
           const SizedBox(height: Spacing.sm),
           SettingsItem(
             title: l10n.appIcon,
@@ -40,12 +44,23 @@ class GeneralSettingsPage extends StatelessWidget {
             onTap: () =>
                 pushAuthSettingsPage(context, const AppIconSelectionScreen()),
           ),
+        ],
+        if (WatchService.isSupported) ...[
           const SizedBox(height: Spacing.sm),
           SettingsItem(
             title: pendingTranslation("Watch"),
             icon: HugeIcons.strokeRoundedWatch01,
             onTap: () =>
                 pushAuthSettingsPage(context, const WatchSettingsPage()),
+          ),
+        ],
+        if (AutoFillService.isSupported) ...[
+          const SizedBox(height: Spacing.sm),
+          SettingsItem(
+            title: pendingTranslation("AutoFill"),
+            icon: HugeIcons.strokeRoundedKey01,
+            onTap: () =>
+                pushAuthSettingsPage(context, const AutoFillSettingsPage()),
           ),
         ],
         const SizedBox(height: Spacing.lg),
@@ -59,6 +74,20 @@ class GeneralSettingsPage extends StatelessWidget {
               onChanged: () => PreferenceService.instance.setShowLargeIcons(
                 !PreferenceService.instance.shouldShowLargeIcons(),
               ),
+            ),
+            _toggleItem(
+              title: pendingTranslation('Use website icons'),
+              value: PreferenceService.instance.shouldFetchRemoteIcons,
+              onChanged: () async {
+                final enabling = !PreferenceService.instance
+                    .shouldFetchRemoteIcons();
+                if (enabling && !await confirmEnableRemoteIcons(context)) {
+                  return;
+                }
+                await PreferenceService.instance.setShouldFetchRemoteIcons(
+                  enabling,
+                );
+              },
             ),
             _toggleItem(
               title: l10n.compactMode,

@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Shromážděte své vzpomínky na jednom místě",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Vytvořit si účet",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Udělte oprávnění k přístupu k fotografiím a jejich uspořádání pomocí rozpoznávání obličejů. Veškeré zpracování probíhá ve vašem zařízení.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Uspořádejte své fotografie a videa. Všechny vzpomínky na jednom místě.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "O aplikaci",
   "acceptTrustInvite": "Přijmout pozvání",
   "account": "Účet",
@@ -312,7 +324,6 @@
   "birthday": "Narozeniny",
   "birthdayJoy": "Narozeninová radost",
   "birthdays": "Narozeniny",
-  "bothIssuerAndAccountCanNotBeEmpty": "Pole vydavatel a účet nesmějí být prázdná",
   "bringYourFamilyAlong": "Přiveďte svou rodinu",
   "browseHelpPages": "Procházet stránky nápovědy",
   "brushColor": "Barva štětce",
@@ -764,7 +775,6 @@
     "description": "Device lock option title"
   },
   "deviceNotFound": "Zařízení nebylo nalezeno",
-  "didYouKnow": "Věděli jste?",
   "digits": "Číslice",
   "disableDownloadWarningBody": "Diváci mohou stále pořizovat snímky obrazovky nebo ukládat kopii vašich fotografií pomocí externích nástrojů",
   "disableDownloadWarningTitle": "Upozornění",
@@ -1558,31 +1568,6 @@
   "loadingGallery": "Načítání galerie...",
   "loadingModel": "Stahování modelů...",
   "loadingYourPhotos": "Načítání Vašich fotografií...",
-  "loadMessage1": "Své předplatné můžete sdílet se svou rodinou",
-  "loadMessage2": "Dosud jsme uchovali více než {memoriesCountInMillions} milionů vzpomínek",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Vaše data uchováváme ve 3 kopiích, z nichž jedna je uložena v podzemním protiatomovém krytu",
-  "loadMessage4": "Všechny naše aplikace jsou open source",
-  "loadMessage5": "Náš zdrojový kód a kryptografie byly podrobeny externímu auditu",
-  "loadMessage6": "Můžete sdílet odkazy na svá alba se svými blízkými",
-  "loadMessage7": "Naše mobilní aplikace běží na pozadí, šifruje a zálohuje všechny nové fotografie, které pořídíte",
-  "loadMessage8": "{webUrl} má šikovný nástroj pro nahrávání souborů",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "K bezpečnému šifrování Vašich dat používáme Xchacha20Poly1305",
   "localBackupDailyManualCopy": "Vytvoří jednu lokální zálohu za den, když otevřete aplikaci. Použijte \"Zálohovat nyní\" pro manuální zálohování. Je uchováváno až 5 souborů zálohy.",
   "localBackupSidebarTitle": "Místní záloha",
   "localGallery": "Místní galerie",
@@ -1908,7 +1893,6 @@
   "offlineFacesBannerSubtitle": "Zaregistrujte se, abyste mohli označovat lidi a snadno je později najít.",
   "offlineFacesBannerTitle": "Chcete tyto tváře uložit?",
   "offlineHomeSignupBannerAction": "Zálohovat nyní",
-  "offlineHomeSignupBannerDescription": "Šifrované zálohy na 3 místech, aby byly Vaše vzpomínky v bezpečí.",
   "offlineHomeSignupBannerTitle": "Chraňte si své vzpomínky navždy",
   "offlineModeWarning": "Rozhodli jste se pokračovat bez zálohování. Provádějte prosím manuální zálohy a ujistěte se, že Vaše kódy jsou v bezpečí.",
   "offlineNameFaceBannerSubtitle": "Zaregistrujte se, abyste je mohli označit a později snadno najít jejich fotografie.",
@@ -2664,7 +2648,6 @@
   },
   "searchSettings": "Nastavení vyhledávání",
   "secret": "Tajný klíč",
-  "secretCanNotBeEmpty": "Tajný klíč nemůže být prázdný",
   "security": "Zabezpečení",
   "seeAllCollections": "Zobrazit všechny kolekce",
   "seePublicAlbumLinksInApp": "Zobrazit odkazy na veřejná alba v aplikaci",

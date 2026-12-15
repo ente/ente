@@ -3,12 +3,17 @@ export interface WhatsNewEntry {
     readonly description: string;
 }
 
-export const whatsNewVersion = 3;
+export const whatsNewVersion = 4;
 
 export const whatsNewEntries: readonly WhatsNewEntry[] = [
     {
-        title: "Keep the conversation going",
+        title: "Your To Do list",
         description:
-            "Ensu now keeps better track of the details that matter in longer chats, so you can ask follow-up questions with less need to repeat yourself.",
+            "Add tasks with due dates, review your list, and mark tasks done in chat.",
+    },
+    {
+        title: "Live dictation",
+        description:
+            "Speak, watch your words appear, then edit before sending.",
     },
 ];

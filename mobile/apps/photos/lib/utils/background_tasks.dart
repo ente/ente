@@ -2,7 +2,6 @@ import "dart:async";
 import "dart:convert";
 import "dart:io";
 
-import "package:computer/computer.dart";
 import "package:ente_background_manager/ente_background_manager.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
@@ -18,6 +17,7 @@ import "package:photos/services/notification_service.dart";
 import "package:photos/settings/local_settings.dart";
 import "package:photos/utils/bg_task_utils.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:worker_pool/worker_pool.dart";
 import "package:workmanager/workmanager.dart" as legacy;
 
 @pragma("vm:entry-point")
@@ -306,7 +306,7 @@ class BackgroundTasks {
                 ? BackgroundTaskResult.stopped
                 : BackgroundTaskResult.completed;
           } finally {
-            await Computer.shared().turnOff();
+            await WorkerPool.shared.stop();
           }
         } on BackgroundTaskStopped {
           result = BackgroundTaskResult.stopped;

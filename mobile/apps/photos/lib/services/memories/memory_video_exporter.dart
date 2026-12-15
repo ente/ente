@@ -14,7 +14,11 @@ import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
 import "package:photos/services/memories/memory_music_service.dart";
+import "package:photos/services/memories/memory_video_ending.dart";
+import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/remote_assets_service.dart";
+import "package:photos/src/rust/api/memories_api.dart";
+import "package:photos/src/rust/api/metadata_api.dart";
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/image_util.dart";
 import "package:uuid/uuid.dart";
@@ -47,16 +51,18 @@ class MemoryVideoExporter {
   static const frameRate = 30;
   static const photoDuration = Duration(seconds: 5);
   static const videoClipDuration = Duration(seconds: 8);
-  static const videoBitrate = 4500000;
   static const crossfade = Duration(milliseconds: 600);
   static const musicFadeIn = Duration(milliseconds: 900);
   static const musicFadeOut = Duration(milliseconds: 1500);
   static const musicDuckedVolume = 0.25;
   static const musicDuckFade = Duration(milliseconds: 500);
+  static const _defaultVideoBitrate = 4_500_000;
+  static const _photoTransitionBitrate = 7_500_000;
   static const _nearScale = 1.15;
   static const _farScale = 1.05;
   static const _maxPanFraction = 0.0125;
   static const _downloadProgressShare = 0.2;
+  static const _endingProgressShare = 0.35;
   static const _resolveConcurrency = 3;
   static const _maxFileNameBytes = 120;
   static final _unsafeFileNameCharacters = RegExp(r'[\\/:*?"<>|\x00-\x1F]');
@@ -108,6 +114,8 @@ class MemoryVideoExporter {
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
     String? title,
+    MemoryVideoOpening? opening,
+    MemoryVideoEnding? ending,
     void Function(double progress)? onProgress,
   }) async {
     if (files.isEmpty) {
@@ -124,6 +132,8 @@ class MemoryVideoExporter {
         files: files,
         musicTrack: musicTrack,
         muteVideos: muteVideos,
+        opening: opening,
+        ending: ending,
         outputPath: "${outputDirectory.path}/${_videoFileName(title)}",
         scratchFiles: scratchFiles,
         onProgress: onProgress,
@@ -172,6 +182,8 @@ class MemoryVideoExporter {
     required List<EnteFile> files,
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
+    required MemoryVideoOpening? opening,
+    required MemoryVideoEnding? ending,
     required String outputPath,
     required List<File> scratchFiles,
     void Function(double progress)? onProgress,
@@ -228,15 +240,108 @@ class MemoryVideoExporter {
         duckFade: musicDuckFade,
       );
     }
+    SlideshowOpening? openingOverlay;
+    if (opening != null) {
+      _throwIfCancelled();
+      try {
+        final plan = planMemoryVideoOpening(
+          firstPhotoDurationMs: items.first.duration?.inMilliseconds,
+          localTime: files.first.captureWallClock,
+        );
+        if (plan != null) {
+          final frame = File("${File(outputPath).parent.path}/opening.png");
+          scratchFiles.add(frame);
+          await opening.writeTo(
+            frame,
+            width: frameWidth,
+            height: frameHeight,
+            captureDayMicros: plan.captureDayMicros?.toInt(),
+          );
+          openingOverlay = SlideshowOpening(
+            path: frame.path,
+            hold: Duration(milliseconds: plan.holdMs),
+            fade: Duration(milliseconds: plan.fadeMs),
+          );
+        }
+      } on MemoryVideoExportCancelled {
+        rethrow;
+      } catch (error, stackTrace) {
+        _logger.warning(
+          "Could not render memory opening overlay",
+          error,
+          stackTrace,
+        );
+      }
+    }
+    String? endingPath;
+    var exportStart = _downloadProgressShare;
+    if (ending != null) {
+      try {
+        _throwIfCancelled();
+        final photoIndices = await selectMemoryVideoEndCardPhotos(
+          photoSlots: [
+            for (final item in items) item.type == SlideshowItemType.photo,
+          ],
+        );
+        _throwIfCancelled();
+        if (photoIndices != null) {
+          final directory = File(outputPath).parent.path;
+          final hero = File("$directory/ending-hero.png");
+          final clip = File("$directory/.ending.mp4");
+          scratchFiles.addAll([hero, clip]);
+          await NativeVideoEditor.renderSlideshowPhotoEnd(
+            photo: items.last,
+            outputPath: hero.path,
+            width: frameWidth,
+            height: frameHeight,
+            frameRate: frameRate,
+          );
+          _throwIfCancelled();
+          await ending.writeTo(
+            photoIndices: photoIndices,
+            photos: {
+              for (final index in photoIndices)
+                index: index == items.length - 1 ? hero : resolvedFiles[index],
+            },
+            streamRequest: VideoFrameStreamRequest(
+              outputPath: clip.path,
+              width: frameWidth,
+              height: frameHeight,
+              frameRate: frameRate,
+              bitrate: _photoTransitionBitrate,
+            ),
+            photoThumbnail: (index) => _resolveThumbnail(files[index]),
+            checkCancellation: _throwIfCancelled,
+            onProgress: (progress) {
+              exportStart =
+                  _downloadProgressShare +
+                  (_endingProgressShare - _downloadProgressShare) * progress;
+              onProgress?.call(exportStart);
+            },
+          );
+          endingPath = clip.path;
+        }
+      } catch (error, stackTrace) {
+        _throwIfCancelled();
+        _logger.warning("Could not render memory end card", error, stackTrace);
+      }
+    }
+    final hasPhotoTransitions =
+        items.length > 1 &&
+        items.any((item) => item.type == SlideshowItemType.photo);
     final request = SlideshowExportRequest(
       outputPath: outputPath,
       width: frameWidth,
       height: frameHeight,
       frameRate: frameRate,
       crossfade: crossfade,
-      videoBitrate: videoBitrate,
+      videoBitrate: hasPhotoTransitions || endingPath != null
+          ? _photoTransitionBitrate
+          : _defaultVideoBitrate,
       items: items,
       music: music,
+      opening: openingOverlay,
+      endingPath: endingPath,
     );
     _throwIfCancelled();
     _logger.info(
@@ -247,9 +352,8 @@ class MemoryVideoExporter {
     try {
       exportedPath = await _export(
         request,
-        onProgress: (progress) => onProgress?.call(
-          _downloadProgressShare + (1 - _downloadProgressShare) * progress,
-        ),
+        onProgress: (progress) =>
+            onProgress?.call(exportStart + (1 - exportStart) * progress),
       );
     } catch (_) {
       _throwIfCancelled();

@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Samle minnene dine",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Opprett kontoen min",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Gi tilgang til bildene dine og organiser dem med ansiktsgjenkjenning. All behandling skjer på enheten din.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organiser bildene og videoene dine. Alle minnene dine på ett sted.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "Om",
   "acceptTrustInvite": "Godta invitasjonen",
   "account": "Konto",
@@ -338,7 +350,6 @@
     "description": "Device lock option title"
   },
   "deviceNotFound": "Enhet ikke funnet",
-  "didYouKnow": "Visste du at?",
   "disableDownloadWarningBody": "Seere kan fremdeles ta skjermbilder eller lagre en kopi av bildene dine ved bruk av eksterne verktøy",
   "disableDownloadWarningTitle": "Vær oppmerksom på",
   "disableLinkMessage": "Dette fjerner den offentlige lenken for tilgang til \"{albumName}\".",
@@ -720,23 +731,6 @@
   "loadingGallery": "Laster galleri...",
   "loadingModel": "Laster ned modeller...",
   "loadingYourPhotos": "Laster bildene dine...",
-  "loadMessage1": "Du kan dele abonnementet med familien din",
-  "loadMessage3": "Vi beholder 3 kopier av dine data, en i en underjordisk bunker",
-  "loadMessage4": "Alle våre apper har åpen kildekode",
-  "loadMessage5": "Vår kildekode og kryptografi har blitt revidert eksternt",
-  "loadMessage6": "Du kan dele lenker til dine album med dine kjære",
-  "loadMessage7": "Våre mobilapper kjører i bakgrunnen for å kryptere og sikkerhetskopiere de nye bildene du klikker",
-  "loadMessage8": "{webUrl} har en flott opplaster",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Vi bruker Xcha20Poly1305 for å trygt kryptere dataene dine",
   "localGallery": "Lokalt galleri",
   "localSyncErrorMessage": "Ser ut som noe gikk galt siden lokal synkronisering av bilder tar lengre tid enn forventet. Vennligst kontakt vårt supportteam",
   "location": "Plassering",

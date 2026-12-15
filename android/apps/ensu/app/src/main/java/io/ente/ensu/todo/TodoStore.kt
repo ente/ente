@@ -68,15 +68,18 @@ class TodoStore(
 
     fun reload() = perform("Failed to load To Dos") {}
 
-    fun create(title: String, dueAtMs: Long?, onDone: (Boolean) -> Unit) =
-        perform("Failed to add To Do", onDone = onDone) {
-            chatRepository.createTodo(title.trim(), dueAtMs)
+    internal fun save(draft: TodoDraft, onDone: (Boolean) -> Unit) {
+        val title = draft.title.trim()
+        if (draft.id == null) {
+            perform("Failed to add To Do", onDone) {
+                chatRepository.createTodo(title, draft.dueAtMs)
+            }
+        } else {
+            perform("Failed to update To Do", onDone) {
+                chatRepository.updateTodo(draft.id, draft.version, title, draft.dueAtMs)
+            }
         }
-
-    fun update(todo: TodoItem, title: String, dueAtMs: Long?, onDone: (Boolean) -> Unit) =
-        perform("Failed to update To Do", onDone = onDone) {
-            chatRepository.updateTodo(todo, title.trim(), dueAtMs)
-        }
+    }
 
     fun setCompleted(todo: TodoItem, completed: Boolean) =
         perform("Failed to update To Do") {

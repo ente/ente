@@ -56,13 +56,9 @@ export const createInfoItem = async (
     collectionIDs: number[],
     infoType: LockerItemType,
     infoData: Record<string, unknown>,
-    masterKey: string,
 ): Promise<void> => {
     const [collectionID, ...additionalCollectionIDs] =
-        await resolveCollectionIDsWithUncategorizedFallback(
-            collectionIDs,
-            masterKey,
-        );
+        await resolveCollectionIDsWithUncategorizedFallback(collectionIDs);
     if (collectionID === undefined) {
         throw new Error("No collection selected");
     }
@@ -226,7 +222,6 @@ const updateItemMetadata = async (
 export const setItemImportant = async (
     fileID: number,
     shouldBeImportant: boolean,
-    masterKey: string,
 ): Promise<boolean> => {
     const currentUserID = ensureLocalUser().id;
     const currentCollectionIDs = getCollectionIDsForFile(fileID);
@@ -243,8 +238,7 @@ export const setItemImportant = async (
     }
 
     const favoritesCollectionID =
-        favoritesCollection?.id ??
-        (await ensureFavoritesCollection(masterKey)).id;
+        favoritesCollection?.id ?? (await ensureFavoritesCollection()).id;
     const nextCollectionIDs = shouldBeImportant
         ? Array.from(new Set([...currentCollectionIDs, favoritesCollectionID]))
         : currentCollectionIDs.filter(
@@ -260,6 +254,6 @@ export const setItemImportant = async (
         return false;
     }
 
-    await updateItemCollections(fileID, nextCollectionIDs, masterKey);
+    await updateItemCollections(fileID, nextCollectionIDs);
     return true;
 };

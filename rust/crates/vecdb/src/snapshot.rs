@@ -38,12 +38,12 @@ pub(crate) fn write_snapshot(
     cipher: Option<&Cipher>,
 ) -> Result<(), VecDbError> {
     let target = snapshot_path(log_path);
-    let encoded = encode_snapshot(&generation, covered_log_offset, graph);
-    let bytes = match cipher {
-        None => encoded,
-        Some(cipher) => seal_snapshot(&encoded, &generation, cipher)
-            .map_err(|error| VecDbError::io(&target, std::io::Error::other(error)))?,
-    };
+    let mut bytes = vec![0; cipher.map_or(0, |_| SEALED_BODY_START)];
+    encode_snapshot(&mut bytes, &generation, covered_log_offset, graph);
+    if let Some(cipher) = cipher {
+        seal_snapshot(&mut bytes, &generation, cipher)
+            .map_err(|error| VecDbError::io(&target, std::io::Error::other(error)))?;
+    }
     let temp = temp_snapshot_path(log_path);
     write_and_swap(&bytes, &temp, &target).inspect_err(|_| {
         let _ = std::fs::remove_file(&temp);
@@ -79,22 +79,19 @@ pub(crate) fn load_snapshot(
 }
 
 fn seal_snapshot(
-    encoded: &[u8],
+    bytes: &mut Vec<u8>,
     generation: &[u8; 16],
     cipher: &Cipher,
-) -> ente_core::crypto::Result<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(SEALED_BODY_START + encoded.len() + TAG_LEN);
-    bytes.extend_from_slice(&SEALED_MAGIC);
-    bytes.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
-    bytes.resize(SEALED_BODY_START, 0);
-    bytes.extend_from_slice(encoded);
+) -> ente_core::crypto::Result<()> {
+    bytes[..SEALED_MAGIC.len()].copy_from_slice(&SEALED_MAGIC);
+    bytes[SEALED_MAGIC.len()..SEALED_PREFIX_LEN].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
     let (nonce, tag) = cipher.seal(
         &mut bytes[SEALED_BODY_START..],
         &sealed_additional_data(generation),
     )?;
     bytes[SEALED_PREFIX_LEN..SEALED_BODY_START].copy_from_slice(nonce.as_bytes());
     bytes.extend_from_slice(&tag);
-    Ok(bytes)
+    Ok(())
 }
 
 fn open_snapshot<'a>(
@@ -144,8 +141,13 @@ pub(crate) fn remove_snapshot(log_path: &Path) -> Result<(), VecDbError> {
     remove_if_present(&temp_snapshot_path(log_path))
 }
 
-fn encode_snapshot(generation: &[u8; 16], covered_log_offset: u64, graph: &Graph) -> Vec<u8> {
-    let mut bytes = Vec::new();
+fn encode_snapshot(
+    bytes: &mut Vec<u8>,
+    generation: &[u8; 16],
+    covered_log_offset: u64,
+    graph: &Graph,
+) {
+    let body_start = bytes.len();
     bytes.extend_from_slice(&MAGIC);
     bytes.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
     bytes.extend_from_slice(generation);
@@ -171,9 +173,8 @@ fn encode_snapshot(generation: &[u8; 16], covered_log_offset: u64, graph: &Graph
             }
         }
     }
-    let crc = crc32(&bytes[MAGIC.len()..]);
+    let crc = crc32(&bytes[body_start + MAGIC.len()..]);
     bytes.extend_from_slice(&crc.to_le_bytes());
-    bytes
 }
 
 fn decode_snapshot(bytes: &[u8], expected_generation: &[u8; 16]) -> Result<LoadedSnapshot, String> {

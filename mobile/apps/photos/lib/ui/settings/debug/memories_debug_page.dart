@@ -2,6 +2,7 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/material.dart";
 import "package:intl/intl.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/file_load_result.dart";
 import "package:photos/models/memories/clip_memory.dart";
 import "package:photos/models/memories/filler_memory.dart";
@@ -179,13 +180,7 @@ class _MemoriesDebugPageState extends State<MemoriesDebugPage> {
                         count: entry.key == MemoryType.trips
                             ? entry.value
                                   .whereType<TripMemory>()
-                                  .where(
-                                    (m) =>
-                                        m.locationName == null ||
-                                        !m.locationName!.toLowerCase().contains(
-                                          "base",
-                                        ),
-                                  )
+                                  .where((m) => !m.isBase)
                                   .length
                             : entry.value.length,
                         icon: _memoryTypeIcon(entry.key),
@@ -329,8 +324,10 @@ class _MemoriesDebugPageState extends State<MemoriesDebugPage> {
         ];
         return parts.join(" • ");
       case TripMemory():
-        return memory.locationName ??
-            (memory.tripYear != null ? memory.tripYear!.toString() : "");
+        final names = [memory.locationName, memory.secondLocationName].nonNulls;
+        return names.isNotEmpty
+            ? names.join(" & ")
+            : memory.tripYear?.toString() ?? "";
       case ClipMemory():
         return _enumLabel(memory.clipMemoryType.name);
       case TimeMemory():
@@ -355,20 +352,16 @@ class _MemoriesDebugPageState extends State<MemoriesDebugPage> {
 
   String _formatCaptureRange(SmartMemory memory) {
     final creationTimes = memory.memories
-        .map((memory) => memory.file.creationTime)
-        .whereType<int>()
+        .where((memory) => memory.file.creationTime != null)
+        .map((memory) => memory.file.captureWallClock)
         .toList();
     if (creationTimes.isEmpty) {
       return "No capture dates";
     }
     creationTimes.sort();
     final formatter = DateFormat.yMMMd();
-    final first = formatter.format(
-      DateTime.fromMicrosecondsSinceEpoch(creationTimes.first),
-    );
-    final last = formatter.format(
-      DateTime.fromMicrosecondsSinceEpoch(creationTimes.last),
-    );
+    final first = formatter.format(wallClockDateTime(creationTimes.first));
+    final last = formatter.format(wallClockDateTime(creationTimes.last));
     if (first == last) {
       return "Captured: $first";
     }

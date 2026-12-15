@@ -159,6 +159,14 @@ class UploadQueue {
     _setBackupStatus(localID, item, BackupItemStatus.retry, error: error);
   }
 
+  Future<EnteFile>? foregroundUpload(String localID) {
+    final item = _items[localID];
+    if (item == null || item._status != _UploadStatus.inProgress) {
+      return null;
+    }
+    return item.completer.future;
+  }
+
   Object? backupOwner(String localID) => _backupOwners[localID];
 
   void markBackupUploading(Object owner, String localID) {
@@ -208,6 +216,18 @@ class UploadQueue {
       return;
     }
     final updatedItem = item.withUploadProgress(progressPercent);
+    _backupItems[localID] = updatedItem;
+    _notifyBackupItemsChanged(upserts: {localID: updatedItem});
+  }
+
+  void resetBackupProgress(Object owner, String localID) {
+    final item = _backupItems[localID];
+    if (!identical(_backupOwners[localID], owner) ||
+        item == null ||
+        item.status != BackupItemStatus.uploading) {
+      return;
+    }
+    final updatedItem = item.withUploadProgress(0);
     _backupItems[localID] = updatedItem;
     _notifyBackupItemsChanged(upserts: {localID: updatedItem});
   }

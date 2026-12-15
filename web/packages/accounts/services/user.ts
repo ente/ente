@@ -8,8 +8,10 @@ import {
 } from "ente-accounts/services/accounts-db";
 import { generateSignupKeys as rustGenerateSignupKeys } from "ente-accounts/services/crypto";
 import { generateInteractiveKeyAttributes } from "ente-accounts/services/key-attributes";
+import { appName } from "ente-base/app";
 import { namedError } from "ente-base/error";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
+import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
 import {
     ensureAuthToken,
@@ -71,6 +73,11 @@ export interface KeyAttributes {
     masterKeyDecryptionNonce?: string;
     recoveryKeyEncryptedWithMasterKey?: string;
     recoveryKeyDecryptionNonce?: string;
+    pqKeyAttributes?: {
+        publicKey: string;
+        encryptedSecretKey: string;
+        secretKeyDecryptionNonce: string;
+    };
 }
 
 export const RemoteKeyAttributes = z.object({
@@ -92,18 +99,30 @@ export const RemoteKeyAttributes = z.object({
         .nullish()
         .transform(nullToUndefined),
     recoveryKeyDecryptionNonce: z.string().nullish().transform(nullToUndefined),
+    pqKeyAttributes: z
+        .object({
+            publicKey: z.string(),
+            encryptedSecretKey: z.string(),
+            secretKeyDecryptionNonce: z.string(),
+        })
+        .nullish()
+        .transform(nullToUndefined),
 });
 
 export const ensureSavedKeyAttributes = (): KeyAttributes =>
     ensureExpectedLoggedInValue(savedKeyAttributes());
 
-export const getPublicKey = async (email: string) => {
+export const getPublicKeys = async (email: string) => {
     const res = await fetch(await apiURL("/users/public-key", { email }), {
         headers: await authenticatedRequestHeaders(),
     });
     ensureOk(res);
-    return z.object({ publicKey: z.string() }).parse(await res.json())
-        .publicKey;
+    return z
+        .object({
+            publicKey: z.string(),
+            pqPublicKey: z.string().nullish().transform(nullToUndefined),
+        })
+        .parse(await res.json());
 };
 
 export const getTwoFactorStatus = async () => {
@@ -129,15 +148,48 @@ export const putUserKeyAttributes = async (keyAttributes: KeyAttributes) => {
     );
 };
 
-export const sendOTT = (
+export const sendOTT = async (
     email: string,
     purpose: "change" | "signup" | "login" | undefined,
-) => withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
+) => {
+    await withAccountsClient((client) => sendOTP(client, email, purpose ?? ""));
+    if (purpose === "change" || appName === "space") return;
+    try {
+        sessionStorage.setItem(
+            resendDeadlineKey(email),
+            String(Date.now() + emailCodeResendCooldownSeconds * 1000),
+        );
+    } catch (e) {
+        log.warn("Could not save email code resend deadline", e);
+    }
+};
+
+export const emailCodeResendSeconds = (email: string) => {
+    try {
+        const deadline = Number(
+            sessionStorage.getItem(resendDeadlineKey(email)),
+        );
+        return Number.isFinite(deadline)
+            ? Math.min(
+                  emailCodeResendCooldownSeconds,
+                  Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
+              )
+            : 0;
+    } catch {
+        return 0;
+    }
+};
+
+const emailCodeResendCooldownSeconds = 30;
+
+const resendDeadlineKey = (email: string) =>
+    `emailCodeResendDeadline:${email.trim().toLowerCase()}`;
 
 export interface EmailOrSRPVerificationResponse {
     id: number;
     keyAttributes?: KeyAttributes;
     encryptedToken?: string;
+    pqEncryptedToken?: string;
     token?: string;
     twoFactorSessionID?: string;
     passkeySessionID?: string;
@@ -149,6 +201,7 @@ const RemoteEmailOrSRPVerificationResponseBase = z.object({
     id: z.number(),
     keyAttributes: RemoteKeyAttributes.nullish().transform(nullToUndefined),
     encryptedToken: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedToken: z.string().nullish().transform(nullToUndefined),
     token: z.string().nullish().transform(nullToUndefined),
     twoFactorSessionID: z.string().nullish().transform(nullToUndefined),
     passkeySessionID: z.string().nullish().transform(nullToUndefined),
@@ -233,19 +286,21 @@ const postChangeEmail = async (email: string, ott: string) =>
         }),
     );
 
-export const resetSavedLocalUserTokens = async (
-    userID: number,
-    encryptedToken: string,
-) => {
+export const resetSavedLocalUserTokens = async ({
+    id,
+    encryptedToken,
+    pqEncryptedToken,
+}: TwoFactorAuthorizationResponse) => {
     const user = savedPartialLocalUser();
-    if (user?.id && user.id != userID) {
-        throw new Error(`User ID mismatch (${user.id}, ${userID})`);
+    if (user?.id && user.id != id) {
+        throw new Error(`User ID mismatch (${user.id}, ${id})`);
     }
     replaceSavedLocalUser({
         ...user,
-        id: userID,
+        id,
         token: undefined,
         encryptedToken,
+        pqEncryptedToken,
     });
     return removeAuthToken();
 };
@@ -255,21 +310,14 @@ const UnlockedAccount = z.object({ masterKey: z.string(), token: z.string() });
 export const unlockAccountWithKEK = async (
     response: EmailOrSRPVerificationResponse,
     kek: string,
-) =>
-    UnlockedAccount.parse(
-        await withAccountsClient((client) =>
-            unlockAccount(client, response, kek),
-        ),
-    );
+) => UnlockedAccount.parse(await unlockAccount(response, kek));
 
 export const unlockAccountWithKey = async (
     response: EmailOrSRPVerificationResponse,
     masterKey: string,
 ) =>
     UnlockedAccount.parse(
-        await withAccountsClient((client) =>
-            unlockAccountWithMasterKey(client, response, masterKey),
-        ),
+        await unlockAccountWithMasterKey(response, masterKey),
     );
 
 export const recoverAccount = async (
@@ -278,12 +326,9 @@ export const recoverAccount = async (
 ) => {
     const user = savedPartialLocalUser()!;
     return UnlockedAccount.parse(
-        await withAccountsClient((client) =>
-            rustRecoverAccount(
-                client,
-                { ...user, id: user.id!, keyAttributes },
-                recoveryKey,
-            ),
+        await rustRecoverAccount(
+            { ...user, id: user.id!, keyAttributes },
+            recoveryKey,
         ),
     );
 };
@@ -293,12 +338,16 @@ export const decryptAndStoreTokenIfNeeded = async (
     masterKey: string,
 ) => {
     const user = savedPartialLocalUser();
-    if (!user?.encryptedToken) return;
+    if (!user?.encryptedToken && !user?.pqEncryptedToken) return;
     const { token } = await unlockAccountWithKey(
         { ...user, id: user.id!, keyAttributes },
         masterKey,
     );
-    updateSavedLocalUser({ token, encryptedToken: undefined });
+    updateSavedLocalUser({
+        token,
+        encryptedToken: undefined,
+        pqEncryptedToken: undefined,
+    });
     return saveAuthToken(token);
 };
 
@@ -342,7 +391,8 @@ export const disableTwoFactor = async () => {
 export const TwoFactorAuthorizationResponse = z.object({
     id: z.number(),
     keyAttributes: RemoteKeyAttributes,
-    encryptedToken: z.string(),
+    encryptedToken: z.string().nullish().transform(nullToUndefined),
+    pqEncryptedToken: z.string().nullish().transform(nullToUndefined),
 });
 
 export type TwoFactorAuthorizationResponse = z.infer<
@@ -392,25 +442,24 @@ export const recoverTwoFactorFinish = async (
     if (client !== (await getAccountsClient())) {
         throw namedError("session_expired", "Server endpoint changed");
     }
-    const { id, keyAttributes, encryptedToken } =
-        TwoFactorAuthorizationResponse.parse(
-            await recoverTwoFactor(
-                client,
-                twoFactorType,
-                sessionID,
-                response,
-                recoveryKeyMnemonic,
-            ),
-        );
+    const authorization = TwoFactorAuthorizationResponse.parse(
+        await recoverTwoFactor(
+            client,
+            twoFactorType,
+            sessionID,
+            response,
+            recoveryKeyMnemonic,
+        ),
+    );
     if (client !== (await getAccountsClient())) {
         throw namedError("session_expired", "Server endpoint changed");
     }
-    await resetSavedLocalUserTokens(id, encryptedToken);
+    await resetSavedLocalUserTokens(authorization);
     updateSavedLocalUser({
         isTwoFactorEnabled: undefined,
         twoFactorSessionID: undefined,
         passkeySessionID: undefined,
     });
     if (twoFactorType == "passkey") clearInflightPasskeySessionID();
-    saveKeyAttributes(keyAttributes);
+    saveKeyAttributes(authorization.keyAttributes);
 };

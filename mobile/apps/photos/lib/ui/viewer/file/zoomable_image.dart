@@ -46,7 +46,6 @@ class ZoomableImage extends StatefulWidget {
   final bool isGuestView;
   final bool isFromMemories;
   final bool enableVerticalSwipeActions;
-  // Null for views that don't use screen-sized JPEGs.
   final bool? isSelectedViewerPage;
   final double jpegPreviewScale;
   final Function({required int memoryDuration})? onFinalFileLoad;
@@ -116,12 +115,14 @@ class _ZoomableImageState extends State<ZoomableImage> {
   static const int _defaultMaxPixels = 100000000; // 100MP
   static const int _lowRamMaxPixels = 24000000; // 24MP
   static const int _rustDecodeMaxSideLimit = 6000;
+  static const int _lowRamRustDecodeMaxSideLimit = 4096;
 
   int get _maxImagePixels =>
       hasLessThan5GBRAM ? _lowRamMaxPixels : _defaultMaxPixels;
 
-  int get _rustDecodeMaxSide =>
-      min(_rustDecodeMaxSideLimit, sqrt(_maxImagePixels).floor());
+  int get _rustDecodeMaxSide => hasLessThan5GBRAM
+      ? _lowRamRustDecodeMaxSideLimit
+      : _rustDecodeMaxSideLimit;
 
   bool get isTooLargeImage => _photo.width * _photo.height > _maxImagePixels;
 
@@ -231,6 +232,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_ignoreDrag || _imageZoomController.isZoomed) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     if (details.delta.dy > dragSensitivity) {
       unawaited(Navigator.maybePop(context));
     } else if (details.delta.dy < -dragSensitivity) {
@@ -866,7 +868,7 @@ class _ZoomableImageState extends State<ZoomableImage> {
 
   bool _isHeic(File file) {
     final ext = file.path.toLowerCase().split('.').last;
-    return ext == 'heic' || ext == 'heif';
+    return const {'heic', 'heif', 'hif'}.contains(ext);
   }
 
   bool _isRawFile() {

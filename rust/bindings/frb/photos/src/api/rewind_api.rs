@@ -42,8 +42,7 @@ pub struct _RewindRequest {
 pub struct _RewindFile {
     pub id: i64,
     pub creation_time: i64,
-    pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub file_type: RewindFileType,
     pub location: Option<RewindLocation>,
     pub visibility: RewindVisibility,
@@ -65,9 +64,7 @@ pub enum _RewindFileType {
 #[frb(mirror(RewindCoverageFile))]
 pub struct _RewindCoverageFile {
     pub id: i64,
-    pub creation_time: i64,
-    pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub file_type: RewindFileType,
 }
 
@@ -168,14 +165,14 @@ pub struct _Places {
 pub struct _RewindCity {
     pub name: String,
     pub country: String,
-    pub photo_count: u32,
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
 #[frb(mirror(Spots))]
 pub struct _Spots {
     pub spot_count: u32,
-    pub photo_count: u32,
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -187,7 +184,7 @@ pub struct _PeopleRace {
 #[frb(mirror(RacePerson))]
 pub struct _RacePerson {
     pub person_id: String,
-    pub photo_count: u32,
+    pub file_count: u32,
     pub monthly_counts: Vec<u32>,
     pub face_ids: Vec<String>,
     pub file_ids: Vec<i64>,
@@ -197,7 +194,7 @@ pub struct _RacePerson {
 pub struct _BusiestDay {
     pub month: u32,
     pub day: u32,
-    pub photo_count: u32,
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -217,7 +214,7 @@ pub struct _NewFace {
 
 #[frb(mirror(Favourites))]
 pub struct _Favourites {
-    pub photo_count: u32,
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 
@@ -299,7 +296,7 @@ pub struct _TourStop {
     pub country_code: String,
     pub month: u32,
     pub day: u32,
-    pub photo_count: u32,
+    pub file_count: u32,
 }
 
 #[frb(mirror(Globe))]
@@ -320,7 +317,7 @@ pub struct _GlobePlace {
     pub country_code: String,
     pub latitude_microdegrees: i32,
     pub longitude_microdegrees: i32,
-    pub photo_count: u32,
+    pub file_count: u32,
     pub file_ids: Vec<i64>,
 }
 

@@ -33,6 +33,8 @@ export interface EnteFile {
     magicMetadata?: MagicMetadata<FilePrivateMagicMetadataData>;
     // Visible to everyone with whom the file is shared.
     pubMagicMetadata?: MagicMetadata<FilePublicMagicMetadataData>;
+    moderationStatus?: string;
+    anonUserID?: string;
 }
 
 interface FileObjectAttributes {
@@ -92,6 +94,47 @@ export const decryptRemoteFile = async (
     remoteFile: RemoteEnteFile,
     collectionKey: string,
 ): Promise<EnteFile> => {
+    const {
+        encryptedKey,
+        keyDecryptionNonce,
+        metadata: encryptedMetadata,
+        magicMetadata: encryptedMagicMetadata,
+        pubMagicMetadata: encryptedPubMagicMetadata,
+    } = remoteFile;
+
+    const key = await decryptBox(
+        { encryptedData: encryptedKey, nonce: keyDecryptionNonce },
+        collectionKey,
+    );
+
+    return enteFileFromDecryptedRemoteFile({
+        file: remoteFile,
+        key,
+        metadata: await decryptMetadataJSON(encryptedMetadata, key),
+        magicMetadata: encryptedMagicMetadata
+            ? (await decryptMagicMetadata(encryptedMagicMetadata, key)).data
+            : undefined,
+        pubMagicMetadata: encryptedPubMagicMetadata
+            ? (await decryptMagicMetadata(encryptedPubMagicMetadata, key)).data
+            : undefined,
+    });
+};
+
+export interface DecryptedRemoteFile {
+    file: RemoteEnteFile;
+    key: string;
+    metadata: unknown;
+    magicMetadata?: unknown;
+    pubMagicMetadata?: unknown;
+}
+
+export const enteFileFromDecryptedRemoteFile = ({
+    file,
+    key,
+    metadata: metadataJSON,
+    magicMetadata: magicMetadataJSON,
+    pubMagicMetadata: pubMagicMetadataJSON,
+}: DecryptedRemoteFile): EnteFile => {
     // Destructure and spread so that unknown fields from the loose remote
     // schema pass through into the persisted EnteFile.
     const {
@@ -105,36 +148,24 @@ export const decryptRemoteFile = async (
         magicMetadata: encryptedMagicMetadata,
         pubMagicMetadata: encryptedPubMagicMetadata,
         ...rest
-    } = remoteFile;
+    } = file;
 
-    const key = await decryptBox(
-        { encryptedData: encryptedKey, nonce: keyDecryptionNonce },
-        collectionKey,
-    );
-
-    const metadataJSON = await decryptMetadataJSON(encryptedMetadata, key);
     const metadata = FileMetadata.parse(
         transformDecryptedMetadataJSON(id, metadataJSON),
     );
 
     let magicMetadata: EnteFile["magicMetadata"];
     if (encryptedMagicMetadata) {
-        const genericMM = await decryptMagicMetadata(
-            encryptedMagicMetadata,
-            key,
-        );
-        const data = FilePrivateMagicMetadataData.parse(genericMM.data);
-        magicMetadata = { ...genericMM, data };
+        const { version, count } = encryptedMagicMetadata;
+        const data = FilePrivateMagicMetadataData.parse(magicMetadataJSON);
+        magicMetadata = { version, count, data };
     }
 
     let pubMagicMetadata: EnteFile["pubMagicMetadata"];
     if (encryptedPubMagicMetadata) {
-        const genericMM = await decryptMagicMetadata(
-            encryptedPubMagicMetadata,
-            key,
-        );
-        const data = FilePublicMagicMetadataData.parse(genericMM.data);
-        pubMagicMetadata = { ...genericMM, data };
+        const { version, count } = encryptedPubMagicMetadata;
+        const data = FilePublicMagicMetadataData.parse(pubMagicMetadataJSON);
+        pubMagicMetadata = { version, count, data };
     }
 
     return { ...rest, id, key, metadata, magicMetadata, pubMagicMetadata };

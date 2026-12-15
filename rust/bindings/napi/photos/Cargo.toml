@@ -6,7 +6,6 @@ edition.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-# usearch requires a newer GCC than napi-cli provides.
 ente-assets.workspace = true
 ente-ml.workspace = true
 log = { workspace = true, features = ["std"] }

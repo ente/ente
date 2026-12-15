@@ -122,7 +122,6 @@ fn fit_followup(
             &GroundingPlacement::System
                 .apply("System", query, Some(&context))
                 .0,
-            None,
             &[],
             query
         ))
@@ -597,7 +596,7 @@ fn explicit_history_displaces_optional_search_without_losing_original_text() {
         .unwrap();
     assert_eq!(required.excerpts[0].text, history[0].text);
     let current = required.prepend_required(query);
-    let budget = measure(&answer_messages("System", None, &[], &current)).unwrap() + 1;
+    let budget = measure(&answer_messages("System", &[], &current)).unwrap() + 1;
     let candidates = GroundingCandidates::new(
         vec![],
         vec![hit(&"Optional search. ".repeat(100), "extra.md")],
@@ -714,7 +713,7 @@ fn followups_use_last_available_evidence_until_its_history_changes() {
 fn anchored_turn(
     history: &[Message],
     hits: Vec<GroundedExcerpt>,
-    anchor: Option<GroundingAnchor>,
+    anchor: Option<BlockAnchor>,
     context: usize,
     effects: &mut impl Effects,
 ) -> PreparationResult {
@@ -785,8 +784,7 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
                 text,
                 sources: &[],
                 passages: vec![],
-                attachments: vec![],
-                outcome: None,
+                mode: super::prompt::ReplyMode::Plain,
             },
             &|_, _| true,
             &crate::tools::test_support::zone(),
@@ -815,7 +813,7 @@ fn grounding_cache_publishes_only_saved_answers_and_preserves_evidence_positions
         history.extend([answer, user]);
     };
     let mut first = prepare(&history, vec![source.clone()]);
-    let original = answer_messages("System", None, &history[..2], &history[2].text);
+    let original = answer_messages("System", &history[..2], &history[2].text);
     assert_eq!(first.messages[0].content, "System");
     for (actual, expected) in first.messages[1..3].iter().zip(&original[1..3]) {
         assert_eq!(actual.role, expected.role);
@@ -984,4 +982,101 @@ fn compaction_and_fallback_relocate_grounding_without_summarizing_excerpts() {
         assert_ne!(result.grounding_anchor, first.grounding_anchor);
         assert!(!effects.summary_contains_grounding);
     }
+}
+
+#[test]
+fn two_sessions_keep_their_own_anchor() {
+    use super::prompt::BlockPart;
+
+    let cache = GroundingCache::default();
+    let anchor = |id: u128| {
+        let session = Uuid::from_u128(id);
+        let messages = [Message {
+            uuid: Uuid::from_u128(id + 100),
+            session_uuid: session,
+            sender: Sender::SelfUser,
+            parent_message_uuid: None,
+            text: "Find the note.".into(),
+            attachments: vec![],
+            created_at: 1,
+        }];
+        let block = VolatileBlock::new(
+            &[BlockPart {
+                text: "Relevant note",
+                fingerprint_input: session.as_bytes(),
+            }],
+            None,
+            &messages,
+        )
+        .unwrap();
+        (session, block.anchor(&[]))
+    };
+    let (a, first) = anchor(1);
+    let (b, second) = anchor(2);
+    cache.set_anchor(a, Some(first.clone()));
+    cache.set_anchor(b, Some(second.clone()));
+    assert_eq!(cache.anchor(a), Some(first.clone()));
+    assert_eq!(cache.anchor(b), Some(second));
+    cache.set_anchor(a, Some(first.clone()));
+    for id in 3..=9 {
+        let (session, anchor) = anchor(id);
+        cache.set_anchor(session, Some(anchor));
+    }
+    assert_eq!(cache.anchor(a), Some(first));
+    assert!(cache.anchor(b).is_none());
+    cache.set_anchor(a, None);
+    assert!(cache.anchor(a).is_none());
+    assert!(cache.anchor(Uuid::from_u128(9)).is_some());
+}
+
+#[test]
+fn the_block_stays_while_unchanged_and_moves_when_it_changes() {
+    use super::prompt::BlockPart;
+
+    let source = pack_hit("The cycle requires ATP and NADPH.", "Photosynthesis", 2);
+    let (mut history, _) = followup_history(&[source]);
+    let parts = [
+        BlockPart {
+            text: "Passage one",
+            fingerprint_input: b"one",
+        },
+        BlockPart {
+            text: "Passage two",
+            fingerprint_input: b"two",
+        },
+    ];
+    let first = VolatileBlock::new(&parts, None, &history)
+        .unwrap()
+        .anchor(&history[..2]);
+    append_exchange(&mut history, "What does the note say next?");
+    let tail = &history[..history.len() - 1];
+    let current = &history.last().unwrap().text;
+    let same = VolatileBlock::new(&parts, Some(first.clone()), &history).unwrap();
+    assert_eq!(same.anchor(tail), first);
+    let mut messages = answer_messages("System", tail, current);
+    same.apply(tail, &mut messages);
+    assert!(
+        messages[3]
+            .content
+            .starts_with("Passage one\n\nPassage two\n\n")
+    );
+    let changed = VolatileBlock::new(
+        &[parts[0].text, parts[1].text].map(|text| BlockPart {
+            text,
+            fingerprint_input: b"new source",
+        }),
+        Some(first.clone()),
+        &history,
+    )
+    .unwrap();
+    assert_ne!(changed.anchor(tail), first);
+    let mut messages = answer_messages("System", tail, current);
+    changed.apply(tail, &mut messages);
+    assert!(
+        messages
+            .last()
+            .unwrap()
+            .content
+            .starts_with("Passage one\n\nPassage two\n\n")
+    );
 }

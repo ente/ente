@@ -69,6 +69,7 @@ class _PersonFaceWidgetState extends State<PersonFaceWidget>
     with AutomaticKeepAliveClientMixin {
   Future<Uint8List?>? faceCropFuture;
   int? _faceCropFileId;
+  String? _faceCropFaceId;
   AvatarIdentity? _personIdentity;
   bool _showingFallback = false;
   bool _faceCropFailed = false;
@@ -94,7 +95,10 @@ class _PersonFaceWidgetState extends State<PersonFaceWidget>
     _peopleChangedSubscription = Bus.instance.on<PeopleChangedEvent>().listen((
       event,
     ) {
-      if (mounted && isPerson && event.person?.remoteID == widget.personId) {
+      if (mounted &&
+          (isPerson
+              ? event.person?.remoteID == widget.personId
+              : event.type == PeopleEventType.regroupedFaces)) {
         setState(() {
           faceCropFuture = _startFaceCropLoad();
         });
@@ -124,14 +128,16 @@ class _PersonFaceWidgetState extends State<PersonFaceWidget>
   void dispose() {
     _contactsChangedSubscription?.cancel();
     _peopleChangedSubscription?.cancel();
-    if (_faceCropFileId != null) {
+    if (_faceCropFileId != null && _faceCropFaceId != null) {
       checkStopTryingToGenerateFaceThumbnails(
         _faceCropFileId!,
+        faceID: _faceCropFaceId!,
         useFullFile: widget.useFullFile,
       );
       if (_fallbackEverUsed) {
         checkStopTryingToGenerateFaceThumbnails(
           _faceCropFileId!,
+          faceID: _faceCropFaceId!,
           useFullFile: false,
         );
       }
@@ -540,6 +546,10 @@ class _PersonFaceWidgetState extends State<PersonFaceWidget>
         await checkRemoveCachedFaceIDForPersonOrClusterId(personOrClusterId);
         return null;
       }
+      if (_isCurrentLoad(generation)) {
+        _faceCropFileId = recentFileID;
+        _faceCropFaceId = face.faceID;
+      }
       final cropMap = await getCachedFaceCrops(
         fileForFaceCrop,
         [face],
@@ -547,9 +557,6 @@ class _PersonFaceWidgetState extends State<PersonFaceWidget>
         personOrClusterID: shouldCacheFaceID ? personOrClusterId : null,
         useTempCache: false,
       );
-      if (_isCurrentLoad(generation)) {
-        _faceCropFileId = recentFileID;
-      }
       final result = cropMap?[face.faceID];
       if (result == null) {
         _logger.severe(

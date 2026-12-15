@@ -20,7 +20,7 @@ export const listTodos = () => invoke<Todo[]>("todo_list");
 export const createTodo = (title: string, dueAtMs: number | null) =>
     invoke<Todo>("todo_create", { title, dueAtMs });
 
-export const updateTodo = (todo: Todo, title: string, dueAtMs: number | null) =>
+const updateTodo = (todo: Todo, title: string, dueAtMs: number | null) =>
     invoke<Todo>("todo_update", {
         id: todo.id,
         version: todo.version,
@@ -60,23 +60,30 @@ export const watchTodos = <T>(
     let disposed = false;
     let revision = 0;
     let stop: UnlistenFn | undefined;
+    let latestRefresh = Promise.resolve();
     const refresh = () => {
-        if (disposed) return;
+        if (disposed) return Promise.resolve();
         const requestRevision = ++revision;
-        void query()
+        const read = query()
             .then((value) => {
                 if (!disposed && requestRevision === revision) onLoad(value);
             })
             .catch((error: unknown) => {
                 if (!disposed && requestRevision === revision) onError(error);
             });
+        latestRefresh = read.then(() =>
+            !disposed && requestRevision !== revision
+                ? latestRefresh
+                : undefined,
+        );
+        return latestRefresh;
     };
-    refresh();
+    void refresh();
     void subscribe(refresh)
         .then((unlisten) => {
             stop = unlisten;
             if (disposed) stop();
-            else refresh();
+            else void refresh();
         })
         .catch((error: unknown) => {
             if (!disposed) onError(error);
@@ -125,6 +132,25 @@ export const todoChanges = () => {
         },
     };
 };
+
+export interface TodoPatch {
+    title?: string;
+    dueAtMs?: number | null;
+}
+
+export const editTodo = (
+    changes: ReturnType<typeof todoChanges>,
+    original: Todo,
+    patch: TodoPatch,
+    update = updateTodo,
+): Promise<void> =>
+    changes.change(original, (latest) =>
+        update(
+            latest,
+            patch.title ?? latest.title,
+            patch.dueAtMs === undefined ? latest.dueAtMs : patch.dueAtMs,
+        ),
+    );
 
 export const isOpen = (todo: Todo) => todo.completedAtMs === null;
 

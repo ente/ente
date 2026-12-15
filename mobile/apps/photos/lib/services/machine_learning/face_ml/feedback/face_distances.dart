@@ -1,11 +1,7 @@
-import "package:photos/db/ml/db.dart";
-import "package:photos/services/machine_learning/face_ml/feedback/dart_face_distances.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/store_face_distances.dart";
 
 abstract class FaceDistances {
-  static FaceDistances get instance => MLDataDB.isRustBackend
-      ? StoreFaceDistances.instance
-      : DartFaceDistances.instance;
+  static FaceDistances get instance => StoreFaceDistances.instance;
 
   Future<List<(String, double)>> suggestByMedian(
     Set<String> personClusters,

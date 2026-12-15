@@ -11,6 +11,7 @@ EnteFile devicePickerFileFromAsset(
 ) {
   final file = fileFromAsset(folder, asset)..duration = asset.duration;
   file.creationTime = indexed.creationTime ?? file.creationTime;
+  file.localDateTime = indexed.localDateTime;
   final metadata = indexed.pubMmdEncodedJson;
   if (metadata != null && metadata != '{}') {
     file.pubMmdEncodedJson = metadata;

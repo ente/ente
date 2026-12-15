@@ -53,7 +53,6 @@ for (const { label, tail } of [
             await sender.close();
         }
 
-        // Open the generated link in a separate context, using the local Share app.
         await page.goto(link.pathname + link.search + link.hash);
         await expect(page.getByText(fileName, { exact: true })).toBeVisible();
         const downloadEvent = page.waitForEvent("download");

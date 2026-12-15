@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Зберіть свої спогади разом",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Створити мій акаунт",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Надайте дозвіл на доступ до фотографій і їх упорядкування за допомогою розпізнавання облич. Уся обробка виконується на вашому пристрої.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Упорядкуйте свої фото й відео. Усі спогади в одному місці.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Шпалери",
   "setWallpaper": "Установити шпалери",
   "wallpaperHome": "Робочий стіл",
@@ -299,7 +311,6 @@
   "birthdays": "Дні народження",
   "black": "Чорний",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "Не може бути пустим як емітент, так і акаунт",
   "bringYourFamilyAlong": "Запросіть свою сім'ю",
   "browseHelpPages": "Переглянути довідку",
   "brushColor": "Колір пензля",
@@ -709,7 +720,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Пристрій не знайдено",
-  "didYouKnow": "Чи знали ви?",
   "digits": "Цифри",
   "disableBackup": "Вимкнути резервне копіювання",
   "disableDownloadWarningBody": "Переглядачі все ще можуть робити знімки екрана або зберігати копію ваших фотографій за допомогою зовнішніх інструментів",
@@ -1061,7 +1071,7 @@
       }
     }
   },
-  "failedToRefreshStripeSubscription": "Не вдалося поновити підписку",
+  "failedToRefreshStripeSubscription": "Не вдалося оновити передплату",
   "failedToRenew": "Не вдалося поновити",
   "failedToUpdateFile": "Не вдалося оновити елемент: {error}",
   "@failedToUpdateFile": {
@@ -1081,7 +1091,6 @@
     "description": "FAQ link label"
   },
   "faqs": "ЧаПи",
-  "fasterUploads": "Швидші завантаження",
   "favorite": "Додати до улюбленого",
   "featureBackupCodes": "Наскрізне шифрування\nрезервного копіювання та синхронізація",
   "featureOpenSource": "Відкритий вихідний код та\nперевірка експертами з безпеки",
@@ -1449,7 +1458,7 @@
   "limit": "Ліміт",
   "linkCopiedToClipboard": "Посилання скопійовано в буфер обміну",
   "linkDeletedSuccessfully": "Посилання успішно видалено",
-  "linkDeviceLimit": "Досягнуто ліміту пристроїв",
+  "linkDeviceLimit": "Ліміт пристроїв",
   "linkEnabled": "Увімкнено",
   "linkExpired": "Закінчився",
   "linkExpiresOn": "Посилання закінчується через {expiryTime}",
@@ -1469,31 +1478,6 @@
   "loadingGallery": "Завантаження галереї...",
   "loadingModel": "Завантаження моделей...",
   "loadingYourPhotos": "Завантажуємо фотографії...",
-  "loadMessage1": "Ви можете поділитися своєю передплатою з родиною",
-  "loadMessage2": "Наразі ми зберегли понад {memoriesCountInMillions} млн ваших спогадів",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Ми зберігаємо 3 копії ваших даних, одну в підземному бункері",
-  "loadMessage4": "Всі наші застосунки мають відкритий код",
-  "loadMessage5": "Наш вихідний код та шифрування пройшли перевірку спільнотою",
-  "loadMessage6": "Ви можете поділитися посиланнями на свої альбоми з близькими",
-  "loadMessage7": "Наші мобільні застосунки працюють у фоновому режимі для шифрування і створення резервних копій будь-яких нових фотографій, які ви виберете",
-  "loadMessage8": "{webUrl} має зручний завантажувач",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Ми використовуємо Xchacha20Poly1305 для безпечного шифрування ваших даних",
   "localBackupDailyManualCopy": "Створює одну локальну резервну копію на день при відкриванні застосунку. Використовуйте «Створити резервну копію зараз», щоб почати створення резервної копії вручну. Зберігається до 5 файлів резервних копій.",
   "localBackupSidebarTitle": "Локальна резервна копія",
   "localGallery": "Локальна галерея",
@@ -2411,7 +2395,6 @@
     }
   },
   "secret": "Секретний ключ",
-  "secretCanNotBeEmpty": "Секретний ключ не може бути порожнім",
   "security": "Безпека",
   "seeAllCollections": "Переглянути всі колекції",
   "seePublicAlbumLinksInApp": "Посилання на публічні альбоми в застосунку",

@@ -7,7 +7,7 @@ use super::input::{
 };
 use super::output::{Birthday, Memory, MemoryKind, PeopleActivity, PeopleMemory, PeopleMemoryType};
 use super::photo::{Photo, sort_chronologically};
-use super::selector::{Selector, best_for_person, first_distinct_and_spaced};
+use super::selector::{Selector, best_for_person};
 use super::signals::Signals;
 use super::{MAX_MEMORY_ITEMS, MINIMUM_MEMORY_LENGTH, UPDATE_FREQUENCY_DAYS};
 use crate::ml_store::Result;
@@ -115,12 +115,12 @@ impl<'a> People<'a> {
         let mut persons: Vec<&Person> = self.persons.iter().collect();
         selector.shuffle(&mut persons);
         if self.surface_all {
-            return self.all_memories(&persons, period);
+            return self.all_memories(&persons, period, selector);
         }
         let mut memories = Vec::new();
         let mut rotation_pool = Vec::with_capacity(persons.len());
         for person in persons {
-            let relevant = self.relevant_memories(person, period)?;
+            let relevant = self.relevant_memories(person, period, selector)?;
             if relevant.is_empty() {
                 rotation_pool.push(person);
             }
@@ -135,25 +135,35 @@ impl<'a> People<'a> {
         Ok(memories)
     }
 
-    fn all_memories(&self, persons: &[&Person], period: Period) -> Result<Vec<Memory>> {
+    fn all_memories(
+        &self,
+        persons: &[&Person],
+        period: Period,
+        selector: &mut Selector,
+    ) -> Result<Vec<Memory>> {
         let today = period.today();
         persons
             .iter()
             .flat_map(|person| person.candidates_by_type(today))
             .flatten()
             .chain(self.unnamed_people.iter().map(UnnamedPerson::candidate))
-            .map(|candidate| self.memory(candidate, period))
+            .map(|candidate| self.memory(candidate, period, selector))
             .filter_map(Result::transpose)
             .collect()
     }
 
-    fn relevant_memories(&self, person: &Person, period: Period) -> Result<Vec<Memory>> {
+    fn relevant_memories(
+        &self,
+        person: &Person,
+        period: Period,
+        selector: &mut Selector,
+    ) -> Result<Vec<Memory>> {
         let today = period.today();
         let mut memories = Vec::new();
         if let Some(last_seen) = person.last_seen(today)
             && is_last_met_anniversary_near(last_seen, today)
         {
-            memories.extend(self.memory(last_seen, period)?);
+            memories.extend(self.memory(last_seen, period, selector)?);
         }
         let birthday = person
             .birth_date
@@ -190,7 +200,7 @@ impl<'a> People<'a> {
                         Some(candidate.memory_type),
                     );
                 if !type_is_cooling_down {
-                    memories.extend(self.memory(candidate, period)?);
+                    memories.extend(self.memory(candidate, period, selector)?);
                 }
                 if memories.len() == ROTATION_MEMORIES_PER_PERSON {
                     break;
@@ -221,7 +231,7 @@ impl<'a> People<'a> {
             }) else {
                 return Ok(None);
             };
-            if let Some(memory) = self.memory(eligible[index].0.candidate(), period)? {
+            if let Some(memory) = self.memory(eligible[index].0.candidate(), period, selector)? {
                 return Ok(Some(memory));
             }
             eligible.remove(index);
@@ -254,13 +264,25 @@ impl<'a> People<'a> {
             .any(|shown| shown.last_time_shown > cutoff)
     }
 
-    fn memory(&self, candidate: Candidate, period: Period) -> Result<Option<Memory>> {
-        let photos = self.photos(candidate)?;
-        let thinned_too_far = matches!(
-            candidate.memory_type,
-            PeopleMemoryType::Spotlight | PeopleMemoryType::DoingSomethingTogether
-        ) && photos.len() < MINIMUM_MEMORY_LENGTH;
-        Ok((!thinned_too_far).then(|| {
+    fn memory(
+        &self,
+        candidate: Candidate,
+        period: Period,
+        selector: &mut Selector,
+    ) -> Result<Option<Memory>> {
+        let minimum = match candidate.memory_type {
+            PeopleMemoryType::LastTimeYouSawThem => MINIMUM_LAST_SEEN_PHOTOS,
+            PeopleMemoryType::Spotlight | PeopleMemoryType::DoingSomethingTogether => {
+                MINIMUM_MEMORY_LENGTH
+            }
+            PeopleMemoryType::YouAndThem => 1,
+        };
+        let photos = if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
+            selector.best_over_time(candidate.photos.to_vec(), MAX_MEMORY_ITEMS)?
+        } else {
+            self.photos(candidate, minimum)?
+        };
+        Ok((photos.len() >= minimum).then(|| {
             Memory::new(
                 candidate.kind(None),
                 &photos,
@@ -278,7 +300,7 @@ impl<'a> People<'a> {
     ) -> Result<[Memory; 2]> {
         let date = period.today().plus_days(birthday.days_from_today);
         let starts_at = date;
-        let photos = self.photos(candidate)?;
+        let photos = self.photos(candidate, 1)?;
         let memory = |is_upcoming, first_date_to_show, last_date_to_show| {
             let birthday = Birthday {
                 is_upcoming,
@@ -301,16 +323,8 @@ impl<'a> People<'a> {
         ])
     }
 
-    fn photos<'c>(&self, candidate: Candidate<'c, 'a>) -> Result<Vec<&'a Photo>> {
-        if candidate.memory_type == PeopleMemoryType::LastTimeYouSawThem {
-            return first_distinct_and_spaced(
-                candidate.photos,
-                MINIMUM_LAST_SEEN_PHOTOS,
-                MAX_MEMORY_ITEMS,
-                self.signals,
-            );
-        }
-        let mut photos = best_for_person(candidate.photos.to_vec(), self.signals)?;
+    fn photos(&self, candidate: Candidate<'_, 'a>, minimum: usize) -> Result<Vec<&'a Photo>> {
+        let mut photos = best_for_person(candidate.photos.to_vec(), self.signals, minimum)?;
         if candidate.is_unnamed_cluster {
             self.move_fewest_faces_to_front(&mut photos);
         }
@@ -575,6 +589,7 @@ mod tests {
 
     use crate::memories::calendar::MICROS_PER_DAY;
     use crate::memories::tests::{file, files_on, micros, period};
+    use crate::memories::text_embeddings::NOSTALGIA;
     use crate::memories::{
         Birthday, ClipVectors, LocalDate, MemoriesRequest, Memory, MemoryFile, MemoryKind,
         MemoryPerson, MlInputs, PeopleActivity, PeopleInputs, PeopleMemory, PeopleMemoryType,
@@ -591,10 +606,19 @@ mod tests {
         request: MemoriesRequest,
         inputs: PeopleInputs,
         activities: HashMap<PeopleActivity, Vec<i64>>,
+        nostalgia: Vec<(i64, f32)>,
     }
 
     impl ClipVectors for Library {
         fn matches(&self, query: &[f32], _: f32) -> Result<Vec<(i64, f32)>> {
+            if NOSTALGIA
+                .iter()
+                .copied()
+                .map(f32::from)
+                .eq(query.iter().copied())
+            {
+                return Ok(self.nostalgia.clone());
+            }
             let activity = PeopleActivity::ALL.into_iter().find(|activity| {
                 activity
                     .embedding()
@@ -749,6 +773,31 @@ mod tests {
             face_count,
             file_ids: file_ids.into_iter().collect(),
         }
+    }
+
+    #[test]
+    fn home_last_seen_spans_the_whole_encounter() {
+        let mut library = Library::new(&["alice"]);
+        library.add_photos(&["alice"], 1, "2024-10-30", 40, 2);
+        let last_seen_ids = |library: &Library| {
+            library
+                .people_memories()
+                .into_iter()
+                .find(|(people, _)| people.memory_type == PeopleMemoryType::LastTimeYouSawThem)
+                .unwrap()
+                .1
+                .file_ids
+        };
+        let ids = last_seen_ids(&library);
+        assert_eq!(ids.len(), 20);
+        for (index, id) in ids.iter().enumerate() {
+            assert_eq!((id - 1) / 2, index as i64, "{ids:?}");
+        }
+        library.request.seed = 42;
+        assert_ne!(ids, last_seen_ids(&library));
+
+        library.request.surface_all = true;
+        assert_eq!(last_seen_ids(&library), (1..=40).collect::<Vec<_>>());
     }
 
     #[test]
@@ -971,6 +1020,39 @@ mod tests {
             chosen_people,
             HashSet::from(["alice".to_owned(), "bob".to_owned()])
         );
+    }
+
+    #[test]
+    fn spotlight_and_activity_retry_overlapping_bursts_only_when_too_short() {
+        let mut library = Library::with_me(&["me", "alice"]);
+        library.add_files(
+            &["alice"],
+            vec![
+                file(1, "2026-05-01T08:00:00"),
+                file(2, "2026-05-01T08:00:40"),
+                file(3, "2026-05-01T08:01:20"),
+            ],
+            1,
+        );
+        library.add_photos(&["alice"], 4, "2026-05-02", 3, 1);
+        library.nostalgia = vec![(2, 0.8)];
+        library.activities = HashMap::from([(PeopleActivity::Party, (1..=7).collect())]);
+        let check = |library: &Library, expected: &[i64]| {
+            let memories = library.people_memories();
+            assert_eq!(memories.len(), 2);
+            assert_eq!(memories[0].0.memory_type, PeopleMemoryType::Spotlight);
+            assert_eq!(
+                memories[1].0.memory_type,
+                PeopleMemoryType::DoingSomethingTogether
+            );
+            for (_, memory) in memories {
+                assert_eq!(memory.file_ids, expected);
+            }
+        };
+
+        check(&library, &[6, 5, 4, 3, 1]);
+        library.add_photos(&["alice"], 7, "2026-05-03", 1, 1);
+        check(&library, &[7, 6, 5, 4, 2]);
     }
 
     #[test]

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -412,7 +413,7 @@ func (r *Repository) FinishRegistration(user *ente.User, friendlyName string, re
 	}
 
 	if session.UserID != user.ID {
-		err = stacktrace.NewError("session does not belong to user")
+		err = stacktrace.Propagate(ente.NewPermissionDeniedError("session does not belong to user"), "")
 		return
 	}
 
@@ -435,14 +436,30 @@ func (r *Repository) FinishRegistration(user *ente.User, friendlyName string, re
 	}
 
 	if time.Now().After(sessionData.Expires) {
-		err = stacktrace.NewError("session expired")
+		err = &ente.ApiError{Code: ente.SessionExpired, Message: "Session expired", HttpStatusCode: http.StatusGone}
 		return
 	}
 
 	credential, err := webAuthnInstance.FinishRegistration(passkeyUser, *sessionData, req)
 	if err != nil {
-		if strings.Contains(err.Error(), "Error parsing attestation response") {
-			err = stacktrace.Propagate(ente.NewBadRequestWithMessage(err.Error()), "")
+		var protocolErr *protocol.Error
+		if errors.As(err, &protocolErr) {
+			if protocolErr.DevInfo != "" &&
+				protocolErr.Details != "Error validating challenge" &&
+				protocolErr.Type != protocol.ErrChallengeMismatch.Type {
+				err = stacktrace.Propagate(
+					ente.NewBadRequestWithMessage(protocolErr.Error()),
+					"webauthn registration error: type=%s, dev_info=%s",
+					protocolErr.Type,
+					protocolErr.DevInfo,
+				)
+				return
+			}
+			err = stacktrace.Propagate(
+				ente.NewBadRequestWithMessage(protocolErr.Error()),
+				"webauthn registration error: type=%s",
+				protocolErr.Type,
+			)
 			return
 		}
 		err = stacktrace.Propagate(err, "")

@@ -1,10 +1,5 @@
-import { lowercaseExtension } from "ente-base/file-name";
 import { extractExif } from "ente-gallery/services/exif";
-import { isHEICExtension } from "ente-media/formats";
-import { heicToJPEG } from "ente-media/heic-convert";
 import { scaledImageDimensions } from "ente-media/image";
-
-const HEIC_MIME_TYPES = new Set(["image/heic", "image/heif"]);
 
 export async function extractExifDate(file: File): Promise<number | null> {
     try {
@@ -13,24 +8,6 @@ export async function extractExifDate(file: File): Promise<number | null> {
     } catch {
         return null;
     }
-}
-
-function isHeicLike(mimeType: string | undefined, fileName: string): boolean {
-    return (
-        HEIC_MIME_TYPES.has(mimeType ?? "") ||
-        isHEICExtension(lowercaseExtension(fileName) ?? "")
-    );
-}
-
-export async function normalizeImportedImageBlob(
-    blob: Blob,
-    fileName: string,
-): Promise<Blob> {
-    if (!isHeicLike(blob.type, fileName)) {
-        return blob;
-    }
-
-    return heicToJPEG(blob);
 }
 
 export async function createThumbnail(

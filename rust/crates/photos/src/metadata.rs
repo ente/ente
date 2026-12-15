@@ -13,6 +13,16 @@ pub struct PhotoMetadata {
     pub is_panorama: bool,
 }
 
+pub fn megapixels(width: Option<i64>, height: Option<i64>) -> Option<f64> {
+    let (width, height) = (width?, height?);
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let megapixels = width as f64 * height as f64 / 1_000_000.0;
+    let tenths = (megapixels * 10.0).round() as i64;
+    Some(tenths as f64 / 10.0)
+}
+
 pub fn read_photo_metadata(path: impl AsRef<Path>) -> Result<PhotoMetadata, Error> {
     let metadata = ente_exif::read(&mut File::open(path)?, Mode::Summary, Limits::default())?;
     Ok(PhotoMetadata {
@@ -30,4 +40,26 @@ pub fn read_photo_metadata(path: impl AsRef<Path>) -> Result<PhotoMetadata, Erro
             .filter(|location| location.latitude != 0.0 || location.longitude != 0.0)
             .or_else(|| metadata.xmp_location()),
     })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn photo_local_time(
+    creation_time: i64,
+    local_date_time: Option<&str>,
+    utc_offset_seconds: i32,
+) -> i64 {
+    local_date_time
+        .and_then(wall_clock_micros)
+        .unwrap_or(creation_time + i64::from(utc_offset_seconds) * 1_000_000)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn wall_clock_micros(date_time: &str) -> Option<i64> {
+    use ente_exif::DateTime;
+
+    DateTime {
+        offset_minutes: Some(0),
+        ..DateTime::parse(date_time)?
+    }
+    .unix_micros()
 }

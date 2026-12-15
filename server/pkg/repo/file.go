@@ -73,9 +73,10 @@ func (repo *FileRepository) Create(
 	file.ID = fileID
 	finishPhase = dbmetrics.Start(dbmetrics.FileCreate, "insert_membership")
 	_, err = tx.ExecContext(ctx, `INSERT INTO collection_files
-			(collection_id, file_id, encrypted_key, key_decryption_nonce, is_deleted, updation_time, c_owner_id, f_owner_id)
-			VALUES($1, $2, $3, $4, $5, $6, $7, $8)`, file.CollectionID, file.ID,
-		file.EncryptedKey, file.KeyDecryptionNonce, false, file.UpdationTime, file.OwnerID, collectionOwnerID)
+			(collection_id, file_id, encrypted_key, key_decryption_nonce, is_deleted, updation_time, c_owner_id, f_owner_id, moderation_status, anon_user_id)
+			VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, file.CollectionID, file.ID,
+		file.EncryptedKey, file.KeyDecryptionNonce, false, file.UpdationTime, file.OwnerID, collectionOwnerID,
+		file.ModerationStatus, file.AnonUserID)
 	finishPhase(err)
 	if err != nil {
 		return file, -1, stacktrace.Propagate(err, "")
@@ -232,12 +233,17 @@ func (repo *FileRepository) CreateMetaFile(
 	return &file, stacktrace.Propagate(err, "")
 }
 
+func (repo *FileRepository) wantScalewayReplication(objectType ente.ObjectType) bool {
+	return objectType == ente.FILE && repo.S3Config.IsColdScalewayActive()
+}
+
 func (repo *FileRepository) markObjectAsNeedingReplication(ctx context.Context, tx *sql.Tx, objectKey string, bucket string, objectType ente.ObjectType) error {
+	wantScaleway := repo.wantScalewayReplication(objectType)
 	switch bucket {
 	case repo.S3Config.GetHotBackblazeDC():
-		return repo.ObjectCopiesRepo.CreateNewB2Object(ctx, tx, objectKey, true, objectType == ente.FILE)
+		return repo.ObjectCopiesRepo.CreateNewB2Object(ctx, tx, objectKey, true, wantScaleway)
 	case repo.S3Config.GetHotWasabiDC():
-		return repo.ObjectCopiesRepo.CreateNewWasabiObject(ctx, tx, objectKey, true, objectType == ente.FILE)
+		return repo.ObjectCopiesRepo.CreateNewWasabiObject(ctx, tx, objectKey, true, wantScaleway)
 	default:
 		return stacktrace.NewError("unsupported upload bucket: %s", bucket)
 	}
@@ -253,7 +259,8 @@ func (repo *FileRepository) ResetObjectReplication(objectKey string, bucket stri
 	default:
 		return stacktrace.NewError("unsupported upload bucket: %s", bucket)
 	}
-	return repo.ObjectCopiesRepo.ResetReplication(objectKey, sourceIsB2, objectType == ente.FILE)
+	wantScaleway := repo.wantScalewayReplication(objectType)
+	return repo.ObjectCopiesRepo.ResetReplication(objectKey, sourceIsB2, wantScaleway)
 }
 
 func (repo *FileRepository) Update(file ente.File, fileSize int64, thumbnailSize int64, usageDiff int64, oldObjects []string, stagedObjects []string, app ente.App, buckets FileObjectBuckets) error {
@@ -798,7 +805,7 @@ func convertRowsToFiles(rows *sql.Rows) ([]ente.File, error) {
 			&file.File.DecryptionHeader, &file.Thumbnail.DecryptionHeader,
 			&file.Metadata.DecryptionHeader,
 			&file.Metadata.EncryptedData, &file.MagicMetadata, &file.PublicMagicMetadata,
-			&file.Info, &actionUser, &action, &file.IsDeleted, &updationTime, &addedAt)
+			&file.Info, &actionUser, &action, &file.IsDeleted, &updationTime, &addedAt, &file.ModerationStatus, &file.AnonUserID)
 		if err != nil {
 			return files, stacktrace.Propagate(err, "")
 		}

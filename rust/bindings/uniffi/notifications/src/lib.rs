@@ -18,6 +18,6 @@ pub fn decrypt_notification(
     }
     let private_key = hpke::SecretKey::try_from_slice(&private_key)
         .map_err(|_| NotificationError::InvalidPayload)?;
-    hpke::open(&ciphertext, &private_key, b"ente-push")
+    hpke::open(&ciphertext, &private_key, b"ente-push", &[])
         .map_err(|_| NotificationError::InvalidPayload)
 }

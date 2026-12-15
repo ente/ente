@@ -22,6 +22,7 @@ import "package:photos/ui/viewer/people/file_face_widget.dart";
 import "package:photos/ui/viewer/people/person_clusters_page.dart";
 import "package:photos/ui/viewer/people/save_or_edit_person.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 class SuggestionUserFeedback {
   final bool accepted;
@@ -152,9 +153,7 @@ class _PersonClustersState extends State<PersonReviewClusterSuggestion> {
                         final List<EnteFile> sortedFiles = List<EnteFile>.from(
                           currentSuggestion.filesInCluster,
                         );
-                        sortedFiles.sort(
-                          (a, b) => b.creationTime!.compareTo(a.creationTime!),
-                        );
+                        sortFilesByGalleryTime(sortedFiles);
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (context) => ClusterPage(

@@ -13,6 +13,7 @@ import "package:photos/core/constants.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/services/app_navigation_service.dart";
 import "package:photos/ui/viewer/file/file_icons_widget.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
@@ -691,8 +692,8 @@ class _CoverCaption extends StatelessWidget {
         ),
       );
     }
-    final start = DateTime.fromMicrosecondsSinceEpoch(dateRange.oldest);
-    final end = DateTime.fromMicrosecondsSinceEpoch(dateRange.newest);
+    final start = wallClockDateTime(dateRange.oldest);
+    final end = wallClockDateTime(dateRange.newest);
     final locale = Localizations.localeOf(context).toString();
     final dayPattern = locale == "en"
         ? "d MMM y"

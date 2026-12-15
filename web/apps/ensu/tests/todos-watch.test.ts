@@ -39,26 +39,31 @@ void test("To Do watchers retain current reads across registration, refresh and 
     await tick();
     assert.deepEqual(values, ["registered"]);
 
-    watcher.refresh();
+    let refreshCompleted = false;
+    const refreshed = watcher.refresh().then(() => {
+        refreshCompleted = true;
+    });
     changed();
-    readAt(3).resolve("changed");
     readAt(2).reject(new Error("superseded"));
     await tick();
+    assert.equal(refreshCompleted, false);
+    readAt(3).resolve("changed");
+    await refreshed;
     assert.deepEqual(values, ["registered", "changed"]);
     assert.deepEqual([...errors], []);
-    watcher.refresh();
+    const failedRefresh = watcher.refresh();
     const failure = new Error("current read failed");
     readAt(4).reject(failure);
-    await tick();
+    await failedRefresh;
     assert.deepEqual([...errors], [failure]);
 
-    watcher.refresh();
+    const disposedRefresh = watcher.refresh();
     watcher.dispose();
     readAt(5).resolve("disposed");
     changed();
-    watcher.refresh();
+    await watcher.refresh();
     watcher.dispose();
-    await tick();
+    await disposedRefresh;
     assert.deepEqual(values, ["registered", "changed"]);
     assert.equal(reads.length, 6);
     assert.equal(stopped, 1);

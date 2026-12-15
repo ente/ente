@@ -2,6 +2,7 @@ import "dart:async";
 import 'dart:io';
 
 import 'package:adaptive_theme/adaptive_theme.dart';
+import "package:ente_background_manager/ente_background_manager.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/material.dart';
@@ -18,7 +19,9 @@ import "package:photos/locale.dart";
 import "package:photos/service_locator.dart";
 import 'package:photos/services/app_lifecycle_service.dart';
 import "package:photos/services/app_navigation_service.dart";
+import "package:photos/services/christmas_app_icon_service.dart";
 import "package:photos/services/home_widget_service.dart";
+import "package:photos/services/machine_learning/face_ml/face_clustering/graph_face_clustering.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/machine_learning/ml_service.dart";
 import "package:photos/services/memory_home_widget_service.dart";
@@ -86,6 +89,12 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.addObserver(this);
     setupSubscription();
+    if (!_isPickerLaunch) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(ChristmasAppIconService.instance.update());
+      }
+      memoriesCacheService.onAppOpened();
+    }
   }
 
   void setupSubscription() {
@@ -274,9 +283,12 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
       if (_isPickerLaunch) {
         return;
       }
+      unawaited(ChristmasAppIconService.instance.update());
       if (_wasPaused) {
         _wasPaused = false;
         unawaited(_reloadCachesUpdatedInBackground(lastAppOpenTime));
+        unawaited(_refreshFaceCoversAfterBackgroundRun(lastAppOpenTime));
+        memoriesCacheService.onAppOpened();
       }
       SyncService.instance.sync();
       unawaited(BackgroundTasks.configure().catchError((Object _) {}));
@@ -292,6 +304,15 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
         MLService.instance.stopActiveRun(MlStopReason.appPaused);
       }
     }
+  }
+
+  Future<void> _refreshFaceCoversAfterBackgroundRun(
+    int lastAppOpenTimeInMicroseconds,
+  ) async {
+    await BackgroundManager.stopActiveRun().catchError((Object _) {});
+    await GraphFaceClustering.refreshCoversIfRegroupedSince(
+      lastAppOpenTimeInMicroseconds,
+    );
   }
 
   Future<void> _reloadCachesUpdatedInBackground(

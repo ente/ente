@@ -24,6 +24,7 @@ import 'package:photos/services/sync/large_backup_session_tracker.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/offline_import_metadata_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
+import 'package:photos/utils/device_storage_error.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SyncService {
@@ -169,6 +170,13 @@ class SyncService {
         SyncStatusUpdate(SyncStatus.error, error: NoMediaLocationAccessError()),
       );
     } catch (e) {
+      if (isDeviceStorageFullError(e)) {
+        _logger.warning("Device storage is full during sync", e);
+        Bus.instance.fire(
+          SyncStatusUpdate(SyncStatus.error, error: DeviceStorageFullError()),
+        );
+        return false;
+      }
       if (e is DioException) {
         if (e.type == DioExceptionType.connectionTimeout ||
             e.type == DioExceptionType.sendTimeout ||

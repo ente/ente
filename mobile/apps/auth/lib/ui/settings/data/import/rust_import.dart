@@ -28,6 +28,7 @@ Code importCode(rust.ImportedCode imported) {
             lastUsedAt: display.lastUsedAt,
             tapCount: display.tapCount,
             tags: display.tags,
+            websites: display.websites,
             note: display.note,
             position: display.position,
             iconSrc: display.iconSrc,

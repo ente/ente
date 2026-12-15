@@ -55,6 +55,8 @@ export interface PhotoSlot {
     cropX: number;
     cropY: number;
     cropZoom: number;
+    rotation?: number;
+    spread?: { sourcePageId: string; side: "left" | "right" };
 }
 
 export interface BookPage {

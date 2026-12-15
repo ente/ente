@@ -11,3 +11,4 @@ export const headerIconButtonSx = {
 
 export const sectionHeadingHeight = 54;
 export const collectionHeadingHeight = 72;
+export const navigationRailTopPadding = 16;

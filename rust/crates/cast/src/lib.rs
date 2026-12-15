@@ -60,9 +60,10 @@ impl ReceiverCredentials {
 
     pub fn open_payload(&self, encrypted_payload: &str) -> Result<CastPayload> {
         let ciphertext = b64::decode(encrypted_payload)?;
-        let plaintext = hpke::open(&ciphertext, &self.pq_secret_key, HPKE_INFO).or_else(|_| {
-            crypto::sealed::open(&ciphertext, &self.secret_key.public_key(), &self.secret_key)
-        })?;
+        let plaintext =
+            hpke::open(&ciphertext, &self.pq_secret_key, HPKE_INFO, &[]).or_else(|_| {
+                crypto::sealed::open(&ciphertext, &self.secret_key.public_key(), &self.secret_key)
+            })?;
         Ok(serde_json::from_slice(&plaintext)?)
     }
 }
@@ -97,7 +98,7 @@ fn seal_payload(
     let plaintext = serde_json::to_vec(payload)?;
     let ciphertext = if let Some(pq_public_key) = pq_public_key {
         let public_key = hpke::PublicKey::try_from_slice(&b64::decode(pq_public_key)?)?;
-        hpke::seal(&plaintext, &public_key, HPKE_INFO)?
+        hpke::seal(&plaintext, &public_key, HPKE_INFO, &[])?
     } else {
         let public_key = PublicKey::try_from_slice(&b64::decode(public_key)?)?;
         crypto::sealed::seal(&plaintext, &public_key)?
@@ -227,6 +228,7 @@ mod tests {
             &serde_json::to_vec(&payload()).unwrap(),
             &receiver.pq_secret_key.public_key(),
             b"other-domain",
+            &[],
         )
         .unwrap();
 
@@ -236,8 +238,13 @@ mod tests {
     #[test]
     fn invalid_pq_plaintext_is_not_retried_as_classical() {
         let receiver = ReceiverCredentials::generate();
-        let ciphertext =
-            hpke::seal(b"not JSON", &receiver.pq_secret_key.public_key(), HPKE_INFO).unwrap();
+        let ciphertext = hpke::seal(
+            b"not JSON",
+            &receiver.pq_secret_key.public_key(),
+            HPKE_INFO,
+            &[],
+        )
+        .unwrap();
 
         assert!(matches!(
             receiver.open_payload(&b64::encode(&ciphertext)),

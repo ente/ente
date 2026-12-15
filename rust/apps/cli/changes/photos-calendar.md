@@ -1,0 +1,1 @@
+- Filter `photos file list` by date with `--year`, `--month` and `--day`.

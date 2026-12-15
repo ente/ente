@@ -4,6 +4,7 @@ mod api;
 mod args;
 mod auth;
 mod core_db;
+mod dates;
 mod db;
 mod family;
 mod feedback;
@@ -14,6 +15,8 @@ mod output;
 mod password;
 mod paste;
 mod photos;
+mod referrals;
+mod sizes;
 mod usage;
 mod vault;
 
@@ -192,6 +195,11 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
             app,
             command,
         } => account::session(command, selector.account.as_deref(), app, options).await,
+        AccountCommand::Referrals {
+            selector,
+            app,
+            command,
+        } => referrals::run(command, selector.account.as_deref(), app, options).await,
         AccountCommand::Family {
             selector,
             app,
@@ -213,6 +221,22 @@ async fn account_command(command: AccountCommand, options: &Options) -> Result<(
                 output::json(&json!({"recoveryKey": key.as_str()}))
             } else {
                 writeln!(std::io::stdout(), "{}", key.as_str()).map_err(Into::into)
+            }
+        }
+        AccountCommand::VerificationId { name } => {
+            let state = State::load()?;
+            let account = &state.accounts[state.resolve(name.as_deref())?];
+            let app = *account
+                .sessions
+                .keys()
+                .next()
+                .context("account has no saved session")?;
+            let session = api::session(account, app, !options.offline).await?;
+            let id = ente_accounts::pq::own_verification_id(&session)?;
+            if options.json {
+                output::json(&json!({"verificationId": id}))
+            } else {
+                writeln!(std::io::stdout(), "{id}").map_err(Into::into)
             }
         }
         AccountCommand::Login(args) => {

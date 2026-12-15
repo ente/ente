@@ -595,7 +595,7 @@ pub(super) fn open_post_content(
                             })?;
                         let duration_ms = metadata
                             .duration_ms
-                            .filter(|duration| (1..=10_000).contains(duration))
+                            .filter(|duration| (1..=20_000).contains(duration))
                             .ok_or_else(|| Error::InvalidInput("invalid video duration".into()))?;
                         if metadata.media_type.as_deref() != Some("video/mp4") {
                             return Err(Error::InvalidInput("invalid video format".into()));

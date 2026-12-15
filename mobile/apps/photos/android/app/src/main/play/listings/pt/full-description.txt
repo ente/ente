@@ -6,7 +6,7 @@ Temos aplicativos de código aberto em todas as plataformas, Android, iOS, web e
 
 ente também torna simples compartilhar seus álbuns com seus entes queridos, mesmo que eles não estejam no ente. Você pode compartilhar links para visualização pública, onde eles podem visualizar seu álbum e colaborar adicionando fotos a ele, mesmo sem uma conta ou app.
 
-Seus dados criptografados são replicados em 3 locais diferentes, incluindo um abrigo avançado em Paris. Levamos a sério a nossa postura e fazemos com que seja fácil garantir que suas memórias vivam.
+Seus dados criptografados são replicados em 2 provedores diferentes, em 2 países diferentes. Levamos a sério a nossa postura e fazemos com que seja fácil garantir que suas memórias vivam.
 
 Estamos aqui para se tornar o app de fotos mais seguro de todos, venha entrar em nossa jornada!
 

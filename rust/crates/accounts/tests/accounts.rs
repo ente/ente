@@ -2,20 +2,25 @@
 #![cfg(feature = "museum")]
 
 use ente_accounts::{
-    AccountsClient, AccountsClientConfig, ChangePasswordParams, CheckSessionValidityParams, Error,
-    SessionValidity, TwoFactorSetup,
+    AccountsClient, AccountsClientConfig, AuthenticatedAccount, ChangePasswordParams,
+    CheckSessionValidityParams, Error, SessionValidity, TwoFactorSetup,
     auth::{SrpSession, derive_kek, derive_srp_login_key},
     lifecycle::{
         change_password, check_session_validity, enable_two_factor, passkey_management_url,
         recover_two_factor,
     },
-    login::{LoginFlow, LoginStep},
+    login::{
+        LoginFlow, LoginStep, recover_account, unlock, unlock_with_master_key, unlock_with_password,
+    },
     models::TwoFactorType,
-    security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa},
+    pq::request_pq_key,
+    security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa, setup_srp},
     signup::Signup,
 };
 use ente_core::{b64, crypto::SecretVec};
-use ente_test_support::account_fixture::{TestAccount, create_account, current_totp};
+use ente_test_support::account_fixture::{
+    TestAccount, create_account, create_account_without_srp, current_totp,
+};
 use ente_test_support::{HARDCODED_OTT, HARDCODED_OTT_EMAIL_SUFFIX, Museum, TestResult};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -26,7 +31,7 @@ fn accounts() -> TestResult {
 }
 
 async fn run(museum: &Museum) -> TestResult {
-    let endpoint = &museum.endpoint().replace("127.0.0.1", "localhost");
+    let endpoint = museum.endpoint();
     let email = format!(
         "accounts-e2e-{}{HARDCODED_OTT_EMAIL_SUFFIX}",
         Uuid::new_v4()
@@ -42,6 +47,11 @@ async fn run(museum: &Museum) -> TestResult {
         .await?
         .finish(&client)
         .await?;
+    let pq_key = created
+        .key_attributes
+        .pq_key_attributes
+        .clone()
+        .ok_or("Museum should store the PQ key at sign-up")?;
     let setup = TwoFactorSetup::start(
         &client,
         &created.secrets.master_key,
@@ -68,6 +78,10 @@ async fn run(museum: &Museum) -> TestResult {
     };
     assert_eq!(login.user_id, created.user_id);
     assert_eq!(login.secrets.master_key, created.secrets.master_key);
+    assert_eq!(
+        login.key_attributes.pq_key_attributes.as_ref(),
+        Some(&pq_key)
+    );
     assert_eq!(client.email().await.unwrap(), email);
     assert!(client.get_two_factor_status().await.unwrap());
     let recovery_client = accounts_client(endpoint);
@@ -88,10 +102,11 @@ async fn run(museum: &Museum) -> TestResult {
     )
     .await?;
     assert_eq!(recovered.id, created.user_id);
+    assert!(recovered.pq_encrypted_token.is_some());
+    assert!(recovered.encrypted_token.is_none());
     let response = recovered.into();
-    let recovered = recovery_client.unlock_with_password(&response, &password)?;
-    let restored =
-        recovery_client.unlock_with_master_key(&response, &created.secrets.master_key)?;
+    let recovered = unlock_with_password(&response, &password)?;
+    let restored = unlock_with_master_key(&response, &created.secrets.master_key)?;
     assert_eq!(restored.secrets.token, recovered.secrets.token);
     assert_eq!(restored.recovery_key, recovered.recovery_key);
     let recovery_client =
@@ -137,7 +152,6 @@ async fn run(museum: &Museum) -> TestResult {
     ));
 
     let new_password = format!("Changed-{}!", Uuid::new_v4().simple());
-    // A master key that is not the account's is rejected and leaves the password untouched.
     let foreign_key = ente_core::crypto::Key::generate();
     assert!(matches!(
         change_password(
@@ -156,7 +170,7 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = unchanged_client
         .login_with_srp(&password, &original_srp_attributes)
         .await?;
-    let unchanged_login = unchanged_client.unlock(&response, &kek)?;
+    let unchanged_login = unlock(&response, &kek)?;
     assert_eq!(
         unchanged_login.secrets.master_key,
         created.secrets.master_key
@@ -217,13 +231,15 @@ async fn run(museum: &Museum) -> TestResult {
     let (response, kek) = login_client
         .login_with_srp(&new_password, &updated_srp_attributes)
         .await?;
-    let changed_login = login_client.unlock(&response, &kek)?;
+    assert!(response.pq_encrypted_token.is_some());
+    assert!(response.encrypted_token.is_none());
+    let changed_login = unlock(&response, &kek)?;
     assert_eq!(changed_login.secrets.master_key, created.secrets.master_key);
     login_client.send_otp(&email, "login", false).await?;
     let response = login_client
         .verify_email(&email, HARDCODED_OTT, None)
         .await?;
-    let recovered = login_client.recover_account(&response, &created.recovery_key)?;
+    let recovered = recover_account(&response, &created.recovery_key)?;
     assert_eq!(recovered.secrets.secret_key, created.secrets.secret_key);
     let recovered_client =
         login_client.with_auth_token(b64::encode_url_safe(&recovered.secrets.token));
@@ -257,7 +273,7 @@ async fn run(museum: &Museum) -> TestResult {
         .login_with_srp(&reset_password, &reset_srp_attributes)
         .await?;
     assert_eq!(
-        login_client.unlock(&response, &kek)?.secrets.master_key,
+        unlock(&response, &kek)?.secrets.master_key,
         created.secrets.master_key
     );
 
@@ -270,21 +286,74 @@ async fn run(museum: &Museum) -> TestResult {
             .await?
             .is_passkey_recovery_enabled
     );
-    let session = ente_core::Session::new(
-        ente_core::http::ApiConfig {
-            auth: Some(ente_core::http::Auth::User(b64::encode_url_safe(
-                &recovered.secrets.token,
-            ))),
-            client_package: Some("io.ente.photos".into()),
-            ..ente_core::http::ApiConfig::new(endpoint.clone())
-        },
-        recovered.user_id,
-        ente_core::crypto::Key::try_from_slice(&recovered.secrets.master_key)?,
-        ente_core::crypto::Key::try_from_slice(&hex::decode(&recovered.recovery_key)?)?,
-        ente_core::crypto::SecretKey::try_from_slice(&recovered.secrets.secret_key)?,
-    )?;
+    let session = account_session(endpoint, &recovered, None)?;
+    ente_accounts::deletion::get_delete_challenge(&session).await?;
+    assert_eq!(request_pq_key(&session).await?.as_ref(), Some(&pq_key));
+    let session = account_session(endpoint, &recovered, Some(&pq_key))?;
+    let served: serde_json::Value = session
+        .api
+        .get("/users/delete-challenge")
+        .query(session.pq_marker())
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?;
+    assert!(served["pqEncryptedChallenge"].is_string());
+    assert!(served["encryptedChallenge"].is_null());
     let challenge = ente_accounts::deletion::get_delete_challenge(&session).await?;
     ente_accounts::deletion::delete_account(&session, &challenge, "not_listed", None).await?;
+    Ok(())
+}
+
+fn account_session(
+    endpoint: &str,
+    account: &AuthenticatedAccount,
+    pq_key: Option<&ente_core::pq::KeyAttributes>,
+) -> TestResult<ente_core::Session> {
+    let master_key = ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?;
+    let pq_secret_key = pq_key.map(|key| key.unlock(&master_key)).transpose()?;
+    Ok(ente_core::Session::new(
+        ente_core::http::ApiConfig {
+            auth: Some(ente_core::http::Auth::User(b64::encode_url_safe(
+                &account.secrets.token,
+            ))),
+            client_package: Some("io.ente.photos".into()),
+            ..ente_core::http::ApiConfig::new(endpoint.to_string())
+        },
+        account.user_id,
+        master_key,
+        ente_core::crypto::Key::try_from_slice(&hex::decode(&account.recovery_key)?)?,
+        ente_core::crypto::SecretKey::try_from_slice(&account.secrets.secret_key)?,
+        pq_secret_key,
+    )?)
+}
+
+#[test]
+fn send_otp_reports_rate_limit() -> TestResult {
+    Museum::run(|museum| tokio::runtime::Runtime::new()?.block_on(run_send_otp_rate_limit(museum)))
+}
+
+async fn run_send_otp_rate_limit(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let account = create_account_without_srp(endpoint, "otp-rate-limit").await?;
+    let user_id = account.user_id;
+    museum.execute_sql(&format!(
+        "INSERT INTO otts (email_hash, app, ott, creation_time, expiration_time)
+         SELECT users.email_hash, 'photos', lpad(seed.code::text, 6, '0'),
+                now_utc_micro_seconds() - 60 * 1000000,
+                now_utc_micro_seconds() + 59 * 60 * 1000000::bigint
+         FROM users CROSS JOIN generate_series(1, 10) AS seed(code)
+         WHERE users.user_id = {user_id}",
+    ))?;
+    let resend = accounts_client(endpoint)
+        .send_otp(&account.email, "login", false)
+        .await;
+    assert!(
+        matches!(resend, Err(Error::EmailVerificationRateLimited)),
+        "expected email code rate limit, got {resend:?}",
+    );
     Ok(())
 }
 
@@ -338,19 +407,51 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
     let verified = unconfigured
         .verify_email(&unconfigured_email, HARDCODED_OTT, None)
         .await?;
+    let unconfigured_token = verified.token.ok_or("signup should return a token")?;
+    unconfigured
+        .with_auth_token(unconfigured_token.clone())
+        .set_user_key_attributes(account.key_attributes.clone())
+        .await?;
     let unconfigured = fixture_session(
         endpoint,
         &TestAccount {
             user_id: verified.id,
-            auth_token: verified.token.ok_or("signup should return a token")?,
+            auth_token: unconfigured_token,
             ..account.clone()
         },
     )?;
-    assert!(!get_email_mfa_status(&unconfigured).await?.can_disable);
+    set_email_mfa(&unconfigured, true).await?;
+    assert_eq!(
+        get_email_mfa_status(&unconfigured).await?,
+        EmailMfaStatus {
+            enabled: true,
+            can_disable: false
+        }
+    );
     assert!(matches!(
         set_email_mfa(&unconfigured, false).await,
         Err(Error::SrpNotConfigured)
     ));
+    assert!(matches!(
+        setup_srp(&unconfigured, "not the password", &account.key_attributes).await,
+        Err(Error::IncorrectPassword)
+    ));
+    assert!(!get_email_mfa_status(&unconfigured).await?.can_disable);
+    setup_srp(&unconfigured, &account.password, &account.key_attributes).await?;
+    set_email_mfa(&unconfigured, false).await?;
+    assert_eq!(
+        get_email_mfa_status(&unconfigured).await?,
+        EmailMfaStatus {
+            enabled: false,
+            can_disable: true
+        }
+    );
+    let login_client = accounts_client(endpoint);
+    let attributes = login_client.get_srp_attributes(&unconfigured_email).await?;
+    let (response, _) = login_client
+        .login_with_srp(&account.password, &attributes)
+        .await?;
+    assert_eq!(response.id, verified.id);
 
     let setup =
         TwoFactorSetup::start(&client, &account.master_key, &account.key_attributes).await?;
@@ -396,7 +497,6 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
         client.get_srp_attributes(&account.email).await,
         Err(Error::SrpNotConfigured)
     ));
-    let login_client = accounts_client(endpoint);
     let (mut flow, step) = LoginFlow::prepare(&login_client, new_email).await?;
     assert!(matches!(step, LoginStep::Password));
     let LoginStep::Complete(login) = flow
@@ -423,6 +523,7 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
         change_email(&session, &account.email, HARDCODED_OTT).await,
         Err(Error::SessionInvalid)
     ));
+    client.logout().await?;
     Ok(())
 }
 
@@ -437,6 +538,7 @@ fn fixture_session(endpoint: &str, account: &TestAccount) -> TestResult<ente_cor
         ente_core::crypto::Key::try_from_slice(&account.master_key)?,
         ente_core::crypto::Key::try_from_slice(&account.recovery_key)?,
         ente_core::crypto::SecretKey::try_from_slice(&account.secret_key)?,
+        None,
     )?)
 }
 

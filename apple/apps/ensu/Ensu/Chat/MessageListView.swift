@@ -278,14 +278,9 @@ struct MessageListView: View {
                     }
                 }
 
-                HStack(spacing: EnsuSpacing.sm) {
-                    StreamingDotsView()
-                    if let conversationStatus {
-                        Text(conversationStatus)
-                            .font(.footnote)
-                            .foregroundStyle(EnsuColor.textMuted)
-                    }
-                }
+                StreamingDotsView()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(conversationStatus ?? "Generating reply")
             }
             .padding(.vertical, hasText ? EnsuSpacing.md : 0)
             .padding(.horizontal, EnsuSpacing.sm)

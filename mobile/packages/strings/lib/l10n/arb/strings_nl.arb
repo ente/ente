@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Breng je herinneringen samen",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Mijn account aanmaken",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Geef toestemming om je foto's te openen en met gezichtsherkenning te ordenen. Alle verwerking vindt plaats op je apparaat.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organiseer je foto's en video's. Al je herinneringen op één plek.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "Over",
   "acceptTrustInvite": "Uitnodiging accepteren",
   "accountCredentials": "Geheim",
@@ -279,7 +291,6 @@
   "birthday": "Verjaardag",
   "birthdayJoy": "Verjaardagsplezier",
   "birthdays": "Verjaardagen",
-  "bothIssuerAndAccountCanNotBeEmpty": "Zowel uitgever als account mogen niet leeg zijn",
   "brushColor": "Kwast kleur",
   "cachedData": "Cachegegevens",
   "calculating": "Berekenen...",
@@ -667,7 +678,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Apparaat niet gevonden",
-  "didYouKnow": "Wist u dat?",
   "digits": "Cijfers",
   "disableDownloadWarningBody": "Kijkers kunnen nog steeds screenshots maken of een kopie van je foto's opslaan met behulp van externe tools",
   "disableDownloadWarningTitle": "Let op",
@@ -1195,7 +1205,7 @@
   "importCodeDelimiterInfo": "De codes mogen gescheiden worden door een komma of een nieuwe regel",
   "importCodes": "Codes importeren",
   "importEnteEncGuide": "Selecteer het versleutelde JSON-bestand dat vanuit Ente is geëxporteerd",
-  "importEnterSetupKey": "Voer een toegangssleutel in",
+  "importEnterSetupKey": "Voer een geheime sleutel in",
   "importFailureDesc": "Kon het geselecteerde bestand niet lezen.",
   "importFromGallery": "Importeer vanuit galerij",
   "importInstruction": "Selecteer een bestand dat een lijst van je codes bevat in de volgende indeling",
@@ -1383,23 +1393,6 @@
   "loadingGallery": "Laden van gallerij...",
   "loadingModel": "Modellen downloaden...",
   "loadingYourPhotos": "Je foto's worden geladen...",
-  "loadMessage1": "U kunt uw abonnement met uw familie delen",
-  "loadMessage3": "We bewaren 3 kopieën van uw bestanden, één in een ondergrondse kernbunker",
-  "loadMessage4": "Al onze apps zijn open source",
-  "loadMessage5": "Onze broncode en cryptografie zijn extern gecontroleerd en geverifieerd",
-  "loadMessage6": "Je kunt links naar je albums delen met je dierbaren",
-  "loadMessage7": "Onze mobiele apps draaien op de achtergrond om alle nieuwe foto's die je maakt te versleutelen en te back-uppen",
-  "loadMessage8": "{webUrl} heeft een vlotte uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We gebruiken Xchacha20Poly1305 om uw gegevens veilig te versleutelen",
   "localBackupDailyManualCopy": "Maakt elke dag één lokale back-up aan wanneer je de app opent. Gebruik \"Nu back-uppen\" om een handmatige back-up uit te voeren. Back-ups worden bewaard tot maximaal 5 bestanden.",
   "localBackupSidebarTitle": "Lokale back-up",
   "localGallery": "Lokale galerij",
@@ -1687,7 +1680,6 @@
   "offlineEnableBackupTagLabel": "10 GB GRATIS!",
   "offlineFacesBannerTitle": "Wil je deze gezichten opslaan?",
   "offlineHomeSignupBannerAction": "Nu een back-up maken",
-  "offlineHomeSignupBannerDescription": "Versleutelde back-ups op 3 locaties om je herinneringen veilig te houden.",
   "offlineHomeSignupBannerTitle": "Bescherm je herinneringen voor altijd",
   "offlineModeWarning": "Je hebt ervoor gekozen om verder te gaan zonder back-ups. Neem handmatige back-ups om ervoor te zorgen dat jouw codes veilig zijn.",
   "offlineNameFaceBannerTitle": "Geef dit gezicht een naam",
@@ -2324,7 +2316,6 @@
   },
   "searchSettings": "Zoeken in instellingen",
   "secret": "Geheim",
-  "secretCanNotBeEmpty": "Geheime code mag niet leeg zijn",
   "security": "Beveiliging",
   "seeAllCollections": "Alle collecties bekijken",
   "seePublicAlbumLinksInApp": "Bekijk publieke album links in de app",

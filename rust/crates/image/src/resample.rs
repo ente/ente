@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::{Dimensions, ImageResult, bounded::too_large};
 
 pub(crate) struct Downsampler {
@@ -8,6 +10,7 @@ pub(crate) struct Downsampler {
     taps: Taps,
     mean: AreaMean,
     completed_rows: u32,
+    end_row: u32,
 }
 
 #[derive(Default)]
@@ -18,8 +21,8 @@ struct BufferLengths {
 }
 
 impl BufferLengths {
-    fn new(source: &Dimensions, target: &Dimensions) -> Self {
-        let rgb = u64::from(target.width) * u64::from(target.height) * 3;
+    fn new(source: &Dimensions, target: &Dimensions, rows: u32) -> Self {
+        let rgb = u64::from(target.width) * u64::from(rows) * 3;
         if source == target {
             return Self {
                 rgb,
@@ -143,7 +146,11 @@ impl AreaMean {
 
 impl Downsampler {
     pub(crate) fn bytes(source: &Dimensions, target: &Dimensions) -> u64 {
-        let lengths = BufferLengths::new(source, target);
+        Self::rows_bytes(source, target, target.height)
+    }
+
+    pub(crate) fn rows_bytes(source: &Dimensions, target: &Dimensions, rows: u32) -> u64 {
+        let lengths = BufferLengths::new(source, target, rows);
         lengths.rgb.saturating_add(
             lengths
                 .column_sums
@@ -154,10 +161,19 @@ impl Downsampler {
     }
 
     pub(crate) fn new(source: Dimensions, target: Dimensions) -> ImageResult<Self> {
+        let rows = 0..target.height;
+        Self::rows(source, target, rows)
+    }
+
+    pub(crate) fn rows(
+        source: Dimensions,
+        target: Dimensions,
+        rows: Range<u32>,
+    ) -> ImageResult<Self> {
         if u64::from(source.height) * u64::from(u8::MAX) > u64::from(u32::MAX) {
             return Err(too_large());
         }
-        let lengths = BufferLengths::new(&source, &target);
+        let lengths = BufferLengths::new(&source, &target, rows.end - rows.start);
         Ok(Self {
             rgb: reserved(lengths.rgb)?,
             column_sums: zeroed(lengths.column_sums)?,
@@ -169,8 +185,21 @@ impl Downsampler {
             mean: AreaMean::new(&source),
             source,
             target,
-            completed_rows: 0,
+            completed_rows: rows.start,
+            end_row: rows.end,
         })
+    }
+
+    pub(crate) fn source_rows(
+        source: &Dimensions,
+        target: &Dimensions,
+        rows: &Range<u32>,
+    ) -> Range<u32> {
+        let source_height = u64::from(source.height);
+        let target_height = u64::from(target.height);
+        let start = u64::from(rows.start) * source_height / target_height;
+        let end = (u64::from(rows.end) * source_height).div_ceil(target_height);
+        start as u32..end as u32
     }
 
     pub(crate) fn push_row(&mut self, rgb: &[u8], y: u32) {
@@ -191,8 +220,10 @@ impl Downsampler {
         } else {
             (odd, even)
         };
-        add_weighted(first_row, rgb, first_weight);
-        if second_weight > 0 {
+        if dest_y >= self.completed_rows {
+            add_weighted(first_row, rgb, first_weight);
+        }
+        if second_weight > 0 && dest_y + 1 < self.end_row {
             add_weighted(second_row, rgb, second_weight);
         }
         let complete = ((u64::from(y) + 1) * u64::from(self.target.height)
@@ -389,6 +420,51 @@ pub(crate) mod tests {
                     exact_area_means(&pixels, &source, &target),
                     "{source:?} -> {target:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn row_ranges_match_one_pass_over_all_rows() {
+        for (source, target) in [
+            ((13, 17), (5, 7)),
+            ((31, 23), (7, 5)),
+            ((31, 23), (30, 22)),
+            ((9, 7), (9, 3)),
+            ((7, 9), (3, 9)),
+            ((40, 97), (11, 13)),
+            ((40, 3), (1, 1)),
+        ] {
+            let source = Dimensions {
+                width: source.0,
+                height: source.1,
+            };
+            let target = Dimensions {
+                width: target.0,
+                height: target.1,
+            };
+            let row_bytes = source.width as usize * 3;
+            let pixels = (0..row_bytes * source.height as usize)
+                .map(|i| ((i * 37 + i / 7 * 13) % 256) as u8)
+                .collect::<Vec<_>>();
+            let downsample = |rows: Range<u32>| {
+                let mut output =
+                    Downsampler::rows(source.clone(), target.clone(), rows.clone()).unwrap();
+                for y in Downsampler::source_rows(&source, &target, &rows) {
+                    output.push_row(&pixels[y as usize * row_bytes..][..row_bytes], y);
+                }
+                output.finish()
+            };
+            let expected = downsample(0..target.height);
+            for count in 1..=target.height {
+                let split = (0..count)
+                    .flat_map(|index| {
+                        downsample(
+                            target.height * index / count..target.height * (index + 1) / count,
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(split, expected, "{source:?} -> {target:?}, {count} ranges");
             }
         }
     }

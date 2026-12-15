@@ -740,7 +740,6 @@ class _RailPagePhysics extends ScrollPhysics {
       stiffness: 300,
       ratio: 1,
     );
-    // A faster start would carry the spring past the page edge.
     final maxSpeed = math.sqrt(spring.stiffness / spring.mass) * distance;
     return ScrollSpringSimulation(
       spring,

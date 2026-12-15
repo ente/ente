@@ -202,6 +202,10 @@ If a video hasn't had a stream generated yet, the browser may start downloading 
 
 To avoid this, ensure video streaming is enabled so that streamable versions are generated for your videos. Learn more in the [Video Streaming feature guide](/photos/features/utilities/video-streaming).
 
+### Can I watch a video in picture in picture? {#video-picture-in-picture}
+
+Yes, in the mobile apps. Open the video, tap the three dots in the top right corner and select **Picture in picture**. The video keeps playing in a small window from the same position, even after you close the viewer or switch to another app. Pinch the picture in picture window to resize it. The option appears only on devices that support picture in picture.
+
 ### How does Cast work? {#how-does-cast-work}
 
 Ente Cast lets you play slideshow albums on Chromecast TVs or any internet-connected large screen. You can pair using auto-pair (Chromium browsers with Chromecast) or PIN pairing (works with any device). You can also manage multiple active cast sessions and disconnect screens you are no longer using.
@@ -220,6 +224,12 @@ Yes, in two common ways:
 No. Cast plays the album you selected as a slideshow on the TV. Scrolling through photos on your phone does not change the photo shown on the TV.
 
 To show photos from another album, start Cast from that album.
+
+### Can I change how long each photo stays on the TV when casting? {#cast-slide-timing}
+
+No. Cast shows each photo for about 12 seconds, in a random order, and you can't change the timing or skip photos from your phone.
+
+If you want to choose the time per photo or move through photos yourself, play an [album slideshow](/photos/faq/albums-and-organization#album-slideshow-settings) on a tablet or computer instead.
 
 ### Can I use Cast without Chromecast? {#cast-without-chromecast}
 

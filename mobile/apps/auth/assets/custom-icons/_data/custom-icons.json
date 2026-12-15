@@ -153,6 +153,15 @@
       "slug": "anycoindirect"
     },
     {
+      "title": "AppFolio",
+      "altNames": [
+        "FolioSpace"
+      ]
+    },
+    {
+      "title": "AppQR"
+    },
+    {
       "title": "AR24",
       "altNames": [
         "Docaposte AR24"
@@ -177,6 +186,12 @@
     {
       "title": "Aternos",
       "slug": "aternos"
+    },
+	{
+      "title": "audiofire"
+    },
+    {
+      "title": "audiohub"
     },
     {
       "title": "Autenti",
@@ -242,6 +257,13 @@
       "slug": "band"
     },
     {
+      "title": "Barberia",
+      "slug": "barberia",
+      "altNames": [
+        "Barberia Master"
+      ]
+    },
+    {
       "title": "Basebuilder",
       "slug": "basebuilder",
       "hex": "ff6900"
@@ -273,6 +295,9 @@
       "altNames": [
         "Bethesda Softworks"
       ]
+    },
+    {
+      "title": "Betterment"
     },
     {
       "title": "Binance",
@@ -420,6 +445,14 @@
       "title": "Buenbit"
     },
     {
+      "title": "Bugcrowd",
+      "slug": "bugcrowd",
+      "altNames": [
+        "bugcrowd.com",
+        "login.hackers.bugcrowd.com"
+      ]
+    },
+    {
       "title": "Bugzilla"
     },
     {
@@ -427,6 +460,12 @@
       "slug": "bundesagentur_fur_arbeit",
       "altNames": [
         "Agentur für Arbeit"
+      ]
+    },
+    {
+      "title": "Businessolver",
+      "altNames": [
+        "benefitsolver"
       ]
     },
     {
@@ -614,6 +653,14 @@
       "slug": "computershare"
     },
     {
+      "title": "CommunityAmerica Credit Union",
+      "slug": "cacu",
+      "altNames": [
+        "CommunityAmerica",
+        "CACU"
+      ]
+    },
+    {
       "title": "ConfigCat"
     },
     {
@@ -729,6 +776,10 @@
       "title": "DeepSeek",
       "slug": "deepseek"
     },
+	{
+	  "title": "Defence Housing Australia",
+	  "slug": "defencehousingaustralia"
+	},
     {
       "title": "DEGIRO"
     },
@@ -753,6 +804,13 @@
       "title": "Deutsche Post",
       "slug": "deutschepost",
       "hex": "ffcc00"
+    },
+	{
+      "title": "Dex",
+      "slug": "dexidp",
+      "altNames": [
+        "dexidp.io"
+      ]
     },
     {
       "title": "DigiFinex",
@@ -1148,6 +1206,15 @@
       ]
     },
     {
+      "title": "Grok Build",
+      "slug": "grokbuild",
+      "hex": "000000",
+      "altNames": [
+        "Cursor",
+        "Cursor AI"
+      ]
+    },
+    {
       "title": "Guideline"
     },
     {
@@ -1181,6 +1248,14 @@
       "title": "Hover"
     },
     {
+      "title": "HPE",
+      "altNames": [
+        "HP Enterprise",
+        "Hewlett Packard Enterprise",
+        "Hewlett-Packard Enterprise"
+      ]
+    },
+    {
       "title": "HRDocumentBox",
       "slug": "hrdocumentbox",
       "altNames": [
@@ -1202,6 +1277,9 @@
     },
     {
       "title": "HTX"
+    },
+    {
+      "title": "Hudu"
     },
     {
       "title": "Hueber",
@@ -1257,6 +1335,16 @@
       "slug": "id_me"
     },
     {
+      "title": "IDCiber",
+      "slug": "idciber",
+      "altNames": [
+        "IDCiber Membros",
+        "idciber.org",
+        "Instituto de Defesa Cibernetica",
+        "Instituto de Defesa Cibernética"
+      ]
+    },
+    {
       "title": "IDrive",
       "slug": "idrive"
     },
@@ -1283,6 +1371,14 @@
     },
     {
       "title": "Instagram"
+    },
+    {
+      "title": "InstantOn",
+      "hex": "FFFFFF",
+      "altNames": [
+        "Aruba InstantOn",
+        "HPE InstantOn"
+      ]
     },
     {
       "title": "Instant Gaming",
@@ -1506,6 +1602,21 @@
       ]
     },
     {
+      "title": "Liaison International",
+      "slug": "liaison_edu",
+      "altNames": [
+        "GradCAS",
+        "MyLiaison",
+        "SlideRoom",
+        "Othot",
+        "TargetX",
+        "Outcomes",
+        "Time2Track",
+        "WebAdMIT",
+        "Living Profile"
+      ]
+    },
+    {
       "title": "Lightyear",
       "hex": "000000",
       "altNames": [
@@ -1582,6 +1693,10 @@
     },
     {
       "title": "magento2"
+    },
+    {
+      "title": "Mail-in-a-Box",
+      "slug": "mailinabox"
     },
     {
       "title": "MailCow",
@@ -1702,6 +1817,10 @@
       "altNames": [
         "M01"
       ]
+    },
+    {
+      "title": "Monstercat",
+      "hex": "000000"
     },
     {
       "title": "Mozilla",
@@ -1842,6 +1961,10 @@
       "hex": "858585"
     },
     {
+      "title": "NI Direct",
+      "hex": "003e7e"
+    },
+    {
       "title": "Ninety One",
       "slug": "ninety_one"
     },
@@ -1922,6 +2045,9 @@
         "my.ny.gov",
         "login.ny.gov"
       ]
+    },
+    {
+      "title": "NZBGeek"
     },
     {
       "title": "OCENSA",
@@ -2084,6 +2210,9 @@
       "title": "Perkbox",
       "slug": "perkbox"
     },
+	{
+      "title": "PiKVM"
+    },
     {
       "title": "Pingvin Share"
     },
@@ -2107,6 +2236,11 @@
     {
       "title": "Plutus",
       "hex": "DEC685"
+    },
+    {
+      "title": "Pirate Ship",
+      "slug": "pirateship",
+      "hex": "000000"
     },
     {
       "title": "Poloniex"
@@ -2200,12 +2334,24 @@
       "hex": "000000"
     },
     {
+      "title": "PUC Minas",
+      "slug": "pucminas",
+      "altNames": [
+        "PUC Minas Canvas",
+        "pucminas.br",
+        "pucminas.edu.br"
+      ]
+    },
+    {
       "title": "Pufferfish Host",
       "slug": "pufferfish_host"
     },
     {
       "title": "Pushover",
       "slug": "pushover"
+    },
+    {
+      "title": "Quinncia"
     },
     {
       "title": "qiniuyun",
@@ -2273,6 +2419,10 @@
       "hex": "488aec"
     },
     {
+      "title": "Rebrandly",
+      "hex": "FFFFFF"
+    },
+    {
       "title": "Recruit",
       "slug": "recruit",
       "altNames": [
@@ -2338,6 +2488,9 @@
     {
       "title": "Rockstar Games",
       "slug": "rockstar_games"
+    },
+	{
+      "title": "roombeats"
     },
     {
       "title": "Rose-Hulman Institute of Technology",
@@ -2423,6 +2576,9 @@
       "slug": "sherweb"
     },
     {
+      "title": "SignWell"
+    },
+    {
       "title": "SimpleLogin"
     },
     {
@@ -2482,6 +2638,12 @@
     },
     {
       "title": "Snapchat"
+    },
+    {
+      "title": "SoFi",
+      "slug": "sofi",
+      "hex": "00A2C7",
+      "altNames": ["SoFi Bank", "Social Finance"]
     },
     {
       "title": "Sony",
@@ -2551,6 +2713,14 @@
       "title": "Surfshark"
     },
     {
+      "title": "Sync.com",
+      "slug": "synccom",
+      "hex": "00ADEF",
+      "altNames": [
+        "Sync"
+      ]
+    },
+    {
       "title": "Synology DSM",
       "slug": "synology_dsm"
     },
@@ -2605,6 +2775,13 @@
       "title": "Tello",
       "altNames": [
         "Tello Mobile"
+      ]
+    },
+    {
+      "title": "Telnyx",
+      "hex": "000000",
+      "altNames": [
+        "Telnyx Mission Control"
       ]
     },
     {
@@ -2817,6 +2994,13 @@
       "title": "UFile"
     },
     {
+      "title": "UltiMaker"
+    },
+    {
+      "title": "Union Ground",
+      "slug": "unionground"
+    },
+    {
       "title": "unitedhealthgroup",
       "altNames": [
         "Unitedhealth Group",
@@ -2880,10 +3064,25 @@
       ]
     },
     {
+      "title": "UW Credit Union",
+      "slug": "uwcu",
+      "altNames": [
+        "UWCU",
+        "University of Wisconsin Credit Union"
+      ]
+    },
+    {
       "title": "Venice AI",
       "slug": "venice_ai",
       "altNames": [
         "Venice.ai"
+      ]
+    },
+    {
+      "title": "Verifact",
+      "slug": "verifact",
+      "altNames": [
+        "verifact.com.br"
       ]
     },
     {
@@ -2937,6 +3136,10 @@
         "voopesistemas.com.br",
         "voope.com.br"
       ]
+    },
+    {
+      "title": "Verkada",
+      "hex": "000000"
     },
     {
       "title": "WARGAMING.NET",

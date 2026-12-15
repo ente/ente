@@ -83,7 +83,7 @@ While indexing is in progress:
 - **Desktop**: Progress shown in the app
 - **Search bar**: May show indexing status when clicked
 
-![Machine learning indexing progress showing Enabled and Processed percent on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-ml-indexing-progress.png){width=720px}
+![Machine learning in Settings on Ente Photos desktop showing Enabled, Indexing Done, and Processed 100%](https://docs-assets.ente.com/screenshots/desktop-ml-indexing-progress.png){width=720px}
 
 ## Tips for Faster Indexing
 

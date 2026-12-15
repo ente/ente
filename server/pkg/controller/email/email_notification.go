@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
+	stdtime "time"
 
 	"github.com/avct/uasurfer"
 	"github.com/ente/museum/ente"
@@ -14,6 +16,7 @@ import (
 	"github.com/ente/museum/pkg/utils/email"
 	"github.com/ente/museum/pkg/utils/time"
 	log "github.com/sirupsen/logrus"
+	"github.com/spf13/viper"
 )
 
 type UserAccessResetter interface {
@@ -21,6 +24,10 @@ type UserAccessResetter interface {
 }
 
 const (
+	welcomeSubject = "Welcome to Ente"
+	checkInSubject = "How's Ente working for you?"
+	onboardingDay  = 24 * time.MicroSecondsInOneHour
+
 	WebAppFirstUploadTemplate    = "web_app_first_upload.html"
 	MobileAppFirstUploadTemplate = "mobile_app_first_upload.html"
 	FirstUploadEmailSubject      = "Congratulations! 🎉"
@@ -56,9 +63,17 @@ const (
 	FamilyNudgeTemplate   = "family_nudge.html"
 	FamilyNudgeSubject    = "Share your Ente Subscription with your Family!"
 	FamilyNudgeTemplateID = "family_nudge"
+
+	LockerIntroMailLock   = "locker_intro_mail"
+	LockerIntroTemplate   = "locker_intro.html"
+	LockerIntroSubject    = "Let Ente take care of your documents"
+	LockerIntroTemplateID = "locker_intro"
 )
 
+var lockerIntroRolloutTime = stdtime.Date(2026, stdtime.November, 1, 0, 0, 0, 0, stdtime.UTC).UnixMicro()
+
 type EmailNotificationController struct {
+	EmailQueue                         *repo.EmailQueueRepository
 	UserRepo                           *repo.UserRepository
 	UsageRepo                          *repo.UsageRepository
 	BillingRepo                        *repo.BillingRepository
@@ -67,7 +82,79 @@ type EmailNotificationController struct {
 	LockController                     *lock.LockController
 	NotificationHistoryRepo            *repo.NotificationHistoryRepository
 	UserAccessResetter                 UserAccessResetter
+	SubscriptionSender                 *SubscriptionSender
 	isSendingStorageLimitExceededMails bool
+}
+
+func (c *EmailNotificationController) EnqueueSignupMails(userID int64, clientPackage string, now int64) {
+	if !c.onboardingMailsEnabled() {
+		return
+	}
+	id, useWebCopy := welcomeMail(clientPackage)
+	if id == "" {
+		return
+	}
+	checkInID := "check_in_" + strings.TrimPrefix(id, "welcome_")
+	if err := c.EmailQueue.Add(userID, checkInID, now+4*onboardingDay); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue check-in email")
+	}
+	c.SubscriptionSender.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType, id, welcomeSubject, id+".html",
+		map[string]any{"UseWebCopy": useWebCopy})
+}
+
+func welcomeMail(clientPackage string) (id string, useWebCopy bool) {
+	pkg := clientPackage + "."
+	web := strings.HasSuffix(clientPackage, ".web")
+	desktop := strings.HasSuffix(clientPackage, ".desktop")
+	switch {
+	case strings.HasPrefix(pkg, "io.ente.frame."), strings.HasPrefix(pkg, "io.ente.photos."):
+		return "welcome_photos", web || desktop
+	case strings.HasPrefix(pkg, "io.ente.auth."):
+		return "welcome_auth", web
+	case strings.HasPrefix(pkg, "io.ente.locker."):
+		return "welcome_locker", web || desktop
+	default:
+		return "", false
+	}
+}
+
+func (c *EmailNotificationController) onboardingMailsEnabled() bool {
+	return !viper.GetBool("internal.silent") && c.SubscriptionSender.Configured(ente.ProductMailsEmailType)
+}
+
+func (c *EmailNotificationController) EnqueueFirstPaymentMails(userID, now int64) {
+	if !c.onboardingMailsEnabled() {
+		return
+	}
+	if err := c.EmailQueue.Add(userID, CustomerHelloTemplateID, now+7*onboardingDay); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue Hello email")
+	}
+	if err := c.EmailQueue.Add(userID, FamilyNudgeTemplateID, now+15*onboardingDay); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue Family email")
+	}
+}
+
+func (c *EmailNotificationController) SendOnboardingMails(now int64) {
+	if !c.onboardingMailsEnabled() {
+		return
+	}
+	recipients, err := c.EmailQueue.TakeDue(now)
+	if err != nil {
+		log.WithError(err).Error("Could not take onboarding emails")
+		return
+	}
+	for id, users := range recipients {
+		sender := *c.SubscriptionSender
+		subject := checkInSubject
+		switch id {
+		case CustomerHelloTemplateID:
+			sender.From = "vishnu@ente.com"
+			subject = CustomerHelloSubject
+		case FamilyNudgeTemplateID:
+			subject = FamilyNudgeSubject
+		}
+		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, id+".html", nil)
+	}
 }
 
 func (c *EmailNotificationController) OnFirstFileUpload(userID int64, userAgent string) {
@@ -303,4 +390,24 @@ func (c *EmailNotificationController) NudgePaidSubscriberForFamily() {
 		}
 		c.NotificationHistoryRepo.SetLastNotificationTimeToNow(u.ID, FamilyNudgeTemplateID)
 	}
+}
+
+func (c *EmailNotificationController) SendLockerIntroMails(now int64) {
+	if viper.GetBool("internal.silent") || !c.SubscriptionSender.Configured(ente.ProductMailsEmailType) {
+		return
+	}
+	log.Info("Running SendLockerIntroMails")
+	if !c.LockController.TryLock(LockerIntroMailLock, time.MicrosecondsAfterHours(24)) {
+		log.Error("Could not acquire lock to send Locker intro mails")
+		return
+	}
+	defer c.LockController.ReleaseLock(LockerIntroMailLock)
+
+	userIDs, err := c.NotificationHistoryRepo.GetLockerIntroCandidates(lockerIntroRolloutTime, now, LockerIntroTemplateID)
+	if err != nil {
+		log.WithError(err).Error("Could not fetch Locker intro candidates")
+		return
+	}
+	c.SubscriptionSender.Send(context.Background(), userIDs, ente.ProductMailsEmailType,
+		LockerIntroTemplateID, LockerIntroSubject, LockerIntroTemplate, nil)
 }

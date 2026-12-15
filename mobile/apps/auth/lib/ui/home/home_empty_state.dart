@@ -31,64 +31,66 @@ class HomeEmptyStateWidget extends StatelessWidget {
         ? (bottomPadding > 0 ? bottomPadding : 24.0)
         : 24.0;
 
+    final linkStyle = TextButton.styleFrom(
+      foregroundColor: colors.textBase,
+      textStyle: TextStyles.bodyBold.copyWith(
+        decoration: TextDecoration.underline,
+      ),
+    );
+
     return Semantics(
       container: true,
       identifier: 'auth_empty_state',
-      child: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          SliverFillRemaining(
-            hasScrollBody: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Padding(
-              padding: EdgeInsets.only(
-                left: Spacing.xl,
-                right: Spacing.xl,
-                top: Spacing.xl,
-                bottom: extraBottomPadding,
+              padding: EdgeInsets.fromLTRB(
+                Spacing.xl,
+                Spacing.xl,
+                Spacing.xl,
+                extraBottomPadding,
               ),
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          height: 188,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.none,
-                            children: [
-                              Positioned(
-                                bottom: 6,
-                                child: SvgPicture.asset(
-                                  bgSvgPath,
-                                  width: 224,
-                                  height: 142,
-                                ),
+                  const SizedBox.shrink(),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: 188,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned(
+                              bottom: 6,
+                              child: SvgPicture.asset(
+                                bgSvgPath,
+                                width: 224,
+                                height: 142,
                               ),
-                              Image.asset(
-                                'assets/onboarding-2.png',
-                                height: 188,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: Spacing.xxl),
-                        SizedBox(
-                          width: 240,
-                          child: Text(
-                            l10n.setupFirstAccount,
-                            textAlign: TextAlign.center,
-                            style: TextStyles.h1.copyWith(
-                              color: colors.textBase,
                             ),
-                          ),
+                            Image.asset('assets/onboarding-2.png', height: 188),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: Spacing.xxl),
+                      SizedBox(
+                        width: 240,
+                        child: Text(
+                          l10n.setupFirstAccount,
+                          textAlign: TextAlign.center,
+                          style: TextStyles.h1.copyWith(color: colors.textBase),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: Spacing.xxl),
-                  Center(
+                  Padding(
+                    padding: const EdgeInsets.only(top: Spacing.xxl),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 360),
                       child: Column(
@@ -122,22 +124,21 @@ class HomeEmptyStateWidget extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: Spacing.sm),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
                             children: [
-                              ButtonComponent(
-                                label: l10n.importCodes,
-                                size: ButtonComponentSize.small,
-                                variant: ButtonComponentVariant.link,
-                                onTap: () {
-                                  routeToPage(context, const ImportCodePage());
-                                },
+                              TextButton(
+                                style: linkStyle,
+                                onPressed: () => routeToPage(
+                                  context,
+                                  const ImportCodePage(),
+                                ),
+                                child: Text(l10n.importCodes),
                               ),
-                              ButtonComponent(
-                                label: l10n.faq,
-                                size: ButtonComponentSize.small,
-                                variant: ButtonComponentVariant.link,
-                                onTap: () {
+                              TextButton(
+                                style: linkStyle,
+                                child: Text(l10n.faq),
+                                onPressed: () {
                                   PlatformUtil.openUrlInBrowser(
                                     'https://ente.com/help/auth/faq',
                                   );
@@ -153,7 +154,7 @@ class HomeEmptyStateWidget extends StatelessWidget {
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

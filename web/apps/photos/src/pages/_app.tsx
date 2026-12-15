@@ -157,7 +157,6 @@ const App: React.FC<PhotosAppProps> = ({ Component, pageProps }) => {
                 logout,
                 showMiniDialog,
                 getErrorDialogAttributes: (error) => {
-                    // Museum uses HTTP 426 for storage quota failures.
                     if (
                         error instanceof HTTPError &&
                         error.res.status === 426 &&
@@ -206,7 +205,10 @@ const App: React.FC<PhotosAppProps> = ({ Component, pageProps }) => {
                     {title}
                 </WindowTitlebar>
             )}
-            <PhotosToastStack notificationProps={notificationProps}>
+            <PhotosToastStack
+                notificationProps={notificationProps}
+                hasFloatingUpload={router.pathname === "/gallery"}
+            >
                 <BaseContext value={baseContext}>
                     <PhotosAppContext value={appContext}>
                         <AuthPageProvider value={authPageConfig}>

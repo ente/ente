@@ -46,7 +46,7 @@ impl<'r> Library<'r> {
             request.files.iter(),
             year,
             |file| file.id,
-            |file| local_time(file),
+            |file| file.local_time,
         )
         .map(|(file, time)| YearFile::new(file, time))
         .collect();
@@ -131,7 +131,7 @@ impl<'r> Library<'r> {
             request
                 .files
                 .iter()
-                .filter(|file| local_time(file) < self.start)
+                .filter(|file| file.local_time < self.start)
                 .map(|file| (file.id, file.file_type)),
         )
     }
@@ -146,13 +146,7 @@ pub(super) fn ml_coverage_for_year(
         files.iter(),
         year_range(year)?,
         |file| file.id,
-        |file| {
-            capture_local_time(
-                file.creation_time,
-                file.local_date_time.as_deref(),
-                file.utc_offset_seconds,
-            )
-        },
+        |file| file.local_time,
     );
     coverage(store, files.map(|(file, _)| (file.id, file.file_type)))
 }
@@ -177,7 +171,7 @@ fn file_ids_before(request: &RewindRequest, time: i64) -> HashSet<i64> {
     request
         .files
         .iter()
-        .filter(|file| local_time(file) < time)
+        .filter(|file| file.local_time < time)
         .map(|file| file.id)
         .collect()
 }
@@ -238,24 +232,6 @@ impl<'r> YearFile<'r> {
     }
 }
 
-pub(super) fn local_time(file: &RewindFile) -> i64 {
-    capture_local_time(
-        file.creation_time,
-        file.local_date_time.as_deref(),
-        file.utc_offset_seconds,
-    )
-}
-
-fn capture_local_time(
-    creation_time: i64,
-    local_date_time: Option<&str>,
-    utc_offset_seconds: i32,
-) -> i64 {
-    local_date_time
-        .and_then(wall_clock_micros)
-        .unwrap_or(creation_time + i64::from(utc_offset_seconds) * MICROS_PER_SECOND)
-}
-
 fn year_range(year: i32) -> Result<Range<i64>> {
     Ok(start_of_year(year)?..start_of_year(year + 1)?)
 }
@@ -277,12 +253,4 @@ fn start_of_year(year: i32) -> Result<i64> {
             .unix_micros()
         })
         .ok_or(Error::UnsupportedYear(year))
-}
-
-fn wall_clock_micros(date_time: &str) -> Option<i64> {
-    DateTime {
-        offset_minutes: Some(0),
-        ..DateTime::parse(date_time)?
-    }
-    .unix_micros()
 }

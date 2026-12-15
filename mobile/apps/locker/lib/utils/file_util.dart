@@ -400,7 +400,7 @@ class FileUtil {
       file,
       fallbackPath: localFile.path,
     ).toLowerCase();
-    final isPdf = extension == ".pdf" && FeatureFlagService.instance.pdfViewer;
+    final isPdf = extension == ".pdf";
     final isImage = _imageExtensions.contains(extension);
     if (context == null || !context.mounted || !(isPdf || isImage)) {
       return _openExternally(context, localFile, file);
@@ -414,11 +414,13 @@ class FileUtil {
         downloadFile(viewerContext, file);
     Future<void> share(BuildContext viewerContext) =>
         FileActions.shareFileLink(viewerContext, file);
+    final ocrEnabled = FeatureFlagService.instance.documentOcrEnabled;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => isPdf
             ? PdfViewerPage(
                 localFile: localFile,
+                ocrEnabled: ocrEnabled,
                 fileName: file.displayName,
                 onOpenExternally: openExternally,
                 onDownload: download,
@@ -426,6 +428,7 @@ class FileUtil {
               )
             : ImageViewerPage(
                 localFile: localFile,
+                ocrEnabled: ocrEnabled,
                 fileName: file.displayName,
                 onOpenExternally: openExternally,
                 onDownload: download,

@@ -152,9 +152,15 @@ pub struct Birthday {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TripMemory {
     pub location: Coordinate,
-    pub location_name: Option<String>,
+    pub name: Option<TripName>,
     pub year: i32,
     pub key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TripName {
+    Place(String),
+    Pair { first: String, second: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -313,7 +319,7 @@ impl Memory {
         }
     }
 
-    pub(super) fn is_shown_at(&self, period: Period) -> bool {
+    pub fn is_shown_at(&self, period: Period) -> bool {
         self.first_date_to_show.compare_to(period).is_le()
             && self.last_date_to_show.compare_to(period).is_ge()
     }

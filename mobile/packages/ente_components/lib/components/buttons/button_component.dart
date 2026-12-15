@@ -35,12 +35,14 @@ class ButtonComponent extends StatefulWidget {
     this.size = ButtonComponentSize.large,
     this.density = ButtonComponentDensity.regular,
     this.isDisabled = false,
+    this.isBusy = false,
     this.shouldSurfaceExecutionStates = true,
     this.shouldShowSuccessState = true,
     this.shouldShowSuccessConfirmation = false,
     this.progressStatus,
     this.leading,
     this.labelStyle,
+    this.wrapLabel = false,
     this.dismissModalOnSuccess = false,
   });
 
@@ -50,12 +52,14 @@ class ButtonComponent extends StatefulWidget {
   final ButtonComponentSize size;
   final ButtonComponentDensity density;
   final bool isDisabled;
+  final bool isBusy;
   final bool shouldSurfaceExecutionStates;
   final bool shouldShowSuccessState;
   final bool shouldShowSuccessConfirmation;
   final ValueListenable<String>? progressStatus;
   final Widget? leading;
   final TextStyle? labelStyle;
+  final bool wrapLabel;
 
   // Only popup routes such as dialogs and sheets are dismissed.
   final bool dismissModalOnSuccess;
@@ -255,11 +259,12 @@ class _ButtonComponentState extends State<ButtonComponent>
         (widget.density == ButtonComponentDensity.compact
             ? TextStyles.body
             : TextStyles.bodyBold);
+    final wrapLabel = widget.isBusy || widget.wrapLabel;
     final label = ExcludeSemantics(
       child: Text(
         widget.label,
-        overflow: TextOverflow.ellipsis,
-        maxLines: 2,
+        overflow: wrapLabel ? TextOverflow.clip : TextOverflow.ellipsis,
+        maxLines: wrapLabel ? null : 2,
         style: labelStyle.copyWith(
           color: foreground,
           decoration: underlined ? TextDecoration.underline : null,
@@ -403,6 +408,7 @@ class _ButtonComponentState extends State<ButtonComponent>
 
   bool get _canHandleGestures =>
       !widget.isDisabled &&
+      !widget.isBusy &&
       widget.onTap != null &&
       !_isExecuting &&
       !_isSuccessful;

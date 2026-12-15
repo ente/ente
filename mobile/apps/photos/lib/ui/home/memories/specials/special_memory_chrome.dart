@@ -1,7 +1,6 @@
 import "dart:async";
 import "dart:io";
 import "dart:math";
-import "dart:ui" show ImageFilter;
 
 import "package:ente_components/hugeicons.dart";
 import "package:ente_components/theme/text_styles.dart" as component;
@@ -11,28 +10,16 @@ import "package:flutter/services.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/memories/special_memory.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
-import "package:photos/ui/home/memories/memory_music_session.dart";
+import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
+import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/share_util.dart";
 
-abstract final class SpecialMemoryColors {
-  static const ink = Color(0xFF151515);
-  static const yellow = Color(0xFFFFC62B);
-  static const photoPaper = Color(0xFFFFFDF8);
-}
-
-TextStyle specialDisplayStyle(double size, {Color color = Colors.white}) {
-  return TextStyle(
-    fontFamily: component.TextStyles.outfitFontFamily,
-    package: component.TextStyles.fontPackage,
-    fontSize: size,
-    height: 1.05,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 0,
-    color: color,
-  );
-}
+const kSpecialMemoryPhotoTop = 144.0;
+const kSpecialMemoryPhotoAspectRatio = 4 / 5;
 
 class SpecialMemoryScaffold extends StatelessWidget {
   final Widget child;
@@ -161,31 +148,6 @@ class _MemoryPhotoState extends State<MemoryPhoto> {
   }
 }
 
-class SpecialMemoryBackdrop extends StatelessWidget {
-  final EnteFile file;
-
-  const SpecialMemoryBackdrop(this.file, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const ColoredBox(color: Colors.black),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 600),
-          child: ImageFiltered(
-            key: ValueKey(file.tag),
-            imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-            child: MemoryPhoto(file),
-          ),
-        ),
-        const ColoredBox(color: Color(0x73000000)),
-      ],
-    );
-  }
-}
-
 class LeftPartClipper extends CustomClipper<Rect> {
   final double part;
 
@@ -282,17 +244,39 @@ String specialMemoryTitleHeroTag(String memoryID) {
   return "special-memory-title-$memoryID";
 }
 
+Future<void> shareSpecialMemoryLink(
+  BuildContext context,
+  SpecialMemory memory,
+) async {
+  final dialog = createProgressDialog(context, context.strings.creatingLink);
+  await dialog.show();
+  try {
+    final (url, _) = await MemoryShareService.instance
+        .getOrCreateSpecialMemoryLink(memory: memory, title: memory.title);
+    await dialog.hide();
+    if (!context.mounted) return;
+    await shareText(formatMemoryShareText(memory.title, url), context: context);
+  } catch (e) {
+    await dialog.hide();
+    if (context.mounted) {
+      await showGenericErrorBottomSheet(context: context, error: e);
+    }
+  }
+}
+
 class SpecialMemoryHeader extends StatelessWidget {
   final String memoryID;
   final String title;
   final String? subtitle;
   final Widget progress;
+  final VoidCallback? onShare;
 
   const SpecialMemoryHeader({
     required this.memoryID,
     required this.title,
     required this.progress,
     this.subtitle,
+    this.onShare,
     super.key,
   });
 
@@ -300,6 +284,7 @@ class SpecialMemoryHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final safePadding = MediaQuery.paddingOf(context);
     final subtitle = this.subtitle;
+    final onShare = this.onShare;
     return Stack(
       children: [
         IgnorePointer(
@@ -348,24 +333,11 @@ class SpecialMemoryHeader extends StatelessWidget {
                   height: 52,
                   child: Row(
                     children: [
-                      SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: context.strings.close,
-                          padding: const EdgeInsets.all(8),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(48),
-                            maximumSize: const Size.square(48),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            overlayColor: Colors.white.withValues(alpha: 0.08),
-                          ),
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const HugeIcon(
-                            icon: HugeIcons.strokeRoundedCancel01,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                        ),
+                      _HeaderButton(
+                        tooltip: context.strings.close,
+                        icon: HugeIcons.strokeRoundedCancel01,
+                        iconSize: 24,
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -396,6 +368,13 @@ class SpecialMemoryHeader extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (onShare != null)
+                        _HeaderButton(
+                          tooltip: context.strings.shareLink,
+                          icon: HugeIcons.strokeRoundedShare08,
+                          iconSize: 24,
+                          onPressed: onShare,
+                        ),
                     ],
                   ),
                 ),
@@ -408,48 +387,35 @@ class SpecialMemoryHeader extends StatelessWidget {
   }
 }
 
-class SpecialMemoryStoryScrim extends StatelessWidget {
-  const SpecialMemoryStoryScrim({super.key});
+class _HeaderButton extends StatelessWidget {
+  final String tooltip;
+  final List<List<dynamic>> icon;
+  final double iconSize;
+  final VoidCallback onPressed;
+
+  const _HeaderButton({
+    required this.tooltip,
+    required this.icon,
+    required this.iconSize,
+    required this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: SizedBox(
-        width: double.infinity,
-        height: MediaQuery.paddingOf(context).bottom + 420,
-        child: const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-              colors: [
-                Color(0xB3000000),
-                Color(0x99000000),
-                Color(0x4D000000),
-                Colors.transparent,
-              ],
-              stops: [0, 0.45, 0.75, 1],
-            ),
-          ),
+    return SizedBox.square(
+      dimension: 48,
+      child: IconButton(
+        tooltip: tooltip,
+        padding: const EdgeInsets.all(8),
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(48),
+          maximumSize: const Size.square(48),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          overlayColor: Colors.white.withValues(alpha: 0.08),
         ),
+        onPressed: onPressed,
+        icon: HugeIcon(icon: icon, color: Colors.white, size: iconSize),
       ),
-    );
-  }
-}
-
-class SpecialMemoryMuteButton extends StatelessWidget {
-  const SpecialMemoryMuteButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final memoryAudio = MemoryAudioScope.maybeOf(context);
-    if (memoryAudio == null) return const SizedBox.shrink();
-    final safePadding = MediaQuery.paddingOf(context);
-    return Positioned(
-      left: safePadding.left + kMemoryOverlayHorizontalInset,
-      bottom: safePadding.bottom + 24,
-      child: MemoryAudioMuteButton(memoryAudio),
     );
   }
 }

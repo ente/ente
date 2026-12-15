@@ -266,13 +266,6 @@ impl Api {
         &self.http
     }
 
-    pub fn origin_host(&self) -> Option<String> {
-        reqwest::Url::parse(&self.origin)
-            .ok()?
-            .host_str()
-            .map(str::to_owned)
-    }
-
     pub fn set_auth(&self, auth: Option<Auth>) {
         *self.auth.write().unwrap_or_else(PoisonError::into_inner) = auth;
     }
@@ -364,6 +357,10 @@ pub struct Response(reqwest::Response);
 impl Response {
     pub fn status(&self) -> u16 {
         self.0.status().as_u16()
+    }
+
+    pub fn headers(&self) -> &reqwest::header::HeaderMap {
+        self.0.headers()
     }
 
     pub fn error_for_status(self) -> Result<SuccessResponse, Error> {

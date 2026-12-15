@@ -10,6 +10,7 @@ mod percentile;
 mod queries;
 mod ranking;
 mod report;
+mod request;
 mod state;
 
 pub use input::{
@@ -21,6 +22,7 @@ pub use report::{
     LikedPhoto, Mosaic, NewFace, NewFaces, PeopleRace, Places, RacePerson, RewindBadge, RewindCity,
     RewindColour, RewindReport, Scrapbook, Spots, Totals, Tour, TourStop, Warp, WeeklyHabit,
 };
+pub use request::{RewindAlbums, rewind_people};
 pub use state::{REWIND_VERSION, RewindState, RewindStatus};
 
 use clip::Clip;
@@ -126,12 +128,13 @@ mod tests {
     use tempfile::TempDir;
 
     use super::fixtures::{
-        BEFORE_NEW_YEAR, NoCities, appear, daily_photos, located, person, photo, request_at,
+        BEFORE_NEW_YEAR, NoCities, appear, daily_photos, located, micros, person, photo,
+        photos_every, request_at,
     };
     use super::library::MICROS_PER_DAY;
     use super::{
-        REWIND_VERSION, RewindColour, RewindCoverageFile, RewindFile, RewindFileType,
-        RewindRequest, RewindState, RewindStatus, RewindVisibility, compute_rewind,
+        Badge, REWIND_VERSION, RewindBadge, RewindColour, RewindCoverageFile, RewindFile,
+        RewindFileType, RewindRequest, RewindState, RewindStatus, RewindVisibility, compute_rewind,
         decode_rewind_state, encode_rewind_request, encode_rewind_state, rewind_has_enough_ml,
     };
     use crate::ml_db::{
@@ -140,6 +143,45 @@ mod tests {
     use crate::ml_store::{CLUSTER_CENTROID_DIMENSIONS, MlStore};
 
     const AFTER_NEW_YEAR: &str = "2027-01-02T10:00:00";
+
+    #[test]
+    fn out_of_office_counts_a_trip_to_the_opposite_side_of_earth() {
+        for last_destination in [(48.85, 2.35), (-40.6041, 175.4)] {
+            let mut files: Vec<_> = daily_photos(1, "2026-03-02T12:00:00", 40)
+                .into_iter()
+                .map(|file| located(file, 40.6041, -4.6))
+                .collect();
+            for (trip, first) in photos_every(100, "2026-06-06T12:00:00", 6, 14)
+                .into_iter()
+                .enumerate()
+            {
+                let (latitude, longitude) = if trip == 5 {
+                    last_destination
+                } else {
+                    (48.85, 2.35)
+                };
+                let mut second = first.clone();
+                second.id += 100;
+                second.shift_time(MICROS_PER_DAY);
+                files.push(located(first, latitude, longitude));
+                files.push(located(second, latitude, longitude));
+            }
+
+            let request = request_at(BEFORE_NEW_YEAR, files);
+            let state = compute_rewind(&request, None, None, None).unwrap();
+            let RewindStatus::Ready { report } = state.status else {
+                panic!("expected a report");
+            };
+            assert_eq!(
+                report.badge,
+                Some(Badge {
+                    id: RewindBadge::OutOfOffice,
+                    value: Some(6),
+                }),
+                "last trip destination: {last_destination:?}",
+            );
+        }
+    }
 
     fn a_day_earlier(request: &RewindRequest) -> RewindRequest {
         let mut earlier = request.clone();
@@ -237,13 +279,13 @@ mod tests {
     }
 
     #[test]
-    fn the_year_follows_each_photos_own_wall_clock() {
+    fn the_year_follows_each_photos_local_time() {
         let mut new_years_day_in_tokyo = photo(1, "2026-12-31T16:00:00");
-        new_years_day_in_tokyo.local_date_time = Some("2027-01-01T01:00:00.000".to_string());
+        new_years_day_in_tokyo.local_time = micros("2027-01-01T01:00:00");
         let mut new_years_day_by_offset = photo(2, "2025-12-31T23:30:00");
-        new_years_day_by_offset.utc_offset_seconds = 3600;
+        new_years_day_by_offset.local_time = micros("2026-01-01T00:30:00");
         let mut last_evening_in_new_york = photo(3, "2027-01-01T03:00:00");
-        last_evening_in_new_york.local_date_time = Some("2026-12-31T22:00:00-05:00".to_string());
+        last_evening_in_new_york.local_time = micros("2026-12-31T22:00:00");
         let files = vec![
             new_years_day_in_tokyo,
             new_years_day_by_offset,
@@ -395,11 +437,10 @@ mod tests {
     fn readiness_uses_the_same_ninety_percent_year_coverage_as_the_report() {
         let mut files = photos(8);
         let mut edited = photo(9, "2025-06-01T12:00:00");
-        edited.local_date_time = Some("2026-01-01T00:00:00".into());
+        edited.local_time = micros("2026-01-01T00:00:00");
         edited.visibility = RewindVisibility::Hidden;
         let mut video = photo(10, "2025-12-31T23:59:00");
-        video.utc_offset_seconds = 3600;
-        video.local_date_time = Some("invalid date".into());
+        video.local_time = micros("2026-01-01T00:59:00");
         video.file_type = RewindFileType::Video;
         let mut other = photo(12, "2026-06-01T12:00:00");
         other.file_type = RewindFileType::Other;
@@ -417,9 +458,7 @@ mod tests {
             .iter()
             .map(|file| RewindCoverageFile {
                 id: file.id,
-                creation_time: file.creation_time,
-                local_date_time: file.local_date_time.clone(),
-                utc_offset_seconds: file.utc_offset_seconds,
+                local_time: file.local_time,
                 file_type: file.file_type,
             })
             .collect();

@@ -161,9 +161,7 @@ pub async fn login(args: LoginArgs, options: &Options) -> Result<(State, usize)>
                 eprintln!("Could not end the previous login: {error}");
             }
         }
-    } else if let Err(error) = client.logout().await
-        && !matches!(&error, ente_accounts::Error::Http(error) if error.status_code() == Some(401))
-    {
+    } else if let Err(error) = client.logout().await {
         eprintln!("Could not end the unsaved login: {error}");
     }
     result
@@ -225,6 +223,7 @@ pub(crate) fn saved_keys(
             master_key: std::mem::take(&mut authenticated.secrets.master_key),
             recovery_key: auth::recovery_key_from_mnemonic_or_hex(&recovery_key)?.into_vec(),
             secret_key: std::mem::take(&mut authenticated.secrets.secret_key),
+            pq_key_attributes: authenticated.key_attributes.pq_key_attributes.take(),
         },
         StoredSession {
             token: std::mem::take(&mut authenticated.secrets.token),

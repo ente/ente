@@ -18,11 +18,13 @@ class LockerLegacyApi implements LegacyApi {
   Future<void> addContact({
     required String email,
     required String publicKey,
+    String? pqPublicKey,
     required int recoveryNoticeInDays,
   }) => contact.addContact(
     session: authenticatedSession(),
     email: email,
     publicKey: publicKey,
+    pqPublicKey: pqPublicKey,
     recoveryNoticeInDays: recoveryNoticeInDays,
   );
 
@@ -97,10 +99,12 @@ class LockerLegacyApi implements LegacyApi {
   @override
   Future<void> changePassword({
     required String recoveryId,
+    required int userId,
     required String newPassword,
-  }) => recovery.changePassword(
-    session: authenticatedSession(),
+  }) async => recovery.changePassword(
+    session: await authenticatedSessionWithPqKey(),
     recoveryId: recoveryId,
+    userId: userId,
     newPassword: newPassword,
   );
 

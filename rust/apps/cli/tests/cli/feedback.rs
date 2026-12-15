@@ -7,7 +7,7 @@ fn command(home: &TestHome, server: &Server, args: &[&str]) -> Command {
     let mut command = home.command(&["feedback", "--no-input"]);
     command
         .args(args)
-        .args(["--host", &server.url()])
+        .args(["--feedback-origin", &server.url()])
         .env("ENTE_CLI_HOME", home.dir.path().join("unused"))
         .env("ENTE_CLI_VAULT_KEY", "invalid");
     command

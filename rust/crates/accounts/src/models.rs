@@ -18,6 +18,7 @@ pub struct AuthResponse {
     pub id: i64,
     pub key_attributes: Option<KeyAttributes>,
     pub encrypted_token: Option<String>,
+    pub pq_encrypted_token: Option<String>,
     pub token: Option<String>,
     #[serde(rename = "twoFactorSessionID")]
     pub two_factor_session_id: Option<String>,
@@ -35,6 +36,7 @@ struct AuthResponseWire {
     id: i64,
     key_attributes: Option<KeyAttributes>,
     encrypted_token: Option<String>,
+    pq_encrypted_token: Option<String>,
     token: Option<String>,
     #[serde(rename = "twoFactorSessionID")]
     two_factor_session_id: Option<String>,
@@ -63,6 +65,7 @@ impl TryFrom<AuthResponseWire> for AuthResponse {
             id: value.id,
             key_attributes: value.key_attributes,
             encrypted_token: value.encrypted_token,
+            pq_encrypted_token: value.pq_encrypted_token,
             token: value.token,
             two_factor_session_id: value.two_factor_session_id,
             two_factor_session_id_v2: value.two_factor_session_id_v2,
@@ -81,6 +84,10 @@ impl fmt::Debug for AuthResponse {
             .field(
                 "encrypted_token",
                 &self.encrypted_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field(
+                "pq_encrypted_token",
+                &self.pq_encrypted_token.as_ref().map(|_| "[REDACTED]"),
             )
             .field("token", &self.token.as_ref().map(|_| "[REDACTED]"))
             .field(
@@ -348,10 +355,7 @@ pub struct TwoFactorRecoveryResponse {
 pub struct RemoveTwoFactorRequest {
     #[serde(rename = "sessionID")]
     pub session_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub proof: Option<String>,
+    pub proof: String,
     pub two_factor_type: TwoFactorType,
 }
 
@@ -359,8 +363,7 @@ impl fmt::Debug for RemoveTwoFactorRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemoveTwoFactorRequest")
             .field("session_id", &"[REDACTED]")
-            .field("secret", &self.secret.as_ref().map(|_| "[REDACTED]"))
-            .field("proof", &self.proof.as_ref().map(|_| "[REDACTED]"))
+            .field("proof", &"[REDACTED]")
             .field("two_factor_type", &self.two_factor_type)
             .finish()
     }
@@ -371,7 +374,10 @@ impl fmt::Debug for RemoveTwoFactorRequest {
 pub struct TwoFactorAuthorizationResponse {
     pub id: i64,
     pub key_attributes: KeyAttributes,
-    pub encrypted_token: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encrypted_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pq_encrypted_token: Option<String>,
 }
 
 impl From<TwoFactorAuthorizationResponse> for AuthResponse {
@@ -379,7 +385,8 @@ impl From<TwoFactorAuthorizationResponse> for AuthResponse {
         Self {
             id: response.id,
             key_attributes: Some(response.key_attributes),
-            encrypted_token: Some(response.encrypted_token),
+            encrypted_token: response.encrypted_token,
+            pq_encrypted_token: response.pq_encrypted_token,
             token: None,
             two_factor_session_id: None,
             two_factor_session_id_v2: None,
@@ -432,8 +439,7 @@ mod tests {
         const SENSITIVE: &str = "test-only-sensitive-value";
         let remove = RemoveTwoFactorRequest {
             session_id: SENSITIVE.into(),
-            secret: Some(SENSITIVE.into()),
-            proof: Some(SENSITIVE.into()),
+            proof: SENSITIVE.into(),
             two_factor_type: TwoFactorType::Passkey,
         };
         let configure = ConfigurePasskeyRecoveryRequest {
@@ -451,14 +457,6 @@ mod tests {
             assert!(output.contains("[REDACTED]"));
         }
         assert!(format!("{remove:?}").contains("Passkey"));
-        let without_credentials = RemoveTwoFactorRequest {
-            secret: None,
-            proof: None,
-            ..remove
-        };
-        let output = format!("{without_credentials:?}");
-        assert!(output.contains("secret: None"));
-        assert!(output.contains("proof: None"));
     }
 
     #[test]

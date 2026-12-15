@@ -139,7 +139,6 @@ export default function ResetBookButton({
                                 sx={dialogDescriptionSx}
                             >
                                 Remove all photos and edits from this photobook?
-                                Your original photos will stay untouched.
                             </Typography>
                         </Box>
                         {error && (

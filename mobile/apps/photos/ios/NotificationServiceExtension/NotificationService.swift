@@ -26,7 +26,8 @@ final class NotificationService: UNNotificationServiceExtension {
 
     if let ciphertext = request.content.userInfo["notificationCiphertext"] as? String,
       let recipient = try? NotificationKeyStore.read(),
-      let event = NotificationEvent.decrypt(ciphertext, recipient: recipient)
+      let event = NotificationEvent.decrypt(ciphertext, recipient: recipient),
+      event.canShowDetails
     {
       switch event.eventType {
       case "album_shared":
@@ -61,6 +62,17 @@ final class NotificationService: UNNotificationServiceExtension {
 
 private struct NotificationEvent: Decodable {
   let eventType: String
+  let collectionIDs: [Int64]?
+
+  var canShowDetails: Bool {
+    guard let ids = collectionIDs else { return true }
+    guard !ids.isEmpty, let excluded = NotificationKeyStore.excludedCollectionIDs else {
+      return false
+    }
+    if ids.count == 1 { return !excluded.contains(ids[0]) }
+    let excludedIDs = Set(excluded)
+    return ids.contains { !excludedIDs.contains($0) }
+  }
 
   static func decrypt(_ ciphertext: String, recipient: NotificationRecipient) -> Self? {
     guard recipient.isValid, ciphertext.utf8.count <= 4096,

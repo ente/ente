@@ -77,15 +77,15 @@ export function TakeoutOptions({
                         <ArrowBackIcon sx={{ fontSize: "24px" }} />
                     </IconButton>
                     <Typography sx={optionsTitleSx}>
-                        {provider == "apple"
-                            ? isSheet
-                                ? "Apple Photos"
-                                : "Import from Apple Photos"
-                            : t(
-                                  isSheet
-                                      ? "google_takeout"
-                                      : "import_from_google_photos",
-                              )}
+                        {t(
+                            provider == "apple"
+                                ? isSheet
+                                    ? "apple_photos"
+                                    : "import_from_apple_photos"
+                                : isSheet
+                                  ? "google_takeout"
+                                  : "import_from_google_photos",
+                        )}
                     </Typography>
                 </Stack>
                 <IconButton
@@ -109,16 +109,16 @@ export function TakeoutOptions({
                 <Stack sx={{ gap: 1 }}>
                     <TakeoutOptionButton
                         icon={<HugeiconsIcon icon={Folder01Icon} size={18} />}
-                        label={
+                        label={t(
                             provider == "apple"
-                                ? "Exported folder"
-                                : t("unzipped_folder")
-                        }
-                        description={
+                                ? "exported_folder"
+                                : "unzipped_folder",
+                        )}
+                        description={t(
                             provider == "apple"
-                                ? "Select the folder exported from Photos"
-                                : t("unzipped_folder_hint")
-                        }
+                                ? "apple_export_folder_hint"
+                                : "unzipped_folder_hint",
+                        )}
                         pending={isFolderSelectionPending}
                         onClick={onSelectFolder}
                     />
@@ -174,10 +174,7 @@ export function TakeoutOptions({
 }
 
 function AppleExportSteps(): React.JSX.Element {
-    const steps = [
-        "In Photos, select your photos and choose File > Export > Export Unmodified Originals",
-        "Select Export IPTC as XMP so dates, locations, and captions come along",
-    ];
+    const steps = [t("apple_export_step_1"), t("apple_export_step_2")];
 
     return (
         <Stack component="ol" sx={{ m: 0, py: 0, pr: 0, pl: "16px" }}>

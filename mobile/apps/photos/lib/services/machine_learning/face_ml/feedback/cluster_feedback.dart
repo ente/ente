@@ -6,7 +6,6 @@ import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/cluster_centroid_vector_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/events/people_changed_event.dart";
@@ -17,7 +16,6 @@ import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/face_ml/face_filtering/face_filtering_constants.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/cluster_averages.dart";
-import "package:photos/services/machine_learning/face_ml/feedback/dart_cluster_averages.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/face_distances.dart";
 import "package:photos/services/machine_learning/face_ml/feedback/store_cluster_averages.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
@@ -50,7 +48,7 @@ class ClusterFeedbackService<T> {
   ClusterFeedbackService._privateConstructor();
   late final mlDataDB = MLDataDB.instance;
   // Person suggestions belong to the Ente account, not the local gallery.
-  IMLDataDB<int> get _mlDataDBForCentroidVectorDb => MLDataDB.instance;
+  MLDataDB get _mlDataDBForCentroidVectorDb => MLDataDB.instance;
   ClusterCentroidVectorDB get _clusterCentroidVectorDB =>
       ClusterCentroidVectorDB.instance;
   Future<void>? _prepareClusterCentroidVectorDbFuture;
@@ -202,19 +200,7 @@ class ClusterFeedbackService<T> {
         return;
       }
 
-      final fileIDToCreationTime = await FilesDB.instance
-          .getFileIDToCreationTime();
-
-      final newFaceIdToClusterID = await FaceClustering.instance.reclusterFaces(
-        faceIDs,
-        fileIDToCreationTime: fileIDToCreationTime,
-        distanceThreshold: 0.20,
-      );
-      if (newFaceIdToClusterID.isEmpty) {
-        _logger.severe('No embeddings found for faces $faceIDs');
-        Bus.instance.fire(PeopleChangedEvent());
-        return;
-      }
+      final newFaceIdToClusterID = await _moveFacesToNewClusters(faceIDs);
 
       // Record rejection so removed faces are not suggested again.
       final notClusterIdToPersonId = <String, String>{};
@@ -235,6 +221,27 @@ class ClusterFeedbackService<T> {
       _logger.severe("Error in removeFilesFromPerson", e, s);
       rethrow;
     }
+  }
+
+  Future<Map<String, String>> _moveFacesToNewClusters(
+    List<String> faceIDs,
+  ) async {
+    final reclustered = await FaceClustering.instance.reclusterFaces(
+      faceIDs,
+      fileIDToCreationTime: await FilesDB.instance.getFileIDToCreationTime(),
+      distanceThreshold: 0.20,
+    );
+    final withoutEmbedding = {
+      for (final faceID in faceIDs)
+        if (!reclustered.containsKey(faceID)) faceID: newClusterID(),
+    };
+    if (withoutEmbedding.isNotEmpty) {
+      _logger.warning(
+        'No local embeddings for ${withoutEmbedding.length} faces, moving each to its own cluster',
+      );
+      await mlDataDB.forceUpdateClusterIds(withoutEmbedding);
+    }
+    return {...reclustered, ...withoutEmbedding};
   }
 
   Future<String> removeFaceFromPerson(
@@ -283,20 +290,14 @@ class ClusterFeedbackService<T> {
         final fileID = getFileIdFromFaceId<int>(faceID);
         return files.any((file) => file.uploadedFileID == fileID);
       });
-      final fileIDToCreationTime = await FilesDB.instance
-          .getFileIDToCreationTime();
-
-      final newFaceIdToClusterID = await FaceClustering.instance.reclusterFaces(
-        faceIDs,
-        fileIDToCreationTime: fileIDToCreationTime,
-        distanceThreshold: 0.20,
-      );
-      if (newFaceIdToClusterID.isEmpty) {
-        _logger.severe(
-          'No faces or embeddings found for cluster $clusterID that match the given files',
+      if (faceIDs.isEmpty) {
+        _logger.warning(
+          'No faces found for cluster $clusterID that match the given files',
         );
         return;
       }
+
+      await _moveFacesToNewClusters(faceIDs);
 
       Bus.instance.fire(
         PeopleChangedEvent(
@@ -334,16 +335,6 @@ class ClusterFeedbackService<T> {
       _logger.severe("Error in removeFaceFromCluster", e, s);
       rethrow;
     }
-  }
-
-  Future<void> addFacesToCluster(List<String> faceIDs, String clusterID) async {
-    final faceIDToClusterID = <String, String>{};
-    for (final faceID in faceIDs) {
-      faceIDToClusterID[faceID] = clusterID;
-    }
-    await mlDataDB.forceUpdateClusterIds(faceIDToClusterID);
-    Bus.instance.fire(PeopleChangedEvent());
-    return;
   }
 
   Future<List<ClusterSuggestion>> getAllLargePersonSuggestions() async {
@@ -1244,7 +1235,6 @@ class ClusterFeedbackService<T> {
 
   Future<void> _prepareClusterCentroidVectorDbForSuggestionsInternal() async {
     try {
-      if (!flagService.usearchForSuggestions) return;
       if (!flagService.hasGrantedMLConsent) return;
       if (!await _clusterCentroidVectorDB.isReady()) {
         await _mlDataDBForCentroidVectorDb
@@ -1265,7 +1255,6 @@ class ClusterFeedbackService<T> {
   }
 
   Future<bool> _canUseClusterCentroidVectorDbForSuggestions() async {
-    if (!flagService.usearchForSuggestions) return false;
     if (!flagService.hasGrantedMLConsent) return false;
     if (await _clusterCentroidVectorDB.isReady()) return true;
     unawaited(_prepareClusterCentroidVectorDbForSuggestions());
@@ -1461,19 +1450,10 @@ class ClusterFeedbackService<T> {
     Set<String> ignoredClusters, {
     int minClusterSize = 1,
   }) {
-    if (MLDataDB.isRustBackend) {
-      return StoreClusterAverages.refresh(
-        allClusterIdsToCountMap,
-        ignoredClusters,
-        minClusterSize: minClusterSize,
-      );
-    }
-    return DartClusterAverages.refresh(
+    return StoreClusterAverages.refresh(
       allClusterIdsToCountMap,
       ignoredClusters,
       minClusterSize: minClusterSize,
-      shouldPersistClusterSummaryUpdates:
-          _prepareClusterCentroidVectorDbFuture == null,
     );
   }
 

@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:photos/service_locator.dart";
+import "package:photos/services/rewind/rewind_asset_store.dart";
 import "package:photos/src/rust/api/rewind_api.dart" as rust;
 import "package:photos/ui/rewind/debug/sample_reports.dart";
 import "package:photos/ui/rewind/pages/badge_reveal_page.dart";
@@ -10,6 +11,7 @@ import "package:photos/ui/rewind/pages/ritual_streak_page.dart";
 import "package:photos/ui/rewind/pages/setup_pages.dart";
 import "package:photos/ui/rewind/pages/top_percent_page.dart";
 import "package:photos/ui/rewind/reel/rewind_video_export.dart";
+import "package:photos/ui/rewind/reel/rewind_video_job.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_viewer.dart";
 import "package:photos/ui/rewind/story/rewind_composer.dart";
@@ -72,18 +74,18 @@ class RewindGalleryPage extends StatefulWidget {
 }
 
 class _RewindGalleryPageState extends State<RewindGalleryPage> {
-  late final _assetsReady = rewindService.assets.prepare();
+  late final _assetsStatus = rewindService.assets.prepare();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Ente Rewind gallery")),
-      body: FutureBuilder<bool>(
-        future: _assetsReady,
-        builder: (context, ready) => switch (ready.data) {
+      body: FutureBuilder<RewindAssetsStatus>(
+        future: _assetsStatus,
+        builder: (context, status) => switch (status.data) {
           null => const Center(child: CircularProgressIndicator()),
-          false => const Center(child: Text("Rewind assets are unavailable")),
-          true => _list(context),
+          RewindAssetsStatus.ready => _list(context),
+          _ => const Center(child: Text("Rewind assets are unavailable")),
         },
       ),
     );
@@ -106,6 +108,9 @@ class _RewindGalleryPageState extends State<RewindGalleryPage> {
         await shareRewindVideo(
           context,
           pages: ready.pages,
+          audio: localSettings.isRewindMusicMuted()
+              ? RewindVideoAudio.silent
+              : RewindVideoAudio.music,
           loadMedia: ready.loadPhotosOf,
         );
       } finally {

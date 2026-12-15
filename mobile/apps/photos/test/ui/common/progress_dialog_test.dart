@@ -159,6 +159,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(await hideFuture, isTrue);
   });
+
+  testWidgets("hide completes without animation frames while app is paused", (
+    tester,
+  ) async {
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+
+    late ProgressDialog dialog;
+    await _pumpActionPage(
+      tester,
+      onPressed: (context) async {
+        dialog = ProgressDialog(context, isDismissible: false);
+        dialog.style(
+          message: "Loading...",
+          progressWidget: const SizedBox.shrink(),
+        );
+        await dialog.show();
+      },
+    );
+
+    await tester.tap(find.text("Run"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(dialog.isShowing(), isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+
+    final dismissed = await dialog.hide();
+    expect(dismissed, isTrue);
+    expect(dialog.isShowing(), isFalse);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+  });
 }
 
 Future<void> _pumpActionPage(

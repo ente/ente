@@ -1,10 +1,72 @@
 {
+  "allCleanedUp": "تم تنظيف الكل!",
+  "collectionCount": "{count, plural, zero{{count} مجموعات} one{مجموعة واحدة} two{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}",
+  "@collectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bringMemoriesTogether": "اجمع ذكرياتك معا",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
+  "createMyAccount": "إنشاء حسابي",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
+  "localGalleryPermissionDesc": "امنح الإذن للوصول إلى صورك وتنظيمها باستخدام خاصية التعرف على الوجوه، التي تتم معالجتها بالكامل على جهازك.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
+  "onboardingOrganizeDesc": "نظّم صورك ومقاطع الفيديو الخاصة بك. كل ذكرى، في مكان واحد.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
+  "oneDayInMonth": "يوم واحد في {month}",
+  "@oneDayInMonth": {
+    "description": "Title of a memory telling the story of a single day, when the place is unknown",
+    "placeholders": {
+      "month": {
+        "type": "String",
+        "example": "April 2022"
+      }
+    }
+  },
+  "oneDayInPlace": "يوم واحد في {place}",
+  "@oneDayInPlace": {
+    "description": "Title of a memory telling the story of a single day spent in a city",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Kyoto"
+      }
+    }
+  },
+  "thenAndNow": "قبل والان",
+  "@thenAndNow": {
+    "description": "Title of a memory comparing two photos of the same scene taken years apart"
+  },
+  "thenAndNowInPlace": "{place}, قبل والان",
+  "@thenAndNowInPlace": {
+    "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Zandvoort"
+      }
+    }
+  },
   "wallpaper": "خلفية",
-  "setWallpaper": "تعيين خلفية",
+  "setWallpaper": "تعيين كخلفية",
   "wallpaperHome": "الشاشة الرئيسية",
-  "wallpaperLock": "قفل الشاشة",
-  "wallpaperBoth": "الشاشة الرئيسية و قفل الشاشة",
+  "wallpaperLock": "شاشة القفل",
+  "wallpaperBoth": "الشاشة الرئيسية وشاشة القفل",
   "wallpaperSet": "تعيين خلفية",
+  "wallpaperFailed": "تعذّر تعيين الخلفية",
+  "wallpaperUnavailable": "لا يُسمح بتغيير خلفية الشاشة على هذا الجهاز",
+  "about": "حول",
   "acceptTrustInvite": "قبول الدعوة",
   "account": "الحساب",
   "accountCredentials": "سري",
@@ -19,17 +81,71 @@
       }
     }
   },
+  "accountRecovery": "استعادة الحساب",
+  "accountSetupIncompleteCreateAccount": "إعداد الحساب غير مكتمل. أنشئ حساباً لإتمام الإعداد.",
+  "@accountSetupIncompleteCreateAccount": {
+    "description": "Error shown when account exists but signup is incomplete"
+  },
+  "actionNotSupportedForSharedFiles": "{count, plural, zero{الإجراء غير مدعوم لـ {count} ملفات مشتركة} one{الإجراء غير مدعوم لملف مشترك واحد} two{الإجراء غير مدعوم لملفين مشتركين} few{الإجراء غير مدعوم لـ {count} ملفات مشتركة} many{الإجراء غير مدعوم لـ {count} ملفًا مشتركًا} other{الإجراء غير مدعوم لـ {count} ملف مشترك}}",
+  "@actionNotSupportedForSharedFiles": {
+    "description": "Message when action is not supported for shared files",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "actionNotSupportedOnFavouritesAlbum": "الإجراء غير مدعوم في ألبوم المفضلة",
+  "activeLinksWillShowUpHere": "ستظهر الروابط النشطة هنا",
   "activeSessions": "الجلسات النشطة",
   "@activeSessions": {
     "description": "Title for active sessions page"
   },
   "add": "إضافة",
+  "addAlbumWidgetPrompt": "أضف أداة الألبوم إلى الشاشة الرئيسية لتخصيصها هنا.",
+  "addANameAndPhoto": "إضافة اسم وصورة",
+  "addAnyway": "إضافة على أي حال",
   "addCode": "أضف رمز",
+  "addedAMemoryTo": "أضاف ذكرى إلى {albumName}",
+  "@addedAMemoryTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added a memory to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "addedBy": "تمت الإضافة بواسطة {emailOrName}",
   "@addedBy": {
     "placeholders": {
       "emailOrName": {}
+    }
+  },
+  "addedFilesToPerson": "{count, plural, zero{تمت إضافة {count} من الملفات إلى {personName}} one{تمت إضافة ملف واحد ({count}) إلى {personName}} two{تمت إضافة ملفين ({count}) إلى {personName}} few{تمت إضافة {count} ملفات إلى {personName}} many{تمت إضافة {count} ملفًا إلى {personName}} other{تمت إضافة {count} من الملفات إلى {personName}}}",
+  "@addedFilesToPerson": {
+    "description": "Toast shown after manually tagging one or more files to a person.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "personName": {
+        "type": "String",
+        "example": "Alex"
+      }
+    }
+  },
+  "addedNMemoriesTo": "أضاف {count} من الذكريات إلى {albumName}",
+  "@addedNMemoriesTo": {
+    "description": "Social notification action text shown after a person's name, for example 'John added 4 memories to Recents'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "addedSuccessfullyTo": "تمت الإضافة بنجاح إلى {albumName}",
@@ -38,16 +154,40 @@
       "albumName": {}
     }
   },
+  "addedToAlbums": "{count, plural, zero{أضيف بنجاح إلى {count} ألبومات} one{أضيف بنجاح إلى ألبوم واحد} two{أضيف بنجاح إلى ألبومين} few{أضيف بنجاح إلى {count} ألبومات} many{أضيف بنجاح إلى {count} ألبوم} other{أضيف بنجاح إلى {count} ألبوم}}",
+  "@addedToAlbums": {
+    "description": "Message shown when items are added to albums",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addedToQueue": "تمت الإضافة إلى قائمة انتظار المعالجة",
   "addEmail": "إضافة بريد إلكتروني",
+  "addFamilyMember": "إضافة فرد من العائلة",
   "addFiles": "إضافة ملفات",
   "addFromDevice": "إضافة من الجهاز",
   "addingPhotos": "جاري إضافة الصور",
   "addingToFavorites": "جارٍ الإضافة إلى المفضلة...",
+  "addItem": "{count, plural, one{إضافة عنصر} other{إضافة عناصر}}",
+  "@addItem": {
+    "description": "Page title while adding one or more items to album",
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "addItems": "إضافة عناصر",
   "addLocation": "إضافة موقع",
   "addLocationButton": "إضافة",
   "addMember": "إضافة عضو",
+  "addMemoriesWidgetPrompt": "أضف أداة الذكريات إلى الشاشة الرئيسية لتخصيصها هنا.",
   "addMore": "إضافة المزيد",
   "addName": "إضافة اسم",
+  "addNew": "إضافة",
+  "@addNew": {
+    "description": "Text to add a new item (location tag, album, caption etc)"
+  },
   "addNewEmail": "إضافة بريد إلكتروني جديد",
   "addOnPageSubtitle": "تفاصيل الإضافات",
   "addOns": "الإضافات",
@@ -58,15 +198,34 @@
       "storageAmount": {}
     }
   },
+  "addPage": "إضافة صفحة",
+  "@addPage": {
+    "description": "Button to capture another page in the document scanner"
+  },
+  "addPeopleWidgetPrompt": "أضف أداة الأشخاص إلى الشاشة الرئيسية لتخصيصها هنا.",
+  "addPerson": "إضافة شخص",
+  "@addPerson": {
+    "description": "Title for the manual tagging flow where user selects a person to tag files with."
+  },
   "addPhotos": "إضافة صور",
   "addSelected": "إضافة المحدد",
   "addTag": "إضافة وسم",
+  "addTo": "إضافة إلى",
   "addToAlbum": "إضافة إلى الألبوم",
   "addToCollection": "إضافة إلى المجموعة",
+  "addToCollections": "إضافة إلى مجموعات",
   "addToEnte": "إضافة إلى Ente",
   "addToHiddenAlbum": "إضافة إلى الألبوم المخفي",
+  "addToPerson": "إضافة إلى شخص",
+  "@addToPerson": {
+    "description": "Action label to add selected files to an existing person."
+  },
+  "addTrustedContact": "إضافة جهة موثوقة",
+  "addTrustedPerson": "إضافة شخص موثوق",
+  "addUpTo5MembersFree": "إضافة حتى 5 أعضاء مجانا",
   "addYourPhotosNow": "أضف صورك الآن",
   "adjust": "تعديل",
+  "adjustCrop": "تحديد القص",
   "admin": "مشرف",
   "admiringThem": "الإعجاب بـ {name}",
   "@admiringThem": {
@@ -75,14 +234,48 @@
     }
   },
   "advanced": "متقدم",
+  "aerialViews": "مناظر جوية",
   "after1Day": "بعد يوم",
   "after1Hour": "بعد ساعة",
   "after1Month": "بعد شهر",
   "after1Week": "بعد أسبوع",
   "after1Year": "بعد سنة",
+  "albumDescriptionHint": "ضع وصف للألبوم",
+  "albumEditsWillNotBeSaved": "لن يتم حفظ تعديلاتك لهذا الألبوم",
+  "albumLayout": "تخطيط الألبوم",
   "albumName": "اسم الألبوم",
   "albums": "الألبومات",
+  "albumsCount": "{count, plural, zero{{count} ألبومات} one{ألبوم واحد} two{ألبومان} few{{count} ألبومات} many{{count} ألبومًا} other{{count} ألبوم}}",
+  "@albumsCount": {
+    "description": "Number of albums with pluralization",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "albumsOnDevicePermissionCta": "السماح بالوصول",
+  "albumsOnDevicePermissionDescription": "تُصنَّف صورك تلقائيًا بفضل تقنية التعرف على الوجوه، مباشرةً على جهازك.",
+  "@albumsOnDevicePermissionDescription": {
+    "description": "Body of the on-device albums empty state shown before photo access is granted"
+  },
+  "albumsOnEnteEmptyCta": "تحديد ألبومات للنسخ الاحتياطي",
+  "albumsOnEnteEmptyDescription": "يمكنك الوصول إليها من أي جهاز ومشاركتها مع من تحب.",
+  "@albumsOnEnteEmptyDescription": {
+    "description": "Body of the Ente albums empty state, under the title 'Back up your memories'"
+  },
   "albumsOnEnteEmptyTitle": "النسخ الاحتياطي لذكرياتك",
+  "albumsReceivedEmptyDescription": "تظهر الألبومات المشتركة معك جاهزة للمشاهدة والحفظ.",
+  "@albumsReceivedEmptyDescription": {
+    "description": "Body of the received albums empty state"
+  },
+  "albumsReceivedEmptyTitle": "ذكريات مشتركة معك",
+  "albumsSharedEmptyDescription": "يمكن لأحبائك المشاهدة والتفاعل وإضافة التعليقات بدون حاجة لحساب.",
+  "@albumsSharedEmptyDescription": {
+    "description": "Body of the shared albums and feed empty states, under the title 'Share your memories'"
+  },
+  "albumsSharedEmptyTitle": "شارك ذكرياتك.",
+  "albumsWidgetDesc": "حدد الألبومات التي تريد ظهورها على شاشتك الرئيسية.",
   "albumTitle": "عنوان الألبوم",
   "albumUpdated": "تم تحديث الألبوم",
   "algorithm": "الخوارزمية",
@@ -92,12 +285,16 @@
   "allFilesAlreadyMarkedAsImportant": "جميع العناصر محددة كمهمة بالفعل",
   "allMemoriesPreserved": "تم حفظ جميع الذكريات",
   "allow": "السماح",
+  "allowAccessToYourPhotos": "السماح بالوصول إلى صورك",
   "allowAddingPhotos": "السماح بإضافة الصور",
   "@allowAddingPhotos": {
     "description": "Switch button to enable uploading photos to a public link"
   },
   "allowAppToOpenSharedAlbumLinks": "السماح للتطبيق بفتح روابط الألبومات المشتركة",
   "allowDownloads": "السماح بالتنزيلات",
+  "allowJoining": "السماح بالانضمام",
+  "allowJoiningAlbum": "السماح بالانضمام للألبوم",
+  "allowJoiningDescription": "يمكن للمشاهدين الذين لديهم حساب Ente الانضمام إلى ألبومك والاطّلاع على تحديثاته.",
   "allowPermBody": "يرجى السماح بالوصول إلى صورك من الإعدادات حتى يتمكن Ente من عرض نسختك الاحتياطية ومكتبتك.",
   "allowPermTitle": "السماح بالوصول إلى الصور",
   "allPersonGroupingWillReset": "سيتم إعادة تعيين جميع تجمعات هذا الشخص، وستفقد جميع الاقتراحات المقدمة لهذا الشخص.",
@@ -106,7 +303,12 @@
     "description": "Shown when the All tab has no active codes but Trash contains codes"
   },
   "allWillShiftRangeBasedOnFirst": "هذه هي الأولى في المجموعة. سيتم تغيير تواريخ الصور المحددة الأخرى تلقائيًا بناءً على هذا التاريخ الجديد.",
+  "almostDone": "على وشك الانتهاء...",
+  "alreadyAdded": "تمت الإضافة مسبقاً",
+  "alreadyHaveAnAccount": "لديك حساب سابقا؟",
   "analysis": "تحليل",
+  "analyzingPhotosLocally": "جاري تحليل صورك محليا...",
+  "and1Other": "و 1 آخر",
   "androidBiometricHint": "التحقق من الهوية",
   "@androidBiometricHint": {
     "description": "Hint message advising the user how to authenticate with biometrics. It is used on Android side. Maximum 60 characters."
@@ -119,9 +321,31 @@
   "@androidSignInTitle": {
     "description": "Message showed as a title in a dialog which indicates the user that they need to scan biometric to continue. It is used on Android side. Maximum 60 characters."
   },
+  "andXOthers": "وآخرون ({count})",
+  "@andXOthers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "aNewVersionOfEnteIsAvailable": "يتوفر إصدار جديد من Ente.",
+  "aNewVersionOfEnteLockerIsAvailable": "يتوفر إصدار جديد من Ente Locker.",
+  "anythingElse": "أي شيء آخر؟",
+  "@anythingElse": {
+    "description": "Label for optional account deletion feedback"
+  },
+  "appearance": "إعدادات المظهر",
   "appIcon": "أيقونة التطبيق",
   "appleId": "معرّف Apple",
+  "applePhotosUnsupportedResource": "هذا المِلَفّ لا يمكن حفظه في صور Apple. ستبقى تشاهده في Ente.",
+  "@applePhotosUnsupportedResource": {
+    "description": "Shown when iOS Photos rejects a file while saving to gallery because the media resource is invalid or unsupported"
+  },
+  "appLock": "قفل التطبيق",
+  "@appLock": {
+    "description": "App lock setting title"
+  },
   "appLockDescription": "اختر نوع قُفْل الشاشة: افتراضي أو مخصص.",
   "@appLockDescription": {
     "description": "Description of app lock feature"
@@ -132,37 +356,82 @@
   "apply": "تطبيق",
   "applyCodeTitle": "تطبيق الرمز",
   "appstoreSubscription": "اشتراك متجر App Store",
+  "appVersion": "الإصدار {versionValue}",
+  "@appVersion": {
+    "placeholders": {
+      "versionValue": {}
+    }
+  },
+  "architecture": "أيقونات التصميم",
   "archive": "الأرشيف",
   "@archive": {
     "description": "Action of 'Archiving' an element"
   },
   "archiveAlbum": "أرشفة الألبوم",
+  "archiveCollectionName": "الأرشيف",
+  "@archiveCollectionName": {
+    "description": "Name of the 'Archive' collection"
+  },
+  "archivedItemsWillShowUpHere": "ستظهر العناصر المؤرشفة هنا",
   "archiving": "جارٍ الأرشفة...",
   "areThey": "هل هم ",
   "areYouSure": "هل أنت متأكد؟",
   "@areYouSure": {
     "description": "Confirmation dialog title"
   },
+  "areYouSureDeleteFiles": "هل أنت متأكد انك ستحذف هذه الملفات؟",
   "areYouSureRemoveThisFaceFromPerson": "هل أنت متأكد من رغبتك في إزالة هذا الوجه من هذا الشخص؟",
+  "areYouSureRemoveThisPersonTag": "هل متأكد انك تريد حذف وسم هذا الشخص؟",
   "areYouSureThatYouWantToLeaveTheFamily": "هل أنت متأكد من رغبتك في مغادرة الخطة العائلية؟",
   "areYouSureYouWantToCancel": "هل أنت متأكد من رغبتك في الإلغاء؟",
   "areYouSureYouWantToChangeYourPlan": "هل أنت متأكد من رغبتك في تغيير خطتك؟",
   "areYouSureYouWantToExit": "هل أنت متأكد من رغبتك في الخروج؟",
   "areYouSureYouWantToIgnoreThesePersons": "هل أنت متأكد أنك تريد تجاهل هؤلاء الأشخاص؟",
   "areYouSureYouWantToIgnoreThisPerson": "هل أنت متأكد من أنك تريد تجاهل هذا الشخص؟",
+  "areYouSureYouWantToLogout": "هل أنت متأكد انك تريد تسجيل الخروج؟",
+  "@areYouSureYouWantToLogout": {
+    "description": "Confirmation message before logout"
+  },
   "areYouSureYouWantToRenew": "هل أنت متأكد من رغبتك في التجديد؟",
   "areYouSureYouWantToResetThisPerson": "هل أنت متأكد من رغبتك في إعادة تعيين هذا الشخص؟",
+  "areYouSureYouWantToShowThesePeopleInPeopleSectionAgain": "هل انت متأكد انك تريد إظهار هؤلاء الأشخاص في قسم الأشخاص مجددا؟",
+  "areYouSureYouWantToShowThisPersonInPeopleSectionAgain": "هل انت متأكد انك تريد إظهار هذا الشخص في قسم الأشخاص مجددا؟",
+  "askAQuestion": "إسأل سؤالاً",
   "askCancelReason": "تم إلغاء اشتراكك. هل ترغب في مشاركة السبب؟",
+  "attachLogs": "ألحِق السجلات",
+  "attachLogsHelper": "ساعدنا نكتشف الخطأ بسرعة",
   "authenticateGeneric": "الرجاء المصادقة",
   "authenticating": "جارٍ المصادقة...",
+  "authenticationFailedPleaseTryAgain": "فشل المصادقة، اعد المحاولة مجدداً",
+  "@authenticationFailedPleaseTryAgain": {
+    "description": "Error message when authentication fails"
+  },
   "authenticationSuccessful": "تمت المصادقة بنجاح!",
   "@authenticationSuccessful": {
     "description": "Success message when authentication is successful"
   },
+  "authenticatorCodesCount": "{count, plural, zero {لا يوجد رمز المصادقة} one{رمز مصادقة واحد} two {رمزي مصادقة} few {{formattedCount} رموز مصادقة} many {{formattedCount} رمز مصادقة} other{{formattedCount} رمز مصادقة}}",
+  "@authenticatorCodesCount": {
+    "description": "Delete impact row for Auth data",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formattedCount": {
+        "type": "String"
+      }
+    }
+  },
+  "authToChangeEmailVerificationSetting": "يرجى المصادقة لتغيير التحقق من البريد الإلكتروني",
+  "authToChangeLockscreenSetting": "يرجى المصادقة لتغيير إعدادات قفل الشاشة",
+  "authToChangeYourEmail": "يرجى المصادقة لتغيير بريدك الإلكتروني",
+  "authToChangeYourPassword": "يرجى المصادقة لتغيير كلمة المرور",
   "authToConfigureTwofactorAuthentication": "يرجى المصادقة لإعداد المصادقة الثنائية.",
   "authToExportCodes": "الرجاء المصادقة لتصدير الرموز الخاصة بك",
+  "authToInitiateAccountDeletion": "إفتح لحذف حسابك",
   "authToInitiateSignIn": "الرجاء المصادقة لبدء تسجيل الدخول للنسخ الاحتياطي.",
   "authToManageLegacy": "يرجى المصادقة لإدارة جهات الاتصال الموثوقة الخاصة بك.",
+  "authToManageLegacyKit": "يرجى المصادقة لإدارة حزم استرداد الحساب",
   "authToSetBackupPassword": "يرجي المصادقة لتعيين كلمة مرور النسخة الاحتياطية",
   "authToUpdateBackupPassword": "يرجي المصادقة لتحديث كلمة مرور النسخة الاحتياطية",
   "authToViewPasskey": "يرجى المصادقة لعرض مفتاح المرور الخاص بك.",
@@ -172,8 +441,10 @@
     "description": "Message prompting authentication to view secrets"
   },
   "authToViewTrashedFiles": "يرجى المصادقة لعرض ملفاتك المحذوفة",
+  "authToViewYourActiveSessions": "يرجى المصادقة لترى الجلسات النشطة",
   "authToViewYourHiddenFiles": "يرجى المصادقة للوصول إلى ملفاتك المخفية",
   "authToViewYourMemories": "يرجى المصادقة لعرض ذكرياتك.",
+  "authToViewYourRecoveryKey": "يرجى المصادقة لترى مفتاح الإسترداد",
   "autoAddPeople": "إضافة الأشخاص التلقائية",
   "autoAddToAlbum": "إضافة تلقائية إلى الألبوم",
   "autoCastDialogBody": "سترى أجهزة Cast المتاحة هنا.",
@@ -182,8 +453,17 @@
   "@autoLock": {
     "description": "Auto lock setting title"
   },
+  "autoLockFeatureDescription": "الزمن الذي يقضيه التطبيق ليقفل عند نقله إلى الخلفية",
+  "@autoLockFeatureDescription": {
+    "description": "Description of auto lock feature"
+  },
+  "autoLogoutMessage": "بسبب مشاكل تقنية، لقد تم تسجيل خروجك. نعتذر عن هذا الإزعاج.",
   "automaticallyAnalyzeAndSplitGrouping": "سنقوم تلقائيا بتحليل المجموعة لتحديد ما إذا كان هناك عدة أشخاص، وفصلهم مرة أخرى. قد يستغرق هذا بضع ثوان.",
   "autoPair": "إقران تلقائي",
+  "autoUploadFromThisDeviceFolder": "الرفع التلقائي من مجلدات الجهاز هذا",
+  "babySmiles": "الطفل إبتسم",
+  "backedUp": "تم النسخ الإحتياطي",
+  "backedUpAutomatically": "النسخ الإحتياطي تلقائياً",
   "backedUpFolders": "المجلدات المنسوخة احتياطيًا",
   "background": "خلفية",
   "backgroundWithThem": "مناظر جميلة مع {name}",
@@ -192,30 +472,96 @@
       "name": {}
     }
   },
+  "backingUpLastSevenDaysPhotos": "نسخ الإحتياطي لجميع الصور التي موجودة منذ 7 ايام",
   "backup": "النسخ الاحتياطي",
+  "backupAndSync": "النسخ الإحتياطي والمزامنة",
+  "backupAndSyncDesc": "النسخ الإحتياطي التلقائي وحالة المزامنة والمرفوعات",
   "backupCreated": "تم إنشاء نسخة احتياطية!",
   "backupFailed": "فشل النسخ الاحتياطي",
   "backupFile": "نسخ احتياطي للملف",
   "backupFolderLabel": "مجلد النسخ الاحتياطية:",
+  "backupLatestPhotos": "نسخ إحتياطي لأخر الصور",
+  "@backupLatestPhotos": {
+    "description": "Button on the photo permission screen that backs up only recent photos"
+  },
   "backupLocationChoiceDescription": "أين تريد حفظ نُسخك الاحتياطية؟",
+  "backupMode": "وضع النسخ الإحتياطي",
+  "backupModeBackingUpItems": "{count, plural, zero {لا ينسخ إحتياطياً شيء} one{ينسخ إحتياطياً عنصراً واحداً} two {ينسخ إحتياطياً عنصرين} few {ينسخ إحتياطياً {formattedCount} عناصر} many {ينسخ إحتياطياً {formattedCount} عنصر} other{ينسخ إحتياطياً {formattedCount} عناصر}}",
+  "@backupModeBackingUpItems": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "12546"
+      },
+      "formattedCount": {
+        "type": "String",
+        "example": "12,546"
+      }
+    }
+  },
+  "backupModeCheckingForMoreItems": "تحقق للمزيد من العناصر",
+  "backupModeFinishYourBackup": "إنهي نسخك الإحتياطي",
+  "backupModeKeepAppOpen": "تفعيل وضع النسخ الإحتياطي",
+  "backupModeNoBackupInProgress": "لا نسخ إحتياطي قيد التنفيذ",
+  "backupModeNoBackupInProgressDescription": "إبدا النسخ الإحتياطي وثم عد إلى وضع النسخ الإحتياطي",
+  "backupModePlugInPhone": "إشحن هاتفك. النسخ الإحتياطي يستعمل البطارية",
+  "backupModePreservingYourMemories": "تُحفظ ذكرياتك",
+  "backupModeScreenDimmingDescription": "الشاشة تُعتَم لحفظ البطارية. إضغطها للعودة.",
+  "backupModeScreenWillDim": "أبقِ Ente شغال لينهي نسخك الإحتياطي.",
+  "backupModeSettingsDescription": "أبقِ التطبيق مفتوحاً لإنهاء نسخك الإحتياطي",
+  "backupModeStart": "بِدء وضع النسخ الإحتياطي",
+  "backupModeStayInEnte": "إبقى داخل Ente. تبديل التطبيقات يوقف مؤقتاً نسخك الإحتياطي.",
+  "backupModeTapToWakeScreen": "إضغط لإيقاظ الشاشة",
+  "backupOnlyNewPhotos": "فقط إنسخ إحتياطياً الصور الجديدة",
+  "backupOnlyNewPhotosAllFoldersSelected": "جميع المجلدات مختارة للنسخ الإحتياطي.\n\nيمكنك المتابعة الأن، أو تحديث المجلدات المختارة.",
+  "backupOnlyNewPhotosNoFoldersSelectedContinue": "لا يوجد حاليا مجلدات مختارة للنسخ الإحتياطي.\n\nيمكنك المتابعة الأن، أو تحديث المجلدات المختارة.",
+  "backupOnlyNewPhotosNoFoldersSelectedRequire": "لا يوجد حاليا مجلدات مختارة للنسخ الإحتياطي.\n\nيرجى إختيار مجلدات للمتابعة.",
+  "backupOnlyNewPhotosWarningBody": "أنت حاليا تنسخ إحتياطياً صور من {formattedDate}. يرجى تحديث إعداداتك لنسخ الإحتياطي لجميع الصور.",
+  "@backupOnlyNewPhotosWarningBody": {
+    "description": "Warning shown when backup-only-new is enabled and user changes folders.",
+    "placeholders": {
+      "formattedDate": {
+        "type": "String",
+        "example": "Jan 5, 2026"
+      }
+    }
+  },
   "backupOverMobileData": "النسخ الاحتياطي عبر بيانات الجوال",
   "backupPasswordCleared": "تم محو كلمة مرور النسخة الاحتياطية",
   "backupPasswordHint": "ستقوم كلمة المرور بتشفير نسختك الاحتياطية.",
   "backupSettings": "إعدادات النسخ الاحتياطي",
   "backupStatus": "حالة النسخ الاحتياطي",
   "backupStatusDescription": "ستظهر العناصر التي تم نسخها احتياطيًا هنا",
+  "backupToEnte": "النسخ الإحتياطي إلى Ente",
   "backupVideos": "النسخ الاحتياطي لمقاطع الفيديو",
   "beach": "رمال وبحر",
   "birthday": "تاريخ الميلاد",
+  "birthdayJoy": "بهجة عيد الميلاد",
   "birthdays": "أعياد الميلاد",
+  "black": "أسود",
+  "blockLegacyKitRecoveryMessage": "حظر عملية الإسترداد الحالية\nلاحظ انه يمكنهم بدء عملية إسترداد جديدة",
   "blog": "المدونة",
-  "bothIssuerAndAccountCanNotBeEmpty": "لا يمكن أن يكون المُصدر والحساب فارغًا",
+  "blurred": "مغبش",
+  "bringYourFamilyAlong": "إجلب عائلتك معاك",
+  "browseHelpPages": "تصفح صفحة المساعدة",
   "brushColor": "لون الفرشاة",
+  "byAgreeing": "بالمتابعة، أنت تقبل <terms>شروط الخدمة</terms> و <policy>سياسة الخصوصية</policy>.",
   "cachedData": "البيانات المؤقتة",
   "calculating": "جارٍ الحساب...",
+  "camera": "كاميرا",
+  "campingMoments": "لحظة نار المخيم",
   "cancel": "إلغاء",
+  "back": "عودة",
   "@cancel": {
     "description": "Cancel button label"
+  },
+  "cancelInvite": "ألغي الدعوة",
+  "@cancelInvite": {
+    "description": "Title for cancel invite confirmation dialog"
+  },
+  "cancelInviteDesc": "إذا حذفت هذه الدعوة، ستحتاج إلى إرسال واحدة جديدة إذا غيرت رأيك.",
+  "@cancelInviteDesc": {
+    "description": "Description for cancel invite confirmation dialog"
   },
   "cancelOtherSubscription": "يرجى إلغاء اشتراكك الحالي من {paymentProvider} أولاً.",
   "@cancelOtherSubscription": {
@@ -229,6 +575,15 @@
     }
   },
   "cancelRecovery": "إلغاء استرداد الحساب",
+  "cancelRecoveryDesc": "هل أنت متأكد من أنك تريد إلغاء استرداد حساب {email}؟",
+  "@cancelRecoveryDesc": {
+    "description": "Description for cancel recovery confirmation dialog",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "cancelSubscription": "إلغاء الاشتراك",
   "cannotAddMoreFilesAfterBecomingViewer": "لن يتمكن {name} من إضافة عناصر إلى المجموعة بعد أن يصبح مشاهداً.",
   "@cannotAddMoreFilesAfterBecomingViewer": {
@@ -241,40 +596,100 @@
     }
   },
   "cannotDeleteSharedFiles": "لا يمكن حذف الملفات المشتركة",
+  "cannotMoveToSharedAlbums": "لا يمكن النقل إلى الألبومات المشتركة",
+  "cannotMoveToSharedAlbumsMessage": "العناصر يمكن إضافتها إلى الألبومات المشتركة، ولا تُنقل. هل تريد إضافتها؟",
   "canNotOpenBody": "عذرًا، لا يمكن فتح هذا الألبوم في التطبيق.",
   "canNotOpenTitle": "لا يمكن فتح هذا الألبوم",
+  "cannotUpdateRecoveryTime": "لا يمكن تحديث وقت الإسترداد",
+  "cannotUpdateRecoveryTimeMessage": "وقت الإسترداد لا يمكن تغييرها أثناء وجود جلسة إستعادة نشطة. يرجى الرفض او الإنتظار حتى تنتهي الإستعادة بنجاح.",
   "canOnlyCreateLinkForFilesOwnedByYou": "يمكن إنشاء رابط للملفات التي تملكها فقط.",
   "canOnlyRemoveFilesOwnedByYou": "يمكنك فقط إزالة الملفات التي تملكها.",
   "castAlbum": "بث الألبوم",
+  "castInstruction": "زر {castUrl} على جهاز الذي تريد ان يضاف.",
+  "@castInstruction": {
+    "description": "Instructions shown when pairing a device to play an album on TV.",
+    "placeholders": {
+      "castUrl": {
+        "type": "String",
+        "example": "https://cast.ente.com"
+      }
+    }
+  },
   "castIPMismatchBody": "يرجى التأكد من أنك متصل بنفس الشبكة المتصل بها التلفزيون.",
   "castIPMismatchTitle": "فشل بث الألبوم",
+  "cat": "قطة",
   "centerPoint": "نقطة المركز",
+  "changeEmail": "غير البريد الإلكتروني",
+  "@changeEmail": {
+    "description": "Change email button label"
+  },
   "changeLocationOfSelectedItems": "تغيير موقع العناصر المحددة؟",
+  "changePassword": "غير كلمة المرور",
   "changePasswordTitle": "تغيير كلمة المرور",
   "@changePasswordTitle": {
     "description": "Change password title"
   },
   "changePermissions": "تغيير الصلاحيات",
+  "changeYourReferralCode": "غير رمزك",
+  "checkForUpdates": "تحقق من التحديثات",
+  "checkInboxAndSpamFolder": "يرجى التحقق في علبة البريد (و المزعج) لإكمال التحقق",
+  "@checkInboxAndSpamFolder": {
+    "description": "Message asking user to check inbox and spam folder"
+  },
   "checking": "جارٍ التحقق...",
   "checkingModels": "جارٍ فحص النماذج...",
+  "checkStatus": "حالة التحقق",
+  "@checkStatus": {
+    "description": "Check status button label"
+  },
+  "chooseAlbumsToBackup": "إختر الألبومات انسخها إحتياطياً",
+  "@chooseAlbumsToBackup": {
+    "description": "Button on the photo permission screen that opens album selection for backup"
+  },
+  "chooseARecoveryTime": "إختر وقت الإستعادة",
   "chooseBackupLocation": "اختر موقع النسخة الاحتياطية",
   "chooseFromAnExistingContact": "اختر من جهة اتصال موجودة",
   "chooseIcon": "اختر أيقونة",
+  "chooseYourPlan": "إختر خطتك",
   "city": "في المدينة",
+  "citySunsets": "توهج الغروب المدينة",
+  "claimedByYou": "حُصلت بواسطتك",
+  "cleanedUpSimilarImages": "أنت حررت {size} من مساحة تخزينك",
+  "@cleanedUpSimilarImages": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "cleanUncategorized": "تنظيف غير المصنف",
   "cleanUncategorizedDescription": "إزالة جميع الملفات من قسم 'غير مصنف' الموجودة في ألبومات أخرى.",
+  "cleanupComplete": "تم التنظيف",
+  "cleanupHiddenFiles": "تنظيف الملفات المخفية",
+  "cleanupHiddenFilesDescription": "بعض الملفات في الألبومات المخفية ستبقى موجودة في الألبومات الخير مخفية مما يجعلها ظاهرة خارج قسم المخفيات. تنظيفها سيحذفهم من الألبومات الغير مخفية.",
   "clearAllFilters": "مسح جميع عوامل التصفية",
   "clearBackupFolder": "مسح مجلد النسخ الاحتياطية",
   "clearBackupPassword": "محو كلمة مرور النسخة الاحتياطية",
   "clearCaches": "مسح ذاكرة التخزين المؤقت",
   "clearingTrash": "جارٍ إفراغ سلة المهملات...",
+  "clearSelection": "إلغاء التحديد",
   "clickToInstallOurBestVersionYet": "انقر لتثبيت أفضل إصدار لنا حتى الآن",
   "close": "إغلاق",
+  "closeBy": "متقاربة",
+  "@closeBy": {
+    "description": "Appears in the similar images page, to indicate that the images are close in terms of appearance"
+  },
+  "closeFamilyConfirmBody": "جميع الأعضاء سيخسرو الوصول إلى التخزين المشترك. هذا لا يمكن إلغاؤه.",
+  "closeFamilyConfirmTitle": "غلق الخطة العائلية؟",
+  "closeFamilyPlan": "غلق الخطة العائلية",
+  "closest": "الأقرب",
+  "cloudOnly": "حذف المحلي",
   "clusteringProgress": "تقدم التجميع",
   "codeAppliedPageTitle": "تم تطبيق الرمز",
   "codeChangeLimitReached": "عذرًا، لقد تجاوزت الحد المسموح به لتعديلات الرمز.",
   "codeCopiedToClipboard": "تم نسخ الرمز إلى الحافظة",
   "codeIssuerHint": "المصدِّر",
+  "collabLinkSectionDescription": "إجعل الناس يضيفون صور بدون حساب Ente",
   "collaborator": "متعاون",
   "collageLayout": "التخطيط",
   "collageSaved": "تم حفظ الكولاج في المعرض.",
@@ -286,9 +701,52 @@
   "collectionLabel": "مجموعة",
   "collectionRenamedSuccessfully": "تمت إعادة تسمية المجموعة بنجاح",
   "collections": "المجموعات",
+  "collectionsDeletedSuccessfully": "{count, plural, zero {{count} مجموعة تم حذفها بنجاح} one{مجموعة واحدة حذفت بنجاح} two {مجموعتين حذفت بنجاح} few {{count} مجموعات حذفت بنجاح} many {{count} مجموعة حذفت بنجاح} other{{count} مجموعة حذفت بنجاح}}",
+  "@collectionsDeletedSuccessfully": {
+    "description": "Success message when collections are deleted",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "collectionUpdated": "المجموعات حُدثت",
   "collectPhotos": "جمع الصور",
   "color": "اللون",
+  "commentAndReact": "تعليق وتفاعل",
+  "commentedOnAPhoto": "عُلِق على الصورة",
+  "@commentedOnAPhoto": {
+    "description": "Social notification action text shown after a person's name, for example 'John commented on a photo'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter."
+  },
+  "commentedOnAVideo": "عُلِق على الفيديو",
+  "@commentedOnAVideo": {
+    "description": "Social notification action text shown after a person's name, for example 'John commented on a video'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter."
+  },
+  "commentedOnYourPhoto": "عُلِق على صورتك",
+  "@commentedOnYourPhoto": {
+    "description": "Social notification action text shown after a person's name, for example 'John commented on your photo'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter."
+  },
+  "commentedOnYourVideo": "عُلِق على فيديوهك",
+  "@commentedOnYourVideo": {
+    "description": "Social notification action text shown after a person's name, for example 'John commented on your video'. Make sure the translation reads naturally with a name before it, and do not capitalize the first letter."
+  },
+  "commentHint": "قل شيئا رائع!",
+  "@commentHint": {
+    "description": "Placeholder text for comment input field"
+  },
+  "comments": "تعليقات",
+  "commentsCount": "{count, plural, =0{لا بوجد تعليقات} one{تعليق واحد} two {تعليقين} few {{count} تعليقات} many {{count} تعليق} other{{count} تعليق}}",
+  "@commentsCount": {
+    "description": "Number of comments with pluralization",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "compactMode": "الوضع المضغوط",
+  "comparingImageDetails": "مقارنة تفاصيل الصورة...",
   "confirm": "تأكيد",
   "@confirm": {
     "description": "Confirm button label"
@@ -307,6 +765,23 @@
       }
     }
   },
+  "confirmAddingTrustedContacts": "انت على وشك إضافة {count} إلى جهات الاتصال الموثوقة. هم قادرين على إستعادة حسابك إذا لم تدخل حسابك لمدة {numOfDays} يوم.",
+  "@confirmAddingTrustedContacts": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      },
+      "numOfDays": {
+        "type": "int",
+        "example": "30"
+      }
+    }
+  },
+  "confirmDeleteAccountAcrossApps": "أنا افهم ان هذا سيحذف بياناتي في Ente Photos و Ente Auth و Ente Locker.",
+  "@confirmDeleteAccountAcrossApps": {
+    "description": "Checkbox label for final account deletion confirmation"
+  },
   "confirmPassword": "تأكيد كلمة المرور",
   "@confirmPassword": {
     "description": "Confirm password field label"
@@ -314,6 +789,8 @@
   "confirmPlanChange": "تأكيد تغيير الخطة",
   "confirmRecoveryKey": "تأكيد مفتاح الاسترداد",
   "confirmUpdatingkey": "هل أنت متأكد من أنك تريد تحديث المفتاح السري؟",
+  "confirmYourRecoveryKey": "أكِد مفتاح إستردادك",
+  "congratulations": "مبروك!",
   "connectToDevice": "الاتصال بالجهاز",
   "contactDetails": "تفاصيل الاتصال",
   "contactDetailsHint": "رقم الهاتف أو البريد الإلكتروني أو معلومات اتصال أخرى",
@@ -326,10 +803,27 @@
   "@contactSupport": {
     "description": "Contact support button label"
   },
+  "contactUs": "تواصل معنا",
+  "@contactUs": {
+    "description": "Button label for contacting Ente support"
+  },
+  "contactToManageSubscription": "يرجى التواصل معنا عبر support@ente.com لإدارة إشتراكك في {provider}.",
+  "@contactToManageSubscription": {
+    "placeholders": {
+      "provider": {}
+    }
+  },
+  "continueInMailApp": "أكمل في تطبيق البريد",
+  "continueLabel": "أكمل",
+  "@continueLabel": {
+    "description": "Continue button label"
+  },
+  "continueWithoutAccount": "أكمل من دون حساب",
   "convertToAlbum": "تحويل إلى ألبوم",
   "copied": "تم النسخ",
   "copiedNextToClipboard": "تم نسخ الرموز التالية إلى الحافظة",
   "copiedToClipboard": "تم النسخ إلى الحافظة",
+  "copyAllToClipboard": "إنسخ الكل إلى الحافظة",
   "copyEmailAddress": "نسخ عنوان البريد الإلكتروني",
   "@copyEmailAddress": {
     "description": "Button to copy email address to clipboard"
@@ -338,6 +832,23 @@
   "copypasteThisCodentoYourAuthenticatorApp": "انسخ هذا الرمز وألصقه\n في تطبيق المصادقة الخاص بك",
   "couldNotBackUpTryLater": "لم نتمكن من نسخ بياناتك احتياطيًا.\nسنحاول مرة أخرى لاحقًا.",
   "couldNotFreeUpSpace": "تعذر تحرير المساحة.",
+  "couldNotLoadAlbums": "لا يمكن تحميل الألبومات",
+  "@couldNotLoadAlbums": {
+    "description": "Error when albums fail to load"
+  },
+  "couldNotLoadLikes": "لا يمكن تحميل الإعجابات",
+  "@couldNotLoadLikes": {
+    "description": "Error when likes fail to load"
+  },
+  "couldNotLoadPhotos": "لا يمكن تحميل هذه الصور",
+  "@couldNotLoadPhotos": {
+    "description": "Shown in a memory when its photos cannot be loaded, next to a retry button"
+  },
+  "couldNotLoadSelectedPhoto": "لا يمكن تحميل الصور المختارة",
+  "@couldNotLoadSelectedPhoto": {
+    "description": "Toast when the selected contact photo cannot be loaded"
+  },
+  "couldNotLoadUploads": "لا يمكن تحميل مرفوعات الضيف",
   "couldNotOpenFile": "تعذر فتح العنصر: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
@@ -348,33 +859,75 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "لا يمكن بدء الصورة في الصورة",
   "couldNotUpdateSubscription": "تعذر تحديث الاشتراك.",
   "count": "العدد",
+  "craftingMemoriesFirstHalf": "صنع",
+  "craftingMemoriesSecondHalf": "ذكريات",
   "crashAndErrorReporting": "الإبلاغ عن الأعطال والأخطاء",
   "crashReporting": "الإبلاغ عن الأعطال",
+  "create": "إنشاء",
   "createAccount": "إنشاء حساب",
   "@createAccount": {
     "description": "Create account button label"
   },
+  "createAccountTitle": "أنشئ حساب",
+  "createAlbum": "أنشئ ألبوم",
   "createAlbumActionHint": "اضغط مطولاً لتحديد الصور ثم انقر على '+' لإنشاء ألبوم",
+  "createAnEnteAccount": "أنشئ حساب Ente",
+  "createAnotherKit": "إنشاء حزمة أخرى",
   "createBackupNow": "أنشئ نسخة احتياطية الآن",
   "createCollaborativeLink": "إنشاء رابط تعاوني",
   "createCollage": "إنشاء كولاج",
   "createCollection": "إنشاء مجموعة",
+  "createdOn": "اُنشئ في {date}",
+  "@createdOn": {
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Apr 1, 2026"
+      }
+    }
+  },
+  "createKit": "إنشاء حزمة",
+  "createLegacyKit": "إنشاء حزمة استرداد",
   "createNewTag": "أنشيء وسم جديد",
   "createPublicLink": "إنشاء رابط عام",
+  "createStream": "إصنع بث",
   "creatingLink": "جارٍ إنشاء الرابط...",
+  "creatingStream": "يُصنع بث",
+  "creatingVideo": "يُنشئ فيديوهاتك",
   "credentialName": "الحساب",
   "credentialNameHint": "اسم الخدمة",
   "credentialNotes": "ملاحظات إضافية",
   "credentialNotesHint": "طرق الاسترداد، أسئلة الأمان، ...",
+  "criticalUpdateAvailable": "تحديث حساس متوفر",
   "crop": "اقتصاص",
   "curatedMemories": "ذكريات منسقة",
   "currentBackupFolder": "مجلد النسخ الاحتياطي الحالي:",
   "currentlyRunning": "قيد التشغيل حاليًا",
+  "currentUsageNote": "الإستعمال الحالي: {amount}. ضعه إلى 0 للامحدود.",
+  "@currentUsageNote": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "20 GB"
+      }
+    }
+  },
   "custom": "مخصص",
   "@custom": {
     "description": "Label for setting custom value for link expiry"
+  },
+  "customEndpoint": "متصل إلى {endpoint}",
+  "@customEndpoint": {
+    "description": "Text showing user is connected to a custom endpoint",
+    "placeholders": {
+      "endpoint": {
+        "type": "String",
+        "description": "URL of the custom endpoint"
+      }
+    }
   },
   "customOrder": "ترتيب مخصّص",
   "darkTheme": "داكن",
@@ -391,8 +944,62 @@
   "@delete": {
     "description": "Delete button label"
   },
+  "deleteAccount": "حذف الحساب",
+  "@deleteAccount": {
+    "description": "Delete account button label"
+  },
   "deleteAlbum": "حذف الألبوم",
   "deleteAlbumDialog": "هل ترغب أيضًا في حذف الصور (ومقاطع الفيديو) الموجودة في هذا الألبوم من <bold>جميع</bold> الألبومات الأخرى التي هي جزء منها؟",
+  "deleteAlbumQuestion": "حذف هذا الألبوم؟",
+  "requireApproval": "يتطلب موافقة",
+  "requireApprovalDescription": "يراجع مالك الألبوم والمشرفون المرفوعات عبر الرابط العام",
+  "turnOffApprovalQuestion": "إيقاف طلب الموافقة؟",
+  "turnOffApproval": "إيقاف طلب الموافقة",
+  "reviewUploads": "مراجعة المرفوعات",
+  "approve": "قبول",
+  "reject": "رفض",
+  "refreshUploads": "إعادة تحميل المرفوعات",
+  "noPhotosToReview": "لا صور لمراجعتها",
+  "newUploadsAppearHere": "المرفوعات الجديدة ستظهر هنا.",
+  "backToAlbum": "العودة للألبوم",
+  "reviewChoices": "راجع الخيارات",
+  "reviewRejections": "مراجعة المرفوضات",
+  "approvingPhotos": "يقبل {count, plural, zero {صفر صورة} one{صورة واحدة} two {صورتين} few {{count} صور} many {{count} صورة} other{{count} صورة}}…",
+  "photosApproved": "الصور قبلت",
+  "photosRejected": "الصور رفضت",
+  "photosReviewed": "الصور المراجعة مسبقاً",
+  "continueReview": "إكمال المراجعة",
+  "approvePhotosQuestion": "قبول {count, plural, zero {صفر صورة} one{صورة واحدة} two {صورتين} few {{count} صور} many {{count} صورة} other{{count} صورة}}؟",
+  "approvePhotos": "قبول {count, plural, zero {صفر صورة} one{صورة واحدة} two {صورتين} few {{count} صور} many {{count} صورة} other{{count} صورة}}",
+  "rejectPhotosQuestion": "رفض {count, plural, zero {صفر صورة} one{صورة واحدة} two {صورتين} few {{count} صور} many {{count} صورة} other{{count} صورة}}؟",
+  "rejectPhotos": "رفض {count, plural, zero {صفر صورة} one{صورة واحدة} two {صورتين} few {{count} صور} many {{count} صورة} other{{count} صورة}}",
+  "finishThisReview": "إنهاء المراجعة",
+  "reviewChoiceCounts": "{approveCount} للقبول و{rejectCount} للرفض",
+  "@reviewChoiceCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCompletedCounts": "{approveCount} مقبولة و{rejectCount} مرفوضة",
+  "@reviewCompletedCounts": {
+    "placeholders": {
+      "approveCount": {
+        "type": "int"
+      },
+      "rejectCount": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewOwnerRejectionRecovery": "{count, plural, one{يمكنك إستعادة هذه الصورة من المهملات.} two {يمكنك إسترجاع هاتين الصورتين من المهملات.} other{يمكنك إسترجاع هذه الصور من المهملات.}}",
+  "reviewAdminRejectionRecovery": "{count, plural, one{صاحب الألبوم يمكنه استعادة هذه الصورة من المهملات.} two{صاحب الألبوم يمكنه استعادة هاتين الصورتين من المهملات.} other{صاحب الألبوم يمكنه استعادة هذه الصور من المهملات.}}",
+  "reviewOwnerTrashRecovery": "يمكنك إستعادتهم من الزبالة داخل التطبيق.",
+  "reviewAdminTrashRecovery": "المالك يمكنه إستعادتهم من الزبالة داخل التطبيق.",
   "deleteAlbumsDialogBody": "سيؤدي هذا إلى حذف جميع الألبومات الفارغة. هذا مفيد عندما تريد تقليل الفوضى في قائمة ألبوماتك.",
   "deleteAll": "حذف الكل",
   "deleteCodeAuthMessage": "المصادقة لحذف الرمز",
@@ -412,12 +1019,39 @@
   "@deleteCollectionFromEverywhere": {
     "description": "Checkbox label asking whether to delete collection items everywhere"
   },
+  "deleteComment": "حذف التعليق",
+  "@deleteComment": {
+    "description": "Delete comment button label"
+  },
+  "deleteCommentConfirmation": "سيتم حذف تعليقك \"{comment}\" نهائياً",
+  "@deleteCommentConfirmation": {
+    "description": "Confirmation message when deleting a comment",
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "deletedComment": "(حُذف)",
+  "@deletedComment": {
+    "description": "Label for deleted comments"
+  },
+  "deletedFromEnte": "تم الحذف من Ente",
+  "deletedItemsStayHereForThirtyDays": "العناصر المحذوفة ستبقى هنا لمدة 30 يوما",
   "deleteDuplicates": "احذف التكرار",
   "deleteEmptyAlbums": "حذف الألبومات الفارغة",
   "deleteEmptyAlbumsWithQuestionMark": "حذف الألبومات الفارغة؟",
+  "deleteEnteAccount": "حذف حساب Ente",
+  "@deleteEnteAccount": {
+    "description": "Final destructive button label for account deletion"
+  },
+  "deleteFiles": "حذف الملفات",
   "deleteFromBoth": "الحذف من كليهما",
   "deleteFromDevice": "الحذف من الجهاز",
+  "deleteFromDeviceQuestion": "حذف من الجهاز؟",
   "deleteFromEnte": "حذف من Ente",
+  "deleteHiddenFilesFromDevice": "حذف الملفات المخفية من الجهاز",
+  "deleteHiddenFilesFromDeviceDescription": "حذف النسخ المحلية من ملفات المخفية من جهازك",
   "deleteLink": "حذف الرابط",
   "deleteLinkQuestion": "حذف الرابط؟",
   "deleteLocation": "حذف الموقع",
@@ -454,7 +1088,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "لم يتم العثور على الجهاز",
-  "didYouKnow": "هل تعلم؟",
   "digits": "الأرقام",
   "disableDownloadWarningBody": "لا يزال بإمكان المشاهدين التقاط لقطات شاشة أو حفظ نسخة من صورك باستخدام أدوات خارجية",
   "disableDownloadWarningTitle": "يرجى الملاحظة",
@@ -995,23 +1628,6 @@
   "loadingGallery": "جارٍ تحميل المعرض...",
   "loadingModel": "جارٍ تحميل النماذج...",
   "loadingYourPhotos": "جارٍ تحميل صورك...",
-  "loadMessage1": "يمكنك مشاركة اشتراكك مع عائلتك.",
-  "loadMessage3": "نحتفظ بـ 3 نسخ من بياناتك، إحداها في ملجأ للطوارئ تحت الأرض.",
-  "loadMessage4": "جميع تطبيقاتنا مفتوحة المصدر.",
-  "loadMessage5": "تم تدقيق شفرتنا المصدرية والتشفير الخاص بنا خارجيًا.",
-  "loadMessage6": "يمكنك مشاركة روابط ألبوماتك مع أحبائك.",
-  "loadMessage7": "تعمل تطبيقات الهاتف المحمول الخاصة بنا في الخلفية لتشفير أي صور جديدة تلتقطها ونسخها احتياطيًا.",
-  "loadMessage8": "{webUrl} لديه أداة تحميل رائعة.",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "نستخدم XChaCha20-Poly1305 لتشفير بياناتك بأمان.",
   "localBackupDailyManualCopy": "يتم إنشاء نسخة احتياطية محلية كل يوم عند فتح التطبيق. استخدم «انسخ احتياطيًا الآن» لتشغيل النسخ الاحتياطي اليدوي. يتم الحفاظ على ما يصل إلى 5 نسخ.",
   "localBackupSidebarTitle": "النسخ الاحتياطي المحلي",
   "localGallery": "المعرض المحلي",
@@ -1615,7 +2231,6 @@
     }
   },
   "secret": "سري",
-  "secretCanNotBeEmpty": "لا يمكن أن يكون رمز السر فارغ",
   "security": "الأمان",
   "seeAllCollections": "عرض جميع المجموعات",
   "seePublicAlbumLinksInApp": "رؤية روابط الألبومات العامة في التطبيق",
@@ -2154,7 +2769,7 @@
       "name": {}
     }
   },
-  "youCannotDowngradeToThisPlan": "لا يمكنك الترقية إلى هذه الخطة.",
+  "youCannotDowngradeToThisPlan": "لا يمكنك التخفيض إلى هذه الخطة.",
   "youCannotShareWithYourself": "لا يمكنك المشاركة مع نفسك.",
   "youHaveSuccessfullyFreedUp": "لقد حررت {storageSaved} بنجاح!",
   "@youHaveSuccessfullyFreedUp": {

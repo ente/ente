@@ -43,6 +43,7 @@ import "package:photos/ui/map/map_screen.dart";
 import 'package:photos/ui/notification/toast.dart';
 import 'package:photos/ui/sharing/album_participants_page.dart';
 import "package:photos/ui/sharing/manage_links_widget.dart";
+import 'package:photos/ui/sharing/moderation/review_uploads_page.dart';
 import 'package:photos/ui/sharing/share_collection_page.dart';
 import 'package:photos/ui/tools/free_space_page.dart';
 import "package:photos/ui/viewer/album_slideshow/album_slideshow.dart";
@@ -88,6 +89,7 @@ class GalleryAppBarWidget extends StatefulWidget {
     MagicSortType magicSortType = MagicSortType.mostRelevant,
     PreferredSizeWidget? bottom,
     bool showOverflowMenu = true,
+    bool showPlaceMap = false,
   }) {
     assert(
       cover == null ||
@@ -116,6 +118,7 @@ class GalleryAppBarWidget extends StatefulWidget {
         magicSortType: magicSortType,
         bottom: bottom,
         showOverflowMenu: showOverflowMenu,
+        showPlaceMap: showPlaceMap,
       ),
       geometryBuilder: (context) => _resolveSliverGeometry(
         context,
@@ -199,6 +202,7 @@ class GalleryAppBarWidget extends StatefulWidget {
   final MagicSortType magicSortType;
   final PreferredSizeWidget? bottom;
   final bool showOverflowMenu;
+  final bool showPlaceMap;
 
   const GalleryAppBarWidget._(
     this.type,
@@ -218,6 +222,7 @@ class GalleryAppBarWidget extends StatefulWidget {
     required this.magicSortType,
     this.bottom,
     required this.showOverflowMenu,
+    required this.showPlaceMap,
   });
 
   @override
@@ -410,7 +415,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             tooltip: strings.slideshow,
             onTap: _startAlbumSlideshow,
           ),
-          if (galleryType.showMap())
+          if (galleryType.showMap() || widget.showPlaceMap)
             AlbumCoverActionButton(
               icon: HugeIcons.strokeRoundedMapsLocation02,
               tooltip: strings.map,
@@ -670,6 +675,25 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
     final int userId = Configuration.instance.getUserID()!;
     isQuickLink = widget.collection?.isQuickLinkCollection() ?? false;
+    final collection = widget.collection;
+    if (collection != null &&
+        (collection.isOwner(userId) || collection.isAdmin(userId)) &&
+        collection.publicURLs.any((url) => url.requireApproval)) {
+      actions.add(
+        IconButtonComponent(
+          tooltip: strings.reviewUploads,
+          icon: HugeIcon(
+            icon: HugeIcons.strokeRoundedShield01,
+            color: foregroundColor,
+          ),
+          variant: iconButtonVariant,
+          size: onCover ? kMinInteractiveDimension : 36,
+          iconSize: onCover ? IconSizes.medium : IconSizes.small,
+          shouldSurfaceExecutionStates: false,
+          onTap: () => routeToPage(context, ReviewUploadsPage(collection)),
+        ),
+      );
+    }
     if (galleryType.canAddFiles(widget.collection, userId)) {
       actions.add(
         IconButtonComponent(
@@ -1364,6 +1388,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => MapScreen(
+            isLocalOnlyContext: widget.deviceCollection != null,
+            flyToFiles: widget.showPlaceMap,
             filesFutureFn: () async {
               if (widget.deviceCollection != null) {
                 return await _loadAllGalleryFiles() ?? [];
@@ -1493,7 +1519,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
         final res = await showChoiceDialog(
           context,
-          title: context.strings.openAlbumInBrowserTitle,
+          title: context.strings.addPhotos,
+          body: context.strings.openAlbumInBrowserTitle,
           firstButtonLabel: context.strings.openAlbumInBrowser,
           secondButtonLabel: context.strings.cancel,
           firstButtonType: ButtonType.primary,

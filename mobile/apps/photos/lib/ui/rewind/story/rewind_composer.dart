@@ -254,7 +254,7 @@ Future<PhotoBoothPage?> _photoBooth(
   if (photos.length < RewindBoothStrip.frames) return null;
   return PhotoBoothPage(
     person: runner.face,
-    count: runner.person.photoCount,
+    count: runner.person.fileCount,
     photos: photos,
     focus: await media.faceFocus(runner.person.personId, photos),
     place: place,

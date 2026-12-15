@@ -54,7 +54,9 @@ internal fun AttributionDialog(
                 content = content,
             )
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done", color = EnsuColor.action()) }
+        },
         containerColor = EnsuColor.backgroundBase(),
     )
 }
@@ -65,6 +67,6 @@ internal fun AttributionLink(label: String, onClick: () -> Unit) {
         onClick = onClick,
         contentPadding = PaddingValues(vertical = EnsuSpacing.xs.dp),
     ) {
-        Text(label, style = EnsuTypography.mini, color = EnsuColor.accent())
+        Text(label, style = EnsuTypography.mini, color = EnsuColor.action())
     }
 }

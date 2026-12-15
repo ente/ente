@@ -282,7 +282,7 @@ func TestGetCollectionObjectAllowsCollectionFile(t *testing.T) {
 	linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
 	insertObjectTestKey(t, db, fileID, ente.THUMBNAIL, "collection-thumbnail-object", 10, []string{"b2-eu-cen"})
 
-	thumbnailObject, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.THUMBNAIL)
+	thumbnailObject, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.THUMBNAIL, nil)
 	if err != nil {
 		t.Fatalf("GetCollectionObject() error = %v", err)
 	}
@@ -303,7 +303,7 @@ func TestGetCollectionObjectRejectsFileOutsideCollection(t *testing.T) {
 	fileID := insertObjectTestFile(t, db, ownerID)
 	insertObjectTestKey(t, db, fileID, ente.FILE, "outside-collection-file-object", 100, []string{"b2-eu-cen"})
 
-	_, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.FILE)
+	_, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.FILE, nil)
 	if !errors.Is(err, ente.ErrPermissionDenied) {
 		t.Fatalf("expected permission denied, got %v", err)
 	}
@@ -321,7 +321,7 @@ func TestGetCollectionObjectReturnsNoRowsForMissingObject(t *testing.T) {
 	fileID := insertObjectTestFile(t, db, ownerID)
 	linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
 
-	_, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.FILE)
+	_, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.FILE, nil)
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("expected sql.ErrNoRows, got %v", err)
 	}
@@ -343,7 +343,7 @@ func TestGetCollectionObjectRejectsDeletedCollectionFile(t *testing.T) {
 		t.Fatalf("failed to mark collection file deleted: %v", err)
 	}
 
-	_, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.FILE)
+	_, err := repository.GetCollectionObject(t.Context(), collectionID, fileID, ente.FILE, nil)
 	if !errors.Is(err, ente.ErrPermissionDenied) {
 		t.Fatalf("expected permission denied, got %v", err)
 	}
@@ -460,4 +460,197 @@ func linkObjectTestFileToCollection(t *testing.T, db *sql.DB, collectionID int64
 	if err != nil {
 		t.Fatalf("failed to link file %d to collection %d: %v", fileID, collectionID, err)
 	}
+}
+
+func TestGetCollectionObjectUploadBucket(t *testing.T) {
+	t.Run("active object in collection", func(t *testing.T) {
+		repository, db := setupAccessibleObjectTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-owner@ente.com", CreationTime: 1})
+		collectionID := insertObjectTestCollection(t, db, ownerID)
+		otherCollectionID := insertObjectTestCollection(t, db, ownerID)
+		fileID := insertObjectTestFile(t, db, ownerID)
+		linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "1/active-object", 100, []string{"b2-eu-cen", "wasabi-eu-central-2-v3"})
+
+		bucket, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/active-object", ownerID, collectionID, nil)
+		if err != nil {
+			t.Fatalf("expected nil error, got %v", err)
+		}
+		if bucket != "b2-eu-cen" {
+			t.Fatalf("expected b2-eu-cen, got %q", bucket)
+		}
+
+		_, err = repository.GetCollectionObjectUploadBucket(t.Context(), "1/active-object", ownerID, otherCollectionID, nil)
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for other collection, got %v", err)
+		}
+	})
+
+	t.Run("collaborator file owned by another user", func(t *testing.T) {
+		repository, db := setupAccessibleObjectTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-cowner@ente.com", CreationTime: 1})
+		collaboratorID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "collection-bucket-collab@ente.com", CreationTime: 1})
+		collectionID := insertObjectTestCollection(t, db, ownerID)
+		fileID := insertObjectTestFile(t, db, collaboratorID)
+		linkObjectTestFileToCollection(t, db, collectionID, fileID, collaboratorID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "2/collab-object", 100, []string{"b2-eu-cen"})
+
+		_, err := repository.GetCollectionObjectUploadBucket(t.Context(), "2/collab-object", ownerID, collectionID, nil)
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for collaborator file, got %v", err)
+		}
+	})
+
+	t.Run("soft deleted object", func(t *testing.T) {
+		repository, db := setupAccessibleObjectTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-delobj@ente.com", CreationTime: 1})
+		collectionID := insertObjectTestCollection(t, db, ownerID)
+		fileID := insertObjectTestFile(t, db, ownerID)
+		linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "1/deleted-object", 100, []string{"b2-eu-cen"})
+		if _, err := db.Exec(`UPDATE object_keys SET is_deleted = TRUE WHERE object_key = $1`, "1/deleted-object"); err != nil {
+			t.Fatalf("failed to soft delete object: %v", err)
+		}
+
+		_, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/deleted-object", ownerID, collectionID, nil)
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for deleted object, got %v", err)
+		}
+	})
+
+	t.Run("deleted and pending remove collection memberships", func(t *testing.T) {
+		for _, mutation := range []string{
+			`UPDATE collection_files SET is_deleted = TRUE WHERE collection_id = $1 AND file_id = $2`,
+			`UPDATE collection_files SET action = 'REMOVE' WHERE collection_id = $1 AND file_id = $2`,
+		} {
+			t.Run(mutation, func(t *testing.T) {
+				repository, db := setupAccessibleObjectTest(t)
+				ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-inactive@ente.com", CreationTime: 1})
+				collectionID := insertObjectTestCollection(t, db, ownerID)
+				fileID := insertObjectTestFile(t, db, ownerID)
+				linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+				insertObjectTestKey(t, db, fileID, ente.FILE, "1/inactive-object", 100, []string{"b2-eu-cen"})
+				if _, err := db.Exec(mutation, collectionID, fileID); err != nil {
+					t.Fatalf("failed to update collection membership: %v", err)
+				}
+
+				_, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/inactive-object", ownerID, collectionID, nil)
+				if !errors.Is(err, sql.ErrNoRows) {
+					t.Fatalf("expected sql.ErrNoRows for inactive membership, got %v", err)
+				}
+			})
+		}
+	})
+
+	t.Run("empty datacenters", func(t *testing.T) {
+		repository, db := setupAccessibleObjectTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-empty@ente.com", CreationTime: 1})
+		collectionID := insertObjectTestCollection(t, db, ownerID)
+		fileID := insertObjectTestFile(t, db, ownerID)
+		linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "1/empty-dc-object", 100, []string{})
+
+		_, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/empty-dc-object", ownerID, collectionID, nil)
+		var apiErr *ente.ApiError
+		if !errors.As(err, &apiErr) || apiErr.Code != ente.BadRequest || apiErr.Message != "object upload bucket not found" {
+			t.Fatalf("expected bad request 'object upload bucket not found', got %v", err)
+		}
+	})
+
+	t.Run("pending object", func(t *testing.T) {
+		repository, db := setupAccessibleObjectTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-pending@ente.com", CreationTime: 1})
+		collectionID := insertObjectTestCollection(t, db, ownerID)
+		fileID := insertObjectTestFile(t, db, ownerID)
+		linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "1/pending-object", 100, []string{"b2-eu-cen"})
+		if _, err := db.Exec(`UPDATE collection_files SET moderation_status = $1, anon_user_id = $2 WHERE collection_id = $3 AND file_id = $4`,
+			ente.ModerationPending, "guest-1", collectionID, fileID); err != nil {
+			t.Fatalf("failed to mark object pending: %v", err)
+		}
+
+		if _, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/pending-object", ownerID, collectionID, nil); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for nil anon user, got %v", err)
+		}
+		otherGuest := "other-guest"
+		if _, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/pending-object", ownerID, collectionID, &otherGuest); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for other guest, got %v", err)
+		}
+		guest := "guest-1"
+		bucket, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/pending-object", ownerID, collectionID, &guest)
+		if err != nil {
+			t.Fatalf("expected nil error for owning guest, got %v", err)
+		}
+		if bucket != "b2-eu-cen" {
+			t.Fatalf("expected b2-eu-cen, got %q", bucket)
+		}
+
+		if _, err := db.Exec(`UPDATE collection_files SET action = $1 WHERE collection_id = $2 AND file_id = $3`,
+			ente.ActionRemove, collectionID, fileID); err != nil {
+			t.Fatalf("failed to set action REMOVE: %v", err)
+		}
+		if _, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/pending-object", ownerID, collectionID, &guest); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for pending REMOVE object, got %v", err)
+		}
+
+		if _, err := db.Exec(`UPDATE collection_files SET action = NULL, anon_user_id = NULL WHERE collection_id = $1 AND file_id = $2`,
+			collectionID, fileID); err != nil {
+			t.Fatalf("failed to clear anon_user_id: %v", err)
+		}
+		if _, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/pending-object", ownerID, collectionID, nil); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("expected sql.ErrNoRows for pending object with NULL anon_user_id, got %v", err)
+		}
+	})
+
+	t.Run("approved object", func(t *testing.T) {
+		repository, db := setupAccessibleObjectTest(t)
+		ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-approved@ente.com", CreationTime: 1})
+		collectionID := insertObjectTestCollection(t, db, ownerID)
+		fileID := insertObjectTestFile(t, db, ownerID)
+		linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+		insertObjectTestKey(t, db, fileID, ente.FILE, "1/approved-object", 100, []string{"b2-eu-cen"})
+		if _, err := db.Exec(`UPDATE collection_files SET moderation_status = $1, anon_user_id = $2 WHERE collection_id = $3 AND file_id = $4`,
+			ente.ModerationApproved, "guest-1", collectionID, fileID); err != nil {
+			t.Fatalf("failed to mark object approved: %v", err)
+		}
+
+		bucket, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/approved-object", ownerID, collectionID, nil)
+		if err != nil {
+			t.Fatalf("expected nil error for nil anon user on approved object, got %v", err)
+		}
+		if bucket != "b2-eu-cen" {
+			t.Fatalf("expected b2-eu-cen, got %q", bucket)
+		}
+
+		otherGuest := "other-guest"
+		bucket, err = repository.GetCollectionObjectUploadBucket(t.Context(), "1/approved-object", ownerID, collectionID, &otherGuest)
+		if err != nil {
+			t.Fatalf("expected nil error for other guest on approved object, got %v", err)
+		}
+		if bucket != "b2-eu-cen" {
+			t.Fatalf("expected b2-eu-cen, got %q", bucket)
+		}
+	})
+
+	t.Run("rejected and removed pending objects", func(t *testing.T) {
+		for _, status := range []string{ente.ModerationRejected, ente.ModerationRemoved} {
+			t.Run(status, func(t *testing.T) {
+				repository, db := setupAccessibleObjectTest(t)
+				ownerID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "collection-bucket-moderated-del@ente.com", CreationTime: 1})
+				collectionID := insertObjectTestCollection(t, db, ownerID)
+				fileID := insertObjectTestFile(t, db, ownerID)
+				linkObjectTestFileToCollection(t, db, collectionID, fileID, ownerID)
+				insertObjectTestKey(t, db, fileID, ente.FILE, "1/moderated-deleted-object", 100, []string{"b2-eu-cen"})
+				if _, err := db.Exec(`UPDATE collection_files SET is_deleted = TRUE, moderation_status = $1, anon_user_id = $2 WHERE collection_id = $3 AND file_id = $4`,
+					status, "guest-1", collectionID, fileID); err != nil {
+					t.Fatalf("failed to mark object deleted: %v", err)
+				}
+
+				guest := "guest-1"
+				if _, err := repository.GetCollectionObjectUploadBucket(t.Context(), "1/moderated-deleted-object", ownerID, collectionID, &guest); !errors.Is(err, sql.ErrNoRows) {
+					t.Fatalf("expected sql.ErrNoRows for %s object, got %v", status, err)
+				}
+			})
+		}
+	})
 }

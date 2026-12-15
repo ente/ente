@@ -97,7 +97,7 @@ class _DeleteEmptyAlbumsState extends State<DeleteEmptyAlbums> {
   Future<void> _deleteEmptyAlbums() async {
     final collections = CollectionsService.instance.getCollectionsForUI();
     final idToFileTimeStamp = await FilesDB.instance
-        .getCollectionIDToMaxCreationTime();
+        .getCollectionIDToNewestFileTime();
 
     collections.removeWhere(
       (c) => !c.type.canDelete || idToFileTimeStamp.containsKey(c.id),

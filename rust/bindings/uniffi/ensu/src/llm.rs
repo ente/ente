@@ -1,7 +1,4 @@
-use ente_ensu::{
-    conversation::{GroundingCache, LocalTimeZone},
-    llm,
-};
+use ente_ensu::{conversation::GroundingCache, llm};
 
 use std::sync::Arc;
 use thiserror::Error;
@@ -96,80 +93,36 @@ impl LlmExecutionControl {
 pub struct LlmChatMessage {
     pub role: String,
     pub content: String,
-    #[uniffi(default = [])]
-    pub tool_calls: Vec<LlmToolCall>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum LlmToolValue {
-    Text { value: String },
-    Integer { value: i64 },
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LlmSampling {
+    #[uniffi(default = None)]
+    pub temperature: Option<f32>,
+    #[uniffi(default = None)]
+    pub top_p: Option<f32>,
+    #[uniffi(default = None)]
+    pub top_k: Option<i32>,
+    #[uniffi(default = None)]
+    pub repeat_penalty: Option<f32>,
+    #[uniffi(default = None)]
+    pub frequency_penalty: Option<f32>,
+    #[uniffi(default = None)]
+    pub presence_penalty: Option<f32>,
+    #[uniffi(default = None)]
+    pub seed: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LlmToolArgument {
-    pub name: String,
-    pub value: LlmToolValue,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LlmToolCall {
-    pub name: String,
-    pub arguments: Vec<LlmToolArgument>,
-}
-
-#[derive(uniffi::Object)]
-pub struct LlmToolRequest(pub(crate) Arc<ente_ensu::conversation::Turn>);
-
-impl std::fmt::Debug for LlmToolRequest {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LlmToolRequest").finish_non_exhaustive()
-    }
-}
-
-impl From<llm::ToolValue> for LlmToolValue {
-    fn from(value: llm::ToolValue) -> Self {
-        match value {
-            llm::ToolValue::Text(value) => Self::Text { value },
-            llm::ToolValue::Integer(value) => Self::Integer { value },
-        }
-    }
-}
-
-impl From<LlmToolValue> for llm::ToolValue {
-    fn from(value: LlmToolValue) -> Self {
-        match value {
-            LlmToolValue::Text { value } => Self::Text(value),
-            LlmToolValue::Integer { value } => Self::Integer(value),
-        }
-    }
-}
-
-impl From<llm::ToolCall> for LlmToolCall {
-    fn from(call: llm::ToolCall) -> Self {
+impl From<LlmSampling> for llm::Sampling {
+    fn from(value: LlmSampling) -> Self {
         Self {
-            name: call.name,
-            arguments: call
-                .arguments
-                .into_iter()
-                .map(|(name, value)| LlmToolArgument {
-                    name,
-                    value: value.into(),
-                })
-                .collect(),
-        }
-    }
-}
-
-impl From<LlmToolCall> for llm::ToolCall {
-    fn from(call: LlmToolCall) -> Self {
-        Self {
-            name: call.name,
-            arguments: call
-                .arguments
-                .into_iter()
-                .map(|argument| (argument.name, argument.value.into()))
-                .collect(),
+            temperature: value.temperature,
+            top_p: value.top_p,
+            top_k: value.top_k,
+            repeat_penalty: value.repeat_penalty,
+            frequency_penalty: value.frequency_penalty,
+            presence_penalty: value.presence_penalty,
+            seed: value.seed,
         }
     }
 }
@@ -192,8 +145,6 @@ pub struct LlmChatRequest {
     pub seed: Option<i64>,
     pub stop_sequences: Option<Vec<String>>,
     pub grammar: Option<String>,
-    #[uniffi(default = None)]
-    pub tools: Option<Arc<LlmToolRequest>>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -202,7 +153,6 @@ pub struct LlmGenerationSummary {
     pub prompt_tokens: Option<i32>,
     pub generated_tokens: Option<i32>,
     pub total_time_ms: Option<i64>,
-    pub called_tools: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Enum)]
@@ -322,19 +272,10 @@ impl LlmContext {
         callback: Arc<dyn LlmGenerationEventCallback>,
     ) -> Result<LlmGenerationSummary, LlmError> {
         let mut sink = CallbackSink { callback };
-        let tools = request.tools.clone();
-        match tools {
-            Some(tools) => {
-                let mut runner =
-                    ente_ensu::conversation::ContextRunner::begin(&self.handle, &mut sink);
-                tools
-                    .0
-                    .generate(&mut runner, request.into(), &mut sink, &LocalTimeZone)
-            }
-            None => self.handle.generate_chat_stream(request.into(), &mut sink),
-        }
-        .map(Into::into)
-        .map_err(LlmError::from)
+        self.handle
+            .generate_chat_stream(request.into(), &mut sink)
+            .map(Into::into)
+            .map_err(LlmError::from)
     }
 
     pub fn prewarm_multimodal(
@@ -428,11 +369,7 @@ impl From<LlmContextParams> for llm::ContextParams {
 
 impl From<LlmChatMessage> for llm::ChatMessage {
     fn from(value: LlmChatMessage) -> Self {
-        Self {
-            role: value.role,
-            content: value.content,
-            tool_calls: value.tool_calls.into_iter().map(Into::into).collect(),
-        }
+        Self::new(value.role, value.content)
     }
 }
 
@@ -441,7 +378,6 @@ impl From<llm::ChatMessage> for LlmChatMessage {
         Self {
             role: value.role,
             content: value.content,
-            tool_calls: value.tool_calls.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -477,7 +413,6 @@ impl From<llm::GenerationSummary> for LlmGenerationSummary {
             prompt_tokens: value.prompt_tokens,
             generated_tokens: value.generated_tokens,
             total_time_ms: value.total_time_ms,
-            called_tools: value.tools.is_some_and(|tools| !tools.calls.is_empty()),
         }
     }
 }
@@ -510,8 +445,8 @@ impl From<llm::GenerationEvent> for LlmGenerationEvent {
     }
 }
 
-struct CallbackSink {
-    callback: Arc<dyn LlmGenerationEventCallback>,
+pub(crate) struct CallbackSink {
+    pub(crate) callback: Arc<dyn LlmGenerationEventCallback>,
 }
 
 impl llm::EventSink for CallbackSink {

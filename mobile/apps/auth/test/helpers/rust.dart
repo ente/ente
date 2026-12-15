@@ -12,13 +12,13 @@ String? get rustTestSkipReason {
       return null;
     }
   }
-  return 'Set ENTE_AUTH_FRB_LIBRARY to run Auth import tests';
+  return 'Set ENTE_AUTH_FRB_LIBRARY to run Auth Rust bridge tests';
 }
 
 Future<void> initializeTestRust() async {
   final library = Platform.environment['ENTE_AUTH_FRB_LIBRARY'];
   if (library == null || library.isEmpty) {
-    throw StateError('Set ENTE_AUTH_FRB_LIBRARY to run Auth import tests');
+    throw StateError('Set ENTE_AUTH_FRB_LIBRARY to run Auth Rust bridge tests');
   }
   await EnteAuthRust.init(externalLibrary: ExternalLibrary.open(library));
 }

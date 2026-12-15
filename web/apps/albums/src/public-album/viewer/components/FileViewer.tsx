@@ -7,7 +7,9 @@ import {
     getPublicSocialDiff,
     getStoredAnonIdentity,
 } from "@/public-album/social/api/public-reaction";
+import AccessTimeOutlinedIcon from "@mui/icons-material/AccessTimeOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import FullscreenExitOutlinedIcon from "@mui/icons-material/FullscreenExitOutlined";
 import FullscreenOutlinedIcon from "@mui/icons-material/FullscreenOutlined";
 import {
@@ -16,6 +18,7 @@ import {
     DialogTitle,
     Menu,
     MenuItem,
+    Stack,
     styled,
     Typography,
 } from "@mui/material";
@@ -31,6 +34,7 @@ import { FileType } from "ente-media/file-type";
 import type { EnteFile } from "ente-media/file.js";
 import { t } from "i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fileInfoExifForFile, type ItemData } from "../lib/data-source";
 import {
     FileViewerPhotoSwipe,
@@ -86,6 +90,8 @@ export type FileViewerProps = ModalVisibilityProps & {
     highlightCommentID?: string;
     initialAnonUserNames?: Map<string, string>;
     disableDownload?: boolean;
+    pendingFileIDs?: Set<number>;
+    onRemovePendingFile?: (fileID: number) => Promise<void>;
     showFullscreenButton?: boolean;
     onDownload?: (file: EnteFile) => void;
     activeCollectionID?: number;
@@ -109,6 +115,8 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     highlightCommentID,
     initialAnonUserNames,
     disableDownload,
+    pendingFileIDs,
+    onRemovePendingFile,
     showFullscreenButton,
     onDownload,
     activeCollectionID,
@@ -121,7 +129,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     enableComment = true,
     enableJoin = true,
 }) => {
-    const { onGenericError } = useBaseContext();
+    const { onGenericError, showMiniDialog } = useBaseContext();
     const shouldCloseOnBrowserBack = shouldCloseOnBrowserBackOverride ?? true;
 
     // PhotoSwipe keeps one delegate for its lifetime.
@@ -134,11 +142,16 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         FileViewerPhotoSwipe<FileViewerAnnotatedFile> | undefined
     >(undefined);
     const handleCloseRef = useRef<() => void>(() => undefined);
+    const pendingFileIDsRef = useRef(pendingFileIDs);
+    pendingFileIDsRef.current = pendingFileIDs;
     const browserBackStateRef = useRef<string | undefined>(undefined);
 
     // This is the last action target, not necessarily the visible slide.
     const [activeAnnotatedFile, setActiveAnnotatedFile] = useState<
         FileViewerAnnotatedFile | undefined
+    >(undefined);
+    const [activeViewerFileID, setActiveViewerFileID] = useState<
+        number | undefined
     >(undefined);
 
     const [activeFileExif, setActiveFileExif] = useState<
@@ -623,10 +636,15 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         (file: EnteFile, itemData: ItemData): FileViewerAnnotatedFile => {
             const fileID = file.id;
             const showDownload =
-                disableDownload || !onDownload ? undefined : "bar";
+                disableDownload ||
+                !onDownload ||
+                pendingFileIDsRef.current?.has(file.id)
+                    ? undefined
+                    : "bar";
 
             const showCopyImage = (() => {
-                if (disableDownload) return false;
+                if (disableDownload || pendingFileIDsRef.current?.has(file.id))
+                    return false;
                 switch (file.metadata.fileType) {
                     case FileType.image:
                     case FileType.livePhoto:
@@ -651,7 +669,11 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         },
         [disableDownload, onDownload],
     );
-    const showSocialButtons = true;
+    const showSocialButtons = useCallback(
+        ({ file }: FileViewerAnnotatedFile) =>
+            !pendingFileIDsRef.current?.has(file.id),
+        [],
+    );
 
     const shouldShowSocialButtons_ = useCallback((): boolean => false, []);
 
@@ -860,6 +882,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         open &&
         enableComment &&
         !!activeFileID &&
+        !pendingFileIDs?.has(activeFileID) &&
         !!publicAlbumsCredentials &&
         !!collectionKey;
     const isInitialPublicSocialDataLoading =
@@ -872,6 +895,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
             !open ||
             !enableComment ||
             !activeFileID ||
+            pendingFileIDs?.has(activeFileID) ||
             !publicAlbumsCredentials ||
             !collectionKey
         )
@@ -1003,6 +1027,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         open,
         enableComment,
         activeFileID,
+        pendingFileIDs,
         publicAlbumsCredentials,
         collectionKey,
         files,
@@ -1021,6 +1046,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     const refreshPublicSocialData = useCallback(async () => {
         if (
             !activeFileID ||
+            pendingFileIDs?.has(activeFileID) ||
             !publicAlbumsCredentials ||
             !collectionKey ||
             !enableComment
@@ -1114,6 +1140,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         }
     }, [
         activeFileID,
+        pendingFileIDs,
         publicAlbumsCredentials,
         collectionKey,
         enableComment,
@@ -1145,6 +1172,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                 onClose: () => {
                     if (psRef.current) handleClose();
                 },
+                onActiveFileChange: setActiveViewerFileID,
                 onAnnotate: handleAnnotate,
                 onViewInfo: handleViewInfo,
                 onViewComments: handleViewComments,
@@ -1222,12 +1250,87 @@ export const FileViewer: React.FC<FileViewerProps> = ({
 
     useEffect(updateFullscreenStatus, [updateFullscreenStatus]);
 
-    if (!activeAnnotatedFile) {
-        return <></>;
-    }
+    const isActiveFilePending =
+        open &&
+        !!activeViewerFileID &&
+        !!pendingFileIDs?.has(activeViewerFileID);
+    const showRemoveUpload = isActiveFilePending && !!onRemovePendingFile;
+
+    const [topBarSlot, setTopBarSlot] = useState<HTMLElement | undefined>(
+        undefined,
+    );
+
+    useEffect(() => {
+        if (!open) setActiveViewerFileID(undefined);
+    }, [open]);
+
+    useEffect(() => {
+        if (!isActiveFilePending) return;
+        const topBar = document.querySelector(".pswp-ente .pswp__top-bar");
+        if (!topBar) return;
+        const slot = document.createElement("div");
+        slot.style.display = "flex";
+        slot.style.alignItems = "center";
+        const button = topBar.querySelector<HTMLElement>(".pswp__button--info");
+        if (button) slot.style.height = `${button.offsetHeight}px`;
+        topBar.insertBefore(
+            slot,
+            topBar.querySelector(".pswp__button--download"),
+        );
+        setTopBarSlot(slot);
+        return () => {
+            slot.remove();
+            setTopBarSlot(undefined);
+        };
+    }, [isActiveFilePending]);
+
+    const handleRemoveUpload = () => {
+        handleMoreMenuCloseIfNeeded();
+        const fileID = activeViewerFileID;
+        if (!fileID || !onRemovePendingFile) return;
+        showMiniDialog({
+            title: t("remove_upload"),
+            message: t("remove_upload_explanation"),
+            continue: {
+                text: t("remove_upload"),
+                color: "critical",
+                action: async () => {
+                    await onRemovePendingFile(fileID);
+                    handleCloseRef.current();
+                },
+            },
+        });
+    };
+
+    const pendingLabel =
+        isActiveFilePending &&
+        topBarSlot &&
+        createPortal(
+            <Stack
+                direction="row"
+                sx={{
+                    alignItems: "center",
+                    gap: 0.75,
+                    mx: 1,
+                    px: 1.5,
+                    height: 32,
+                    borderRadius: "16px",
+                    bgcolor: "rgba(255 255 255 / 0.12)",
+                    color: "white",
+                    whiteSpace: "nowrap",
+                }}
+            >
+                <AccessTimeOutlinedIcon sx={{ fontSize: 16 }} />
+                <Typography variant="small">{t("pending_review")}</Typography>
+            </Stack>,
+            topBarSlot,
+        );
+
+    if (!activeAnnotatedFile) return <>{pendingLabel}</>;
 
     return (
         <>
+            {pendingLabel}
             <FileInfo
                 open={openFileInfo}
                 onClose={handleFileInfoClose}
@@ -1290,6 +1393,20 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                 disableAutoFocusItem
                 slotProps={{ list: { "aria-labelledby": moreButtonID } }}
             >
+                {showRemoveUpload && (
+                    <MoreMenuItem
+                        onClick={handleRemoveUpload}
+                        sx={{
+                            color: "critical.main",
+                            "&:hover": { color: "critical.main" },
+                        }}
+                    >
+                        <MoreMenuItemTitle>
+                            {t("remove_upload")}
+                        </MoreMenuItemTitle>
+                        <DeleteOutlineIcon />
+                    </MoreMenuItem>
+                )}
                 {canCopyImage() && (
                     <MoreMenuItem onClick={handleCopyImage}>
                         <MoreMenuItemTitle>
@@ -1302,7 +1419,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                 <MoreMenuItem
                     onClick={handleToggleFullscreen}
                     sx={{
-                        ...(canCopyImage()
+                        ...(canCopyImage() || showRemoveUpload
                             ? {
                                   borderTop: 1,
                                   borderColor: "fixed.dark.divider",

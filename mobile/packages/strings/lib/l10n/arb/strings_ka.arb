@@ -9,7 +9,6 @@
     "description": "Message showed as a title in a dialog which indicates the user that they need to scan biometric to continue. It is used on Android side. Maximum 60 characters."
   },
   "blog": "ბლოგი",
-  "bothIssuerAndAccountCanNotBeEmpty": "მომწოდებლისა და ანგარიშის ველი არ შეიძლება ცარიელი იყოს",
   "cancel": "გაუქმება",
   "@cancel": {
     "description": "Cancel button label"
@@ -124,7 +123,6 @@
     "description": "Label for save button"
   },
   "scanAQrCode": "QR კოდის დასკანერება",
-  "secretCanNotBeEmpty": "გასაღების ველი არ შეიძლება ცარიელი იყოს",
   "sendLogsDescription": "თქვენი პრობლემის აღმოსაფხვრელად, ეს ქმედება გააგზავნის აღრიცხვის ფაილებს. მიუხედავად იმისა, რომ ჩვენ ვიღებთ უსაფრთხოების ზომებს, რათა სენსიტიური ინფორმაცია არ მოხვდეს აღრიცხვის ფაილებში, გაგზავნამდე, გირჩევთ, გადახედოთ აღრიცხვის ფაილებს.",
   "sessionExpired": "სესიის დრო ამოიწურა",
   "@sessionExpired": {

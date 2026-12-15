@@ -38,6 +38,13 @@ target 'AuthWatch' do
   platform :watchos, '10.0'
   use_frameworks! :linkage => :static
   pod 'AuthCore', :path => 'AuthCore'
+  pod 'ente_auth_watch_uniffi', :path => 'AuthWatchRust'
+end
+
+target 'AutoFill' do
+  use_frameworks! :linkage => :static
+  pod 'AuthCore', :path => 'AuthCore'
+  pod 'ente_auth_autofill_uniffi', :path => 'AutoFillRust'
 end
 
 post_install do |installer|

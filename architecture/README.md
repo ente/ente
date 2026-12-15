@@ -428,4 +428,4 @@ If you'd like to help us improve this document, kindly email
 [security@ente.com](mailto:security@ente.com).
 
 We have a [separate document](https://ente.com/reliability) that outlines how we
-replicate your data across 3 different cloud providers to ensure reliability.
+replicate your data across 2 different cloud providers to ensure reliability.

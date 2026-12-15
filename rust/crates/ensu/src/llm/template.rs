@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use llama_cpp_2::model::{LlamaChatMessage, LlamaChatTemplate, LlamaModel};
 
 use super::tools::{Format, Specials, ToolRequest};
@@ -19,6 +21,7 @@ const QWEN_SHA256: [u8; 32] = [
 pub(super) struct Prompt {
     pub(super) text: String,
     pub(super) native_format: Option<Format>,
+    pub(super) last_user_turn: Option<Range<usize>>,
 }
 
 pub(super) fn supports_tools(model: &LlamaModel) -> bool {
@@ -69,6 +72,7 @@ pub(super) fn build_prompt(
             return Ok(Prompt {
                 text,
                 native_format: None,
+                last_user_turn: None,
             });
         }
     }
@@ -92,7 +96,7 @@ pub(super) fn build_prompt(
         String::from_utf8(vocab.token_to_piece(token, true, None))
             .map_err(|err| Error::InvalidInput(format_error("Invalid special token", err)))
     };
-    let text = render(
+    let (text, last_user_turn) = render(
         &source,
         &special_token(vocab.bos())?,
         &special_token(vocab.eos())?,
@@ -102,6 +106,7 @@ pub(super) fn build_prompt(
     Ok(Prompt {
         text,
         native_format: format,
+        last_user_turn,
     })
 }
 
@@ -114,9 +119,9 @@ pub(crate) fn render_native(
     let adapted =
         super::tools::adapt_messages(Some(format), messages, tools, &|_| true, &Specials::new([]));
     match format {
-        Format::Lfm => render_lfm("<bos>", &adapted, true),
-        Format::Gemma => render_gemma("<bos>", &adapted, true),
-        Format::Qwen => render_qwen(&adapted, true).unwrap(),
+        Format::Lfm => render_lfm("<bos>", &adapted, true).0,
+        Format::Gemma => render_gemma("<bos>", &adapted, true).0,
+        Format::Qwen => render_qwen(&adapted, true).unwrap().0,
     }
 }
 
@@ -148,7 +153,7 @@ fn render(
     eos: &str,
     messages: &[ChatMessage],
     add_assistant: bool,
-) -> Result<String, Error> {
+) -> Result<(String, Option<Range<usize>>), Error> {
     if [source, bos, eos].iter().any(|value| value.contains('\0')) {
         return Err(Error::InvalidInput(
             "Invalid template input: embedded NUL".to_owned(),
@@ -157,13 +162,19 @@ fn render(
     match Template::identify(source)? {
         Template::ChatMl => {
             let mut prompt = String::new();
+            let mut last_user_turn = None;
             for message in messages {
-                chatml_turn(&mut prompt, role(message), &message.content);
+                let speaker = role(message);
+                let start = prompt.len();
+                chatml_turn(&mut prompt, speaker, &message.content);
+                if speaker == "user" {
+                    last_user_turn = Some(start..prompt.len());
+                }
             }
             if add_assistant {
                 prompt.push_str("<|im_start|>assistant\n");
             }
-            Ok(prompt)
+            Ok((prompt, last_user_turn))
         }
         Template::Native(Format::Lfm) => Ok(render_lfm(bos, messages, add_assistant)),
         Template::Native(Format::Gemma) => Ok(render_gemma(bos, messages, add_assistant)),
@@ -198,8 +209,13 @@ fn template_error(message: &str) -> Error {
     }
 }
 
-fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> String {
+fn render_lfm(
+    bos: &str,
+    mut messages: &[ChatMessage],
+    add_assistant: bool,
+) -> (String, Option<Range<usize>>) {
     let mut prompt = bos.to_owned();
+    let mut last_user_turn = None;
     if let Some(first) = messages.first()
         && role(first) == "system"
     {
@@ -212,7 +228,8 @@ fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> S
         .iter()
         .rposition(|message| role(message) == "assistant");
     for (index, message) in messages.iter().enumerate() {
-        let content = if role(message) == "assistant" && Some(index) != last_assistant {
+        let speaker = role(message);
+        let content = if speaker == "assistant" && Some(index) != last_assistant {
             message
                 .content
                 .rsplit_once("</think>")
@@ -220,16 +237,25 @@ fn render_lfm(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> S
         } else {
             &message.content
         };
-        chatml_turn(&mut prompt, role(message), content);
+        let start = prompt.len();
+        chatml_turn(&mut prompt, speaker, content);
+        if speaker == "user" {
+            last_user_turn = Some(start..prompt.len());
+        }
     }
     if add_assistant {
         prompt.push_str("<|im_start|>assistant\n");
     }
-    prompt
+    (prompt, last_user_turn)
 }
 
-fn render_gemma(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) -> String {
+fn render_gemma(
+    bos: &str,
+    mut messages: &[ChatMessage],
+    add_assistant: bool,
+) -> (String, Option<Range<usize>>) {
     let mut prompt = bos.to_owned();
+    let mut last_user_turn = None;
     if let Some(first) = messages.first()
         && role(first) == "system"
     {
@@ -251,6 +277,7 @@ fn render_gemma(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) ->
             }
             continue;
         }
+        let start = prompt.len();
         let rendered_role = if current_role == "assistant" {
             "model"
         } else {
@@ -278,15 +305,21 @@ fn render_gemma(bos: &str, mut messages: &[ChatMessage], add_assistant: bool) ->
         {
             prompt.push_str("<turn|>\n");
         }
+        if current_role == "user" {
+            last_user_turn = Some(start..prompt.len());
+        }
         previous_role = Some(current_role);
     }
     if add_assistant && messages.last().is_none_or(|last| role(last) != "tool") {
         prompt.push_str("<|turn>model\n");
     }
-    prompt
+    (prompt, last_user_turn)
 }
 
-fn render_qwen(messages: &[ChatMessage], add_assistant: bool) -> Result<String, Error> {
+fn render_qwen(
+    messages: &[ChatMessage],
+    add_assistant: bool,
+) -> Result<(String, Option<Range<usize>>), Error> {
     if messages.is_empty() {
         return Err(template_error("No messages provided."));
     }
@@ -300,8 +333,10 @@ fn render_qwen(messages: &[ChatMessage], add_assistant: bool) -> Result<String, 
         })
         .ok_or_else(|| template_error("No user query found in messages."))?;
     let mut prompt = String::new();
+    let mut last_user_turn = None;
     for (index, message) in messages.iter().enumerate() {
         let content = trim(&message.content);
+        let start = prompt.len();
         match role(message) {
             "system" if index == 0 => chatml_turn(&mut prompt, "system", content),
             "system" => return Err(template_error("System message must be at the beginning.")),
@@ -346,11 +381,14 @@ fn render_qwen(messages: &[ChatMessage], add_assistant: bool) -> Result<String, 
             }
             _ => return Err(template_error("Unexpected message role.")),
         }
+        if index == last_query {
+            last_user_turn = Some(start..prompt.len());
+        }
     }
     if add_assistant {
         prompt.push_str("<|im_start|>assistant\n<think>\n\n</think>\n\n");
     }
-    Ok(prompt)
+    Ok((prompt, last_user_turn))
 }
 
 #[cfg(test)]
@@ -361,6 +399,55 @@ mod tool_history_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_sit_before_the_last_user_header_and_after_that_turn() {
+        let messages = messages(&[
+            ("system", "Be concise."),
+            ("user", "Earlier question"),
+            ("assistant", "Earlier answer"),
+            ("user", "Current question"),
+            ("assistant", "A call"),
+            ("tool", "A tool response"),
+        ]);
+        let alternatives = [
+            (
+                render("chatml", "", "", &messages, true).unwrap(),
+                "<|im_start|>user\n",
+                "<|im_end|>\n",
+            ),
+            (
+                render_lfm("<bos>", &messages, true),
+                "<|im_start|>user\n",
+                "<|im_end|>\n",
+            ),
+            (
+                render_gemma("<bos>", &messages, true),
+                "<|turn>user\n",
+                "<turn|>\n",
+            ),
+            (
+                render_qwen(&messages, true).unwrap(),
+                "<|im_start|>user\n",
+                "<|im_end|>\n",
+            ),
+        ];
+        for ((text, last_user_turn), header, close) in alternatives {
+            assert_eq!(
+                &text[last_user_turn.unwrap()],
+                format!("{header}Current question{close}")
+            );
+        }
+        let wrapped = [
+            ChatMessage::new("user", "Current question"),
+            ChatMessage::new("user", "<tool_response>Wrapped response</tool_response>"),
+        ];
+        let (text, last_user_turn) = render_qwen(&wrapped, true).unwrap();
+        assert_eq!(
+            &text[last_user_turn.unwrap()],
+            "<|im_start|>user\nCurrent question<|im_end|>\n"
+        );
+    }
 
     fn messages(turns: &[(&str, &str)]) -> Vec<ChatMessage> {
         turns
@@ -396,16 +483,18 @@ mod tests {
                 ""
             };
             assert_eq!(
-                render("chatml", "<bos>", "<eos>", &messages, add_assistant).unwrap(),
+                render("chatml", "<bos>", "<eos>", &messages, add_assistant)
+                    .unwrap()
+                    .0,
                 format!("{chatml}{suffix}")
             );
             assert_eq!(
-                render_lfm("<|startoftext|>", &messages, add_assistant),
+                render_lfm("<|startoftext|>", &messages, add_assistant).0,
                 format!("<|startoftext|>{chatml}{suffix}")
             );
             let suffix = if add_assistant { "<|turn>model\n" } else { "" };
             assert_eq!(
-                render_gemma("<bos>", &messages, add_assistant),
+                render_gemma("<bos>", &messages, add_assistant).0,
                 format!("{gemma}{suffix}")
             );
             let suffix = if add_assistant {
@@ -414,7 +503,7 @@ mod tests {
                 ""
             };
             assert_eq!(
-                render_qwen(&messages, add_assistant).unwrap(),
+                render_qwen(&messages, add_assistant).unwrap().0,
                 format!("{chatml}{suffix}")
             );
         }
@@ -425,7 +514,7 @@ mod tests {
             ("user", "Thanks"),
         ]);
         assert_eq!(
-            render_gemma("<bos>", &with_tool, true),
+            render_gemma("<bos>", &with_tool, true).0,
             concat!(
                 "<bos><|turn>user\nAdd milk<turn|>\n",
                 "<|turn>model\n<call><result><turn|>\n",
@@ -445,7 +534,7 @@ mod tests {
             ("user", "Last"),
         ]);
         assert_eq!(
-            render_lfm("<|startoftext|>", &messages, false),
+            render_lfm("<|startoftext|>", &messages, false).0,
             concat!(
                 "<|startoftext|><|im_start|>user\n First \n<|im_end|>\n",
                 "<|im_start|>assistant\nAnswer<|im_end|>\n",
@@ -455,7 +544,7 @@ mod tests {
             )
         );
         assert_eq!(
-            render_qwen(&messages, false).unwrap(),
+            render_qwen(&messages, false).unwrap().0,
             concat!(
                 "<|im_start|>user\nFirst<|im_end|>\n",
                 "<|im_start|>assistant\n  Answer<|im_end|>\n",
@@ -473,7 +562,7 @@ mod tests {
             ("assistant", "<think> private </think>\n\n Answer "),
         ]);
         assert_eq!(
-            render_qwen(&messages, false).unwrap(),
+            render_qwen(&messages, false).unwrap().0,
             concat!(
                 "<|im_start|>user\nHi<|im_end|>\n",
                 "<|im_start|>assistant\n<think>\nprivate\n</think>\n\n Answer<|im_end|>\n",
@@ -493,7 +582,7 @@ mod tests {
             ("assistant", "<|channel>thought\nhidden"),
         ]);
         assert_eq!(
-            render_gemma("<bos>", &channels, false),
+            render_gemma("<bos>", &channels, false).0,
             concat!(
                 "<bos><|turn>user\nHi<turn|>\n",
                 "<|turn>model\nbeforeafterend<turn|>\n",
@@ -508,7 +597,7 @@ mod tests {
             ("assistant", " Third "),
         ]);
         assert_eq!(
-            render_gemma("<bos>", &consecutive, false),
+            render_gemma("<bos>", &consecutive, false).0,
             "<bos><|turn>user\nHi<turn|>\n<|turn>model\nFirstSecondThird<turn|>\n"
         );
     }
@@ -543,7 +632,7 @@ mod tests {
         assert!(render("chatml", "", "bad\0eos", &[], true).is_err());
         for source in ["", "chatml"] {
             assert_eq!(
-                render(source, "", "", &[], true).unwrap(),
+                render(source, "", "", &[], true).unwrap().0,
                 "<|im_start|>assistant\n"
             );
         }

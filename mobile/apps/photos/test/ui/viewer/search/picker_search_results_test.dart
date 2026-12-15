@@ -4,7 +4,7 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/configuration.dart";
-import "package:photos/db/ml/base.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/models/device_collection.dart";
 import "package:photos/models/file/file.dart";
@@ -176,6 +176,6 @@ Widget _host(ThemeData theme, Widget child) => MaterialApp(
 
 class _FakeEntityService extends Fake implements EntityService {}
 
-class _FakeMLDataDB extends Fake implements IMLDataDB<int> {}
+class _FakeMLDataDB extends Fake implements MLDataDB {}
 
 class _FakeFilter extends Fake implements HierarchicalSearchFilter {}
