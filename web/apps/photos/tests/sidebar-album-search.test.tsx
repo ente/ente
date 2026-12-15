@@ -140,6 +140,7 @@ const renderSearch = (
         backToPeople: vi.fn(),
         selectSearchOption: vi.fn(),
         showCleanupView: vi.fn(),
+        dismissCleanupView: vi.fn(),
     };
     const Sidebar = () => {
         const data = useAlbumNavigationData({

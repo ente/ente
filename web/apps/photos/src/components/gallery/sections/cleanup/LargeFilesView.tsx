@@ -1,3 +1,5 @@
+import { usePhotosNavigation } from "@/components/gallery/navigation/PhotosNavigationContext";
+import { SectionBackButton } from "@/components/gallery/SectionBackButton";
 import {
     deleteSelectedLargeFiles,
     findLargeFiles,
@@ -209,6 +211,7 @@ const Navbar: React.FC<NavbarProps> = ({
     filter,
     onChangeFilter,
 }) => {
+    const { dismissCleanupView } = usePhotosNavigation();
     const totalSize = useMemo(
         () => largeFiles.reduce((sum, item) => sum + item.size, 0),
         [largeFiles],
@@ -222,34 +225,41 @@ const Navbar: React.FC<NavbarProps> = ({
                 alignItems: { sm: "center" },
             }}
         >
-            <Stack sx={{ gap: "2px" }}>
-                <Typography
-                    component="h1"
-                    sx={{
-                        fontFamily: '"Outfit Variable", sans-serif',
-                        fontSize: 24,
-                        lineHeight: "32px",
-                        fontWeight: 600,
-                    }}
-                >
-                    {t("large_files_title")}
-                </Typography>
-                {analysisCompleted && (
+            <Stack direction="row" sx={{ gap: 1 }}>
+                <SectionBackButton
+                    onClick={dismissCleanupView}
+                    disabled={disabled}
+                />
+                <Stack sx={{ gap: "2px" }}>
                     <Typography
+                        component="h1"
                         sx={{
-                            color: "text.muted",
-                            fontSize: 13,
-                            lineHeight: "19px",
-                            fontWeight: 400,
+                            fontFamily: '"Outfit Variable", sans-serif',
+                            fontSize: 24,
+                            lineHeight: "32px",
+                            fontWeight: 600,
                         }}
                     >
-                        {t("large_files_summary", {
-                            count: largeFiles.length,
-                            threshold: formattedByteSize(MIN_LARGE_FILE_SIZE),
-                            size: formattedByteSize(totalSize),
-                        })}
+                        {t("large_files_title")}
                     </Typography>
-                )}
+                    {analysisCompleted && (
+                        <Typography
+                            sx={{
+                                color: "text.muted",
+                                fontSize: 13,
+                                lineHeight: "19px",
+                                fontWeight: 400,
+                            }}
+                        >
+                            {t("large_files_summary", {
+                                count: largeFiles.length,
+                                threshold:
+                                    formattedByteSize(MIN_LARGE_FILE_SIZE),
+                                size: formattedByteSize(totalSize),
+                            })}
+                        </Typography>
+                    )}
+                </Stack>
             </Stack>
             <Stack
                 direction="row"
