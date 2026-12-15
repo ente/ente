@@ -1,12 +1,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, UNIX_EPOCH};
 
+use ente_vecdb::SearchParams;
+
 use super::schedule::{CLUSTERING_VERSION_KEY, GRAPH_CLUSTERING_VERSION};
 use super::{GraphClustering, GraphClusteringRequest, GraphRegroup, GraphUpdate, RegroupPolicy};
 use crate::ml_db::FaceRow;
 use crate::ml_db::tests::deny_cluster_summary_inserts_after;
 use crate::ml_store::tests::{
-    DB_FILE, assign, face, index_path, live_count, lose_index_files, meta, open, seed, summary_of,
+    DB_FILE, assign, face, index_path, live_count, lose_index_files, meta, one_hot, open, seed,
+    summary_of,
 };
 use crate::ml_store::{Error, FaceClusteringRequest, Index, MlStore, RegroupReason};
 
@@ -19,6 +22,7 @@ fn request(
         regroup,
         caught_up: Some(true),
         expected_epoch: None,
+        rejected_faces: HashMap::new(),
     }
 }
 
@@ -484,6 +488,7 @@ fn updates_place_new_faces_as_an_update_over_every_unnamed_face_would() {
         regroup: RegroupPolicy::WhenDue,
         caught_up: Some(true),
         expected_epoch: None,
+        rejected_faces: HashMap::new(),
     };
     regrouped(&store, &everything);
     store.bulk_insert_faces(new).unwrap();
@@ -778,4 +783,145 @@ fn a_regroup_that_does_not_know_the_backlog_keeps_the_known_state() {
     add(&store, &[(6, 3.0)]);
     let update = updated(&store, &request(1..=6, RegroupPolicy::WhenDue));
     assert_eq!(update.new_faces, 1);
+}
+
+fn name_cluster(store: &MlStore, person_id: &str, cluster_id: &str, faces: &[(i64, f64)]) {
+    seed(store, faces);
+    let assignments: Vec<(i64, &str)> = faces
+        .iter()
+        .map(|&(file_id, _)| (file_id, cluster_id))
+        .collect();
+    assign(store, &assignments);
+    store
+        .assign_cluster_to_person(person_id, cluster_id)
+        .unwrap();
+}
+
+fn alice(store: &MlStore) {
+    name_cluster(
+        store,
+        "alice",
+        "alice-cluster",
+        &[(1, 0.0), (2, 2.0), (3, 4.0), (4, 6.0)],
+    );
+}
+
+#[test]
+fn a_regrouped_group_that_matches_a_person_folds_into_their_cluster() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(
+        &store,
+        &[(5, 1.0), (6, 3.0), (7, 5.0), (8, 90.0), (9, 92.0)],
+    );
+
+    let regroup = regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+
+    assert_eq!((regroup.person_joins, regroup.person_join_faces), (1, 3));
+    assert_eq!(clusters(&store)["alice-cluster"], [1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(groups(&store), [vec![1, 2, 3, 4, 5, 6, 7], vec![8, 9]]);
+    assert_eq!(summary_of(&store, "alice-cluster").1, 7);
+}
+
+#[test]
+fn a_group_holding_a_face_rejected_for_the_person_stays_unnamed() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(&store, &[(5, 1.0), (6, 3.0), (7, 5.0)]);
+    let mut rejecting = request(1..=7, RegroupPolicy::WhenDue);
+    rejecting
+        .rejected_faces
+        .insert("alice".to_owned(), vec!["6_0".to_owned()]);
+
+    let regroup = regrouped(&store, &rejecting);
+
+    assert_eq!(regroup.person_joins, 0);
+    assert_eq!(groups(&store), [vec![1, 2, 3, 4], vec![5, 6, 7]]);
+}
+
+#[test]
+fn a_new_face_that_matches_a_person_joins_their_cluster() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(&store, &[(8, 90.0), (9, 92.0)]);
+    regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+    add(&store, &[(10, 3.0), (11, 91.0)]);
+
+    let update = updated(&store, &request(1..=11, RegroupPolicy::Never));
+
+    assert_eq!((update.person_joins, update.person_join_faces), (1, 1));
+    assert_eq!(cluster_of(&store, 10), "alice-cluster");
+    assert_eq!(groups(&store), [vec![1, 2, 3, 4, 10], vec![8, 9, 11]]);
+    assert_eq!(summary_of(&store, "alice-cluster").1, 5);
+}
+
+#[test]
+fn an_unnamed_cluster_that_grows_into_a_match_moves_whole_into_the_person() {
+    let (_directory, store) = open();
+    store.fill_cluster_centroid_index(false).unwrap();
+    alice(&store);
+    seed(&store, &[(8, 90.0), (9, 92.0)]);
+    regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+    add(&store, &[(5, 1.0), (6, 3.0)]);
+    assign(&store, &[(5, "loose"), (6, "loose")]);
+    store
+        .cluster_summary_update(&HashMap::from([crate::ml_store::tests::centroid(
+            "loose", 0,
+        )]))
+        .unwrap();
+    add(&store, &[(7, 5.0)]);
+
+    let update = updated(&store, &request(1..=9, RegroupPolicy::Never));
+
+    assert_eq!((update.person_joins, update.person_join_faces), (1, 3));
+    assert_eq!(groups(&store), [vec![1, 2, 3, 4, 5, 6, 7], vec![8, 9]]);
+    assert!(!has_summary(&store, "loose"));
+    assert_eq!(summary_of(&store, "alice-cluster").1, 7);
+    assert!(!centroid_keys(&store).contains(&"loose".to_owned()));
+    assert!(centroid_keys(&store).contains(&"alice-cluster".to_owned()));
+}
+
+fn centroid_keys(store: &MlStore) -> Vec<String> {
+    let params = SearchParams {
+        limit: Some(100),
+        ..SearchParams::default()
+    };
+    let query = one_hot(Index::ClusterCentroid.dims(), 0);
+    store
+        .search(Index::ClusterCentroid, &query, &params)
+        .unwrap()
+        .into_iter()
+        .map(|found| found.key)
+        .collect()
+}
+
+#[test]
+fn ungrouping_a_person_returns_their_own_faces_to_unnamed_clustering() {
+    let (_directory, store) = open();
+    alice(&store);
+    name_cluster(&store, "alice", "shared", &[(5, 60.0), (6, 62.0)]);
+    store.assign_cluster_to_person("bob", "shared").unwrap();
+    seed(&store, &[(8, 90.0), (9, 92.0)]);
+    regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+    let epoch = store.current_cluster_mutation_epoch();
+
+    store.ungroup_person("alice").unwrap();
+
+    assert!(store.current_cluster_mutation_epoch() > epoch);
+    assert!(!has_summary(&store, "alice-cluster"));
+    assert!(
+        store
+            .db()
+            .get_person_to_cluster_id_to_face_ids()
+            .unwrap()
+            .keys()
+            .eq(["bob"])
+    );
+    assert_eq!(groups(&store), [vec![5, 6], vec![8, 9]]);
+
+    let update = updated(&store, &request(1..=9, RegroupPolicy::Never));
+
+    assert_eq!((update.new_faces, update.person_joins), (4, 0));
+    assert_eq!(groups(&store), [vec![1, 2, 3, 4], vec![5, 6], vec![8, 9]]);
+    assert_ne!(cluster_of(&store, 1), "alice-cluster");
 }

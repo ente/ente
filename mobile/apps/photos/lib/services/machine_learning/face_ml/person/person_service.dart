@@ -586,7 +586,7 @@ class PersonService {
         justName.data.toJson(),
         id: personID,
       );
-      await faceMLDataDB.removePerson(personID);
+      await _removeLocalPerson(personID);
       justName.data.logStats();
 
       if (entity.data.email != null) {
@@ -594,7 +594,7 @@ class PersonService {
       }
     } else {
       await entityService.deleteEntry(personID);
-      await faceMLDataDB.removePerson(personID);
+      await _removeLocalPerson(personID);
       _invalidatePersonCache();
 
       if (entity != null) {
@@ -1066,10 +1066,23 @@ class PersonService {
     return result;
   }
 
+  Future<void> _removeLocalPerson(String personID) => flagService.clusteringV2
+      ? faceMLDataDB.ungroupPerson(personID)
+      : faceMLDataDB.removePerson(personID);
+
+  Future<Map<String, List<String>>> getRejectedFaceIDsByPerson() async {
+    final persons = await getPersons();
+    return {
+      for (final person in persons)
+        if (person.data.rejectedFaceIDs.isNotEmpty)
+          person.remoteID: person.data.rejectedFaceIDs,
+    };
+  }
+
   Future<void> _removeOrphanedLocalPerson(String personID) async {
     logger.warning(
       "Removing local ML mappings for person $personID because entity no longer exists",
     );
-    await faceMLDataDB.removePerson(personID);
+    await _removeLocalPerson(personID);
   }
 }

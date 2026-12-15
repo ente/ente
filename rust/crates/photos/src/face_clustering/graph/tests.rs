@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use super::unreadable::UNREADABLE_FACE;
 use super::{
-    GraphFace, Membership, Neighbours, Placement, Quality, UNREADABLE_FACE_ML_VERSION, UpdateFace,
-    photo_rule_blocks, regroup, update,
+    GraphFace, Join, JoinCandidate, JoinTargets, KnownFace, Membership, Neighbours, Placement,
+    Quality, UNREADABLE_FACE_ML_VERSION, UpdateFace, photo_rule_blocks, regroup, update,
 };
 
 struct Face {
@@ -385,4 +385,155 @@ fn grouping_is_deterministic() {
     for _ in 0..3 {
         assert_eq!(regrouped(&faces), first);
     }
+}
+
+struct Person {
+    clusters: Vec<Vec<Face>>,
+}
+
+fn person(clusters: &[&[(i64, f64)]]) -> Person {
+    Person {
+        clusters: clusters
+            .iter()
+            .map(|faces| {
+                faces
+                    .iter()
+                    .map(|&(file_id, degrees)| good(file_id, degrees))
+                    .collect()
+            })
+            .collect(),
+    }
+}
+
+fn joined(persons: &[Person], rejected: &[(Face, usize)], candidate: &[Face]) -> Option<Join> {
+    joined_rejecting(persons, rejected, candidate, &HashSet::new())
+}
+
+fn joined_rejecting(
+    persons: &[Person],
+    rejected: &[(Face, usize)],
+    candidate: &[Face],
+    rejected_for: &HashSet<usize>,
+) -> Option<Join> {
+    let mut known = Vec::new();
+    for (person, faces) in persons.iter().enumerate() {
+        for (cluster, faces) in faces.clusters.iter().enumerate() {
+            known.extend(faces.iter().map(|face| KnownFace {
+                face: graph_face(face),
+                member_of: Some(Join { person, cluster }),
+                rejected_for: Vec::new(),
+            }));
+        }
+    }
+    known.extend(rejected.iter().map(|(face, person)| KnownFace {
+        face: graph_face(face),
+        member_of: None,
+        rejected_for: vec![*person],
+    }));
+    let targets = JoinTargets::new(&known);
+    let faces: Vec<GraphFace<'_>> = candidate.iter().map(graph_face).collect();
+    let proposal = targets.propose(&JoinCandidate {
+        faces: &faces,
+        rejected_for,
+    })?;
+    let mut links = Vec::new();
+    for &face in &proposal.good_faces {
+        for &anchor in targets.anchors() {
+            links.push((
+                anchor,
+                cosine(faces[face].embedding, known[anchor].face.embedding),
+            ));
+        }
+    }
+    targets
+        .confirm(proposal.join, links)
+        .then_some(proposal.join)
+}
+
+fn alice() -> Person {
+    person(&[
+        &[(1, 0.0), (2, 2.0), (3, 4.0), (4, 6.0)],
+        &[(5, 60.0), (6, 62.0), (7, 64.0), (8, 66.0)],
+    ])
+}
+
+#[test]
+fn a_candidate_close_to_a_person_joins_their_nearest_cluster() {
+    let persons = [alice()];
+
+    assert_eq!(
+        joined(&persons, &[], &[good(20, 1.0), good(21, 3.0)]),
+        Some(Join {
+            person: 0,
+            cluster: 0
+        })
+    );
+    assert_eq!(
+        joined(&persons, &[], &[good(20, 63.0)]),
+        Some(Join {
+            person: 0,
+            cluster: 1
+        })
+    );
+}
+
+#[test]
+fn a_candidate_far_from_every_person_stays_unnamed() {
+    assert_eq!(
+        joined(&[alice()], &[], &[good(20, 120.0), good(21, 122.0)]),
+        None
+    );
+}
+
+#[test]
+fn clusters_need_three_good_faces_to_take_joins() {
+    let pair = person(&[&[(1, 0.0), (2, 2.0)]]);
+
+    assert_eq!(joined(&[pair], &[], &[good(20, 1.0)]), None);
+}
+
+#[test]
+fn weak_candidates_never_join() {
+    assert_eq!(
+        joined(&[alice()], &[], &[weak(20, 1.0), weak(21, 3.0)]),
+        None
+    );
+}
+
+#[test]
+fn a_candidate_holding_a_face_rejected_for_the_person_never_joins_them() {
+    let rejected_for = HashSet::from([0]);
+
+    assert_eq!(
+        joined_rejecting(&[alice()], &[], &[good(20, 1.0)], &rejected_for),
+        None
+    );
+}
+
+#[test]
+fn a_candidate_sharing_photos_with_the_person_does_not_join() {
+    assert_eq!(
+        joined(&[alice()], &[], &[good(2, 1.0), good(21, 3.0)]),
+        None
+    );
+}
+
+#[test]
+fn a_lookalike_person_with_comparable_support_blocks_the_join() {
+    let bob = person(&[&[(10, 8.0), (11, 9.0), (12, 10.0)]]);
+
+    assert_eq!(joined(&[alice(), bob], &[], &[good(20, 5.0)]), None);
+}
+
+#[test]
+fn faces_rejected_for_the_person_nearby_outweigh_thin_support() {
+    let thin = person(&[&[(1, 0.0), (2, 2.0), (3, 4.0)]]);
+    let rejected = [(good(10, 1.0), 0), (good(11, 3.0), 0), (good(12, 5.0), 0)];
+
+    assert_eq!(
+        joined(&[thin], &[], &[good(20, 2.5)]).map(|join| join.person),
+        Some(0)
+    );
+    let thin = person(&[&[(1, 0.0), (2, 2.0), (3, 4.0)]]);
+    assert_eq!(joined(&[thin], &rejected, &[good(20, 2.5)]), None);
 }
