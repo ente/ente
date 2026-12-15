@@ -981,7 +981,8 @@ class MLService {
     final attempt = await _runExclusiveWithControl(
       MlOperation.clustering,
       control,
-      () => _clusterAllImages(force: force, control: control),
+      () =>
+          _clusterAllImages(force: force, control: control, syncPersons: true),
     );
     if (attempt != MlLockAttempt.ran) {
       _logger.info(
@@ -1001,6 +1002,7 @@ class MLService {
         force: true,
         control: control,
         regroupNow: true,
+        syncPersons: true,
       ),
     );
     if (attempt != MlLockAttempt.ran) {
@@ -1016,6 +1018,7 @@ class MLService {
     bool force = false,
     bool caughtUp = false,
     bool regroupNow = false,
+    bool syncPersons = false,
   }) async {
     assert(MlProcessLock.instance.isBusy, "ml funnel must be held");
     if (control.stopRequested) {
@@ -1030,6 +1033,9 @@ class MLService {
 
     try {
       if (flagService.clusteringV2) {
+        if (syncPersons && !isLocalGalleryMode) {
+          await PersonService.instance.sync();
+        }
         return await _clusterFacesByGraph(
               control: control,
               caughtUp: caughtUp,

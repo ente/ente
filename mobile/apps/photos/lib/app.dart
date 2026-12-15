@@ -20,6 +20,7 @@ import 'package:photos/services/app_lifecycle_service.dart';
 import "package:photos/services/app_navigation_service.dart";
 import "package:photos/services/christmas_app_icon_service.dart";
 import "package:photos/services/home_widget_service.dart";
+import "package:photos/services/machine_learning/face_ml/face_clustering/graph_face_clustering.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/machine_learning/ml_service.dart";
 import "package:photos/services/memory_home_widget_service.dart";
@@ -29,6 +30,7 @@ import "package:photos/ui/picker/external_media_picker_page.dart";
 import 'package:photos/ui/tabs/home_widget.dart';
 import "package:photos/ui/viewer/actions/file_viewer.dart";
 import "package:photos/utils/background_tasks.dart";
+import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:photos/utils/intent_util.dart";
 
 class EnteApp extends StatefulWidget {
@@ -308,6 +310,11 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
   ) async {
     await ServiceLocator.instance.prefs.reload();
     unawaited(rewindService.refresh());
+    if (GraphFaceClustering.lastRegroupTimeInMicroseconds >
+        lastAppOpenTimeInMicroseconds) {
+      clearCachedFaceIDsForPersonsAndClusters();
+      Bus.instance.fire(PeopleChangedEvent());
+    }
 
     final futures = <Future<void>>[];
     if (magicCacheService.lastMagicCacheUpdateTimeInMicroseconds >

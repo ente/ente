@@ -3,6 +3,7 @@ import "package:logging/logging.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/events/people_changed_event.dart";
+import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust;
@@ -10,6 +11,10 @@ import "package:photos/utils/face/face_thumbnail_cache.dart";
 
 class GraphFaceClustering {
   static final Logger _logger = Logger("GraphFaceClustering");
+  static const _regroupedAtKey = "graph_face_clustering.regrouped_at";
+
+  static int get lastRegroupTimeInMicroseconds =>
+      ServiceLocator.instance.prefs.getInt(_regroupedAtKey) ?? 0;
 
   final MLDataDB _mlDataDB;
 
@@ -38,7 +43,7 @@ class GraphFaceClustering {
           caughtUp: caughtUp,
           expectedEpoch: expectedEpoch,
         );
-        return _settle(clustering);
+        return await _settle(clustering);
       } on rust.MlDbError_StaleClusteringRun {
         _logger.info(
           "Graph face clustering aborted as stale "
@@ -49,7 +54,7 @@ class GraphFaceClustering {
     return false;
   }
 
-  bool _settle(rust.GraphClustering clustering) {
+  Future<bool> _settle(rust.GraphClustering clustering) async {
     switch (clustering) {
       case rust.GraphClustering_Deferred():
         _logger.info("Graph face clustering waits for a full regroup");
@@ -83,6 +88,10 @@ class GraphFaceClustering {
           "$keptIds ids kept, $movedFaces faces moved",
         );
         clearCachedFaceIDsForPersonsAndClusters();
+        await ServiceLocator.instance.prefs.setInt(
+          _regroupedAtKey,
+          DateTime.now().microsecondsSinceEpoch,
+        );
     }
     Bus.instance.fire(PeopleChangedEvent());
     return true;
