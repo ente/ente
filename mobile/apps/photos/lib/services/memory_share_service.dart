@@ -627,17 +627,26 @@ class MemoryShareService {
     }
   }
 
+  static List<EnteFile> _specialMemoryShareFiles(SpecialMemory memory) {
+    return uniqueUploadedFiles(
+      Memory.filesFromMemories(memory.memories),
+    ).take(_maxMemoryShareFiles).toList();
+  }
+
+  static bool hasUploadedFilesToShare(SpecialMemory memory) {
+    final uploadedCount = _specialMemoryShareFiles(memory).length;
+    return memory is ThenAndNowMemory ? uploadedCount >= 2 : uploadedCount > 0;
+  }
+
   Future<(String, int)> getOrCreateSpecialMemoryLink({
     required SpecialMemory memory,
     required String title,
   }) async {
     try {
-      final files = uniqueUploadedFiles(
-        Memory.filesFromMemories(memory.memories),
-      ).take(_maxMemoryShareFiles).toList();
-      if (memory is ThenAndNowMemory && files.length < 2) {
-        throw Exception("Both Then & now photos must be uploaded to share");
+      if (!hasUploadedFilesToShare(memory)) {
+        throw Exception("Special memory photos must be uploaded to share");
       }
+      final files = _specialMemoryShareFiles(memory);
       final memoryHash = _getMemoryHash(files, format: memory.format);
       final existingShare = await _findMemoryShareByHash(memoryHash);
       if (existingShare != null &&

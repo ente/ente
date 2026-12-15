@@ -17,6 +17,7 @@ import "package:photos/module/download/thumbnail.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
+import "package:photos/ui/notification/toast.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/share_util.dart";
 
@@ -253,6 +254,10 @@ Future<void> shareSpecialMemoryLink(
   BuildContext context,
   SpecialMemory memory,
 ) async {
+  if (!MemoryShareService.hasUploadedFilesToShare(memory)) {
+    showShortToast(context, context.strings.backUpMemoryPhotosToShare);
+    return;
+  }
   final dialog = createProgressDialog(context, context.strings.creatingLink);
   await dialog.show();
   try {
