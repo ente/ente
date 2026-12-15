@@ -10,9 +10,7 @@ use fast_image_resize::{
 };
 use image::{
     AnimationDecoder, ColorType, ImageEncoder,
-    codecs::{
-        gif::GifDecoder, jpeg::JpegEncoder, png::PngDecoder, png::PngEncoder, webp::WebPDecoder,
-    },
+    codecs::{gif::GifDecoder, jpeg::JpegEncoder, png::PngEncoder},
 };
 
 use crate::{
@@ -64,16 +62,11 @@ pub fn prepare_photo_without_metadata(
     }
 
     let output = output_dir.join(format!("{stem}.jpg"));
-    convert_file_to_jpeg(input, &output, None, jpeg_quality)?;
+    convert_file_to_jpeg(input, &output, jpeg_quality)?;
     Ok(output)
 }
 
-pub fn convert_file_to_jpeg(
-    input: &Path,
-    output: &Path,
-    max_long_edge: Option<u32>,
-    quality: u8,
-) -> ImageResult<()> {
+fn convert_file_to_jpeg(input: &Path, output: &Path, quality: u8) -> ImageResult<()> {
     if same_path(input, output) {
         return Err(ImageError::Postprocess(
             "input and output paths must differ".to_string(),
@@ -85,7 +78,7 @@ pub fn convert_file_to_jpeg(
             input.display()
         ))
     })?;
-    let jpeg = convert_to_jpeg_bytes(&bytes, max_long_edge, quality)?;
+    let jpeg = convert_to_jpeg_bytes(&bytes, quality)?;
     if let Err(e) = fs::write(output, &jpeg) {
         let _ = fs::remove_file(output);
         return Err(ImageError::Postprocess(format!(
@@ -104,43 +97,22 @@ fn same_path(input: &Path, output: &Path) -> bool {
         )
 }
 
-pub fn convert_to_jpeg_bytes(
-    bytes: &[u8],
-    max_long_edge: Option<u32>,
-    quality: u8,
-) -> ImageResult<Vec<u8>> {
-    reject_animated_image(bytes)?;
+fn convert_to_jpeg_bytes(bytes: &[u8], quality: u8) -> ImageResult<Vec<u8>> {
+    reject_animated_gif(bytes)?;
     let decoded = decode_image_from_bytes_on_white(bytes)?;
-    let jpeg = match max_long_edge {
-        Some(max_long_edge) => compress_decoded_to_jpeg(&decoded, max_long_edge, quality)?,
-        None => encode_rgb(
-            &decoded.rgb,
-            decoded.dimensions.width,
-            decoded.dimensions.height,
-            EncodedImageFormat::Jpeg { quality },
-        )?,
-    };
+    let jpeg = encode_rgb(
+        &decoded.rgb,
+        decoded.dimensions.width,
+        decoded.dimensions.height,
+        EncodedImageFormat::Jpeg { quality },
+    )?;
     ente_exif::verify_clean(&mut Cursor::new(&jpeg))
         .map_err(|e| ImageError::Postprocess(format!("converted JPEG failed verification: {e}")))?;
     Ok(jpeg)
 }
 
-fn reject_animated_image(bytes: &[u8]) -> ImageResult<()> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        let decoder = PngDecoder::new(Cursor::new(bytes))?;
-        if decoder.is_apng()? {
-            return Err(ImageError::Decode(
-                "animated PNG cannot be converted to JPEG".to_string(),
-            ));
-        }
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        let decoder = WebPDecoder::new(Cursor::new(bytes))?;
-        if decoder.has_animation() {
-            return Err(ImageError::Decode(
-                "animated WebP cannot be converted to JPEG".to_string(),
-            ));
-        }
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+fn reject_animated_gif(bytes: &[u8]) -> ImageResult<()> {
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         let decoder = GifDecoder::new(Cursor::new(bytes))?;
         let mut frames = decoder.into_frames();
         if let Some(first) = frames.next() {
@@ -298,8 +270,7 @@ mod tests {
     use std::{fs, io::Cursor};
 
     use image::{
-        ColorType, DynamicImage, ImageEncoder, ImageFormat, RgbImage,
-        codecs::{png::PngEncoder, webp::WebPEncoder},
+        ColorType, DynamicImage, ImageEncoder, ImageFormat, RgbImage, codecs::png::PngEncoder,
     };
     use tempfile::tempdir;
 
@@ -421,77 +392,6 @@ mod tests {
         bytes
     }
 
-    fn animated_webp_bytes() -> Vec<u8> {
-        let mut single_webp = Vec::new();
-        WebPEncoder::new_lossless(&mut single_webp)
-            .write_image(&[10, 20, 30, 255], 1, 1, ColorType::Rgba8.into())
-            .unwrap();
-        let vp8l_chunk = &single_webp[12..];
-
-        let mut anmf_payload = Vec::new();
-        anmf_payload.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0]);
-        anmf_payload.extend_from_slice(vp8l_chunk);
-
-        let mut body = b"WEBP".to_vec();
-        body.extend_from_slice(b"VP8X");
-        body.extend_from_slice(&10u32.to_le_bytes());
-        body.extend_from_slice(&[0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-
-        body.extend_from_slice(b"ANIM");
-        body.extend_from_slice(&6u32.to_le_bytes());
-        body.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
-
-        for _ in 0..2 {
-            body.extend_from_slice(b"ANMF");
-            body.extend_from_slice(&(anmf_payload.len() as u32).to_le_bytes());
-            body.extend_from_slice(&anmf_payload);
-            if anmf_payload.len() % 2 == 1 {
-                body.push(0);
-            }
-        }
-
-        let mut bytes = b"RIFF".to_vec();
-        bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        bytes.extend_from_slice(&body);
-        bytes
-    }
-
-    fn animated_png_bytes() -> Vec<u8> {
-        let mut out = Vec::new();
-        {
-            let mut encoder = png::Encoder::new(&mut out, 1, 1);
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            encoder.set_animated(2, 0).unwrap();
-            let mut writer = encoder.write_header().unwrap();
-            writer.write_image_data(&[10, 20, 30, 255]).unwrap();
-            writer.write_image_data(&[40, 50, 60, 255]).unwrap();
-        }
-        out
-    }
-
-    #[test]
-    fn convert_file_to_jpeg_resizes_and_strips_metadata() {
-        let dir = tempdir().unwrap();
-        let input = dir.path().join("in.png");
-        let output = dir.path().join("out.jpg");
-        fs::write(&input, png_bytes(32, 16)).unwrap();
-
-        convert_file_to_jpeg(&input, &output, Some(16), 85).unwrap();
-
-        let out_bytes = fs::read(&output).unwrap();
-        ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
-        let meta = ente_exif::read(
-            &mut Cursor::new(&out_bytes),
-            ente_exif::Mode::Details,
-            ente_exif::Limits::default(),
-        )
-        .unwrap();
-        assert_eq!(meta.format, ente_exif::Format::Jpeg);
-        let dims = meta.dimensions.unwrap();
-        assert_eq!((dims.width, dims.height), (16, 8));
-    }
-
     #[test]
     fn convert_to_jpeg_bytes_full_size_applies_orientation_and_strips_exif() {
         let clean_jpeg = encode_rgb(
@@ -523,7 +423,7 @@ mod tests {
         src.extend_from_slice(&payload);
         src.extend_from_slice(&clean_jpeg[2..]);
 
-        let out_bytes = convert_to_jpeg_bytes(&src, None, 92).unwrap();
+        let out_bytes = convert_to_jpeg_bytes(&src, 92).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         assert!(!out_bytes.windows(5).any(|w| w == b"Canon"));
 
@@ -547,7 +447,7 @@ mod tests {
             .write_image(&rgba, 4, 4, ColorType::Rgba8.into())
             .unwrap();
 
-        let out_bytes = convert_to_jpeg_bytes(&png, None, 92).unwrap();
+        let out_bytes = convert_to_jpeg_bytes(&png, 92).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         let decoded = decode_image_from_bytes(&out_bytes).unwrap();
         assert_eq!(
@@ -565,21 +465,15 @@ mod tests {
     }
 
     #[test]
-    fn convert_to_jpeg_bytes_rejects_animated_gif_webp_and_apng() {
-        let err = convert_to_jpeg_bytes(&minimal_gif(2, None), Some(2048), 85).unwrap_err();
+    fn convert_to_jpeg_bytes_rejects_animated_gif() {
+        let err = convert_to_jpeg_bytes(&minimal_gif(2, None), 85).unwrap_err();
         assert!(err.to_string().contains("animated GIF"));
-
-        let err = convert_to_jpeg_bytes(&animated_webp_bytes(), Some(2048), 85).unwrap_err();
-        assert!(err.to_string().contains("animated WebP"));
-
-        let err = convert_to_jpeg_bytes(&animated_png_bytes(), Some(2048), 85).unwrap_err();
-        assert!(err.to_string().contains("animated PNG"));
     }
 
     #[test]
     fn convert_to_jpeg_bytes_accepts_static_gif_with_xmp_trailer() {
         let gif = minimal_gif(1, Some(b"<x:xmpmeta/>"));
-        let out_bytes = convert_to_jpeg_bytes(&gif, Some(2048), 85).unwrap();
+        let out_bytes = convert_to_jpeg_bytes(&gif, 85).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         assert!(!out_bytes.windows(9).any(|w| w == b"x:xmpmeta"));
     }
@@ -591,7 +485,7 @@ mod tests {
         let original = png_bytes(8, 8);
         fs::write(&file, &original).unwrap();
 
-        let err = convert_file_to_jpeg(&file, &file, Some(4), 85).unwrap_err();
+        let err = convert_file_to_jpeg(&file, &file, 85).unwrap_err();
         assert!(
             err.to_string()
                 .contains("input and output paths must differ")
