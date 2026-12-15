@@ -224,9 +224,7 @@ fn normalized_domain(input: &str) -> Option<String> {
     if host.len() > 253 || host.parse::<std::net::Ipv4Addr>().is_ok() {
         return None;
     }
-    let mut labels = host.split('.');
-    let mut count = 0usize;
-    for label in &mut labels {
+    for label in host.split('.') {
         if label.is_empty()
             || label.len() > 63
             || label.starts_with('-')
@@ -237,9 +235,9 @@ fn normalized_domain(input: &str) -> Option<String> {
         {
             return None;
         }
-        count += 1;
     }
-    (count >= 2).then_some(host)
+    psl::domain_str(&host)?;
+    Some(host)
 }
 
 pub fn service_host(service_identifier: &str, is_url: bool) -> Option<String> {
@@ -259,23 +257,20 @@ pub fn service_host(service_identifier: &str, is_url: bool) -> Option<String> {
 
 type HostMatchRank = (usize, bool, Reverse<usize>);
 
+pub(crate) fn host_matches(domain: &str, host: &str) -> bool {
+    host == domain
+        || (host
+            .strip_suffix(domain)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+            && psl::domain_str(host) == psl::domain_str(domain))
+}
+
 fn host_match_rank(domain: &str, ranked_hosts: &[String]) -> Option<HostMatchRank> {
     ranked_hosts
         .iter()
         .enumerate()
-        .filter_map(|(host_idx, host)| {
-            if host == domain {
-                Some((host_idx, false, Reverse(domain.len())))
-            } else if host.len() > domain.len()
-                && host.ends_with(domain)
-                && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
-            {
-                Some((host_idx, true, Reverse(domain.len())))
-            } else {
-                None
-            }
-        })
-        .min()
+        .find(|(_, host)| host_matches(domain, host))
+        .map(|(idx, host)| (idx, host != domain, Reverse(domain.len())))
 }
 
 #[cfg(test)]
@@ -490,11 +485,14 @@ mod tests {
             pinned: false,
             tags: vec![],
         });
-        payload
-            .websites
-            .insert("6".into(), vec!["foo.github.io".into()]);
-        let (suggested, _) = payload.partition("", &["bar.github.io"]);
+        payload.websites.insert(
+            "6".into(),
+            vec!["foo.github.io".into(), "amazonaws.com".into()],
+        );
+        let (suggested, _) = payload.partition("", &["bar.github.io", "demo.s3.amazonaws.com"]);
         assert!(suggested.is_empty());
+        let (suggested, _) = payload.partition("", &["login.foo.github.io"]);
+        assert_eq!(suggested[0].id, "6");
 
         let (suggested, others) = payload.partition("github", &["login.github.com"]);
         assert_eq!(
@@ -512,6 +510,8 @@ mod tests {
     fn website_host_keeps_only_the_normalized_host() {
         for (input, expected) in [
             (" Login.Example.co.uk. ", "login.example.co.uk"),
+            ("https://site.github.io", "site.github.io"),
+            ("www.ck", "www.ck"),
             (
                 "https://LOGIN.Example.co.uk:8443/a?b=c#d",
                 "login.example.co.uk",
@@ -523,6 +523,9 @@ mod tests {
         }
         for input in [
             "",
+            "co.uk",
+            "https://github.io",
+            "foo.ck",
             "GitHub",
             "*.example.com",
             "not a.site",
@@ -557,7 +560,10 @@ mod tests {
                 "old.example",
                 r#"["Login.Example.","login.example",null,42,"bad","example.org"]"#,
             ),
-            record("Brand", r#"["example.org","app.example.org"]"#),
+            record(
+                "Brand",
+                r#"["example.org","co.uk","github.io","app.example.org"]"#,
+            ),
             record("ignored.example", r#""invalid""#),
             record("Other", "null"),
         ];

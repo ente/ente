@@ -35,7 +35,7 @@ void main() {
 
       await tap(find.text('Add website'));
       final input = find.byType(TextField);
-      await tester.enterText(input, 'not a website');
+      await tester.enterText(input, 'co.uk');
       await tap(find.text('Done'));
       expect(find.text('Enter a valid website'), findsOneWidget);
       await tester.enterText(input, 'https://GitHub.com/session?next=/');

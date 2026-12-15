@@ -22,16 +22,19 @@ struct Summary {
     account_name: String,
     #[serde(rename = "type")]
     kind: &'static str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    websites: Vec<String>,
 }
 
 impl Summary {
-    fn new(id: String, code: &Code) -> Self {
+    fn new(id: String, code: Code) -> Self {
         Self {
             id,
             name: code.name(),
-            issuer: code.issuer.clone(),
-            account_name: code.account_name.clone(),
+            issuer: code.issuer,
+            account_name: code.account_name,
             kind: code.kind.as_str(),
+            websites: code.websites,
         }
     }
 }
@@ -70,9 +73,11 @@ pub async fn run(command: CodeCommand, selected: Option<&str>, options: &Options
         if !options.offline {
             replica::refresh(&mut db, &session).await?;
         }
-        let query = match &command {
-            CodeCommand::List { search, .. } => search.as_deref(),
-            CodeCommand::View { code } => Some(code.as_str()),
+        let (query, website) = match &command {
+            CodeCommand::List {
+                search, website, ..
+            } => (search.as_deref(), website.as_deref()),
+            CodeCommand::View { code } => (Some(code.as_str()), None),
         };
         let id = query.and_then(|query| Uuid::parse_str(query).ok());
         let mut failures = Failures::default();
@@ -95,13 +100,16 @@ pub async fn run(command: CodeCommand, selected: Option<&str>, options: &Options
                         None
                     };
                 }
+                if website.is_some_and(|host| !code.matches_website(host)) {
+                    return None;
+                }
                 (id.is_some() || query.is_none_or(|query| code.matches(query)))
                     .then_some(Ok((code_id, code)))
             });
             match &command {
                 CodeCommand::List { list, .. } => {
                     output::list(
-                        codes.map(|row| row.map(|(id, code)| Summary::new(id, &code))),
+                        codes.map(|row| row.map(|(id, code)| Summary::new(id, code))),
                         list,
                         options.json,
                         ["ID", "NAME", "TYPE"],
@@ -161,7 +169,7 @@ pub async fn run(command: CodeCommand, selected: Option<&str>, options: &Options
             valid_until: String,
         }
         output::json(&View {
-            code: Summary::new(id, &code),
+            code: Summary::new(id, code),
             otp,
             valid_until,
         })
