@@ -424,7 +424,6 @@ Future<void> _runMinimally(
             maxFilesToIndex: BgTaskUtils.isRefreshTask(taskId) ? 100 : null,
             control: mlRunControl,
             lockWait: mlLockWait,
-            compactVectors: BgTaskUtils.isProcessingTask(taskId),
             allowFaceRegroup:
                 Platform.isAndroid && BgTaskUtils.isProcessingTask(taskId),
           );
