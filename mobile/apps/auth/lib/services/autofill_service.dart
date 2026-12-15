@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
@@ -13,6 +12,7 @@ import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
@@ -25,12 +25,11 @@ class AutoFillService with WidgetsBindingObserver {
   static AutoFillService? _instance;
 
   @visibleForTesting
-  static bool? isIOSOverride;
-
-  @visibleForTesting
   static Future<List<Code>> Function()? loadCodesOverride;
 
-  static bool get _isIOS => isIOSOverride ?? Platform.isIOS;
+  static bool get _isApple =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
   static bool _supported = false;
 
   static bool get isSupported => _supported;
@@ -46,7 +45,7 @@ class AutoFillService with WidgetsBindingObserver {
 
   static Future<({String shared, String unshared})?>
   lockKeychainGroups() async {
-    if (!_isIOS) return null;
+    if (!_isApple) return null;
     final groups = await _invoke<Map<Object?, Object?>>('lockKeychainGroups');
     if (groups case {
       'shared': final String shared,
@@ -59,10 +58,10 @@ class AutoFillService with WidgetsBindingObserver {
   }
 
   static Future<bool> isEnabled() async =>
-      _isIOS && await _invoke<bool>('isEnabled') == true;
+      _isApple && await _invoke<bool>('isEnabled') == true;
 
   static Future<bool> openSettings() async {
-    if (!_isIOS) return false;
+    if (!_isApple) return false;
     try {
       await channel.invokeMethod<void>('openSettings');
       return true;
@@ -74,7 +73,7 @@ class AutoFillService with WidgetsBindingObserver {
   }
 
   static void initialize() {
-    if (!_isIOS) return;
+    if (!_isApple) return;
     _disposeInstance();
     final service = _instance = AutoFillService._();
     WidgetsBinding.instance.addObserver(service);
@@ -100,7 +99,6 @@ class AutoFillService with WidgetsBindingObserver {
   @visibleForTesting
   static void resetForTest() {
     _disposeInstance();
-    isIOSOverride = null;
     loadCodesOverride = null;
     _supported = false;
   }
@@ -121,7 +119,7 @@ class AutoFillService with WidgetsBindingObserver {
   static Future<void> clearBeforeLogout() async {
     final service = _instance;
     if (service == null) {
-      if (!_isIOS) return;
+      if (!_isApple) return;
       await _invoke<void>('clear');
       return;
     }
@@ -145,7 +143,7 @@ class AutoFillService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refresh();
-    } else {
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
       _generation++;
     }
   }

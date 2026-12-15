@@ -77,7 +77,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
               showToast(
                 context,
                 pendingTranslation(
-                  "Open Settings → General → AutoFill & Passwords and enable Ente Auth.",
+                  "Go to General → AutoFill & Passwords and enable Ente Auth.",
                 ),
               );
             }
@@ -90,7 +90,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
               padding: const EdgeInsets.all(Spacing.lg),
               child: Text(
                 pendingTranslation(
-                  "For keyboard suggestions, add a website under Edit → AutoFill suggestions.",
+                  "For suggestions, add a website under Edit → AutoFill suggestions.",
                 ),
                 style: TextStyles.body.copyWith(color: colors.textLight),
               ),

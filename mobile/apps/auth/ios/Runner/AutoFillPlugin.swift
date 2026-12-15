@@ -1,12 +1,20 @@
-import AuthCore
 import AuthenticationServices
-import Flutter
+#if os(macOS)
+  import FlutterMacOS
+#else
+  import AuthCore
+  import Flutter
+#endif
 
-@available(iOS 18, *)
+@available(iOS 18, macOS 15, *)
 final class AutoFillPlugin: NSObject, FlutterPlugin {
   static func register(with registrar: FlutterPluginRegistrar) {
-    let channel = FlutterMethodChannel(
-      name: "io.ente.auth/autofill", binaryMessenger: registrar.messenger())
+    #if os(macOS)
+      let messenger = registrar.messenger
+    #else
+      let messenger = registrar.messenger()
+    #endif
+    let channel = FlutterMethodChannel(name: "io.ente.auth/autofill", binaryMessenger: messenger)
     registrar.addMethodCallDelegate(AutoFillPlugin(), channel: channel)
   }
 

@@ -5,6 +5,7 @@ PODS:
     - FlutterMacOS
   - device_info_plus (0.0.1):
     - FlutterMacOS
+  - ente_auth_autofill_uniffi (0.1.0)
   - ente_auth_frb (0.0.1):
     - FlutterMacOS
   - ente_qr (0.0.1):
@@ -79,6 +80,7 @@ DEPENDENCIES:
   - app_links (from `Flutter/ephemeral/.symlinks/plugins/app_links/macos`)
   - connectivity_plus (from `Flutter/ephemeral/.symlinks/plugins/connectivity_plus/macos`)
   - device_info_plus (from `Flutter/ephemeral/.symlinks/plugins/device_info_plus/macos`)
+  - ente_auth_autofill_uniffi (from `../ios/AutoFillRust`)
   - ente_auth_frb (from `Flutter/ephemeral/.symlinks/plugins/ente_auth_frb/macos`)
   - ente_qr (from `Flutter/ephemeral/.symlinks/plugins/ente_qr/macos`)
   - file_picker (from `Flutter/ephemeral/.symlinks/plugins/file_picker/macos`)
@@ -112,6 +114,8 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/connectivity_plus/macos
   device_info_plus:
     :path: Flutter/ephemeral/.symlinks/plugins/device_info_plus/macos
+  ente_auth_autofill_uniffi:
+    :path: "../ios/AutoFillRust"
   ente_auth_frb:
     :path: Flutter/ephemeral/.symlinks/plugins/ente_auth_frb/macos
   ente_qr:
@@ -157,6 +161,7 @@ SPEC CHECKSUMS:
   app_links: 05a6ec2341985eb05e9f97dc63f5837c39895c3f
   connectivity_plus: 4adf20a405e25b42b9c9f87feff8f4b6fde18a4e
   device_info_plus: 4fb280989f669696856f8b129e4a5e3cd6c48f76
+  ente_auth_autofill_uniffi: a59e8153bc3a76f90c9f458307cb09e3cf55908f
   ente_auth_frb: 19fff78bf5367ab1a2fd531947837541938ed7e5
   ente_qr: 679dcacb6a07788ee2e79d29485b07064cdec78d
   file_picker: 7584aae6fa07a041af2b36a2655122d42f578c1a
@@ -180,6 +185,6 @@ SPEC CHECKSUMS:
   url_launcher_macos: f87a979182d112f911de6820aefddaf56ee9fbfd
   window_manager: b729e31d38fb04905235df9ea896128991cad99e
 
-PODFILE CHECKSUM: 65859659d1046735c510d67fc704df4253ab399c
+PODFILE CHECKSUM: 315c760f9453fb627662c6c781d6168338788568
 
 COCOAPODS: 1.17.0

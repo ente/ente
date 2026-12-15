@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
@@ -13,6 +14,7 @@ import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,10 +100,14 @@ void main() {
     await PreferenceService.instance.init();
     await Configuration.instance.init([]);
     await LockScreenSettings.instance.init(Configuration.instance);
-    AutoFillService.isIOSOverride = true;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
 
     addTearDown(() async {
+      debugDefaultTargetPlatformOverride = null;
       AutoFillService.resetForTest();
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
       messenger.setMockMethodCallHandler(paths, null);
       messenger.setMockMethodCallHandler(AutoFillService.channel, null);
       await tempRoot.delete(recursive: true);
@@ -308,20 +314,59 @@ void main() {
   );
 
   test(
-    'exposes support, enabled status, and settings deep-link on iOS',
+    'switching to Safari during a Mac refresh still publishes codes',
     () async {
-      expect(AutoFillService.isSupported, isFalse);
-      final groups = await AutoFillService.lockKeychainGroups();
-      expect(groups, (
-        shared: 'TEAM.io.ente.auth.lock',
-        unshared: 'TEAM.io.ente.auth',
-      ));
-      expect(AutoFillService.isSupported, isTrue);
-      expect(await AutoFillService.isEnabled(), isTrue);
-      expect(await AutoFillService.openSettings(), isTrue);
-      expect(calls.last.method, 'openSettings');
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final reading = Completer<void>();
+      final codes = Completer<List<Code>>();
+      AutoFillService.loadCodesOverride = () {
+        reading.complete();
+        return codes.future;
+      };
+
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+      AutoFillService.initialize();
+      AutoFillService.appLockChanged(false);
+      await reading.future;
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.inactive,
+      );
+      final published = nextPublish = Completer<void>();
+      codes.complete([totpCode(id: 1, issuer: 'GitHub', account: 'alice')]);
+      await published.future.timeout(const Duration(seconds: 2));
     },
   );
+
+  test('keeps AutoFill unavailable without a native provider', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(AutoFillService.channel, null);
+    expect(await AutoFillService.lockKeychainGroups(), isNull);
+    expect(AutoFillService.isSupported, isFalse);
+    expect(await AutoFillService.isEnabled(), isFalse);
+    expect(await AutoFillService.openSettings(), isFalse);
+  });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+    test(
+      'exposes support, enabled status, and settings on ${platform.name}',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        expect(AutoFillService.isSupported, isFalse);
+        final groups = await AutoFillService.lockKeychainGroups();
+        expect(groups, (
+          shared: 'TEAM.io.ente.auth.lock',
+          unshared: 'TEAM.io.ente.auth',
+        ));
+        expect(AutoFillService.isSupported, isTrue);
+        expect(await AutoFillService.isEnabled(), isTrue);
+        expect(await AutoFillService.openSettings(), isTrue);
+        expect(calls.last.method, 'openSettings');
+      },
+    );
+  }
 
   test(
     'ignores debounced refreshes during logout until SignedOutEvent and refreshes on SignedInEvent',

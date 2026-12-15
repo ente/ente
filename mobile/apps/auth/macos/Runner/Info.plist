@@ -20,6 +20,12 @@
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>EnteAppKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>EnteAutoFillKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).io.ente.auth.mac.autofill</string>
+	<key>EnteLockKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).io.ente.auth.mac.lock</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>FLTEnableImpeller</key>
