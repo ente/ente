@@ -30,3 +30,14 @@ for (const entry of fs.readdirSync(extensionDir, {
 }
 
 fs.cpSync(path.join(appDir, "extension"), extensionDir, { recursive: true });
+
+const popup = path.join(extensionDir, "auth.html");
+const html = fs.readFileSync(popup, "utf8");
+const popupStyle = `<style>
+    body { min-width: 400px; min-height: 284px; margin: 0; }
+    @keyframes delaySpinner { from { visibility: hidden; } }
+    #__next > :has(> [role="progressbar"]) {
+        animation: delaySpinner 0s 250ms backwards;
+    }
+</style>`;
+fs.writeFileSync(popup, html.replace("<head>", `<head>${popupStyle}`));

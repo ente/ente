@@ -15,8 +15,16 @@ declare const chrome: {
             url: string;
             active: boolean;
         }) => Promise<{ id?: number }>;
-        update: (id: number, options: { active: boolean }) => Promise<unknown>;
         getCurrent: () => Promise<{ id?: number } | undefined>;
+        remove: (id: number) => Promise<void>;
+    };
+    windows: {
+        create: (options: {
+            tabId: number;
+            type: "popup";
+            width: number;
+            height: number;
+        }) => Promise<unknown>;
     };
 };
 
@@ -29,8 +37,14 @@ export const openExtensionSignIn = async () => {
         url: chrome.runtime.getURL("index.html"),
         active: false,
     });
+    if (id === undefined) return;
     await chrome.storage.session.set({ signInTabID: id });
-    if (id !== undefined) await chrome.tabs.update(id, { active: true });
+    await chrome.windows.create({
+        tabId: id,
+        type: "popup",
+        width: 440,
+        height: 720,
+    });
 };
 
 export const shareExtensionUnlock = async () => {
@@ -38,11 +52,12 @@ export const shareExtensionUnlock = async () => {
         chrome.storage.session.get("signInTabID"),
         chrome.tabs.getCurrent(),
     ]);
-    if (signInTabID === undefined || signInTabID !== tab?.id) return;
+    if (tab?.id === undefined || signInTabID !== tab.id) return;
     const masterKey = await masterKeyFromSession();
     if (!masterKey) return;
     await chrome.storage.session.set({ masterKey });
     await chrome.storage.session.remove("signInTabID");
+    await chrome.tabs.remove(tab.id);
 };
 
 export const extensionMasterKey = async () => {

@@ -1,4 +1,5 @@
 import { AuthLayout, groundDark, groundLight } from "@/components/AuthLayout";
+import { AuthShell } from "@/components/AuthShell";
 import { CodeCard } from "@/components/CodeCard";
 import { EmptyState } from "@/components/EmptyState";
 import { GetAppPrompt } from "@/components/GetAppPrompt";
@@ -10,10 +11,11 @@ import {
     openExtensionSignIn,
 } from "@/services/extension";
 import { getAuthCodesAndTimeOffset } from "@/services/remote";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import { Box, Stack, Typography } from "@mui/material";
+import { Button as AuthButton } from "ente-accounts/components/auth/Button";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
 import { stashRedirect } from "ente-accounts/services/redirect";
-import { EnteLogo } from "ente-base/components/EnteLogo";
 import { LoadingIndicator } from "ente-base/components/loaders";
 import { useBaseContext } from "ente-base/context";
 import { isHTTP401Error } from "ente-base/http";
@@ -75,15 +77,23 @@ const Page: React.FC = () => {
 
     if (isLocked) {
         return (
-            <Stack sx={{ width: 400, p: 3, gap: 3, alignItems: "center" }}>
-                <EnteLogo />
-                <Button
-                    variant="contained"
-                    onClick={() => void openExtensionSignIn()}
-                >
-                    {t("login")}
-                </Button>
-            </Stack>
+            <Box sx={{ width: 400 }}>
+                <AuthShell viewportHeight="auto">
+                    <AuthButton
+                        fullWidth
+                        onClick={() => void openExtensionSignIn()}
+                    >
+                        {t("login")}
+                        <OpenInNewIcon
+                            sx={{
+                                ml: 1,
+                                fontSize: 18,
+                                verticalAlign: "middle",
+                            }}
+                        />
+                    </AuthButton>
+                </AuthShell>
+            </Box>
         );
     }
 
