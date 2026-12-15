@@ -278,7 +278,9 @@ func (c *EmailNotificationController) OnAccountUpgrade(userID int64) {
 		return
 	}
 	log.Info(fmt.Sprintf("Emailing on account upgrade %d", user.ID))
-	err = email.SendTemplatedEmail([]string{user.Email}, "team@ente.com", "team@ente.com", SubscriptionUpgradedSubject, SubscriptionUpgradedTemplate, nil, nil)
+	err = email.SendTemplatedEmailV2(
+		[]string{user.Email}, "team@ente.com", "team@ente.com",
+		SubscriptionUpgradedSubject, "base_v2.html", SubscriptionUpgradedTemplate, nil, nil)
 	if err != nil {
 		log.Error("Error sending files collected email ", err)
 	}
@@ -325,7 +327,9 @@ func (c *EmailNotificationController) SayHelloToCustomers() {
 			continue
 		}
 		logger.Info("Sending hello email to customer")
-		err = email.SendTemplatedEmail([]string{u.Email}, "vishnu@ente.com", "vishnu@ente.com", CustomerHelloSubject, CustomerHelloTemplate, nil, nil)
+		err = email.SendTemplatedEmailV2(
+			[]string{u.Email}, "vishnu@ente.com", "vishnu@ente.com",
+			CustomerHelloSubject, "base_v2.html", CustomerHelloTemplate, nil, nil)
 		if err != nil {
 			logger.Info("Error notifying", err)
 			continue
@@ -413,7 +417,9 @@ func (c *EmailNotificationController) NudgePaidSubscriberForFamily() {
 		}
 
 		logger.Info("Sending family nudge mail to paid subscriber")
-		err = email.SendTemplatedEmail([]string{u.Email}, "team@ente.com", "team@ente.com", FamilyNudgeSubject, FamilyNudgeTemplate, nil, nil)
+		err = email.SendTemplatedEmailV2(
+			[]string{u.Email}, "team@ente.com", "team@ente.com",
+			FamilyNudgeSubject, "base_v2.html", FamilyNudgeTemplate, nil, nil)
 		if err != nil {
 			logger.Info("Error notifying", err)
 			continue
