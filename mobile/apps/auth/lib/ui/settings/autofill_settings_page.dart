@@ -57,13 +57,10 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
                 padding: const EdgeInsets.all(Spacing.lg),
                 child: Text(
                   enabled
-                      ? pendingTranslation(
-                          "Ente Auth is enabled for AutoFill. Your codes sync automatically when unlocked.",
-                        )
+                      ? pendingTranslation("AutoFill is on.")
                       : pendingTranslation(
-                          "Fill verification codes in Safari and apps without opening Ente Auth.\n\n"
-                          "Turn on AutoFill Passwords and Passkeys, then enable Ente Auth under AutoFill From. "
-                          "You can keep your password manager enabled alongside Ente Auth.",
+                          "Turn on AutoFill Passwords and Passkeys, then select Ente Auth under AutoFill From. "
+                          "You can keep your password manager on.",
                         ),
                   style: TextStyles.body.copyWith(color: colors.textBase),
                 ),
@@ -93,9 +90,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
               padding: const EdgeInsets.all(Spacing.lg),
               child: Text(
                 pendingTranslation(
-                  "To suggest a code above the keyboard, edit the code, tap AutoFill suggestions and add a website. "
-                  "If you leave the list empty, Auth uses the issuer when it’s a domain like github.com.\n\n"
-                  "AutoFill follows your Ente App Lock setting, requires a device passcode, and supports TOTP and Steam codes.",
+                  "For keyboard suggestions, add a website under Edit → AutoFill suggestions.",
                 ),
                 style: TextStyles.body.copyWith(color: colors.textLight),
               ),

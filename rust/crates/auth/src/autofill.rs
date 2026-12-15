@@ -101,27 +101,21 @@ pub fn build_bundle<'a>(
 }
 
 impl Payload {
-    fn domains(&self, entry: &Entry) -> impl Iterator<Item = String> + '_ {
-        let websites = self.websites.get(&entry.id);
-        let fallback = if websites.is_none() {
-            normalized_domain(&entry.issuer)
-        } else {
-            None
-        };
-        websites.into_iter().flatten().cloned().chain(fallback)
+    fn websites_for(&self, entry: &Entry) -> &[String] {
+        self.websites.get(&entry.id).map_or(&[], Vec::as_slice)
     }
 
     pub fn quicktype_identities(&self, hide_account_labels: bool) -> Vec<DomainIdentity> {
         let mut identities: Vec<DomainIdentity> = Vec::new();
-        let mut by_domain: HashMap<String, usize> = HashMap::new();
+        let mut by_domain: HashMap<&str, usize> = HashMap::new();
         for entry in &self.snapshot.entries {
-            for domain in self.domains(entry) {
+            for domain in self.websites_for(entry) {
                 if hide_account_labels {
-                    if let Some(&idx) = by_domain.get(&domain) {
+                    if let Some(&idx) = by_domain.get(domain.as_str()) {
                         identities[idx].id = None;
                         continue;
                     }
-                    by_domain.insert(domain.clone(), identities.len());
+                    by_domain.insert(domain, identities.len());
                 }
                 let label = if hide_account_labels || entry.account.is_empty() {
                     domain.clone()
@@ -130,7 +124,7 @@ impl Payload {
                 };
                 identities.push(DomainIdentity {
                     id: Some(entry.id.clone()),
-                    domain,
+                    domain: domain.clone(),
                     label,
                 });
             }
@@ -162,8 +156,9 @@ impl Payload {
                 continue;
             }
             let rank = self
-                .domains(entry)
-                .filter_map(|domain| host_match_rank(&domain, &ranked_hosts))
+                .websites_for(entry)
+                .iter()
+                .filter_map(|domain| host_match_rank(domain, &ranked_hosts))
                 .min();
             if let Some(rank) = rank {
                 suggested.push((rank, entry));
@@ -221,8 +216,8 @@ pub(crate) fn deserialize_websites<'de, D: serde::Deserializer<'de>>(
     Ok(websites)
 }
 
-fn normalized_domain(issuer: &str) -> Option<String> {
-    let trimmed = issuer.trim();
+fn normalized_domain(input: &str) -> Option<String> {
+    let trimmed = input.trim();
     let host = trimmed
         .strip_suffix('.')
         .unwrap_or(trimmed)
@@ -338,6 +333,8 @@ mod tests {
         assert!(!std::str::from_utf8(&encoded).unwrap().contains("websites"));
         let decoded = Payload::decode(&encoded).unwrap();
         assert_eq!(decoded, payload);
+        assert!(decoded.quicktype_identities(false).is_empty());
+        assert!(decoded.quicktype_identities(true).is_empty());
         // At 29s + 30s offset = 59s, TOTP for RFC 6238 test secret is 287082, Steam is PV9M4.
         assert_eq!(decoded.code("1", 29_000).as_deref(), Some("287082"));
         assert_eq!(decoded.code("2", 29_000).as_deref(), Some("PV9M4"));
@@ -347,12 +344,11 @@ mod tests {
         assert!(Payload::decode(br#"{"v":2,"snapshot":{"entries":[]}}"#).is_err());
     }
 
-    #[test]
-    fn extracts_quicktype_domain_identities_for_unlocked_and_locked_modes() {
+    fn github_payload() -> Payload {
         let mut snapshot = sample_snapshot();
         snapshot.entries.push(Entry {
             id: "4".into(),
-            issuer: "login.github.com".into(),
+            issuer: "GitHub".into(),
             account: "carol@example.com".into(),
             secret: b"12345678901234567890".to_vec().into(),
             generator: Generator::Totp {
@@ -377,7 +373,20 @@ mod tests {
             tags: vec![],
         });
 
-        let payload = Payload::new(snapshot, 0, true);
+        let mut payload = Payload::new(snapshot, 0, true);
+        payload.websites = HashMap::from([
+            ("1".into(), vec!["github.com".into()]),
+            ("4".into(), vec!["login.github.com".into()]),
+        ]);
+        payload
+    }
+
+    #[test]
+    fn extracts_quicktype_domain_identities_for_unlocked_and_locked_modes() {
+        let mut payload = github_payload();
+        payload
+            .websites
+            .insert("5".into(), vec!["github.com".into()]);
         assert_eq!(
             payload.quicktype_identities(false),
             vec![
@@ -438,35 +447,7 @@ mod tests {
 
     #[test]
     fn filters_and_orders_exact_domain_boundaries() {
-        let mut snapshot = sample_snapshot();
-        snapshot.entries.push(Entry {
-            id: "4".into(),
-            issuer: "login.github.com".into(),
-            account: "carol@example.com".into(),
-            secret: b"12345678901234567890".to_vec().into(),
-            generator: Generator::Totp {
-                algorithm: Algorithm::Sha1,
-                digits: 6,
-                period: 30,
-            },
-            pinned: false,
-            tags: vec![],
-        });
-        snapshot.entries.push(Entry {
-            id: "5".into(),
-            issuer: "GitHub".into(),
-            account: "brand@example.com".into(),
-            secret: b"12345678901234567890".to_vec().into(),
-            generator: Generator::Totp {
-                algorithm: Algorithm::Sha1,
-                digits: 6,
-                period: 30,
-            },
-            pinned: false,
-            tags: vec![],
-        });
-
-        let mut payload = Payload::new(snapshot, 0, true);
+        let mut payload = github_payload();
         let (suggested, others) = payload.partition("", &["login.github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
@@ -510,6 +491,9 @@ mod tests {
             pinned: false,
             tags: vec![],
         });
+        payload
+            .websites
+            .insert("6".into(), vec!["foo.github.io".into()]);
         let (suggested, _) = payload.partition("", &["bar.github.io"]);
         assert!(suggested.is_empty());
 
@@ -575,7 +559,7 @@ mod tests {
                 r#"["Login.Example.","login.example",null,42,"bad","example.org"]"#,
             ),
             record("Brand", r#"["example.org","app.example.org"]"#),
-            record("fallback.example", r#""invalid""#),
+            record("ignored.example", r#""invalid""#),
             record("Other", "null"),
         ];
         let codes = || {
@@ -597,14 +581,13 @@ mod tests {
                 "login.example",
                 "example.org",
                 "example.org",
-                "app.example.org",
-                "fallback.example"
+                "app.example.org"
             ]
         );
         assert_eq!(bundle.identities[0].id, bundle.identities[1].id);
         assert_eq!(bundle.identities[0].label, "alice");
         let locked = payload.quicktype_identities(true);
-        assert_eq!(locked.len(), 4);
+        assert_eq!(locked.len(), 3);
         assert!(locked.iter().all(|i| i.label == i.domain));
         assert!(locked[0].id.is_some());
         assert!(locked[1].id.is_none());
@@ -617,7 +600,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Brand", "old.example"]
         );
-        for host in ["old.example", "notexample.org", "example.org.evil"] {
+        for host in [
+            "old.example",
+            "ignored.example",
+            "notexample.org",
+            "example.org.evil",
+        ] {
             assert!(payload.partition("", &[host]).0.is_empty());
         }
         let (suggested, others) = payload.partition("example.org", &["example.org"]);
@@ -650,15 +638,12 @@ mod tests {
         ];
         let key = [0x11u8; 32];
         let bundle = build_bundle(codes.iter().cloned(), 30_000, true, &key, false).unwrap();
-        assert_eq!(bundle.identities.len(), 1);
-        let id = bundle.identities[0].id.as_ref().unwrap();
+        assert!(bundle.identities.is_empty());
+        let payload = Payload::decode(&bundle.payload).unwrap();
+        let id = &payload.snapshot.entries[0].id;
         assert_eq!(id.len(), 64);
         assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
         assert!(!id.contains("github") && !id.contains("alice") && !id.contains("account"));
-        assert_eq!(bundle.identities[0].domain, "github.com");
-        assert_eq!(bundle.identities[0].label, "alice");
-
-        let payload = Payload::decode(&bundle.payload).unwrap();
         assert!(payload.logged_in);
         assert_eq!(payload.time_offset_ms, 30_000);
         assert_eq!(payload.snapshot.entries.len(), 2);
@@ -668,7 +653,8 @@ mod tests {
 
         let different_key =
             build_bundle(codes.iter().cloned(), 30_000, true, &[0x22u8; 32], false).unwrap();
-        assert_ne!(different_key.identities[0].id, bundle.identities[0].id);
+        let other_payload = Payload::decode(&different_key.payload).unwrap();
+        assert_ne!(other_payload.snapshot.entries[0].id, *id);
         assert!(build_bundle(codes, 30_000, true, &[0u8; 16], false).is_err());
     }
 }

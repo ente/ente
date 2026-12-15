@@ -64,7 +64,7 @@ mod tests {
             AutoFillCode {
                 id: "1".into(),
                 record:
-                    r#""otpauth://totp/github.com:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=github.com""#
+                    r#"{"rawData":"otpauth://totp/GitHub:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","display":{"websites":["github.com"]}}"#
                         .into(),
             },
             AutoFillCode {
@@ -83,7 +83,7 @@ mod tests {
             AutoFillCode {
                 id: "5".into(),
                 record:
-                    r#""otpauth://totp/github.com:bob?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=github.com""#
+                    r#"{"rawData":"otpauth://totp/GitHub:bob?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","display":{"websites":["github.com"]}}"#
                         .into(),
             },
         ];

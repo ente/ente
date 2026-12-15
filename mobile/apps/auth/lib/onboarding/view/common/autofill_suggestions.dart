@@ -89,9 +89,7 @@ class _WebsiteSheetState extends State<_WebsiteSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            pendingTranslation(
-              'Suggest this code when signing in to these websites.',
-            ),
+            pendingTranslation('Suggest this code on these websites.'),
             style: TextStyles.body.copyWith(color: colors.textLight),
           ),
           const SizedBox(height: Spacing.lg),

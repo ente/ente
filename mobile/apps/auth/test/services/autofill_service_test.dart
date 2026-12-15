@@ -43,6 +43,7 @@ void main() {
     required int id,
     required String issuer,
     required String account,
+    List<String> websites = const [],
   }) => Code(
     account,
     issuer,
@@ -54,7 +55,7 @@ void main() {
     0,
     'otpauth://totp/$issuer:$account?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=$issuer',
     generatedID: id,
-    display: CodeDisplay(),
+    display: CodeDisplay(websites: websites),
   );
 
   setUp(() async {
@@ -111,8 +112,13 @@ void main() {
     'holds publish while locked and publishes automatically on unlock',
     () async {
       AutoFillService.loadCodesOverride = () async => [
-        totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
-        totpCode(id: 8, issuer: 'Ente', account: 'bob@example.com'),
+        totpCode(
+          id: 7,
+          issuer: 'GitHub',
+          account: 'alice@example.com',
+          websites: ['github.com'],
+        ),
+        totpCode(id: 8, issuer: 'ente.io', account: 'bob@example.com'),
       ];
 
       AutoFillService.initialize();
@@ -138,11 +144,11 @@ void main() {
           .toList();
       final githubEntry = (payload['snapshot']['entries'] as List)
           .cast<Map<String, dynamic>>()
-          .singleWhere((e) => e['issuer'] == 'github.com');
+          .singleWhere((e) => e['issuer'] == 'GitHub');
       final publishedId = githubEntry['id'] as String;
       expect(publishedId, matches(RegExp(r'^[0-9a-f]{64}$')));
       expect(publishedId, isNot(contains('offline')));
-      expect(publishedId, isNot(contains('github.com')));
+      expect(publishedId, isNot(contains('GitHub')));
       expect(publishedId, isNot(contains('alice@example.com')));
       expect(identities, [
         {
@@ -154,8 +160,8 @@ void main() {
     },
   );
 
-  test('publishes saved websites and clears them after removal', () async {
-    final original = totpCode(id: 7, issuer: 'Example', account: 'alice');
+  test('domain issuers do not restore removed suggestions', () async {
+    final original = totpCode(id: 7, issuer: 'example.com', account: 'alice');
     final edited = original.copyWith(
       display: original.display.copyWith(
         websites: ['example.com', 'login.example.org'],
@@ -190,9 +196,24 @@ void main() {
     'collapses duplicate domains and hides account labels while app lock is enabled',
     () async {
       AutoFillService.loadCodesOverride = () async => [
-        totpCode(id: 7, issuer: 'github.com', account: 'alice@example.com'),
-        totpCode(id: 8, issuer: 'github.com', account: 'bob@example.com'),
-        totpCode(id: 9, issuer: 'ente.io', account: 'carol@example.com'),
+        totpCode(
+          id: 7,
+          issuer: 'GitHub',
+          account: 'alice@example.com',
+          websites: ['github.com'],
+        ),
+        totpCode(
+          id: 8,
+          issuer: 'GitHub',
+          account: 'bob@example.com',
+          websites: ['github.com'],
+        ),
+        totpCode(
+          id: 9,
+          issuer: 'Ente',
+          account: 'carol@example.com',
+          websites: ['ente.io'],
+        ),
       ];
 
       AutoFillService.initialize();
