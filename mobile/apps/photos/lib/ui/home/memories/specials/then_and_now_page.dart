@@ -322,7 +322,10 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: MemoryAudioMuteButton(memoryAudio),
+                        child: MemoryAudioMuteButton(
+                          memoryAudio,
+                          backgroundColor: const Color(0x26FFFFFF),
+                        ),
                       ),
                     ),
                   ],
