@@ -181,8 +181,8 @@ func TestFileDiffReturnsPendingUploadsToModerators(t *testing.T) {
 				if !diffFile.IsDeleted || diffFile.EncryptedKey != "" || diffFile.ModerationStatus != nil || diffFile.AnonUserID != nil {
 					t.Fatalf("pending upload was not a tombstone: %+v", diffFile)
 				}
-				if file != nil || !errors.Is(err, ente.ErrFileNotAvailable) {
-					t.Fatalf("pending file lookup = (%+v, %v), want file unavailable", file, err)
+				if file != nil || !errors.Is(err, &ente.ErrFileNotFoundInAlbum) {
+					t.Fatalf("pending file lookup = (%+v, %v), want file not found", file, err)
 				}
 				return
 			}

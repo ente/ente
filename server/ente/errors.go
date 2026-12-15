@@ -161,16 +161,17 @@ var ErrCollectionNotAccessible = &ApiError{
 	Message:        "Collection is not accessible",
 }
 
-var ErrFileNotAvailable = &ApiError{
-	Code:           "FILE_NOT_AVAILABLE",
-	HttpStatusCode: http.StatusNotFound,
-	Message:        "File is not available",
-}
-
 var ErrFileNotFoundInAlbum = ApiError{
 	Code:           FileNotFoundInAlbum,
-	HttpStatusCode: http.StatusGone,
+	HttpStatusCode: http.StatusNotFound,
 	Message:        "File is either deleted or moved to different collection",
+}
+
+// The Go CLI matches the code. New clients use 410 to distinguish removals from ambiguous 404s.
+var ErrFileRemovedFromAlbum = ApiError{
+	Code:           FileNotFoundInAlbum,
+	HttpStatusCode: http.StatusGone,
+	Message:        "File is no longer in this album",
 }
 
 var ErrSessionAlreadyClaimed = ApiError{

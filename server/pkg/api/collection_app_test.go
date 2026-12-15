@@ -140,7 +140,7 @@ func TestCollectionAppIsolation(t *testing.T) {
 				check(album.ID, fileID, http.StatusForbidden, "COLLECTION_NOT_ACCESSIBLE")
 
 				require.NoError(t, collectionRepo.Share(album.ID, otherID, ownerID, "key", "", ente.COLLABORATOR, 1))
-				check(album.ID, fileID+1, http.StatusNotFound, "FILE_NOT_AVAILABLE")
+				check(album.ID, fileID+1, http.StatusNotFound, "FILE_NOT_FOUND_IN_ALBUM")
 				check(album.ID, fileID, http.StatusOK, "")
 
 				_, err = db.Exec(`UPDATE collection_files SET is_deleted = TRUE WHERE collection_id = $1 AND file_id = $2`, album.ID, fileID)

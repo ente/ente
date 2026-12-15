@@ -137,16 +137,16 @@ func (c *CollectionController) GetFile(ctx *gin.Context, collectionID int64, fil
 		return nil, stacktrace.Propagate(err, "")
 	}
 	if len(files) == 0 {
-		return nil, stacktrace.Propagate(ente.ErrFileNotAvailable, "")
+		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
 	}
 
 	file := files[0]
 	if file.IsDeleted || file.Metadata.EncryptedData == "-" {
-		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
+		return nil, stacktrace.Propagate(&ente.ErrFileRemovedFromAlbum, "")
 	}
 	if file.OwnerID != userID {
 		if file.Action != nil && (*file.Action == ente.ActionRemove || *file.Action == ente.ActionDeleteSuggested) {
-			return nil, stacktrace.Propagate(ente.ErrFileNotAvailable, "")
+			return nil, stacktrace.Propagate(&ente.ErrFileRemovedFromAlbum, "")
 		}
 		file.MagicMetadata = nil
 		file.Action = nil
@@ -155,7 +155,7 @@ func (c *CollectionController) GetFile(ctx *gin.Context, collectionID int64, fil
 	if !isPendingUpload(file) {
 		file.ModerationStatus, file.AnonUserID = nil, nil
 	} else if !includePending || !canModerate(*resp.Role) {
-		return nil, stacktrace.Propagate(ente.ErrFileNotAvailable, "")
+		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
 	}
 	return &file, nil
 }

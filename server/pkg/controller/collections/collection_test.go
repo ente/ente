@@ -97,7 +97,7 @@ func TestGetFileWithStaleMembership(t *testing.T) {
 
 	controller := newBatchShareTestController(db, collectionRepo)
 	file, err := controller.GetFile(newBatchShareTestContext(ownerID), collectionID, fileID, false)
-	require.ErrorIs(t, err, &ente.ErrFileNotFoundInAlbum)
+	require.ErrorIs(t, err, &ente.ErrFileRemovedFromAlbum)
 	require.Nil(t, file)
 }
 
@@ -158,8 +158,8 @@ func TestGetFileForViewer(t *testing.T) {
 		}
 
 		viewerFile, err := controller.GetFile(newBatchShareTestContext(shareeID), collectionID, fileID, false)
-		if viewerFile != nil || !errors.Is(err, ente.ErrFileNotAvailable) {
-			t.Fatalf("viewer lookup with action %q = (%+v, %v), want file unavailable", action, viewerFile, err)
+		if viewerFile != nil || !errors.Is(err, &ente.ErrFileRemovedFromAlbum) {
+			t.Fatalf("viewer lookup with action %q = (%+v, %v), want file removed", action, viewerFile, err)
 		}
 	}
 }
