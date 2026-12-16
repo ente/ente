@@ -143,7 +143,7 @@ test("year viewer seeks, pauses and keeps a bounded window", async ({
     );
     await page.mouse.down();
     await page.mouse.move(
-        bounds.x + bounds.width / 4,
+        bounds.x + bounds.width / 2 - 2 * 84,
         bounds.y + bounds.height / 2,
     );
     await page.mouse.up();
@@ -232,4 +232,44 @@ test("fast scrubbing follows reversals and stays on the released photo", async (
     await expect(slider).toHaveAttribute("aria-valuenow", selected!);
     await page.mouse.move(x + 100, y);
     await expect(slider).toHaveAttribute("aria-valuenow", selected!);
+});
+
+test("the mobile reel keeps portrait thumbnails and clears the photo and header", async ({
+    page,
+}) => {
+    await openShare(page, flash, 24);
+    await page.getByRole("button", { name: "Pause playback" }).click();
+    const reel = page.getByRole("slider");
+    await reel.press("Home");
+    for (const [width, height] of [
+        [430, 932],
+        [390, 844],
+        [320, 568],
+        [480, 320],
+        [568, 320],
+        [844, 390],
+        [768, 1024],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        const current = reel.locator('[aria-current="true"]');
+        await expect
+            .poll(async () => {
+                const card = await current.boundingBox();
+                return card ? card.width / card.height : 0;
+            })
+            .toBeCloseTo(0.8, 1);
+        const card = (await current.boundingBox())!;
+        expect(card.width).toBeLessThanOrEqual(70);
+        const rect = (await reel.boundingBox())!;
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect(card.y).toBeGreaterThanOrEqual(rect.y);
+        expect(card.y + card.height).toBeLessThanOrEqual(rect.y + rect.height);
+        const title = (await page.getByRole("heading").boundingBox())!;
+        const join = (await page
+            .getByRole("link", { name: "Join Ente" })
+            .boundingBox())!;
+        expect(
+            title.y + title.height <= join.y || title.x + title.width <= join.x,
+        ).toBeTruthy();
+    }
 });

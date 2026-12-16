@@ -252,7 +252,10 @@ export default function ThenAndNowViewer({
                                 />
                             </Box>
                             <Box
-                                style={position}
+                                style={{
+                                    ...position,
+                                    left: "clamp(25px, var(--split), 100% - 25px)",
+                                }}
                                 sx={{
                                     position: "absolute",
                                     bottom: "-10px",

@@ -184,7 +184,8 @@ export default function YearInAFlashViewer({
                         <Frame
                             key={attempt}
                             sx={{
-                                width: "min(94cqw, 64cqh)",
+                                width: "min(100cqw - 40px, calc((100cqh - clamp(64px, 25cqh, 128px) - 12px) * 0.8))",
+                                borderRadius: "14px",
                                 overflow: "hidden",
                                 cursor: "pointer",
                             }}
@@ -337,9 +338,8 @@ export default function YearInAFlashViewer({
                         </Frame>
                         <Box
                             sx={{
-                                height: "18cqh",
-                                width: "min(100%, 125cqh)",
-                                mt: "2cqh",
+                                width: "min(100%, calc(clamp(64px, 25cqh, 128px) * 380 / 128))",
+                                mt: "12px",
                                 display: "flex",
                                 justifyContent: "center",
                             }}

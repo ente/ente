@@ -90,9 +90,7 @@ export function SharedMemoryLayout({
     onClick?: MouseEventHandler<HTMLDivElement>;
     compactLandscape?: boolean;
 }) {
-    const short =
-        useMediaQuery("(orientation: landscape) and (max-height: 520px)") &&
-        compactLandscape;
+    const short = useMediaQuery("(max-height: 520px)") && compactLandscape;
     const isMobileLayout = useMediaQuery(
         `(max-width: ${MOBILE_LAYOUT_BREAKPOINT_PX}px)`,
     );
@@ -123,8 +121,26 @@ export function SharedMemoryLayout({
                     short
                         ? {
                               "&&": { padding: "8px 12px 10px", gap: "8px" },
-                              "& header": { minHeight: 0 },
-                              "& a": { paddingBlock: "8px" },
+                              "& header": {
+                                  minHeight: "44px",
+                                  paddingInline: "min(24vw, 114px)",
+                              },
+                              "& header > div:first-of-type": {
+                                  padding: 0,
+                                  gap: "6px",
+                              },
+                              "& header h6": {
+                                  fontSize: "clamp(15px, 4vw, 22px)",
+                                  whiteSpace: "nowrap",
+                                  textOverflow: "ellipsis",
+                                  overflow: "hidden",
+                              },
+                              "& header a": { paddingBlock: "4px" },
+                              "& header a:last-child": {
+                                  paddingInline: "min(3vw,16px)",
+                                  fontSize: "clamp(12px, 3vw, 15px)",
+                                  minWidth: 0,
+                              },
                               "& img[alt='Ente Photos']": { width: "60px" },
                           }
                         : undefined
