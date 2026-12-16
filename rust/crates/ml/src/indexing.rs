@@ -99,6 +99,10 @@ pub fn set_litert_gpu_cache_dir(dir: PathBuf) {
     inference::set_gpu_program_cache_dir(dir);
 }
 
+pub fn set_litert_library_path(path: PathBuf) {
+    inference::set_litert_library_path(path);
+}
+
 pub fn init_ml_runtime(model_paths: ModelPaths) {
     runtime::prepare_runtime(&model_paths);
 }

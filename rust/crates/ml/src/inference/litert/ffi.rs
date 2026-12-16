@@ -594,6 +594,11 @@ unsafe impl Send for LiteRtLibrary {}
 unsafe impl Sync for LiteRtLibrary {}
 
 static DEFAULT_LIBRARY: OnceLock<Arc<LiteRtLibrary>> = OnceLock::new();
+static CONFIGURED_LIBRARY_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+pub(super) fn set_library_path(path: PathBuf) {
+    let _ = CONFIGURED_LIBRARY_PATH.set(path);
+}
 
 pub(super) fn default_library_name() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -606,6 +611,9 @@ pub(super) fn default_library_name() -> &'static str {
 }
 
 fn resolve_default_library_path() -> PathBuf {
+    if let Some(path) = CONFIGURED_LIBRARY_PATH.get() {
+        return path.clone();
+    }
     if let Some(path) = std::env::var_os("LITERT_DYLIB_PATH")
         && !path.is_empty()
     {
