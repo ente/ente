@@ -170,7 +170,15 @@ export default function YearInAFlashViewer({
                 />
             }
         >
-            <Stage sx={{ "--reel-gap": { xs: "28px", sm: "12px" } }}>
+            <Stage
+                sx={{
+                    "--reel-gap": { xs: "28px", sm: "12px" },
+                    "--reel-height": {
+                        xs: "clamp(64px, 25cqh, 128px)",
+                        md: "clamp(64px, 28cqh, 144px)",
+                    },
+                }}
+            >
                 {allFailed ? (
                     <Retry
                         onRetry={() => {
@@ -185,7 +193,7 @@ export default function YearInAFlashViewer({
                         <Frame
                             key={attempt}
                             sx={{
-                                width: "min(100cqw - 40px, calc((100cqh - clamp(64px, 25cqh, 128px) - var(--reel-gap)) * 0.8))",
+                                width: "min(100cqw - 40px, calc((100cqh - var(--reel-height) - var(--reel-gap)) * 0.8))",
                                 borderRadius: "14px",
                                 overflow: "hidden",
                                 cursor: "pointer",
@@ -348,7 +356,7 @@ export default function YearInAFlashViewer({
                         </Frame>
                         <Box
                             sx={{
-                                width: "min(100%, calc(clamp(64px, 25cqh, 128px) * 380 / 128))",
+                                width: "min(100%, calc(var(--reel-height) * 380 / 128))",
                                 mt: "var(--reel-gap)",
                                 display: "flex",
                                 justifyContent: "center",
