@@ -76,10 +76,7 @@ impl LoginFlow {
             let kek = password_kek(response, password)?;
             let account = unlock(response, &kek)?;
             if self.attributes.is_none() {
-                let client = client.with_auth_token(b64::encode_url_safe(&account.secrets.token));
-                if let Err(error) = security::setup_srp_with_kek(&client.api, &kek).await {
-                    log::warn!("Could not set up SRP: {error}");
-                }
+                setup_srp(client, &account, &kek).await;
             }
             self.state = State::Complete;
             Ok(LoginStep::Complete(Box::new(account)))
@@ -203,6 +200,29 @@ pub fn build_passkey_verification_url(
         .join("&");
 
     format!("{accounts_url}/passkeys/verify?{query}")
+}
+
+pub async fn unlock_and_setup_srp_if_needed(
+    client: &AccountsClient,
+    response: &AuthResponse,
+    password: &str,
+    email: &str,
+) -> Result<AuthenticatedAccount> {
+    let kek = password_kek(response, password)?;
+    let account = unlock(response, &kek)?;
+    match client.get_srp_attributes(email).await {
+        Ok(_) => {}
+        Err(Error::SrpNotConfigured) => setup_srp(client, &account, &kek).await,
+        Err(error) => log::warn!("Could not fetch SRP attributes: {error}"),
+    }
+    Ok(account)
+}
+
+async fn setup_srp(client: &AccountsClient, account: &AuthenticatedAccount, kek: &[u8]) {
+    let client = client.with_auth_token(b64::encode_url_safe(&account.secrets.token));
+    if let Err(error) = security::setup_srp_with_kek(&client.api, kek).await {
+        log::warn!("Could not set up SRP: {error}");
+    }
 }
 
 pub fn unlock_with_password(

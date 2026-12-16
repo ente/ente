@@ -109,15 +109,15 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
       _logger.info("Using volatile password");
     }
     try {
-      final loginKey = await UserService.instance.unlockAccount(
+      await UserService.instance.unlockAccount(
         password,
         widget.config.getKeyAttributes()!,
+        srpEmail: email,
         keyEncryptionKey: password == _volatilePassword
             ? widget.keyEncryptionKey
             : null,
       );
       unawaited(UserService.instance.autoAttributePendingSource());
-      _registerSRPForExistingUsers(loginKey).ignore();
     } on AccountsError_KeyDerivation catch (e, s) {
       _logger.severe("Password verification failed", e, s);
       await dialog.hide();
@@ -200,24 +200,6 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
           (route) => false,
         ),
       );
-    }
-  }
-
-  Future<void> _registerSRPForExistingUsers(Uint8List loginKey) async {
-    bool shouldSetupSRP = false;
-    try {
-      await UserService.instance.getSrpAttributes(email!);
-    } on AccountsError_SrpNotConfigured {
-      shouldSetupSRP = true;
-    } catch (e, s) {
-      _logger.severe("error while fetching attr", e, s);
-    }
-    if (shouldSetupSRP) {
-      try {
-        await UserService.instance.setupSrp(loginKey);
-      } catch (e, s) {
-        _logger.severe("error while setting up srp for existing users", e, s);
-      }
     }
   }
 

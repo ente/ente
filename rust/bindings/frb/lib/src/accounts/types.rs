@@ -192,47 +192,24 @@ impl AccountsClient {
         .map_err(Into::into)
     }
 
-    pub async fn setup_srp(
-        &self,
-        token: String,
-        srp_user_id: String,
-        login_key: Vec<u8>,
-    ) -> Result<(), AccountsError> {
-        let client = self.0.with_auth_token(token);
-        let srp = auth::generate_srp_setup_with_login_key(&login_key, &srp_user_id)?;
-        let srp_user_id = srp_user_id
-            .parse()
-            .map_err(|_| Error::InvalidInput("Invalid SRP user ID".into()))?;
-        signup::setup_srp(&client, srp_user_id, &srp)
-            .await
-            .map_err(Into::into)
-    }
-
-    pub fn unlock(
+    pub async fn unlock(
         &self,
         response: AuthResponse,
         password: String,
         key_encryption_key: Option<Vec<u8>>,
+        email: Option<String>,
     ) -> Result<UnlockedAccount, AccountsError> {
-        let attributes = response
-            .key_attributes
-            .as_ref()
-            .ok_or(Error::MissingKeyAttributes)?;
-        let kek = match key_encryption_key {
-            Some(key) => SecretVec::new(key),
-            None => auth::derive_kek(
-                &password,
-                &attributes.kek_salt,
-                attributes.mem_limit,
-                attributes.ops_limit,
-            )?,
+        let account = match (key_encryption_key, email) {
+            (Some(key), _) => login::unlock(&response, &SecretVec::new(key))?,
+            (None, Some(email)) => {
+                login::unlock_and_setup_srp_if_needed(&self.0, &response, &password, &email).await?
+            }
+            (None, None) => login::unlock_with_password(&response, &password)?,
         };
-        let account = login::unlock(&response, &kek)?;
         Ok(UnlockedAccount {
             master_key: b64::encode(&account.secrets.master_key),
             secret_key: b64::encode(&account.secrets.secret_key),
             token: b64::encode_url_safe(&account.secrets.token),
-            login_key: auth::derive_srp_login_key(&kek)?.into_vec(),
         })
     }
 
@@ -455,7 +432,6 @@ pub struct UnlockedAccount {
     pub master_key: String,
     pub secret_key: String,
     pub token: String,
-    pub login_key: Vec<u8>,
 }
 
 #[frb(mirror(AuthResponse))]

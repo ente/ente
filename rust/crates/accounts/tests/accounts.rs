@@ -10,7 +10,8 @@ use ente_accounts::{
         recover_two_factor,
     },
     login::{
-        LoginFlow, LoginStep, recover_account, unlock, unlock_with_master_key, unlock_with_password,
+        LoginFlow, LoginStep, recover_account, unlock, unlock_and_setup_srp_if_needed,
+        unlock_with_master_key, unlock_with_password,
     },
     models::TwoFactorType,
     pq::request_pq_key,
@@ -328,6 +329,30 @@ fn account_session(
         ente_core::crypto::SecretKey::try_from_slice(&account.secrets.secret_key)?,
         pq_secret_key,
     )?)
+}
+
+#[test]
+fn email_login_registers_missing_srp() -> TestResult {
+    Museum::run(|museum| tokio::runtime::Runtime::new()?.block_on(run_srp_registration(museum)))
+}
+
+async fn run_srp_registration(museum: &Museum) -> TestResult {
+    let endpoint = museum.endpoint();
+    let account = create_account_without_srp(endpoint, "srp-registration").await?;
+    let client = accounts_client(endpoint);
+    let email = &account.email;
+    client.send_otp(email, "login", false).await?;
+    let response = client.verify_email(email, HARDCODED_OTT, None).await?;
+    let unlocked =
+        unlock_and_setup_srp_if_needed(&client, &response, &account.password, email).await?;
+    assert_eq!(unlocked.secrets.master_key, account.master_key);
+
+    let attributes = client.get_srp_attributes(email).await?;
+    let (response, _) = client
+        .login_with_srp(&account.password, &attributes)
+        .await?;
+    assert_eq!(response.id, account.user_id);
+    Ok(())
 }
 
 #[test]

@@ -98,15 +98,15 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      final loginKey = await UserService.instance.unlockAccount(
+      await UserService.instance.unlockAccount(
         password,
         Configuration.instance.getKeyAttributes()!,
+        srpEmail: email,
         keyEncryptionKey: password == _volatilePassword
             ? widget.keyEncryptionKey
             : null,
       );
       unawaited(installSourceService.autoAttributePendingSource());
-      _registerSRPForExistingUsers(loginKey).ignore();
     } on AccountsError_KeyDerivation catch (e, s) {
       _logger.severe("Password verification failed", e, s);
       await dialog.hide();
@@ -179,24 +179,6 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
         "support@ente.com",
         postShare: () {},
       );
-    }
-  }
-
-  Future<void> _registerSRPForExistingUsers(Uint8List loginKey) async {
-    bool shouldSetupSRP = false;
-    try {
-      await UserService.instance.getSrpAttributes(email!);
-    } on AccountsError_SrpNotConfigured {
-      shouldSetupSRP = true;
-    } catch (e, s) {
-      _logger.severe("error while fetching attr", e, s);
-    }
-    if (shouldSetupSRP) {
-      try {
-        await UserService.instance.setupSrp(loginKey);
-      } catch (e, s) {
-        _logger.severe("error while setting up srp for existing users", e, s);
-      }
     }
   }
 

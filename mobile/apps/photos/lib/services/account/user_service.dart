@@ -554,9 +554,10 @@ class UserService {
     );
   }
 
-  Future<Uint8List> unlockAccount(
+  Future<void> unlockAccount(
     String password,
     KeyAttributes attributes, {
+    String? srpEmail,
     Uint8List? keyEncryptionKey,
   }) async {
     final result = await _withAccountsClient(
@@ -569,6 +570,7 @@ class UserService {
           token: _config.hasEncryptedToken() ? null : _config.getToken(),
         ),
         password: password,
+        email: srpEmail,
         keyEncryptionKey: keyEncryptionKey,
       ),
     );
@@ -576,16 +578,7 @@ class UserService {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
-    return result.loginKey;
   }
-
-  Future<void> setupSrp(Uint8List loginKey) => _withAccountsClient(
-    (client) => client.setupSrp(
-      token: _config.getToken()!,
-      srpUserId: const Uuid().v4(),
-      loginKey: loginKey,
-    ),
-  );
 
   Future<void> verifyEmailViaPassword(
     BuildContext context,
