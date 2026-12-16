@@ -9,16 +9,24 @@ import "package:logging/logging.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
+import "package:photos/events/backup_updated_event.dart";
 import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/sync_finished_event.dart";
+import "package:photos/models/backup/backup_item_status.dart";
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/ignored_file.dart";
+import "package:photos/module/upload/service/file_uploader.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/ignored_files_service.dart";
 import "package:photos/services/sync/remote_sync_service.dart";
 import "package:photos/services/sync/sync_service.dart";
 import "package:photos/ui/notification/toast.dart";
+
+const _uploadingIndicator = SizedBox.square(
+  dimension: kMinInteractiveDimension,
+  child: EnteLoadingWidget(color: Colors.white, size: 16),
+);
 
 class UploadIconWidget extends StatefulWidget {
   final EnteFile file;
@@ -35,16 +43,22 @@ class _UpdateIconWidgetState extends State<UploadIconWidget> {
   final Logger _logger = Logger("_UpdateIconWidgetState");
   late StreamSubscription<CollectionUpdatedEvent> _firstImportEvent;
   late StreamSubscription<SyncFinishedEvent> _syncFinishedEvent;
+  late StreamSubscription<BackupUpdatedEvent> _backupUpdatedEvent;
   late IgnoredFilesService ignoreService;
   bool isUploadedNow = false;
   bool isBeingUploaded = false;
   bool _isHiddenForSync = false;
   bool _hasFinishedUploadAnimation = false;
+  BackupItemStatus? _backupStatus;
 
   @override
   void initState() {
     super.initState();
     ignoreService = IgnoredFilesService.instance;
+    _backupStatus = _currentBackupStatus();
+    _backupUpdatedEvent = Bus.instance.on<BackupUpdatedEvent>().listen(
+      _onBackupUpdated,
+    );
     _syncFinishedEvent = Bus.instance.on<SyncFinishedEvent>().listen((_) {
       if (mounted && _isHiddenForSync) {
         setState(() {});
@@ -69,12 +83,49 @@ class _UpdateIconWidgetState extends State<UploadIconWidget> {
   void dispose() {
     _firstImportEvent.cancel();
     _syncFinishedEvent.cancel();
+    _backupUpdatedEvent.cancel();
     super.dispose();
+  }
+
+  BackupItemStatus? _currentBackupStatus() {
+    final localID = widget.file.localID;
+    if (localID == null) {
+      return null;
+    }
+    return FileUploader.instance.allBackups[localID]?.status;
+  }
+
+  bool get _isInUploadQueue => switch (_backupStatus) {
+    BackupItemStatus.inQueue ||
+    BackupItemStatus.uploading ||
+    BackupItemStatus.inBackground => true,
+    _ => false,
+  };
+
+  void _onBackupUpdated(BackupUpdatedEvent event) {
+    final localID = widget.file.localID;
+    if (!mounted || localID == null) {
+      return;
+    }
+    final item = event.upserts[localID];
+    final hasFinishedUpload =
+        event.removedLocalIDs.contains(localID) ||
+        item?.status == BackupItemStatus.uploaded;
+    if (item == null && !hasFinishedUpload) {
+      return;
+    }
+    setState(() {
+      isUploadedNow = isUploadedNow || (hasFinishedUpload && _isInUploadQueue);
+      _backupStatus = hasFinishedUpload ? null : item!.status;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     _isHiddenForSync = SyncService.instance.isSyncInProgress();
+    if (_isInUploadQueue && !widget.file.isUploaded) {
+      return _uploadingIndicator;
+    }
     if (_isHiddenForSync) {
       if (!widget.file.isUploaded) {
         _logger.info("sync in progress ${widget.file.displayName}");
@@ -124,10 +175,7 @@ class _UpdateIconWidgetState extends State<UploadIconWidget> {
           final bool isQueuedForUpload =
               !isIgnored && widget.file.collectionID != null;
           if (isQueuedForUpload && isBeingUploaded) {
-            return const SizedBox.square(
-              dimension: kMinInteractiveDimension,
-              child: EnteLoadingWidget(color: Colors.white, size: 16),
-            );
+            return _uploadingIndicator;
           }
           if (isIgnored && (kDebugMode || ignoreReason != kIgnoreReasonTrash)) {
             showToast(
