@@ -19,8 +19,8 @@ GitHub macOS builds are made by manually signing with an Apple Developer ID Appl
 | Developer ID Application certificate   | Team-wide      | `MAC_OS_CERTIFICATE`, `MAC_OS_CERTIFICATE_PASSWORD`                                           |
 | Apple Distribution certificate         | Team-wide      | `APPLE_DISTRIBUTION_CERT_BASE64`, `APPLE_DISTRIBUTION_CERT_PASSWORD`                          |
 | App Store Connect API key              | Team-wide      | `APP_STORE_CONNECT_API_KEY_BASE64`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` |
-| Auth Developer ID profile              | Auth macOS app | `AUTH_MACOS_DEVELOPER_ID_PROVISION_PROFILE_BASE64`                                            |
-| Auth AutoFill Developer ID profile     | Auth extension | `AUTH_MACOS_AUTOFILL_DEVELOPER_ID_PROVISION_PROFILE_BASE64`                                   |
+| Auth Developer ID provisioning profile | Auth macOS app | `AUTH_MACOS_DEVELOPER_ID_PROVISION_PROFILE_BASE64`                                            |
+| Auth Developer ID provisioning profile | macOS AutoFill | `AUTH_MACOS_AUTOFILL_DEVELOPER_ID_PROVISION_PROFILE_BASE64`                                   |
 | App Store provisioning profile         | Per iOS app    | App Store profile downloaded by Xcode during the build                                        |
 
 The Developer ID certificate and Apple Distribution certificate are different certificates. Developer ID is for distributing notarized macOS apps outside the Mac App Store. Apple Distribution is for App Store/TestFlight distribution.
@@ -108,11 +108,22 @@ If the key is lost or compromised, revoke it and create a new one.
 
 ### Developer ID provisioning profiles
 
-Enable AutoFill Credential Provider on the Mac app ID `io.ente.auth.mac` and the extension ID `io.ente.auth.mac.autofill`.
+The Auth macOS app and its AutoFill extension each need a Developer ID provisioning profile because both use keychain access groups and AutoFill.
 
-In Apple Developer > Certificates, Identifiers & Profiles > Profiles, create a Developer ID profile for each ID using the Developer ID Application certificate stored in `MAC_OS_CERTIFICATE`. Save the base64-encoded profiles in the corresponding GitHub secrets listed above.
+In Apple Developer > Certificates, Identifiers & Profiles > Identifiers, register any missing bundle IDs as explicit App IDs. Enable AutoFill Credential Provider on both App IDs.
 
-Regenerate the affected profiles when the App ID entitlements or Developer ID certificate change.
+In Profiles, create a profile for each bundle ID.
+
+1. Select Developer ID.
+2. Select the App ID.
+3. Select the Developer ID Application certificate stored in `MAC_OS_CERTIFICATE`.
+4. Generate and download the profile.
+5. Set the corresponding GitHub secret to the base64 of the downloaded profile.
+
+- `io.ente.auth.mac` -> `AUTH_MACOS_DEVELOPER_ID_PROVISION_PROFILE_BASE64`
+- `io.ente.auth.mac.autofill` -> `AUTH_MACOS_AUTOFILL_DEVELOPER_ID_PROVISION_PROFILE_BASE64`
+
+When the App ID entitlements or Developer ID certificate change, regenerate the affected profiles and update their GitHub secrets.
 
 ## Per-app App Store setup
 
@@ -180,7 +191,7 @@ When adding new entitlements, the profile needs to be regenerated.
 2. Enable the missing capability and save the App ID.
 3. Go to Profiles and regenerate/save the XXX App Store profile. Keep the profile name exactly the same.
 
-## Profile rotation
+## App Store profile rotation
 
 Provisioning profiles are tied to the Apple Distribution certificate selected when they are generated. When the Apple Distribution certificate changes, regenerate the App Store profiles for every app that should use the new certificate.
 
