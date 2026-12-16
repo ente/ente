@@ -10,8 +10,8 @@ use ente_accounts::{
         recover_two_factor,
     },
     login::{
-        LoginFlow, LoginStep, recover_account, unlock, unlock_for_login, unlock_with_master_key,
-        unlock_with_password,
+        LoginFlow, LoginStep, recover_account, unlock, unlock_password_for_login,
+        unlock_with_master_key, unlock_with_password,
     },
     models::TwoFactorType,
     pq::request_pq_key,
@@ -344,14 +344,14 @@ async fn run_srp_registration(museum: &Museum) -> TestResult {
     client.send_otp(email, "login", false).await?;
     let response = client.verify_email(email, HARDCODED_OTT, None).await?;
     let unlocked =
-        unlock_for_login(&client, &response, &account.password, None, Some(email)).await?;
+        unlock_password_for_login(&client, &response, &account.password, Some(email)).await?;
     assert_eq!(unlocked.secrets.master_key, account.master_key);
 
     let attributes = client.get_srp_attributes(email).await?;
     let (response, kek) = client
         .login_with_srp(&account.password, &attributes)
         .await?;
-    let unlocked = unlock_for_login(&client, &response, "", Some(kek), Some(email)).await?;
+    let unlocked = unlock(&response, &kek)?;
     assert_eq!(unlocked.user_id, account.user_id);
     Ok(())
 }

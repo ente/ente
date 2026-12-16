@@ -478,19 +478,24 @@ class UserService {
     String? srpEmail,
     Uint8List? keyEncryptionKey,
   }) async {
+    final response = AuthResponse(
+      id: _config.getUserID()!,
+      keyAttributes: accountsKeyAttributes(attributes.toMap()),
+      encryptedToken: _config.getEncryptedToken(),
+      pqEncryptedToken: _config.getPqEncryptedToken(),
+      token: _config.hasEncryptedToken() ? null : _config.getToken(),
+    );
     final result = await _withAccountsClient(
-      (client) => client.unlock(
-        response: AuthResponse(
-          id: _config.getUserID()!,
-          keyAttributes: accountsKeyAttributes(attributes.toMap()),
-          encryptedToken: _config.getEncryptedToken(),
-          pqEncryptedToken: _config.getPqEncryptedToken(),
-          token: _config.hasEncryptedToken() ? null : _config.getToken(),
-        ),
-        password: password,
-        email: srpEmail,
-        keyEncryptionKey: keyEncryptionKey,
-      ),
+      (client) => keyEncryptionKey == null
+          ? client.unlockWithPassword(
+              response: response,
+              password: password,
+              srpEmail: srpEmail,
+            )
+          : client.unlockWithSrpKey(
+              response: response,
+              keyEncryptionKey: keyEncryptionKey,
+            ),
     );
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);

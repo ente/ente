@@ -1,6 +1,7 @@
 use ente_core::{
     b64,
     crypto::{Key, Nonce, SecretKey, SecretVec, secretbox},
+    http::RetryProfile,
     pq,
 };
 
@@ -76,7 +77,7 @@ impl LoginFlow {
             let kek = password_kek(response, password)?;
             let account = unlock(response, &kek)?;
             if self.attributes.is_none() {
-                setup_srp(client, &account, &kek).await;
+                setup_srp(client, &account, &kek, RetryProfile::Interactive).await;
             }
             self.state = State::Complete;
             Ok(LoginStep::Complete(Box::new(account)))
@@ -202,31 +203,37 @@ pub fn build_passkey_verification_url(
     format!("{accounts_url}/passkeys/verify?{query}")
 }
 
-pub async fn unlock_for_login(
+pub async fn unlock_password_for_login(
     client: &AccountsClient,
     response: &AuthResponse,
     password: &str,
-    kek: Option<SecretVec>,
-    email: Option<&str>,
+    srp_email: Option<&str>,
 ) -> Result<AuthenticatedAccount> {
-    if let Some(kek) = kek {
-        return unlock(response, &kek);
-    }
     let kek = password_kek(response, password)?;
     let account = unlock(response, &kek)?;
-    if let Some(email) = email {
-        match client.get_srp_attributes(email).await {
+    if let Some(email) = srp_email {
+        match client
+            .get_srp_attributes_with_retry(email, RetryProfile::SingleAttempt)
+            .await
+        {
             Ok(_) => {}
-            Err(Error::SrpNotConfigured) => setup_srp(client, &account, &kek).await,
+            Err(Error::SrpNotConfigured) => {
+                setup_srp(client, &account, &kek, RetryProfile::SingleAttempt).await
+            }
             Err(error) => log::warn!("Could not fetch SRP attributes: {error}"),
         }
     }
     Ok(account)
 }
 
-async fn setup_srp(client: &AccountsClient, account: &AuthenticatedAccount, kek: &[u8]) {
+async fn setup_srp(
+    client: &AccountsClient,
+    account: &AuthenticatedAccount,
+    kek: &[u8],
+    retry: RetryProfile,
+) {
     let client = client.with_auth_token(b64::encode_url_safe(&account.secrets.token));
-    if let Err(error) = security::setup_srp_with_kek(&client.api, kek).await {
+    if let Err(error) = security::setup_srp_with_kek(&client.api, kek, retry).await {
         log::warn!("Could not set up SRP: {error}");
     }
 }

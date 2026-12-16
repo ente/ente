@@ -1,7 +1,7 @@
 use ente_core::b64;
 use ente_core::{
     crypto::SecretVec,
-    http::{self, Api, ApiConfig, Auth, Http},
+    http::{self, Api, ApiConfig, Auth, Http, RetryProfile},
     pq,
 };
 
@@ -33,8 +33,9 @@ fn require_srp_m2(auth_response: &AuthResponse) -> Result<&str> {
 pub(crate) async fn post_srp_setup(
     api: &Api,
     request: &SetupSrpRequest,
+    retry: RetryProfile,
 ) -> Result<SetupSrpResponse> {
-    Ok(http::retry(|| async {
+    Ok(http::retry_with_profile(retry, || async {
         api.post("/users/srp/setup")
             .json(request)
             .send()
@@ -134,8 +135,17 @@ impl AccountsClient {
     }
 
     pub async fn get_srp_attributes(&self, email: &str) -> Result<SrpAttributes> {
+        self.get_srp_attributes_with_retry(email, RetryProfile::Interactive)
+            .await
+    }
+
+    pub(crate) async fn get_srp_attributes_with_retry(
+        &self,
+        email: &str,
+        retry: RetryProfile,
+    ) -> Result<SrpAttributes> {
         let query = [("email", email.to_string())];
-        let response: GetSrpAttributesResponse = http::retry(|| async {
+        let response: GetSrpAttributesResponse = http::retry_with_profile(retry, || async {
             self.api
                 .get("/users/srp/attributes")
                 .query(&query)
@@ -349,7 +359,7 @@ impl AccountsClient {
     }
 
     pub async fn setup_srp(&self, request: &SetupSrpRequest) -> Result<SetupSrpResponse> {
-        post_srp_setup(&self.api, request).await
+        post_srp_setup(&self.api, request, RetryProfile::Interactive).await
     }
 
     pub async fn complete_srp_setup(

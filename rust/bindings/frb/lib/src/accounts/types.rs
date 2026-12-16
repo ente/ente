@@ -192,26 +192,25 @@ impl AccountsClient {
         .map_err(Into::into)
     }
 
-    pub async fn unlock(
+    pub async fn unlock_with_password(
         &self,
         response: AuthResponse,
         password: String,
-        key_encryption_key: Option<Vec<u8>>,
-        email: Option<String>,
+        srp_email: Option<String>,
     ) -> Result<UnlockedAccount, AccountsError> {
-        let account = login::unlock_for_login(
-            &self.0,
-            &response,
-            &password,
-            key_encryption_key.map(SecretVec::new),
-            email.as_deref(),
-        )
-        .await?;
-        Ok(UnlockedAccount {
-            master_key: b64::encode(&account.secrets.master_key),
-            secret_key: b64::encode(&account.secrets.secret_key),
-            token: b64::encode_url_safe(&account.secrets.token),
-        })
+        let account =
+            login::unlock_password_for_login(&self.0, &response, &password, srp_email.as_deref())
+                .await?;
+        Ok(account.into())
+    }
+
+    pub fn unlock_with_srp_key(
+        &self,
+        response: AuthResponse,
+        key_encryption_key: Vec<u8>,
+    ) -> Result<UnlockedAccount, AccountsError> {
+        let account = login::unlock(&response, &SecretVec::new(key_encryption_key))?;
+        Ok(account.into())
     }
 
     pub fn recover_account(
@@ -433,6 +432,16 @@ pub struct UnlockedAccount {
     pub master_key: String,
     pub secret_key: String,
     pub token: String,
+}
+
+impl From<ente_accounts::AuthenticatedAccount> for UnlockedAccount {
+    fn from(account: ente_accounts::AuthenticatedAccount) -> Self {
+        Self {
+            master_key: b64::encode(&account.secrets.master_key),
+            secret_key: b64::encode(&account.secrets.secret_key),
+            token: b64::encode_url_safe(&account.secrets.token),
+        }
+    }
 }
 
 #[frb(mirror(AuthResponse))]
