@@ -416,6 +416,8 @@ jobs:
             RELEASE_TAG: ${{ needs.build-metadata.outputs.release_tag }}
             RELEASE_BODY: ${{ needs.build-metadata.outputs.release_body }}
             ARTIFACT_STEM: ${{ needs.build-metadata.outputs.artifact_stem }}
+            # Pub walks the flutter/packages checkout, and Dart cannot list paths past MAX_PATH.
+            PUB_CACHE: C:\pub
 
         defaults:
             run:
