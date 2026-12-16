@@ -604,39 +604,34 @@ func TestAddFilesRejectsCrossAppAndUnsupportedAppMemberships(t *testing.T) {
 		t.Fatalf("AddFiles(typed locker -> locker) error = %v", err)
 	}
 
-	raceFileID := insertObjectTestFile(t, db, ownerID)
+	unattachedFileID := insertObjectTestFile(t, db, ownerID)
 	secondPhotosCollectionID := insertObjectTestCollection(t, db, ownerID)
-	photosResult := make(chan error, 1)
-	lockerResult := make(chan error, 1)
-	runFileLockRace(t, db, raceFileID, func() {
-		go func() {
-			photosResult <- repository.AddFiles(t.Context(), secondPhotosCollectionID, ownerID,
-				[]ente.CollectionFileItem{collectionMembershipTestItem(raceFileID)}, ownerID)
-		}()
-		go func() {
-			lockerResult <- repository.AddFiles(t.Context(), lockerCollectionID, ownerID,
-				[]ente.CollectionFileItem{collectionMembershipTestItem(raceFileID)}, ownerID)
-		}()
-	})
-
-	photosErr := <-photosResult
-	lockerErr := <-lockerResult
-	if photosErr != nil {
-		t.Fatalf("concurrent AddFiles(photos) error = %v, want nil", photosErr)
+	if err := repository.AddFiles(t.Context(), lockerCollectionID, ownerID,
+		[]ente.CollectionFileItem{collectionMembershipTestItem(unattachedFileID)}, ownerID); !errors.Is(err, ente.ErrInvalidApp) {
+		t.Fatalf("AddFiles(unattached -> locker) error = %v, want ErrInvalidApp", err)
 	}
-	if !errors.Is(lockerErr, ente.ErrInvalidApp) {
-		t.Fatalf("concurrent AddFiles(locker) error = %v, want ErrInvalidApp", lockerErr)
+	var lockerMembershipCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM collection_files WHERE collection_id = $1 AND file_id = $2`,
+		lockerCollectionID, unattachedFileID).Scan(&lockerMembershipCount); err != nil {
+		t.Fatal(err)
+	}
+	if lockerMembershipCount != 0 {
+		t.Fatalf("unattached file locker membership count = %d, want 0", lockerMembershipCount)
+	}
+	if err := repository.AddFiles(t.Context(), secondPhotosCollectionID, ownerID,
+		[]ente.CollectionFileItem{collectionMembershipTestItem(unattachedFileID)}, ownerID); err != nil {
+		t.Fatalf("AddFiles(unattached -> photos) error = %v, want nil", err)
 	}
 	var distinctApps int
 	var activeApp string
 	if err := db.QueryRow(`SELECT COUNT(DISTINCT c.app), COALESCE(MIN(c.app::text), '')
 		FROM collection_files AS cf
 		JOIN collections AS c ON c.collection_id = cf.collection_id
-		WHERE cf.file_id = $1 AND cf.is_deleted = FALSE`, raceFileID).Scan(&distinctApps, &activeApp); err != nil {
+		WHERE cf.file_id = $1 AND cf.is_deleted = FALSE`, unattachedFileID).Scan(&distinctApps, &activeApp); err != nil {
 		t.Fatal(err)
 	}
 	if distinctApps != 1 || activeApp != string(ente.Photos) {
-		t.Fatalf("concurrent AddFiles active app = (%d, %q), want (1, %q)", distinctApps, activeApp, ente.Photos)
+		t.Fatalf("unattached AddFiles active app = (%d, %q), want (1, %q)", distinctApps, activeApp, ente.Photos)
 	}
 }
 

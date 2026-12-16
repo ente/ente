@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -100,10 +101,12 @@ func TestFileUpdateUploadBinding(t *testing.T) {
 		requestApp   ente.App
 		stagedApp    ente.App
 		legacy       bool
+		migrated     bool
 		cleanupState ente.TempObjectCleanupState
 	}{
 		{name: "photos", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Photos},
 		{name: "locker", app: ente.Locker, requestApp: ente.Locker, stagedApp: ente.Locker},
+		{name: "migrated legacy locker", app: ente.Locker, requestApp: ente.Locker, stagedApp: ente.Locker, migrated: true},
 		{name: "wrong request app", app: ente.Photos, requestApp: ente.Locker, stagedApp: ente.Locker},
 		{name: "legacy photos", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Photos, legacy: true},
 		{name: "legacy cross-app", app: ente.Photos, requestApp: ente.Locker, stagedApp: ente.Locker, legacy: true},
@@ -119,8 +122,14 @@ func TestFileUpdateUploadBinding(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				controller, file, db := setupFileUploadBindingTest(t, tc.app)
-				if tc.legacy {
+				if tc.legacy || tc.migrated {
 					_, err := db.Exec(`UPDATE files SET app = NULL WHERE file_id = $1`, file.ID)
+					require.NoError(t, err)
+				}
+				if tc.migrated {
+					upSQL, err := os.ReadFile("migrations/179_backfill_locker_file_app.up.sql")
+					require.NoError(t, err)
+					_, err = db.Exec(string(upSQL))
 					require.NoError(t, err)
 				}
 				file.File.ObjectKey = "1/new-file"
@@ -173,27 +182,38 @@ func TestFileUpdateUploadBinding(t *testing.T) {
 func TestDuplicateFileRegistrationAppBinding(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
+		fileApp   ente.App
 		app       ente.App
 		legacy    bool
+		migrated  bool
 		collision bool
 	}{
-		{name: "photos", app: ente.Photos},
-		{name: "legacy photos", app: ente.Photos, legacy: true},
-		{name: "wrong app", app: ente.Locker},
-		{name: "legacy cross-app", app: ente.Locker, legacy: true},
-		{name: "cross-app collision", app: ente.Locker, collision: true},
+		{name: "photos", fileApp: ente.Photos, app: ente.Photos},
+		{name: "legacy photos", fileApp: ente.Photos, app: ente.Photos, legacy: true},
+		{name: "locker", fileApp: ente.Locker, app: ente.Locker},
+		{name: "migrated legacy locker", fileApp: ente.Locker, app: ente.Locker, migrated: true},
+		{name: "wrong app", fileApp: ente.Photos, app: ente.Locker},
+		{name: "locker wrong app", fileApp: ente.Locker, app: ente.Photos},
+		{name: "legacy cross-app", fileApp: ente.Photos, app: ente.Locker, legacy: true},
+		{name: "cross-app collision", fileApp: ente.Photos, app: ente.Locker, collision: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			controller, file, db := setupFileUploadBindingTest(t, ente.Photos)
+			controller, file, db := setupFileUploadBindingTest(t, tc.fileApp)
 			fileID := file.ID
-			if tc.legacy {
+			if tc.legacy || tc.migrated {
 				_, err := db.Exec(`UPDATE files SET app = NULL WHERE file_id = $1`, fileID)
 				require.NoError(t, err)
 			}
+			if tc.migrated {
+				upSQL, err := os.ReadFile("migrations/179_backfill_locker_file_app.up.sql")
+				require.NoError(t, err)
+				_, err = db.Exec(string(upSQL))
+				require.NoError(t, err)
+			}
 			file.ID = 0
-			if tc.app == ente.Locker {
+			if tc.app != tc.fileApp {
 				file.CollectionID = insertObjectCleanupTestCollection(t, db, file.OwnerID)
-				_, err := db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id = $1`, file.CollectionID)
+				_, err := db.Exec(`UPDATE collections SET app = $1 WHERE collection_id = $2`, tc.app, file.CollectionID)
 				require.NoError(t, err)
 			}
 			_, err := db.Exec(`UPDATE object_copies SET wasabi = 1`)
@@ -211,7 +231,7 @@ func TestDuplicateFileRegistrationAppBinding(t *testing.T) {
 					err := db.QueryRow(`SELECT COUNT(*) FROM object_copies WHERE wasabi IS NULL`).Scan(&pending)
 					return err == nil && pending == 2
 				}, 2*time.Second, 10*time.Millisecond)
-			} else if tc.app == ente.Photos {
+			} else if tc.app == tc.fileApp {
 				require.NoError(t, err)
 				require.Equal(t, fileID, result.ID)
 			} else {
