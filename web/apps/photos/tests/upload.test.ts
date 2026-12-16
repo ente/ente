@@ -1,4 +1,6 @@
+import { basename } from "ente-base/file-name";
 import type { RawExifTags } from "ente-gallery/services/exif";
+import { uploadPathPrefix } from "ente-gallery/services/upload";
 import {
     parseDateFromDigitGroups,
     tryParseEpochMicrosecondsFromFileName,
@@ -7,6 +9,7 @@ import {
     matchJSONMetadata,
     metadataJSONMapKeyForJSON,
     metadataJSONMapKeyForXMP,
+    metadataJSONMapKeysForJSON,
     parseXMPSidecarTags,
     tryParseTakeoutMetadataJSON,
     tryParseXMPSidecar,
@@ -136,6 +139,17 @@ const xmpDescriptionTag = (description: string) => ({
     attributes: {},
 });
 
+const sidecarCaptions = (sidecars: [path: string, description: string][]) =>
+    new Map(
+        sidecars.flatMap(([path, description]) =>
+            metadataJSONMapKeysForJSON(
+                uploadPathPrefix(path),
+                0,
+                basename(path),
+            ).map((key) => [key, { description }] as const),
+        ),
+    );
+
 describe("upload filename metadata", () => {
     test.each(dateCases)("parses %s", (fileName, expected) => {
         expect(formatLocalDateTime(parseDateFromDigitGroups(fileName))).toBe(
@@ -181,6 +195,54 @@ describe("upload filename metadata", () => {
         ]);
 
         expect(matchJSONMetadata(undefined, 0, fileName, map)).toBe(metadata);
+    });
+
+    test.each(["Takeout", "Takeout/metadata"])(
+        "prefers the numbered Takeout sidecar when both filenames exist in %s",
+        (folder) => {
+            const map = sidecarCaptions([
+                [`${folder}/IMG.jpg(1).json`, "Takeout caption"],
+                [`${folder}/IMG(1).jpg.json`, "Exact filename caption"],
+            ]);
+            expect(
+                matchJSONMetadata(
+                    uploadPathPrefix(`${folder}/IMG(1).jpg`),
+                    0,
+                    "IMG(1).jpg",
+                    map,
+                )?.description,
+            ).toBe("Takeout caption");
+        },
+    );
+
+    test.each(["IMG-edited.jpg", "IMG(1).jpg"])(
+        "keeps both captions when reimporting IMG.jpg and %s from Ente",
+        (fileName) => {
+            const map = sidecarCaptions([
+                ["Album/metadata/IMG.jpg.json", "Original caption"],
+                [`Album/metadata/${fileName}.json`, "Second caption"],
+            ]);
+            expect(
+                ["IMG.jpg", fileName].map(
+                    (name) =>
+                        matchJSONMetadata("Album", 0, name, map)?.description,
+                ),
+            ).toEqual(["Original caption", "Second caption"]);
+        },
+    );
+
+    test.each([
+        ["Takeout/metadata/IMG(1).jpg", "Takeout/metadata/IMG.jpg(1).json"],
+        ["Album/IMG-edited.jpg", "Album/metadata/IMG.jpg.json"],
+    ])("keeps the existing fallback for %s", (photoPath, sidecarPath) => {
+        expect(
+            matchJSONMetadata(
+                uploadPathPrefix(photoPath),
+                0,
+                basename(photoPath),
+                sidecarCaptions([[sidecarPath, "Existing caption"]]),
+            )?.description,
+        ).toBe("Existing caption");
     });
 
     test.each([
