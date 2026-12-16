@@ -328,7 +328,7 @@ func (r *SpacesRepository) RotateKey(ctx context.Context, spaceID string, keyVer
 
 func (r *SpacesRepository) ListVersions(ctx context.Context, spaceID string) ([]SpaceVersionRecord, error) {
 	rows, err := r.DB.QueryContext(ctx, `
-		SELECT space_id, version, root_wrapped_space_key, encrypted_profile, wrapped_prev_key, created_at
+		SELECT space_id, version, wrapped_prev_key, created_at
 		FROM space_key_versions
 		WHERE space_id = $1
 		ORDER BY version DESC
@@ -340,7 +340,7 @@ func (r *SpacesRepository) ListVersions(ctx context.Context, spaceID string) ([]
 	var versions []SpaceVersionRecord
 	for rows.Next() {
 		var rec SpaceVersionRecord
-		if err := rows.Scan(&rec.SpaceID, &rec.Version, &rec.RootWrappedSpaceKey, &rec.EncryptedProfile, &rec.WrappedPrevKey, &rec.CreatedAt); err != nil {
+		if err := rows.Scan(&rec.SpaceID, &rec.Version, &rec.WrappedPrevKey, &rec.CreatedAt); err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
 		versions = append(versions, rec)

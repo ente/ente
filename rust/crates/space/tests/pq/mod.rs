@@ -1,6 +1,7 @@
 mod devices;
 mod friends;
 mod history;
+#[cfg(not(feature = "pq-cutoff-preview"))]
 mod messages;
 mod museum;
 mod reading;
@@ -27,7 +28,6 @@ use crate::support::{auth, space};
 const PHOTO: &[u8] = b"RIFF0000WEBP";
 const TODAYS_SHARE: usize = 80;
 const PQ_SHARE: usize = 1168;
-const TODAYS_MESSAGE: &str = "80|80|0|0";
 const TODAYS_MESSAGE_AND_EMOJI: &str = "80|80|304|304";
 const PQ_MESSAGE: &str = "1168|1168|0|0";
 const PQ_MESSAGE_AND_EMOJI: &str = "1168|1168|1392|1392";

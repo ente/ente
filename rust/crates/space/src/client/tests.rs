@@ -1765,6 +1765,7 @@ async fn unread_methods_use_read_marker_endpoints() {
     notifications_read.assert_async().await;
 }
 
+#[cfg(not(feature = "pq-cutoff-preview"))]
 #[tokio::test]
 async fn message_actions_use_message_endpoints() {
     let mut server = Server::new_async().await;
@@ -1907,6 +1908,7 @@ fn message_payload_limits_reject_oversized_text_and_payload() {
     assert!(err.to_string().contains("payload must be"));
 }
 
+#[cfg(not(feature = "pq-cutoff-preview"))]
 #[tokio::test]
 async fn post_replies_encrypt_photo_references_and_reject_other_photos() {
     let mut server = Server::new_async().await;

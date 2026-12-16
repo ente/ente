@@ -68,6 +68,36 @@ fn a_message_a_friend_request_and_an_accept_change_the_key_first() -> TestResult
 }
 
 #[test]
+fn a_message_to_a_friend_without_a_key_pair_is_refused() -> TestResult {
+    with_museum(async |museum| {
+        let alice = Person::from_main(museum, "alice").await;
+        let bob = Person::from_main(museum, "bob").await;
+        befriend_as_main(&alice, &bob).await;
+        let post = bob.tab().post_as_main("old").await;
+        let old = bob.tab().messages_as_main(&alice, "old").await;
+
+        let tab = alice.opens_after_the_switch().await;
+        let (me, them) = (&alice.space_id, &bob.space_id);
+        let message = tab.send_message(me, them, "hello").await;
+        assert!(matches!(message, Err(Error::FriendNotReady)));
+        let reply = tab.reply_to_message(me, them, &old, "reply").await;
+        assert!(matches!(reply, Err(Error::FriendNotReady)));
+        let about_post = tab.reply_to_post(me, them, post, "nice photo", None);
+        assert!(matches!(about_post.await, Err(Error::FriendNotReady)));
+        let emoji = tab.set_message_reaction(me, them, &old, Some("👍")).await;
+        assert!(matches!(emoji, Err(Error::FriendNotReady)));
+
+        bob.opens_after_the_switch().await;
+        let hello = tab.messages(&bob, "hello").await;
+        assert_eq!(message_sizes(museum, &hello), PQ_MESSAGE);
+        tab.reacts(&bob, &old, Some("👍")).await;
+        assert_eq!(message_sizes(museum, &old), "80|80|1392|1392");
+        assert_eq!(bob.tab().thread_with(&alice).await, ["hello", "old👍"]);
+        Ok(())
+    })
+}
+
+#[test]
 fn a_space_made_after_the_switch_starts_on_a_pq_key_and_never_changes_it() -> TestResult {
     with_museum(async |museum| {
         let erin = Person::signs_up(museum, "erin").await;

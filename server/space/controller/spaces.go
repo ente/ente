@@ -302,6 +302,9 @@ func (c *SpacesController) RotateKey(ctx context.Context, current *repo.SpaceRec
 	if req.KeyVersion != current.CurrentVersion {
 		return nil, ente.NewBadRequestWithMessage("keyVersion does not match current space version")
 	}
+	if current.CurrentVersion >= maxSpaceKeyVersions {
+		return nil, ente.NewBadRequestWithMessage("space key cannot be changed again")
+	}
 	space, err := c.SpacesRepo.RotateKey(ctx, current.SpaceID, req.KeyVersion, rootWrappedSpaceKey, wrappedPrevKey, encryptedProfile, req.ExpectedLinkID, linkEncryptedSpaceKey)
 	if err != nil {
 		if errors.Is(stacktrace.RootCause(err), sql.ErrNoRows) {

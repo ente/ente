@@ -53,6 +53,16 @@ test("Bob catches up in the same tab when Alice receives his PQ key", async ({
     expect(await post(alice, "Before the switch")).toBe(1);
     expect(await message(alice, b, "Old message")).toBe(80);
     await switchBuild(alice);
+    await conversation(alice, b);
+    const draft = alice.getByPlaceholder("Message...");
+    await draft.fill("New message");
+    await button(alice, "Send message").click();
+    await expect(
+        alice.getByText(`Ask @${b.username} to open Space, then try again.`),
+    ).toBeVisible();
+    await expect(draft).toHaveValue("New message");
+    await button(alice, "Dismiss error").click();
+    await leaveConversation(alice);
     expect(await post(alice, "After the switch")).toBe(2);
 
     const oldSession = await staleSession(bob);

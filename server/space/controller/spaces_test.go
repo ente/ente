@@ -280,6 +280,24 @@ func TestRotateKeyRejectsStaleKeyVersion(t *testing.T) {
 	require.Equal(t, "keyVersion does not match current space version", apiErr.Message)
 }
 
+func TestRotateKeyStopsAtTheLastVersion(t *testing.T) {
+	module, repos, _, ctx := setupSpaceAuthControllerTest(t)
+	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
+	space, err := testCreateSpace(ctx, repos, aliceID, "alice", "alice-space-key-v1", "alice-public", "alice-secret", "alice-secret-nonce", "alice-profile-v1")
+	require.NoError(t, err)
+	request := models.RotateSpaceKeyRequest{RootWrappedSpaceKey: "YWxpY2Utc3BhY2Uta2V5LXYy", WrappedPrevKey: "d3JhcHBlZC1wcmV2LWtleQ==", EncryptedProfile: "YWxpY2UtcHJvZmlsZS12Mg=="}
+	for ; space.CurrentVersion < maxSpaceKeyVersions; space.CurrentVersion++ {
+		request.KeyVersion = space.CurrentVersion
+		_, err = module.Spaces.RotateKey(ctx, space, request)
+		require.NoError(t, err)
+	}
+	request.KeyVersion = space.CurrentVersion
+	_, err = module.Spaces.RotateKey(ctx, space, request)
+	var apiErr *ente.ApiError
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, "space key cannot be changed again", apiErr.Message)
+}
+
 func TestUpdateProfileRejectsStaleKeyVersion(t *testing.T) {
 	module, repos, _, ctx := setupSpaceAuthControllerTest(t)
 	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
