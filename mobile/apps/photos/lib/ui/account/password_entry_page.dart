@@ -44,7 +44,6 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   final _confirmPasswordFieldKey = GlobalKey();
   final _passwordFocusNode = FocusNode();
   final _confirmPasswordFocusNode = FocusNode();
-  String? _volatilePassword;
   double _passwordStrength = 0.0;
 
   bool _showPasswordStrength = false;
@@ -58,18 +57,6 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
 
   bool get _isFormValid =>
       _passwordStrength >= kMildPasswordStrengthThreshold && _passwordsMatch;
-
-  @override
-  void initState() {
-    super.initState();
-    _volatilePassword = Configuration.instance.getVolatilePassword();
-    if (_volatilePassword != null) {
-      Future.delayed(
-        Duration.zero,
-        () => _showRecoveryCodeDialog(_volatilePassword!),
-      );
-    }
-  }
 
   @override
   void dispose() {
@@ -91,16 +78,6 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       title = context.strings.changePasswordTitle;
     } else if (widget.mode == PasswordEntryMode.reset) {
       title = context.strings.resetPasswordTitle;
-    } else if (_volatilePassword != null) {
-      title = context.strings.recoveryKey;
-    }
-
-    if (_volatilePassword != null) {
-      return OnboardingPageScaffold(
-        title: title,
-        illustration: OnboardingIllustration.recoveryKey,
-        body: const SizedBox.shrink(),
-      );
     }
 
     if (widget.mode == PasswordEntryMode.set) {
@@ -437,7 +414,6 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
     await dialog.show();
     try {
       final result = await UserService.instance.generateKey(password);
-      Configuration.instance.resetVolatilePassword();
       await dialog.hide();
       Future<void> onDone() async {
         final dialog = createProgressDialog(
@@ -448,7 +424,6 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
         try {
           await UserService.instance.setAttributes(result);
           await dialog.hide();
-          Configuration.instance.resetVolatilePassword();
           if (mounted) {
             await Navigator.of(context).pushAndRemoveUntil(
               MaterialPageRoute(

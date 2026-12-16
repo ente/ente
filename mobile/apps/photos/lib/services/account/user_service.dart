@@ -572,6 +572,7 @@ class UserService {
         keyEncryptionKey: keyEncryptionKey,
       ),
     );
+    _config.resetVolatilePassword();
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
@@ -632,7 +633,6 @@ class UserService {
         );
         unawaited(installSourceService.autoAttributePendingSource());
         await flagService.tryRefreshFlags();
-        Configuration.instance.resetVolatilePassword();
         page = const HomeWidget();
       } else {
         throw Exception("unexpected response during email verification");

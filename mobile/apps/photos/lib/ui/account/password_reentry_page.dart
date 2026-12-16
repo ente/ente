@@ -149,7 +149,6 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
     }
     if (mounted) TextInput.finishAutofillContext();
     await dialog.hide();
-    Configuration.instance.resetVolatilePassword();
     await flagService.tryRefreshFlags();
     Bus.instance.fire(SubscriptionPurchasedEvent());
     if (!mounted) return;

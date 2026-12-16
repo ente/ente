@@ -62,7 +62,9 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   @override
   void initState() {
     super.initState();
-    _volatilePassword = widget.config.getVolatilePassword();
+    if (widget.mode == PasswordEntryMode.set) {
+      _volatilePassword = widget.config.getVolatilePassword();
+    }
     if (_volatilePassword != null) {
       Future.delayed(
         Duration.zero,
