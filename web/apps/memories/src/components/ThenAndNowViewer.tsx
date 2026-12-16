@@ -20,6 +20,10 @@ export default function ThenAndNowViewer({
     const divider = useRef<HTMLDivElement>(null);
     const drag = useRef({ x: 0, split: 50, width: 1, moved: false, value: 50 });
     const transition = "360ms cubic-bezier(.22, .61, .36, 1)";
+    const position = {
+        left: "var(--split)",
+        transition: held ? "none" : "left " + transition,
+    };
     const dates = useMemo(
         () =>
             files.map((file) =>
@@ -227,56 +231,54 @@ export default function ThenAndNowViewer({
                                         onDisplay={setThenReady}
                                     />
                                 </div>
-                            </Box>
-                            <Box
-                                ref={divider}
-                                data-testid="comparison-divider"
-                                style={{
-                                    left: "var(--split)",
-                                    transition: held
-                                        ? "none"
-                                        : "left " + transition,
-                                }}
-                                sx={{
-                                    position: "absolute",
-                                    insetBlock: 0,
-                                    width: "3px",
-                                    transform: "translateX(-50%)",
-                                    background: "white",
-                                    boxShadow: "0 0 6px #0005",
-                                    pointerEvents: "none",
-                                }}
-                            >
                                 <Box
+                                    ref={divider}
+                                    data-testid="comparison-divider"
+                                    style={position}
                                     sx={{
                                         position: "absolute",
-                                        bottom: "-10px",
-                                        pointerEvents: "auto",
-                                        left: "50%",
+                                        insetBlock: 0,
+                                        width: "3px",
                                         transform: "translateX(-50%)",
-                                        width: 50,
-                                        height: 22,
                                         background: "white",
-                                        borderRadius: 20,
-                                        boxShadow: "0 2px 10px #0005",
-                                        display: "flex",
-                                        gap: "3px",
-                                        alignItems: "center",
-                                        justifyContent: "center",
+                                        opacity:
+                                            !held &&
+                                            (split === 0 || split === 100)
+                                                ? 0
+                                                : 1,
+                                        boxShadow: "0 0 6px #0005",
+                                        pointerEvents: "none",
                                     }}
-                                >
-                                    {[0, 1, 2].map((i) => (
-                                        <Box
-                                            key={i}
-                                            sx={{
-                                                height: 10,
-                                                width: 2,
-                                                borderRadius: 2,
-                                                background: "#777",
-                                            }}
-                                        />
-                                    ))}
-                                </Box>
+                                />
+                            </Box>
+                            <Box
+                                style={position}
+                                sx={{
+                                    position: "absolute",
+                                    bottom: "-10px",
+                                    transform: "translateX(-50%)",
+                                    width: 50,
+                                    height: 22,
+                                    background: "white",
+                                    borderRadius: 20,
+                                    boxShadow: "0 2px 10px #0005",
+                                    display: "flex",
+                                    gap: "3px",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                }}
+                            >
+                                {[0, 1, 2].map((i) => (
+                                    <Box
+                                        key={i}
+                                        sx={{
+                                            height: 10,
+                                            width: 2,
+                                            borderRadius: 2,
+                                            background: "#777",
+                                        }}
+                                    />
+                                ))}
                             </Box>
                         </Frame>
                     </Box>

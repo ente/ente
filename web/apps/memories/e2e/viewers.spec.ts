@@ -115,8 +115,13 @@ test("comparison supports dragging, tapping and arrow keys", async ({
     await expect(slider).toHaveAttribute("aria-valuenow", "75");
     await slider.click({ position: { x: 10, y: 40 } });
     await expect(slider).toHaveAttribute("aria-valuenow", "100");
+    await expect(divider).toHaveCSS("opacity", "0");
+    await slider.press("Home");
+    await expect(divider).toHaveCSS("opacity", "0");
+    await slider.press("End");
     await slider.press("ArrowLeft");
     await expect(slider).toHaveAttribute("aria-valuenow", "95");
+    await expect(divider).toHaveCSS("opacity", "1");
 });
 
 test("year viewer seeks, pauses and keeps a bounded window", async ({
@@ -203,4 +208,28 @@ test("unavailable comparison shows a retry action", async ({ page }) => {
     await expect(
         page.getByRole("button", { name: "Retry loading photos" }),
     ).toBeVisible();
+});
+
+test("fast scrubbing follows reversals and stays on the released photo", async ({
+    page,
+}) => {
+    await openShare(page, flash, 24);
+    const slider = page.getByRole("slider");
+    const bounds = (await slider.boundingBox())!;
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (const offset of [3, -3, 2, -2, 3, -3]) {
+        await page.mouse.move(x + (offset * bounds.width) / 8, y);
+    }
+    await page.mouse.move(x, y);
+    const selected = await slider.getAttribute("aria-valuenow");
+    await page.mouse.up();
+    await expect(
+        page.getByRole("button", { name: "Resume playback" }),
+    ).toBeVisible();
+    await expect(slider).toHaveAttribute("aria-valuenow", selected!);
+    await page.mouse.move(x + 100, y);
+    await expect(slider).toHaveAttribute("aria-valuenow", selected!);
 });

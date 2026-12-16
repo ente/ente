@@ -228,7 +228,9 @@ export default function YearInAFlashViewer({
                                         }}
                                         style={{
                                             opacity: active ? 1 : 0,
-                                            transition: `opacity ${fade}ms ease-in-out`,
+                                            transition: held
+                                                ? "none"
+                                                : `opacity ${fade}ms ease-in-out`,
                                         }}
                                     >
                                         <PhotoImage
@@ -303,7 +305,9 @@ export default function YearInAFlashViewer({
                                                 transform: "translateY(0)",
                                             },
                                         },
-                                        animation: "roll 280ms ease-out",
+                                        animation: held
+                                            ? "none"
+                                            : "roll 280ms ease-out",
                                     }}
                                 >
                                     {month}
@@ -345,6 +349,7 @@ export default function YearInAFlashViewer({
                                 currentIndex={currentIndex}
                                 onSeek={seek}
                                 onHold={setHeld}
+                                onDragStart={() => setPaused(true)}
                             />
                         </Box>
                     </>
