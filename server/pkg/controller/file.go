@@ -285,7 +285,7 @@ func (c *FileController) Update(ctx context.Context, userID int64, file ente.Fil
 	if err != nil {
 		return response, stacktrace.Propagate(err, "")
 	}
-	if ownerID != userID || (fileApp != "" && fileApp != app) {
+	if ownerID != userID || fileApp != app {
 		return response, stacktrace.Propagate(ente.ErrPermissionDenied, "")
 	}
 	file.OwnerID = ownerID
@@ -720,7 +720,7 @@ func (c *FileController) UpdateThumbnail(ctx *gin.Context, fileID int64, newThum
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if ownerID != userID || (fileApp != "" && fileApp != app) {
+	if ownerID != userID || fileApp != app {
 		return stacktrace.Propagate(ente.ErrPermissionDenied, "")
 	}
 	existingThumbnailObject, err := c.ObjectRepo.GetObject(fileID, ente.THUMBNAIL)
@@ -984,7 +984,7 @@ func (c *FileController) handleDuplicateObject(ctx *gin.Context, file ente.File,
 		if err != nil {
 			return file, stacktrace.Propagate(err, "")
 		}
-		if existingApp != "" && existingApp != app {
+		if existingApp != app {
 			return file, stacktrace.Propagate(ente.ErrPermissionDenied, "file app does not match request app")
 		}
 		if isPublicCollection {

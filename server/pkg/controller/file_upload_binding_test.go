@@ -105,9 +105,10 @@ func TestFileUpdateUploadBinding(t *testing.T) {
 		{name: "photos", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Photos},
 		{name: "locker", app: ente.Locker, requestApp: ente.Locker, stagedApp: ente.Locker},
 		{name: "wrong request app", app: ente.Photos, requestApp: ente.Locker, stagedApp: ente.Locker},
-		{name: "legacy cross-app", app: ente.Locker, requestApp: ente.Photos, stagedApp: ente.Photos, legacy: true},
+		{name: "legacy photos", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Photos, legacy: true},
+		{name: "legacy cross-app", app: ente.Photos, requestApp: ente.Locker, stagedApp: ente.Locker, legacy: true},
 		{name: "wrong staged app", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Locker},
-		{name: "legacy wrong staged app", app: ente.Locker, requestApp: ente.Photos, stagedApp: ente.Locker, legacy: true},
+		{name: "legacy wrong staged app", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Locker, legacy: true},
 		{name: "releasing hold", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Photos, cleanupState: ente.TempObjectReleaseHold},
 		{name: "waiting for deletion", app: ente.Photos, requestApp: ente.Photos, stagedApp: ente.Photos, cleanupState: ente.TempObjectDelete},
 	} {
@@ -139,7 +140,11 @@ func TestFileUpdateUploadBinding(t *testing.T) {
 				} else {
 					_, err = controller.Update(t.Context(), file.OwnerID, file, tc.requestApp)
 				}
-				wrongApp := !tc.legacy && tc.app != tc.requestApp
+				effectiveApp := tc.app
+				if tc.legacy {
+					effectiveApp = ente.Photos
+				}
+				wrongApp := effectiveApp != tc.requestApp
 				allowed := !wrongApp && tc.requestApp == tc.stagedApp && tc.cleanupState == ""
 				if allowed {
 					require.NoError(t, err)
@@ -173,6 +178,7 @@ func TestDuplicateFileRegistrationAppBinding(t *testing.T) {
 		collision bool
 	}{
 		{name: "photos", app: ente.Photos},
+		{name: "legacy photos", app: ente.Photos, legacy: true},
 		{name: "wrong app", app: ente.Locker},
 		{name: "legacy cross-app", app: ente.Locker, legacy: true},
 		{name: "cross-app collision", app: ente.Locker, collision: true},
@@ -205,7 +211,7 @@ func TestDuplicateFileRegistrationAppBinding(t *testing.T) {
 					err := db.QueryRow(`SELECT COUNT(*) FROM object_copies WHERE wasabi IS NULL`).Scan(&pending)
 					return err == nil && pending == 2
 				}, 2*time.Second, 10*time.Millisecond)
-			} else if tc.legacy || tc.app == ente.Photos {
+			} else if tc.app == ente.Photos {
 				require.NoError(t, err)
 				require.Equal(t, fileID, result.ID)
 			} else {

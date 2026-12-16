@@ -531,9 +531,9 @@ func (repo *FileRepository) GetOwnerID(fileID int64) (int64, error) {
 
 func (repo *FileRepository) GetOwnerAndApp(fileID int64) (int64, ente.App, error) {
 	var ownerID int64
-	var app sql.NullString
-	err := repo.DB.QueryRow(`SELECT owner_id, app FROM files WHERE file_id = $1`, fileID).Scan(&ownerID, &app)
-	return ownerID, ente.App(app.String), stacktrace.Propagate(err, "failed to get file owner and app")
+	var app string
+	err := repo.DB.QueryRow(`SELECT owner_id, COALESCE(app, $2) FROM files WHERE file_id = $1`, fileID, ente.Photos).Scan(&ownerID, &app)
+	return ownerID, ente.App(app), stacktrace.Propagate(err, "failed to get file owner and app")
 }
 
 func (repo *FileRepository) GetOwnerToFileCountMap(ctx context.Context, fileIDs []int64) (map[int64]int64, error) {

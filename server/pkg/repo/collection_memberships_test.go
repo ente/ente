@@ -593,6 +593,17 @@ func TestAddFilesRejectsCrossAppAndUnsupportedAppMemberships(t *testing.T) {
 	}
 	assertEmptyCollection(authCollectionID)
 
+	typedLockerFileID := insertObjectTestFile(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE files SET app = 'locker' WHERE file_id = $1`, typedLockerFileID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.AddFiles(t.Context(), photosCollectionID, ownerID, []ente.CollectionFileItem{collectionMembershipTestItem(typedLockerFileID)}, ownerID); !errors.Is(err, ente.ErrInvalidApp) {
+		t.Fatalf("AddFiles(typed locker -> photos) error = %v, want ErrInvalidApp", err)
+	}
+	if err := repository.AddFiles(t.Context(), lockerCollectionID, ownerID, []ente.CollectionFileItem{collectionMembershipTestItem(typedLockerFileID)}, ownerID); err != nil {
+		t.Fatalf("AddFiles(typed locker -> locker) error = %v", err)
+	}
+
 	raceFileID := insertObjectTestFile(t, db, ownerID)
 	secondPhotosCollectionID := insertObjectTestCollection(t, db, ownerID)
 	photosResult := make(chan error, 1)
@@ -610,24 +621,22 @@ func TestAddFilesRejectsCrossAppAndUnsupportedAppMemberships(t *testing.T) {
 
 	photosErr := <-photosResult
 	lockerErr := <-lockerResult
-	if (photosErr == nil) == (lockerErr == nil) {
-		t.Fatalf("concurrent AddFiles results = (%v, %v), want one nil and one ErrInvalidApp", photosErr, lockerErr)
+	if photosErr != nil {
+		t.Fatalf("concurrent AddFiles(photos) error = %v, want nil", photosErr)
 	}
-	if photosErr != nil && !errors.Is(photosErr, ente.ErrInvalidApp) {
-		t.Fatalf("concurrent AddFiles(photos) error = %v, want nil or ErrInvalidApp", photosErr)
-	}
-	if lockerErr != nil && !errors.Is(lockerErr, ente.ErrInvalidApp) {
-		t.Fatalf("concurrent AddFiles(locker) error = %v, want nil or ErrInvalidApp", lockerErr)
+	if !errors.Is(lockerErr, ente.ErrInvalidApp) {
+		t.Fatalf("concurrent AddFiles(locker) error = %v, want ErrInvalidApp", lockerErr)
 	}
 	var distinctApps int
-	if err := db.QueryRow(`SELECT COUNT(DISTINCT c.app)
+	var activeApp string
+	if err := db.QueryRow(`SELECT COUNT(DISTINCT c.app), COALESCE(MIN(c.app::text), '')
 		FROM collection_files AS cf
 		JOIN collections AS c ON c.collection_id = cf.collection_id
-		WHERE cf.file_id = $1 AND cf.is_deleted = FALSE`, raceFileID).Scan(&distinctApps); err != nil {
+		WHERE cf.file_id = $1 AND cf.is_deleted = FALSE`, raceFileID).Scan(&distinctApps, &activeApp); err != nil {
 		t.Fatal(err)
 	}
-	if distinctApps != 1 {
-		t.Fatalf("concurrent AddFiles distinct active apps = %d, want 1", distinctApps)
+	if distinctApps != 1 || activeApp != string(ente.Photos) {
+		t.Fatalf("concurrent AddFiles active app = (%d, %q), want (1, %q)", distinctApps, activeApp, ente.Photos)
 	}
 }
 
@@ -673,6 +682,18 @@ func TestMoveFilesRejectsCrossAppFiles(t *testing.T) {
 	if destCount != 0 {
 		t.Fatalf("second locker membership count = %d, want 0", destCount)
 	}
+
+	lockerFileID := insertObjectTestFile(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE files SET app = 'locker' WHERE file_id = $1`, lockerFileID); err != nil {
+		t.Fatal(err)
+	}
+	linkObjectTestFileToCollection(t, db, firstLockerCollectionID, lockerFileID, ownerID)
+	if err := repository.MoveFiles(t.Context(), photosCollectionID, firstLockerCollectionID, []ente.CollectionFileItem{collectionMembershipTestItem(lockerFileID)}, ownerID, ownerID); !errors.Is(err, ente.ErrInvalidApp) {
+		t.Fatalf("MoveFiles(locker -> photos) error = %v, want ErrInvalidApp", err)
+	}
+	if err := repository.MoveFiles(t.Context(), secondLockerCollectionID, firstLockerCollectionID, []ente.CollectionFileItem{collectionMembershipTestItem(lockerFileID)}, ownerID, ownerID); err != nil {
+		t.Fatalf("MoveFiles(locker -> locker) error = %v", err)
+	}
 }
 
 func TestRestoreFilesRejectsCrossAppDestination(t *testing.T) {
@@ -715,6 +736,26 @@ func TestRestoreFilesRejectsCrossAppDestination(t *testing.T) {
 	}
 	if lockerCount != 0 {
 		t.Fatalf("locker destination membership count = %d, want 0", lockerCount)
+	}
+
+	typedLockerTrashedFileID := insertObjectTestFile(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE files SET app = 'locker' WHERE file_id = $1`, typedLockerTrashedFileID); err != nil {
+		t.Fatal(err)
+	}
+	linkObjectTestFileToCollection(t, db, lockerCollectionID, typedLockerTrashedFileID, ownerID)
+	if _, err := db.Exec(`UPDATE collection_files SET is_deleted = TRUE
+		WHERE collection_id = $1 AND file_id = $2`, lockerCollectionID, typedLockerTrashedFileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO trash(file_id, user_id, collection_id, delete_by)
+		VALUES($1, $2, $3, $4)`, typedLockerTrashedFileID, ownerID, lockerCollectionID, int64(100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.RestoreFiles(t.Context(), ownerID, photosCollectionID, []ente.CollectionFileItem{collectionMembershipTestItem(typedLockerTrashedFileID)}); !errors.Is(err, ente.ErrInvalidApp) {
+		t.Fatalf("RestoreFiles(locker -> photos) error = %v, want ErrInvalidApp", err)
+	}
+	if err := repository.RestoreFiles(t.Context(), ownerID, lockerCollectionID, []ente.CollectionFileItem{collectionMembershipTestItem(typedLockerTrashedFileID)}); err != nil {
+		t.Fatalf("RestoreFiles(locker -> locker) error = %v", err)
 	}
 }
 

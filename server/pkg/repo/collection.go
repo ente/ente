@@ -939,23 +939,10 @@ func validateFilesForApp(ctx context.Context, tx *sql.Tx, app ente.App, fileIDs 
 		return nil
 	}
 	var hasMismatch bool
-	err := tx.QueryRowContext(ctx, `SELECT
-		EXISTS (
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (
 			SELECT 1 FROM files
-			WHERE file_id = ANY($1) AND app IS NOT NULL AND app <> $2
-		)
-		OR EXISTS (
-			SELECT 1
-			FROM collection_files AS cf
-			JOIN collections AS c ON c.collection_id = cf.collection_id
-			WHERE cf.file_id = ANY($1) AND cf.is_deleted = FALSE AND c.app <> $2
-		)
-		OR EXISTS (
-			SELECT 1
-			FROM trash AS t
-			JOIN collections AS c ON c.collection_id = t.collection_id
-			WHERE t.file_id = ANY($1) AND t.is_restored = FALSE AND c.app <> $2
-		)`, pq.Array(fileIDs), app).Scan(&hasMismatch)
+			WHERE file_id = ANY($1) AND COALESCE(app, $3) <> $2
+		)`, pq.Array(fileIDs), app, ente.Photos).Scan(&hasMismatch)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
