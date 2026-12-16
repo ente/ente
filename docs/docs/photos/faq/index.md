@@ -606,8 +606,8 @@ Jump to a category:
 - [Do collected photos count against my storage?](/photos/faq/sharing-and-collaboration#collect-storage)
 - [Can I set limits on public links?](/photos/faq/sharing-and-collaboration#link-limits)
 - [Can I stop people from adding more photos to a collect link?](/photos/faq/sharing-and-collaboration#disable-collect-link)
-- [How Do I Moderate Guest Uploads to an Album?](/photos/faq/sharing-and-collaboration#collect-link-approval)
-- [Can Guests See or Remove Photos Before Approval?](/photos/faq/sharing-and-collaboration#pending-guest-uploads)
+- [Can I Approve Guest Photos Before They Appear in the Album?](/photos/faq/sharing-and-collaboration#collect-link-approval)
+- [Can Guests See or Remove Their Photos Before Approval?](/photos/faq/sharing-and-collaboration#pending-guest-uploads)
 - [Can I see who added photos to my collect link?](/photos/faq/sharing-and-collaboration#collect-link-attribution)
 
 ### Public Link Features

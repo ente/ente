@@ -473,33 +473,33 @@ Yes, you have several options:
 
 You can manage these settings by opening the shared album (under the "Shared" tab in the Albums section) and selecting the link you want to modify.
 
-### How do I moderate guest uploads to an album? {#collect-link-approval}
+### Can I approve guest photos before they appear in the album? {#collect-link-approval}
 
-Enable **Require approval** for your [Collect Link](#create-collect-link). Other guests see each upload only after the album owner or an admin approves it. Photos that collaborators add directly to the album appear right away.
-
-Only the album owner can change this setting. Before sharing the link, open the album.
+Yes. If you own the album, enable **Require approval** for your [Collect Link](#create-collect-link). When guests add photos through the link, you or an album admin can review them. Other guests see only approved photos. Photos that collaborators add directly to the album appear right away.
 
 **On mobile:**
 
-1. Tap the **Share** icon, then **Link settings**.
-2. Enable **Allow adding photos**, then **Require approval**.
+1. Open the album and tap the **Share** icon.
+2. Tap **Link settings**.
+3. Enable **Allow adding photos**, then **Require approval**.
 
 **On web:**
 
-1. Click the **Share** icon, then **Manage link**.
-2. Enable **Allow adding photos**, then **Require approval**.
+1. Open the album and click the **Share** icon.
+2. Click **Manage link**.
+3. Enable **Allow adding photos**, then **Require approval**.
 
 To review photos, open the album and select the shield icon (**Review uploads**). Select one or more photos. On mobile, press and hold the first photo to select it. Choose **Approve** or **Reject**, then confirm.
 
-Approved photos appear in the album. Rejected photos move to the album owner's **Trash**, where the owner can restore them.
+Rejected photos move to the album owner's **Trash**. The owner can restore them from there.
 
 If you disable **Require approval**, new uploads appear right away. Pending photos stay hidden from other guests. Enable **Require approval** again to review them.
 
-### Can guests see or remove photos before approval? {#pending-guest-uploads}
+### Can guests see or remove their photos before approval? {#pending-guest-uploads}
 
-Yes. Guests can see their own pending photos in the same browser they used to upload them. A shield marks each pending photo.
+Yes. Guests can see their own pending photos in the same browser they used to upload them. A shield marks each one.
 
-To withdraw a photo, open it and select **Remove upload** from the three-dot menu. Confirm the removal.
+To remove a photo, open it, choose **Remove upload** from the three-dot menu, and confirm.
 
 The **Trip** layout doesn't show pending photos.
 
