@@ -916,7 +916,10 @@ class FileUploader {
       // it, so it must be removed after every attempt.
       final bool shouldDeleteSource = file.isSharedMediaToAppSandbox
           ? uploadCompleted
-          : isStagedOriginArtifactPath(mediaUploadData.sourceFile.path) ||
+          : isStagedOriginArtifactPath(
+                  mediaUploadData.sourceFile.path,
+                  tempDirectory: _getTempDirectory(),
+                ) ||
                 (Platform.isIOS &&
                     (file.fileType == FileType.livePhoto ||
                         uploadCompleted ||

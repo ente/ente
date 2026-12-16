@@ -7,10 +7,8 @@ import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.FileOutputStream
 
-/**
- * Stages a MediaStore asset to an app-private file via [ContentResolver] when
- * direct POSIX access to the underlying path fails with EACCES under FUSE.
- */
+// Stages a MediaStore asset to an app-private file via ContentResolver when
+// direct POSIX access to the underlying path fails with EACCES under FUSE.
 internal class LocalMediaOriginStager(
     private val contentResolver: ContentResolver,
 ) {

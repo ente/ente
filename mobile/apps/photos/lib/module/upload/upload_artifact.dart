@@ -9,7 +9,10 @@ bool isUploadTempArtifactPath(String path) {
       fileName.endsWith('.encrypted');
 }
 
-bool isStagedOriginArtifactPath(String path) {
+bool isStagedOriginArtifactPath(String path, {required String tempDirectory}) {
+  if (!p.isWithin(tempDirectory, path)) {
+    return false;
+  }
   final fileName = p.basename(path);
   return fileName.startsWith(uploadTempFilePrefix) &&
       fileName.endsWith(uploadStagedOriginSuffix);

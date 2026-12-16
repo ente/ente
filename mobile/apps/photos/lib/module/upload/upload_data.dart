@@ -72,7 +72,11 @@ Future<String> getFileContentIdentity(EnteFile file) async {
     }
     return sourceHash;
   } finally {
-    if (Platform.isIOS || isStagedOriginArtifactPath(sourceFile.path)) {
+    if (Platform.isIOS ||
+        isStagedOriginArtifactPath(
+          sourceFile.path,
+          tempDirectory: Configuration.instance.getTempDirectory(),
+        )) {
       await deleteFileSystemEntityIfPresent(sourceFile);
     }
   }
@@ -161,7 +165,11 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
       ),
     );
   } catch (_) {
-    if (Platform.isIOS || isStagedOriginArtifactPath(sourceFile!.path)) {
+    if (Platform.isIOS ||
+        isStagedOriginArtifactPath(
+          sourceFile!.path,
+          tempDirectory: Configuration.instance.getTempDirectory(),
+        )) {
       await deleteFileSystemEntityIfPresent(sourceFile!);
     }
     rethrow;
