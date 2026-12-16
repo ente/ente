@@ -48,10 +48,8 @@ const _codeFromURIString = (id: string, uriString: string): Code => {
 
     const [pathType, path] = parsePathname(url);
     const issuer = parseIssuer(url, path);
-    // Steam entries can be saved as "totp", in which case the issuer is the
-    // only way to tell them apart. The mobile app does the same.
     const type =
-        pathType == "totp" && issuer.toLowerCase() == "steam"
+        pathType == "totp" && isSteamIssuer(url, path, issuer)
             ? "steam"
             : pathType;
 
@@ -61,7 +59,7 @@ const _codeFromURIString = (id: string, uriString: string): Code => {
         account: parseAccount(path),
         issuer,
         length: parseLength(url, type),
-        period: parsePeriod(url),
+        period: parsePeriod(url, type),
         algorithm: parseAlgorithm(url),
         counter: parseCounter(url),
         secret: parseSecret(url),
@@ -129,6 +127,18 @@ const parseIssuer = (url: URL, path: string): string => {
     return p;
 };
 
+/**
+ * Steam entries can be saved as "totp", in which case the issuer is the only way
+ * to tell them apart. The mobile app does the same.
+ *
+ * Unlike {@link parseIssuer}, the mobile app doesn't treat "-" as a separator,
+ * so a label like "Steam-alice" by itself is not a Steam entry.
+ */
+const isSteamIssuer = (url: URL, path: string, issuer: string): boolean =>
+    issuer.toLowerCase() == "steam" &&
+    (!!url.searchParams.get("issuer") ||
+        !decodeURIComponent(path).split(":")[0]!.includes("-"));
+
 // The otpauth URI query param is "digits", but Steam codes are 5 non-digit
 // characters, so we use a neutral "length" and a type-specific default.
 const parseLength = (url: URL, type: Code["type"]): number => {
@@ -136,8 +146,11 @@ const parseLength = (url: URL, type: Code["type"]): number => {
     return parseInt(url.searchParams.get("digits") ?? "", 10) || defaultLength;
 };
 
-const parsePeriod = (url: URL): number =>
-    parseInt(url.searchParams.get("period") ?? "", 10) || 30;
+// Steam codes always change every 30 seconds.
+const parsePeriod = (url: URL, type: Code["type"]): number =>
+    type == "steam"
+        ? 30
+        : parseInt(url.searchParams.get("period") ?? "", 10) || 30;
 
 const parseAlgorithm = (url: URL): Code["algorithm"] => {
     switch (url.searchParams.get("algorithm")?.toLowerCase()) {
