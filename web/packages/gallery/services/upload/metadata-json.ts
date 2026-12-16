@@ -1,7 +1,8 @@
 import { ensureElectron } from "ente-base/electron";
-import { nameAndExtension } from "ente-base/file-name";
+import { basename, dirname, nameAndExtension } from "ente-base/file-name";
 import log from "ente-base/log";
 import type { Location } from "ente-base/types";
+import { exportMetadataDirectoryName } from "ente-gallery/export-dirs";
 import {
     extractRawExif,
     parseExif,
@@ -30,10 +31,40 @@ export const metadataJSONMapKeyForJSON = (
     jsonFileName: string,
 ) =>
     makeKey3(
-        pathPrefix,
+        legacyMetadataPathPrefix(pathPrefix),
         collectionID,
-        jsonFileName.slice(0, -1 * ".json".length),
+        jsonFileName.slice(0, -".json".length),
     );
+
+export const metadataJSONMapKeysForJSON = (
+    pathPrefix: UploadPathPrefix | undefined,
+    collectionID: number,
+    jsonFileName: string,
+) => {
+    const keys = [
+        metadataJSONMapKeyForJSON(pathPrefix, collectionID, jsonFileName),
+    ];
+    if (pathPrefix && basename(pathPrefix) == exportMetadataDirectoryName) {
+        keys.push(
+            makeKey3(
+                dirname(pathPrefix),
+                collectionID,
+                enteExportSidecarName(jsonFileName.slice(0, -".json".length)),
+            ),
+        );
+    }
+    return keys;
+};
+
+const enteExportSidecarName = (fileName: string) =>
+    `${exportMetadataDirectoryName}/${fileName}`;
+
+export const legacyMetadataPathPrefix = (
+    pathPrefix: UploadPathPrefix | undefined,
+) =>
+    pathPrefix && basename(pathPrefix) == exportMetadataDirectoryName
+        ? dirname(pathPrefix)
+        : pathPrefix;
 
 export const metadataJSONMapKeyForXMP = (
     pathPrefix: UploadPathPrefix | undefined,
@@ -41,7 +72,7 @@ export const metadataJSONMapKeyForXMP = (
     xmpFileName: string,
 ) =>
     makeKey3(
-        pathPrefix,
+        legacyMetadataPathPrefix(pathPrefix),
         collectionID,
         `${nameAndExtension(xmpFileName)[0]}.xmp`,
     );
@@ -58,6 +89,11 @@ export const matchJSONMetadata = (
     fileName: string,
     parsedMetadataJSONMap: Map<string, ParsedMetadataJSON>,
 ): ParsedMetadataJSON | undefined => {
+    const enteMetadata = parsedMetadataJSONMap.get(
+        makeKey3(pathPrefix, collectionID, enteExportSidecarName(fileName)),
+    );
+    if (enteMetadata) return enteMetadata;
+
     let [name, extension] = nameAndExtension(fileName);
     if (extension) {
         extension = "." + extension;
@@ -79,7 +115,8 @@ export const matchJSONMetadata = (
         name = name.slice(0, -1 * editedFileSuffix.length);
     }
 
-    const makeKey = (fn: string) => makeKey3(pathPrefix, collectionID, fn);
+    const legacyPrefix = legacyMetadataPathPrefix(pathPrefix);
+    const makeKey = (fn: string) => makeKey3(legacyPrefix, collectionID, fn);
 
     let baseFileName = `${name}${extension}`;
     let key = makeKey(`${baseFileName}${numberedSuffix}`);
