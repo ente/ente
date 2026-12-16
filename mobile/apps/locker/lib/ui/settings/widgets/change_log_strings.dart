@@ -20,13 +20,12 @@ class ChangeLogStrings {
       entries: [
         ChangeLogEntryStrings(
           title: "Copy text from images and PDFs",
-          description:
-              "Press and hold a word to select text. Tap More to copy all the text in an image or on the current PDF page.",
+          description: "Press and hold a word to select and copy text.",
         ),
         ChangeLogEntryStrings(
-          title: "Search more details",
+          title: "Find items more easily",
           description:
-              "Find items by words in your notes, usernames, locations, or contact details.",
+              "Search now looks through your notes, usernames, locations, and contact details.",
         ),
         ChangeLogEntryStrings(
           title: "Now in Catalan",
