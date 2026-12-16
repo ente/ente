@@ -440,7 +440,9 @@ class _ZoomableImageState extends State<ZoomableImage> {
       _loadingLargeThumbnail = true;
       getThumbnailFromLocal(_photo, size: thumbnailLargeSize, quality: 100)
           .onError<PlatformException>((error, _) {
-            _logger.warning("Could not load local thumbnail: ${error.code}");
+            _logger.warning(
+              "Could not load local thumbnail: ${error.code}, ${error.message}",
+            );
             return null;
           })
           .then((cachedThumbnail) {
