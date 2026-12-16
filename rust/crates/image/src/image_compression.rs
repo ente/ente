@@ -21,6 +21,7 @@ use crate::{
 
 pub const FACE_THUMBNAIL_JPEG_QUALITY: u8 = 90;
 pub const FACE_THUMBNAIL_MIN_DIMENSION: u32 = 512;
+pub const WITHOUT_METADATA_JPEG_QUALITY: u8 = 92;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EncodedImageFormat {
@@ -41,7 +42,6 @@ pub fn prepare_photo_without_metadata(
     input: &Path,
     output_dir: &Path,
     stem: &str,
-    jpeg_quality: u8,
 ) -> ImageResult<PathBuf> {
     if stem.is_empty() || stem == "." || stem == ".." || stem.contains('/') || stem.contains('\\') {
         return Err(ImageError::Postprocess(
@@ -62,7 +62,7 @@ pub fn prepare_photo_without_metadata(
     }
 
     let output = output_dir.join(format!("{stem}.jpg"));
-    convert_file_to_jpeg(input, &output, jpeg_quality)?;
+    convert_file_to_jpeg(input, &output, WITHOUT_METADATA_JPEG_QUALITY)?;
     Ok(output)
 }
 
@@ -501,19 +501,19 @@ mod tests {
 
         let png_in = dir.path().join("photo.png");
         fs::write(&png_in, png_bytes(16, 12)).unwrap();
-        let png_out = prepare_photo_without_metadata(&png_in, &out_dir, "Photo 1", 92).unwrap();
+        let png_out = prepare_photo_without_metadata(&png_in, &out_dir, "Photo 1").unwrap();
         assert_eq!(png_out, out_dir.join("Photo 1.png"));
         ente_exif::verify_clean(&mut Cursor::new(fs::read(&png_out).unwrap())).unwrap();
 
         let gif_in = dir.path().join("still.gif");
         fs::write(&gif_in, minimal_gif(1, Some(b"<x:xmpmeta/>"))).unwrap();
-        let gif_out = prepare_photo_without_metadata(&gif_in, &out_dir, "Photo 2", 92).unwrap();
+        let gif_out = prepare_photo_without_metadata(&gif_in, &out_dir, "Photo 2").unwrap();
         assert_eq!(gif_out, out_dir.join("Photo 2.jpg"));
         let gif_bytes = fs::read(&gif_out).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&gif_bytes)).unwrap();
         assert!(!gif_bytes.windows(9).any(|w| w == b"x:xmpmeta"));
 
-        let err = prepare_photo_without_metadata(&png_in, &out_dir, "../bad", 92).unwrap_err();
+        let err = prepare_photo_without_metadata(&png_in, &out_dir, "../bad").unwrap_err();
         assert!(err.to_string().contains("invalid output file stem"));
     }
 }

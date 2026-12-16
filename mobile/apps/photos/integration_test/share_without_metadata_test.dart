@@ -179,7 +179,6 @@ void main() {
         inputPath: inJpg,
         outputDir: tempDir.path,
         stem: "Photo 1",
-        jpegQuality: 92,
       );
       expect(preparedJpg, p.join(tempDir.path, "Photo 1.jpg"));
       final preparedBytes = await File(preparedJpg).readAsBytes();

@@ -4,13 +4,11 @@ pub fn prepare_photo_without_metadata(
     input_path: String,
     output_dir: String,
     stem: String,
-    jpeg_quality: u8,
 ) -> Result<String, String> {
     ente_image::image_compression::prepare_photo_without_metadata(
         Path::new(&input_path),
         Path::new(&output_dir),
         &stem,
-        jpeg_quality,
     )
     .map(|path| path.to_string_lossy().into_owned())
     .map_err(|e| e.to_string())

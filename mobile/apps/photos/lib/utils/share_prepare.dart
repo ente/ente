@@ -24,7 +24,6 @@ final _logger = Logger("SharePrepare");
 
 const _shareCleanDirName = "share_clean";
 const _shareCleanMaxAge = Duration(hours: 1);
-const _fullSizeJpegQuality = 92;
 
 Future<List<String>> videoMetadataViolationsForFile(String path) async {
   final probed = await FfmpegService.instance.probeRaw(path);
@@ -265,7 +264,6 @@ class _SharePrepareSession {
       inputPath: inputPath,
       outputDir: _batchDir.path,
       stem: "Photo $_photoIndex",
-      jpegQuality: _fullSizeJpegQuality,
     );
     if (_cancelled) return null;
     return outputPath;
