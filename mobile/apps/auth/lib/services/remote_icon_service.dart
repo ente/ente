@@ -109,6 +109,11 @@ class RemoteIconService {
     return _CachedIcon(bytes).measurement;
   }
 
+  Future<void> discardInvalid(String host, Uint8List bytes) async {
+    if (identical(_fits[host]?.bytes, bytes)) _fits.remove(host);
+    await _cache?.discardInvalid(host: host, bytes: bytes);
+  }
+
   Future<icons_api.IconFetchResult> fetchIcon(
     String host, {
     bool bypassBackoff = false,

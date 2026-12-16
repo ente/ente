@@ -155,6 +155,12 @@ impl RemoteIconCache {
         }
     }
 
+    pub fn discard_invalid(&self, host: String, bytes: Vec<u8>) {
+        if let Some(host) = IconHost::parse(&host) {
+            self.0.discard_invalid(&host, &bytes);
+        }
+    }
+
     #[frb(sync)]
     pub fn clear_memory(&self) {
         self.0.clear_memory();

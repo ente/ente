@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/events/icons_changed_event.dart';
@@ -18,6 +19,7 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,7 +89,11 @@ void main() {
         req.response.add(_validPng);
       } else if (req.uri.path == '/v1/corrupt.example') {
         req.response.headers.contentType = ContentType('image', 'png');
-        req.response.add(_validPng.sublist(0, 24));
+        req.response.add(
+          requestedPaths.where((path) => path == req.uri.path).length == 1
+              ? _validPng.sublist(0, 24)
+              : _validPng,
+        );
       } else if (req.uri.path == '/v1/flaky.example') {
         req.response.statusCode = 503;
       } else {
@@ -316,6 +322,10 @@ void main() {
       expect(painted(), isTrue);
       final rows = tester.widgetList<WebsiteIcon>(find.byType(WebsiteIcon));
       expect(rows.first.bytes, same(rows.last.bytes));
+      expect(
+        tester.getSize(find.byType(RawImage).first),
+        const Size.square(40),
+      );
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(icons);
@@ -325,16 +335,25 @@ void main() {
     skip: rustTestSkipReason != null,
   );
 
-  testWidgets(
-    'full dark artwork keeps its colors and has a dark mode outline',
-    (tester) async {
+  for (final (name, background) in [
+    ('Notesnook', 0x000000ff),
+    ('NJTransit', 0x1a2b57ff),
+    ('Stoat', 0x272038ff),
+  ]) {
+    testWidgets('$name paints its white logo, dark background and outline', (
+      tester,
+    ) async {
+      final key = ValueKey(name);
       await tester.pumpWidget(
         MaterialApp(
           theme: darkThemeData,
           home: Center(
-            child: Builder(
-              builder: (context) =>
-                  IconUtils.instance.getIcon(context, 'Notesnook', width: 40),
+            child: RepaintBoundary(
+              key: key,
+              child: Builder(
+                builder: (context) =>
+                    IconUtils.instance.getIcon(context, name, width: 40),
+              ),
             ),
           ),
         ),
@@ -343,10 +362,24 @@ void main() {
         tester,
         () => find.byType(IconCircle).evaluate().isNotEmpty,
       );
-      expect(
-        tester.widget<SvgPicture>(find.byType(SvgPicture)).colorFilter,
-        isNull,
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(key),
       );
+      final pixels = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final data = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          return List.generate(
+            data.lengthInBytes ~/ 4,
+            (i) => data.getUint32(i * 4),
+          );
+        } finally {
+          image.dispose();
+        }
+      });
+      expect(pixels, containsAll([background, 0xffffffff]));
       final decorations = tester.widgetList<DecoratedBox>(
         find.descendant(
           of: find.byType(IconCircle),
@@ -359,9 +392,8 @@ void main() {
         ),
         hasLength(1),
       );
-    },
-    skip: rustTestSkipReason != null,
-  );
+    }, skip: rustTestSkipReason != null);
+  }
 
   testWidgets('wide bundled artwork stays inside the logo area', (
     tester,
@@ -508,37 +540,48 @@ void main() {
     skip: rustTestSkipReason != null,
   );
 
-  testWidgets(
-    'undecodable website icons cannot be selected from a fresh or cached lookup',
-    (tester) async {
-      await PreferenceService.instance.setShouldFetchRemoteIcons(true);
-      await tester.pumpWidget(
-        _testApp(
-          CustomIconPage(
-            catalog: icons_api.emptyIconCatalog(),
-            currentIcon: '',
+  for (final cached in [false, true]) {
+    testWidgets(
+      'a corrupt ${cached ? "cached" : "fresh"} icon can be retried after the server replaces it',
+      (tester) async {
+        await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+        const host = 'corrupt.example';
+        if (cached) {
+          await tester.runAsync(
+            () => RemoteIconService.instance.fetchIcon(host),
+          );
+        }
+        await tester.pumpWidget(
+          _testApp(
+            CustomIconPage(
+              catalog: icons_api.emptyIconCatalog(),
+              currentIcon: '',
+            ),
           ),
-        ),
-      );
-      final field = find.byType(TextField);
-      for (final cached in [false, true]) {
-        await tester.enterText(field, 'corrupt.example');
+        );
+        await tester.enterText(find.byType(TextField), host);
         await tester.pump();
         if (!cached) await tester.tap(find.text('Fetch'));
         await _waitForCondition(
           tester,
-          () => find.text('No website icon found').evaluate().isNotEmpty,
+          () => find.text('Retry').evaluate().isNotEmpty,
         );
-        expect(find.text('No website icon found'), findsOneWidget);
+        expect(find.text("Couldn't fetch website icon"), findsOneWidget);
         expect(find.text('Use website icon'), findsNothing);
-        expect(find.text('Retry'), findsNothing);
-        await tester.enterText(field, '');
-        await tester.pump();
-      }
-      expect(requestedPaths, ['/v1/corrupt.example']);
-    },
-    skip: rustTestSkipReason != null,
-  );
+        expect(requestedPaths, ['/v1/$host']);
+
+        await tester.tap(find.text('Retry'));
+        await _waitForCondition(
+          tester,
+          () => find.text('Use website icon').evaluate().isNotEmpty,
+        );
+        expect(find.text('Use website icon'), findsOneWidget);
+        expect(requestedPaths, ['/v1/$host', '/v1/$host']);
+        expect(RemoteIconService.instance.getCachedSync(host), _validPng);
+      },
+      skip: rustTestSkipReason != null,
+    );
+  }
 
   testWidgets(
     'CustomIconPage allows retrying transient failures but keeps confirmed misses non-retryable',

@@ -694,6 +694,21 @@ impl IconCache {
         self.0.lock_state().get_memory(host)
     }
 
+    pub fn discard_invalid(&self, host: &IconHost, bytes: &[u8]) {
+        // A background refresh may have replaced the icon while the client decoded it.
+        let _disk = self.0.lock_disk();
+        {
+            let mut state = self.0.lock_state();
+            if let Some(index) = state.lru.iter().position(|(h, b)| h == host && b == bytes) {
+                state.lru.remove(index);
+            }
+        }
+        let disk = &self.0.disk;
+        if disk.read(host).is_some_and(|entry| entry.bytes == bytes) {
+            disk.delete(host);
+        }
+    }
+
     pub fn clear_memory(&self) {
         let mut state = self.0.lock_state();
         state.generation = state.generation.wrapping_add(1);
@@ -1018,6 +1033,28 @@ mod tests {
         );
         assert_eq!(cache.get_cached(&host("ente.io")), Some(png));
         mock.assert_async().await;
+    }
+
+    #[test]
+    fn discarding_an_invalid_icon_preserves_a_newer_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = IconCacheConfig::new(
+            dir.path().to_path_buf(),
+            Key::from_bytes([0x11; Key::BYTES]),
+        );
+        let cache = IconCache::with_http(Http::new().unwrap(), config).unwrap();
+        let host = host("ente.io");
+        let current = make_png(32, 32);
+        cache.0.disk.write(&host, &current);
+        cache.0.lock_state().put_memory(&host, &current, 1);
+
+        cache.discard_invalid(&host, &make_png(16, 16));
+        assert_eq!(cache.get_cached(&host).as_ref(), Some(&current));
+        assert_eq!(cache.0.disk.read(&host).unwrap().bytes, current);
+
+        cache.discard_invalid(&host, &current);
+        assert!(cache.get_cached(&host).is_none());
+        assert!(cache.0.disk.read(&host).is_none());
     }
 
     #[tokio::test]

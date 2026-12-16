@@ -379,14 +379,18 @@ class _CustomIconPageState extends State<CustomIconPage> {
         : icons_api.IconFetchResult.found(bytes: cached);
     Uint8List? decoded;
     if (result case icons_api.IconFetchResult_Found(:final bytes)) {
-      if (await service.measureFit(host, bytes) != null) decoded = bytes;
+      if (await service.measureFit(host, bytes) != null) {
+        decoded = bytes;
+      } else {
+        await service.discardInvalid(host, bytes);
+      }
     }
     if (!mounted || _remoteHost != host) return;
     setState(() {
       _remoteLoading = false;
       _remoteBytes = decoded;
-      _remoteFailed = result is icons_api.IconFetchResult_Unavailable;
-      _remoteMissing = decoded == null && !_remoteFailed;
+      _remoteMissing = result is icons_api.IconFetchResult_Missing;
+      _remoteFailed = decoded == null && !_remoteMissing;
     });
   }
 
