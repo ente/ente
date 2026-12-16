@@ -54,13 +54,16 @@ export const openPasskeyVerificationURL = ({
     url,
 }: OpenPasskeyVerificationURLOptions) => {
     const destination = httpOrHTTPSURL(url).href;
+    if (isExtension) {
+        window.open(destination, "_blank", "noopener");
+        return;
+    }
 
     // The finish page ignores redirects whose session id does not match the
     // inflight value saved here.
     sessionStorage.setItem("inflightPasskeySessionID", passkeySessionID);
 
-    if (isExtension) window.open(destination, "_blank", "noopener");
-    else if (globalThis.electron) window.open(destination);
+    if (globalThis.electron) window.open(destination);
     else window.location.href = destination;
 };
 

@@ -43,8 +43,10 @@ export const isExtensionPopup = () =>
     isExtension &&
     new URLSearchParams(window.location.search).get("popup") === "1";
 
-export const openExtensionSignIn = () =>
-    navigator.locks.request("extension-sign-in", focusOrOpenSignIn);
+const withSignInLock = (action: () => Promise<void>) =>
+    navigator.locks.request("extension-sign-in", action);
+
+export const openExtensionSignIn = () => withSignInLock(focusOrOpenSignIn);
 
 const signInKeys = ["signInTabID", "originWindowID"];
 
@@ -53,18 +55,12 @@ const focusOrOpenSignIn = async () => {
         window.location.reload();
         return;
     }
-    const { signInTabID } = await chrome.storage.session.get("signInTabID");
-    if (typeof signInTabID === "number") {
-        const tab = await chrome.tabs.get(signInTabID).catch(() => undefined);
-        if (
-            tab &&
-            (tab.pendingUrl ?? tab.url)?.startsWith(chrome.runtime.getURL(""))
-        ) {
-            await chrome.tabs.update(signInTabID, { active: true });
-            await chrome.windows.update(tab.windowId, { focused: true });
-            window.close();
-            return;
-        }
+    const existing = await signInTab();
+    if (existing) {
+        await chrome.tabs.update(existing.id, { active: true });
+        await chrome.windows.update(existing.windowId, { focused: true });
+        window.close();
+        return;
     }
 
     const { id, windowId } = await chrome.tabs.create({
@@ -93,40 +89,69 @@ const focusOrOpenSignIn = async () => {
     }
 };
 
-export const saveExtensionUnlock = (authenticatorKey: string | null) =>
-    chrome.storage.session.set({ authenticatorKey });
+const signInTab = async () => {
+    const { signInTabID } = await chrome.storage.session.get("signInTabID");
+    if (typeof signInTabID !== "number") return;
+    const tab = await chrome.tabs.get(signInTabID).catch(() => undefined);
+    if (
+        !tab ||
+        !(tab.pendingUrl ?? tab.url)?.startsWith(chrome.runtime.getURL(""))
+    )
+        return;
+    return { id: signInTabID, windowId: tab.windowId };
+};
 
-export const finishExtensionSignIn = async (
-    authenticatorKey: string | null,
-) => {
-    const [{ signInTabID, originWindowID }, tab] = await Promise.all([
-        chrome.storage.session.get(signInKeys),
-        chrome.tabs.getCurrent(),
-    ]);
-    if (tab?.id === undefined || signInTabID !== tab.id) {
-        clearSessionStorage();
-        throw new Error("Unexpected extension sign-in tab");
-    }
-    await saveExtensionUnlock(authenticatorKey);
-    clearSessionStorage();
-    try {
-        await chrome.storage.session.remove(signInKeys);
-        if (!chrome.action.openPopup || typeof originWindowID !== "number")
-            return;
-        const signInWindow = await chrome.windows.getCurrent();
-        if (!signInWindow.focused) return;
-        await chrome.windows.update(originWindowID, { focused: true });
-        try {
-            await chrome.action.openPopup({ windowId: originWindowID });
-        } catch {
-            if ((await chrome.windows.get(originWindowID)).focused)
-                await chrome.windows.update(signInWindow.id, { focused: true });
-            return;
+const clearPopupSession = async () => {
+    const tab = await signInTab();
+    await chrome.storage.session.remove(["authenticatorKey", ...signInKeys]);
+    if (tab)
+        await chrome.tabs
+            .remove(tab.id)
+            .catch((e: unknown) =>
+                log.warn("Could not close the previous sign-in window", e),
+            );
+};
+
+export const unlockExtensionPopup = (authenticatorKey: string | null) =>
+    withSignInLock(async () => {
+        await clearPopupSession();
+        await chrome.storage.session.set({ authenticatorKey });
+    });
+
+export const finishExtensionSignIn = (authenticatorKey: string | null) =>
+    withSignInLock(async () => {
+        const [{ signInTabID, originWindowID }, tab] = await Promise.all([
+            chrome.storage.session.get(signInKeys),
+            chrome.tabs.getCurrent(),
+        ]);
+        if (tab?.id === undefined || signInTabID !== tab.id) {
+            clearSessionStorage();
+            throw new Error("Unexpected extension sign-in tab");
         }
-        await chrome.tabs.remove(tab.id);
-    } catch (e) {
-        log.warn("Could not return to the Auth popup", e);
+        await chrome.storage.session.set({ authenticatorKey });
+        clearSessionStorage();
+        try {
+            await chrome.storage.session.remove(signInKeys);
+            if (typeof originWindowID === "number")
+                await returnToPopup(originWindowID, tab.id);
+        } catch (e) {
+            log.warn("Could not return to the Auth popup", e);
+        }
+    });
+
+const returnToPopup = async (windowId: number, signInTabID: number) => {
+    if (!chrome.action.openPopup) return;
+    const signInWindow = await chrome.windows.getCurrent();
+    if (!signInWindow.focused) return;
+    await chrome.windows.update(windowId, { focused: true });
+    try {
+        await chrome.action.openPopup({ windowId });
+    } catch {
+        if ((await chrome.windows.get(windowId)).focused)
+            await chrome.windows.update(signInWindow.id, { focused: true });
+        return;
     }
+    await chrome.tabs.remove(signInTabID);
 };
 
 export const extensionSession = async () => {
@@ -140,8 +165,12 @@ export const extensionSession = async () => {
     return "unlock";
 };
 
-export const clearExtensionUnlock = async () =>
-    chrome.storage.session.remove("authenticatorKey");
+export const clearExtensionUnlock = () =>
+    withSignInLock(() =>
+        isExtensionPopup()
+            ? clearPopupSession()
+            : chrome.storage.session.remove("authenticatorKey"),
+    );
 
 export const isExtensionLogoutPending = async () =>
     (await chrome.storage.local.get("logoutPending")).logoutPending === true;

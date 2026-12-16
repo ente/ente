@@ -1,5 +1,5 @@
 import { AuthShell } from "@/components/AuthShell";
-import { saveExtensionUnlock } from "@/services/extension";
+import { unlockExtensionPopup } from "@/services/extension";
 import { getAuthenticatorKey } from "@/services/remote";
 import { Stack } from "@mui/material";
 import { PasswordForm } from "ente-accounts/components/auth/CredentialsForm";
@@ -16,6 +16,7 @@ import { generateAndSaveInteractiveKeyAttributes } from "ente-accounts/services/
 import { verifyMasterPassword } from "ente-accounts/services/verify-master-password";
 import { decryptBox } from "ente-auth-wasm";
 import { useBaseContext } from "ente-base/context";
+import { isNamedError, namedError } from "ente-base/error";
 import { isHTTP401Error } from "ente-base/http";
 import log from "ente-base/log";
 import { savedAuthToken } from "ente-base/token";
@@ -29,8 +30,6 @@ export default function ExtensionUnlock({
 }) {
     const { logout, showMiniDialog } = useBaseContext();
     const user = savedLocalUser();
-    const sessionExpired = () =>
-        showMiniDialog(sessionExpiredDialogAttributes(logout));
 
     const form = useFormik({
         initialValues: { password: "" },
@@ -42,51 +41,15 @@ export default function ExtensionUnlock({
                 return;
             }
             try {
-                if (!user || user.token !== (await savedAuthToken())) {
-                    sessionExpired();
-                    return;
-                }
-                const session = await checkSessionValidity();
-                if (session.status === "invalid") {
-                    sessionExpired();
-                    return;
-                }
-                const changed = session.status === "validButPasswordChanged";
-                const keyAttributes = changed
-                    ? session.updatedKeyAttributes
-                    : savedKeyAttributes();
-                if (!keyAttributes) {
-                    sessionExpired();
-                    return;
-                }
-                await verifyMasterPassword(
-                    {
-                        decryptBox,
-                        keyAttributes,
-                        onVerify: async (masterKey) => {
-                            const key = await getAuthenticatorKey(masterKey);
-                            if (user.token !== (await savedAuthToken())) {
-                                sessionExpired();
-                                return;
-                            }
-                            if (changed) {
-                                await generateAndSaveInteractiveKeyAttributes(
-                                    password,
-                                    keyAttributes,
-                                    masterKey,
-                                );
-                                saveSRPAttributes(session.updatedSRPAttributes);
-                            }
-                            await saveExtensionUnlock(key);
-                            onUnlock();
-                        },
-                    },
+                await unlockWithPassword(
+                    user?.token,
                     password,
                     passwordError,
+                    onUnlock,
                 );
             } catch (e) {
-                if (isHTTP401Error(e)) {
-                    sessionExpired();
+                if (isHTTP401Error(e) || isNamedError(e, "session_expired")) {
+                    showMiniDialog(sessionExpiredDialogAttributes(logout));
                     return;
                 }
                 log.error("Failed to unlock Auth", e);
@@ -133,3 +96,50 @@ export default function ExtensionUnlock({
         </AuthShell>
     );
 }
+
+const unlockWithPassword = async (
+    token: string | undefined,
+    password: string,
+    onPasswordError: (message: string) => void,
+    onUnlock: () => void,
+) => {
+    const ensureSameSession = async () => {
+        if (!token || token !== (await savedAuthToken()))
+            throw namedError(
+                "session_expired",
+                "Authentication session changed",
+            );
+    };
+
+    await ensureSameSession();
+    const session = await checkSessionValidity();
+    if (session.status === "invalid")
+        throw namedError("session_expired", "Invalid session");
+    const changed = session.status === "validButPasswordChanged";
+    const keyAttributes = changed
+        ? session.updatedKeyAttributes
+        : savedKeyAttributes();
+    if (!keyAttributes)
+        throw namedError("session_expired", "Missing key attributes");
+
+    const onVerify = async (masterKey: string) => {
+        const key = await getAuthenticatorKey(masterKey);
+        await ensureSameSession();
+        if (changed) {
+            await generateAndSaveInteractiveKeyAttributes(
+                password,
+                keyAttributes,
+                masterKey,
+            );
+            saveSRPAttributes(session.updatedSRPAttributes);
+        }
+        await unlockExtensionPopup(key);
+        onUnlock();
+    };
+
+    await verifyMasterPassword(
+        { decryptBox, keyAttributes, onVerify },
+        password,
+        onPasswordError,
+    );
+};
