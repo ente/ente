@@ -183,6 +183,12 @@ class UploadQueue {
     return owner;
   }
 
+  void untrackForcedUpload(Object owner, String localID) {
+    if (identical(_backupOwners[localID], owner)) {
+      _removeBackupItem(localID);
+    }
+  }
+
   void markBackupUploading(Object owner, String localID) {
     if (_backupItems[localID]?.status != BackupItemStatus.uploading) {
       _setBackupStatusIfOwned(localID, owner, BackupItemStatus.uploading);
@@ -195,7 +201,13 @@ class UploadQueue {
     }
     if (_items.containsKey(localID)) {
       _setBackupStatus(localID, owner, BackupItemStatus.uploaded);
-    } else if (_backupItems.remove(localID) != null) {
+    } else {
+      _removeBackupItem(localID);
+    }
+  }
+
+  void _removeBackupItem(String localID) {
+    if (_backupItems.remove(localID) != null) {
       _backupOwners.remove(localID);
       _notifyBackupItemsChanged(removedLocalIDs: {localID});
     }

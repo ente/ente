@@ -108,16 +108,30 @@ class _UpdateIconWidgetState extends State<UploadIconWidget> {
       return;
     }
     final item = event.upserts[localID];
-    final hasFinishedUpload =
+    final hasLeftUploadQueue =
         event.removedLocalIDs.contains(localID) ||
         item?.status == BackupItemStatus.uploaded;
-    if (item == null && !hasFinishedUpload) {
+    if (hasLeftUploadQueue) {
+      unawaited(_onLeftUploadQueue(localID));
+    } else if (item != null) {
+      setState(() => _backupStatus = item.status);
+    }
+  }
+
+  Future<void> _onLeftUploadQueue(String localID) async {
+    final hasUploaded = _isInUploadQueue && await _hasUploadedCopy(localID);
+    if (!mounted) {
       return;
     }
     setState(() {
-      isUploadedNow = isUploadedNow || (hasFinishedUpload && _isInUploadQueue);
-      _backupStatus = hasFinishedUpload ? null : item!.status;
+      isUploadedNow = isUploadedNow || hasUploaded;
+      _backupStatus = null;
     });
+  }
+
+  Future<bool> _hasUploadedCopy(String localID) async {
+    final storedFiles = await FilesDB.instance.getLocalFiles([localID]);
+    return storedFiles.any((file) => file.isUploaded);
   }
 
   @override

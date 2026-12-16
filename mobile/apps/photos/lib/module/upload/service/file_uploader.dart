@@ -364,9 +364,9 @@ class FileUploader {
     }
     return _uploadArtifactLifecycle.runForceUpload(() async {
       final localID = file.localID!;
+      final existingBackupOwner = _queue.backupOwner(localID);
       final backupOwner =
-          _queue.backupOwner(localID) ??
-          _queue.trackForcedUpload(file, collectionID);
+          existingBackupOwner ?? _queue.trackForcedUpload(file, collectionID);
       _queue.markBackupUploading(backupOwner, localID);
       try {
         final result = await _tryToUpload(
@@ -381,7 +381,11 @@ class FileUploader {
         _queue.markBackupUploaded(backupOwner, localID);
         return result;
       } catch (error) {
-        _queue.markBackupForRetry(backupOwner, localID, error);
+        if (existingBackupOwner == null) {
+          _queue.untrackForcedUpload(backupOwner, localID);
+        } else {
+          _queue.markBackupForRetry(backupOwner, localID, error);
+        }
         rethrow;
       }
     });
