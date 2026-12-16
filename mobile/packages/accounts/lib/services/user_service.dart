@@ -4,7 +4,6 @@ import "dart:io";
 import 'package:dio/dio.dart';
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/models/errors.dart';
-import 'package:ente_accounts/models/set_recovery_key_request.dart';
 import 'package:ente_accounts/models/user_details.dart';
 import 'package:ente_accounts/pages/login_page.dart';
 import 'package:ente_accounts/pages/ott_verification_page.dart';
@@ -208,40 +207,24 @@ class UserService {
     return null;
   }
 
-  Future<void> leaveFamilyPlan() async {
-    try {
-      await _enteDio.delete("/family/leave");
-    } on DioException catch (e) {
-      _logger.warning('failed to leave family plan', e);
-      rethrow;
-    }
-  }
-
   Future<void> logout(BuildContext context) async {
     try {
-      final response = await _enteDio.post("/users/logout");
-      if (response.statusCode == 200) {
-        await _logoutLocally(context.mounted ? context : null);
-      } else {
-        throw Exception("Log out action failed");
+      final token = _config.getToken();
+      if (token != null) {
+        await logoutRemotely(
+          _getAccountsClient(),
+          token: token,
+          isProduction: _config.isEnteProduction(),
+        );
+        if (_config.getToken() != token) return;
       }
+      _accountsClient = null;
+      await _config.logout();
+      if (!context.mounted) return;
+      unawaited(
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false),
+      );
     } catch (e) {
-      final bool shouldLogoutLocally =
-          (e is DioException && e.response?.statusCode == 401) ||
-          !_config.isEnteProduction();
-
-      if (shouldLogoutLocally) {
-        if (!_config.isEnteProduction()) {
-          _logger.info(
-            "Custom endpoint detected, proceeding with local logout despite server error",
-          );
-        } else {
-          _logger.info("Token already invalid, proceeding with local logout");
-        }
-        await _logoutLocally(context.mounted ? context : null);
-        return;
-      }
-
       _logger.severe(e);
       // Let the logout dialog close before showing the error.
       Future.delayed(const Duration(milliseconds: 150), () {
@@ -251,17 +234,6 @@ class UserService {
       });
       rethrow;
     }
-  }
-
-  Future<void> _logoutLocally(BuildContext? context) async {
-    _accountsClient = null;
-    await _config.logout();
-    if (context == null || !context.mounted) {
-      return;
-    }
-    unawaited(
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false),
-    );
   }
 
   Future<Map<String, dynamic>?> getTokenForPasskeySession(
@@ -646,25 +618,6 @@ class UserService {
       recoveryKey: _config.getRecoveryKey(),
     ),
   );
-
-  Future<void> setRecoveryKey(KeyAttributes keyAttributes) async {
-    try {
-      final setRecoveryKeyRequest = SetRecoveryKeyRequest(
-        keyAttributes.masterKeyEncryptedWithRecoveryKey,
-        keyAttributes.masterKeyDecryptionNonce,
-        keyAttributes.recoveryKeyEncryptedWithMasterKey,
-        keyAttributes.recoveryKeyDecryptionNonce,
-      );
-      await _enteDio.put(
-        "/users/recovery-key",
-        data: setRecoveryKeyRequest.toMap(),
-      );
-      await _config.setKeyAttributes(keyAttributes);
-    } catch (e) {
-      _logger.severe(e);
-      rethrow;
-    }
-  }
 
   Future<void> verifyTwoFactor(
     BuildContext context,
