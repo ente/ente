@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:ente_ui/components/loading_widget.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/services.dart' show PlatformException;
 import "package:flutter_image_compress/flutter_image_compress.dart";
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -437,16 +438,18 @@ class _ZoomableImageState extends State<ZoomableImage> {
         !_loadedLargeThumbnail &&
         !_loadedFinalImage) {
       _loadingLargeThumbnail = true;
-      getThumbnailFromLocal(
-        _photo,
-        size: thumbnailLargeSize,
-        quality: 100,
-      ).then((cachedThumbnail) {
-        if (cachedThumbnail != null) {
-          if (!context.mounted) return;
-          _onLargeThumbnailLoaded(Image.memory(cachedThumbnail).image, context);
-        }
-      });
+      getThumbnailFromLocal(_photo, size: thumbnailLargeSize, quality: 100)
+          .onError<PlatformException>((error, _) {
+            _logger.warning("Could not load local thumbnail: ${error.code}");
+            return null;
+          })
+          .then((cachedThumbnail) {
+            if (cachedThumbnail == null || !context.mounted) return;
+            _onLargeThumbnailLoaded(
+              Image.memory(cachedThumbnail).image,
+              context,
+            );
+          });
     }
 
     if (!_loadingFinalImage && !_loadedFinalImage && !_photo.isDeviceTrash) {
