@@ -1,26 +1,5 @@
 {{define "content"}}
-<table role="presentation" width="100%" cellspacing="0" style="border: 0">
-  <tr>
-    <td align="center" style="padding: 24px 0">
-      {{if .UseWebCopy}}
-      <img
-        src="https://email-assets.ente.com/welcome-locker-web.png"
-        width="270"
-        alt="Two duckies passing a folder between them"
-        style="display: block; width: 270px; max-width: 100%; height: auto"
-      />
-      {{else}}
-      <img
-        src="https://email-assets.ente.com/welcome-locker-mobile.png"
-        width="270"
-        alt="A family of duckies beside a filing cabinet, sharing a key"
-        style="display: block; width: 270px; max-width: 100%; height: auto"
-      />
-      {{end}}
-    </td>
-  </tr>
-</table>
-<p style="{{template "bodyTextStyle"}}">Hi there,</p>
+<p style="{{template "bodyTextStyle"}}; padding-top: 18px">Hi there,</p>
 <p style="{{template "bodyTextStyle"}}">Welcome to Ente Locker, and thank you for trusting us. Locker is a safe home for your important documents, notes and passwords. Everything is end-to-end encrypted, so only you can see it.</p>
 <p style="{{template "bodyTextStyle"}}"><strong>Let's get started</strong></p>
 <ul style="{{template "bodyTextStyle"}}">

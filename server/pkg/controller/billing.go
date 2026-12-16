@@ -285,9 +285,7 @@ func (c *BillingController) VerifySubscription(
 			}
 			c.DiscordController.NotifyNewSub(userID, string(paymentProvider), amount)
 		}()
-		go func() {
-			c.EmailNotificationCtrl.OnAccountUpgrade(userID)
-		}()
+		go c.EmailNotificationCtrl.EnqueueFirstPaymentMails(newSubscription, newSubscription.UpgradedAt)
 	}
 	log.Info("Returning new subscription with ID " + strconv.FormatInt(newSubscription.ID, 10))
 	return newSubscription, nil
@@ -338,6 +336,7 @@ func (c *BillingController) UpdateSubscription(r ente.UpdateSubscriptionRequest)
 		return stacktrace.Propagate(err, "")
 	}
 	newSubscription := ente.Subscription{
+		UserID:                r.UserID,
 		Storage:               r.Storage,
 		ExpiryTime:            r.ExpiryTime,
 		ProductID:             r.ProductID,
@@ -349,9 +348,14 @@ func (c *BillingController) UpdateSubscription(r ente.UpdateSubscriptionRequest)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if r.PaymentProvider == ente.Paypal && (subscription.PaymentProvider != ente.Paypal ||
-		subscription.ProductID == ente.FreePlanProductID || subscription.ExpiryTime != r.ExpiryTime) {
-		c.EmailNotificationCtrl.EnqueuePayPalPlanEndingMail(r.UserID)
+	if r.PaymentProvider == ente.Paypal && r.ProductID != ente.FreePlanProductID {
+		wasFree := subscription.ProductID == ente.FreePlanProductID
+		if wasFree {
+			go c.EmailNotificationCtrl.EnqueueFirstPaymentMails(newSubscription, time.Microseconds())
+		}
+		if wasFree || subscription.PaymentProvider != ente.Paypal || subscription.ExpiryTime != r.ExpiryTime {
+			c.EmailNotificationCtrl.EnqueuePayPalPlanEndingMail(r.UserID, r.ExpiryTime)
+		}
 	}
 	err = c.BillingRepo.LogAdminTriggeredSubscriptionUpdate(r)
 	return stacktrace.Propagate(err, "")

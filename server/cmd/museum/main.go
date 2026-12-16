@@ -261,6 +261,7 @@ func main() {
 		},
 	}
 	emailNotificationCtrl := &email.EmailNotificationController{
+		EmailQueue:              &repo.EmailQueueRepository{DB: db},
 		UserRepo:                userRepo,
 		UsageRepo:               usageRepo,
 		BillingRepo:             billingRepo,
@@ -746,8 +747,9 @@ func main() {
 		LockCtrl:   lockController,
 	}
 	userHandler := &api.UserHandler{
-		UserController:      userController,
-		EmergencyController: emergencyCtrl,
+		EmailNotificationCtrl: emailNotificationCtrl,
+		UserController:        userController,
+		EmergencyController:   emergencyCtrl,
 	}
 	publicAPI.POST("/users/ott", userHandler.SendOTT)
 	publicAPI.POST("/users/verify-email", userHandler.VerifyEmail)
@@ -1531,15 +1533,7 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 	})
 
 	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.SayHelloToCustomers()
-	})
-
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.SendLockerIntroMails(timeUtil.Microseconds())
-	})
-
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.NudgePaidSubscriberForFamily()
+		emailNotificationCtrl.SendOnboardingMails(timeUtil.Microseconds())
 	})
 
 	scheduleAndRun(c, "@every 1m", func() {
