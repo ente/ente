@@ -12,6 +12,8 @@ dependencies:
   dio: 5.11.1
   dots_indicator: 4.0.1
   email_validator: 3.0.0
+  ente_account_settings:
+    path: ../account_settings
   ente_base:
     path: ../base
   ente_components:

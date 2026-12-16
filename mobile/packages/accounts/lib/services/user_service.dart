@@ -2,6 +2,7 @@ import 'dart:async';
 import "dart:io";
 
 import 'package:dio/dio.dart';
+import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/models/errors.dart';
 import 'package:ente_accounts/models/set_recovery_key_request.dart';
 import 'package:ente_accounts/models/user_details.dart';
@@ -442,63 +443,28 @@ class UserService {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      final response = await _enteDio.post(
-        "/users/change-email",
-        data: {"email": email, "ott": ott},
-      );
+      final userID = _config.getUserID();
+      await AccountSettings.instance.host.changeEmail(email, ott);
+      if (_config.getUserID() != userID || _config.getToken() == null) {
+        await dialog.hide();
+        return;
+      }
+      await setEmail(email);
       await dialog.hide();
-      if (response.statusCode == 200) {
-        await setEmail(email);
-        Bus.instance.fire(UserDetailsChangedEvent());
-        if (context.mounted) {
-          showShortToast(
-            context,
-            context.strings.emailChangedTo(newEmail: email),
-          );
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
-        return;
-      }
-      if (!context.mounted) {
-        return;
-      }
-      // ignore: unawaited_futures
-      showErrorDialog(
-        context,
-        context.strings.oops,
-        context.strings.verificationFailedPleaseTryAgain,
-      );
-    } on DioException catch (e) {
-      await dialog.hide();
-      if (!context.mounted) {
-        return;
-      }
-      if (e.response != null && e.response!.statusCode == 403) {
-        // ignore: unawaited_futures
-        showErrorDialog(
+      Bus.instance.fire(UserDetailsChangedEvent());
+      if (context.mounted) {
+        showShortToast(
           context,
-          context.strings.oops,
-          context.strings.thisEmailIsAlreadyInUse,
+          context.strings.emailChangedTo(newEmail: email),
         );
-      } else {
-        // ignore: unawaited_futures
-        showErrorDialog(
-          context,
-          context.strings.incorrectCode,
-          context.strings.authenticationFailedPleaseTryAgain,
-        );
+        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
       await dialog.hide();
-      _logger.severe(e);
-      if (context.mounted) {
-        // ignore: unawaited_futures
-        showErrorDialog(
-          context,
-          context.strings.oops,
-          context.strings.verificationFailedPleaseTryAgain,
-        );
-      }
+      _logger.warning(e);
+      if (!context.mounted) return;
+      final (title, message) = changeEmailError(context, e);
+      await showErrorDialog(context, title, message);
     }
   }
 

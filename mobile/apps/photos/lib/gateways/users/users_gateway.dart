@@ -13,13 +13,6 @@ class UsersGateway {
 
   String get _endpoint => _endpointConfig.endpoint;
 
-  Future<void> changeEmail({required String email, required String ott}) async {
-    await _enteDio.post(
-      "/users/change-email",
-      data: {"email": email, "ott": ott},
-    );
-  }
-
   Future<PublicKeys?> getPublicKey(String email) async {
     try {
       final response = await _enteDio.get(

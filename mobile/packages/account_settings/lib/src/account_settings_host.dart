@@ -21,6 +21,7 @@ abstract class AccountSettingsHost {
 
   Future<void> logoutThisDevice(BuildContext context);
   String? getEmail();
+  Future<void> changeEmail(String email, String ott);
   Future<void> setEmailMfa(bool enabled);
   Future<void> setupSrp(String password);
 }
