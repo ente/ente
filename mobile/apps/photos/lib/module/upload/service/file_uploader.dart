@@ -357,14 +357,14 @@ class FileUploader {
   }
 
   Future<EnteFile> forceUpload(EnteFile file, int collectionID) {
-    final foregroundUpload = _queue.foregroundUpload(file.localID!);
+    final localID = file.localID!;
+    final foregroundUpload = _queue.foregroundUpload(localID);
     if (foregroundUpload != null) {
       _logger.info("Waiting for foreground backup upload of ${file.tag}");
       return foregroundUpload;
     }
+    final backupOwner = _queue.backupOwner(localID);
     return _uploadArtifactLifecycle.runForceUpload(() async {
-      final localID = file.localID!;
-      final backupOwner = _queue.backupOwner(localID);
       if (backupOwner != null) {
         _queue.markBackupUploading(backupOwner, localID);
       }
