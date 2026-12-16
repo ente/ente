@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
@@ -7,6 +5,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:logging/logging.dart";
 import 'package:material_ui/material_ui.dart';
 import "package:photos/core/constants.dart";
+import "package:photos/core/errors.dart";
 import "package:photos/models/backup/backup_item.dart";
 import "package:photos/models/backup/backup_item_status.dart";
 import "package:photos/module/upload/service/file_uploader.dart";
@@ -111,11 +110,7 @@ class BackupItemCard extends StatelessWidget {
                       ),
                       shouldSurfaceExecutionStates: false,
                       tooltip: context.strings.retry,
-                      onTap: () {
-                        unawaited(
-                          FileUploader.instance.upload(file, item.collectionID),
-                        );
-                      },
+                      onTap: _retryUpload,
                     )
                   : null,
             ),
@@ -147,6 +142,19 @@ class BackupItemCard extends StatelessWidget {
         return const _UploadProgressBar(progressPercent: 0);
       case BackupItemStatus.inBackground:
         return const _UploadProgressBar(progressPercent: null);
+    }
+  }
+
+  Future<void> _retryUpload() async {
+    try {
+      await FileUploader.instance.upload(item.file, item.collectionID);
+    } catch (e, s) {
+      if (e is SyncStopRequestedError ||
+          e is UserCancelledUploadError ||
+          e is SilentlyCancelUploadsError) {
+        return;
+      }
+      _logger.warning("Failed to retry upload", e, s);
     }
   }
 
