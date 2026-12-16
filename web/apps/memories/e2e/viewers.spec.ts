@@ -252,6 +252,14 @@ test("the mobile reel keeps portrait thumbnails and clears the photo and header"
         [768, 1024],
     ] as const) {
         await page.setViewportSize({ width, height });
+        await page.evaluate(
+            () =>
+                new Promise<void>((resolve) =>
+                    requestAnimationFrame(() =>
+                        requestAnimationFrame(() => resolve()),
+                    ),
+                ),
+        );
         const current = reel.locator('[aria-current="true"]');
         await expect
             .poll(async () => {

@@ -15,17 +15,17 @@ function pace(index: number, count: number) {
     return Math.round(380 + 520 * (1 - Math.sin(Math.PI * progress)) ** 2);
 }
 
-function monthProgress(dates: Date[], index: number) {
+function monthProgress(dates: Date[]) {
     const totals = Array<number>(12).fill(0);
     const seen = Array<number>(12).fill(0);
-    dates.forEach((date, i) => {
+    for (const date of dates) totals[date.getMonth()]!++;
+    return dates.map((date) => {
         const month = date.getMonth();
-        totals[month]!++;
-        if (i <= index) seen[month]!++;
+        seen[month]!++;
+        return totals.map((count, i) =>
+            count ? seen[i]! / count : Number(i < month),
+        );
     });
-    return totals.map((count, i) =>
-        count ? seen[i]! / count : Number(i < dates[index]!.getMonth()),
-    );
 }
 
 type Status = "original" | "ready" | "fallback" | "failed";
@@ -36,6 +36,7 @@ export default function YearInAFlashViewer({
     onSeek,
 }: MemoryViewerProps) {
     const dates = useMemo(() => files.map(fileCreationPhotoDate), [files]);
+    const progress = useMemo(() => monthProgress(dates), [dates]);
     const [status, setStatus] = useState<Record<number, Status>>({});
     const [attempt, setAttempt] = useState(0);
     const [paused, setPaused] = useState(false);
@@ -49,13 +50,13 @@ export default function YearInAFlashViewer({
     const ready =
         status[currentIndex] === "ready" || status[currentIndex] === "original";
     const failed = status[currentIndex] === "failed";
-    const buffered = files
-        .slice(currentIndex, currentIndex + 6)
-        .every((_, i) =>
-            ["ready", "original", "failed"].includes(
-                status[currentIndex + i] ?? "",
-            ),
-        );
+    const sourceFor = (index: number) => {
+        const state = status[index];
+        if (state === "failed") return;
+        return state === "fallback" || state === "original"
+            ? "original"
+            : "thumbnail";
+    };
     const duration = pace(currentIndex, count);
     const fade = Math.min(420, Math.round(duration * 0.75));
     const date = dates[currentIndex]!;
@@ -72,8 +73,14 @@ export default function YearInAFlashViewer({
         } else setPaused((p) => !p);
     };
     useEffect(() => {
-        if (buffered) setStarted(true);
-    }, [buffered]);
+        if (started) return;
+        const frames = Object.values(status);
+        const loaded = frames.filter(
+            (s) => s === "ready" || s === "original",
+        ).length;
+        const available = end - frames.filter((s) => s === "failed").length;
+        if (loaded >= Math.min(6, available)) setStarted(true);
+    }, [started, status, end]);
     useEffect(() => {
         if (!failed) return;
         const next = files.findIndex(
@@ -164,7 +171,7 @@ export default function YearInAFlashViewer({
                     })}
                     total={12}
                     current={date.getMonth()}
-                    fills={monthProgress(dates, currentIndex)}
+                    fills={progress[currentIndex]}
                     paused={paused}
                     duration={duration}
                 />
@@ -223,10 +230,10 @@ export default function YearInAFlashViewer({
                         >
                             {files.slice(first, end).map((file, i) => {
                                 const index = first + i;
+                                const source = sourceFor(index);
+                                if (!source) return null;
                                 const active = index === currentIndex;
-                                const fallback =
-                                    status[index] === "fallback" ||
-                                    status[index] === "original";
+                                const fallback = source === "original";
                                 return (
                                     <Box
                                         key={file.id}
@@ -247,10 +254,8 @@ export default function YearInAFlashViewer({
                                             file={file}
                                             fillFrame
                                             objectFit="cover"
-                                            thumbnailOnly={
-                                                !fallback &&
-                                                status[index] !== "failed"
-                                            }
+                                            thumbnailOnly={!fallback}
+                                            originalOnly={fallback}
                                             showLoadingOverlay={false}
                                             onDisplay={(available) =>
                                                 setStatus((prev) => {
@@ -367,6 +372,7 @@ export default function YearInAFlashViewer({
                                 currentIndex={currentIndex}
                                 onSeek={seek}
                                 onHold={setHeld}
+                                sourceFor={sourceFor}
                             />
                         </Box>
                     </>

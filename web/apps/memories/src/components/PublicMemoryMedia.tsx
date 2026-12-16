@@ -83,6 +83,7 @@ export interface PhotoImageProps {
     fillFrame?: boolean;
     objectFit?: "contain" | "cover";
     thumbnailOnly?: boolean;
+    originalOnly?: boolean;
     cropRect?: PublicMemoryShareFrameCrop;
     cropContainerAspectRatio?: number;
     mediaAspectRatio?: number;
@@ -99,6 +100,7 @@ export function PhotoImage({
     fillFrame,
     objectFit = "contain",
     thumbnailOnly = false,
+    originalOnly = false,
     cropRect,
     cropContainerAspectRatio,
     mediaAspectRatio,
@@ -176,7 +178,7 @@ export function PhotoImage({
 
     useEffect(() => {
         let cancelled = false;
-        setThumbnailFailed(false);
+        setThumbnailFailed(originalOnly);
         setOriginalFailed(false);
         setIsLoading(true);
         setThumbnailURL(undefined);
@@ -214,12 +216,12 @@ export function PhotoImage({
             }
         };
 
-        void loadThumbnail();
+        if (!originalOnly) void loadThumbnail();
 
         return () => {
             cancelled = true;
         };
-    }, [file, signalThumbnailResolved, thumbnailOnly]);
+    }, [file, signalThumbnailResolved, thumbnailOnly, originalOnly]);
 
     useEffect(() => {
         if (!onFullLoad) {

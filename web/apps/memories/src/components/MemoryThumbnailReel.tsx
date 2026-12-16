@@ -37,6 +37,7 @@ interface ReelProps extends Pick<
     "files" | "currentIndex" | "onSeek"
 > {
     onHold: (held: boolean) => void;
+    sourceFor: (index: number) => "original" | "thumbnail" | undefined;
 }
 
 export function MemoryThumbnailReel({
@@ -44,6 +45,7 @@ export function MemoryThumbnailReel({
     currentIndex,
     onSeek,
     onHold,
+    sourceFor,
 }: ReelProps) {
     const drag = useRef<{
         pointerId: number;
@@ -155,6 +157,8 @@ export function MemoryThumbnailReel({
             }}
         >
             {files.slice(first, end).map((file, i) => {
+                const source = sourceFor(i + first);
+                if (!source) return null;
                 const offset = i + first - position;
                 const angle = offset * angleStep;
                 const facing = Math.cos(angle);
@@ -191,7 +195,8 @@ export function MemoryThumbnailReel({
                     >
                         <Thumbnail
                             file={file}
-                            thumbnailOnly
+                            thumbnailOnly={source === "thumbnail"}
+                            originalOnly={source === "original"}
                             fillFrame
                             objectFit="cover"
                             showLoadingOverlay={false}
