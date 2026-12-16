@@ -220,6 +220,7 @@ impl Chain {
                 .compiled
                 .run_and_wait(LITERT_SIGNATURE_INDEX, &inputs, &mut outputs)?;
             produced += stage.output_count;
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         Err(LiteRtError::InvalidInput(
             "Missing final LiteRT chunk".into(),
