@@ -2,7 +2,7 @@ import "dart:async";
 
 import "package:ente_components/ente_components.dart";
 import "package:figma_squircle/figma_squircle.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/events/event.dart";
 import "package:photos/models/search/generic_search_result.dart";
 import "package:photos/models/search/recent_searches.dart";

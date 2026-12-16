@@ -1,6 +1,6 @@
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/db/files_db.dart";

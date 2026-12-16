@@ -32,6 +32,12 @@ if (localAar == null) {
 
 dependencies.add(archive.name, localAar == null ? "io.ente:ffmpeg-runtime:$release@aar" : files(localAar))
 
+interface FfmpegServices {
+    @Inject FileSystemOperations getFiles()
+    @Inject ArchiveOperations getArchives()
+}
+
+def services = objects.newInstance(FfmpegServices)
 def nativeLibraries = layout.buildDirectory.dir('ffmpeg-jni')
 def prepareFfmpeg = tasks.register('prepareFfmpeg') {
     inputs.files(archive)
@@ -47,13 +53,13 @@ def prepareFfmpeg = tasks.register('prepareFfmpeg') {
                 throw new GradleException('FFmpeg checksum mismatch')
             }
         }
-        def libraries = zipTree(aar).matching { include 'jni/*/libffmpeg_runtime.so' }
+        def libraries = services.archives.zipTree(aar).matching { include 'jni/*/libffmpeg_runtime.so' }
         for (abi in ['arm64-v8a', 'armeabi-v7a']) {
             if (libraries.matching { include "jni/$abi/libffmpeg_runtime.so" }.isEmpty()) {
                 throw new GradleException("FFmpeg AAR is missing $abi/libffmpeg_runtime.so")
             }
         }
-        project.sync { spec ->
+        services.files.sync { spec ->
             spec.from(libraries)
             spec.eachFile { details -> details.path = details.path.substring('jni/'.length()) }
             spec.includeEmptyDirs = false

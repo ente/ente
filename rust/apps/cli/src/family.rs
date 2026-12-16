@@ -166,7 +166,7 @@ fn admin_only(error: Error) -> anyhow::Error {
     }
 }
 
-fn confirm(prompt: &str, yes: bool) -> Result<()> {
+pub fn confirm(prompt: &str, yes: bool) -> Result<()> {
     if !yes {
         let accepted = Confirm::new()
             .with_prompt(prompt)

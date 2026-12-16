@@ -3,10 +3,10 @@ import "dart:io";
 import "dart:math";
 
 import "package:dio/dio.dart";
-import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
@@ -508,7 +508,7 @@ Future<bool> _isOverQuota() async {
 
 Future<UserDetails?> _latestUserDetails() async {
   try {
-    return await UserService.instance.getUserDetailsV2().timeout(
+    return await UserService.instance.getUserDetails().timeout(
       _saveCheckTimeout,
     );
   } catch (_) {

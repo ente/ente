@@ -78,6 +78,7 @@ impl InferenceBackend for OrtBackend {
         ProviderUsage {
             coreml: provider == ExecutionProvider::CoreMl,
             webgpu: provider == ExecutionProvider::WebGpu,
+            litert: false,
         }
     }
 
@@ -401,6 +402,7 @@ mod tests {
             ProviderUsage {
                 coreml: true,
                 webgpu: false,
+                litert: false,
             }
         );
         assert_eq!(
@@ -408,6 +410,7 @@ mod tests {
             ProviderUsage {
                 coreml: false,
                 webgpu: true,
+                litert: false,
             }
         );
         assert_eq!(

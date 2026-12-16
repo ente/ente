@@ -8,7 +8,7 @@ import "package:ente_photos_platform/ente_photos_platform.dart"
     show DeviceTrashClient;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/extensions.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/core/event_bus.dart";

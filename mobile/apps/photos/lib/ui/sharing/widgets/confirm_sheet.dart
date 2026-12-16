@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/utils/dialog_util.dart";
 
 Future<bool> showDestructiveConfirmSheet(

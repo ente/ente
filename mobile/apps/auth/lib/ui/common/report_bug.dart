@@ -1,5 +1,5 @@
 import 'package:ente_auth/utils/email_util.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 PopupMenuButton<dynamic> reportBugPopupMenu(BuildContext context) {
   return PopupMenuButton(

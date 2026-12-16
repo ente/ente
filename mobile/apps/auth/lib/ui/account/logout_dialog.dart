@@ -2,8 +2,8 @@ import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/store/authenticator_db.dart';
 import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 bool showingLogoutDialog = false;
 Future<void> autoLogoutAlert(BuildContext context) async {

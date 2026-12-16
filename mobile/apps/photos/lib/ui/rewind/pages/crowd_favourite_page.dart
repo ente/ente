@@ -1,7 +1,7 @@
 import "dart:math";
 import "dart:ui" show lerpDouble;
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";

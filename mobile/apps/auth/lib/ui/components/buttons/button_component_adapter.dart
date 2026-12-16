@@ -5,7 +5,7 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
 import 'package:ente_ui/components/buttons/models/button_type.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _loadingSurfaceDelay = Duration(milliseconds: 300);
 const _successDisplayDuration = Duration(seconds: 1);

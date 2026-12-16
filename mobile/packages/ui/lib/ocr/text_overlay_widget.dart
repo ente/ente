@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:ente_ui/ocr/text_detection.dart' show CharacterBox, TextBlock;
 import 'package:ente_ui/ocr/text_reading_order.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 // OCR character boxes tend to overhang slightly on the left edge, so keep the
 // added selection slack slightly right-biased to visually center the highlight.

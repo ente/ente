@@ -1,6 +1,6 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/events/magic_sort_change_event.dart";
 import "package:photos/models/file/file_sort_order.dart";
 import "package:photos/ui/components/collection_share_badge.dart";

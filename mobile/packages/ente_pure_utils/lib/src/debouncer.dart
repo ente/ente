@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Call cancelDebounce when the debouncer is no longer needed.
 class Debouncer {

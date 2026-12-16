@@ -1,5 +1,5 @@
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/models/search/search_result.dart";
 import "package:photos/models/search/search_types.dart";
 import "package:photos/states/all_sections_examples_state.dart";

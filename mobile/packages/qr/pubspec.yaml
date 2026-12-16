@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_svg: 2.3.0
+  material_ui: 1.14.0
   path_provider: 2.1.5
   pretty_qr_code:
     git:

@@ -1,6 +1,7 @@
-use image::{ImageBuffer, Rgb, RgbImage};
-use imageproc::geometric_transformations::{Border, Interpolation, Projection, warp_into};
+use image::{Rgb, RgbImage};
+use imageproc::geometric_transformations::Projection;
 use nalgebra::{Matrix2, Matrix3, Vector2};
+use rayon::prelude::*;
 
 use crate::{
     error::{MlError, MlResult},
@@ -35,66 +36,110 @@ struct FaceDetectionAbsolute {
 
 pub(crate) fn run_face_alignment(
     file_id: i64,
-    decoded: &mut DecodedImage,
+    decoded: &DecodedImage,
     detections: Vec<FaceDetection>,
 ) -> MlResult<(Vec<Vec<f32>>, Vec<FaceResult>)> {
-    let image_width = decoded.dimensions.width;
-    let image_height = decoded.dimensions.height;
-    let source = take_rgb_image(decoded)?;
-    let mut aligned_face_inputs = Vec::with_capacity(detections.len());
-    let mut face_results = Vec::with_capacity(detections.len());
-
-    let result = (|| {
-        for detection in detections {
-            let absolute_detection = to_absolute_detection(&detection, image_width, image_height);
-            let alignment = estimate_similarity_transform(&absolute_detection.keypoints)?;
-            let aligned = warp_face_image(&source, &alignment.affine_matrix)?;
-            let normalized = normalize_face_rgb_for_mobilefacenet(&aligned);
-            let blur_value = compute_blur_value(&aligned, face_direction(&absolute_detection));
-            let face_id = to_face_id(file_id, detection.box_xyxy);
-
-            aligned_face_inputs.push(normalized);
-            face_results.push(FaceResult {
-                detection,
-                blur_value,
-                alignment,
-                embedding: Vec::new(),
-                face_id,
-            });
-        }
-
-        Ok((aligned_face_inputs, face_results))
-    })();
-
-    // `imageproc::warp_into` requires an owned `RgbImage`. Put its allocation
-    // back so later indexing stages continue to borrow the decoded pixels.
-    decoded.rgb = source.into_raw();
-    result
+    let source = RgbSource::new(decoded)?;
+    detections
+        .into_iter()
+        .map(|detection| align_face(file_id, &source, detection))
+        .collect::<MlResult<Vec<_>>>()
+        .map(|faces| faces.into_iter().unzip())
 }
 
-fn take_rgb_image(decoded: &mut DecodedImage) -> MlResult<RgbImage> {
-    let expected_len = (decoded.dimensions.width as usize)
-        .checked_mul(decoded.dimensions.height as usize)
-        .and_then(|pixels| pixels.checked_mul(3))
-        .ok_or_else(|| MlError::Image("RGB source dimensions overflow".to_string()))?;
-    if decoded.rgb.len() != expected_len {
-        return Err(MlError::Image(format!(
-            "invalid RGB source length: expected {expected_len}, got {}",
-            decoded.rgb.len()
-        )));
+pub(crate) fn run_face_alignment_in_parallel(
+    file_id: i64,
+    decoded: &DecodedImage,
+    detections: Vec<FaceDetection>,
+) -> MlResult<(Vec<Vec<f32>>, Vec<FaceResult>)> {
+    let source = RgbSource::new(decoded)?;
+    detections
+        .into_par_iter()
+        .map(|detection| align_face(file_id, &source, detection))
+        .collect::<MlResult<Vec<_>>>()
+        .map(|faces| faces.into_iter().unzip())
+}
+
+fn align_face(
+    file_id: i64,
+    source: &RgbSource<'_>,
+    detection: FaceDetection,
+) -> MlResult<(Vec<f32>, FaceResult)> {
+    let absolute_detection = to_absolute_detection(&detection, source.width, source.height);
+    let alignment = estimate_similarity_transform(&absolute_detection.keypoints)?;
+    let aligned = warp_face_image(source, &alignment.affine_matrix)?;
+    let normalized = normalize_face_rgb_for_mobilefacenet(&aligned);
+    let blur_value = compute_blur_value(&aligned, face_direction(&absolute_detection));
+    let face_id = to_face_id(file_id, detection.box_xyxy);
+    Ok((
+        normalized,
+        FaceResult {
+            detection,
+            blur_value,
+            alignment,
+            embedding: Vec::new(),
+            face_id,
+        },
+    ))
+}
+
+struct RgbSource<'a> {
+    rgb: &'a [u8],
+    width: u32,
+    height: u32,
+}
+
+impl<'a> RgbSource<'a> {
+    fn new(decoded: &'a DecodedImage) -> MlResult<Self> {
+        let expected_len = (decoded.dimensions.width as usize)
+            .checked_mul(decoded.dimensions.height as usize)
+            .and_then(|pixels| pixels.checked_mul(3))
+            .ok_or_else(|| MlError::Image("RGB source dimensions overflow".to_string()))?;
+        if decoded.rgb.len() != expected_len {
+            return Err(MlError::Image(format!(
+                "invalid RGB source length: expected {expected_len}, got {}",
+                decoded.rgb.len()
+            )));
+        }
+        Ok(Self {
+            rgb: &decoded.rgb,
+            width: decoded.dimensions.width,
+            height: decoded.dimensions.height,
+        })
     }
 
-    let rgb = std::mem::take(&mut decoded.rgb);
-    #[expect(
-        clippy::expect_used,
-        reason = "RGB dimensions and exact buffer length are checked before conversion"
-    )]
-    Ok(ImageBuffer::<Rgb<u8>, _>::from_raw(
-        decoded.dimensions.width,
-        decoded.dimensions.height,
-        rgb,
-    )
-    .expect("validated RGB source dimensions and length"))
+    fn sample_bicubic_at(&self, (x, y): (f32, f32)) -> Option<[u8; 3]> {
+        let left = x.floor() - 1.0;
+        let top = y.floor() - 1.0;
+        if !(left >= 0.0
+            && left + 4.0 < self.width as f32
+            && top >= 0.0
+            && top + 4.0 < self.height as f32)
+        {
+            return None;
+        }
+        let stride = 3 * self.width as usize;
+        let start = top as usize * stride + 3 * left as usize;
+        let x_weight = x - (left + 1.0);
+        let y_weight = y - (top + 1.0);
+        let rows: [[u8; 3]; 4] =
+            std::array::from_fn(|row| blend_cubic_rgb(&self.rgb[start + row * stride..], x_weight));
+        Some(blend_cubic_rgb(rows.as_flattened(), y_weight))
+    }
+}
+
+fn blend_cubic_rgb(pixels: &[u8], weight: f32) -> [u8; 3] {
+    std::array::from_fn(|channel| {
+        let [p0, p1, p2, p3] = std::array::from_fn(|pixel| f32::from(pixels[3 * pixel + channel]));
+        let value = p1
+            + 0.5
+                * weight
+                * (p2 - p0
+                    + weight
+                        * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3
+                            + weight * (3.0 * (p1 - p2) + p3 - p0)));
+        value as u8
+    })
 }
 
 fn to_absolute_detection(
@@ -216,7 +261,7 @@ fn mean_2d(points: &[[f32; 2]]) -> Vector2<f32> {
     sum / points.len() as f32
 }
 
-fn warp_face_image(source: &RgbImage, affine_matrix: &[[f32; 3]; 3]) -> MlResult<RgbImage> {
+fn warp_face_image(source: &RgbSource<'_>, affine_matrix: &[[f32; 3]; 3]) -> MlResult<RgbImage> {
     let mut transform = [[0.0f32; 3]; 3];
     for row in 0..3 {
         for col in 0..3 {
@@ -242,41 +287,22 @@ fn warp_face_image(source: &RgbImage, affine_matrix: &[[f32; 3]; 3]) -> MlResult
     ])
     .ok_or_else(|| MlError::Image("invalid affine matrix projection".to_string()))?;
 
-    let mut output = RgbImage::from_pixel(FACE_INPUT_SIZE, FACE_INPUT_SIZE, Rgb([114, 114, 114]));
     let inverse = projection.invert();
-    warp_into(
-        source,
-        projection,
-        Interpolation::Bicubic,
-        Border::Constant(Rgb([114, 114, 114])),
-        &mut output,
-    );
+    let mut output = RgbImage::from_pixel(FACE_INPUT_SIZE, FACE_INPUT_SIZE, Rgb([114, 114, 114]));
     for (x, y, pixel) in output.enumerate_pixels_mut() {
-        let (source_x, source_y) = inverse * (x as f32, y as f32);
-        let left = source_x.floor() - 1.0;
-        let top = source_y.floor() - 1.0;
-        if !(left >= 0.0
-            && left + 4.0 < source.width() as f32
-            && top >= 0.0
-            && top + 4.0 < source.height() as f32)
-        {
-            *pixel = Rgb([114, 114, 114]);
+        if let Some(sample) = source.sample_bicubic_at(inverse * (x as f32, y as f32)) {
+            *pixel = Rgb(sample);
         }
     }
     Ok(output)
 }
 
 fn normalize_face_rgb_for_mobilefacenet(face_image: &RgbImage) -> Vec<f32> {
-    let mut output = Vec::with_capacity((FACE_INPUT_SIZE * FACE_INPUT_SIZE * 3) as usize);
-    for y in 0..FACE_INPUT_SIZE {
-        for x in 0..FACE_INPUT_SIZE {
-            let px = face_image.get_pixel(x, y).0;
-            output.push(px[0] as f32 * MOBILEFACENET_NORMALIZATION_SCALE - 1.0);
-            output.push(px[1] as f32 * MOBILEFACENET_NORMALIZATION_SCALE - 1.0);
-            output.push(px[2] as f32 * MOBILEFACENET_NORMALIZATION_SCALE - 1.0);
-        }
-    }
-    output
+    face_image
+        .as_raw()
+        .iter()
+        .map(|&value| f32::from(value) * MOBILEFACENET_NORMALIZATION_SCALE - 1.0)
+        .collect()
 }
 
 fn face_direction(detection: &FaceDetectionAbsolute) -> FaceDirection {
@@ -422,61 +448,167 @@ fn variance_2d(matrix: &[i32], rows: usize, cols: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        MOBILEFACENET_IDEAL_5_LANDMARKS, estimate_similarity_transform, run_face_alignment,
-        warp_face_image,
+        FACE_INPUT_SIZE, MOBILEFACENET_IDEAL_5_LANDMARKS, RgbSource, estimate_similarity_transform,
+        run_face_alignment, run_face_alignment_in_parallel, warp_face_image,
     };
     use crate::{
         error::MlError,
         types::{DecodedImage, Dimensions, FaceDetection},
     };
     use image::{Rgb, RgbImage};
+    use imageproc::geometric_transformations::{Border, Interpolation, Projection, warp_into};
+
+    fn test_image(width: u32, height: u32) -> DecodedImage {
+        DecodedImage {
+            dimensions: Dimensions { width, height },
+            rgb: (0..width * height * 3)
+                .map(|index| (index.wrapping_mul(2_654_435_761) >> 24) as u8)
+                .collect(),
+        }
+    }
+
+    fn legacy_warp(decoded: &DecodedImage, affine_matrix: &[[f32; 3]; 3]) -> RgbImage {
+        let source = RgbImage::from_raw(
+            decoded.dimensions.width,
+            decoded.dimensions.height,
+            decoded.rgb.clone(),
+        )
+        .unwrap();
+        let mut transform = [0.0f32; 9];
+        for (index, value) in affine_matrix.iter().flatten().enumerate() {
+            transform[index] = if (value - 1.0).abs() <= f32::EPSILON {
+                1.0
+            } else {
+                value * FACE_INPUT_SIZE as f32
+            };
+        }
+        let projection = Projection::from_matrix(transform).unwrap();
+        let inverse = projection.invert();
+        let mut output =
+            RgbImage::from_pixel(FACE_INPUT_SIZE, FACE_INPUT_SIZE, Rgb([114, 114, 114]));
+        warp_into(
+            &source,
+            projection,
+            Interpolation::Bicubic,
+            Border::Constant(Rgb([114, 114, 114])),
+            &mut output,
+        );
+        for (x, y, pixel) in output.enumerate_pixels_mut() {
+            let (source_x, source_y) = inverse * (x as f32, y as f32);
+            let left = source_x.floor() - 1.0;
+            let top = source_y.floor() - 1.0;
+            if !(left >= 0.0
+                && left + 4.0 < source.width() as f32
+                && top >= 0.0
+                && top + 4.0 < source.height() as f32)
+            {
+                *pixel = Rgb([114, 114, 114]);
+            }
+        }
+        output
+    }
 
     #[test]
-    fn face_alignment_restores_the_decoded_rgb_allocation() {
-        let mut decoded = DecodedImage {
-            dimensions: Dimensions {
-                width: 2,
-                height: 2,
-            },
-            rgb: (0..12).collect(),
-        };
-        let allocation = decoded.rgb.as_ptr();
+    fn face_warp_matches_the_imageproc_bicubic_warp() {
+        let decoded = test_image(300, 220);
+        let source = RgbSource::new(&decoded).unwrap();
+        for keypoints in [
+            [
+                [120.0, 80.0],
+                [170.0, 82.0],
+                [146.0, 110.0],
+                [126.0, 140.0],
+                [166.0, 141.0],
+            ],
+            [
+                [30.0, 40.0],
+                [72.0, 31.0],
+                [55.0, 66.0],
+                [41.0, 90.0],
+                [80.0, 82.0],
+            ],
+            [
+                [250.0, 180.0],
+                [298.0, 186.0],
+                [270.0, 210.0],
+                [255.0, 240.0],
+                [292.0, 236.0],
+            ],
+        ] {
+            let affine = estimate_similarity_transform(&keypoints)
+                .unwrap()
+                .affine_matrix;
+            assert_eq!(
+                warp_face_image(&source, &affine).unwrap(),
+                legacy_warp(&decoded, &affine)
+            );
+        }
+    }
 
-        let (aligned, results) = run_face_alignment(1, &mut decoded, Vec::new()).unwrap();
+    #[test]
+    fn parallel_alignment_matches_sequential_alignment() {
+        let decoded = test_image(300, 220);
+        let detections: Vec<_> = (0..6)
+            .map(|index| {
+                let offset = index as f32 * 0.05;
+                FaceDetection {
+                    score: 0.9,
+                    box_xyxy: [0.2 + offset, 0.2, 0.5 + offset, 0.6],
+                    keypoints: [
+                        [0.3 + offset, 0.3],
+                        [0.4 + offset, 0.3],
+                        [0.35 + offset, 0.4],
+                        [0.31 + offset, 0.5],
+                        [0.39 + offset, 0.5],
+                    ],
+                }
+            })
+            .collect();
 
-        assert!(aligned.is_empty());
-        assert!(results.is_empty());
-        assert_eq!(decoded.rgb, (0..12).collect::<Vec<_>>());
-        assert_eq!(decoded.rgb.as_ptr(), allocation);
+        let (sequential_inputs, sequential_faces) =
+            run_face_alignment(1, &decoded, detections.clone()).unwrap();
+        let (parallel_inputs, parallel_faces) =
+            run_face_alignment_in_parallel(1, &decoded, detections).unwrap();
+
+        assert_eq!(sequential_inputs, parallel_inputs);
+        assert_eq!(
+            sequential_faces
+                .iter()
+                .map(|face| (&face.face_id, face.blur_value))
+                .collect::<Vec<_>>(),
+            parallel_faces
+                .iter()
+                .map(|face| (&face.face_id, face.blur_value))
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn degenerate_landmarks_are_classified_as_an_image_error() {
-        let mut decoded = DecodedImage {
-            dimensions: Dimensions {
-                width: 2,
-                height: 2,
-            },
-            rgb: (0..12).collect(),
-        };
+        let decoded = test_image(2, 2);
         let detection = FaceDetection {
             score: 1.0,
             box_xyxy: [0.0, 0.0, 1.0, 1.0],
             keypoints: [[0.5, 0.5]; 5],
         };
 
-        let result = run_face_alignment(1, &mut decoded, vec![detection]);
+        let result = run_face_alignment(1, &decoded, vec![detection]);
 
         assert!(matches!(result, Err(MlError::Image(_))));
-        assert_eq!(decoded.rgb, (0..12).collect::<Vec<_>>());
     }
 
     #[test]
     fn face_warp_retains_the_previous_bicubic_border_fill() {
-        let source = RgbImage::from_pixel(112, 112, Rgb([255, 0, 0]));
+        let decoded = DecodedImage {
+            dimensions: Dimensions {
+                width: 112,
+                height: 112,
+            },
+            rgb: [255, 0, 0].repeat(112 * 112),
+        };
         let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-        let output = warp_face_image(&source, &identity).unwrap();
+        let output = warp_face_image(&RgbSource::new(&decoded).unwrap(), &identity).unwrap();
 
         assert_eq!(*output.get_pixel(0, 0), Rgb([114, 114, 114]));
         assert_eq!(*output.get_pixel(1, 1), Rgb([255, 0, 0]));

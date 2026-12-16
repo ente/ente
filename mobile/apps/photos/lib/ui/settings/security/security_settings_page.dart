@@ -6,9 +6,9 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_lock_screen/local_authentication_service.dart";
 import "package:ente_lock_screen/ui/lock_screen_options.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:local_auth/local_auth.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/error-reporting/super_logging.dart";
 import "package:photos/core/event_bus.dart";
@@ -163,9 +163,7 @@ class _SecuritySettingsPageState extends State<SecuritySettingsPage> {
       return null;
     }
     try {
-      final details = await UserService.instance.getUserDetailsV2(
-        memoryCount: false,
-      );
+      final details = await UserService.instance.getUserDetails();
       return details.profileData?.isTwoFactorEnabled;
     } catch (e, s) {
       _logger.warning("failed to refresh security details", e, s);

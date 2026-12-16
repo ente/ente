@@ -1,7 +1,7 @@
 import "package:ente_components/theme/text_styles.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter_svg/flutter_svg.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/rituals/ritual_models.dart";
 
 const String _duckyShareArtAsset = "assets/rituals/ritual_ducky_share.svg";

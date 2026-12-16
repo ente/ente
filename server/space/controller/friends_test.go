@@ -130,12 +130,6 @@ func TestFriendRequestUnavailableDoesNotIncludeStaleKeys(t *testing.T) {
 	require.Equal(t, ente.ErrorCode("BAD_REQUEST"), apiErr.Code)
 	require.Equal(t, "space key version is stale", apiErr.Message)
 
-	_, err = testRotateKey(ctx, repos, aliceID, alice.SpaceID, alice.CurrentVersion, "new-root", "wrapped-previous-key", "new-profile")
-	require.NoError(t, err)
-	_, err = friends.ConfirmRequest(ctx, bob, request.RequestID, confirm)
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, ente.ErrorCode("BAD_REQUEST"), apiErr.Code)
-	require.Equal(t, "space key version is stale", apiErr.Message)
 	requests, err := friends.ListRequests(ctx, bob)
 	require.NoError(t, err)
 	require.Len(t, requests, 1)

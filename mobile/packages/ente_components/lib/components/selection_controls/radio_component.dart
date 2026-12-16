@@ -1,6 +1,6 @@
 import 'package:ente_components/theme/motion.dart';
 import 'package:ente_components/theme/theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Figma: https://www.figma.com/design/BuBNPPytxlVnqfmCUW0mgz/Ente-Visual-Design?node-id=2513-47857&m=dev
 class RadioComponent extends StatelessWidget {

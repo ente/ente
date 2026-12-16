@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/events/opened_settings_event.dart';
 import 'package:photos/events/user_details_changed_event.dart';
@@ -57,10 +57,7 @@ class UserDetailsStateWidgetState extends State<UserDetailsStateWidget> {
 
   void _fetchUserDetails() async {
     if (isLocalGalleryMode) return;
-    _userDetails = await UserService.instance.getUserDetailsV2(
-      memoryCount: true,
-      shouldCache: true,
-    );
+    _userDetails = await UserService.instance.getUserDetails();
     _isCached = false;
     if (mounted) {
       setState(() {});

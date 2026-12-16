@@ -16,9 +16,9 @@ import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_logging/logging.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:ente_ui/theme/material_compatibility.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 class App extends StatefulWidget {
   final Locale? locale;
@@ -80,7 +80,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       }
     });
     _signedInEvent = Bus.instance.on<SignedInEvent>().listen((event) {
-      UserService.instance.getUserDetailsV2().ignore();
+      UserService.instance.getUserDetails().ignore();
       if (mounted) {
         setState(() {});
       }
@@ -130,12 +130,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       locale: locale,
       supportedLocales: appSupportedLocales,
       localeListResolutionCallback: localResolutionCallBack,
-      localizationsDelegates: const [
-        StringsLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ],
+      localizationsDelegates: StringsLocalizations.localizationsDelegates,
       routes: _getRoutes,
       navigatorObservers: [homeRouteObserver],
       builder: _materialAppBuilder,
@@ -182,7 +177,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     }
 
     if (widget != null) {
-      return _wrapForMenubarMode(context, widget);
+      return buildWithLegacyMaterial(
+        context,
+        _wrapForMenubarMode(context, widget),
+      );
     }
     throw StateError('widget is null');
   }

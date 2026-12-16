@@ -1,10 +1,10 @@
 import "dart:io" show Platform;
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart" show SystemUiOverlayStyle;
 import "package:flutter_map/flutter_map.dart";
 import "package:latlong2/latlong.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/location/location.dart";
 import "package:photos/theme/ente_theme.dart";

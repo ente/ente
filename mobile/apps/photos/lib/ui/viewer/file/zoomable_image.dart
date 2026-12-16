@@ -7,9 +7,9 @@ import 'dart:ui' as ui;
 
 import 'package:ente_ui/components/loading_widget.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
-import 'package:flutter/material.dart';
 import "package:flutter_image_compress/flutter_image_compress.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/cache/thumbnail_in_memory_cache.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/core/event_bus.dart';

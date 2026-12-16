@@ -3,8 +3,8 @@ import "dart:ui" show SemanticsAction, SemanticsActionEvent;
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/gestures.dart" show PointerScrollEvent;
-import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/ui/viewer/gallery/hooks/album_actions_sheet.dart";
 

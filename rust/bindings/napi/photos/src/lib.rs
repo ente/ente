@@ -84,7 +84,8 @@ impl AssetStore {
         run_clip: bool,
         run_pets: bool,
     ) -> Result<ModelPaths> {
-        let model_assets = assets::indexing_assets(run_faces, run_clip, run_pets);
+        let model_assets =
+            assets::indexing_assets(run_faces, run_clip, run_pets, assets::ModelFormat::Onnx);
         self.inner
             .download(
                 &model_assets,
@@ -98,6 +99,7 @@ impl AssetStore {
             run_faces,
             run_clip,
             run_pets,
+            assets::ModelFormat::Onnx,
         )))
     }
 

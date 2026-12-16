@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +84,7 @@ func TestCollectionAppIsolation(t *testing.T) {
 			router := gin.New()
 			storage := router.Group("/", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
 			storage.GET("/collections/:collectionID", collectionHandler.GetCollectionByID)
+			storage.GET("/collections/file", collectionHandler.GetFile)
 			storage.DELETE("/collections/v3/:collectionID", collectionHandler.TrashV3)
 			castHandler := &CastHandler{Ctrl: castctrl.NewController(castRepo, accessCtrl)}
 			storage.POST("/cast/cast-data", castHandler.InsertCastData)
@@ -109,6 +111,44 @@ func TestCollectionAppIsolation(t *testing.T) {
 						require.Equal(t, wantStatus, response.Code, response.Body.String())
 					}
 				}
+			})
+			t.Run("file_status", func(t *testing.T) {
+				album, err := collectionRepo.Create(ente.Collection{
+					Owner: ente.CollectionUser{ID: otherID}, App: string(app), Type: "album",
+					EncryptedKey: "key", KeyDecryptionNonce: "nonce", Name: "album", UpdationTime: 1,
+				})
+				require.NoError(t, err)
+				var fileID int64
+				err = db.QueryRow(`WITH f AS (
+					INSERT INTO files(owner_id, file_decryption_header, thumbnail_decryption_header, metadata_decryption_header, encrypted_metadata, updation_time, info)
+					VALUES ($1, 'file', 'thumb', 'meta', 'data', 1, '{}') RETURNING file_id
+				) INSERT INTO collection_files(collection_id, file_id, encrypted_key, key_decryption_nonce, updation_time, c_owner_id, f_owner_id)
+					SELECT $2, file_id, 'key', 'nonce', 1, $3, $1 FROM f RETURNING file_id`, ownerID, album.ID, otherID).Scan(&fileID)
+				require.NoError(t, err)
+				check := func(collectionID, fileID int64, status int, code string) {
+					t.Helper()
+					response := request(http.MethodGet, fmt.Sprintf("/collections/file?collectionID=%d&fileID=%d", collectionID, fileID), app)
+					require.Equal(t, status, response.Code, response.Body.String())
+					var result ente.ApiError
+					require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+					require.Equal(t, code, string(result.Code))
+				}
+				check(0, fileID, http.StatusBadRequest, "")
+				check(album.ID, 0, http.StatusBadRequest, "")
+				check(owned[otherApp], fileID, http.StatusForbidden, "")
+				check(album.ID+1, fileID, http.StatusForbidden, "COLLECTION_NOT_ACCESSIBLE")
+				check(album.ID, fileID, http.StatusForbidden, "COLLECTION_NOT_ACCESSIBLE")
+
+				require.NoError(t, collectionRepo.Share(album.ID, otherID, ownerID, "key", "", ente.COLLABORATOR, 1))
+				check(album.ID, fileID+1, http.StatusNotFound, "FILE_NOT_FOUND_IN_ALBUM")
+				check(album.ID, fileID, http.StatusOK, "")
+
+				_, err = db.Exec(`UPDATE collection_files SET is_deleted = TRUE WHERE collection_id = $1 AND file_id = $2`, album.ID, fileID)
+				require.NoError(t, err)
+				check(album.ID, fileID, http.StatusGone, "FILE_NOT_FOUND_IN_ALBUM")
+
+				require.NoError(t, collectionRepo.UnShare(album.ID, ownerID))
+				check(album.ID, fileID, http.StatusForbidden, "COLLECTION_NOT_ACCESSIBLE")
 			})
 			t.Run("cross_app_delete", func(t *testing.T) {
 				id := owned[otherApp]
@@ -164,6 +204,9 @@ func TestCollectionAppIsolation(t *testing.T) {
 				collection, err := collectionRepo.Get(id)
 				require.NoError(t, err)
 				require.True(t, collection.IsDeleted)
+				response = request(http.MethodGet, fmt.Sprintf("/collections/file?collectionID=%d&fileID=1", id), app)
+				require.Equal(t, http.StatusForbidden, response.Code)
+				require.Contains(t, response.Body.String(), "COLLECTION_NOT_ACCESSIBLE")
 				var queued bool
 				require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM queue WHERE queue_name = $1 AND item = $2)`, repo.TrashCollectionQueueV3, strconv.FormatInt(id, 10)).Scan(&queued))
 				require.True(t, queued)

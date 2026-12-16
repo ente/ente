@@ -1,5 +1,5 @@
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class SelectionActionButton extends StatelessWidget {
   final IconData? icon;

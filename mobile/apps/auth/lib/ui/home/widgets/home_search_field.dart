@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Return false so the platform text input also receives the triggering key.
 bool activateHomeSearchFromKeyEvent({

@@ -43,6 +43,14 @@ Valid until 2026-10-22T10:30:30Z
 
 The selector is a code ID, the displayed name, or words matched against the issuer and account name, ignoring case. When several codes match, the CLI lists them and you pick an ID. `ente auth code list --search github` finds codes without showing their values. Codes depend on your computer's clock, so keep its date and time correct.
 
+## Find codes for a website
+
+```sh
+ente auth code list --website login.example.com
+```
+
+This lists codes with `login.example.com` or `example.com` saved under **Edit → AutoFill suggestions** in Ente Auth. On shared domains, use the full site, such as `alice.github.io`. You can also pass a URL or combine `--website` with `--search`.
+
 ## Work offline
 
 Add `--offline` to `code list`, `code view` or `export` to use the codes synced by the last online run.
@@ -58,7 +66,7 @@ ente auth export --output - > backup.json
 
 ## Use from a script
 
-Set `ENTE_CLI_PASSWORD` to the export password; an encrypted backup with `--no-input` requires it, a `--plaintext` export does not. With `--json`, export prints `{"output": "...", "codes": 12, "failures": {"total": 0}}`, `code list` returns objects with `id`, `name`, `issuer`, `accountName` and `type` (`totp`, `hotp` or `steam`), and `code view` adds `otp` and `validUntil` (UTC). `otp` is a string, so leading zeroes are kept. Learn more in [Automation](./automation.md#back-up-auth-codes).
+Set `ENTE_CLI_PASSWORD` to the export password for encrypted backups with `--no-input`. A `--plaintext` export needs no password. With `--json`, export prints `{"output": "...", "codes": 12, "failures": {"total": 0}}`. `code list` returns objects with `id`, `name`, `issuer`, `accountName`, `type` (`totp`, `hotp` or `steam`) and a `websites` array when set. `code view` adds `otp` and `validUntil` (UTC). `otp` is a string, so leading zeroes are kept. Learn more in [Automation](./automation.md#back-up-auth-codes).
 
 ## Limits
 

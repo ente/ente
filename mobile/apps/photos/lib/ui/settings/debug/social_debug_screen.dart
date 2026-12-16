@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/db/social_db.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/social_sync_service.dart";

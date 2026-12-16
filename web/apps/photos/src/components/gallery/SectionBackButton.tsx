@@ -6,15 +6,20 @@ import { usePhotosNavigation } from "./navigation/PhotosNavigationContext";
 
 export const SectionBackButton = ({
     compact = true,
+    disabled,
+    onClick,
 }: {
     compact?: boolean;
+    disabled?: boolean;
+    onClick?: () => void;
 }) => {
     const { backToAlbums } = usePhotosNavigation();
     return (
-        <Tooltip title={t("go_back")}>
+        <Tooltip title={disabled ? "" : t("go_back")}>
             <IconButton
                 aria-label={t("go_back")}
-                onClick={backToAlbums}
+                disabled={disabled}
+                onClick={onClick ?? backToAlbums}
                 sx={
                     compact
                         ? { width: 32, height: 32, flexShrink: 0 }

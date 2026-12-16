@@ -1,12 +1,14 @@
 package controller
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"testing"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/internal/testutil"
 	timeutil "github.com/ente/museum/pkg/utils/time"
 	"github.com/ente/museum/space/models"
 	spacerepo "github.com/ente/museum/space/repo"
@@ -110,6 +112,52 @@ func TestCreateRejectsAdditionalSpaceForOwner(t *testing.T) {
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, ente.CONFLICT, apiErr.Code)
 	require.Equal(t, "space limit reached", apiErr.Message)
+}
+
+func TestCreateTakesAWholePQKeyPairOrNone(t *testing.T) {
+	module, repos, _, _ := setupSpaceAuthControllerTest(t)
+	_, pqKey := testutil.PQKeyPair(t)
+	pqSecret := encodeSpaceField(make([]byte, 72))
+	for _, tc := range []struct {
+		slug     string
+		pqKey    string
+		pqSecret string
+		saved    bool
+	}{
+		{"pq_neither", "", "", true},
+		{"pq_both", pqKey, pqSecret, true},
+		{"pq_public_only", pqKey, "", false},
+		{"pq_secret_only", "", pqSecret, false},
+		{"pq_invalid_public", encodeSpaceField(bytes.Repeat([]byte{0xff}, ente.PQPublicKeyLength)), pqSecret, false},
+		{"pq_short_secret", pqKey, encodeSpaceField(make([]byte, 71)), false},
+	} {
+		t.Run(tc.slug, func(t *testing.T) {
+			userID := insertSpaceControllerUser(t, repos, tc.slug+"@example.com", tc.slug+"-public")
+
+			resp, err := module.Spaces.Create(newSpaceControllerContext(userID), models.CreateSpaceRequest{
+				SpaceSlug:           tc.slug,
+				RootWrappedSpaceKey: encodeSpaceField([]byte("space-key")),
+				PublicKey:           base64.StdEncoding.EncodeToString([]byte("public")),
+				EncryptedSecretKey:  base64.StdEncoding.EncodeToString([]byte("secret")),
+				PQKey:               tc.pqKey,
+				PQEncryptedSecret:   tc.pqSecret,
+			})
+
+			var saved int
+			require.NoError(t, repos.Spaces.DB.QueryRow(`SELECT count(*) FROM spaces WHERE owner_id = $1`, userID).Scan(&saved))
+			if tc.saved {
+				require.NoError(t, err)
+				require.Equal(t, tc.pqSecret, resp.PQEncryptedSecret)
+				require.Equal(t, 1, saved)
+				return
+			}
+			require.Nil(t, resp)
+			var apiErr *ente.ApiError
+			require.ErrorAs(t, err, &apiErr)
+			require.Equal(t, ente.BadRequest, apiErr.Code)
+			require.Equal(t, 0, saved)
+		})
+	}
 }
 
 func TestGetProfileReturnsProfileAssetObjectIDs(t *testing.T) {
@@ -230,6 +278,24 @@ func TestRotateKeyRejectsStaleKeyVersion(t *testing.T) {
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, ente.BadRequest, apiErr.Code)
 	require.Equal(t, "keyVersion does not match current space version", apiErr.Message)
+}
+
+func TestRotateKeyStopsAtTheLastVersion(t *testing.T) {
+	module, repos, _, ctx := setupSpaceAuthControllerTest(t)
+	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
+	space, err := testCreateSpace(ctx, repos, aliceID, "alice", "alice-space-key-v1", "alice-public", "alice-secret", "alice-secret-nonce", "alice-profile-v1")
+	require.NoError(t, err)
+	request := models.RotateSpaceKeyRequest{RootWrappedSpaceKey: "YWxpY2Utc3BhY2Uta2V5LXYy", WrappedPrevKey: "d3JhcHBlZC1wcmV2LWtleQ==", EncryptedProfile: "YWxpY2UtcHJvZmlsZS12Mg=="}
+	for ; space.CurrentVersion < maxSpaceKeyVersions; space.CurrentVersion++ {
+		request.KeyVersion = space.CurrentVersion
+		_, err = module.Spaces.RotateKey(ctx, space, request)
+		require.NoError(t, err)
+	}
+	request.KeyVersion = space.CurrentVersion
+	_, err = module.Spaces.RotateKey(ctx, space, request)
+	var apiErr *ente.ApiError
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, "space key cannot be changed again", apiErr.Message)
 }
 
 func TestUpdateProfileRejectsStaleKeyVersion(t *testing.T) {

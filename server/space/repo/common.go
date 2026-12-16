@@ -28,6 +28,8 @@ const spaceRecordSelectColumns = `
 	s.current_version,
 	s.public_key,
 	s.encrypted_secret_key,
+	s.pq_public_key,
+	s.pq_encrypted_secret_key,
 	s.referred_by_space_id,
 	avatar.object_id AS avatar_object_id,
 	avatar.key_version AS avatar_key_version,

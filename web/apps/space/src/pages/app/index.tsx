@@ -49,6 +49,7 @@ const Page: React.FC = () => {
     } = useSpaceAppState();
     const [friendRequestSentToastName, setFriendRequestSentToastName] =
         useState<string>();
+    const [isInviterNotReady, setIsInviterNotReady] = useState(false);
     const [isAddFriendOpen, setIsAddFriendOpen] = useState(false);
     const [friendRequests, setFriendRequests] = useState<SpaceFriendRequest[]>(
         [],
@@ -94,6 +95,7 @@ const Page: React.FC = () => {
         if (!sentFriend) return;
 
         setFriendRequestSentToastName(sentFriend.username.trim());
+        setIsInviterNotReady(!!sentFriend.notReady);
     }, [router.isReady]);
 
     useEffect(() => {
@@ -286,6 +288,7 @@ const Page: React.FC = () => {
             <HomeScreen
                 feedItems={feedItems}
                 friendRequestSentToastName={friendRequestSentToastName}
+                isInviterNotReady={isInviterNotReady}
                 hasFeedLoadMoreError={hasFeedLoadMoreError}
                 hasMoreFeedItems={!isFeedLoading && Boolean(feedNextCursor)}
                 isFeedLoading={isFeedLoading}

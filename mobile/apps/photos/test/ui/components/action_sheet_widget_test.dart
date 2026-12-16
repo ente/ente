@@ -1,8 +1,9 @@
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
-import "package:flutter_test/flutter_test.dart";
-import "package:photos/ente_theme_data.dart";
 import "package:ente_strings/ente_strings.dart";
+import "package:ente_ui/theme/material_compatibility.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
+import "package:photos/ente_theme_data.dart";
 import "package:photos/models/button_result.dart";
 import "package:photos/ui/components/action_sheet_widget.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
@@ -123,6 +124,7 @@ Future<void> _pumpLauncher(
 ) async {
   await tester.pumpWidget(
     MaterialApp(
+      builder: buildWithLegacyMaterial,
       theme: darkThemeData,
       localizationsDelegates: StringsLocalizations.localizationsDelegates,
       supportedLocales: StringsLocalizations.supportedLocales,

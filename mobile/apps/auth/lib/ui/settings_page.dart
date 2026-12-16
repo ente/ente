@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ente_accounts/models/user_details.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/onboarding/view/onboarding_page.dart';
@@ -28,7 +29,7 @@ import 'package:ente_ui/components/settings/app_engagement_section.dart';
 import 'package:ente_ui/components/settings/more_from_ente_footer.dart';
 import 'package:ente_ui/pages/settings_search_page.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -43,14 +44,15 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasLoggedIn = Configuration.instance.hasConfiguredAccount();
-    if (hasLoggedIn) {
-      UserService.instance.getUserDetailsV2().ignore();
-    }
+    final userDetails = hasLoggedIn
+        ? UserService.instance.getUserDetails()
+        : null;
+    userDetails?.ignore();
     return ValueListenableBuilder<String?>(
       valueListenable: emailNotifier,
       builder: (context, email, _) => _buildSettings(
         context,
-        hasLoggedIn: hasLoggedIn,
+        userDetails: userDetails,
         email: hasLoggedIn ? email : null,
       ),
     );
@@ -58,12 +60,12 @@ class SettingsPage extends StatelessWidget {
 
   Widget _buildSettings(
     BuildContext context, {
-    required bool hasLoggedIn,
+    required Future<UserDetails>? userDetails,
     required String? email,
   }) {
     final l10n = context.strings;
     final contents = <Widget>[];
-    if (hasLoggedIn) {
+    if (userDetails != null) {
       contents.add(
         SettingsItem(
           title: l10n.account,
@@ -150,7 +152,7 @@ class SettingsPage extends StatelessWidget {
       ),
     ]);
 
-    if (hasLoggedIn) {
+    if (userDetails != null) {
       contents.addAll([
         const SizedBox(height: Spacing.sm),
         SettingsItem(
@@ -166,7 +168,7 @@ class SettingsPage extends StatelessWidget {
     contents.addAll([
       const MoreFromEnteFooter(currentApp: ComponentApp.auth),
       const DeveloperSettingsWidget(),
-      const NotificationBannerWidget(),
+      NotificationBannerWidget(userDetails: userDetails),
       const SizedBox(height: 60),
     ]);
 

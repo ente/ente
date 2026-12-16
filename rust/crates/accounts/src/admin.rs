@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{AccountsClient, Result};
@@ -18,12 +18,14 @@ pub struct UserDetails {
     pub subscription: Option<Subscription>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Subscription {
     #[serde(rename = "productID")]
     pub product_id: String,
     pub storage: i64,
+    pub price: Option<String>,
+    pub period: Option<String>,
     pub expiry_time: i64,
     #[serde(rename = "originalTransactionID")]
     transaction_id: String,

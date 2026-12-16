@@ -7,8 +7,7 @@ import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/signed_in_event.dart';
 import 'package:ente_events/models/signed_out_event.dart';
 import 'package:ente_strings/ente_strings.dart';
-import "package:flutter/material.dart";
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:ente_ui/theme/material_compatibility.dart';
 import 'package:locker/core/locale.dart';
 import 'package:locker/services/collections/collections_service.dart';
 import 'package:locker/services/configuration.dart';
@@ -18,6 +17,7 @@ import 'package:locker/ui/pages/home_page.dart';
 import 'package:locker/ui/pages/onboarding_page.dart';
 import "package:locker/ui/settings/app_update_sheet.dart";
 import "package:locker/ui/settings/widgets/change_log_sheet.dart";
+import "package:material_ui/material_ui.dart";
 
 class App extends StatefulWidget {
   final Locale? locale;
@@ -59,7 +59,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       }
     });
     _signedInEvent = Bus.instance.on<SignedInEvent>().listen((event) {
-      UserService.instance.getUserDetailsV2().ignore();
+      UserService.instance.getUserDetails().ignore();
       LockerContactsDisplayService.scheduleEnsureReady();
       if (mounted) {
         setState(() {});
@@ -142,6 +142,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         ),
         initial: widget.savedThemeMode ?? AdaptiveThemeMode.system,
         builder: (lightTheme, dartTheme) => MaterialApp(
+          builder: buildWithLegacyMaterial,
           title: "ente",
           themeMode: ThemeMode.system,
           theme: lightTheme,
@@ -150,12 +151,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           locale: locale,
           supportedLocales: appSupportedLocales,
           localeListResolutionCallback: localResolutionCallBack,
-          localizationsDelegates: const [
-            StringsLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-          ],
+          localizationsDelegates: StringsLocalizations.localizationsDelegates,
           routes: _getRoutes,
         ),
       );

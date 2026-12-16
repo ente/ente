@@ -4,7 +4,6 @@ import 'package:ente_components/ente_components.dart';
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:locker/events/collections_updated_event.dart';
 import 'package:locker/models/selected_collections.dart';
 import 'package:locker/services/collections/collections_service.dart';
@@ -18,6 +17,7 @@ import "package:locker/ui/viewer/actions/collection_selection_overlay_bar.dart";
 import "package:locker/utils/collection_actions.dart";
 import 'package:locker/utils/collection_sort_util.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AllCollectionsPage extends StatefulWidget {
   const AllCollectionsPage({super.key});

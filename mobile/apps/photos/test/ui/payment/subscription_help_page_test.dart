@@ -1,14 +1,17 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
-import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/ui/common/web_page.dart";
 import "package:photos/ui/payment/subscription_help_page.dart";
 
+import "../component_fonts.dart";
+
 void main() {
+  setUpAll(() => loadComponentFont("Inter", ["Medium"]));
+
   testWidgets("subscription help lists all topics and opens Apple billing help", (
     tester,
   ) async {
@@ -72,12 +75,6 @@ Future<void> _showHelp(
   Locale locale, {
   NavigatorObserver? observer,
 }) async {
-  final inter = FontLoader("packages/ente_components/Inter")
-    ..addFont(
-      rootBundle.load("packages/ente_components/fonts/Inter-Medium.ttf"),
-    );
-  await inter.load();
-
   tester.view.physicalSize = const Size(320, 568);
   tester.view.devicePixelRatio = 1;
   tester.platformDispatcher.textScaleFactorTestValue = 2;

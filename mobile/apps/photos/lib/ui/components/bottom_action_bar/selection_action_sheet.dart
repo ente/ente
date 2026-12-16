@@ -6,8 +6,8 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/gestures.dart" show Drag;
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart" show ScrollDirection;
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart";
 
 class SelectionSheetAction {

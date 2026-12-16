@@ -1,12 +1,12 @@
 import 'package:dotted_border/dotted_border.dart';
 import "package:ente_components/ente_components.dart";
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:locker/extensions/collection_extension.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/configuration.dart';
 import 'package:locker/utils/collection_actions.dart';
 import 'package:locker/utils/collection_list_util.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CollectionSelectionWidget extends StatefulWidget {
   final List<Collection> collections;

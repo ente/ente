@@ -2,9 +2,9 @@ import "dart:io";
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
-import "package:flutter/material.dart";
 import "package:locker/ui/components/save_to_locker_banner.dart";
 import "package:locker/ui/pages/save_page.dart";
+import "package:material_ui/material_ui.dart";
 
 const _optionSpacing = 10.0;
 const _optionIconSize = 20.0;

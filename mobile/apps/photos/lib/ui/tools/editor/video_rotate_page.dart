@@ -1,5 +1,5 @@
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/ui/tools/editor/video_editor/video_editor_bottom_action.dart";
 import "package:photos/ui/tools/editor/video_editor/video_editor_controller.dart";
 import "package:photos/ui/tools/editor/video_editor/video_editor_main_actions.dart";

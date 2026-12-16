@@ -1,11 +1,8 @@
 use super::{
-    AccountSpaceCtx, MESSAGE_KIND_POKE, MESSAGE_KIND_POST_REPLY, MESSAGE_KIND_REGULAR,
+    AccountSpaceCtx, MESSAGE_KIND_POKE, MESSAGE_KIND_POST_REPLY, MESSAGE_KIND_REGULAR, pq,
     retain_content_error, validate_message_payload,
 };
-use crate::crypto::{
-    decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key, open_with_keypair,
-    seal_with_public_key,
-};
+use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key};
 use crate::error::{Error, Result};
 use crate::models::{
     ConversationChatSummary, Conversations, Message, MessageActivity, MessageContent, MessagePage,
@@ -314,7 +311,7 @@ impl AccountSpaceCtx {
         let request = self
             .message_request_for_payload(
                 sender_space_id,
-                &friend.public_key,
+                &friend,
                 &payload,
                 None,
                 notification_kind.map(str::to_owned),
@@ -356,7 +353,7 @@ impl AccountSpaceCtx {
         let request = self
             .message_request_for_payload(
                 sender_space_id,
-                &friend.public_key,
+                &friend,
                 &payload,
                 Some(reply_message_id),
                 None,
@@ -413,13 +410,7 @@ impl AccountSpaceCtx {
             reply_object_key: object_key.map(str::to_owned),
         };
         let request = self
-            .message_request_for_payload(
-                sender_space_id,
-                &post.author.public_key,
-                &payload,
-                None,
-                None,
-            )
+            .message_request_for_payload(sender_space_id, &post.author, &payload, None, None)
             .await?;
         let path = format!("/spaces/{sender_space_id}/posts/{post_id}/reply");
         let response = self
@@ -458,10 +449,9 @@ impl AccountSpaceCtx {
         encrypted_message_key: &str,
         message_cipher: &str,
     ) -> Result<MessagePayload> {
-        let identity = self.space_identity_for(space_id).await?;
-        let sealed_key = b64::decode(encrypted_message_key)?;
-        let message_key =
-            open_with_keypair(&sealed_key, &identity.public_key, &identity.secret_key)?;
+        let message_key = self
+            .open_sealed(space_id, encrypted_message_key, pq::MESSAGE_KEY_INFO)
+            .await?;
         let packed_message = b64::decode(message_cipher)?;
         let plaintext = decrypt_secretbox_payload(&message_key, &packed_message)?;
         let mut payload: MessagePayload = serde_json::from_slice(&plaintext)
@@ -531,24 +521,28 @@ impl AccountSpaceCtx {
     async fn message_request_for_payload(
         &self,
         sender_space_id: &str,
-        recipient_public_key: &str,
+        recipient: &SpaceActorResponse,
         payload: &MessagePayload,
         reply_message_id: Option<&str>,
         notification_kind: Option<String>,
     ) -> Result<CreateMessageRequest> {
-        let identity = self.space_identity_for(sender_space_id).await?;
-        let recipient_public_key = b64::decode(recipient_public_key)?;
         let message_key = generate_key();
         let plaintext = serde_json::to_vec(payload)
             .map_err(|err| Error::InvalidInput(format!("invalid message payload: {err}")))?;
         validate_message_payload(payload, plaintext.len())?;
-        let sender_key = seal_with_public_key(&message_key, &identity.public_key)?;
-        let recipient_key = seal_with_public_key(&message_key, &recipient_public_key)?;
+        let (sender_encrypted_message_key, recipient_encrypted_message_key) = self
+            .seal_for_both(
+                sender_space_id,
+                recipient,
+                &message_key,
+                pq::MESSAGE_KEY_INFO,
+            )
+            .await?;
         Ok(CreateMessageRequest {
             message_id: None,
             message_cipher: b64::encode(&encrypt_secretbox_payload(&message_key, &plaintext)?),
-            sender_encrypted_message_key: b64::encode(&sender_key),
-            recipient_encrypted_message_key: b64::encode(&recipient_key),
+            sender_encrypted_message_key,
+            recipient_encrypted_message_key,
             reply_message_id: reply_message_id.map(ToOwned::to_owned),
             notification_kind,
         })

@@ -10,6 +10,7 @@ export interface SpaceInviteRoute extends PendingSpaceInvite {
 export interface SpaceInviteFriendSummary {
     fullName: string;
     username: string;
+    notReady?: boolean;
 }
 
 export type SpaceInviteIntent = "like" | "reply";

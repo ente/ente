@@ -8,9 +8,9 @@ import "package:ente_ui/utils/toast_util.dart";
 import "package:ente_utils/email_util.dart";
 import "package:ente_utils/platform_util.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:locker/core/constants.dart";
 import "package:locker/services/feature_flag_service.dart";
+import "package:material_ui/material_ui.dart";
 import "package:url_launcher/url_launcher_string.dart";
 
 class SupportPage extends StatelessWidget {

@@ -1,5 +1,5 @@
-import "package:flutter/material.dart";
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/rewind/rewind_asset_store.dart";
 import "package:photos/src/rust/api/rewind_api.dart" as rust;

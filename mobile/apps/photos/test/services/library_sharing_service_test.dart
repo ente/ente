@@ -370,10 +370,7 @@ class _FakeUserService extends Mock implements UserService {
   }
 
   @override
-  Future<UserDetails> getUserDetailsV2({
-    bool memoryCount = true,
-    bool shouldCache = true,
-  }) async {
+  Future<UserDetails> getUserDetails() async {
     userDetailsFetches++;
     if (userDetailsError != null) {
       throw userDetailsError!;

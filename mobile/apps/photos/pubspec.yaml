@@ -9,7 +9,7 @@ environment:
   sdk: ">=3.10.0 <4.0.0"
 
 dependencies:
-  adaptive_theme: 3.7.2
+  adaptive_theme: 3.8.0
   android_intent_plus: 5.3.0
   app_links: 6.4.1
   archive: 4.0.9
@@ -22,6 +22,7 @@ dependencies:
   crypto: 3.0.7
   cupertino_http: 3.1.1
   cupertino_icons: 1.0.8
+  cupertino_ui: 1.1.8
   defer_pointer: 0.0.2
   device_info_plus: 11.5.0
   dio: 5.11.1
@@ -102,8 +103,6 @@ dependencies:
   flutter_image_compress: 2.4.0
   flutter_inappwebview: 6.1.5
   flutter_local_notifications: 19.3.0
-  flutter_localizations:
-    sdk: flutter
   flutter_map: 8.3.1
   flutter_rust_bridge: 2.13.0
   # Version 9.2.4 leaves lock-screen keys behind after an app reinstall.
@@ -117,7 +116,7 @@ dependencies:
   flutter_staggered_grid_view: 0.7.0
   flutter_svg: 2.3.0
   flutter_timezone: 4.1.1
-  fluttertoast: 8.2.14
+  fluttertoast: 10.0.3
   fraction: 5.0.5
   freezed_annotation: 3.1.0
   home_widget: 0.8.0
@@ -133,6 +132,7 @@ dependencies:
   local_auth_android: 2.0.8
   local_auth_darwin: 2.0.3
   logging: 1.3.0
+  material_ui: 1.14.0
   media_extension:
     path: plugins/media_extension
   media_kit: 1.2.2
@@ -161,8 +161,8 @@ dependencies:
   permission_handler: 12.0.1
   photo_manager: 3.11.0
   photo_manager_image_provider: 2.2.0
-  pinput: 5.0.2
-  pro_image_editor: 13.3.1
+  pinput: 7.0.0
+  pro_image_editor: 14.0.0
   random_access_source: 4.3.1
   receive_sharing_intent: # pub.dev is behind
     git:
@@ -170,8 +170,8 @@ dependencies:
       ref: 2cea396843cd3ab1b5ec4334be4233864637874e
   rive: 0.14.11
   scrollable_positioned_list: 0.3.8
-  sentry: 9.6.0
-  sentry_flutter: 9.6.0
+  sentry: 9.30.2
+  sentry_flutter: 9.30.2
   share_plus: 12.0.0
   shared_preferences: 2.5.4
   sqlite3_flutter_libs: 0.5.41

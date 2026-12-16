@@ -2,8 +2,8 @@ import "dart:async";
 import "dart:math";
 import "dart:ui" show lerpDouble;
 
-import "package:flutter/material.dart";
 import "package:flutter_svg/flutter_svg.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_page_scope.dart";

@@ -3,7 +3,7 @@ import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dar
 import 'package:ente_lock_screen/ui/app_lock.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/settings/theme_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ThemeSettingsPage extends StatefulWidget {
   const ThemeSettingsPage({super.key});

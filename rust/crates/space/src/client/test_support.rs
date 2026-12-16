@@ -34,6 +34,7 @@ pub(crate) fn test_account_ctx_with_space_root_key(
             SpaceIdentity {
                 public_key,
                 secret_key: SecretVec::new(secret_key),
+                pq_secret_key: None,
             },
         );
     ctx
@@ -62,6 +63,7 @@ pub(crate) fn owned_space_response(
         "rootWrappedSpaceKey": b64::encode(
             &encrypt_secretbox_payload(space_root_key, space_key).expect("space key wrap")
         ),
+        "pqEncryptedSecretKey": "unused",
         "encryptedProfile": "",
         "keyVersion": key_version
     }])

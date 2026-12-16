@@ -1,7 +1,7 @@
 import "dart:ui" as ui show ImageFilter;
 
 import "package:ente_components/theme/theme.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class MapFooterBlend extends StatelessWidget {
   const MapFooterBlend({super.key});

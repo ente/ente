@@ -1,5 +1,5 @@
 import 'package:ente_qr_scanner/ente_qr_scanner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ScannerCameraView extends StatefulWidget {
   const ScannerCameraView({

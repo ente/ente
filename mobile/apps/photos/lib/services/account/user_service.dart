@@ -2,13 +2,14 @@ import 'dart:async';
 import "dart:io";
 
 import 'package:dio/dio.dart';
+import 'package:ente_account_settings/account_settings.dart';
 import "package:ente_base/models/accounts.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:ente_ui/components/buttons/resend_code_button.dart';
 import "package:flutter/foundation.dart";
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
 import "package:photos/events/account_configured_event.dart";
@@ -250,70 +251,49 @@ class UserService {
     return null;
   }
 
-  Future<UserDetails> getUserDetailsV2({
-    bool memoryCount = true,
-    bool shouldCache = true,
-  }) async {
+  Future<UserDetails> getUserDetails() async {
     _logger.info("Fetching user details");
-    final bool previousEmailMFAStatus = hasEmailMFAEnabled();
-    final previousTwoFactorStatus = hasEnabledTwoFactor();
-    final userDetails = await _gateway.getUserDetails(memoryCount: memoryCount);
-    if (shouldCache) {
-      await _preferences.setString(keyUserDetails, userDetails.toJson());
-      bool hasSecurityStatusChanged = false;
-      final profileData = userDetails.profileData;
-      if (profileData != null) {
-        final bool currentEmailMFAStatus = profileData.isEmailMFAEnabled;
-        await _preferences.setBool(kIsEmailMFAEnabled, currentEmailMFAStatus);
-        hasSecurityStatusChanged =
-            hasSecurityStatusChanged ||
-            previousEmailMFAStatus != currentEmailMFAStatus;
-        final currentTwoFactorStatus = profileData.isTwoFactorEnabled;
-        if (currentTwoFactorStatus != null) {
-          await _setTwoFactor(currentTwoFactorStatus);
-          hasSecurityStatusChanged =
-              hasSecurityStatusChanged ||
-              previousTwoFactorStatus != currentTwoFactorStatus;
-        }
+    final json = await _withAccountsClient(
+      (client) => client.accountDetailsJson(token: _config.getToken()!),
+    );
+    final userDetails = UserDetails.fromJson(json);
+    await _preferences.setString(keyUserDetails, userDetails.toJson());
+
+    final profile = userDetails.profileData;
+    if (profile != null) {
+      final twoFactor = profile.isTwoFactorEnabled;
+      final changed =
+          hasEmailMFAEnabled() != profile.isEmailMFAEnabled ||
+          (twoFactor != null && hasEnabledTwoFactor() != twoFactor);
+      await _preferences.setBool(kIsEmailMFAEnabled, profile.isEmailMFAEnabled);
+      if (twoFactor != null) {
+        await _setTwoFactor(twoFactor);
       }
-      if (hasSecurityStatusChanged) {
+      if (changed) {
         Bus.instance.fire(UserDetailsChangedEvent());
       }
-      if (userDetails.email != _config.getEmail()) {
-        await setEmail(userDetails.email);
-      }
+    }
+    if (userDetails.email != _config.getEmail()) {
+      await setEmail(userDetails.email);
     }
     return userDetails;
   }
 
   Future<void> logout(BuildContext context) async {
     try {
-      await _gateway.logout();
-      await Configuration.instance.logout();
+      final token = _config.getToken();
+      if (token != null) {
+        await logoutRemotely(
+          _getAccountsClient(),
+          token: token,
+          isProduction: endpointConfig.isProduction,
+        );
+        if (_config.getToken() != token) return;
+      }
+      await _config.logout();
       if (!context.mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
-      final bool silentlyIgnoreError =
-          (e is DioException && e.response?.statusCode == 401) ||
-          !endpointConfig.isProduction;
-
-      if (silentlyIgnoreError) {
-        if (!endpointConfig.isProduction) {
-          _logger.info(
-            "Custom endpoint detected, proceeding with local logout despite server error",
-          );
-        } else {
-          _logger.info("Token already invalid, proceeding with local logout");
-        }
-
-        await Configuration.instance.logout();
-
-        if (context.mounted) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
-        return;
-      }
-
       _logger.severe("Failed to logout", e);
       // Let the logout dialog close before showing the error.
       if (!context.mounted) return;
@@ -513,7 +493,12 @@ class UserService {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      await _gateway.changeEmail(email: email, ott: ott);
+      final userID = _config.getUserID();
+      await AccountSettings.instance.host.changeEmail(email, ott);
+      if (_config.getUserID() != userID || _config.getToken() == null) {
+        await dialog.hide();
+        return;
+      }
       await setEmail(email);
       await dialog.hide();
       if (context.mounted) {
@@ -524,33 +509,15 @@ class UserService {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
       Bus.instance.fire(UserDetailsChangedEvent());
-    } on DioException catch (e) {
-      await dialog.hide();
-      if (e.response != null && e.response!.statusCode == 403) {
-        if (!context.mounted) return;
-        await showAlertBottomSheet(
-          context,
-          title: context.strings.oops,
-          message: context.strings.thisEmailIsAlreadyInUse,
-          assetPath: 'assets/warning-grey.png',
-        );
-      } else {
-        if (!context.mounted) return;
-        await showAlertBottomSheet(
-          context,
-          title: context.strings.incorrectCode,
-          message: context.strings.authenticationFailedPleaseTryAgain,
-          assetPath: 'assets/warning-grey.png',
-        );
-      }
     } catch (e) {
       await dialog.hide();
       _logger.warning(e);
       if (!context.mounted) return;
+      final (title, message) = changeEmailError(context, e);
       await showAlertBottomSheet(
         context,
-        title: context.strings.oops,
-        message: context.strings.verificationFailedPleaseTryAgain,
+        title: title,
+        message: message,
         assetPath: 'assets/warning-grey.png',
       );
     }
@@ -1077,7 +1044,9 @@ class UserService {
     );
     await dialog.show();
     try {
-      await _gateway.disableTwoFactor();
+      await _withAccountsClient(
+        (client) => client.disableTwoFactor(token: _config.getToken()!),
+      );
       await _setTwoFactor(false);
       await dialog.hide();
       Bus.instance.fire(UserDetailsChangedEvent());

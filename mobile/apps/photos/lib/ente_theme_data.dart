@@ -3,7 +3,7 @@ import 'package:ente_components/theme/colors.dart'
 import 'package:ente_components/theme/text_styles.dart' as component;
 import 'package:ente_components/theme/theme.dart'
     show ComponentColorTokens, ComponentTheme;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/theme/colors.dart';
 import 'package:photos/theme/ente_theme.dart';
 
@@ -50,7 +50,11 @@ final lightThemeData = ThemeData(
     bodyLarge: const TextStyle(color: Colors.orange),
   ),
   cardColor: const Color.fromRGBO(250, 250, 250, 1.0),
+  bottomSheetTheme: const BottomSheetThemeData(
+    modalBarrierColor: Colors.black54,
+  ),
   dialogTheme: const DialogThemeData(
+    barrierColor: Colors.black54,
     backgroundColor: Color.fromRGBO(250, 250, 250, 1.0),
     titleTextStyle: TextStyle(
       color: Colors.black,
@@ -134,7 +138,11 @@ final darkThemeData = ThemeData(
     elevation: 0,
   ),
   cardColor: const Color.fromRGBO(10, 15, 15, 1.0),
+  bottomSheetTheme: const BottomSheetThemeData(
+    modalBarrierColor: Colors.black54,
+  ),
   dialogTheme: const DialogThemeData(
+    barrierColor: Colors.black54,
     backgroundColor: Color.fromRGBO(15, 15, 15, 1.0),
     titleTextStyle: TextStyle(
       color: Colors.white,

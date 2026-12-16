@@ -35,7 +35,7 @@ You can view your 2FA codes at [auth.ente.com](https://auth.ente.com). For addin
 
 ## 🧑‍💻 Build from source
 
-1. Install [Flutter v3.47.8](https://flutter.dev/docs/get-started/install) and [Rust](https://www.rust-lang.org/tools/install).
+1. Install [Flutter v3.50.3](https://flutter.dev/docs/get-started/install) and [Rust](https://www.rust-lang.org/tools/install).
 
 2. Pull in submodules with `git submodule update --init --recursive`
 

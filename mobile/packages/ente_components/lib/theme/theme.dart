@@ -1,6 +1,6 @@
 import 'package:ente_components/theme/colors.dart';
 import 'package:ente_components/theme/text_styles.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Figma: https://www.figma.com/design/BuBNPPytxlVnqfmCUW0mgz/Ente-Visual-Design?node-id=57-6281&m=dev
 class ComponentTheme {
@@ -68,7 +68,12 @@ class ComponentTheme {
         labelSmall: TextStyles.tiny,
       ),
       popupMenuTheme: PopupMenuThemeData(color: colors.fillLight),
+      drawerTheme: const DrawerThemeData(scrimColor: Colors.black54),
+      bottomSheetTheme: const BottomSheetThemeData(
+        modalBarrierColor: Colors.black54,
+      ),
       dialogTheme: DialogThemeData(
+        barrierColor: Colors.black54,
         backgroundColor: colors.fillLight,
         surfaceTintColor: Colors.transparent,
       ),

@@ -20,6 +20,10 @@ struct SpaceEntityKeyResponse {
 }
 
 pub async fn open_ctx(endpoint: &str, account: &TestAccount) -> AccountSpaceCtx {
+    AccountSpaceCtx::open(sign_in(endpoint, account).await).expect("space context should open")
+}
+
+pub async fn sign_in(endpoint: &str, account: &TestAccount) -> OpenAccountSpaceCtxInput {
     let space_root_key = ensure_space_root_key(endpoint, account).await;
     let session = http::Http::new()
         .expect("HTTP client")
@@ -36,7 +40,7 @@ pub async fn open_ctx(endpoint: &str, account: &TestAccount) -> AccountSpaceCtx 
         .await
         .expect("space session create response parse failed");
 
-    AccountSpaceCtx::open(OpenAccountSpaceCtxInput {
+    OpenAccountSpaceCtxInput {
         base_url: endpoint.to_string(),
         space_session_token: Some(session.session_token),
         space_root_key,
@@ -44,8 +48,7 @@ pub async fn open_ctx(endpoint: &str, account: &TestAccount) -> AccountSpaceCtx 
         user_agent: Some(USER_AGENT.to_string()),
         client_package: Some(CLIENT_PACKAGE.to_string()),
         client_version: Some(USER_AGENT.to_string()),
-    })
-    .expect("space context should open")
+    }
 }
 
 async fn ensure_space_root_key(endpoint: &str, account: &TestAccount) -> Vec<u8> {

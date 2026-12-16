@@ -5,7 +5,7 @@
 // found in the LICENSE file.
 
 import 'package:flutter/gestures.dart';
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 const double _kScrollbarThickness = 8.0;
 const double _kScrollbarThicknessWithTrack = 12.0;

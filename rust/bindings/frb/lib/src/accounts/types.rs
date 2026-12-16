@@ -270,6 +270,14 @@ impl AccountsClient {
         .map_err(Into::into)
     }
 
+    pub async fn logout(&self, token: String) -> Result<(), AccountsError> {
+        self.0
+            .with_auth_token(token)
+            .logout()
+            .await
+            .map_err(Into::into)
+    }
+
     pub async fn setup_two_factor(&self, token: String) -> Result<TwoFactorSecret, AccountsError> {
         self.0
             .with_auth_token(token)
@@ -296,6 +304,14 @@ impl AccountsClient {
         .map_err(Into::into)
     }
 
+    pub async fn disable_two_factor(&self, token: String) -> Result<(), AccountsError> {
+        self.0
+            .with_auth_token(token)
+            .disable_two_factor()
+            .await
+            .map_err(Into::into)
+    }
+
     pub async fn passkey_management_url(
         &self,
         token: String,
@@ -305,6 +321,21 @@ impl AccountsClient {
         lifecycle::passkey_management_url(&self.0.with_auth_token(token), &recovery_key)
             .await
             .map_err(Into::into)
+    }
+
+    pub async fn account_details_json(&self, token: String) -> Result<String, AccountsError> {
+        let details = self
+            .0
+            .with_auth_token(token)
+            .account_details()
+            .await
+            .map_err(|error| match error {
+                Error::Http(error) if error.status_code() == Some(401) => {
+                    AccountsError::SessionInvalid
+                }
+                _ => error.into(),
+            })?;
+        serde_json::to_string(&details).map_err(|error| Error::from(error).into())
     }
 
     pub async fn set_source(&self, token: String, source: String) -> Result<(), AccountsError> {

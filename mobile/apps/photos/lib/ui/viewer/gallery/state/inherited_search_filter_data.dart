@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart" show isLocalGalleryMode;
 import "package:photos/ui/viewer/gallery/state/search_filter_data_provider.dart";
 
