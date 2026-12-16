@@ -8,7 +8,7 @@ import {
 } from "ente-accounts/services/accounts-db";
 import { generateSignupKeys as rustGenerateSignupKeys } from "ente-accounts/services/crypto";
 import { generateInteractiveKeyAttributes } from "ente-accounts/services/key-attributes";
-import { appName } from "ente-base/app";
+import { appName, isExtension } from "ente-base/app";
 import { namedError } from "ente-base/error";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
 import log from "ente-base/log";
@@ -243,16 +243,24 @@ export const remoteLogoutIfNeeded = async () => {
         return;
     }
 
-    const res = await fetch(await apiURL("/users/logout"), {
+    const request = fetch(await apiURL("/users/logout"), {
         method: "POST",
         headers: await authenticatedRequestHeaders(),
-    });
-    if (res.status == 401) {
+        ...(isExtension && {
+            keepalive: true,
+            signal: AbortSignal.timeout(5000),
+        }),
+    }).then((res) => {
         // A 401 is expected when the token has already expired; ignore it.
+        if (res.status != 401) ensureOk(res);
+    });
+    if (isExtension) {
+        void request.catch((e: unknown) =>
+            log.error("Remote logout failed", e),
+        );
         return;
     }
-
-    ensureOk(res);
+    await request;
 };
 
 // The interactive KEK and the key attributes this function saves are local

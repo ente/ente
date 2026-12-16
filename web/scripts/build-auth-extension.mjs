@@ -54,6 +54,13 @@ const popup = path.join(
 );
 const html = fs.readFileSync(popup, "utf8");
 if (!html.includes("<head>")) throw new Error("Missing popup <head>");
+const assets = [...html.matchAll(/(?:src|href)="(\/next\/[^"]+)"/g)];
+if (!assets.length || html.includes("/_next/"))
+    throw new Error("Unexpected Next.js popup asset paths");
+for (const [, asset] of assets) {
+    if (!fs.existsSync(path.join(extensionDir, asset)))
+        throw new Error(`Missing popup asset: ${asset}`);
+}
 const popupStyle = `<style>
     body { min-width: 400px; min-height: 284px; margin: 0; }
     @keyframes delaySpinner { from { visibility: hidden; } }

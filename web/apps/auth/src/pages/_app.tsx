@@ -3,7 +3,7 @@ import { isExtensionLogoutPending } from "@/services/extension";
 import { authLogout } from "@/services/logout";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
-import { CssBaseline } from "@mui/material";
+import { Button, CssBaseline, Stack } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
 import { AuthPageProvider } from "ente-accounts/components/auth/AuthPageProvider";
 import { savedLocalUser } from "ente-accounts/services/accounts-db";
@@ -22,6 +22,7 @@ import {
 } from "ente-base/components/utils/hooks-app";
 import { authTheme } from "ente-base/components/utils/theme";
 import { BaseContext, deriveBaseContext } from "ente-base/context";
+import log from "ente-base/log";
 import { logStartupBanner } from "ente-base/log-web";
 import { t } from "i18next";
 import type { AppProps } from "next/app";
@@ -32,7 +33,9 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
     useSetupLogs();
 
     const isI18nReady = useSetupI18n();
-    const [extensionReady, setExtensionReady] = useState(!isExtension);
+    const [extensionState, setExtensionState] = useState<
+        "loading" | "ready" | "error"
+    >(isExtension ? "loading" : "ready");
     const isChangingRoute = useIsRouteChangeInProgress();
     const { showMiniDialog, miniDialogProps } = useAttributedMiniDialog();
 
@@ -49,8 +52,9 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
                 url,
                 window.location.href,
             );
-            if (pathname.endsWith(".html")) return;
-            const file = pathname == "/" ? "/index.html" : `${pathname}.html`;
+            const route = pathname.replace(/\/$/, "");
+            if (route.endsWith(".html")) return;
+            const file = `${route || "/index"}.html`;
             window.history.replaceState(
                 window.history.state,
                 "",
@@ -62,7 +66,16 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
             routerEvents.off("routeChangeComplete", handleExtensionRouteChange);
     }, [routerEvents]);
 
-    const logout = useCallback(() => void authLogout(), []);
+    const handleExtensionError = useCallback((error: unknown) => {
+        log.error("Failed to clear the extension session", error);
+        setExtensionState("error");
+    }, []);
+
+    const logout = useCallback(() => {
+        if (!isExtension) return void authLogout();
+        setExtensionState("loading");
+        void authLogout().catch(handleExtensionError);
+    }, [handleExtensionError]);
 
     const baseContext = useMemo(
         () => deriveBaseContext({ logout, showMiniDialog }),
@@ -74,10 +87,10 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
         void isExtensionLogoutPending()
             .then(async (pending) => {
                 if (pending) await authLogout();
-                else setExtensionReady(true);
+                else setExtensionState("ready");
             })
-            .catch(baseContext.onGenericError);
-    }, [baseContext]);
+            .catch(handleExtensionError);
+    }, [handleExtensionError]);
 
     const title = isI18nReady ? t("title_auth") : staticAppTitle;
 
@@ -89,8 +102,21 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
 
             <BaseContext value={baseContext}>
                 <AuthPageProvider value={authPageConfig}>
-                    {!isI18nReady || !extensionReady ? (
+                    {!isI18nReady || extensionState === "loading" ? (
                         <LoadingIndicator />
+                    ) : extensionState === "error" ? (
+                        <Stack
+                            role="alert"
+                            sx={{ p: 3, gap: 2, alignItems: "center" }}
+                        >
+                            {t("generic_error_retry")}
+                            <Button
+                                variant="contained"
+                                onClick={() => window.location.reload()}
+                            >
+                                {t("retry")}
+                            </Button>
+                        </Stack>
                     ) : (
                         <>
                             {isChangingRoute && <TranslucentLoadingOverlay />}

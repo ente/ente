@@ -17,7 +17,10 @@ declare const chrome: {
             url: string;
             active: boolean;
         }) => Promise<{ id?: number }>;
-        get: (id: number) => Promise<{ windowId: number }>;
+        get: (
+            id: number,
+        ) => Promise<{ windowId: number; url?: string; pendingUrl?: string }>;
+        update: (id: number, options: { active: true }) => Promise<unknown>;
         getCurrent: () => Promise<{ id?: number } | undefined>;
         remove: (id: number) => Promise<void>;
     };
@@ -40,10 +43,18 @@ export const openExtensionSignIn = () =>
     navigator.locks.request("extension-sign-in", focusOrOpenSignIn);
 
 const focusOrOpenSignIn = async () => {
+    if (typeof (await extensionSession()) !== "string") {
+        window.location.reload();
+        return;
+    }
     const { signInTabID } = await chrome.storage.session.get("signInTabID");
     if (typeof signInTabID === "number") {
         const tab = await chrome.tabs.get(signInTabID).catch(() => undefined);
-        if (tab) {
+        if (
+            tab &&
+            (tab.pendingUrl ?? tab.url)?.startsWith(chrome.runtime.getURL(""))
+        ) {
+            await chrome.tabs.update(signInTabID, { active: true });
             await chrome.windows.update(tab.windowId, { focused: true });
             return;
         }
@@ -53,14 +64,22 @@ const focusOrOpenSignIn = async () => {
         url: chrome.runtime.getURL("index.html"),
         active: false,
     });
-    if (id === undefined) return;
-    await chrome.storage.session.set({ signInTabID: id });
-    await chrome.windows.create({
-        tabId: id,
-        type: "popup",
-        width: 440,
-        height: 720,
-    });
+    if (id === undefined) throw new Error("Missing extension sign-in tab");
+    try {
+        await chrome.storage.session.set({ signInTabID: id });
+        await chrome.windows.create({
+            tabId: id,
+            type: "popup",
+            width: 440,
+            height: 720,
+        });
+    } catch (e) {
+        await Promise.allSettled([
+            chrome.storage.session.remove("signInTabID"),
+            chrome.tabs.remove(id),
+        ]);
+        throw e;
+    }
 };
 
 export const shareExtensionUnlock = async (authenticatorKey: string | null) => {

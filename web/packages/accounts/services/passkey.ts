@@ -59,7 +59,8 @@ export const openPasskeyVerificationURL = ({
     // inflight value saved here.
     sessionStorage.setItem("inflightPasskeySessionID", passkeySessionID);
 
-    if (globalThis.electron || isExtension) window.open(destination);
+    if (isExtension) window.open(destination, "_blank", "noopener");
+    else if (globalThis.electron) window.open(destination);
     else window.location.href = destination;
 };
 
