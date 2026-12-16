@@ -267,7 +267,9 @@ void main() {
       completionCount++;
       return file;
     });
-    final uploadedFile = item.file..localID = null;
+    final uploadedFile = item.file
+      ..uploadedFileID = 42
+      ..localID = null;
 
     queue.complete(item, uploadedFile);
     queue.complete(item, _file('duplicate'));
@@ -275,6 +277,7 @@ void main() {
 
     expect(await result, same(uploadedFile));
     expect(completionCount, 1);
+    expect(queue.backupItems, isEmpty);
     expect(queue.sessionUploadCount, 0);
     expect(queue.hasPendingUploads, isFalse);
     expect(queue.isUploading, isFalse);
@@ -302,7 +305,6 @@ void main() {
     final error = _QueueError();
     final result = expectLater(item.completer.future, throwsA(same(error)));
 
-    item.file.localID = null;
     queue.fail(item, error);
     queue.finishAttempt(item);
 
@@ -312,6 +314,25 @@ void main() {
     expect(queue.backupItems['local-1']!.status, BackupItemStatus.retry);
     expect(queue.backupItems['local-1']!.error, same(error));
     await result;
+  });
+
+  test('failure without a local ID reports the error without retry', () async {
+    final changes = <BackupItemsChange>[];
+    final queue = UploadQueue(changes.add);
+    final item = queue.add(_file('local-1'), 1).item;
+    _start(queue);
+    final error = _QueueError();
+    final result = expectLater(item.completer.future, throwsA(same(error)));
+
+    item.file.localID = null;
+    queue.fail(item, error);
+    queue.finishAttempt(item);
+
+    await result;
+    expect(queue.hasPendingUploads, isFalse);
+    expect(queue.backupItems, isEmpty);
+    expect(queue.backupOwner('local-1'), isNull);
+    expect(changes.last.removedLocalIDs, {'local-1'});
   });
 
   test('removing the final item clears deferred session intents', () async {

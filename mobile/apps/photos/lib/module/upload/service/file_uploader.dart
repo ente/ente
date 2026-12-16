@@ -419,9 +419,12 @@ class FileUploader {
       }
     }
 
-    if ((file.localID ?? '') == '') {
-      _logger.severe('Trying to upload file with missing localID');
-      return file;
+    final lockKey = file.localID;
+    if (lockKey == null || lockKey.isEmpty) {
+      throw InvalidFileError(
+        "Missing local ID",
+        InvalidReason.sourceFileMissing,
+      );
     }
     if (!_allowUpload(collectionID)) {
       _logger.warning('Upload not allowed for collection $collectionID');
@@ -432,7 +435,6 @@ class FileUploader {
       return file;
     }
 
-    final String lockKey = file.localID!;
     bool isMultipartUpload = false;
 
     late final bool acquiredLock;

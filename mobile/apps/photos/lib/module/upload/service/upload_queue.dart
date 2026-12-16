@@ -133,9 +133,7 @@ class UploadQueue {
     _items.remove(localID);
     _resetSessionUploadCountIfEmpty();
     item.completer.complete(uploadedFile);
-    _backupItems.remove(localID);
-    _backupOwners.remove(localID);
-    _notifyBackupItemsChanged(removedLocalIDs: {localID});
+    _removeBackupItem(localID);
   }
 
   Future<EnteFile> moveToBackground(UploadQueueItem item) {
@@ -156,6 +154,10 @@ class UploadQueue {
     _items.remove(localID);
     _resetSessionUploadCountIfEmpty();
     item.completer.completeError(error);
+    if ((item.file.localID ?? '').isEmpty) {
+      _removeBackupItem(localID);
+      return;
+    }
     _setBackupStatus(localID, item, BackupItemStatus.retry, error: error);
   }
 
@@ -181,9 +183,8 @@ class UploadQueue {
     }
     if (_items.containsKey(localID)) {
       _setBackupStatus(localID, owner, BackupItemStatus.uploaded);
-    } else if (_backupItems.remove(localID) != null) {
-      _backupOwners.remove(localID);
-      _notifyBackupItemsChanged(removedLocalIDs: {localID});
+    } else {
+      _removeBackupItem(localID);
     }
   }
 
@@ -235,6 +236,12 @@ class UploadQueue {
   List<UploadQueueItem> get backgroundItems => _items.values
       .where((item) => item._status == _UploadStatus.inBackground)
       .toList();
+
+  void _removeBackupItem(String localID) {
+    _backupItems.remove(localID);
+    _backupOwners.remove(localID);
+    _notifyBackupItemsChanged(removedLocalIDs: {localID});
+  }
 
   void _removePendingUploads(List<String> localIDs, Error reason) {
     if (localIDs.isEmpty) {
