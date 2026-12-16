@@ -11,7 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_svg: 2.3.0
-  fluttertoast: 8.2.14
+  fluttertoast: 10.0.3
   hugeicons: 1.1.7
   material_ui: 1.14.0
 
