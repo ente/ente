@@ -1,10 +1,11 @@
+import "dart:async";
+
 import "package:dio/dio.dart";
 import "package:ente_cast/ente_cast.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:package_info_plus/package_info_plus.dart";
-import "package:photos/core/network/network.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/models/collection/collection.dart";
@@ -38,7 +39,7 @@ void main() {
   testWidgets("stop waits for revocation and a failed request can be retried", (
     tester,
   ) async {
-    final requests = _RevocationRequests();
+    final requests = _CastRequests();
     final transport = _FakeCastService(hasActiveSession: true);
     await _pumpCastButton(tester, requests, transport);
 
@@ -90,7 +91,7 @@ void main() {
   testWidgets("pairing stays blocked until revocation succeeds after retry", (
     tester,
   ) async {
-    final requests = _RevocationRequests();
+    final requests = _CastRequests();
     final transport = _FakeCastService(hasActiveSession: false);
     await _pumpCastButton(tester, requests, transport);
 
@@ -124,8 +125,7 @@ void main() {
     await tester.tap(find.text("Pair"));
     await tester.pump(const Duration(seconds: 1));
     expect(requests.pending, hasLength(1));
-    expect(requests.pending.single.$1.method, "GET");
-    expect(requests.pending.single.$1.path, "/cast/device-info/ABC123");
+    expect(requests.pairings, [("ABC123", 42)]);
     requests.fail();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -137,12 +137,9 @@ void main() {
 
 Future<void> _pumpCastButton(
   WidgetTester tester,
-  _RevocationRequests requests,
+  _CastRequests requests,
   CastService transport,
 ) async {
-  final originalNetworkClient = NetworkClient.instance;
-  NetworkClient.instance = _FakeNetworkClient(requests.dio);
-  addTearDown(() => NetworkClient.instance = originalNetworkClient);
   await tester.pumpWidget(
     MaterialApp(
       theme: lightThemeData,
@@ -154,7 +151,7 @@ Future<void> _pumpCastButton(
             onPressed: () => showCastSheet(
               context,
               _FakeCollection(),
-              gateway: CastGateway(requests.dio),
+              gateway: requests,
               transport: transport,
             ),
             child: const Text("Cast"),
@@ -165,34 +162,29 @@ Future<void> _pumpCastButton(
   );
 }
 
-class _RevocationRequests {
-  final dio = Dio();
-  final pending = <(RequestOptions, RequestInterceptorHandler)>[];
+class _CastRequests extends Fake implements CastGateway {
+  final pending = <Completer<void>>[];
+  final pairings = <(String, int)>[];
 
-  _RevocationRequests() {
-    dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) {
-          pending.add((options, handler));
-        },
-      ),
-    );
+  @override
+  Future<void> revokeAllTokens() {
+    final request = Completer<void>();
+    pending.add(request);
+    return request.future;
   }
 
-  void fail() {
-    final (options, handler) = pending.removeAt(0);
-    handler.reject(
-      DioException(
-        requestOptions: options,
-        type: DioExceptionType.connectionError,
-      ),
-    );
+  @override
+  Future<String?> pair(String code, int collectionID) async {
+    pairings.add((code, collectionID));
+    final request = Completer<void>();
+    pending.add(request);
+    await request.future;
+    return null;
   }
 
-  void succeed() {
-    final (options, handler) = pending.removeAt(0);
-    handler.resolve(Response<void>(requestOptions: options, statusCode: 200));
-  }
+  void fail() => pending.removeAt(0).completeError(StateError("failed"));
+
+  void succeed() => pending.removeAt(0).complete();
 }
 
 class _FakeCastService extends Fake implements CastService {
@@ -215,11 +207,7 @@ class _FakeCastService extends Fake implements CastService {
   }
 }
 
-class _FakeCollection extends Fake implements Collection {}
-
-class _FakeNetworkClient extends Fake implements NetworkClient {
+class _FakeCollection extends Fake implements Collection {
   @override
-  final Dio enteDio;
-
-  _FakeNetworkClient(this.enteDio);
+  int get id => 42;
 }

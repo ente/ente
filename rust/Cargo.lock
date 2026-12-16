@@ -2477,8 +2477,10 @@ dependencies = [
 name = "ente-cast"
 version = "0.0.0"
 dependencies = [
+ "ente-collections",
  "ente-core",
  "ente-live-photo",
+ "ente-test-support",
  "futures-util",
  "mockito",
  "serde",
@@ -2486,6 +2488,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "uuid",
  "zip",
 ]
 

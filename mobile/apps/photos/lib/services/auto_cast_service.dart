@@ -2,31 +2,16 @@ import "package:ente_cast/ente_cast.dart";
 import "package:logging/logging.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/models/collection/collection.dart";
-import "package:photos/src/rust/api/cast_api.dart";
-
-typedef CastPayloadEncoder =
-    PreparedCastPayload Function(
-      Collection collection,
-      String publicKey,
-      String? pqPublicKey,
-    );
-
-class AutoCastDeviceNotFoundException implements Exception {
-  const AutoCastDeviceNotFoundException();
-}
 
 class AutoCastService {
   AutoCastService({
     required CastService transport,
     required CastGateway gateway,
-    required CastPayloadEncoder encodePayload,
   }) : _transport = transport,
-       _gateway = gateway,
-       _encodePayload = encodePayload;
+       _gateway = gateway;
 
   final CastService _transport;
   final CastGateway _gateway;
-  final CastPayloadEncoder _encodePayload;
   final _serverDeviceIDs = <Object, String>{};
   final _logger = Logger("AutoCastService");
 
@@ -40,21 +25,7 @@ class AutoCastService {
       collectionID: collection.id,
     );
     try {
-      final publicKeys = await _gateway.getPublicKeys(code);
-      if (publicKeys == null) {
-        throw const AutoCastDeviceNotFoundException();
-      }
-      final prepared = _encodePayload(
-        collection,
-        publicKeys.publicKey,
-        publicKeys.pqPublicKey,
-      );
-      final deviceID = await _gateway.publishCastPayload(
-        code,
-        prepared.encryptedPayload,
-        collection.id,
-        prepared.castToken,
-      );
+      final deviceID = await _gateway.pair(code, collection.id);
       if (deviceID == null) {
         _logger.warning(
           "Cast server did not return a device ID; stop cannot revoke this "

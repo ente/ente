@@ -6,12 +6,10 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:logging/logging.dart";
 import "package:material_ui/material_ui.dart";
-import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/auto_cast_service.dart";
 import "package:photos/theme/ente_theme.dart";
-import "package:photos/ui/notification/toast.dart";
+import "package:photos/ui/cast/pairing_error.dart";
 import "package:photos/utils/dialog_util.dart";
 
 Future<void> showPairWithAutoSheet(
@@ -156,7 +154,8 @@ class _PairWithAutoSheetState extends State<_PairWithAutoSheet> {
       await Navigator.maybePop(context);
     } catch (e, s) {
       if (!mounted) return;
-      await _handleError(e, s);
+      _logger.severe("Failed to pair automatically", e, s);
+      await showCastPairingError(context, e);
     } finally {
       if (mounted) {
         setState(() => _devicesInProgress.remove(device));
@@ -197,23 +196,5 @@ class _PairWithAutoSheetState extends State<_PairWithAutoSheet> {
         ],
       ),
     );
-  }
-
-  Future<void> _handleError(Object error, StackTrace stackTrace) async {
-    final l10n = context.strings;
-    _logger.severe("Failed to pair automatically", error, stackTrace);
-    if (error is CastIPMismatchException) {
-      await showErrorDialog(
-        context,
-        l10n.castIPMismatchTitle,
-        l10n.castIPMismatchBody,
-      );
-      return;
-    }
-    if (error is AutoCastDeviceNotFoundException) {
-      showToast(context, l10n.deviceNotFound);
-      return;
-    }
-    await showGenericErrorDialog(context: context, error: error);
   }
 }

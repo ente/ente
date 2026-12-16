@@ -49,7 +49,6 @@ import 'package:photos/services/memory_share_service.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
 import "package:photos/settings/local_settings.dart";
-import "package:photos/src/rust/api/cast_api.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:photos/utils/dialog_util.dart";
@@ -932,21 +931,6 @@ class CollectionsService {
     _collectionIDToCollections[collection.id] = updatedCollection;
     Bus.instance.fire(ContactRelationshipsInvalidatedEvent());
     unawaited(_db.insert([updatedCollection]));
-  }
-
-  PreparedCastPayload prepareCastPayloadForCollection(
-    Collection collection,
-    String publicKey,
-    String? pqPublicKey,
-  ) {
-    return prepareCastPayload(
-      publicKey: publicKey,
-      pqPublicKey: pqPublicKey,
-      collectionId: collection.id,
-      collectionKey: CryptoUtil.bin2base64(
-        _shareableCollectionKey(collection.id),
-      ),
-    );
   }
 
   Uint8List _shareableCollectionKey(int collectionID) {

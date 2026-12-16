@@ -2,56 +2,30 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/widgets.dart";
 import "package:logging/logging.dart";
-import "package:photos/core/network/network.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/theme/ente_theme.dart";
-import "package:photos/ui/notification/toast.dart";
-import "package:photos/utils/dialog_util.dart";
-
-class _DeviceNotFoundException implements Exception {
-  const _DeviceNotFoundException();
-}
-
-Future<void> _pairWithCode(
-  BuildContext context,
-  Collection collection,
-  String code,
-) async {
-  final gw = CastGateway(NetworkClient.instance.enteDio);
-  final publicKeys = await gw.getPublicKeys(code);
-  if (publicKeys == null) {
-    throw const _DeviceNotFoundException();
-  }
-  final prepared = collectionsService.prepareCastPayloadForCollection(
-    collection,
-    publicKeys.publicKey,
-    publicKeys.pqPublicKey,
-  );
-  await gw.publishCastPayload(
-    code,
-    prepared.encryptedPayload,
-    collection.id,
-    prepared.castToken,
-  );
-}
+import "package:photos/ui/cast/pairing_error.dart";
 
 // The parent cast sheet revokes old single-cast sessions before offering pairing.
 Future<bool?> showPairWithCodeSheet(
   BuildContext context,
   Collection collection,
+  CastGateway gateway,
 ) async {
   return await showBottomSheetComponent<bool>(
     context: context,
-    builder: (_) => _PairWithCodeSheet(collection: collection),
+    builder: (_) =>
+        _PairWithCodeSheet(collection: collection, gateway: gateway),
   );
 }
 
 class _PairWithCodeSheet extends StatefulWidget {
   final Collection collection;
+  final CastGateway gateway;
 
-  const _PairWithCodeSheet({required this.collection});
+  const _PairWithCodeSheet({required this.collection, required this.gateway});
 
   @override
   State<_PairWithCodeSheet> createState() => _PairWithCodeSheetState();
@@ -93,33 +67,12 @@ class _PairWithCodeSheetState extends State<_PairWithCodeSheet> {
           variant: .primary,
           onTap: () async {
             try {
-              await _pairWithCode(context, widget.collection, _controller.text);
-              if (mounted) {
-                if (!context.mounted) return;
-                await Navigator.of(context).maybePop(true);
-              }
+              await widget.gateway.pair(_controller.text, widget.collection.id);
+              if (context.mounted) await Navigator.of(context).maybePop(true);
             } catch (e, s) {
-              if (e is _DeviceNotFoundException) {
-                if (context.mounted) {
-                  showToast(context, l10n.deviceNotFound);
-                }
-                rethrow;
-              } else if (e is CastIPMismatchException) {
-                if (context.mounted) {
-                  await showErrorDialog(
-                    context,
-                    l10n.castIPMismatchTitle,
-                    l10n.castIPMismatchBody,
-                  );
-                }
-                rethrow;
-              } else {
-                logger.severe('Failed to pair with code: ', e, s);
-                if (context.mounted) {
-                  await showGenericErrorDialog(context: context, error: e);
-                }
-                rethrow;
-              }
+              logger.severe("Failed to pair with code", e, s);
+              if (context.mounted) await showCastPairingError(context, e);
+              rethrow;
             }
           },
         ),

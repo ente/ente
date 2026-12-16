@@ -112,8 +112,7 @@ AutoCastService? _autoCastService;
 AutoCastService get autoCastService {
   _autoCastService ??= AutoCastService(
     transport: castService,
-    gateway: CastGateway(ServiceLocator.instance.enteDio),
-    encodePayload: collectionsService.prepareCastPayloadForCollection,
+    gateway: const CastGateway(),
   );
   return _autoCastService!;
 }
