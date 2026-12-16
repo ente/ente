@@ -281,32 +281,19 @@ class UserService {
 
   Future<void> logout(BuildContext context) async {
     try {
-      await _gateway.logout();
-      await Configuration.instance.logout();
+      final token = _config.getToken();
+      if (token != null) {
+        await logoutRemotely(
+          _getAccountsClient(),
+          token: token,
+          isProduction: endpointConfig.isProduction,
+        );
+        if (_config.getToken() != token) return;
+      }
+      await _config.logout();
       if (!context.mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
-      final bool silentlyIgnoreError =
-          (e is DioException && e.response?.statusCode == 401) ||
-          !endpointConfig.isProduction;
-
-      if (silentlyIgnoreError) {
-        if (!endpointConfig.isProduction) {
-          _logger.info(
-            "Custom endpoint detected, proceeding with local logout despite server error",
-          );
-        } else {
-          _logger.info("Token already invalid, proceeding with local logout");
-        }
-
-        await Configuration.instance.logout();
-
-        if (context.mounted) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
-        return;
-      }
-
       _logger.severe("Failed to logout", e);
       // Let the logout dialog close before showing the error.
       if (!context.mounted) return;
@@ -1057,7 +1044,9 @@ class UserService {
     );
     await dialog.show();
     try {
-      await _gateway.disableTwoFactor();
+      await _withAccountsClient(
+        (client) => client.disableTwoFactor(token: _config.getToken()!),
+      );
       await _setTwoFactor(false);
       await dialog.hide();
       Bus.instance.fire(UserDetailsChangedEvent());

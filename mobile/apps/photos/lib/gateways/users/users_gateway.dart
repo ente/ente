@@ -53,16 +53,8 @@ class UsersGateway {
     ];
   }
 
-  Future<void> logout() async {
-    await _enteDio.post("/users/logout");
-  }
-
   Future<void> setRecoveryKey(SetRecoveryKeyRequest request) async {
     await _enteDio.put("/users/recovery-key", data: request.toMap());
-  }
-
-  Future<void> disableTwoFactor() async {
-    await _enteDio.post("/users/two-factor/disable");
   }
 
   Future<String?> getPaymentToken() async {

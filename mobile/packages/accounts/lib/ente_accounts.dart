@@ -1,7 +1,6 @@
 export 'package:ente_base/models/accounts.dart';
 
 export 'models/bonus.dart';
-export 'models/set_recovery_key_request.dart';
 export 'models/subscription.dart';
 export 'models/user_details.dart';
 

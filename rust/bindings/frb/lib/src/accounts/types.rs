@@ -270,6 +270,14 @@ impl AccountsClient {
         .map_err(Into::into)
     }
 
+    pub async fn logout(&self, token: String) -> Result<(), AccountsError> {
+        self.0
+            .with_auth_token(token)
+            .logout()
+            .await
+            .map_err(Into::into)
+    }
+
     pub async fn setup_two_factor(&self, token: String) -> Result<TwoFactorSecret, AccountsError> {
         self.0
             .with_auth_token(token)
@@ -294,6 +302,14 @@ impl AccountsClient {
         )
         .await
         .map_err(Into::into)
+    }
+
+    pub async fn disable_two_factor(&self, token: String) -> Result<(), AccountsError> {
+        self.0
+            .with_auth_token(token)
+            .disable_two_factor()
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn passkey_management_url(
