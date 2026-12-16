@@ -8,10 +8,12 @@ class IconCircle extends StatelessWidget {
     required this.background,
     required this.child,
     this.inset = 0,
+    this.edgeColor,
   });
 
   final double size;
   final Color background;
+  final Color? edgeColor;
 
   // Keep the background from peeking through the antialiased edge.
   final double inset;
@@ -21,7 +23,7 @@ class IconCircle extends StatelessWidget {
   Widget build(BuildContext context) {
     final needsRing =
         Theme.of(context).brightness == Brightness.dark &&
-        background.computeLuminance() < 0.04;
+        (edgeColor ?? background).computeLuminance() < 0.04;
     return SizedBox.square(
       dimension: size,
       child: Stack(

@@ -55,12 +55,86 @@ void main() {
     expect(fit.scale, lessThan(1));
   });
 
+  test('a transparent cutout stays visible inside a dark tile or disc', () {
+    for (final round in [true, false]) {
+      final fit = websiteIconFitForPixels(
+        _pixels((x, y) {
+          if (round && !_disc(x, y, 32)) return _transparent;
+          return _inset(x, y, 20) ? _transparent : _black;
+        }),
+      );
+      expect(fit.background.toARGB32(), _white);
+      expect(fit.scale, 1);
+    }
+  });
+
+  test('a large glyph crossing a colored tile rim keeps its corners', () {
+    for (final ink in [_white, _black]) {
+      final fit = websiteIconFitForPixels(
+        _pixels((x, y) => _inset(x, y, 6) ? ink : _green),
+      );
+      expect(fit.background.toARGB32(), _green);
+      expect(fit.scale * 25.5 * 1.4142 / 32, inInclusiveRange(0.85, 0.87));
+    }
+  });
+
+  test('a round badge with transparent margins keeps its full size', () {
+    final fit = websiteIconFitForPixels(
+      _pixels((x, y) {
+        if (!_disc(x, y, 30)) return _transparent;
+        return _inset(x, y, 22) ? _white : _green;
+      }),
+    );
+    expect(fit.scale, 1);
+    expect(fit.background.toARGB32(), _green);
+  });
+
+  test('white artwork on transparency gets a contrasting background', () {
+    final fit = websiteIconFitForPixels(
+      _pixels((x, y) => _inset(x, y, 18) ? _white : _transparent),
+    );
+    expect(fit.background.computeLuminance(), lessThan(0.2));
+    expect(fit.scale, 1);
+  });
+
+  test('a disc on a white square hides the square corners', () {
+    final fit = websiteIconFitForPixels(
+      _pixels((x, y) => _disc(x, y, 32) ? _black : _white),
+    );
+    expect(fit.scale, 1);
+    expect(fit.edgeColor?.toARGB32(), _black);
+  });
+
+  test('a transparent square with rounded corners still fits', () {
+    final fit = websiteIconFitForPixels(
+      _pixels(
+        (x, y) => _inset(x, y, 3) && !_inset(x, y, 16) ? _green : _transparent,
+      ),
+    );
+    expect(fit.scale, lessThan(0.75));
+  });
+
+  test('a white tile with a transparent symbol keeps a dark cutout', () {
+    final fit = websiteIconFitForPixels(
+      _pixels((x, y) => _inset(x, y, 20) ? _transparent : _white),
+    );
+    expect(fit.background.computeLuminance(), lessThan(0.2));
+    expect(fit.edgeColor?.toARGB32(), _white);
+    expect(fit.scale, 1);
+  });
+
   test('a gradient tile fills the circle', () {
     final fit = websiteIconFitForPixels(
       _pixels((x, y) => 0xFF0000FF | (x * 3) << 16),
     );
     expect(fit.scale, 1);
   });
+}
+
+bool _disc(int x, int y, int radius) {
+  final dx = x + 0.5 - 32;
+  final dy = y + 0.5 - 32;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
 bool _inset(int x, int y, int margin) =>

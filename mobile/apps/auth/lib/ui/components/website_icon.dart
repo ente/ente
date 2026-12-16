@@ -64,18 +64,22 @@ class _WebsiteIconState extends State<WebsiteIcon> {
     final fit = _fit;
     if (fit == null) return widget.fallback;
     final size = widget.width * fit.scale;
-    return IconCircle(
-      size: widget.width,
-      background: fit.background,
-      inset: fit.scale == 1 ? 1 : 0,
-      child: Image.memory(
-        widget.bytes,
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => widget.fallback,
-      ),
+    return Image.memory(
+      widget.bytes,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      frameBuilder: (context, child, frame, _) {
+        if (frame == null) return widget.fallback;
+        return IconCircle(
+          size: widget.width,
+          background: fit.background,
+          edgeColor: fit.edgeColor,
+          inset: fit.edgeColor == null ? 0 : 1,
+          child: child,
+        );
+      },
+      errorBuilder: (_, _, _) => widget.fallback,
     );
   }
 }

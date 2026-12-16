@@ -8,7 +8,9 @@ import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
+import 'package:ente_auth/ui/components/icon_circle.dart';
 import 'package:ente_auth/ui/components/remote_icon_image.dart';
+import 'package:ente_auth/ui/components/website_icon.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/settings/general_settings_page.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
@@ -83,6 +85,9 @@ void main() {
         req.response.statusCode = 200;
         req.response.headers.contentType = ContentType('image', 'png');
         req.response.add(_validPng);
+      } else if (req.uri.path == '/v1/corrupt.example') {
+        req.response.headers.contentType = ContentType('image', 'png');
+        req.response.add(_validPng.sublist(0, 24));
       } else if (req.uri.path == '/v1/flaky.example') {
         req.response.statusCode = 503;
       } else {
@@ -243,7 +248,12 @@ void main() {
 
       await _waitForCondition(
         tester,
-        () => find.byType(Image).evaluate().length == 2,
+        () =>
+            tester
+                .widgetList<RawImage>(find.byType(RawImage))
+                .where((image) => image.image != null)
+                .length ==
+            2,
       );
 
       expect(find.byType(RemoteIconImage), findsNWidgets(2));
@@ -285,26 +295,73 @@ void main() {
     skip: rustTestSkipReason != null,
   );
 
-  testWidgets('a cached website icon paints on the first frame when reopened', (
-    tester,
-  ) async {
-    await PreferenceService.instance.setShouldFetchRemoteIcons(true);
-    final icon = _testApp(
-      const RemoteIconImage(host: 'zed.dev', width: 40, fallback: SizedBox()),
-    );
-    bool painted() => tester
-        .widgetList<RawImage>(find.byType(RawImage))
-        .any((image) => image.image != null);
+  testWidgets(
+    'duplicate rows share a decoded icon and reopen without a blank frame',
+    (tester) async {
+      const row = RemoteIconImage(
+        host: 'zed.dev',
+        width: 40,
+        fallback: SizedBox(),
+      );
+      final icons = _testApp(const Row(children: [row, row]));
+      bool painted() {
+        final images = tester.widgetList<RawImage>(find.byType(RawImage));
+        final count = images.where((image) => image.image != null).length;
+        expect(find.byType(IconCircle), findsNWidgets(count));
+        return count == 2;
+      }
 
-    await tester.pumpWidget(icon);
-    await _waitForCondition(tester, painted);
-    expect(painted(), isTrue);
+      await tester.pumpWidget(icons);
+      await _waitForCondition(tester, painted);
+      expect(painted(), isTrue);
+      final rows = tester.widgetList<WebsiteIcon>(find.byType(WebsiteIcon));
+      expect(rows.first.bytes, same(rows.last.bytes));
 
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(icon);
-    expect(painted(), isTrue);
-    expect(requestedPaths, ['/v1/zed.dev']);
-  }, skip: rustTestSkipReason != null);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(icons);
+      expect(painted(), isTrue);
+      expect(requestedPaths, ['/v1/zed.dev']);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'full dark artwork keeps its colors and has a dark mode outline',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: darkThemeData,
+          home: Center(
+            child: Builder(
+              builder: (context) =>
+                  IconUtils.instance.getIcon(context, 'Notesnook', width: 40),
+            ),
+          ),
+        ),
+      );
+      await _waitForCondition(
+        tester,
+        () => find.byType(IconCircle).evaluate().isNotEmpty,
+      );
+      expect(
+        tester.widget<SvgPicture>(find.byType(SvgPicture)).colorFilter,
+        isNull,
+      );
+      final decorations = tester.widgetList<DecoratedBox>(
+        find.descendant(
+          of: find.byType(IconCircle),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(
+        decorations.where(
+          (box) => (box.decoration as BoxDecoration).border != null,
+        ),
+        hasLength(1),
+      );
+    },
+    skip: rustTestSkipReason != null,
+  );
 
   testWidgets('wide bundled artwork stays inside the logo area', (
     tester,
@@ -447,6 +504,38 @@ void main() {
       );
 
       expect(requestedPaths, ['/v1/zed.dev']);
+    },
+    skip: rustTestSkipReason != null,
+  );
+
+  testWidgets(
+    'undecodable website icons cannot be selected from a fresh or cached lookup',
+    (tester) async {
+      await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+      await tester.pumpWidget(
+        _testApp(
+          CustomIconPage(
+            catalog: icons_api.emptyIconCatalog(),
+            currentIcon: '',
+          ),
+        ),
+      );
+      final field = find.byType(TextField);
+      for (final cached in [false, true]) {
+        await tester.enterText(field, 'corrupt.example');
+        await tester.pump();
+        if (!cached) await tester.tap(find.text('Fetch'));
+        await _waitForCondition(
+          tester,
+          () => find.text('No website icon found').evaluate().isNotEmpty,
+        );
+        expect(find.text('No website icon found'), findsOneWidget);
+        expect(find.text('Use website icon'), findsNothing);
+        expect(find.text('Retry'), findsNothing);
+        await tester.enterText(field, '');
+        await tester.pump();
+      }
+      expect(requestedPaths, ['/v1/corrupt.example']);
     },
     skip: rustTestSkipReason != null,
   );

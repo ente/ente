@@ -334,7 +334,12 @@ class _CustomIconPageState extends State<CustomIconPage> {
       return;
     }
 
-    final cached = RemoteIconService.instance.getCachedSync(host);
+    final service = RemoteIconService.instance;
+    final cached = service.getCachedSync(host);
+    if (cached != null && service.getCachedFit(host, cached) == null) {
+      unawaited(_fetchRemoteCandidate(host, cached: cached));
+      return;
+    }
     setState(() {
       _remoteHost = host;
       _remoteBytes = cached;
@@ -359,34 +364,29 @@ class _CustomIconPageState extends State<CustomIconPage> {
   Future<void> _fetchRemoteCandidate(
     String host, {
     bool bypassBackoff = false,
+    Uint8List? cached,
   }) async {
     setState(() {
       _remoteHost = host;
+      _remoteBytes = null;
       _remoteLoading = true;
       _remoteMissing = false;
       _remoteFailed = false;
     });
-    final result = await RemoteIconService.instance.fetchIcon(
-      host,
-      bypassBackoff: bypassBackoff,
-    );
+    final service = RemoteIconService.instance;
+    final result = cached == null
+        ? await service.fetchIcon(host, bypassBackoff: bypassBackoff)
+        : icons_api.IconFetchResult.found(bytes: cached);
+    Uint8List? decoded;
+    if (result case icons_api.IconFetchResult_Found(:final bytes)) {
+      if (await service.measureFit(host, bytes) != null) decoded = bytes;
+    }
     if (!mounted || _remoteHost != host) return;
     setState(() {
       _remoteLoading = false;
-      switch (result) {
-        case icons_api.IconFetchResult_Found(:final bytes):
-          _remoteBytes = bytes;
-          _remoteMissing = false;
-          _remoteFailed = false;
-        case icons_api.IconFetchResult_Missing():
-          _remoteBytes = null;
-          _remoteMissing = true;
-          _remoteFailed = false;
-        case icons_api.IconFetchResult_Unavailable():
-          _remoteBytes = null;
-          _remoteMissing = false;
-          _remoteFailed = true;
-      }
+      _remoteBytes = decoded;
+      _remoteFailed = result is icons_api.IconFetchResult_Unavailable;
+      _remoteMissing = decoded == null && !_remoteFailed;
     });
   }
 

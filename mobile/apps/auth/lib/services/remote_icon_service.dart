@@ -21,7 +21,7 @@ class RemoteIconService {
   icons_api.RemoteIconCache? _cache;
   String? _cacheDir;
   static const _maxFits = 200; // Match the Rust in-memory icon limit.
-  final Map<String, ({Uint8List bytes, WebsiteIconFit fit})> _fits = {};
+  final _fits = <String, _CachedIcon>{};
 
   Future<void> init() async {
     if (PreferenceService.instance.shouldFetchRemoteIcons()) {
@@ -87,30 +87,26 @@ class RemoteIconService {
   Uint8List? getCachedSync(String host) {
     final bytes = _cache?.getCached(host: host);
     final entry = _fits.remove(host);
-    if (entry == null || !listEquals(entry.bytes, bytes)) return bytes;
+    if (bytes == null) return null;
 
     // MemoryImage keys on byte identity. Rust returns a new copy on every read.
-    _fits[host] = entry;
-    return entry.bytes;
+    final icon = entry != null && listEquals(entry.bytes, bytes)
+        ? entry
+        : _CachedIcon(bytes);
+    _fits[host] = icon;
+    if (_fits.length > _maxFits) _fits.remove(_fits.keys.first);
+    return icon.bytes;
   }
 
   WebsiteIconFit? getCachedFit(String host, Uint8List bytes) {
-    final entry = _fits[host];
-    return identical(entry?.bytes, bytes) ? entry?.fit : null;
+    final icon = _fits[host];
+    return identical(icon?.bytes, bytes) ? icon?.fit : null;
   }
 
-  Future<WebsiteIconFit?> measureFit(String host, Uint8List bytes) async {
-    try {
-      final fit = await measureWebsiteIcon(bytes);
-      if (listEquals(_cache?.getCached(host: host), bytes)) {
-        _fits[host] = (bytes: bytes, fit: fit);
-        if (_fits.length > _maxFits) _fits.remove(_fits.keys.first);
-      }
-      return fit;
-    } catch (e, s) {
-      _logger.warning('Failed to measure website icon', e, s);
-      return null;
-    }
+  Future<WebsiteIconFit?> measureFit(String host, Uint8List bytes) {
+    final icon = _fits[host];
+    if (icon != null && identical(icon.bytes, bytes)) return icon.measurement;
+    return _CachedIcon(bytes).measurement;
   }
 
   Future<icons_api.IconFetchResult> fetchIcon(
@@ -121,7 +117,14 @@ class RemoteIconService {
     if (cache == null) {
       return const icons_api.IconFetchResult.unavailable();
     }
-    return cache.fetch(host: host, bypassBackoff: bypassBackoff);
+    final result = await cache.fetch(host: host, bypassBackoff: bypassBackoff);
+    if (result case icons_api.IconFetchResult_Found(:final bytes)) {
+      final cached = getCachedSync(host);
+      if (cached != null && listEquals(cached, bytes)) {
+        return icons_api.IconFetchResult.found(bytes: cached);
+      }
+    }
+    return result;
   }
 
   Future<String?> _cacheDirectory() async {
@@ -133,6 +136,23 @@ class RemoteIconService {
       return dir;
     } catch (e, s) {
       _logger.warning('Failed to resolve icon cache directory', e, s);
+      return null;
+    }
+  }
+}
+
+class _CachedIcon {
+  _CachedIcon(this.bytes);
+
+  final Uint8List bytes;
+  WebsiteIconFit? fit;
+  late final Future<WebsiteIconFit?> measurement = _measure();
+
+  Future<WebsiteIconFit?> _measure() async {
+    try {
+      return fit = await measureWebsiteIcon(bytes);
+    } catch (e, s) {
+      RemoteIconService._logger.warning('Failed to measure website icon', e, s);
       return null;
     }
   }

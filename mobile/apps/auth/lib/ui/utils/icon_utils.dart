@@ -95,10 +95,9 @@ class IconUtils {
     double width = 24,
   }) {
     final path = assetPath(icon);
-    // Icons marked as filled keep their own colors and cover the circle.
-    final rgb = icon.fill ? null : icon.rgb;
-    final background = rgb == null ? Colors.white : Color(0xff000000 | rgb);
-    final foreground = background.computeLuminance() > 0.30
+    final rgb = icon.rgb;
+    final color = rgb == null ? Colors.white : Color(0xff000000 | rgb);
+    final foreground = color.computeLuminance() > 0.30
         ? Colors.black
         : Colors.white;
     final artSize = width * (icon.fill ? 1 : 0.62);
@@ -107,12 +106,13 @@ class IconUtils {
       child: SvgPicture.asset(
         path,
         semanticsLabel: icon.title,
-        colorFilter: rgb == null
+        colorFilter: icon.fill || rgb == null
             ? null
             : ColorFilter.mode(foreground, BlendMode.srcIn),
         imageBuilder: (context, child) => IconCircle(
           size: width,
-          background: background,
+          background: icon.fill ? Colors.white : color,
+          edgeColor: color,
           inset: icon.fill ? 1 : 0,
           child: SizedBox.square(dimension: artSize, child: child),
         ),

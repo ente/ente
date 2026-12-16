@@ -199,6 +199,7 @@
     },
     {
       "title": "audiohub",
+      "hex": "440358",
       "fill": true
     },
     {
@@ -221,6 +222,7 @@
         "avenue.us",
         "Avenue Securities"
       ],
+      "hex": "00271F",
       "fill": true
     },
     {
@@ -237,6 +239,7 @@
     {
       "title": "AzurWare",
       "slug": "azurware",
+      "hex": "000000",
       "fill": true
     },
     {
@@ -273,6 +276,7 @@
       "altNames": [
         "Barberia Master"
       ],
+      "hex": "262428",
       "fill": true
     },
     {
@@ -325,6 +329,7 @@
     {
       "title": "Binance TR",
       "slug": "binance_tr",
+      "hex": "0B0C14",
       "fill": true
     },
     {
@@ -447,6 +452,7 @@
       "altNames": [
         "borg"
       ],
+      "hex": "263238",
       "fill": true
     },
     {
@@ -560,6 +566,7 @@
     },
     {
       "title": "ChangeNOW",
+      "hex": "2B2B36",
       "fill": true
     },
     {
@@ -746,6 +753,7 @@
     },
     {
       "title": "CSFloat",
+      "hex": "2F333E",
       "fill": true
     },
     {
@@ -860,11 +868,13 @@
     },
     {
       "title": "Discourse",
+      "hex": "000000",
       "fill": true
     },
     {
       "title": "DLsite",
       "slug": "dlsite",
+      "hex": "082A83",
       "fill": true
     },
     {
@@ -967,6 +977,7 @@
     {
       "title": "eClinicalWorks",
       "slug": "eclinicalworks",
+      "hex": "19344C",
       "fill": true
     },
     {
@@ -1031,6 +1042,7 @@
     },
     {
       "title": "Esketit",
+      "hex": "0B042C",
       "fill": true
     },
     {
@@ -1261,6 +1273,7 @@
         "green man gaming",
         "gmg"
       ],
+      "hex": "000000",
       "fill": true
     },
     {
@@ -1274,6 +1287,7 @@
     },
     {
       "title": "Guideline",
+      "hex": "150A45",
       "fill": true
     },
     {
@@ -1284,6 +1298,7 @@
     },
     {
       "title": "Habbo",
+      "hex": "211C1D",
       "fill": true
     },
     {
@@ -1315,6 +1330,7 @@
         "Hewlett Packard Enterprise",
         "Hewlett-Packard Enterprise"
       ],
+      "hex": "000000",
       "fill": true
     },
     {
@@ -1339,7 +1355,8 @@
       "slug": "htw-berlin"
     },
     {
-      "title": "HTX"
+      "title": "HTX",
+      "hex": "212121"
     },
     {
       "title": "Hudu"
@@ -1400,6 +1417,7 @@
     {
       "title": "ID.me",
       "slug": "id_me",
+      "hex": "000000",
       "fill": true
     },
     {
@@ -1595,6 +1613,7 @@
     },
     {
       "title": "Koofr",
+      "hex": "263238",
       "fill": true
     },
     {
@@ -1881,6 +1900,7 @@
     },
     {
       "title": "Mintos",
+      "hex": "000000",
       "fill": true
     },
     {
@@ -2102,6 +2122,7 @@
     },
     {
       "title": "Notesnook",
+      "hex": "000000",
       "fill": true
     },
     {
@@ -2159,6 +2180,7 @@
     {
       "title": "Onidel",
       "slug": "onidel",
+      "hex": "000000",
       "fill": true
     },
     {
@@ -2396,6 +2418,7 @@
     {
       "title": "Privacy.com",
       "slug": "privacy",
+      "hex": "232320",
       "fill": true
     },
     {
@@ -2585,6 +2608,7 @@
       "altNames": [
         "restream.io"
       ],
+      "hex": "000000",
       "fill": true
     },
     {
@@ -2712,7 +2736,8 @@
       ]
     },
     {
-      "title": "Sipgate"
+      "title": "Sipgate",
+      "hex": "212121"
     },
     {
       "title": "Skiff",
@@ -2758,7 +2783,8 @@
       ]
     },
     {
-      "title": "SMTP2GO"
+      "title": "SMTP2GO",
+      "hex": "212121"
     },
     {
       "title": "Snapchat"
@@ -2788,6 +2814,7 @@
       "altNames": [
         "Square Enix ID"
       ],
+      "hex": "000000",
       "fill": true
     },
     {
@@ -2802,6 +2829,7 @@
         "PAYDAY",
         "PAYDAY 3"
       ],
+      "hex": "000000",
       "fill": true
     },
     {
@@ -2887,6 +2915,7 @@
         "tebex.io",
         "buycraft"
       ],
+      "hex": "101010",
       "fill": true
     },
     {
@@ -2996,6 +3025,7 @@
     },
     {
       "title": "TorGuard",
+      "hex": "1D1F3D",
       "fill": true
     },
     {
@@ -3419,6 +3449,7 @@
         "X Videos",
         "xvideos.com"
       ],
+      "hex": "000000",
       "fill": true
     },
     {
