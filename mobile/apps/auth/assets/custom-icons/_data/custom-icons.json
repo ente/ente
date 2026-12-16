@@ -2735,6 +2735,10 @@
     {
       "title": "Tableau"
     },
+	  {
+      "title": "Tactical RMM",
+      "slug": "tacticalrmm",
+    },
     {
       "title": "Tally.so",
       "slug": "tally_so",
@@ -3309,16 +3313,9 @@
       "title": "ZOOM Platform",
       "slug": "zoom_platform"
     },
-        {
+    {
       "title": "Zyxel Nebula",
       "slug": "zyxel-nebula"
-    },
-    {
-      "title": "Tactical RMM",
-      "slug": "tacticalrmm",
-      "altNames": [
-        "TacticalRMM"
-      ]
     }
   ]
 }
