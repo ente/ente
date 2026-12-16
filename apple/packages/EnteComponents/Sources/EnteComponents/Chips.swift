@@ -53,7 +53,7 @@ public struct FilterChip: View {
     }
 
     private var background: Color {
-        selected ? (palette.isDark ? Color(hex: 0xF4F4F4) : Color(hex: 0x161616)) : palette.surface
+        selected ? palette.inverseBackground : palette.surface
     }
 
     private var foreground: Color {
@@ -88,7 +88,9 @@ public struct Tag: View {
                 .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? .white : (enabled ? palette.mutedText : palette.disabledText))
+        .foregroundStyle(
+            selected ? palette.onPrimary : (enabled ? palette.mutedText : palette.disabledText)
+        )
         .background(selected ? palette.primary : palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: EnteRadius.large, style: .continuous))
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -6,11 +6,20 @@ public struct Checkmark: View {
     @Environment(\.isEnabled) private var enabled
     private let label: String
     private let subtitle: String?
+    private let showsLabel: Bool
 
     public init(_ label: String, isOn: Binding<Bool>, subtitle: String? = nil) {
         _isOn = isOn
         self.label = label
         self.subtitle = subtitle
+        showsLabel = true
+    }
+
+    public init(isOn: Binding<Bool>, accessibilityLabel: String) {
+        _isOn = isOn
+        label = accessibilityLabel
+        subtitle = nil
+        showsLabel = false
     }
 
     public var body: some View {
@@ -18,7 +27,7 @@ public struct Checkmark: View {
         Button {
             isOn.toggle()
         } label: {
-            LabeledControl(label, subtitle: subtitle) {
+            LabeledControl(showsLabel ? label : nil, subtitle: subtitle) {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(fill)
                     .overlay {
@@ -32,7 +41,7 @@ public struct Checkmark: View {
                         if isOn {
                             Glyph.checkRounded.image.resizable().scaledToFit()
                                 .frame(width: 12, height: 12)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(palette.onPrimary)
                         }
                     }
                     .frame(width: 16, height: 16)
@@ -129,12 +138,12 @@ public struct EnteToggleStyle: ToggleStyle {
 private struct LabeledControl<Control: View>: View {
     @Environment(\.entePalette) private var palette
     @Environment(\.isEnabled) private var enabled
-    private let label: String
+    private let label: String?
     private let subtitle: String?
     private let control: Control
 
     init(
-        _ label: String,
+        _ label: String?,
         subtitle: String? = nil,
         @ViewBuilder control: () -> Control,
     ) {
@@ -144,18 +153,22 @@ private struct LabeledControl<Control: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: EnteSpacing.md) {
-            control
-            VStack(alignment: .leading, spacing: 0) {
-                Text(label)
-                    .font(EnteTypography.body)
-                    .foregroundStyle(enabled ? palette.text : palette.disabledText)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(EnteTypography.mini)
-                        .foregroundStyle(palette.mutedText)
+        if let label {
+            HStack(spacing: EnteSpacing.md) {
+                control
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(label)
+                        .font(EnteTypography.body)
+                        .foregroundStyle(enabled ? palette.text : palette.disabledText)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(EnteTypography.mini)
+                            .foregroundStyle(palette.mutedText)
+                    }
                 }
-            }
-        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        } else {
+            control.frame(width: 44, height: 44)
+        }
     }
 }

@@ -98,7 +98,7 @@ private struct ActionStyle: ButtonStyle {
             )
         }
         return switch variant {
-        case .primary: (pressed ? palette.primaryDarker : palette.primary, .white)
+        case .primary: (pressed ? palette.primaryDarker : palette.primary, palette.onPrimary)
         case .secondary: (pressed ? palette.fillDarkest : palette.fill, palette.text)
         case .neutral: (palette.text, palette.reverseText)
         case .critical: (pressed ? palette.dangerDarker : palette.danger, .white)

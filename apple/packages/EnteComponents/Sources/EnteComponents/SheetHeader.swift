@@ -21,7 +21,7 @@ public struct SheetHeader<Leading: View, Trailing: View>: View {
             leading
             Text(title)
                 .font(EnteTypography.heading2)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
             trailing

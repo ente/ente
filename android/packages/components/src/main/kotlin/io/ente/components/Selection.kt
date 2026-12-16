@@ -68,7 +68,7 @@ public fun Checkmark(
                     painterResource(R.drawable.component_check_rounded),
                     null,
                     Modifier.size(12.dp),
-                    tint = Color.White,
+                    tint = palette.onPrimary,
                 )
             }
         }
@@ -133,7 +133,7 @@ public fun Toggle(
         )
     val thumb by
         animateColorAsState(
-            if (checked) Color.White else palette.primary,
+            if (checked) palette.onPrimary else palette.primary,
             tween(EnteMotion.quick),
             label = "toggleThumb",
         )
