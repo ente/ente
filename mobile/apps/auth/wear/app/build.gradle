@@ -12,7 +12,7 @@ def keystoreProperties = new Properties()
 def keystoreFile = file('../../android/key.properties')
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProperties.load(it) }
 def localKeyPath = keystoreProperties.getProperty('storeFile')
-def rustJniLibs = layout.buildDirectory.dir('generated/rustJniLibs')
+def rustJniLibs = layout.buildDirectory.dir('generated/rustJniLibs').get().asFile
 
 android {
     namespace 'io.ente.auth.watch.app'
@@ -60,7 +60,7 @@ def buildRustJniLibs = tasks.register('buildRustJniLibs', Exec) {
     doFirst {
         def toolchain = file("${android.ndkDirectory}/toolchains/llvm/prebuilt").listFiles().find { it.isDirectory() }
         commandLine 'bash', rootProject.file('scripts/build-rust.sh'), toolchain, android.defaultConfig.minSdk,
-            rustJniLibs.get().asFile
+            rustJniLibs
     }
 }
 tasks.named('preBuild') { dependsOn buildRustJniLibs }
