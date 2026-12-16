@@ -1,7 +1,7 @@
-import { isSupportedImage as supportsImage } from "ente-photobook-layout-wasm";
 import { format } from "./bookFormats";
+import { isSupportedImage as supportsImage } from "./layoutWasm";
 
-export { imageMimeType } from "ente-photobook-layout-wasm";
+export { imageMimeType } from "./layoutWasm";
 
 export const isSupportedImage = (fileName: string, mimeType = "") =>
     supportsImage(fileName, mimeType);

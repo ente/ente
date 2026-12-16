@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -106,7 +107,7 @@ func TestPhotobookImport(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, post("/import", "", request).Code)
 	require.Equal(t, http.StatusNotFound, post("/import", "viewer-session", request).Code)
 	code := create("owner-session")
-	payload, err := jwt.DecodeSegment(strings.Split(code, ".")[1])
+	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(code, ".")[1])
 	require.NoError(t, err)
 	require.NotContains(t, string(payload), request.EncryptedKey)
 	require.NotContains(t, string(payload), "owner-session")
@@ -114,7 +115,7 @@ func TestPhotobookImport(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, read(ente.PhotobookTokenPrefix+code))
 	grant := exchange(code)
 	readToken := strings.TrimPrefix(grant.AccessToken, ente.PhotobookTokenPrefix)
-	payload, err = jwt.DecodeSegment(strings.Split(readToken, ".")[1])
+	payload, err = base64.RawURLEncoding.DecodeString(strings.Split(readToken, ".")[1])
 	require.NoError(t, err)
 	require.NotContains(t, string(payload), "wrappedKey")
 	require.NotContains(t, string(payload), request.KeyDecryptionNonce)

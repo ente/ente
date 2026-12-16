@@ -1,4 +1,4 @@
-import { bookFormat } from "ente-photobook-layout-wasm";
+import { bookFormat } from "./layoutWasm";
 
 export const format = bookFormat();
 export const BOOK_SIZE_MM = format.sizeMm;

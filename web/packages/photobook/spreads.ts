@@ -1,4 +1,4 @@
-import { spreads, type PageSide } from "ente-photobook-layout-wasm";
+import { spreads, type PageSide } from "./layoutWasm";
 
 type SpreadPageRef = number | "printer-blank" | null;
 

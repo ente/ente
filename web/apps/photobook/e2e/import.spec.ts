@@ -212,6 +212,8 @@ test("landing drops import photos and gallery imports retain all 600 additions a
     ).toEqual(names);
 });
 
+const albumFileOrigin = "https://{public-albums.ente.com,storage.test}";
+
 async function photosAlbum(page: Page) {
     const key = await generateKey();
     const collectionKey = await generateKey();
@@ -265,11 +267,24 @@ async function photosAlbum(page: Page) {
         requests.push("diff");
         await route.fulfill({ headers, json: { diff, hasMore: false } });
     });
-    await page.route("https://public-albums.ente.com/**", async (route) => {
+    await page.route("**/public-collection/files/*/v3/1", async (route) => {
         expect(route.request().headers()["x-auth-access-token"]).toBe(
             "photobook_fixture",
         );
-        requests.push(new URL(route.request().url()).pathname);
+        const path = route.request().url().includes("/thumbnail/")
+            ? "preview"
+            : "download";
+        await route.fulfill({
+            headers,
+            json: { url: `https://storage.test/${path}/1` },
+        });
+    });
+    await page.route(`${albumFileOrigin}/**`, async (route) => {
+        const url = new URL(route.request().url());
+        expect(route.request().headers()["x-auth-access-token"]).toBe(
+            url.hostname === "storage.test" ? undefined : "photobook_fixture",
+        );
+        requests.push(url.pathname.split("/")[1]!);
         await route.fulfill({
             headers,
             body: Buffer.from(photo.encryptedData, "base64"),
@@ -305,13 +320,10 @@ test("original download updates do not postpone a pending title save", async ({
 }) => {
     const { url } = await photosAlbum(page);
     const download = Promise.withResolvers<undefined>();
-    await page.route(
-        "https://public-albums.ente.com/download/**",
-        async (route) => {
-            await download.promise;
-            await route.fulfill({ status: 503 });
-        },
-    );
+    await page.route(`${albumFileOrigin}/download/**`, async (route) => {
+        await download.promise;
+        await route.fulfill({ status: 503 });
+    });
     await page.clock.install();
     await page.goto(url);
     const title = page.getByRole("textbox", { name: "Photobook title" });
@@ -335,7 +347,7 @@ test("the delivery check waits for the missing original warning to close", async
     page,
 }) => {
     const { url } = await photosAlbum(page);
-    await page.route("https://public-albums.ente.com/download/**", (route) =>
+    await page.route(`${albumFileOrigin}/download/**`, (route) =>
         route.fulfill({ status: 503 }),
     );
     await page.clock.install();
@@ -373,7 +385,7 @@ test("Photos opens Edit directly and saves the original for use after expiry", a
     await expect(page.getByText(/Album access/)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview", exact: true }).click();
     await expect(page.locator('[data-workspace-view="results"]')).toBeVisible();
-    expect(requests).toEqual(["redeem", "diff", "/preview/", "/download/"]);
+    expect(requests).toEqual(["redeem", "diff", "preview", "download"]);
 });
 
 test("retrying a Photos import reuses the redeemed token", async ({ page }) => {
@@ -408,7 +420,7 @@ test("cancelling or failing a Photos import preserves the saved book", async ({
         .getByRole("button", { name: "Continue existing photobook" })
         .click();
     await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
-    await page.route("https://public-albums.ente.com/preview/**", (route) =>
+    await page.route(`${albumFileOrigin}/preview/**`, (route) =>
         route.fulfill({ status: 503 }),
     );
     await page.goto(url);
@@ -424,7 +436,7 @@ test("expiry keeps the preview and blocks printing a missing original", async ({
 }) => {
     const { url, expiresAt } = await photosAlbum(page);
     let attempts = 0;
-    await page.route("https://public-albums.ente.com/download/**", (route) => {
+    await page.route(`${albumFileOrigin}/download/**`, (route) => {
         attempts++;
         return route.fulfill({ status: 503 });
     });

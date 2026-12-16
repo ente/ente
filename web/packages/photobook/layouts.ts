@@ -1,10 +1,10 @@
+import { format, MAX_PRINT_PAGES } from "./bookFormats";
+import { makeBlankPage } from "./bookPages";
 import {
     getMaxAutoLayoutPhotos,
     layoutPages,
     selectedIndices,
-} from "ente-photobook-layout-wasm";
-import { format, MAX_PRINT_PAGES } from "./bookFormats";
-import { makeBlankPage } from "./bookPages";
+} from "./layoutWasm";
 import type { BookPage, Photo, PhotoSlot } from "./types";
 
 export {
@@ -13,7 +13,7 @@ export {
     getMaxAutoLayoutPhotos,
     type Variant as LayoutVariant,
     type Frame as SlotPosition,
-} from "ente-photobook-layout-wasm";
+} from "./layoutWasm";
 
 const variants = new Map(format.variants.map((v) => [v.key, v]));
 

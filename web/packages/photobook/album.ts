@@ -1,8 +1,8 @@
 import type { EnteFile } from "ente-media/file";
 import { fileCreationTime, fileFileName } from "ente-media/file-metadata";
 import { FileType } from "ente-media/file-type";
-import { orderedIndices, type LayoutPhoto } from "ente-photobook-layout-wasm";
 import { isSupportedImage } from "./imageFormats";
+import { orderedIndices, type LayoutPhoto } from "./layoutWasm";
 
 export function albumPhoto(file: EnteFile, skippedPhotos?: string[]) {
     const kind = file.metadata.fileType;

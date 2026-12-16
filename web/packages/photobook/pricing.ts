@@ -1,4 +1,4 @@
-import { currencyForCountry } from "ente-photobook-layout-wasm";
+import { currencyForCountry } from "./layoutWasm";
 
 export type Currency = "USD" | "EUR";
 
