@@ -6,9 +6,9 @@ import "package:ente_ui/components/base_bottom_sheet.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:ente_ui/theme/ente_theme.dart";
 import "package:ente_utils/share_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showVerifyIdentitySheet(
   BuildContext context, {

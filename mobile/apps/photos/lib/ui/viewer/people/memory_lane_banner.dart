@@ -2,8 +2,8 @@ import "dart:typed_data";
 
 import "package:collection/collection.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";

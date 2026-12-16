@@ -44,8 +44,8 @@ import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/theme/theme_config.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -171,9 +171,7 @@ Future<void> _runInForeground() async {
         darkTheme: darkThemeData,
         savedThemeMode: savedThemeMode,
         localeListResolutionCallback: localResolutionCallBack,
-        localizationsDelegates: const [
-          ...StringsLocalizations.localizationsDelegates,
-        ],
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
         supportedLocales: appSupportedLocales,
       ),
     );

@@ -14,12 +14,12 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/theme/theme_config.dart" as ente_ui;
 import 'package:flutter/foundation.dart';
 import "package:flutter/gestures.dart";
-import 'package:flutter/material.dart';
 import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
 import "package:flutter_displaymode/flutter_displaymode.dart";
 import "package:intl/date_symbol_data_local.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:media_extension/media_extension_action_types.dart";
 import "package:media_kit/media_kit.dart";
 import "package:package_info_plus/package_info_plus.dart";
@@ -189,9 +189,7 @@ Future<void> _runInForeground(
         },
         locale: locale,
         supportedLocales: appSupportedLocales,
-        localizationsDelegates: const [
-          ...StringsLocalizations.localizationsDelegates,
-        ],
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
         localeListResolutionCallback: localResolutionCallBack,
         lightTheme: lightThemeData,
         darkTheme: darkThemeData,

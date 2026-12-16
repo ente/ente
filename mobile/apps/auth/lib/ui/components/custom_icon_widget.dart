@@ -2,7 +2,7 @@ import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_auth/utils/totp_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:figma_squircle/figma_squircle.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomIconWidget extends StatelessWidget {
   final String iconData;

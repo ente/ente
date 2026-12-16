@@ -7,6 +7,7 @@ environment:
   flutter: ">=1.17.0"
 
 dependencies:
+  cupertino_ui: 1.1.8
   dio: 5.11.1
   ente_base:
     path: ../../packages/base
@@ -24,6 +25,7 @@ dependencies:
   flutter:
     sdk: flutter
   fluttertoast: 8.2.14
+  material_ui: 1.14.0
   modal_bottom_sheet: 3.0.0
   package_info_plus: 8.3.1
   scrollable_positioned_list: 0.3.8

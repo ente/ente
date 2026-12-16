@@ -1,5 +1,6 @@
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:ente_ui/theme/material_compatibility.dart";
+import "package:material_ui/material_ui.dart";
 import "package:modal_bottom_sheet/modal_bottom_sheet.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/core/event_bus.dart";
@@ -26,9 +27,10 @@ Future<Location?> showPickCenterPointSheet(
 }) async {
   return await showBarModalBottomSheet(
     context: context,
-    builder: (context) {
-      return PickCenterPointWidget(locationTagName);
-    },
+    builder: materialSheetBuilder(
+      context,
+      PickCenterPointWidget(locationTagName),
+    ),
     shape: const RoundedRectangleBorder(
       side: BorderSide(width: 0),
       borderRadius: BorderRadius.vertical(top: Radius.circular(5)),

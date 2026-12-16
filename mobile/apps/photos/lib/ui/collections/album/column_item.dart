@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/models/collection/collection.dart';
 import "package:photos/ui/collections/album/list_item.dart";
 

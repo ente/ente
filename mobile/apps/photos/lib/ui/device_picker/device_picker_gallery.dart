@@ -2,8 +2,8 @@ import "dart:async";
 
 import "package:collection/collection.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/models/file/file.dart";

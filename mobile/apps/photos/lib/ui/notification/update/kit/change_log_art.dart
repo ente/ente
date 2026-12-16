@@ -1,7 +1,7 @@
 import "dart:math" as math;
 import "dart:ui" as ui;
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 typedef _Scene = void Function(Canvas canvas, Size size, math.Random random);
 

@@ -1,5 +1,5 @@
 import 'package:ente_components/ente_components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const videoSpeedOptions = [0.25, 0.5, 1.0, 1.5, 2.0];
 

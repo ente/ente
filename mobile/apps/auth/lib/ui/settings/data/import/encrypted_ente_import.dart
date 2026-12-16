@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:ente_auth/src/rust/api/import_api.dart' as rust;
 import 'package:ente_auth/ui/settings/data/import/import_file_cleanup.dart';
 import 'package:ente_auth/ui/settings/data/import/import_flow.dart';
@@ -9,9 +10,8 @@ import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 Future<void> showEncryptedImportInstruction(BuildContext context) async {
   final l10n = context.strings;

@@ -1,10 +1,10 @@
 import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/ui/account/email_entry_page.dart";
 import "package:photos/ui/account/login_page.dart";
@@ -13,6 +13,7 @@ import "package:photos/ui/account/password_entry_page.dart";
 import "package:photos/ui/account/recovery_page.dart";
 import "package:photos/ui/components/base_bottom_sheet.dart";
 
+import "../component_fonts.dart";
 import "accounts_test_support.dart";
 
 void main() {
@@ -20,6 +21,7 @@ void main() {
   final client = FakeAccountsClient();
 
   setUpAll(() => initializeAccountsTest(client));
+  setUpAll(() => loadComponentFont("Outfit", ["SemiBold"]));
 
   setUp(() {
     client.failure = null;
@@ -250,11 +252,6 @@ void main() {
   });
 
   testWidgets("set password title fits with large French text", (tester) async {
-    final font = FontLoader("packages/ente_components/Outfit")
-      ..addFont(
-        rootBundle.load("packages/ente_components/fonts/Outfit-SemiBold.ttf"),
-      );
-    await font.load();
     tester.view.physicalSize = const Size(375, 667);
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 20);

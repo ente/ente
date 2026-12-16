@@ -1,7 +1,7 @@
 import "dart:async";
 
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/event_bus.dart';
 import "package:photos/db/offline_files_db.dart";
 import 'package:photos/events/files_updated_event.dart';

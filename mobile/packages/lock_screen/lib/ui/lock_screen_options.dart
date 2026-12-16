@@ -10,7 +10,7 @@ import "package:ente_lock_screen/ui/lock_screen_password.dart";
 import "package:ente_lock_screen/ui/lock_screen_pin.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class LockScreenOptions extends StatefulWidget {
   const LockScreenOptions({super.key});

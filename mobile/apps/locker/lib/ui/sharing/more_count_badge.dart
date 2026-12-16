@@ -1,5 +1,5 @@
 import 'package:ente_components/ente_components.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tuple/tuple.dart';
 
 enum MoreCountType { small, mini, tiny, extra }

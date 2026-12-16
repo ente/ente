@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:locker/services/scanner/scanner_models.dart';
 import 'package:locker/ui/pages/scanner/scan_projection.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class CaptureFlightTuning {
   static const arcHeight = 0.08;

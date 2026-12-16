@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/components/title_bar_title_widget.dart';
 

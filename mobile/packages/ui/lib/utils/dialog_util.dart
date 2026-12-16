@@ -17,7 +17,7 @@ import 'package:ente_ui/theme/colors.dart';
 import 'package:ente_utils/email_util.dart';
 import 'package:ente_utils/platform_util.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 typedef DialogBuilder = DialogWidget Function(BuildContext context);
 

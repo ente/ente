@@ -4,7 +4,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/divider_widget.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/emergency/components/email_action_sheet.dart";
 import "package:photos/emergency/components/trusted_contact_sheet.dart";
 import "package:photos/emergency/model.dart";

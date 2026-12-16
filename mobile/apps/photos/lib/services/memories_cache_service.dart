@@ -1,8 +1,8 @@
 import "dart:async";
 import "dart:io" show File;
 
+import "package:cupertino_ui/cupertino_ui.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/cupertino.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:logging/logging.dart";
 import "package:path_provider/path_provider.dart";

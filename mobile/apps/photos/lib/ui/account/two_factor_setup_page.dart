@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:ente_crypto/ente_crypto.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import 'package:flutter/services.dart';
+import "package:material_ui/material_ui.dart";
 import 'package:photos/core/configuration.dart';
 import 'package:photos/ente_theme_data.dart';
 import 'package:photos/services/account/user_service.dart';
@@ -200,6 +200,7 @@ class _TwoFactorSetupPageState extends State<TwoFactorSetupPage>
           padding: const EdgeInsets.fromLTRB(40, 0, 40, 0),
           child: Pinput(
             length: 6,
+            enableInteractiveSelection: false,
             onCompleted: (String code) {
               _enableTwoFactor(code);
             },

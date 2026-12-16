@@ -1,7 +1,7 @@
 import 'package:ente_components/ente_components.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:locker/ui/components/locker_progress_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   for (final dismissWithBack in [false, true]) {

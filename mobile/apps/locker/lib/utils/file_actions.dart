@@ -1,6 +1,5 @@
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import "package:flutter/material.dart";
 import "package:locker/core/errors.dart";
 import "package:locker/models/info/info_item.dart";
 import "package:locker/services/collections/collections_service.dart";
@@ -23,6 +22,7 @@ import "package:locker/ui/pages/physical_records_page.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 class FileActions {
   static final _logger = Logger("FileActions");

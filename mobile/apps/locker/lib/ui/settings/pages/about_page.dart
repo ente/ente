@@ -3,10 +3,10 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/settings/about_settings_section.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/update_service.dart";
 import "package:locker/ui/settings/app_update_sheet.dart";
 import "package:locker/ui/settings/widgets/change_log_sheet.dart";
+import "package:material_ui/material_ui.dart";
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});

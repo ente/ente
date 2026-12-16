@@ -1,7 +1,7 @@
 import "dart:async";
 
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:rive/rive.dart" as rive;
 

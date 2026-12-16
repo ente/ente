@@ -4,7 +4,7 @@ import 'package:ente_ui/components/menu_item_child_widgets.dart';
 import 'package:ente_ui/models/execution_states.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
 import "package:expandable/expandable.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MenuItemWidgetV2 extends StatefulWidget {
   final Widget captionedTextWidget;

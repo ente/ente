@@ -3,10 +3,10 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  file_saver
   flutter_secure_storage_linux
   gtk
   local_auth_linux
+  file_saver
   screen_retriever_linux
   sentry_flutter
   sodium_libs

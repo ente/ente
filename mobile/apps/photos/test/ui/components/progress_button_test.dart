@@ -1,9 +1,9 @@
 import "dart:ui" as ui;
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/ui/components/progress_button.dart";
 

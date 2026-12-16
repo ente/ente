@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:native_video_player/native_video_player.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/seekbar_triggered_event.dart";

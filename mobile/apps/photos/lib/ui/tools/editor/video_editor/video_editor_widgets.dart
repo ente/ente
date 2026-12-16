@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/tools/editor/video_editor/video_editor_app_bar.dart';
 import 'package:photos/ui/tools/editor/video_editor/video_editor_controller.dart';

@@ -1,9 +1,9 @@
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/ente_theme_data.dart';
 import 'package:photos/ui/tools/editor/image_editor/image_editor_layer_selection.dart';
 import 'package:photos/ui/tools/editor/image_editor/image_editor_main_bottom_bar.dart';
@@ -46,8 +46,8 @@ void main() {
     final editor = await _openEditor(tester);
     await _tap(tester, find.text('Inter'));
     await _tap(tester, find.text('Outfit'));
-    await _tap(tester, find.byTooltip('Bold'));
-    await _tap(tester, find.byTooltip('Italic'));
+    await _tap(tester, find.bySemanticsLabel('Bold'));
+    await _tap(tester, find.bySemanticsLabel('Italic'));
     await _tap(tester, find.text('Done'));
     final style = tester
         .widget<RoundedBackgroundText>(find.byType(RoundedBackgroundText))
@@ -68,10 +68,12 @@ void main() {
     await _openEditor(tester);
     await _tap(tester, find.text('Inter'));
     await _tap(tester, find.text('Gochi Hand'));
-    await _tap(tester, find.byTooltip('Italic'));
+    await _tap(tester, find.bySemanticsLabel('Italic'));
 
-    final styleRowBottom = tester.getRect(find.byTooltip('Italic')).bottom;
-    final colorRowTop = tester.getRect(find.byTooltip('Text color')).top;
+    final styleRowBottom = tester
+        .getRect(find.bySemanticsLabel('Italic'))
+        .bottom;
+    final colorRowTop = tester.getRect(find.bySemanticsLabel('Text color')).top;
     expect(colorRowTop - styleRowBottom, greaterThanOrEqualTo(16));
     expect(tester.takeException(), isNull);
   });
@@ -82,9 +84,9 @@ void main() {
     final editor = await _openEditor(tester);
     await _tap(tester, find.text('Done'));
     expect(editor.activeLayers, hasLength(1));
-    await _tap(tester, find.byTooltip('Duplicate'));
+    await _tap(tester, find.bySemanticsLabel('Duplicate'));
     expect(editor.activeLayers, hasLength(2));
-    await _tap(tester, find.byTooltip('Delete'));
+    await _tap(tester, find.bySemanticsLabel('Delete'));
     expect(editor.activeLayers, hasLength(1));
   });
 
@@ -94,7 +96,7 @@ void main() {
     final editor = await _openEditor(tester);
     await _tap(tester, find.text('Done'));
     for (var i = 0; i < 3; i++) {
-      await _tap(tester, find.byTooltip('Duplicate'));
+      await _tap(tester, find.bySemanticsLabel('Duplicate'));
       expect(editor.layerInteractionManager.selectedLayerIds, {
         editor.activeLayers.last.id,
       });
@@ -172,14 +174,14 @@ void main() {
       ..rotation = 0.02;
     editor.setState(() {});
     await tester.pumpAndSettle();
-    await _tap(tester, find.byTooltip('Edit'));
+    await _tap(tester, find.bySemanticsLabel('Edit'));
     expect(find.byKey(layer.keyInternalSize), findsNothing);
     await _tap(tester, find.text('Cancel'));
     expect(find.byKey(layer.keyInternalSize), findsOneWidget);
 
     await tester.tap(find.byKey(layer.keyInternalSize));
     await tester.pumpAndSettle();
-    await _tap(tester, find.byTooltip('Edit'));
+    await _tap(tester, find.bySemanticsLabel('Edit'));
     await tester.enterText(find.byType(TextField), 'Changed');
     await _tap(tester, find.text('Done'));
     expect((editor.activeLayers.single as TextLayer).text, 'Changed');

@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/models/file/file.dart";
 import "package:photos/ui/viewer/people/save_or_edit_person.dart";
 

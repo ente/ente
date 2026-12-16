@@ -5,10 +5,10 @@ import "dart:math";
 import "dart:typed_data";
 
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter_map/flutter_map.dart";
 import "package:http/http.dart";
 import "package:http/io_client.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/map/tile/attribution/map_attribution.dart";

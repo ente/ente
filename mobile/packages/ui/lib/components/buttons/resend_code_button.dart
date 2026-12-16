@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ResendCodeButton extends StatefulWidget {
   final String email;

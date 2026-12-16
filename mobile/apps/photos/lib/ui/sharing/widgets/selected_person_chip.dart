@@ -3,7 +3,7 @@ import "dart:math" as math;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/api/collection/user.dart";
 import "package:photos/services/contacts/contact_identity_resolver.dart";
 import "package:photos/ui/sharing/share_components.dart";

@@ -3,9 +3,10 @@ import 'dart:math';
 
 import "package:ente_lock_screen/lock_screen_settings.dart";
 import 'package:ente_lock_screen/ui/lock_load_error.dart';
+import 'package:ente_ui/theme/material_compatibility.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 @visibleForTesting
 const appLockContentObscurerKey = ValueKey('app_lock_content_obscurer');
@@ -284,6 +285,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      builder: buildWithLegacyMaterial,
       debugShowCheckedModeBanner: widget.debugShowCheckedModeBanner,
       home: _home(),
       navigatorKey: _navigatorKey,

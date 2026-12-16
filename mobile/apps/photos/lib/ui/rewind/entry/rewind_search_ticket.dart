@@ -1,7 +1,7 @@
 import "dart:math";
 
-import "package:flutter/material.dart";
 import "package:flutter/semantics.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/rewind/rewind_edition.dart";
 import "package:photos/ui/rewind/copy/rewind_copy.dart";

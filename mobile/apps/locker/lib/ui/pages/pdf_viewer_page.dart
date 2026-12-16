@@ -6,12 +6,12 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_pdf_renderer/ente_pdf_renderer.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/ocr/document_ocr.dart";
 import "package:locker/ui/viewer/copy_recognized_text.dart";
 import "package:locker/ui/viewer/document_text_selection.dart";
 import "package:locker/ui/viewer/pdf_page_layout.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 typedef PdfViewerAction = Future<void> Function(BuildContext);
 

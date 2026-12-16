@@ -5,9 +5,9 @@ import "dart:ui" as ui;
 import "package:ente_panorama_viewer/src/camera.dart";
 import "package:ente_panorama_viewer/src/models.dart";
 import "package:ente_panorama_viewer/src/motion.dart";
-import "package:flutter/material.dart";
 import "package:flutter/physics.dart";
 import "package:flutter/scheduler.dart";
+import "package:material_ui/material_ui.dart";
 
 typedef PanoramaErrorCallback =
     void Function(Object error, StackTrace stackTrace);

@@ -1,8 +1,8 @@
 import "dart:async";
 
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:password_strength/password_strength.dart';
 import "package:photos/emergency/model.dart";
 import "package:photos/services/authenticated_session.dart";

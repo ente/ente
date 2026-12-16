@@ -4,7 +4,7 @@ import "dart:ui" as ui;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/notification/update/kit/change_log_art.dart";
 
 typedef ChangeLogIcon = List<List<dynamic>>;

@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:ente_qr_scanner/src/ente_qr_scanner_controller.dart';
 import 'package:ente_qr_scanner/src/ente_qr_scanner_overlay.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _viewType = 'io.ente.qr_scanner/view';
 

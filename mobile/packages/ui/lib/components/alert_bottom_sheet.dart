@@ -1,6 +1,6 @@
 import "package:ente_ui/components/close_icon_button.dart";
 import "package:ente_ui/theme/ente_theme.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<T?> showAlertBottomSheet<T>(
   BuildContext context, {

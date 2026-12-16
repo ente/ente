@@ -1,6 +1,6 @@
 import 'package:ente_components/ente_components.dart';
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/services/account/user_service.dart';
 import 'package:photos/utils/email_util.dart';
 

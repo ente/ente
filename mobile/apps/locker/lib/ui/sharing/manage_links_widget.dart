@@ -7,7 +7,6 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
 import "package:ente_utils/share_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import "package:locker/services/collections/collections_service.dart";
@@ -20,6 +19,7 @@ import "package:locker/ui/sharing/pickers/device_limit_picker_page.dart";
 import "package:locker/ui/sharing/pickers/link_expiry_picker_page.dart";
 import "package:locker/utils/collection_actions.dart";
 import "package:locker/utils/error_sheet.dart";
+import "package:material_ui/material_ui.dart";
 
 class ManageSharedLinkWidget extends StatefulWidget {
   final Collection? collection;

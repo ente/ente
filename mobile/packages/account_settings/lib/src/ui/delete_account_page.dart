@@ -7,8 +7,8 @@ import 'package:ente_account_settings/src/ui/delete_account_reason_step.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_frb/account_deletion.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DeleteAccountPage extends StatefulWidget {
   const DeleteAccountPage({super.key});

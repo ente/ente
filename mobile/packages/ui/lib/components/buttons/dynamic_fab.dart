@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import "package:ente_ui/components/buttons/gradient_button.dart";
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_ui/theme/ente_theme_data.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DynamicFAB extends StatelessWidget {
   final bool? isKeypadOpen;

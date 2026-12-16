@@ -5,8 +5,8 @@ import "dart:typed_data";
 import "package:ente_panorama_viewer/ente_panorama_viewer.dart";
 import "package:ente_panorama_viewer/src/camera.dart";
 import "package:ente_panorama_viewer/src/motion.dart";
-import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 
 final _tinyImage = base64Decode(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4z8DwHwAFAAH/"

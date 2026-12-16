@@ -7,9 +7,9 @@ import 'package:ente_lock_screen/ui/lock_screen_app_bar_logo.dart';
 import "package:ente_lock_screen/ui/lock_screen_confirm_pin.dart";
 import "package:ente_lock_screen/ui/lock_screen_pin_input.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 class LockScreenPin extends StatefulWidget {
   const LockScreenPin({super.key, this.verify = false});

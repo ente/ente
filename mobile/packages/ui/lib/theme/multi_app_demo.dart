@@ -1,7 +1,7 @@
 import 'package:ente_ui/theme/colors.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_ui/theme/ente_theme_data.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ECommerceApp {
   static const Color brandBlue = Color(0xFF1976D2);

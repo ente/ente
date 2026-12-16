@@ -7,8 +7,8 @@ import 'package:ente_components/components/tooltip_component.dart';
 import 'package:ente_components/theme/colors.dart';
 import 'package:ente_components/theme/text_styles.dart';
 import 'package:ente_components/theme/theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 Future<void> pumpComponent(
   WidgetTester tester,

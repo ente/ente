@@ -7,7 +7,7 @@ import "package:ente_ui/components/settings/app_engagement_section.dart";
 import "package:ente_ui/components/settings/more_from_ente_footer.dart";
 import "package:ente_ui/pages/settings_search_page.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/emergency/emergency_page.dart";
 import "package:photos/models/user_details.dart";
