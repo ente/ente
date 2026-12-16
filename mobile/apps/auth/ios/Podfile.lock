@@ -82,11 +82,11 @@ PODS:
   - SDWebImage (5.21.5):
     - SDWebImage/Core (= 5.21.5)
   - SDWebImage/Core (5.21.5)
-  - Sentry/HybridSDK (8.52.1)
-  - sentry_flutter (9.6.0):
+  - Sentry/HybridSDK (8.58.4)
+  - sentry_flutter (9.30.2):
     - Flutter
     - FlutterMacOS
-    - Sentry/HybridSDK (= 8.52.1)
+    - Sentry/HybridSDK (= 8.58.4)
   - share_plus (0.0.1):
     - Flutter
   - shared_preferences_foundation (0.0.1):
@@ -263,15 +263,15 @@ SPEC CHECKSUMS:
   flutter_local_notifications: a5a732f069baa862e728d839dd2ebb904737effb
   flutter_native_splash: c32d145d68aeda5502d5f543ee38c192065986cf
   flutter_secure_storage: 2c2ff13db9e0a5647389bff88b0ecac56e3f3418
-  fluttertoast: 2c67e14dce98bbdb200df9e1acf610d7a6264ea1
+  fluttertoast: 1a1c71b9fbdf68f5fef34d2c548d5038ac51c0ea
   launcher_icon_switcher: 84c218d233505aa7d8655d8fa61a3ba802c022da
   local_auth_darwin: c3ee6cce0a8d56be34c8ccb66ba31f7f180aaebb
   move_to_background: 7e3467dd2a1d1013e98c9c1cb93fd53cd7ef9d84
   package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
   scoped_dir_access: 3906ef4dd37b506647f3adbe7bb172d5d8d5d655
   SDWebImage: e9c98383c7572d713c1a0d7dd2783b10599b9838
-  Sentry: 2cbbe3592f30050c60e916c63c7f5a2fa584005e
-  sentry_flutter: 9b1e3e6934cb7040ffb71383c95a35f73523180c
+  Sentry: 5321d74bdd28d6f6f8beaa1ca06f1fdc746bff49
+  sentry_flutter: e376a1d10df21c352898bfcfcf4650e50c7aed05
   share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   sodium_libs: 650f802d77b08c737ca4fed4ed68e822fa560c5a

@@ -430,8 +430,12 @@ func (h *CollectionHandler) GetDiffV2(c *gin.Context) {
 }
 
 func (h *CollectionHandler) GetFile(c *gin.Context) {
-	cID, _ := strconv.ParseInt(c.Query("collectionID"), 10, 64)
-	fileID, _ := strconv.ParseInt(c.Query("fileID"), 10, 64)
+	cID, collectionErr := strconv.ParseInt(c.Query("collectionID"), 10, 64)
+	fileID, fileErr := strconv.ParseInt(c.Query("fileID"), 10, 64)
+	if collectionErr != nil || fileErr != nil || cID <= 0 || fileID <= 0 {
+		handler.Error(c, ente.ErrBadRequest)
+		return
+	}
 	includePending := c.Query("includePending") == "true"
 	file, err := h.Controller.GetFile(c, cID, fileID, includePending)
 	if err != nil {

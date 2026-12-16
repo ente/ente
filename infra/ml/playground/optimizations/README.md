@@ -64,3 +64,35 @@ The script performs only the transformations selected for production:
 The script verifies the source-model hashes and emits the three ONNX files plus
 `model_manifest.json`, which records their output hashes, shapes, sizes, node
 counts, and operator inventories.
+
+## LiteRT models
+
+Android runs face detection, face embedding, and CLIP image embedding on the GPU
+with LiteRT. The LiteRT models are converted from the three ONNX files above, so
+build those first and then run:
+
+```sh
+uv run --no-project --python 3.12 \
+  --with onnx2tf==2.6.9 --with tensorflow==2.21.0 --with tf-keras==2.21.0 \
+  --with onnx==1.20.1 --with onnx-graphsurgeon==0.5.8 --with onnxruntime==1.26.0 \
+  --with ai-edge-litert==2.1.2 --with numpy==2.2.6 --with onnxsim==0.6.5 \
+  --with sng4onnx==2.0.1 --with sne4onnx==2.0.1 --with psutil==5.9.5 python \
+  infra/ml/playground/optimizations/optimize_litert_models.py \
+  --source-dir infra/ml/playground/optimizations/models \
+  --output-dir infra/ml/playground/optimizations/models
+```
+
+All three models take NHWC input. The script then rewrites each converted graph:
+
+- YOLO: ends at the three detection convolutions; Rust decodes the raw head in
+  FP32 with the anchors and strides of the ONNX graph. The SPP block chains its
+  5×5 pools to cover the 9×9 and 13×13 windows. Weights and GPU precision stay
+  FP32: FP16 moves box corners enough to change face IDs.
+- MobileFaceNet: native `PRELU` for its 33 activations, FP16 weights.
+- MobileCLIP: static shapes, folded reshapes, rank-4 attention, FP16 weights.
+
+FP16 weights cover only the weight operands of convolutions, fully connected
+layers, and constant batched matrix multiplications; biases stay FP32. Each
+model is compared with ONNX Runtime on the CPU before it is written, and
+`litert_model_manifest.json` records the hashes, sizes, operators, rewrites, and
+those comparisons. The script reproduces the published models byte for byte.

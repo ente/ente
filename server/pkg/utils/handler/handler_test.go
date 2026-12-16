@@ -84,6 +84,11 @@ func TestErrorLogsWarnForExpectedClientErrors(t *testing.T) {
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
+			name:       "invalid app",
+			err:        ente.ErrInvalidApp,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
 			name:       "request body too large",
 			err:        &http.MaxBytesError{Limit: 4 << 20},
 			wantStatus: http.StatusRequestEntityTooLarge,

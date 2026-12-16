@@ -1,7 +1,7 @@
-import "package:flutter/material.dart";
 import "package:flutter/semantics.dart" show SemanticsAction;
 import "package:flutter/services.dart" show SystemChannels;
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/viewer/file/file_viewer_filmstrip.dart";
 import "package:photos/ui/viewer/file/file_viewer_filmstrip_event.dart";
 

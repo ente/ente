@@ -1,9 +1,9 @@
 import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:media_extension/media_extension.dart";
 import "package:media_extension/media_extension_action_types.dart";
 import "package:photos/core/constants.dart";

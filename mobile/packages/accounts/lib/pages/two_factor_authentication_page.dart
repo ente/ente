@@ -4,8 +4,8 @@ import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/dynamic_fab.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pinput/pinput.dart';
 
 class TwoFactorAuthenticationPage extends StatefulWidget {
@@ -155,6 +155,7 @@ class _TwoFactorAuthenticationPageState
               const SizedBox(height: 32),
               Pinput(
                 length: 6,
+                enableInteractiveSelection: false,
                 controller: _pinController,
                 autofocus: true,
                 keyboardType: TextInputType.number,

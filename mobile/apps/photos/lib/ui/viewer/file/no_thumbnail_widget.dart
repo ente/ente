@@ -1,6 +1,6 @@
 import "package:ente_components/ente_components.dart";
-import 'package:flutter/material.dart';
 import "package:flutter_svg/flutter_svg.dart";
+import 'package:material_ui/material_ui.dart';
 
 class NoThumbnailWidget extends StatelessWidget {
   final bool addBorder;

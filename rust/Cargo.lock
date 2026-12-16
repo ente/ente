@@ -2419,6 +2419,7 @@ dependencies = [
  "hmac 0.13.0",
  "mockito",
  "pbkdf2",
+ "psl",
  "scrypt",
  "serde",
  "serde_json",
@@ -2476,8 +2477,10 @@ dependencies = [
 name = "ente-cast"
 version = "0.0.0"
 dependencies = [
+ "ente-collections",
  "ente-core",
  "ente-live-photo",
+ "ente-test-support",
  "futures-util",
  "mockito",
  "serde",
@@ -2485,6 +2488,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "uuid",
  "zip",
 ]
 
@@ -2514,7 +2518,7 @@ dependencies = [
 
 [[package]]
 name = "ente-cli"
-version = "0.4.9"
+version = "0.4.10"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2690,6 +2694,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "quick-xml 0.42.0",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2723,6 +2728,7 @@ dependencies = [
 name = "ente-image"
 version = "0.0.0"
 dependencies = [
+ "ente-exif",
  "fast_image_resize",
  "heic_decoder",
  "image",
@@ -7327,6 +7333,21 @@ dependencies = [
  "quote",
  "syn 2.0.117",
 ]
+
+[[package]]
+name = "psl"
+version = "2.1.279"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88286b9288524f2cdb712ba7ad86955745bab536a600e93adde907f7a2abcc22"
+dependencies = [
+ "psl-types",
+]
+
+[[package]]
+name = "psl-types"
+version = "2.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
 
 [[package]]
 name = "pxfm"

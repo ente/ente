@@ -5,9 +5,9 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import "package:local_auth/local_auth.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import "package:photos/core/constants.dart";
 import 'package:photos/core/event_bus.dart';
@@ -1081,13 +1081,9 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
           AlbumPopupAction.castAlbum,
           strings.castAlbum,
           HugeIcon(
-            icon:
-                !flagService.enableMultiCast &&
-                    castService.getActiveSessions().isNotEmpty
-                ? HugeIcons.strokeRoundedTvSmart
-                : (onCover
-                      ? HugeIcons.strokeRoundedAirplayLine
-                      : HugeIcons.strokeRoundedTv02),
+            icon: onCover
+                ? HugeIcons.strokeRoundedAirplayLine
+                : HugeIcons.strokeRoundedTv02,
             size: IconSizes.small,
           ),
         ),

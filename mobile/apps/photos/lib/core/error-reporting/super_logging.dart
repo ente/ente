@@ -280,7 +280,7 @@ class SuperLogging {
   static Future<void> setUserID(String userID) async {
     if (config.sentryDsn != null) {
       $.finest("setting sentry user ID to: $userID");
-      Sentry.configureScope(
+      await Sentry.configureScope(
         (scope) => scope
             .setUser(SentryUser(id: userID))
             .onError(

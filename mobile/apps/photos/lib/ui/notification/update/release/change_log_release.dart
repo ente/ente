@@ -1,5 +1,5 @@
 import "package:ente_components/hugeicons.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/ui/account/email_entry_page.dart";
 import "package:photos/ui/growth/referral_screen.dart";

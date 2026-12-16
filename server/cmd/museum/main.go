@@ -215,6 +215,7 @@ func main() {
 	fileDataRepo := &fileDataRepo.Repository{DB: db, ObjectCleanupRepo: objectCleanupRepo}
 	familyRepo := &repo.FamilyRepository{DB: db}
 	trashRepo := &repo.TrashRepository{DB: db, ObjectRepo: objectRepo, FileRepo: fileRepo, QueueRepo: queueRepo, FileLinkRepo: fileLinkRepo}
+	usageRepo.TrashRepo = trashRepo
 	collectionLinkRepo := public.NewCollectionLinkRepository(db, viper.GetString("apps.public-albums"))
 	memoryShareRepo := repo.NewMemoryShareRepository(db)
 
@@ -270,14 +271,9 @@ func main() {
 		NotificationHistoryRepo: notificationHistoryRepo,
 		SubscriptionSender:      subscriptionSender,
 	}
-	fileCountInitializer := controller.NewFileCountInitializer(usageRepo, trashRepo, lockController)
-	usageRepo.QueueFileCountInitialization = fileCountInitializer.Enqueue
-	go fileCountInitializer.Run()
-
 	userCache := cache2.NewUserCache()
 	userCacheCtrl := &usercache.Controller{UserCache: userCache, FileRepo: fileRepo,
-		UsageRepo: usageRepo, TrashRepo: trashRepo,
-		StoreBonusRepo: storagBonusRepo}
+		UsageRepo: usageRepo, StoreBonusRepo: storagBonusRepo}
 	offerController := offer.NewOfferController(*userRepo, discordController, storagBonusRepo, userCacheCtrl)
 	plans := billing.GetPlans()
 	defaultPlan := billing.GetDefaultPlans(plans)
@@ -1085,7 +1081,6 @@ func main() {
 	adminAPI.POST("/emails-from-hashes", adminHandler.GetEmailsFromHashes)
 	adminAPI.PUT("/user/subscription", adminHandler.UpdateSubscription)
 	adminAPI.POST("/collection/repair-deleted-share", adminHandler.RepairDeletedCollectionShare)
-	adminAPI.POST("/user/init-file-counts", adminHandler.InitializeFileCounts)
 	adminAPI.POST("/user/bonus", adminHandler.UpdateBonus)
 
 	userEntityController := &userEntityCtrl.Controller{Repo: userEntityRepo}

@@ -31,6 +31,10 @@ dependencyResolutionManagement {
 
 rootProject.name = "android"
 
+include(":accounts")
+
+project(":accounts").projectDir = file("packages/accounts")
+
 include(":components")
 
 project(":components").projectDir = file("packages/components")

@@ -11,7 +11,6 @@ import 'package:ente_strings/ente_strings.dart';
 import "package:ente_ui/utils/toast_util.dart";
 import "package:fast_base58/fast_base58.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import 'package:locker/core/errors.dart';
 import 'package:locker/events/collections_updated_event.dart';
 import 'package:locker/events/user_details_refresh_event.dart';
@@ -30,6 +29,7 @@ import "package:locker/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:locker/utils/collection_list_util.dart";
 import "package:locker/utils/crypto_helper.dart";
 import 'package:logging/logging.dart';
+import "package:material_ui/material_ui.dart";
 import 'package:shared_preferences/shared_preferences.dart';
 
 class CollectionService {
@@ -247,6 +247,9 @@ class CollectionService {
     }
     return null;
   }
+
+  Future<Map<int, Set<int>>> getCollectionIDsByFileID() =>
+      _db.getCollectionIDsByFileID();
 
   Future<List<Collection>> getCollectionsForFile(EnteFile file) async {
     return _db.getCollectionsForFile(file);

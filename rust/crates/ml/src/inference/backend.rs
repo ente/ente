@@ -19,6 +19,7 @@ pub(crate) enum ExecutionMode {
 pub(crate) struct ProviderUsage {
     pub(crate) coreml: bool,
     pub(crate) webgpu: bool,
+    pub(crate) litert: bool,
 }
 
 impl ProviderUsage {
@@ -26,15 +27,24 @@ impl ProviderUsage {
         Self {
             coreml: self.coreml || other.coreml,
             webgpu: self.webgpu || other.webgpu,
+            litert: self.litert || other.litert,
         }
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum GpuPrecision {
+    #[default]
+    Fp16,
+    Fp32,
+}
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct GpuOptions {
     pub(crate) subgraphs: bool,
     #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
     pub(crate) prefer_nhwc: bool,
+    pub(crate) precision: GpuPrecision,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

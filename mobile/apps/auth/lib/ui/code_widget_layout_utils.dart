@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 double capCodeWidgetTextScaleForIOS(double textScaleFactor) {
   return textScaleFactor > 2.0 ? 2.0 : textScaleFactor;

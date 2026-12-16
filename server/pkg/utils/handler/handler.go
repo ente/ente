@@ -98,6 +98,7 @@ func requestFailureLogLevel(err error, apiErr *ente.ApiError) *log.Level {
 	}
 	if errors.Is(err, ente.ErrInvalidPassword) ||
 		errors.Is(err, ente.ErrAuthenticationRequired) ||
+		errors.Is(err, ente.ErrInvalidApp) ||
 		errors.Is(err, ente.ErrUserDeleted) ||
 		errors.Is(err, sql.ErrNoRows) ||
 		errors.Is(err, errBindJSON) ||
@@ -133,6 +134,7 @@ func httpStatusCode(err error) int {
 		errors.Is(err, sql.ErrNoRows):
 		return http.StatusNotFound
 	case errors.Is(err, ente.ErrBadRequest) ||
+		errors.Is(err, ente.ErrInvalidApp) ||
 		errors.Is(err, ente.ErrCannotDowngrade) ||
 		errors.Is(err, ente.ErrCannotSwitchPaymentProvider) ||
 		errors.Is(err, errBindJSON):

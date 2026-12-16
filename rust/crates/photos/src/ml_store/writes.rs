@@ -439,6 +439,18 @@ impl MlStore {
         })
     }
 
+    pub fn ungroup_person(&self, person_id: &str) -> Result<()> {
+        self.mutate_clusters(|| {
+            let cluster_ids = self.db.ungroup_person(person_id)?;
+            if cluster_ids.is_empty() || self.index_is_stale(Index::ClusterCentroid)? {
+                return Ok(());
+            }
+            self.index_write(Index::ClusterCentroid, |vecdb| {
+                vecdb.bulk_remove(&cluster_ids)
+            })
+        })
+    }
+
     pub fn delete_face_index_for_files(&self, file_ids: &[i64]) -> Result<()> {
         if file_ids.is_empty() {
             return Ok(());

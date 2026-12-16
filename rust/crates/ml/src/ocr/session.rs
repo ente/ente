@@ -25,6 +25,7 @@ impl OcrSession {
             subgraphs: !matches!(model, OcrModel::Classification),
             #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
             prefer_nhwc: matches!(model, OcrModel::Detection),
+            ..GpuOptions::default()
         };
         let execution = if cfg!(target_os = "android") {
             ExecutionMode::CpuOnly

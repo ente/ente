@@ -1,8 +1,8 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/feature_flag_service.dart";
 import "package:locker/ui/settings/widgets/change_log_sheet.dart";
+import "package:material_ui/material_ui.dart";
 
 class DebugSettingsPage extends StatelessWidget {
   const DebugSettingsPage({super.key});

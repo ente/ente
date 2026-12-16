@@ -1,6 +1,6 @@
 import 'package:ente_components/theme/colors.dart' as component_colors;
 import "package:ente_ui/theme/theme_config.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EnteColorScheme extends ThemeExtension<EnteColorScheme> {
   factory EnteColorScheme.fromApp(

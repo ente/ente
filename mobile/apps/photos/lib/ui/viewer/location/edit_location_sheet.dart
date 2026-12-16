@@ -1,8 +1,9 @@
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/divider_widget.dart";
 import "package:ente_ui/components/loading_widget.dart";
-import 'package:flutter/material.dart';
+import "package:ente_ui/theme/material_compatibility.dart";
 import "package:intl/intl.dart";
+import 'package:material_ui/material_ui.dart';
 import "package:modal_bottom_sheet/modal_bottom_sheet.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/local_entity_data.dart";
@@ -28,12 +29,13 @@ void showEditLocationSheet(
 ) {
   showBarModalBottomSheet(
     context: context,
-    builder: (context) {
-      return LocationTagStateProvider(
+    builder: materialSheetBuilder(
+      context,
+      LocationTagStateProvider(
         locationTagEntity: locationTagEntity,
         const EditLocationSheet(),
-      );
-    },
+      ),
+    ),
     shape: const RoundedRectangleBorder(
       side: BorderSide(width: 0),
       borderRadius: BorderRadius.vertical(top: Radius.circular(5)),

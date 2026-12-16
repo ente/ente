@@ -1113,6 +1113,9 @@ class MLService {
         caughtUp: caughtUp,
         control: control,
         loadFileIDs: () async => (await _loadFileCreationTimes()).keys,
+        loadRejectedFaces: () async => isLocalGalleryMode
+            ? const {}
+            : await PersonService.instance.getRejectedFaceIDsByPerson(),
       );
     } finally {
       if (isProcessBg) await MLDataDB.releaseVectorIndexes();

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.9 - Dec 2026
+
+- Filter `auth code list` by AutoFill website with `--website`. The JSON output of `auth code list` and `auth code view` now includes saved websites.
+- See your Locker file and storage limits, personal usage and family totals with `locker usage`.
+- Filter `photos file list` by date with `--year`, `--month` and `--day`.
+- See a photo's resolution in megapixels with `photos file view`.
+- See today's photos memories with `photos memories list`
+- `photos person` is now `photos people`, and `photos duplicate` is now `photos duplicates`.
+- `photos similar list --json` now includes each file's `dateTime`
+- Check referral status, view bonus storage, and change or claim codes with `account referral`.
+
 ## v0.4.8 - Dec 2026
 
 - `auth code` reads codes with an unknown algorithm, or a `digits` or `period` that is not a number, the way the Auth app does: SHA-1, 6 digits and 30 seconds.

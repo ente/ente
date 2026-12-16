@@ -7,8 +7,8 @@ import 'package:ente_components/hugeicons.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_utils/share_utils.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 class RecoveryKeySheet extends StatefulWidget {

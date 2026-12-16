@@ -10,7 +10,7 @@ import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_ui/utils/dialog_util.dart';
 import 'package:ente_ui/utils/toast_util.dart';
 import "package:ente_utils/email_util.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RecoveryPage extends StatefulWidget {
   final BaseConfiguration config;

@@ -1,7 +1,7 @@
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_ui/theme/theme_config.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 
 Color getAccountAppBarColor(BuildContext context) {
   final colors = getEnteColorScheme(context);

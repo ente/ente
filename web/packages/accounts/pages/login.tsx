@@ -1,4 +1,5 @@
 import { useAuthPageConfig } from "ente-accounts/components/auth/AuthPageProvider";
+import { LoginFrame } from "ente-accounts/components/auth/LoginFrame";
 import { LoginContents } from "ente-accounts/components/LoginContents";
 import { savedPartialLocalUser } from "ente-accounts/services/accounts-db";
 import { LoadingIndicator } from "ente-base/components/loaders";
@@ -7,8 +8,7 @@ import { useRouter } from "next/router";
 import React, { useCallback, useEffect, useState } from "react";
 
 const Page: React.FC = () => {
-    const { Shell, LoginFrame, keepLoginLoadingOnRedirect } =
-        useAuthPageConfig();
+    const { Shell, keepLoginLoadingOnRedirect } = useAuthPageConfig();
     const [loading, setLoading] = useState(true);
     const [host, setHost] = useState<string | undefined>(undefined);
 
@@ -32,16 +32,12 @@ const Page: React.FC = () => {
 
     if (loading) return <LoadingIndicator />;
 
-    const contents = (
-        <Shell>
-            <LoginContents {...{ host, onSignUp }} />
-        </Shell>
-    );
-
-    return LoginFrame ? (
-        <LoginFrame onHostChanged={refreshHost}>{contents}</LoginFrame>
-    ) : (
-        contents
+    return (
+        <LoginFrame onHostChanged={refreshHost}>
+            <Shell>
+                <LoginContents {...{ host, onSignUp }} />
+            </Shell>
+        </LoginFrame>
     );
 };
 

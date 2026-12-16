@@ -2,13 +2,21 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_strings/l10n/strings_localizations_en.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
+import "package:flutter/semantics.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
+import "package:photos/settings/local_settings.dart";
+import "package:photos/ui/sharing/share_options_sheet.dart";
 import "package:photos/ui/viewer/file/file_share_button.dart";
 
 const _sheetKey = ValueKey("file-share-sheet");
+const _optionsSheetKey = ValueKey("share-options-sheet");
 const _linkKey = ValueKey("file-share-link");
+const _withoutMetadataKey = ValueKey("share-mode-without-metadata");
+const _originalKey = ValueKey("share-mode-original");
+const _saveDefaultKey = ValueKey("share-mode-save-default");
+const _saveDefaultRowKey = ValueKey("share-mode-save-default-row");
 
 class _LongStrings extends StringsLocalizationsEn {
   @override
@@ -29,10 +37,13 @@ class _LongStringsDelegate extends LocalizationsDelegate<StringsLocalizations> {
 
 Future<void> _pumpShareButton(
   WidgetTester tester, {
-  required VoidCallback onSendFile,
+  required void Function(ShareMode mode) onSendFile,
   required VoidCallback onSendLink,
   VoidCallback? onBackgroundTap,
   bool canSendLink = true,
+  bool shareOptionsEnabled = false,
+  ShareMode? Function()? getDefaultShareMode,
+  Future<void> Function(ShareMode mode)? onSaveDefaultShareMode,
   double textScale = 1,
   bool longLabels = false,
   TextDirection direction = TextDirection.ltr,
@@ -63,6 +74,9 @@ Future<void> _pumpShareButton(
             child: SafeArea(
               child: FileShareButton(
                 canSendLink: canSendLink,
+                shareOptionsEnabled: shareOptionsEnabled,
+                getDefaultShareMode: getDefaultShareMode,
+                onSaveDefaultShareMode: onSaveDefaultShareMode,
                 onSendFile: onSendFile,
                 onSendLink: onSendLink,
               ),
@@ -92,8 +106,9 @@ void main() {
     var linksSent = 0;
     await _pumpShareButton(
       tester,
-      onSendFile: () {
+      onSendFile: (mode) {
         expect(find.byKey(_sheetKey), findsNothing);
+        expect(mode, ShareMode.original);
         filesSent++;
       },
       onSendLink: () {
@@ -131,7 +146,7 @@ void main() {
     var backgroundTaps = 0;
     await _pumpShareButton(
       tester,
-      onSendFile: () => actions++,
+      onSendFile: (_) => actions++,
       onSendLink: () => actions++,
       onBackgroundTap: () => backgroundTaps++,
     );
@@ -155,7 +170,7 @@ void main() {
     await _pumpShareButton(
       tester,
       canSendLink: false,
-      onSendFile: () => filesSent++,
+      onSendFile: (_) => filesSent++,
       onSendLink: () => linksSent++,
     );
     await tester.tap(find.byType(FileShareButton));
@@ -175,7 +190,7 @@ void main() {
         textScale: 3,
         direction: TextDirection.rtl,
         size: const Size(320, 568),
-        onSendFile: () {},
+        onSendFile: (_) {},
         onSendLink: () => linksSent++,
       );
       await tester.tap(find.byType(FileShareButton));
@@ -194,4 +209,285 @@ void main() {
       expect(linksSent, 1);
     },
   );
+
+  testWidgets(
+    "shareOptions merges copy modes and Send link when default is unset",
+    (tester) async {
+      ShareMode? savedDefault;
+      final sentModes = <ShareMode>[];
+      var linksSent = 0;
+      await _pumpShareButton(
+        tester,
+        shareOptionsEnabled: true,
+        canSendLink: true,
+        getDefaultShareMode: () => savedDefault,
+        onSaveDefaultShareMode: (mode) async => savedDefault = mode,
+        onSendFile: (mode) {
+          expect(find.byKey(_optionsSheetKey), findsNothing);
+          sentModes.add(mode);
+        },
+        onSendLink: () => linksSent++,
+      );
+
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_optionsSheetKey), findsOneWidget);
+      expect(find.text("Share as (i)"), findsOneWidget);
+      expect(find.text("Recommended"), findsOneWidget);
+      expect(find.text("Default"), findsNothing);
+      expect(find.text("Use this every time"), findsOneWidget);
+      expect(
+        find.text("Long-press Share to change this later."),
+        findsOneWidget,
+      );
+      expect(find.byKey(_linkKey), findsOneWidget);
+      final subtitle = tester.widget<Text>(
+        find.text("Removes location, dates and camera details."),
+      );
+      expect(subtitle.maxLines, isNull);
+      expect(subtitle.overflow, isNull);
+
+      await tester.tap(find.byKey(_withoutMetadataKey));
+      await tester.pumpAndSettle();
+      expect(savedDefault, ShareMode.withoutMetadata);
+      expect(sentModes, [ShareMode.withoutMetadata]);
+      expect(linksSent, 0);
+    },
+  );
+
+  testWidgets("unticking Use this every time shares without saving default", (
+    tester,
+  ) async {
+    ShareMode? savedDefault;
+    final sentModes = <ShareMode>[];
+    await _pumpShareButton(
+      tester,
+      shareOptionsEnabled: true,
+      canSendLink: false,
+      getDefaultShareMode: () => savedDefault,
+      onSaveDefaultShareMode: (mode) async => savedDefault = mode,
+      onSendFile: sentModes.add,
+      onSendLink: () {},
+    );
+
+    await tester.tap(find.byType(FileShareButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(_saveDefaultKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(_originalKey));
+    await tester.pumpAndSettle();
+
+    expect(savedDefault, isNull);
+    expect(sentModes, [ShareMode.original]);
+  });
+
+  testWidgets("dismissing share options sheet does nothing and saves nothing", (
+    tester,
+  ) async {
+    ShareMode? savedDefault;
+    final sentModes = <ShareMode>[];
+    await _pumpShareButton(
+      tester,
+      shareOptionsEnabled: true,
+      canSendLink: false,
+      getDefaultShareMode: () => savedDefault,
+      onSaveDefaultShareMode: (mode) async => savedDefault = mode,
+      onSendFile: sentModes.add,
+      onSendLink: () {},
+    );
+
+    await tester.tap(find.byType(FileShareButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Close"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_optionsSheetKey), findsNothing);
+    expect(savedDefault, isNull);
+    expect(sentModes, isEmpty);
+  });
+
+  testWidgets(
+    "saved default shares directly on tap and opens options on long press",
+    (tester) async {
+      ShareMode? savedDefault = ShareMode.withoutMetadata;
+      final sentModes = <ShareMode>[];
+      await _pumpShareButton(
+        tester,
+        shareOptionsEnabled: true,
+        canSendLink: false,
+        getDefaultShareMode: () => savedDefault,
+        onSaveDefaultShareMode: (mode) async => savedDefault = mode,
+        onSendFile: sentModes.add,
+        onSendLink: () {},
+      );
+
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_optionsSheetKey), findsNothing);
+      expect(sentModes, [ShareMode.withoutMetadata]);
+
+      await tester.longPress(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_optionsSheetKey), findsOneWidget);
+      expect(find.text("Default"), findsOneWidget);
+      expect(find.text("Recommended"), findsNothing);
+    },
+  );
+
+  testWidgets(
+    "saved default keeps Send a copy and Send link sheet on tap for linkable files",
+    (tester) async {
+      final sentModes = <ShareMode>[];
+      var linksSent = 0;
+      await _pumpShareButton(
+        tester,
+        shareOptionsEnabled: true,
+        canSendLink: true,
+        getDefaultShareMode: () => ShareMode.withoutMetadata,
+        onSendFile: sentModes.add,
+        onSendLink: () => linksSent++,
+      );
+
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheetKey), findsOneWidget);
+      expect(find.text("Without metadata"), findsOneWidget);
+      await tester.tap(find.text("Send a copy"));
+      await tester.pumpAndSettle();
+      expect(sentModes, [ShareMode.withoutMetadata]);
+
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_linkKey));
+      await tester.pumpAndSettle();
+      expect(linksSent, 1);
+
+      await tester.longPress(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_optionsSheetKey), findsOneWidget);
+    },
+  );
+
+  testWidgets("shareOptions drops tooltip and exposes Share options action", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await _pumpShareButton(
+        tester,
+        shareOptionsEnabled: true,
+        canSendLink: false,
+        getDefaultShareMode: () => ShareMode.original,
+        onSendFile: (_) {},
+        onSendLink: () {},
+      );
+
+      expect(find.byTooltip("Share"), findsNothing);
+      final node = tester.getSemantics(find.byType(FileShareButton));
+      expect(node.label, "Share");
+      final actionId = CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: "Share options"),
+      );
+      expect(
+        node.getSemanticsData().customSemanticsActionIds,
+        contains(actionId),
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets("shareOptions sheet handles large text in narrow RTL layout", (
+    tester,
+  ) async {
+    var linksSent = 0;
+    await _pumpShareButton(
+      tester,
+      shareOptionsEnabled: true,
+      canSendLink: true,
+      getDefaultShareMode: () => null,
+      longLabels: true,
+      textScale: 3,
+      direction: TextDirection.rtl,
+      size: const Size(320, 568),
+      onSendFile: (_) {},
+      onSendLink: () => linksSent++,
+    );
+
+    await tester.tap(find.byType(FileShareButton));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.byKey(_linkKey),
+      100,
+      scrollable: find.descendant(
+        of: find.byKey(_optionsSheetKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.byKey(_linkKey));
+    await tester.pumpAndSettle();
+    expect(linksSent, 1);
+  });
+
+  testWidgets("ShareOptionsSheet title reflects itemCount", (tester) async {
+    for (final (count, expected) in <(int?, String)>[
+      (null, "Share as (i)"),
+      (1, "Share 1 item as (i)"),
+      (6, "Share 6 items as (i)"),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ComponentTheme.darkTheme(),
+          localizationsDelegates: StringsLocalizations.localizationsDelegates,
+          supportedLocales: const [Locale("en")],
+          home: Scaffold(
+            body: ShareOptionsSheet(currentDefault: null, itemCount: count),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+    }
+  });
+
+  testWidgets("tapping empty space on checkbox row toggles default once", (
+    tester,
+  ) async {
+    await _pumpShareButton(
+      tester,
+      shareOptionsEnabled: true,
+      canSendLink: false,
+      getDefaultShareMode: () => null,
+      onSendFile: (_) {},
+      onSendLink: () {},
+    );
+
+    await tester.tap(find.byType(FileShareButton));
+    await tester.pumpAndSettle();
+
+    final rowRect = tester.getRect(find.byKey(_saveDefaultRowKey));
+    final subtitleRect = tester.getRect(
+      find.text("Long-press Share to change this later."),
+    );
+    final emptyRight = Offset(rowRect.right - 8, rowRect.center.dy);
+    expect(emptyRight.dx, greaterThan(subtitleRect.right));
+
+    expect(
+      tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
+      isTrue,
+    );
+    await tester.tapAt(emptyRight);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
+      isFalse,
+    );
+
+    await tester.tapAt(emptyRight);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
+      isTrue,
+    );
+  });
 }

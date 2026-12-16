@@ -463,6 +463,8 @@ pub enum GraphClustering {
         joined_existing: u32,
         new_groups: u32,
         lone_faces: u32,
+        person_joins: u32,
+        person_join_faces: u32,
         elapsed_ms: u32,
     },
     Regrouped {
@@ -472,6 +474,8 @@ pub enum GraphClustering {
         lone_faces: u32,
         kept_ids: u32,
         moved_faces: u32,
+        person_joins: u32,
+        person_join_faces: u32,
         graph_build_ms: u32,
         elapsed_ms: u32,
     },
@@ -487,6 +491,8 @@ impl From<ml_store::GraphClustering> for GraphClustering {
                 joined_existing: update.joined_existing as u32,
                 new_groups: update.new_groups as u32,
                 lone_faces: update.lone_faces as u32,
+                person_joins: update.person_joins as u32,
+                person_join_faces: update.person_join_faces as u32,
                 elapsed_ms: update.elapsed.as_millis() as u32,
             },
             ml_store::GraphClustering::Regrouped(regroup) => Self::Regrouped {
@@ -496,6 +502,8 @@ impl From<ml_store::GraphClustering> for GraphClustering {
                 lone_faces: regroup.lone_faces as u32,
                 kept_ids: regroup.kept_ids as u32,
                 moved_faces: regroup.moved_faces as u32,
+                person_joins: regroup.person_joins as u32,
+                person_join_faces: regroup.person_join_faces as u32,
                 graph_build_ms: regroup.graph_build.as_millis() as u32,
                 elapsed_ms: regroup.elapsed.as_millis() as u32,
             },
@@ -741,12 +749,14 @@ impl MlStore {
         regroup: RegroupPolicy,
         caught_up: Option<bool>,
         expected_epoch: Option<u64>,
+        rejected_faces: HashMap<String, Vec<String>>,
     ) -> Result<GraphClustering, MlDbError> {
         let request = ml_store::GraphClusteringRequest {
             file_ids: file_ids.into_iter().collect(),
             regroup,
             caught_up,
             expected_epoch,
+            rejected_faces,
         };
         Ok(self.inner.cluster_faces_by_graph(&request)?.into())
     }
@@ -1206,6 +1216,10 @@ impl MlStore {
 
     pub fn remove_person(&self, person_id: String) -> Result<(), MlDbError> {
         Ok(self.inner.remove_person(&person_id)?)
+    }
+
+    pub fn ungroup_person(&self, person_id: String) -> Result<(), MlDbError> {
+        Ok(self.inner.ungroup_person(&person_id)?)
     }
 
     pub fn assign_cluster_to_person(

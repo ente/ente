@@ -110,7 +110,7 @@ private fun iconColors(
                 if (palette.isDark) palette.text else palette.text.copy(alpha = 0.75f),
             )
         IconActionKind.Accent ->
-            IconColors(if (pressed) palette.primaryDarker else palette.primary, Color.White)
+            IconColors(if (pressed) palette.primaryDarker else palette.primary, palette.onPrimary)
         IconActionKind.OnMedia ->
             IconColors(
                 if (enabled && pressed) Color.White.copy(alpha = 0.12f) else Color.Transparent,

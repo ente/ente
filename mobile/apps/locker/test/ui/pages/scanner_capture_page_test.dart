@@ -8,7 +8,6 @@ import 'package:camera/camera.dart';
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:locker/services/scanner/document_scanner_service.dart';
@@ -18,6 +17,7 @@ import 'package:locker/ui/pages/scanner/scan_quad_overlay.dart';
 import 'package:locker/ui/pages/scanner/scanner_capture_page.dart';
 import 'package:locker/ui/pages/scanner/scanner_capture_widgets.dart';
 import 'package:locker/ui/pages/scanner/scanner_review_page.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   late _Camera camera;

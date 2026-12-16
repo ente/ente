@@ -1,6 +1,6 @@
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/theme/ente_theme.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class RecoveryDateSelector extends StatelessWidget {
   final int selectedDays;

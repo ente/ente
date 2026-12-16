@@ -3,11 +3,11 @@ import "dart:async";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/ocr/text_detection.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:locker/src/rust/third_party/ente_frb_lib/ocr.dart";
 import "package:locker/ui/viewer/document_text_selection.dart";
+import "package:material_ui/material_ui.dart";
 
 void main() {
   const pageSize = Size(400, 800);

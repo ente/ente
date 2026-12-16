@@ -5,20 +5,12 @@ import "package:flutter_test/flutter_test.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/services/auto_cast_service.dart";
-import "package:photos/src/rust/api/cast_api.dart";
 
 void main() {
   test("server session stop disconnects before revocation completes", () async {
     final transport = _FakeCastService();
     final gateway = _FakeCastGateway();
-    final service = AutoCastService(
-      transport: transport,
-      gateway: gateway,
-      encodePayload: (_, _, _) => const PreparedCastPayload(
-        castToken: "cast-token",
-        encryptedPayload: "encrypted-payload",
-      ),
-    );
+    final service = AutoCastService(transport: transport, gateway: gateway);
     final device = Object();
     await service.connect(device, _FakeCollection());
     final revokeCompleter = Completer<void>();
@@ -54,19 +46,8 @@ class _FakeCastGateway extends Fake implements CastGateway {
   Future<void>? revokeFuture;
 
   @override
-  Future<({String publicKey, String? pqPublicKey})?> getPublicKeys(
-    String deviceCode,
-  ) async {
-    return (publicKey: "public-key", pqPublicKey: "pq-public-key");
-  }
-
-  @override
-  Future<String?> publishCastPayload(
-    String code,
-    String castPayload,
-    int collectionID,
-    String castToken,
-  ) async {
+  Future<String?> pair(String code, int collectionID) async {
+    expect((code, collectionID), ("ABC123", 42));
     return "device-id";
   }
 

@@ -6,22 +6,34 @@ use serde_json::json;
 use crate::{
     api,
     args::{App, Options, ReferralCommand},
+    family::confirm,
     output,
     vault::State,
 };
 
 pub async fn run(
-    command: Option<ReferralCommand>,
+    command: ReferralCommand,
     selected: Option<&str>,
     app: Option<App>,
     options: &Options,
 ) -> Result<()> {
     ensure!(!options.offline, "referrals require network access");
+    if let ReferralCommand::Change { yes, .. } | ReferralCommand::Claim { yes, .. } = &command {
+        ensure!(
+            *yes || options.can_prompt(),
+            "this change requires confirmation; supply --yes when running without interactive prompts"
+        );
+    }
     let state = State::load()?;
     let account = &state.accounts[state.resolve(selected)?];
     let session = api::session(account, account.app(app)?, !options.offline).await?;
     match command {
-        Some(ReferralCommand::Claim { code }) => {
+        ReferralCommand::View => show(&session, options.json).await,
+        ReferralCommand::Claim { code, yes } => {
+            confirm(
+                &format!("Apply {code} to your account? This cannot be undone."),
+                yes,
+            )?;
             referrals::claim_code(&session, &code).await?;
             output::action(
                 options.json,
@@ -29,7 +41,7 @@ pub async fn run(
                 "Referral code applied.",
             )
         }
-        Some(ReferralCommand::Change { code }) => {
+        ReferralCommand::Change { code, yes } => {
             let view = referrals::view(&session).await?;
             ensure!(
                 !view.is_family_member,
@@ -37,11 +49,19 @@ pub async fn run(
             );
             let code = code.trim().to_uppercase();
             if !view.code.eq_ignore_ascii_case(&code) {
+                let mut prompt = format!("Change your referral code to {code}?");
+                if let Some(attempts) = view.remaining_code_change_attempts
+                    && attempts > 0
+                {
+                    let left = attempts - 1;
+                    let plural = if left == 1 { "" } else { "s" };
+                    prompt += &format!(" {left} change{plural} left after this.");
+                }
+                confirm(&prompt, yes)?;
                 referrals::change_code(&session, &code).await?;
             }
             output::action(options.json, &json!({"code": code}), "Referral code saved.")
         }
-        None => show(&session, options.json).await,
     }
 }
 

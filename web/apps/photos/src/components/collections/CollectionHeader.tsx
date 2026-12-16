@@ -816,10 +816,9 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
                     : 0,
             }}
         >
-            {(isInternalUser || isDevBuild) &&
-                canReviewUploads(activeCollection) && (
-                    <ReviewUploadsQuickOption onClick={showReviewUploads} />
-                )}
+            {canReviewUploads(activeCollection) && (
+                <ReviewUploadsQuickOption onClick={showReviewUploads} />
+            )}
             <QuickOptions
                 collectionSummary={collectionSummary}
                 isQuickLinkAlbum={isQuickLinkAlbum}

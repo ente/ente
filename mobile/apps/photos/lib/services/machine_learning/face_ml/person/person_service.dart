@@ -586,7 +586,7 @@ class PersonService {
         justName.data.toJson(),
         id: personID,
       );
-      await faceMLDataDB.removePerson(personID);
+      await _removeLocalPerson(personID);
       justName.data.logStats();
 
       if (entity.data.email != null) {
@@ -594,7 +594,7 @@ class PersonService {
       }
     } else {
       await entityService.deleteEntry(personID);
-      await faceMLDataDB.removePerson(personID);
+      await _removeLocalPerson(personID);
       _invalidatePersonCache();
 
       if (entity != null) {
@@ -626,20 +626,6 @@ class PersonService {
     }
 
     final entities = await entityService.getEntities(EntityType.cgroup);
-    final remotePersonIDs = entities.map((e) => e.id).toSet();
-    final localPersonMappings = await faceMLDataDB.getPersonToClusterIDs();
-    int removedOrphans = 0;
-    for (final localPersonID in localPersonMappings.keys) {
-      if (!remotePersonIDs.contains(localPersonID)) {
-        removedOrphans++;
-        await _removeOrphanedLocalPerson(localPersonID);
-      }
-    }
-    if (removedOrphans > 0) {
-      logger.info(
-        "Removed $removedOrphans orphaned local person mappings during sync",
-      );
-    }
     // todo: (neerajg) perf change, this can be expensive to do on every sync
     // especially when we have a lot of people. We should only do this when the
     // last sync time is updated for cgroup entity type. To avoid partial update,
@@ -685,6 +671,20 @@ class PersonService {
     logger.info("Storing feedback for ${faceIdToClusterID.length} faces");
     await faceMLDataDB.updateFaceIdToClusterId(faceIdToClusterID);
     await faceMLDataDB.bulkAssignClusterToPersonID(clusterToPersonID);
+    final remotePersonIDs = entities.map((e) => e.id).toSet();
+    final localPersonMappings = await faceMLDataDB.getPersonToClusterIDs();
+    int removedOrphans = 0;
+    for (final localPersonID in localPersonMappings.keys) {
+      if (!remotePersonIDs.contains(localPersonID)) {
+        removedOrphans++;
+        await _removeOrphanedLocalPerson(localPersonID);
+      }
+    }
+    if (removedOrphans > 0) {
+      logger.info(
+        "Removed $removedOrphans orphaned local person mappings during sync",
+      );
+    }
 
     if (shouldCheckRejectedFaces) {
       final dbPeopleClusterInfo = await faceMLDataDB
@@ -1066,10 +1066,23 @@ class PersonService {
     return result;
   }
 
+  Future<void> _removeLocalPerson(String personID) => flagService.clusteringV2
+      ? faceMLDataDB.ungroupPerson(personID)
+      : faceMLDataDB.removePerson(personID);
+
+  Future<Map<String, List<String>>> getRejectedFaceIDsByPerson() async {
+    final persons = await getPersons();
+    return {
+      for (final person in persons)
+        if (person.data.rejectedFaceIDs.isNotEmpty)
+          person.remoteID: person.data.rejectedFaceIDs,
+    };
+  }
+
   Future<void> _removeOrphanedLocalPerson(String personID) async {
     logger.warning(
       "Removing local ML mappings for person $personID because entity no longer exists",
     );
-    await faceMLDataDB.removePerson(personID);
+    await _removeLocalPerson(personID);
   }
 }

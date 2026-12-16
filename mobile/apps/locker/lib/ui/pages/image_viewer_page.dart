@@ -4,11 +4,11 @@ import "dart:io";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/ocr/document_ocr.dart";
 import "package:locker/ui/viewer/copy_recognized_text.dart";
 import "package:locker/ui/viewer/document_text_selection.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 typedef ImageViewerAction = Future<void> Function(BuildContext);
 
@@ -16,7 +16,6 @@ class ImageViewerPage extends StatefulWidget {
   const ImageViewerPage({
     super.key,
     required this.localFile,
-    required this.ocrEnabled,
     required this.fileName,
     required this.onOpenExternally,
     this.onDownload,
@@ -24,7 +23,6 @@ class ImageViewerPage extends StatefulWidget {
   });
 
   final File localFile;
-  final bool ocrEnabled;
   final String fileName;
   final ImageViewerAction onOpenExternally;
   final ImageViewerAction? onDownload;
@@ -41,7 +39,7 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
   static const _maxDimension = 3072;
 
   final _transformation = TransformationController();
-  late final DocumentOcr? _ocr = widget.ocrEnabled ? DocumentOcr() : null;
+  final _ocr = DocumentOcr();
   late final ImageProvider _image = ResizeImage(
     FileImage(widget.localFile),
     width: _maxDimension,
@@ -58,14 +56,14 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_failed) {
-        _ocr?.preloadWhenOpened(ModalRoute.of(context)?.animation);
+        _ocr.preloadWhenOpened(ModalRoute.of(context)?.animation);
       }
     });
   }
 
   @override
   void dispose() {
-    _ocr?.dispose();
+    _ocr.dispose();
     _transformation.dispose();
     unawaited(_image.evict());
     super.dispose();
@@ -117,7 +115,7 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
           onShare: widget.onShare,
           onDownload: widget.onDownload,
           onOpenExternally: widget.onOpenExternally,
-          onCopyText: _failed || _ocr == null
+          onCopyText: _failed
               ? null
               : (context) => copyRecognizedText(
                   context,
@@ -176,23 +174,19 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
             return const SizedBox.shrink();
           },
         );
-        final ocr = _ocr;
         return InteractiveViewer(
           transformationController: _transformation,
           minScale: 1,
           maxScale: _maxScale,
-          child: ocr == null
-              ? image
-              : DocumentTextSelection(
-                  transformation: _transformation,
-                  viewport: _viewport,
-                  recognize: () =>
-                      ocr.recognizeImageText(widget.localFile.path),
-                  onTap: canHideToolbar ? _toggleToolbar : null,
-                  onLongPressSelection: canHideToolbar ? _hideToolbar : null,
-                  topInset: topInset,
-                  child: image,
-                ),
+          child: DocumentTextSelection(
+            transformation: _transformation,
+            viewport: _viewport,
+            recognize: () => _ocr.recognizeImageText(widget.localFile.path),
+            onTap: canHideToolbar ? _toggleToolbar : null,
+            onLongPressSelection: canHideToolbar ? _hideToolbar : null,
+            topInset: topInset,
+            child: image,
+          ),
         );
       },
     );

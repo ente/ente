@@ -5,6 +5,7 @@ use thiserror::Error;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod media;
+pub mod sender;
 
 #[derive(Debug, Error)]
 pub enum Error {

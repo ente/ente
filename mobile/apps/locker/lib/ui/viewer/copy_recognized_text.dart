@@ -5,10 +5,10 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/ocr/text_detection.dart";
 import "package:ente_ui/ocr/text_reading_order.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:locker/services/ocr/document_ocr.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 final _logger = Logger("DocumentOcr");
 

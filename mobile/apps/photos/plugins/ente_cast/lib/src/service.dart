@@ -78,25 +78,6 @@ class CastService {
     await _stopSession(session);
   }
 
-  Future<void> closeActiveCasts() async {
-    if (!isSupported) {
-      return;
-    }
-    await Future.wait(_sessions.values.toList().map(_stopSession));
-  }
-
-  Map<String, String> getActiveSessions() {
-    if (!isSupported) {
-      return {};
-    }
-
-    return {
-      for (final session in _sessions.values)
-        if (session.receiverSessionID != null)
-          session.connection.sourceID: session.connection.state.toString(),
-    };
-  }
-
   Future<String> _connect(
     ChromecastDevice device, {
     required int? collectionID,

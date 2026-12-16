@@ -1,9 +1,9 @@
 import "dart:async";
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/ente_theme_data.dart';
 
 void showToast(

@@ -4,9 +4,9 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:figma_squircle/figma_squircle.dart";
-import "package:flutter/material.dart";
 import "package:launcher_icon_switcher/launcher_icon_switcher.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/services/christmas_app_icon_service.dart";
 import "package:photos/theme/ente_theme.dart";
 

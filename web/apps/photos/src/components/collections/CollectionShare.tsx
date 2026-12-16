@@ -73,7 +73,6 @@ import { isSxArray } from "ente-base/components/utils/sx";
 import { RowCard } from "ente-base/components/v2/RowCard";
 import { useBaseContext } from "ente-base/context";
 import { deriveInteractiveKey } from "ente-base/crypto";
-import { isDevBuild } from "ente-base/env";
 import { isHTTPErrorWithStatus, isMuseumHTTPError } from "ente-base/http";
 import { formattedDateTime } from "ente-base/i18n-date";
 import log from "ente-base/log";
@@ -104,6 +103,7 @@ import React, {
     useCallback,
     useContext,
     useEffect,
+    useEffectEvent,
     useMemo,
     useRef,
     useState,
@@ -307,7 +307,87 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     const { showLoadingBar, hideLoadingBar } = usePhotosAppContext();
 
     const [collection, setCollection] = useState(collectionProp);
+    const [participants, setParticipants] = useState<{
+        collectionID: number;
+        source: string;
+        owner: Collection["owner"];
+        sharees: Collection["sharees"];
+    }>();
     const hasFetchedPublicURLs = useRef(false);
+    const pendingCollection = useRef<
+        { id: number; promise: Promise<Collection> } | undefined
+    >(undefined);
+
+    const participantSource = JSON.stringify([
+        collectionProp.owner,
+        [...collectionProp.sharees].sort((a, b) => a.id - b.id),
+    ]);
+    const currentParticipantSource = useEffectEvent(() => participantSource);
+    const collectionID = collectionProp.id;
+    const participantSourceRevision = useRef(0);
+
+    useEffect(() => {
+        participantSourceRevision.current++;
+        setParticipants(undefined);
+    }, [participantSource]);
+
+    useEffect(() => {
+        if (!open) {
+            setParticipants(undefined);
+            return;
+        }
+        let cancelled = false;
+        const sourceRevision = participantSourceRevision.current;
+        const source = currentParticipantSource();
+        const pending = {
+            id: collectionID,
+            promise: getCollectionByID(collectionID),
+        };
+        pendingCollection.current = pending;
+        void pending.promise
+            .then((latest) => {
+                if (
+                    cancelled ||
+                    participantSourceRevision.current != sourceRevision
+                )
+                    return;
+                setParticipants({
+                    collectionID,
+                    source,
+                    owner: latest.owner,
+                    sharees: latest.sharees,
+                });
+            })
+            .catch((e: unknown) =>
+                log.error(
+                    "[CollectionShare] Failed to refresh participants",
+                    e,
+                ),
+            )
+            .finally(() => {
+                if (pendingCollection.current === pending)
+                    pendingCollection.current = undefined;
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, collectionID]);
+
+    const fetchedParticipants =
+        open &&
+        participants?.collectionID == collection?.id &&
+        participants.source == participantSource
+            ? participants
+            : undefined;
+    const sharingCollection =
+        collection?.id == collectionProp.id
+            ? {
+                  ...collection,
+                  owner: fetchedParticipants?.owner ?? collectionProp.owner,
+                  sharees:
+                      fetchedParticipants?.sharees ?? collectionProp.sharees,
+              }
+            : collection;
 
     // Do not replace fetched public URLs with an older prop snapshot.
     useEffect(() => {
@@ -338,10 +418,10 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         [showLoadingBar, hideLoadingBar, onGenericError, onRemotePull],
     );
 
-    const currentSharee = collection?.sharees.find(
+    const currentSharee = sharingCollection?.sharees.find(
         (sharee) => sharee.id == user.id,
     );
-    const isOwner = user.id == collection?.owner?.id;
+    const isOwner = user.id == sharingCollection?.owner?.id;
     const isAdmin = currentSharee?.role == "ADMIN";
     const canManageParticipants = isOwner || isAdmin;
     const isSharedIncoming = collectionSummary?.type == "sharedIncoming";
@@ -357,6 +437,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         if (!open) {
             hasFetchedForSession.current = false;
             hasFetchedPublicURLs.current = false;
+            pendingCollection.current = undefined;
         }
     }, [open]);
 
@@ -375,9 +456,10 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
             if (shouldFetch) {
                 hasFetchedForSession.current = true;
                 try {
-                    const latestCollection = await getCollectionByID(
-                        collection.id,
-                    );
+                    const pending = pendingCollection.current;
+                    const latestCollection = await (pending?.id == collection.id
+                        ? pending.promise
+                        : getCollectionByID(collection.id));
                     if (latestCollection.publicURLs.length > 0) {
                         hasFetchedPublicURLs.current = true;
                         setCollection(latestCollection);
@@ -436,7 +518,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                             onRootClose={onClose}
                             {...{
                                 user,
-                                collection,
+                                collection: sharingCollection,
                                 emailByUserID,
                                 shareSuggestionEmails,
                                 onRemotePull,
@@ -456,8 +538,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                         <SharingDetails
                             {...{
                                 user,
-                                collection,
-                                collectionSummary,
+                                collection: sharingCollection,
                                 emailByUserID,
                             }}
                         />
@@ -538,13 +619,12 @@ const ResolvedEmailText: React.FC<{
 
 type SharingDetailsProps = Pick<
     CollectionShareProps,
-    "user" | "collection" | "emailByUserID" | "collectionSummary"
+    "user" | "collection" | "emailByUserID"
 >;
 
 const SharingDetails: React.FC<SharingDetailsProps> = ({
     user,
     collection,
-    collectionSummary,
     emailByUserID,
 }) => {
     const isOwner = user.id == collection.owner?.id;
@@ -625,7 +705,7 @@ const SharingDetails: React.FC<SharingDetailsProps> = ({
                     </RowButtonGroup>
                 </Stack>
             )}
-            {collectionSummary.attributes.has("sharedIncomingCollaborator") &&
+            {currentSharee?.role == "COLLABORATOR" &&
                 collaborators.length > 0 && (
                     <Stack>
                         <RowButtonGroupTitle icon={<ModeEditIcon />}>
@@ -1480,7 +1560,11 @@ const ManageEmailShare: React.FC<ManageEmailShareProps> = ({
             <ManageParticipant
                 {...manageParticipantVisibilityProps}
                 {...{ onRootClose, wrap, collection, onRemotePull }}
-                participant={selectedParticipant}
+                participant={
+                    collection.sharees.find(
+                        (sharee) => sharee.id == selectedParticipant?.id,
+                    ) ?? selectedParticipant
+                }
             />
         </>
     );
@@ -2303,7 +2387,6 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
     onUpdate,
 }) => {
     const { showMiniDialog } = useBaseContext();
-    const { isInternalUser } = useSettingsSnapshot();
 
     const handleCollectSetting = () => {
         void onUpdate({ enableCollect: !publicURL.enableCollect });
@@ -2314,9 +2397,7 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
     };
 
     const showApprovalSetting =
-        (isInternalUser || isDevBuild) &&
-        publicURL.enableCollect &&
-        publicURL.requireApproval !== undefined;
+        publicURL.enableCollect && publicURL.requireApproval !== undefined;
 
     const handleApprovalSetting = () => {
         if (publicURL.requireApproval) {

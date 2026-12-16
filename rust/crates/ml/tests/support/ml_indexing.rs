@@ -12,7 +12,7 @@ use ente_ml::{
     error::MlError,
     indexing::{
         AnalyzeImageRequest, AnalyzeImageResult, ImageSource, analyze_image, init_ml_runtime,
-        release_ml_runtime,
+        release_ml_runtime, set_litert_library_path,
     },
     types::FaceResult as RustFaceResult,
 };
@@ -64,6 +64,12 @@ pub(crate) fn fail_if_any(mut failures: Vec<String>, stats: &ComparisonStats) ->
     bail!("{message}");
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum InferenceEngine {
+    Onnx,
+    LiteRt,
+}
+
 #[derive(Default)]
 pub(crate) struct ComparisonStats {
     files_compared: usize,
@@ -76,9 +82,9 @@ pub(crate) struct ComparisonStats {
 }
 
 impl ComparisonStats {
-    pub(crate) fn print_if_requested(&self) {
+    pub(crate) fn print_if_requested(&self, engine: InferenceEngine) {
         if should_print_stats() {
-            println!("{}", self.format_report());
+            println!("{engine:?} {}", self.format_report());
         }
     }
 
@@ -172,7 +178,8 @@ pub(crate) struct MlIndexingTestContext {
     fixture_paths: Vec<PathBuf>,
     golden_results: HashMap<String, ComparableResult>,
     manifest: FixtureManifest,
-    model_paths: ModelPaths,
+    onnx_model_paths: ModelPaths,
+    litert_model_paths: ModelPaths,
 }
 
 impl MlIndexingTestContext {
@@ -191,23 +198,30 @@ impl MlIndexingTestContext {
         let fixture_paths = fetch_fixtures(&store, &asset_lock.fixture_base_url, &manifest).await?;
 
         init_onnx_runtime(&store, &asset_lock).await?;
+        init_litert_runtime(&store, &asset_lock.litert_runtime).await?;
 
-        let model_paths = resolve_model_paths(&store, &asset_lock.models).await?;
+        let onnx_model_paths =
+            resolve_model_paths(&store, &asset_lock.models, InferenceEngine::Onnx).await?;
+        let litert_model_paths =
+            resolve_model_paths(&store, &asset_lock.models, InferenceEngine::LiteRt).await?;
 
         Ok(Self {
             asset_lock,
             fixture_paths,
             golden_results,
             manifest,
-            model_paths,
+            onnx_model_paths,
+            litert_model_paths,
         })
     }
 
-    pub(crate) fn prepare_runtime(&self) -> PreparedMlRuntime {
-        init_ml_runtime(self.model_paths.clone());
-        PreparedMlRuntime {
-            model_paths: self.model_paths.clone(),
-        }
+    pub(crate) fn prepare_runtime(&self, engine: InferenceEngine) -> PreparedMlRuntime {
+        let model_paths = match engine {
+            InferenceEngine::Onnx => self.onnx_model_paths.clone(),
+            InferenceEngine::LiteRt => self.litert_model_paths.clone(),
+        };
+        init_ml_runtime(model_paths.clone());
+        PreparedMlRuntime { model_paths }
     }
 
     pub(crate) fn validate_manifest_expectations(&self) -> Result<Vec<String>> {
@@ -356,7 +370,7 @@ impl MlIndexingTestContext {
                 (!unsupported.contains(&file_id)).then_some(path)
             })
             .context("find supported ML fixture")?;
-        let mut model_paths = self.model_paths.clone();
+        let mut model_paths = self.onnx_model_paths.clone();
         model_paths.face_detection = model_path.clone();
 
         let error = analyze_image(AnalyzeImageRequest {
@@ -407,6 +421,36 @@ pub(crate) struct GoldenTestAssets {
     pub(crate) clip_image: GoldenModelAsset,
     pub(crate) clip_text: GoldenModelAsset,
     pub(crate) clip_text_vocab: PathBuf,
+}
+
+pub(crate) struct LiteRtGoldenModels {
+    pub(crate) face_detection: GoldenModelAsset,
+    pub(crate) face_embedding: GoldenModelAsset,
+    pub(crate) clip_image: GoldenModelAsset,
+}
+
+impl LiteRtGoldenModels {
+    pub(crate) async fn load() -> Result<Self> {
+        let repo_root = repo_root()?;
+        let models = load_asset_lock(&repo_root)?.models;
+        let store = AssetStore::new(cache_dir(&repo_root));
+        Ok(Self {
+            face_detection: golden_model(
+                &store,
+                "face-detection-litert",
+                &models.face_detection_litert,
+            )
+            .await?,
+            face_embedding: golden_model(
+                &store,
+                "face-embedding-litert",
+                &models.face_embedding_litert,
+            )
+            .await?,
+            clip_image: golden_model(&store, "clip-image-litert", &models.clip_image_litert)
+                .await?,
+        })
+    }
 }
 
 impl GoldenTestAssets {
@@ -460,6 +504,7 @@ struct AssetLock {
     manifest: DocumentAsset,
     python_golden: DocumentAsset,
     onnx_runtime: OnnxRuntimeAssets,
+    litert_runtime: LiteRtRuntimeAssets,
     models: ModelAssets,
     expected_unsupported_decode_file_ids: Vec<String>,
     thresholds: Thresholds,
@@ -488,10 +533,25 @@ struct OnnxRuntimeArchive {
 }
 
 #[derive(Debug, Deserialize)]
+struct LiteRtRuntimeAssets {
+    libraries: HashMap<String, LiteRtLibraryAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LiteRtLibraryAsset {
+    url: String,
+    size: u64,
+    sha256: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct ModelAssets {
     face_detection: ModelAsset,
     face_embedding: ModelAsset,
     clip_image: ModelAsset,
+    face_detection_litert: ModelAsset,
+    face_embedding_litert: ModelAsset,
+    clip_image_litert: ModelAsset,
     clip_text: ModelAsset,
     clip_text_vocab: ModelAsset,
 }
@@ -680,11 +740,30 @@ async fn fetch_fixtures(
     Ok(paths)
 }
 
+async fn init_litert_runtime(store: &AssetStore, assets: &LiteRtRuntimeAssets) -> Result<()> {
+    let target_key = runtime_target_key()?;
+    let library = assets.libraries.get(&target_key).with_context(|| {
+        format!("no LiteRT library for target '{target_key}' in {ASSET_LOCK_PATH}")
+    })?;
+    let library_path = download_file(
+        store,
+        "litert-runtime",
+        &target_key,
+        &url_file_name(&library.url)?,
+        &library.url,
+        library.size,
+        &library.sha256,
+    )
+    .await?;
+    set_litert_library_path(library_path);
+    Ok(())
+}
+
 async fn resolve_onnx_runtime_library(
     store: &AssetStore,
     assets: &OnnxRuntimeAssets,
 ) -> Result<PathBuf> {
-    let target_key = onnx_runtime_target_key()?;
+    let target_key = runtime_target_key()?;
     let archive = assets.archives.get(&target_key).with_context(|| {
         let supported = assets
             .archives
@@ -735,16 +814,14 @@ async fn resolve_onnx_runtime_library(
     Ok(library_target)
 }
 
-fn onnx_runtime_target_key() -> Result<String> {
-    onnx_runtime_target_key_for(std::env::consts::OS, std::env::consts::ARCH)
-}
-
-fn onnx_runtime_target_key_for(os: &str, arch: &str) -> Result<String> {
-    match (os, arch) {
+fn runtime_target_key() -> Result<String> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => Ok("x86_64-unknown-linux-gnu".to_string()),
         ("linux", "aarch64") => Ok("aarch64-unknown-linux-gnu".to_string()),
         ("macos", "aarch64") => Ok("aarch64-apple-darwin".to_string()),
-        (os, arch) => bail!("unsupported ONNX Runtime target for ML indexing test: {arch}-{os}"),
+        (os, arch) => {
+            bail!("unsupported inference runtime target for ML indexing test: {arch}-{os}")
+        }
     }
 }
 
@@ -817,24 +894,34 @@ fn extract_tgz_member(
     );
 }
 
-async fn resolve_model_paths(store: &AssetStore, models: &ModelAssets) -> Result<ModelPaths> {
-    let face_detection =
-        resolve_model_asset(store, "face-detection", &models.face_detection).await?;
-    let face_embedding =
-        resolve_model_asset(store, "face-embedding", &models.face_embedding).await?;
-    let clip_image = resolve_model_asset(store, "clip-image", &models.clip_image).await?;
+async fn resolve_model_paths(
+    store: &AssetStore,
+    models: &ModelAssets,
+    engine: InferenceEngine,
+) -> Result<ModelPaths> {
+    let [face_detection, face_embedding, clip_image] = match engine {
+        InferenceEngine::Onnx => [
+            ("face-detection", &models.face_detection),
+            ("face-embedding", &models.face_embedding),
+            ("clip-image", &models.clip_image),
+        ],
+        InferenceEngine::LiteRt => [
+            ("face-detection-litert", &models.face_detection_litert),
+            ("face-embedding-litert", &models.face_embedding_litert),
+            ("clip-image-litert", &models.clip_image_litert),
+        ],
+    };
+    let resolve = |(label, asset)| async move {
+        resolve_model_asset(store, label, asset)
+            .await
+            .map(|path| path.to_string_lossy().into_owned())
+    };
 
     Ok(ModelPaths {
-        face_detection: face_detection.to_string_lossy().into_owned(),
-        face_embedding: face_embedding.to_string_lossy().into_owned(),
-        clip_image: clip_image.to_string_lossy().into_owned(),
-        clip_text: String::new(),
-        pet_face_detection: String::new(),
-        pet_face_embedding_dog: String::new(),
-        pet_face_embedding_cat: String::new(),
-        pet_body_detection: String::new(),
-        pet_body_embedding_dog: String::new(),
-        pet_body_embedding_cat: String::new(),
+        face_detection: resolve(face_detection).await?,
+        face_embedding: resolve(face_embedding).await?,
+        clip_image: resolve(clip_image).await?,
+        ..ModelPaths::default()
     })
 }
 

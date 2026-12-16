@@ -1,5 +1,5 @@
-import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:photos/models/button_result.dart";

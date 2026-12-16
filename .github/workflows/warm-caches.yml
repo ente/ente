@@ -401,7 +401,7 @@ jobs:
             - name: Build Ensu
               working-directory: android
               run: |
-                  ./gradlew --build-cache :ensu:app:assembleDebug
+                  ./gradlew --build-cache :lint :ensu:app:assembleDebug
                   ./gradlew --stop
 
             - run: node .github/actions/restore-rust-target/mtimes.mjs save

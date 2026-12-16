@@ -26,21 +26,37 @@ class EnteFile {
   int? fileSize;
   FileType? fileType;
 
-  String? mMdEncodedJson;
+  String? _mMdEncodedJson;
+  String? get mMdEncodedJson => _mMdEncodedJson;
+
+  set mMdEncodedJson(String? value) {
+    if (_mMdEncodedJson == value) return;
+    _mMdEncodedJson = value;
+    _mmd = null;
+  }
+
   int mMdVersion = 0;
   MagicMetadata? _mmd;
 
   MagicMetadata get magicMetadata =>
-      _mmd ?? MagicMetadata.fromEncodedJson(mMdEncodedJson ?? '{}');
+      _mmd ??= MagicMetadata.fromEncodedJson(mMdEncodedJson ?? '{}');
 
   set magicMetadata(MagicMetadata? val) => _mmd = val;
 
-  String? pubMmdEncodedJson;
+  String? _pubMmdEncodedJson;
+  String? get pubMmdEncodedJson => _pubMmdEncodedJson;
+
+  set pubMmdEncodedJson(String? value) {
+    if (_pubMmdEncodedJson == value) return;
+    _pubMmdEncodedJson = value;
+    _pubMmd = null;
+  }
+
   int pubMmdVersion = 1;
   PubMagicMetadata? _pubMmd;
 
   PubMagicMetadata get pubMagicMetadata =>
-      _pubMmd ?? PubMagicMetadata.fromEncodedJson(pubMmdEncodedJson ?? '{}');
+      _pubMmd ??= PubMagicMetadata.fromEncodedJson(pubMmdEncodedJson ?? '{}');
 
   set pubMagicMetadata(PubMagicMetadata? val) => _pubMmd = val;
 
@@ -86,9 +102,8 @@ class EnteFile {
   String? debugCaption;
 
   String get displayName {
-    if (pubMagicMetadata.editedName != null) {
-      return pubMagicMetadata.editedName!;
-    }
+    final editedName = pubMagicMetadata.editedName;
+    if (editedName != null) return editedName;
     if (title == null && kDebugMode) _logger.severe('File title is null');
     return title ?? '';
   }

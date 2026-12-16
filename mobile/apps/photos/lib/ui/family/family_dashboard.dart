@@ -5,7 +5,7 @@ import 'package:ente_components/hugeicons.dart';
 import 'package:ente_contacts/contacts.dart' as contacts;
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/models/user_details.dart';
 import 'package:photos/ui/viewer/people/person_face_widget.dart';
 import 'package:photos/utils/avatar_util.dart';

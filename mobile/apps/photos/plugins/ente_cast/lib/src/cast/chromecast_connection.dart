@@ -32,7 +32,6 @@ final class ChromecastConnection {
 
   Stream<ChromecastMessage> get messages => _messages.stream;
   Stream<ChromecastConnectionState> get states => _states.stream;
-  ChromecastConnectionState get state => _state;
 
   static Future<ChromecastConnection> connect(
     String sourceID,

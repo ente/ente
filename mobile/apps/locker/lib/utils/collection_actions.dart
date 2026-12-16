@@ -7,7 +7,6 @@ import "package:ente_sharing/components/invite_dialog.dart";
 import "package:ente_sharing/models/user.dart";
 import 'package:ente_strings/ente_strings.dart';
 import "package:ente_ui/utils/toast_util.dart";
-import 'package:flutter/material.dart';
 import "package:locker/core/errors.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import 'package:locker/services/collections/collections_service.dart';
@@ -21,6 +20,7 @@ import "package:locker/ui/components/text_input_sheet.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CollectionActions {
   static final _logger = Logger('CollectionActions');

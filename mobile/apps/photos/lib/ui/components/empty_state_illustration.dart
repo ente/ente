@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:rive/rive.dart" as rive;
 
 class EmptyStateIllustration extends StatefulWidget {

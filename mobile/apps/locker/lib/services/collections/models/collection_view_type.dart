@@ -1,5 +1,5 @@
-import "package:flutter/material.dart";
 import "package:locker/services/collections/models/collection.dart";
+import "package:material_ui/material_ui.dart";
 
 enum CollectionViewType {
   ownedCollection,

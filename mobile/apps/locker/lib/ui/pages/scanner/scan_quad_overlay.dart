@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:locker/services/scanner/scanner_models.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ScanQuadOverlay extends StatefulWidget {
   const ScanQuadOverlay({

@@ -11,9 +11,9 @@ import 'package:ente_lock_screen/ui/local_authentication_unavailable_dialog.dart
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/utils/dialog_util.dart';
 import 'package:ente_ui/utils/toast_util.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LockScreen extends StatefulWidget {
   final LockScreenHost config;

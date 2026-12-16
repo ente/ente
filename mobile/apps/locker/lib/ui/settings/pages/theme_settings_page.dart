@@ -2,7 +2,7 @@ import "package:adaptive_theme/adaptive_theme.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/settings/theme_selector.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class ThemeSettingsPage extends StatefulWidget {
   const ThemeSettingsPage({super.key});

@@ -594,6 +594,11 @@ unsafe impl Send for LiteRtLibrary {}
 unsafe impl Sync for LiteRtLibrary {}
 
 static DEFAULT_LIBRARY: OnceLock<Arc<LiteRtLibrary>> = OnceLock::new();
+static CONFIGURED_LIBRARY_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+pub(super) fn set_library_path(path: PathBuf) {
+    let _ = CONFIGURED_LIBRARY_PATH.set(path);
+}
 
 pub(super) fn default_library_name() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -606,6 +611,9 @@ pub(super) fn default_library_name() -> &'static str {
 }
 
 fn resolve_default_library_path() -> PathBuf {
+    if let Some(path) = CONFIGURED_LIBRARY_PATH.get() {
+        return path.clone();
+    }
     if let Some(path) = std::env::var_os("LITERT_DYLIB_PATH")
         && !path.is_empty()
     {
@@ -1480,16 +1488,27 @@ impl TensorBuffer {
         Ok(size)
     }
 
+    pub(super) fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), LiteRtError> {
+        self.write_with(bytes.len(), |dst| dst.copy_from_slice(bytes))
+    }
+
+    pub(super) fn write_f32(&mut self, values: &[f32]) -> Result<(), LiteRtError> {
+        self.write_with(size_of_val(values), |dst| {
+            for (chunk, value) in dst.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+                *chunk = value.to_le_bytes();
+            }
+        })
+    }
+
     #[expect(
         unsafe_code,
-        reason = "Maps a LiteRtTensorBuffer for host writing and copies input bytes before unlocking"
+        reason = "Maps a LiteRtTensorBuffer for host writing and fills input bytes before unlocking"
     )]
-    pub(super) fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), LiteRtError> {
+    fn write_with(&mut self, len: usize, fill: impl FnOnce(&mut [u8])) -> Result<(), LiteRtError> {
         let packed_size = self.packed_size()?;
-        if bytes.len() != packed_size {
+        if len != packed_size {
             return Err(LiteRtError::InvalidInput(format!(
-                "input byte count {} does not match tensor buffer packed size {packed_size}",
-                bytes.len()
+                "input byte count {len} does not match tensor buffer packed size {packed_size}"
             )));
         }
         if packed_size == 0 {
@@ -1516,7 +1535,7 @@ impl TensorBuffer {
             _not_send: PhantomData,
         };
         let dst = unsafe { std::slice::from_raw_parts_mut(host_addr.cast::<u8>(), packed_size) };
-        dst.copy_from_slice(bytes);
+        fill(dst);
         guard.unlock()
     }
 

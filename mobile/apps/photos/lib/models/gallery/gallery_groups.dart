@@ -3,8 +3,8 @@ import "dart:math" as math;
 import "dart:typed_data";
 
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/dummy_file.dart";

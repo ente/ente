@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_ui/components/loading_widget.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:modal_bottom_sheet/modal_bottom_sheet.dart";
 import "package:photos/models/button_result.dart";
 import 'package:photos/models/execution_states.dart';

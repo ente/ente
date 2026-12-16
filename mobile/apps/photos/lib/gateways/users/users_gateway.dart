@@ -13,13 +13,6 @@ class UsersGateway {
 
   String get _endpoint => _endpointConfig.endpoint;
 
-  Future<void> changeEmail({required String email, required String ott}) async {
-    await _enteDio.post(
-      "/users/change-email",
-      data: {"email": email, "ott": ott},
-    );
-  }
-
   Future<PublicKeys?> getPublicKey(String email) async {
     try {
       final response = await _enteDio.get(
@@ -60,16 +53,8 @@ class UsersGateway {
     ];
   }
 
-  Future<void> logout() async {
-    await _enteDio.post("/users/logout");
-  }
-
   Future<void> setRecoveryKey(SetRecoveryKeyRequest request) async {
     await _enteDio.put("/users/recovery-key", data: request.toMap());
-  }
-
-  Future<void> disableTwoFactor() async {
-    await _enteDio.post("/users/two-factor/disable");
   }
 
   Future<String?> getPaymentToken() async {

@@ -1,6 +1,7 @@
 use super::*;
 
 const FAMILY: &str = "👨‍👩‍👧‍👦";
+const TODAYS_MESSAGE: &str = "80|80|0|0";
 
 #[test]
 fn messages_and_emoji_use_pq_only_when_both_people_have_a_key_pair() -> TestResult {

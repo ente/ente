@@ -1,1 +1,0 @@
-- `photos similar list --json` now includes each file's `dateTime`

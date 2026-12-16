@@ -8,13 +8,13 @@ import "package:ente_sharing/user_avatar_widget.dart";
 import "package:ente_sharing/verify_identity_dialog.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/date_time_picker.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart";
 import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/configuration.dart";
 import "package:locker/ui/components/custom_list_scrollbar.dart";
 import "package:locker/utils/collection_actions.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showAddEmailSheet(
   BuildContext context, {

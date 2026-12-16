@@ -1,7 +1,7 @@
 import "dart:math" as math;
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class ProgressButton extends StatelessWidget {
   const ProgressButton({

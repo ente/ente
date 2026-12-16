@@ -1,5 +1,5 @@
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/common/backup_flow_helper.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";

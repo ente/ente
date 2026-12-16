@@ -6,14 +6,15 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/gestures.dart" show Drag;
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart" show ScrollDirection;
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart";
 
 class SelectionSheetAction {
   const SelectionSheetAction({
     required this.labelText,
     required this.onTap,
+    this.onLongPress,
     this.hugeIcon,
     this.iconWidget,
     this.shouldShow = true,
@@ -24,6 +25,7 @@ class SelectionSheetAction {
 
   final String labelText;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final List<List<dynamic>>? hugeIcon;
   final Widget? iconWidget;
   final bool shouldShow;
@@ -877,6 +879,7 @@ class _SheetAction extends StatelessWidget {
       enabled: action.onTap != null,
       child: InkWell(
         onTap: action.onTap,
+        onLongPress: action.onLongPress,
         borderRadius: isRow ? null : BorderRadius.circular(Radii.md),
         child: SizedBox(
           height: height,

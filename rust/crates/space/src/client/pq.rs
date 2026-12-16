@@ -81,6 +81,7 @@ impl AccountSpaceCtx {
                 hpke::seal(plaintext, &secret.public_key(), info.as_bytes(), &[])?,
                 pq_seal(plaintext, &friend.pq_public_key, info)?,
             ),
+            _ if PQ_ONLY => return Err(Error::FriendNotReady),
             _ => (
                 seal_with_public_key(plaintext, &identity.public_key)?,
                 seal_with_public_key(plaintext, &b64::decode(&friend.public_key)?)?,

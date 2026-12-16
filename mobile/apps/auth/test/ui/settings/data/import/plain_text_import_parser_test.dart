@@ -137,6 +137,7 @@ otpauth://totp/bob@example.com?secret=GEZDGNBVGY3TQOJQ&issuer=Example
         'websites': [
           'Login.Example.com.',
           null,
+          'github.io',
           'https://other.example.com',
           'login.example.com',
           'example.org',

@@ -9,11 +9,12 @@ import 'package:photos/core/configuration.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
-import 'package:photos/module/download/file.dart';
 import 'package:photos/module/metadata/exif.dart';
 import 'package:photos/module/metadata/filename.dart';
 import 'package:photos/module/metadata/local_file.dart';
+import "package:photos/settings/local_settings.dart";
 import 'package:photos/utils/dialog_util.dart';
+import "package:photos/utils/share_prepare.dart";
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:share_plus/share_plus.dart';
 import "package:uuid/uuid.dart";
@@ -24,7 +25,19 @@ Future<void> share(
   BuildContext context,
   List<EnteFile> files, {
   GlobalKey? shareButtonKey,
+  Rect? shareOriginRect,
+  ShareMode mode = ShareMode.original,
 }) async {
+  if (mode == ShareMode.withoutMetadata) {
+    await shareWithoutMetadata(
+      context,
+      files,
+      shareOriginRect:
+          shareOriginRect ?? shareButtonRect(context, shareButtonKey),
+    );
+    return;
+  }
+
   final remoteOnlyFileCount = files
       .where((element) => element.isRemoteOnlyFile)
       .length;
@@ -39,20 +52,7 @@ Future<void> share(
     for (EnteFile file in files) {
       // iOS origin files are faster to share but remain cached until restart;
       // the share API has no completion callback for cleanup.
-      pathFutures.add(
-        getFile(file, isOrigin: true).then((fetchedFile) {
-          final path = fetchedFile?.path;
-          if (path == null && file.localID != null && file.isUploaded) {
-            _logger.warning(
-              "path was null for $file with localID: ${file.localID}. Getting file from server now",
-            );
-            return getFileFromServer(
-              file,
-            ).then((remoteFile) => remoteFile?.path);
-          }
-          return path;
-        }),
-      );
+      pathFutures.add(resolveOriginalFilePath(file));
     }
     final paths = await Future.wait(pathFutures);
     await dialog.hide();
@@ -80,7 +80,8 @@ Future<void> share(
     await SharePlus.instance.share(
       ShareParams(
         files: xFiles,
-        sharePositionOrigin: shareButtonRect(context, shareButtonKey),
+        sharePositionOrigin:
+            shareOriginRect ?? shareButtonRect(context, shareButtonKey),
       ),
     );
   } catch (e, s) {

@@ -5,7 +5,7 @@ import 'package:ente_contacts/contacts.dart';
 import 'package:ente_sharing/extensions/user_extension.dart';
 import 'package:ente_sharing/models/user.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tuple/tuple.dart';
 
 enum AvatarType { small, mini, tiny, extra }

@@ -4,12 +4,12 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_sharing/errors.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import 'package:flutter/material.dart';
 import "package:locker/core/constants.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
+import 'package:material_ui/material_ui.dart';
 import "package:url_launcher/url_launcher.dart";
 
 class DeviceLimitPickerPage extends StatefulWidget {

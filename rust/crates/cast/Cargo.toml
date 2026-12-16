@@ -2,11 +2,16 @@
 name = "ente-cast"
 edition.workspace = true
 
+[features]
+museum = []
+
 [dependencies]
+ente-collections.workspace = true
 ente-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+uuid = { workspace = true, features = ["serde"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ente-live-photo.workspace = true
@@ -14,6 +19,7 @@ futures-util.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+ente-test-support.workspace = true
 mockito.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 zip.workspace = true

@@ -10,7 +10,6 @@ import "package:ente_events/models/trigger_logout_event.dart";
 import "package:ente_legacy/events/legacy_kit_created_event.dart";
 import 'package:ente_strings/ente_strings.dart';
 import "package:ente_utils/email_util.dart";
-import 'package:flutter/material.dart';
 import "package:flutter_svg/flutter_svg.dart";
 import 'package:listen_sharing_intent/listen_sharing_intent.dart';
 import 'package:locker/events/collections_updated_event.dart';
@@ -40,6 +39,7 @@ import "package:locker/ui/viewer/actions/file_selection_overlay_bar.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import 'package:locker/utils/collection_sort_util.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LockerHomeHeader extends StatelessWidget {
   const LockerHomeHeader({
@@ -857,6 +857,8 @@ class _HomePageState extends UploaderPageState<HomePage>
                     RecentsSectionWidget(
                       collections: _collections,
                       recentFiles: _recentFiles,
+                      loadCollectionIDsByFileID:
+                          CollectionService.instance.getCollectionIDsByFileID,
                       selectedFiles: _selectedFiles,
                       displayedFilesNotifier: _displayedFilesNotifier,
                     ),

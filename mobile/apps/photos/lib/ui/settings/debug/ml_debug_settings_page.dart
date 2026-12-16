@@ -2,9 +2,9 @@ import "dart:async";
 
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/events/people_changed_event.dart";
@@ -201,17 +201,6 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingWidget: ToggleSwitchWidget(
             value: () => localSettings.petRecognitionEnabled,
             onChanged: _onPetRecognitionChanged,
-          ),
-        ),
-        MenuItemWidgetNew(
-          title: "Clustering V2",
-          leadingIconWidget: _buildIconWidget(
-            context,
-            HugeIcons.strokeRoundedUserGroup,
-          ),
-          trailingWidget: ToggleSwitchWidget(
-            value: () => flagService.clusteringV2,
-            onChanged: _onGraphClusteringChanged,
           ),
         ),
       ],
@@ -935,13 +924,6 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       logger.warning('clustering failed ', e, s);
       if (!context.mounted) return;
       await showGenericErrorDialog(context: context, error: e);
-    }
-  }
-
-  Future<void> _onGraphClusteringChanged() async {
-    await flagService.setClusteringV2(!flagService.clusteringV2);
-    if (mounted) {
-      setState(() {});
     }
   }
 
