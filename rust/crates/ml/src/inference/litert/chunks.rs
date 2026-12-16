@@ -1,19 +1,22 @@
 use std::{
     collections::HashMap,
+    fmt::Write as _,
     fs::File,
-    io::{self, Read, Seek, SeekFrom, Write},
-    path::{Path, PathBuf},
+    io,
+    os::fd::AsRawFd,
+    path::Path,
+    ptr::{self, NonNull},
+    sync::Arc,
 };
 
-use ente_assets::download::sha256_file;
 use flate2::read::GzDecoder;
 use serde::Deserialize;
-use tempfile::NamedTempFile;
+use sha2::{Digest, Sha256};
 
 use super::{
-    CompiledModel, Execution, GPU_PROGRAM_CACHE_DIR, LITERT_SIGNATURE_INDEX, LiteRtError,
-    LiteRtProvider, LiteRtRankedTensorType, LiteRtSession, MlError, MlResult, SessionBuildRequest,
-    TensorBuffer, TensorSpec, compile, to_i32_dims,
+    CompiledModel, Execution, LITERT_SIGNATURE_INDEX, LiteRtError, LiteRtProvider,
+    LiteRtRankedTensorType, LiteRtSession, MlError, MlResult, Model, SessionBuildRequest,
+    TensorBuffer, TensorSpec, compile, shared_environment, to_i32_dims,
 };
 
 pub(super) fn plan(path: &str) -> Option<&'static [u8]> {
@@ -32,30 +35,155 @@ pub(super) fn plan(path: &str) -> Option<&'static [u8]> {
 }
 
 #[derive(Deserialize)]
+struct Plan {
+    model_sha256: String,
+    model_size: usize,
+    stages: Vec<Recipe>,
+}
+
+#[derive(Deserialize)]
 struct Recipe {
     sha256: String,
-    pieces: Vec<(Vec<u8>, u64, u64)>,
+    header: Vec<u8>,
+    weight_offsets: Vec<usize>,
 }
 
 impl Recipe {
-    fn materialize(&self, source: &mut File, directory: &Path) -> io::Result<PathBuf> {
-        let path = directory.join(format!("{}.tflite", self.sha256));
-        if sha256_file(&path).is_ok_and(|hash| hash == self.sha256) {
-            return Ok(path);
+    fn relocate_weights(&mut self, model_offset: usize, model_size: usize) -> MlResult<()> {
+        for &position in &self.weight_offsets {
+            let field = self
+                .header
+                .get_mut(position..)
+                .and_then(|bytes| bytes.first_chunk_mut::<8>())
+                .ok_or_else(|| runtime("invalid weight field position"))?;
+            let offset = u64::from_le_bytes(*field);
+            if offset <= 1 || offset >= model_size as u64 {
+                return Err(runtime("invalid weight offset"));
+            }
+            *field = (offset + model_offset as u64).to_le_bytes();
         }
-        let mut file = NamedTempFile::new_in(directory)?;
-        for (header, offset, length) in &self.pieces {
-            file.write_all(header)?;
-            source.seek(SeekFrom::Start(*offset))?;
-            if io::copy(&mut source.take(*length), &mut file)? != *length {
-                return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+        Ok(())
+    }
+}
+
+pub(super) struct MappedModel {
+    addr: NonNull<u8>,
+    len: usize,
+}
+
+#[expect(unsafe_code, reason = "The mapping is read-only after construction")]
+unsafe impl Send for MappedModel {}
+
+#[expect(unsafe_code, reason = "The mapping is read-only after construction")]
+unsafe impl Sync for MappedModel {}
+
+impl Drop for MappedModel {
+    #[expect(
+        unsafe_code,
+        reason = "Releases the complete mapping reserved during construction"
+    )]
+    fn drop(&mut self) {
+        unsafe { libc::munmap(self.addr.as_ptr().cast(), self.len) };
+    }
+}
+
+impl MappedModel {
+    #[expect(
+        unsafe_code,
+        reason = "Overlays the validated read-only file within a dedicated mapping after its stage headers"
+    )]
+    fn new(source: &File, plan: &mut Plan) -> MlResult<(Self, Vec<usize>)> {
+        if plan.model_size == 0
+            || source.metadata().map_err(runtime)?.len() != plan.model_size as u64
+        {
+            return Err(runtime("original model file size mismatch"));
+        }
+        let mut headers_end = 0usize;
+        let mut offsets = Vec::with_capacity(plan.stages.len());
+        for stage in &plan.stages {
+            offsets.push(headers_end);
+            headers_end = headers_end
+                .checked_add(stage.header.len())
+                .and_then(|end| end.checked_next_multiple_of(8))
+                .ok_or_else(|| runtime("stage headers are too large"))?;
+        }
+        let page_size = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) })
+            .ok()
+            .filter(|size| size.is_power_of_two())
+            .ok_or_else(|| runtime("invalid system page size"))?;
+        let source_start = headers_end
+            .max(1)
+            .checked_next_multiple_of(page_size)
+            .ok_or_else(|| runtime("stage headers are too large"))?;
+        let len = source_start
+            .checked_add(plan.model_size)
+            .filter(|&len| len <= isize::MAX as usize)
+            .ok_or_else(|| runtime("model mapping is too large"))?;
+        let addr = unsafe {
+            libc::mmap(
+                ptr::null_mut(),
+                len,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        if addr == libc::MAP_FAILED {
+            return Err(runtime(io::Error::last_os_error()));
+        }
+        let Some(non_null_addr) = NonNull::new(addr.cast()) else {
+            unsafe { libc::munmap(addr, len) };
+            return Err(runtime("invalid model mapping address"));
+        };
+        let mapping = Self {
+            addr: non_null_addr,
+            len,
+        };
+        let source_addr = unsafe {
+            libc::mmap(
+                mapping.addr.as_ptr().add(source_start).cast(),
+                plan.model_size,
+                libc::PROT_READ,
+                libc::MAP_PRIVATE | libc::MAP_FIXED,
+                source.as_raw_fd(),
+                0,
+            )
+        };
+        if source_addr == libc::MAP_FAILED {
+            return Err(runtime(io::Error::last_os_error()));
+        }
+        let bytes =
+            unsafe { std::slice::from_raw_parts(source_addr.cast::<u8>(), plan.model_size) };
+        if sha256(bytes) != plan.model_sha256 {
+            return Err(runtime("original model checksum mismatch"));
+        }
+        for (stage, &start) in plan.stages.iter_mut().zip(&offsets) {
+            stage.relocate_weights(source_start - start, plan.model_size)?;
+            unsafe {
+                ptr::copy_nonoverlapping(
+                    stage.header.as_ptr(),
+                    mapping.addr.as_ptr().add(start),
+                    stage.header.len(),
+                );
             }
         }
-        if sha256_file(file.path()).map_err(io::Error::other)? != self.sha256 {
-            return Err(io::Error::other("LiteRT chunk checksum mismatch"));
+        if unsafe { libc::mprotect(addr, source_start, libc::PROT_READ) } != 0 {
+            return Err(runtime(io::Error::last_os_error()));
         }
-        file.persist(&path)?;
-        Ok(path)
+        Ok((mapping, offsets))
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "Returns a pointer within the shared model mapping"
+    )]
+    pub(super) fn stage_buffer(&self, start: usize) -> (*const std::ffi::c_void, usize) {
+        assert!(start < self.len);
+        (
+            unsafe { self.addr.as_ptr().add(start).cast() },
+            self.len - start,
+        )
     }
 }
 
@@ -107,6 +235,14 @@ fn runtime(error: impl std::fmt::Display) -> MlError {
     MlError::Runtime(format!("LiteRT chunk setup failed: {error}"))
 }
 
+fn sha256(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
 fn tensor_type(spec: &TensorSpec, layout: super::LiteRtLayout) -> MlResult<LiteRtRankedTensorType> {
     if spec.dims != layout.dims() || spec.dims.iter().any(|dim| *dim <= 0) {
         return Err(runtime("invalid chunk tensor dimensions"));
@@ -121,30 +257,22 @@ pub(super) fn build(
     request: &SessionBuildRequest<'_, LiteRtProvider>,
     plan: &[u8],
 ) -> MlResult<LiteRtSession> {
-    let directory = GPU_PROGRAM_CACHE_DIR
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_ref()
-        .ok_or_else(|| runtime("missing cache directory"))?
-        .join("chunks");
-    std::fs::create_dir_all(&directory).map_err(runtime)?;
-    let recipes: Vec<Recipe> = serde_json::from_reader(GzDecoder::new(plan)).map_err(runtime)?;
-    let mut source = File::open(request.model_path).map_err(runtime)?;
+    let mut plan: Plan = serde_json::from_reader(GzDecoder::new(plan)).map_err(runtime)?;
+    let source = File::open(request.model_path).map_err(runtime)?;
+    let (mapping, offsets) = MappedModel::new(&source, &mut plan)?;
+    let mapping = Arc::new(mapping);
+    let env = shared_environment().map_err(runtime)?;
     let mut chain = Chain::default();
     let mut producers = HashMap::new();
     let mut model_input = None;
     let mut model_output = None;
-    for (index, recipe) in recipes.iter().enumerate() {
-        let path = recipe
-            .materialize(&mut source, &directory)
-            .map_err(runtime)?;
-        let part = SessionBuildRequest {
-            model_path: path.to_str().ok_or_else(|| runtime("invalid cache path"))?,
-            ..*request
-        };
-        let (compiled, inputs, outputs) = compile(&part).map_err(runtime)?;
+    for (index, (recipe, offset)) in plan.stages.iter().zip(offsets).enumerate() {
         let first = index == 0;
-        let last = index + 1 == recipes.len();
+        let last = index + 1 == plan.stages.len();
+        let model =
+            Model::from_buffer(Arc::clone(&env), Arc::clone(&mapping), offset).map_err(runtime)?;
+        let (compiled, inputs, outputs) =
+            compile(request, model, Some(&recipe.sha256)).map_err(runtime)?;
         if (first && inputs.len() != 1) || (last && outputs.len() != 1) {
             return Err(runtime("expected single input and output"));
         }
@@ -216,16 +344,10 @@ pub(super) fn build(
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        io::{Seek, Write},
-    };
-
-    use ente_assets::download::sha256_file;
     use flate2::read::GzDecoder;
-    use tempfile::tempdir;
+    use std::{fs::File, io::Write};
 
-    use super::{Recipe, plan};
+    use super::{MappedModel, Plan, Recipe, plan, sha256};
 
     #[test]
     fn only_profiled_catalog_models_have_plans() {
@@ -243,44 +365,60 @@ mod tests {
                     continue;
                 }
             };
-            let recipes: Vec<Recipe> =
+            let mut plan: Plan =
                 serde_json::from_reader(GzDecoder::new(plan(filename).unwrap())).unwrap();
-            assert_eq!(recipes.len(), count);
-            for recipe in recipes {
+            assert_eq!(plan.model_sha256, model["sha256"].as_str().unwrap());
+            assert_eq!(plan.model_size, model["size"].as_u64().unwrap() as usize);
+            assert_eq!(plan.stages.len(), count);
+            for recipe in &mut plan.stages {
                 assert_eq!(recipe.sha256.len(), 64);
                 assert!(recipe.sha256.bytes().all(|b| b.is_ascii_hexdigit()));
-                for (_, offset, length) in recipe.pieces {
-                    assert!(offset + length <= model["size"].as_u64().unwrap());
-                }
+                assert_eq!(&recipe.header[4..8], b"TFL3");
+                recipe.relocate_weights(65536, plan.model_size).unwrap();
             }
         }
     }
 
     #[test]
-    fn cache_rebuilds_corrupt_chunks_and_rejects_invalid_sources() {
-        let directory = tempdir().unwrap();
-        let root = directory.path();
-        let expected = root.join("expected");
-        fs::write(&expected, b"hello world!").unwrap();
-        let mut source = tempfile::tempfile().unwrap();
-        source.write_all(b"----world").unwrap();
-        let mut recipe = Recipe {
-            sha256: sha256_file(&expected).unwrap(),
-            pieces: vec![(b"hello ".to_vec(), 4, 5), (b"!".to_vec(), 0, 0)],
+    #[expect(
+        unsafe_code,
+        reason = "Checks that both stage offsets point to the same mapped weights"
+    )]
+    fn stages_share_one_original_weight_mapping() {
+        let contents = b"----weights";
+        let mut source = tempfile::NamedTempFile::new().unwrap();
+        source.write_all(contents).unwrap();
+        let file = File::open(source.path()).unwrap();
+        let stages = (0..2)
+            .map(|_| Recipe {
+                sha256: String::new(),
+                header: 4u64.to_le_bytes().to_vec(),
+                weight_offsets: vec![0],
+            })
+            .collect();
+        let mut plan = Plan {
+            model_sha256: String::new(),
+            model_size: contents.len(),
+            stages,
         };
-        let path = recipe.materialize(&mut source, root).unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"hello world!");
-        source.set_len(0).unwrap();
-        assert_eq!(recipe.materialize(&mut source, root).unwrap(), path);
-        fs::write(&path, b"bad cache").unwrap();
-        assert!(recipe.materialize(&mut source, root).is_err());
-        source.rewind().unwrap();
-        source.write_all(b"----world").unwrap();
-        recipe.pieces[0].1 = 0;
-        assert!(recipe.materialize(&mut source, root).is_err());
-        source.rewind().unwrap();
-        recipe.pieces[0].1 = 4;
-        recipe.materialize(&mut source, root).unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"hello world!");
+        assert!(MappedModel::new(&file, &mut plan).is_err());
+        plan.model_sha256 = sha256(contents);
+        let (mapping, offsets) = MappedModel::new(&file, &mut plan).unwrap();
+        drop(file);
+        drop(source);
+        let addresses = offsets
+            .into_iter()
+            .map(|start| {
+                let (ptr, _) = mapping.stage_buffer(start);
+                let ptr = ptr.cast::<u8>();
+                let offset = unsafe { ptr.cast::<u64>().read() };
+                unsafe { ptr.add(u64::from_le(offset) as usize) }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(addresses[0], addresses[1]);
+        assert_eq!(
+            unsafe { std::slice::from_raw_parts(addresses[0], 7) },
+            b"weights"
+        );
     }
 }

@@ -69,6 +69,7 @@ type RawOpaqueOptions = *mut OpaqueHandle;
 type RawCompiledModel = *mut OpaqueHandle;
 type RawTensorBuffer = *mut OpaqueHandle;
 type RawTensorBufferRequirements = *mut OpaqueHandle;
+#[cfg(unix)]
 type RawEvent = *mut OpaqueHandle;
 
 #[repr(C)]
@@ -120,6 +121,7 @@ impl LiteRtLayout {
         }
     }
 
+    #[cfg(any(unix, test))]
     pub(super) fn has_strides(&self) -> bool {
         if cfg!(target_endian = "little") {
             (self.rank_and_flags & 0x80) != 0
@@ -128,6 +130,7 @@ impl LiteRtLayout {
         }
     }
 
+    #[cfg(unix)]
     fn active_strides(&self) -> Option<&[u32]> {
         self.has_strides()
             .then(|| &self.strides[..self.rank().min(LITERT_TENSOR_MAX_RANK)])
@@ -457,6 +460,7 @@ struct Symbols {
     unlock_tensor_buffer: unsafe extern "C" fn(RawTensorBuffer) -> i32,
 }
 
+#[cfg(unix)]
 struct AsyncSymbols {
     run_compiled_model_async: unsafe extern "C" fn(
         RawCompiledModel,
@@ -473,6 +477,7 @@ struct AsyncSymbols {
     clear_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer) -> i32,
 }
 
+#[cfg(unix)]
 struct SharedBufferSymbols {
     get_tensor_buffer_type: unsafe extern "C" fn(RawTensorBuffer, *mut c_int) -> i32,
     get_tensor_buffer_size: unsafe extern "C" fn(RawTensorBuffer, *mut usize) -> i32,
@@ -602,6 +607,7 @@ impl Symbols {
     }
 }
 
+#[cfg(unix)]
 impl AsyncSymbols {
     #[expect(
         unsafe_code,
@@ -620,6 +626,7 @@ impl AsyncSymbols {
     }
 }
 
+#[cfg(unix)]
 impl SharedBufferSymbols {
     #[expect(
         unsafe_code,
@@ -683,7 +690,9 @@ impl SharedBufferSymbols {
 
 pub(super) struct LiteRtLibrary {
     symbols: Symbols,
+    #[cfg(unix)]
     async_symbols: OnceLock<Result<AsyncSymbols, LiteRtError>>,
+    #[cfg(unix)]
     shared_buffer_symbols: OnceLock<Result<SharedBufferSymbols, LiteRtError>>,
     library: ManuallyDrop<Library>,
 }
@@ -759,7 +768,9 @@ impl LiteRtLibrary {
         let symbols = Symbols::load(&library)?;
         Ok(Self {
             symbols,
+            #[cfg(unix)]
             async_symbols: OnceLock::new(),
+            #[cfg(unix)]
             shared_buffer_symbols: OnceLock::new(),
             library,
         })
@@ -916,6 +927,8 @@ impl Environment {
 pub(super) struct Model {
     env: Arc<Environment>,
     raw: RawModel,
+    #[cfg(unix)]
+    _backing: Option<Arc<super::chunks::MappedModel>>,
 }
 
 impl fmt::Debug for Model {
@@ -962,7 +975,45 @@ impl Model {
                 code: STATUS_UNKNOWN,
             });
         }
-        Ok(Self { env, raw })
+        Ok(Self {
+            env,
+            raw,
+            #[cfg(unix)]
+            _backing: None,
+        })
+    }
+
+    #[cfg(unix)]
+    #[expect(
+        unsafe_code,
+        reason = "The shared mapping outlives the LiteRT model that borrows its bytes"
+    )]
+    pub(super) fn from_buffer(
+        env: Arc<Environment>,
+        backing: Arc<super::chunks::MappedModel>,
+        offset: usize,
+    ) -> Result<Self, LiteRtError> {
+        let create_model: unsafe extern "C" fn(
+            RawEnvironment,
+            *const c_void,
+            usize,
+            *mut RawModel,
+        ) -> i32 = unsafe { load_symbol(&env.library.library, b"LiteRtCreateModelFromBuffer\0")? };
+        let (ptr, len) = backing.stage_buffer(offset);
+        let mut raw = ptr::null_mut();
+        let status = unsafe { create_model(env.raw, ptr, len, &mut raw) };
+        check_status("LiteRtCreateModelFromBuffer", status)?;
+        if raw.is_null() {
+            return Err(LiteRtError::Status {
+                operation: "LiteRtCreateModelFromBuffer",
+                code: STATUS_UNKNOWN,
+            });
+        }
+        Ok(Self {
+            env,
+            raw,
+            _backing: Some(backing),
+        })
     }
 
     #[expect(
@@ -1465,6 +1516,7 @@ impl CompiledModel {
         })
     }
 
+    #[cfg(unix)]
     #[expect(
         unsafe_code,
         reason = "Checks the LiteRT type, capacity, and strides of a shared input"
@@ -1600,6 +1652,7 @@ impl CompiledModel {
         self.run_sync(signature_index, input_buffers, output_buffers)
     }
 
+    #[cfg(unix)]
     pub(super) fn run_shared(
         &mut self,
         signature_index: usize,
@@ -1641,6 +1694,7 @@ impl CompiledModel {
         check_status("LiteRtRunCompiledModel", status)
     }
 
+    #[cfg(unix)]
     #[expect(
         unsafe_code,
         reason = "Submits asynchronous LiteRT inference with borrowed buffers"
@@ -1693,11 +1747,13 @@ impl CompiledModel {
     }
 }
 
+#[cfg(unix)]
 struct OutputEvents<'borrow, 'buffer> {
     symbols: &'borrow AsyncSymbols,
     buffers: &'borrow mut [&'buffer mut TensorBuffer],
 }
 
+#[cfg(unix)]
 impl OutputEvents<'_, '_> {
     fn finish(&mut self) -> Result<bool, LiteRtError> {
         let mut completed = false;
@@ -1714,12 +1770,14 @@ impl OutputEvents<'_, '_> {
     }
 }
 
+#[cfg(unix)]
 impl Drop for OutputEvents<'_, '_> {
     fn drop(&mut self) {
         let _ = self.finish();
     }
 }
 
+#[cfg(unix)]
 impl AsyncSymbols {
     #[expect(
         unsafe_code,

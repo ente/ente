@@ -1,3 +1,4 @@
+#[cfg(unix)]
 mod chunks;
 mod ffi;
 
@@ -74,9 +75,34 @@ pub(crate) fn set_library_path(path: PathBuf) {
 }
 
 pub(crate) fn set_gpu_program_cache_dir(dir: PathBuf) {
-    *GPU_PROGRAM_CACHE_DIR
+    let mut cache = GPU_PROGRAM_CACHE_DIR
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(dir);
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.as_ref() == Some(&dir) {
+        return;
+    }
+    #[cfg(target_os = "android")]
+    remove_legacy_gpu_cache(&dir);
+    *cache = Some(dir);
+}
+
+#[cfg(any(target_os = "android", test))]
+fn remove_legacy_gpu_cache(dir: &Path) {
+    if let Err(error) = std::fs::remove_dir_all(dir.join("chunks"))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        log::warn!("could not remove legacy LiteRT chunk cache: {error}");
+    }
+    for name in [
+        "yolov5s_face_640_640_rawhead-fp32_mldrift_program_cache.bin",
+        "mobileclip_s2_image_static_fp16w-fp16_mldrift_program_cache.bin",
+    ] {
+        if let Err(error) = std::fs::remove_file(dir.join(name))
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!("could not remove legacy LiteRT program {name}: {error}");
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -85,7 +111,7 @@ struct GpuProgramCache {
     key: String,
 }
 
-fn gpu_program_cache(model_path: &str, precision: GpuPrecision) -> Option<GpuProgramCache> {
+fn gpu_program_cache(model_stem: &str, precision: GpuPrecision) -> Option<GpuProgramCache> {
     let dir = GPU_PROGRAM_CACHE_DIR
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -97,14 +123,13 @@ fn gpu_program_cache(model_path: &str, precision: GpuPrecision) -> Option<GpuPro
         );
         return None;
     }
-    let stem = Path::new(model_path).file_stem()?.to_str()?;
     let precision = match precision {
         GpuPrecision::Fp16 => "fp16",
         GpuPrecision::Fp32 => "fp32",
     };
     Some(GpuProgramCache {
         dir: dir.to_str()?.to_string(),
-        key: format!("{stem}-{precision}"),
+        key: format!("{model_stem}-{precision}"),
     })
 }
 
@@ -288,22 +313,28 @@ fn build_gpu_options_toml(
 }
 
 fn build_session(request: &SessionBuildRequest<'_, LiteRtProvider>) -> MlResult<LiteRtSession> {
+    #[cfg(unix)]
     if request.provider == LiteRtProvider::Gpu
         && let Some(plan) = chunks::plan(request.model_path)
     {
         return chunks::build(request, plan);
     }
-    let (compiled, inputs, outputs) = compile(request)?;
+    let env = shared_environment().map_err(|error| map_build_error(request.model_path, error))?;
+    let model = Model::from_file(env, request.model_path)
+        .map_err(|error| map_build_error(request.model_path, error))?;
+    let stem = Path::new(request.model_path)
+        .file_stem()
+        .and_then(|stem| stem.to_str());
+    let (compiled, inputs, outputs) = compile(request, model, stem)?;
     LiteRtSession::from_compiled(compiled, inputs, outputs)
 }
 
 fn compile(
     request: &SessionBuildRequest<'_, LiteRtProvider>,
+    model: Model,
+    cache_stem: Option<&str>,
 ) -> MlResult<(CompiledModel, Vec<TensorSpec>, Vec<TensorSpec>)> {
-    let env = shared_environment().map_err(|error| map_build_error(request.model_path, error))?;
     let library = LiteRtLibrary::load_default().map_err(|e| MlError::Runtime(e.to_string()))?;
-    let model = Model::from_file(Arc::clone(&env), request.model_path)
-        .map_err(|error| map_build_error(request.model_path, error))?;
     let (inputs, outputs) = model
         .io_specs()
         .map_err(|error| map_build_error(request.model_path, error))?;
@@ -331,7 +362,7 @@ fn compile(
                 .gpu_options
                 .map(|options| options.precision)
                 .unwrap_or_default();
-            let cache = gpu_program_cache(request.model_path, precision);
+            let cache = cache_stem.and_then(|stem| gpu_program_cache(stem, precision));
             let gpu_toml =
                 build_gpu_options_toml(precision, cache.as_ref()).map_err(MlError::Runtime)?;
             options
@@ -372,6 +403,7 @@ fn compile(
 #[derive(Debug)]
 enum Execution {
     Single(CompiledModel),
+    #[cfg(unix)]
     Chunks(chunks::Chain),
 }
 
@@ -379,6 +411,7 @@ impl Execution {
     fn single(&mut self) -> Result<&mut CompiledModel, LiteRtError> {
         match self {
             Self::Single(compiled) => Ok(compiled),
+            #[cfg(unix)]
             Self::Chunks(_) => Err(LiteRtError::InvalidInput(
                 "Cannot resize a chunked LiteRT model".into(),
             )),
@@ -612,6 +645,7 @@ impl LiteRtSession {
                     &mut self.output_buffers,
                 )
                 .map_err(map_run_error),
+            #[cfg(unix)]
             Execution::Chunks(chain) => chain
                 .run(&self.input_buffers[0], &mut self.output_buffers[0])
                 .map_err(|error| SessionRunError::retryable(MlError::Runtime(error.to_string()))),
@@ -1013,6 +1047,34 @@ mod tests {
         build_gpu_options_toml, detect_nchw_to_nhwc, push_toml_string, set_gpu_enabled,
     };
     use crate::inference::{ExecutionMode, GpuPrecision, InferenceBackend};
+
+    #[test]
+    fn legacy_cache_cleanup_preserves_current_programs_and_downloads() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let obsolete = [
+            "chunks/stage.tflite",
+            "yolov5s_face_640_640_rawhead-fp32_mldrift_program_cache.bin",
+            "mobileclip_s2_image_static_fp16w-fp16_mldrift_program_cache.bin",
+        ];
+        let current = [
+            "mobilefacenet_prelu_fp16w-fp16_mldrift_program_cache.bin",
+            "stage-hash-fp16_mldrift_program_cache.bin",
+            "mobileclip_s2_image_static_fp16w.tflite",
+        ];
+        std::fs::create_dir(dir.join("chunks")).unwrap();
+        for name in obsolete.into_iter().chain(current) {
+            std::fs::write(dir.join(name), b"test").unwrap();
+        }
+        super::remove_legacy_gpu_cache(dir);
+        super::remove_legacy_gpu_cache(dir);
+        for name in obsolete {
+            assert!(!dir.join(name).exists());
+        }
+        for name in current {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"test");
+        }
+    }
 
     #[test]
     fn gpu_and_cpu_options_serialize_to_valid_toml() {

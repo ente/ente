@@ -146,29 +146,43 @@ def pack(model, indices, tensors, inputs, outputs):
 
 def recipe(source, packed, source_buffers):
     original = schema.Model.GetRootAs(source, 0)
-    part = schema.Model.GetRootAs(packed, 0)
-    spans = []
-    for i, index in enumerate(source_buffers, start=1):
-        buf = part.Buffers(i)
-        if buf.DataLength():
-            spans.append(
-                (
-                    buf._tab.Vector(buf._tab.Offset(4)),
-                    original.Buffers(index)._tab.Vector(
-                        original.Buffers(index)._tab.Offset(4)
-                    ),
-                    buf.DataLength(),
-                )
-            )
-    pieces = []
-    pos = 0
-    for dest, offset, length in sorted(spans):
-        if source[offset : offset + length] != packed[dest : dest + length]:
+    part = schema.ModelT.InitFromObj(schema.Model.GetRootAs(packed, 0))
+    weight_indices = []
+    for i, (buffer, index) in enumerate(
+        zip(part.buffers[1:], source_buffers, strict=True), start=1
+    ):
+        if buffer.data is None or len(buffer.data) == 0:
+            continue
+        source_buffer = original.Buffers(index)
+        offset = source_buffer._tab.Vector(source_buffer._tab.Offset(4))
+        length = source_buffer.DataLength()
+        if source[offset : offset + length] != buffer.data.tobytes():
             raise ValueError("Weight mismatch")
-        pieces.append([list(packed[pos:dest]), offset, length])
-        pos = dest + length
-    pieces.append([list(packed[pos:]), 0, 0])
-    return {"sha256": hashlib.sha256(packed).hexdigest(), "pieces": pieces}
+        buffer.offset = offset
+        buffer.size = length
+        buffer.data = None
+        weight_indices.append(i)
+    builder = flatbuffers.Builder(1024)
+    builder.Finish(part.Pack(builder), file_identifier=b"TFL3")
+    header = builder.Output()
+    model = schema.Model.GetRootAs(header, 0)
+    offsets = []
+    for i in weight_indices:
+        table = model.Buffers(i)._tab
+        offsets.append(table.Pos + table.Offset(6))
+    return {
+        "sha256": hashlib.sha256(packed).hexdigest(),
+        "header": list(header),
+        "weight_offsets": offsets,
+    }
+
+
+def resolve_recipe(recipe, source):
+    header = bytearray(recipe["header"])
+    for pos in recipe["weight_offsets"]:
+        offset = int.from_bytes(header[pos : pos + 8], "little")
+        header[pos : pos + 8] = (offset + len(header)).to_bytes(8, "little")
+    return header + source
 
 
 def invoke(data, inputs):
@@ -203,11 +217,13 @@ def generate(path, digest, count):
     plans = []
     for indices, tensors, inputs, outputs in partition(model, count):
         packed, buffers = pack(model, indices, tensors, inputs, outputs)
-        plans.append(recipe(source, packed, buffers))
-        result = invoke(packed, [values[t] for t in inputs])
+        stage = recipe(source, packed, buffers)
+        plans.append(stage)
+        result = invoke(resolve_recipe(stage, source), [values[t] for t in inputs])
         values.update(zip(outputs, result, strict=True))
     np.testing.assert_array_equal(values[output_id], expected)
-    return gzip.compress(json.dumps(plans, separators=(",", ":")).encode(), mtime=0)
+    plan = {"model_sha256": digest, "model_size": len(source), "stages": plans}
+    return gzip.compress(json.dumps(plan, separators=(",", ":")).encode(), mtime=0)
 
 
 def main():

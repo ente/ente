@@ -25,8 +25,11 @@ rayon.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tempfile.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+sha2.workspace = true
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 ente-core.workspace = true
@@ -85,6 +88,7 @@ ort = { workspace = true, features = [
 [dev-dependencies]
 anyhow.workspace = true
 tar.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 url.workspace = true
 
