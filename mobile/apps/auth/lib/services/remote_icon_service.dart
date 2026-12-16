@@ -94,13 +94,11 @@ class RemoteIconService {
     return entry.bytes;
   }
 
-  /// How to place [bytes] in its circle, if this exact icon was measured.
   WebsiteIconFit? getCachedFit(String host, Uint8List bytes) {
     final entry = _fits[host];
     return identical(entry?.bytes, bytes) ? entry?.fit : null;
   }
 
-  /// Returns null if the image cannot be decoded.
   Future<WebsiteIconFit?> measureFit(String host, Uint8List bytes) async {
     try {
       final fit = await measureWebsiteIcon(bytes);

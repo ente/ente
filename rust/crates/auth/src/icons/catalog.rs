@@ -17,7 +17,6 @@ pub struct BundledIcon {
     pub source: BundledIconSource,
     pub stem: String,
     pub rgb: Option<u32>,
-    /// The artwork is already a solid tile or disc and should fill its circle.
     pub fill: bool,
 }
 

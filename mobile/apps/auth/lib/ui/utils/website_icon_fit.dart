@@ -2,13 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-/// Where a website icon sits inside its circle.
 class WebsiteIconFit {
   const WebsiteIconFit({required this.background, required this.scale});
 
   final ui.Color background;
-
-  /// Icon size as a fraction of the circle's diameter.
   final double scale;
 }
 
@@ -16,10 +13,8 @@ const _size = 64;
 const _center = _size / 2;
 const _white = ui.Color(0xFFFFFFFF);
 
-/// Radii below are fractions of the circle's radius.
+// Both radii are relative to the circle's radius.
 const _rimRadius = 0.95;
-
-/// Logos are kept within this radius so they never touch the edge.
 const _safeRadius = 0.86;
 
 Future<WebsiteIconFit> measureWebsiteIcon(Uint8List bytes) async {
@@ -50,10 +45,7 @@ Future<WebsiteIconFit> measureWebsiteIcon(Uint8List bytes) async {
   return websiteIconFitForPixels(data!.buffer.asUint8List());
 }
 
-/// Decides the fit from a 64x64 straight-alpha RGBA image.
-///
-/// If the artwork already covers the circle's rim, it fills the circle.
-/// Otherwise it is a logo with a transparent background and goes on white.
+// Expects 64x64 straight-alpha RGBA pixels.
 WebsiteIconFit websiteIconFitForPixels(Uint8List rgba) {
   const samples = 96;
   final rim = <int>[];
@@ -103,8 +95,6 @@ WebsiteIconFit websiteIconFitForPixels(Uint8List rgba) {
 double _scaleFor(double reach) =>
     reach <= _safeRadius ? 1 : _safeRadius / reach;
 
-/// Distance from the center to the farthest visible pixel, where 1 is the
-/// circle's edge. Pixels close to [ignore] or past [within] do not count.
 double _reach(
   Uint8List rgba,
   List<int>? ignore, {

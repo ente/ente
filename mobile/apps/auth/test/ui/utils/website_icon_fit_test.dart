@@ -66,7 +66,6 @@ void main() {
 bool _inset(int x, int y, int margin) =>
     x >= margin && x < 64 - margin && y >= margin && y < 64 - margin;
 
-/// A 64x64 RGBA image where [argbAt] gives the color of each pixel.
 Uint8List _pixels(int Function(int x, int y) argbAt) {
   final data = Uint8List(64 * 64 * 4);
   for (var y = 0; y < 64; y++) {

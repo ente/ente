@@ -6,7 +6,6 @@ import 'package:ente_auth/ui/components/icon_circle.dart';
 import 'package:ente_auth/ui/utils/website_icon_fit.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Draws an already fetched website icon inside the issuer icon circle.
 class WebsiteIcon extends StatefulWidget {
   const WebsiteIcon({
     super.key,
@@ -19,8 +18,6 @@ class WebsiteIcon extends StatefulWidget {
   final String host;
   final Uint8List bytes;
   final double width;
-
-  /// Shown until the icon is measured, and if it cannot be decoded.
   final Widget fallback;
 
   @override

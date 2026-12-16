@@ -1,8 +1,6 @@
 import 'package:ente_components/ente_components.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The circle behind every issuer icon. Near-black circles get a thin ring in
-/// dark mode so they do not disappear into the card.
 class IconCircle extends StatelessWidget {
   const IconCircle({
     super.key,
@@ -15,8 +13,7 @@ class IconCircle extends StatelessWidget {
   final double size;
   final Color background;
 
-  /// Pulls the background in so it cannot show as a pale hairline around
-  /// artwork that fills the circle.
+  // Keep the background from peeking through the antialiased edge.
   final double inset;
   final Widget child;
 
