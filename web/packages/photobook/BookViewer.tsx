@@ -66,7 +66,6 @@ export interface BookViewerProps {
     binding: PrintBinding | undefined;
     compact?: boolean;
     intro?: { playing: boolean; onEnd: () => void };
-    frontCoverCaption?: ReactNode;
     onSpreadChange?: (spreadIndex: number) => void;
     renderPage: (
         page: BookPage,
@@ -88,7 +87,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             binding,
             compact = false,
             intro,
-            frontCoverCaption,
             onSpreadChange,
             renderPage,
             renderMobileNavigation,
@@ -99,8 +97,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             compact ? "(max-width: 599px)" : MOBILE_QUERY,
         );
         const playingIntro = intro?.playing ?? false;
-        const [captionReady, setCaptionReady] = useState(false);
-        const showCaption = useCallback(() => setCaptionReady(true), []);
         const largeDesktop = useMediaQuery(LARGE_DESKTOP_QUERY);
         const navigationSpace = singlePage
             ? PAGE_NAVIGATION_SPACE
@@ -351,11 +347,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
         const atStart = currentPage === 0 || flipPages.length === 0;
         const atEnd = currentPage >= flipPages.length - 1;
         const frontCover = atStart && flipPages.length > 1;
-        const caption =
-            frontCover &&
-            (!playingIntro || captionReady) &&
-            !turning &&
-            frontCoverCaption;
         const backCover = currentPage === flipPages.length - 1;
         const closed = frontCover || backCover;
         const showSpread = !closed || turning;
@@ -446,7 +437,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             }
             return (
                 <BookIntro
-                    onCaptionReady={showCaption}
                     onEnd={intro.onEnd}
                     pageSize={pageSize}
                     overhang={overhang}
@@ -538,7 +528,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             }}
                         >
                             {renderPreviewPage(currentPage)}
-                            {caption}
                         </Box>
                         <Box
                             sx={{
@@ -660,11 +649,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             )}
                         <div ref={mountRef} className="book-preview-mount" />
                     </Box>
-                    {caption && (
-                        <Box sx={{ position: "absolute", top: 0, left: "25%" }}>
-                            {caption}
-                        </Box>
-                    )}
                     {!compact && (
                         <Box
                             sx={{

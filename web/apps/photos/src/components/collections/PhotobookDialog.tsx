@@ -32,7 +32,6 @@ import {
 import { uiColors } from "ente-photobook/viewerStyles";
 import { t } from "i18next";
 import { useMemo, useRef, useState } from "react";
-import { PhotobookCaption } from "./PhotobookCaption";
 
 const galleryBlur = keyframes({ from: { backdropFilter: "blur(0px)" } });
 const previewFadeIn = keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
@@ -69,10 +68,9 @@ export default function PhotobookDialog({
     const [playingIntro, setPlayingIntro] = useState(
         descriptors.length > 1 && !reduceMotion,
     );
-    const [showCaption, setShowCaption] = useState(descriptors.length > 0);
-    const afterCaptionSx = {
-        visibility: showCaption ? "hidden" : "visible",
-        opacity: showCaption ? 0 : 1,
+    const afterIntroSx = {
+        visibility: playingIntro ? "hidden" : "visible",
+        opacity: playingIntro ? 0 : 1,
         transition: reduceMotion ? "none" : "opacity 360ms ease-out",
     } as const;
     const [sizes, setSizes] = useState(
@@ -209,7 +207,7 @@ export default function PhotobookDialog({
                 if (event.key === "ArrowRight") viewer.current?.flipNext();
             }}
         >
-            <Box sx={afterCaptionSx}>
+            <Box sx={afterIntroSx}>
                 <PhotobookLogo />
             </Box>
             <IconButton
@@ -232,7 +230,7 @@ export default function PhotobookDialog({
                         sx={{
                             display: "flex",
                             flex: 1,
-                            mt: { xs: 12, sm: 1 },
+                            mt: 1,
                             mb: 2,
                             minHeight: { xs: 140, sm: 120 },
                         }}
@@ -246,21 +244,11 @@ export default function PhotobookDialog({
                                 playing: playingIntro,
                                 onEnd: () => setPlayingIntro(false),
                             }}
-                            frontCoverCaption={
-                                showCaption && (
-                                    <PhotobookCaption
-                                        onDismiss={() => setShowCaption(false)}
-                                    />
-                                )
-                            }
-                            onSpreadChange={(index) => {
-                                if (index > 0) setShowCaption(false);
-                            }}
                             renderPage={renderPage}
                         />
                     </Box>
                     <Stack
-                        sx={{ ...afterCaptionSx, gap: 2, alignItems: "center" }}
+                        sx={{ ...afterIntroSx, gap: 2, alignItems: "center" }}
                     >
                         <LoadingButton
                             color="accent"

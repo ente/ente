@@ -1,5 +1,5 @@
 import { Box, keyframes } from "@mui/material";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { LARGE_DESKTOP_QUERY } from "./viewerStyles";
 
 const turnStart = (turn: number) => turn * (230 + 45 * turn);
@@ -25,7 +25,6 @@ const shade = keyframes({
 });
 
 interface BookIntroProps {
-    onCaptionReady: () => void;
     onEnd: () => void;
     pageSize: number;
     overhang: number;
@@ -35,7 +34,6 @@ interface BookIntroProps {
 }
 
 export function BookIntro({
-    onCaptionReady,
     onEnd,
     pageSize,
     overhang,
@@ -46,11 +44,6 @@ export function BookIntro({
     const active = sheets.length > 0;
     const coverTurn = sheets.length / 2 - 1;
     const coverDelay = turnStart(coverTurn);
-    useEffect(() => {
-        if (!active) return;
-        const timer = window.setTimeout(onCaptionReady, coverDelay + 650);
-        return () => window.clearTimeout(timer);
-    }, [active, coverDelay, onCaptionReady]);
 
     const top = singlePage ? overhang : 0;
     const coverHeight = pageSize + overhang * 2;
