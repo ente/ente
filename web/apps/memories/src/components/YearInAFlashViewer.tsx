@@ -367,7 +367,6 @@ export default function YearInAFlashViewer({
                                 currentIndex={currentIndex}
                                 onSeek={seek}
                                 onHold={setHeld}
-                                onDragStart={() => setPaused(true)}
                             />
                         </Box>
                     </>

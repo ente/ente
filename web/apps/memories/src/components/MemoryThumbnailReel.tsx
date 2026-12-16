@@ -37,7 +37,6 @@ interface ReelProps extends Pick<
     "files" | "currentIndex" | "onSeek"
 > {
     onHold: (held: boolean) => void;
-    onDragStart: () => void;
 }
 
 export function MemoryThumbnailReel({
@@ -45,7 +44,6 @@ export function MemoryThumbnailReel({
     currentIndex,
     onSeek,
     onHold,
-    onDragStart,
 }: ReelProps) {
     const drag = useRef<{
         pointerId: number;
@@ -87,7 +85,6 @@ export function MemoryThumbnailReel({
         if (!gesture) return;
         const dx = gesture.x - x;
         if (!gesture.moved && Math.abs(dx) < 4) return;
-        if (!gesture.moved) onDragStart();
         gesture.moved = true;
         gesture.x = x;
         const next = Math.max(

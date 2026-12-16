@@ -210,7 +210,7 @@ test("unavailable comparison shows a retry action", async ({ page }) => {
     ).toBeVisible();
 });
 
-test("fast scrubbing follows reversals and stays on the released photo", async ({
+test("fast scrubbing follows reversals and resumes playback on release", async ({
     page,
 }) => {
     await openShare(page, flash, 24);
@@ -227,11 +227,12 @@ test("fast scrubbing follows reversals and stays on the released photo", async (
     const selected = await slider.getAttribute("aria-valuenow");
     await page.mouse.up();
     await expect(
-        page.getByRole("button", { name: "Resume playback" }),
+        page.getByRole("button", { name: "Pause playback" }),
     ).toBeVisible();
     await expect(slider).toHaveAttribute("aria-valuenow", selected!);
     await page.mouse.move(x + 100, y);
     await expect(slider).toHaveAttribute("aria-valuenow", selected!);
+    await expect(slider).not.toHaveAttribute("aria-valuenow", selected!);
 });
 
 test("the mobile reel keeps portrait thumbnails and clears the photo and header", async ({
