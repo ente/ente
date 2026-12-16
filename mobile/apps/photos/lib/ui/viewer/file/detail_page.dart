@@ -1065,7 +1065,23 @@ class _BodyState extends State<_Body> {
         await dialog.hide();
         return;
       }
-      await precacheImage(MemoryImage(imageBytes), context);
+      final imageProvider = MemoryImage(imageBytes);
+      await precacheImage(imageProvider, context);
+      Size? imageSize;
+      if (PaintingBinding.instance.imageCache
+          .statusForKey(imageProvider)
+          .live) {
+        final listener = ImageStreamListener((info, _) {
+          imageSize = Size(
+            info.image.width.toDouble(),
+            info.image.height.toDouble(),
+          );
+          info.dispose();
+        });
+        imageProvider.resolve(ImageConfiguration.empty)
+          ..addListener(listener)
+          ..removeListener(listener);
+      }
       await dialog.hide();
       if (!mounted) return;
       replacePage(
@@ -1073,6 +1089,7 @@ class _BodyState extends State<_Body> {
         ImageEditorPage(
           originalFile: file,
           imageBytes: imageBytes,
+          imageSize: imageSize,
           detailPageConfig: widget.config.copyWith(
             files: _files,
             selectedIndex: _selectedIndexNotifier.value,

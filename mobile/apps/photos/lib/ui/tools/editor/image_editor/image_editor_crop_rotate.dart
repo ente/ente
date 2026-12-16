@@ -93,6 +93,34 @@ bool imageEditorHandleCropUndoKey(
   return true;
 }
 
+ImageInfos imageEditorImageInfos(
+  Size rawSize,
+  Size screenSize,
+  TransformConfigs configs,
+) {
+  double pixelRatio(num width, num height) =>
+      screenSize.aspectRatio > width / height
+      ? height / screenSize.height
+      : width / screenSize.width;
+  var width = rawSize.width.toInt();
+  var height = rawSize.height.toInt();
+  if (configs.is90DegRotated) (width, height) = (height, width);
+  if (configs.isNotEmpty) {
+    width ~/= configs.scaleUser;
+    height ~/= configs.scaleUser;
+  }
+  final ratio = pixelRatio(width, height);
+  final renderedSize = rawSize / ratio;
+  return ImageInfos(
+    rawSize: rawSize,
+    renderedSize: renderedSize,
+    originalRenderedSize: rawSize / pixelRatio(rawSize.width, rawSize.height),
+    cropRectSize: configs.isNotEmpty ? configs.cropRect.size : renderedSize,
+    pixelRatio: ratio,
+    isRotated: configs.is90DegRotated,
+  );
+}
+
 class ImageEditorCropRotateBar extends StatefulWidget with SimpleConfigsAccess {
   const ImageEditorCropRotateBar({
     super.key,
