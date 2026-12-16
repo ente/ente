@@ -31,7 +31,13 @@ func (r *EmailQueueRepository) QueueCustomerHellos(now int64) error {
 	return stacktrace.Propagate(err, "queue customer hellos")
 }
 
-func (r *EmailQueueRepository) TakeDue(now int64) (map[string][]int64, error) {
+type EmailBatch struct {
+	TemplateID    string
+	BillingPeriod string
+	RenewalDay    int64
+}
+
+func (r *EmailQueueRepository) TakeDue(now int64) (map[EmailBatch][]int64, error) {
 	rows, err := r.DB.Query(`
 		WITH batch AS (
 			SELECT user_id, email FROM email_queue
@@ -43,7 +49,7 @@ func (r *EmailQueueRepository) TakeDue(now int64) (map[string][]int64, error) {
 			WHERE q.user_id = batch.user_id AND q.email = batch.email
 			RETURNING q.user_id, q.email, q.available_at
 		)
-		SELECT due.user_id, due.email
+		SELECT due.user_id, due.email, COALESCE(s.upgraded_at, 0), s.expiry_time
 		FROM due
 		JOIN users u USING (user_id)
 		JOIN subscriptions s USING (user_id)
@@ -67,14 +73,28 @@ func (r *EmailQueueRepository) TakeDue(now int64) (map[string][]int64, error) {
 		return nil, stacktrace.Propagate(err, "take onboarding emails")
 	}
 	defer rows.Close()
-	recipients := make(map[string][]int64)
+	recipients := make(map[EmailBatch][]int64)
 	for rows.Next() {
-		var userID int64
+		var userID, upgradedAt, expiry int64
 		var email string
-		if err := rows.Scan(&userID, &email); err != nil {
+		if err := rows.Scan(&userID, &email, &upgradedAt, &expiry); err != nil {
 			return nil, stacktrace.Propagate(err, "read onboarding email")
 		}
-		recipients[email] = append(recipients[email], userID)
+		batch := EmailBatch{TemplateID: email}
+		const day = 24 * time.MicroSecondsInOneHour
+		if email == "first_renewal" || email == "paypal_plan_ending" {
+			batch.RenewalDay = expiry - expiry%day
+		}
+		if email == "first_renewal" && upgradedAt > 0 {
+			duration := expiry - upgradedAt
+			switch {
+			case duration >= 27*day && duration <= 32*day:
+				batch.BillingPeriod = ente.PeriodMonth
+			case duration >= 364*day && duration <= 367*day:
+				batch.BillingPeriod = ente.PeriodYear
+			}
+		}
+		recipients[batch] = append(recipients[batch], userID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, stacktrace.Propagate(err, "read onboarding emails")

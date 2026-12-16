@@ -98,7 +98,7 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(due)
 	require.Len(t, transport.messages, 2)
 	require.Equal(t, "free@example.test", transport.messages[1].To)
-	require.Equal(t, checkInSubject, transport.messages[1].Subject)
+	require.Equal(t, "Need a hand with Ente Auth?", transport.messages[1].Subject)
 	require.Contains(t, transport.messages[1].HTMLBody, "Ente Auth")
 	attempt, err := history.GetLastNotificationTime(id, "check_in_auth")
 	require.NoError(t, err)
@@ -136,6 +136,10 @@ func TestSendOnboardingMails(t *testing.T) {
 		require.Equal(t, tc.subject, msg.Subject)
 		require.Equal(t, tc.from, msg.From)
 		require.Contains(t, msg.HTMLBody, "Unsubscribe")
+		if tc.day == 27 {
+			require.Equal(t, 2, strings.Count(msg.HTMLBody, "February 20, 1970"))
+			require.Contains(t, msg.HTMLBody, "this past billing period.")
+		}
 	}
 	job.EnqueueFirstPaymentMails(payment, now)
 	job.SendOnboardingMails(expiry - 1)
@@ -148,7 +152,8 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(payPalExpiry - 3*onboardingDay)
 	require.Len(t, transport.messages, 7)
 	require.Equal(t, payPalPlanEndingSubject, transport.messages[6].Subject)
-	require.Contains(t, transport.messages[6].HTMLBody, "PayPal")
+	require.Contains(t, transport.messages[6].HTMLBody, formatDate(payPalExpiry))
+	require.Contains(t, transport.messages[6].HTMLBody, `href="mailto:support@ente.com"`)
 	job.EnqueuePayPalPlanEndingMail(paidID, payPalExpiry)
 	job.SendOnboardingMails(payPalExpiry - 2*onboardingDay)
 	require.Len(t, transport.messages, 7)
@@ -162,6 +167,7 @@ func TestSendOnboardingMails(t *testing.T) {
 	require.Len(t, transport.messages, 7)
 	job.SendOnboardingMails(nextExpiry - 3*onboardingDay)
 	require.Len(t, transport.messages, 8)
+	require.Contains(t, transport.messages[7].HTMLBody, formatDate(nextExpiry))
 
 	legacyDue := nextExpiry + 7*onboardingDay
 	_, err = db.Exec(`UPDATE subscriptions SET product_id = 'paid', upgraded_at = $1, expiry_time = $2 WHERE user_id = $3`,

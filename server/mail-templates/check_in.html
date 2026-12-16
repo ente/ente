@@ -1,0 +1,26 @@
+{{define "content"}}
+<p style="{{template "bodyTextStyle"}}; padding-top: 18px">Hi there,</p>
+<p style="{{template "bodyTextStyle"}}">It's been a few days since you joined Ente {{.App}}, and we hope you're settling in well. If anything has been confusing, or you're just curious how something works, we're here to help.</p>
+<p style="{{template "bodyTextStyle"}}"><strong>Quick answers</strong></p>
+<ul style="{{template "bodyTextStyle"}}">
+  {{if eq .App "Photos"}}
+  <li><a href="https://ente.com/help/photos/features/backup-and-sync/">Backing up your photos</a></li>
+  <li><a href="https://ente.com/help/photos/getting-started/migration">Moving from Google Photos or iCloud</a></li>
+  <li><a href="https://ente.com/help/photos/features/search-and-discovery/machine-learning">Searching by face, place or thing</a></li>
+  <li><a href="https://ente.com/help/photos/faq/storage-and-plans">Storage and plans</a></li>
+  {{else if eq .App "Locker"}}
+  <li><a href="https://ente.com/help/locker/features/information-types/">What you can store in Locker</a></li>
+  <li><a href="https://ente.com/help/locker/features/sharing/">Sharing with family and friends</a></li>
+  <li><a href="https://ente.com/help/locker/features/legacy/">Setting up Legacy</a></li>
+  <li><a href="https://ente.com/help/locker/faq/getting-started">Limits, plans and common questions</a></li>
+  {{else if eq .App "Auth"}}
+  <li><a href="https://ente.com/help/auth/migration/import/">Importing codes from another app</a></li>
+  <li><a href="https://ente.com/help/auth/features/">Tags, pins, sharing and other features</a></li>
+  <li><a href="https://ente.com/help/auth/features/offline-mode">Using Auth offline</a></li>
+  {{end}}
+</ul>
+<p style="{{template "bodyTextStyle"}}">Can't find what you need? <a href="https://ente.com/help/{{.HelpPath}}">Browse all help docs</a></p>
+<p style="{{template "bodyTextStyle"}}"><strong>Talk to a real person</strong></p>
+<p style="{{template "bodyTextStyle"}}">No bots and no ticket mazes. Write to <a href="mailto:support@ente.com">support@ente.com</a>, and someone from our team will read your message and get back to you. Questions, bugs and feedback are all welcome.</p>
+<p style="{{template "bodyTextStyle"}}">Happy to help,<br />Team Ente</p>
+{{end}}

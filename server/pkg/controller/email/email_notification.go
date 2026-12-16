@@ -1,6 +1,7 @@
 package email
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -26,9 +27,9 @@ const (
 	welcomePhotosSubject       = "Welcome to Ente Photos"
 	welcomeLockerSubject       = "Welcome to Ente Locker"
 	welcomeAuthSubject         = "Welcome to Ente Auth"
-	checkInSubject             = "How's Ente working for you?"
+	checkInSubject             = "Need a hand with Ente %s?"
 	firstRenewalTemplateID     = "first_renewal"
-	firstRenewalSubject        = "A note before your plan's renewal date"
+	firstRenewalSubject        = "Your Ente plan renews soon"
 	payPalPlanEndingTemplateID = "paypal_plan_ending"
 	payPalPlanEndingSubject    = "Your Ente plan ends soon"
 	onboardingDay              = 24 * time.MicroSecondsInOneHour
@@ -66,6 +67,12 @@ const (
 	FamilyNudgeSubject    = "Share your Ente Subscription with your Family!"
 	FamilyNudgeTemplateID = "family_nudge"
 )
+
+var checkInApps = map[string]struct{ name, helpPath string }{
+	"check_in_photos": {"Photos", "photos"},
+	"check_in_locker": {"Locker", "locker/"},
+	"check_in_auth":   {"Auth", "auth/"},
+}
 
 type EmailNotificationController struct {
 	EmailQueue                         *repo.EmailQueueRepository
@@ -184,9 +191,12 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 		log.WithError(err).Error("Could not take onboarding emails")
 		return
 	}
-	for id, users := range recipients {
+	for batch, users := range recipients {
+		id := batch.TemplateID
+		template := id + ".html"
 		sender := *c.SubscriptionSender
-		subject := checkInSubject
+		var subject string
+		var data map[string]any
 		switch id {
 		case CustomerHelloTemplateID:
 			sender.From = "vishnu@ente.com"
@@ -195,10 +205,23 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 			subject = FamilyNudgeSubject
 		case firstRenewalTemplateID:
 			subject = firstRenewalSubject
+			data = map[string]any{
+				"RenewalDate":   formatDate(batch.RenewalDay),
+				"BillingPeriod": cmp.Or(batch.BillingPeriod, "billing period"),
+			}
 		case payPalPlanEndingTemplateID:
 			subject = payPalPlanEndingSubject
+			data = map[string]any{"ExpiryDate": formatDate(batch.RenewalDay)}
+		default:
+			app, ok := checkInApps[id]
+			if !ok {
+				continue
+			}
+			template = "check_in.html"
+			subject = fmt.Sprintf(checkInSubject, app.name)
+			data = map[string]any{"App": app.name, "HelpPath": app.helpPath}
 		}
-		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, id+".html", nil)
+		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, template, data)
 	}
 }
 
