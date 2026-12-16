@@ -51,6 +51,11 @@ const DETECTOR_METRIC: GoldenMetric = GoldenMetric::DetectorRelativeL2 {
     confidence_offset: 4,
 };
 
+const RAW_DETECTOR_METRIC: GoldenMetric = GoldenMetric::RawDetectorRelativeL2 {
+    row_len: 16,
+    confidence_offset: 4,
+};
+
 fn seeded_spec(model: &GoldenModelAsset, metric: GoldenMetric) -> GoldenModelSpec {
     GoldenModelSpec {
         model_path: model.path.to_string_lossy().into_owned(),
@@ -68,7 +73,7 @@ fn production_model_specs(
         seeded_spec(&assets.face_detection, DETECTOR_METRIC),
         seeded_spec(&assets.face_embedding, GoldenMetric::CosineDistance),
         seeded_spec(&assets.clip_image, GoldenMetric::CosineDistance),
-        seeded_spec(&litert.face_detection, DETECTOR_METRIC),
+        seeded_spec(&litert.face_detection, RAW_DETECTOR_METRIC),
         seeded_spec(&litert.face_embedding, GoldenMetric::CosineDistance),
         seeded_spec(&litert.clip_image, GoldenMetric::CosineDistance),
         GoldenModelSpec {

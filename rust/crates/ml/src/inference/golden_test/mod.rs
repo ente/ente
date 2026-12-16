@@ -39,13 +39,19 @@ pub enum GoldenMetric {
         row_len: usize,
         confidence_offset: usize,
     },
+    RawDetectorRelativeL2 {
+        row_len: usize,
+        confidence_offset: usize,
+    },
 }
 
 impl GoldenMetric {
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::CosineDistance => "cosine distance",
-            Self::DetectorRelativeL2 { .. } => "detector channel relative L2 error",
+            Self::DetectorRelativeL2 { .. } | Self::RawDetectorRelativeL2 { .. } => {
+                "detector channel relative L2 error"
+            }
         }
     }
 
@@ -53,6 +59,7 @@ impl GoldenMetric {
         match self {
             Self::CosineDistance => COSINE_DISTANCE_THRESHOLD,
             Self::DetectorRelativeL2 { .. } => CONFIDENCE_RELATIVE_L2_THRESHOLD,
+            Self::RawDetectorRelativeL2 { .. } => RELATIVE_L2_THRESHOLD,
         }
     }
 }
@@ -179,7 +186,7 @@ pub(super) fn compare_output(entry: &GoldenEntry, output: &[f32]) -> Result<f64,
             ensure_within_threshold(
                 "detector confidence relative L2 error",
                 confidence,
-                CONFIDENCE_RELATIVE_L2_THRESHOLD,
+                entry.metric.threshold(),
             )?;
             ensure_within_threshold(
                 "detector remaining-output relative L2 error",
@@ -241,6 +248,10 @@ fn measure_output(entry: &GoldenEntry, output: &[f32]) -> Result<OutputDistances
             entry.expected_sample,
         )?)),
         GoldenMetric::DetectorRelativeL2 {
+            row_len,
+            confidence_offset,
+        }
+        | GoldenMetric::RawDetectorRelativeL2 {
             row_len,
             confidence_offset,
         } => {
@@ -625,6 +636,42 @@ mod tests {
             distance > super::RELATIVE_L2_THRESHOLD,
             "distance {distance} must exceed the coordinate threshold to discriminate"
         );
+    }
+
+    #[test]
+    fn raw_detector_golden_rejects_confidence_logits_that_pass_the_face_score_cutoff() {
+        let entry = GOLDEN_ENTRIES
+            .iter()
+            .find(|entry| entry.model_file == "yolov5s_face_640_640_rawhead.tflite")
+            .unwrap();
+        let GoldenMetric::RawDetectorRelativeL2 {
+            row_len,
+            confidence_offset,
+        } = entry.metric
+        else {
+            panic!("the raw detector golden must compare raw logits");
+        };
+        let stride = super::sample_stride(entry.output_len);
+        let output_with_confidence = |confidence: Option<f32>| {
+            let mut output = vec![0.0; entry.output_len];
+            for (sample_index, &expected) in entry.expected_sample.iter().enumerate() {
+                let output_index = sample_index * stride;
+                output[output_index] = match confidence {
+                    Some(value) if output_index % row_len == confidence_offset => value,
+                    _ => expected,
+                };
+            }
+            output
+        };
+
+        assert_eq!(
+            compare_output(entry, &output_with_confidence(None)),
+            Ok(0.0)
+        );
+        for logit in [0.0, 1.0] {
+            let error = compare_output(entry, &output_with_confidence(Some(logit))).unwrap_err();
+            assert!(error.contains("detector confidence"), "{error}");
+        }
     }
 
     #[test]

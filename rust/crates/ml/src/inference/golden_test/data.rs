@@ -4832,7 +4832,7 @@ pub(super) static GOLDEN_ENTRIES: &[GoldenEntry] = &[
             seed: 0x601de25eed2026,
         },
         input_shape: &[1, 640, 640, 3],
-        metric: GoldenMetric::DetectorRelativeL2 {
+        metric: GoldenMetric::RawDetectorRelativeL2 {
             row_len: 16,
             confidence_offset: 4,
         },
