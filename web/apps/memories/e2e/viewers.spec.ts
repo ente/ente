@@ -203,6 +203,15 @@ test("skips a missing photo and advances to the next month with photos", async (
         "2",
     );
 });
+test("stepping back skips a missing photo", async ({ page }) => {
+    await openShare(page, flash, 3, [2]);
+    await page.getByRole("button", { name: "Pause playback" }).click();
+    const slider = page.getByRole("slider");
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuenow", "3");
+    await slider.press("ArrowLeft");
+    await expect(slider).toHaveAttribute("aria-valuenow", "1");
+});
 test("unavailable comparison shows a retry action", async ({ page }) => {
     await openShare(page, comparison, 2, [1]);
     await expect(

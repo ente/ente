@@ -81,11 +81,18 @@ export default function YearInAFlashViewer({
         const available = end - frames.filter((s) => s === "failed").length;
         if (loaded >= Math.min(6, available)) setStarted(true);
     }, [started, status, end]);
+    const trail = useRef({ at: currentIndex, back: false });
     useEffect(() => {
+        const { at } = trail.current;
+        if (at !== currentIndex)
+            trail.current = { at: currentIndex, back: currentIndex < at };
         if (!failed) return;
-        const next = files.findIndex(
-            (_, i) => i > currentIndex && status[i] !== "failed",
-        );
+        const usable = (_: unknown, i: number) => status[i] !== "failed";
+        let next = trail.current.back
+            ? files.slice(0, currentIndex).findLastIndex(usable)
+            : -1;
+        if (next === -1)
+            next = files.findIndex((f, i) => i > currentIndex && usable(f, i));
         if (next !== -1) onSeek(next);
         else {
             const last = files.findLastIndex(
