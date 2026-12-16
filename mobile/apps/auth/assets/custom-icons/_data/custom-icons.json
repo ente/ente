@@ -167,9 +167,12 @@
         "Docaposte AR24"
       ]
     },
-	{
+	  {
       "title": "arcalive",
-      "slug": "arcalive"
+      "slug": "arcalive",
+      "altNames": [
+        "arca.live"
+      ]
     },
     {
       "title": "Art Fight",
