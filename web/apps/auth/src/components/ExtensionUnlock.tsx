@@ -12,7 +12,11 @@ import {
     saveSRPAttributes,
 } from "ente-accounts/services/accounts-db";
 import { checkSessionValidity } from "ente-accounts/services/session";
-import { generateAndSaveInteractiveKeyAttributes } from "ente-accounts/services/user";
+import { completePendingSignup } from "ente-accounts/services/srp";
+import {
+    generateAndSaveInteractiveKeyAttributes,
+    type LocalUser,
+} from "ente-accounts/services/user";
 import { verifyMasterPassword } from "ente-accounts/services/verify-master-password";
 import { decryptBox } from "ente-auth-wasm";
 import { useBaseContext } from "ente-base/context";
@@ -42,7 +46,7 @@ export default function ExtensionUnlock({
             }
             try {
                 await unlockWithPassword(
-                    user?.token,
+                    user,
                     password,
                     passwordError,
                     onUnlock,
@@ -98,20 +102,21 @@ export default function ExtensionUnlock({
 }
 
 const unlockWithPassword = async (
-    token: string | undefined,
+    user: LocalUser | undefined,
     password: string,
     onPasswordError: (message: string) => void,
     onUnlock: () => void,
 ) => {
     const ensureSameSession = async () => {
-        if (!token || token !== (await savedAuthToken()))
+        if (!user?.token || user.token !== (await savedAuthToken()))
             throw namedError(
                 "session_expired",
                 "Authentication session changed",
             );
+        return user;
     };
 
-    await ensureSameSession();
+    const { email, token } = await ensureSameSession();
     const session = await checkSessionValidity();
     if (session.status === "invalid")
         throw namedError("session_expired", "Invalid session");
@@ -123,6 +128,7 @@ const unlockWithPassword = async (
         throw namedError("session_expired", "Missing key attributes");
 
     const onVerify = async (masterKey: string) => {
+        await completePendingSignup(email, token);
         const key = await getAuthenticatorKey(masterKey);
         await ensureSameSession();
         if (changed) {
