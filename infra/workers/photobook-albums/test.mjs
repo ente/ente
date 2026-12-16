@@ -63,7 +63,7 @@ test("preflight allows the Photobook token and invalid requests stay local", asy
     const preflight = await worker.fetch(
         new Request(url, { method: "OPTIONS" }),
     );
-    assert.equal(preflight.status, 204);
+    assert.equal(preflight.status, 200);
     assert.match(
         preflight.headers.get("Access-Control-Allow-Headers"),
         /X-Auth-Access-Token/,

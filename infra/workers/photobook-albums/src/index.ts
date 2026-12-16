@@ -7,7 +7,7 @@ export default {
     async fetch(request: Request) {
         if (request.method === "OPTIONS")
             return new Response(null, {
-                status: 204,
+                status: 200,
                 headers: {
                     ...headers,
                     "Access-Control-Allow-Methods": "GET, OPTIONS",
