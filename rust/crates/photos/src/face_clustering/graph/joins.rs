@@ -26,7 +26,7 @@ pub struct KnownFace<'a> {
 pub struct JoinCandidate<'a> {
     pub faces: &'a [GraphFace<'a>],
     pub rejected_for: &'a HashSet<usize>,
-    pub photos: &'a HashSet<i64>,
+    pub photos: &'a [i64],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -154,10 +154,15 @@ impl JoinTargets {
         })
     }
 
-    pub fn photos_allow(&self, person: usize, photos: &HashSet<i64>) -> bool {
-        let shared = self.photos.get(&person).map_or(0, |known| {
-            photos.iter().filter(|photo| known.contains(photo)).count()
-        });
+    pub fn photos_allow(&self, person: usize, photos: &[i64]) -> bool {
+        let known = self.photos.get(&person);
+        let mut seen = HashSet::new();
+        let shared = photos
+            .iter()
+            .filter(|&&photo| {
+                !seen.insert(photo) || known.is_some_and(|known| known.contains(&photo))
+            })
+            .count();
         shared as f64 <= MAX_SHARED_PHOTO_FRACTION * photos.len() as f64
     }
 

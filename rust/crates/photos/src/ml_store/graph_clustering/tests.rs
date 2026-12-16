@@ -968,3 +968,20 @@ fn a_cluster_with_a_rejected_face_left_out_of_the_run_stays_unnamed() {
         [vec![1, 2, 3, 4], vec![5, 6, 7, 12], vec![8, 9]]
     );
 }
+
+#[test]
+fn a_cluster_named_for_two_people_takes_no_joins() {
+    let (_directory, store) = open();
+    alice(&store);
+    store
+        .assign_cluster_to_person("bob", "alice-cluster")
+        .unwrap();
+    seed(&store, &[(8, 90.0), (9, 92.0)]);
+    regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+    add(&store, &[(10, 3.0)]);
+
+    let update = updated(&store, &request(1..=10, RegroupPolicy::Never));
+
+    assert_eq!(update.person_joins, 0);
+    assert_ne!(cluster_of(&store, 10), "alice-cluster");
+}

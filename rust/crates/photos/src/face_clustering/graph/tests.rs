@@ -432,7 +432,7 @@ fn joined_rejecting(
     }));
     let targets = JoinTargets::new(&known);
     let faces: Vec<GraphFace<'_>> = candidate.iter().map(graph_face).collect();
-    let photos: HashSet<i64> = candidate.iter().map(|face| face.file_id).collect();
+    let photos: Vec<i64> = candidate.iter().map(|face| face.file_id).collect();
     let proposal = targets.propose(&JoinCandidate {
         faces: &faces,
         rejected_for,
@@ -516,6 +516,14 @@ fn a_candidate_holding_a_face_rejected_for_the_person_never_joins_them() {
 fn a_candidate_sharing_photos_with_the_person_does_not_join() {
     assert_eq!(
         joined(&[alice()], &[], &[good(2, 1.0), good(21, 3.0)]),
+        None
+    );
+}
+
+#[test]
+fn a_candidate_holding_two_faces_of_one_photo_does_not_join() {
+    assert_eq!(
+        joined(&[alice()], &[], &[good(20, 1.0), good(20, 3.0)]),
         None
     );
 }

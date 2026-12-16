@@ -17,7 +17,7 @@ pub(super) struct JoinGroup<'a> {
 struct Candidate<'a> {
     faces: Vec<&'a FaceForClustering>,
     rejected_for: HashSet<usize>,
-    photos: HashSet<i64>,
+    photos: Vec<i64>,
 }
 
 pub(super) struct PersonJoins {
@@ -48,12 +48,19 @@ impl MlStore {
         if persons.is_empty() {
             return Ok(None);
         }
+        let mut owners: HashMap<&str, usize> = HashMap::new();
+        for cluster_id in persons.values().flat_map(BTreeMap::keys) {
+            *owners.entry(cluster_id).or_default() += 1;
+        }
         let mut person_index: HashMap<&str, usize> = HashMap::new();
         let mut cluster_ids = Vec::new();
         let mut member_of: HashMap<&str, Join> = HashMap::new();
         for (person, (person_id, clusters)) in persons.iter().enumerate() {
             person_index.insert(person_id, person);
             for (cluster_id, faces) in clusters {
+                if owners[cluster_id.as_str()] > 1 {
+                    continue;
+                }
                 let join = Join {
                     person,
                     cluster: cluster_ids.len(),
@@ -101,9 +108,11 @@ impl MlStore {
         if !targets.has_targets() {
             return Ok(None);
         }
-        for (face_id, join) in &member_of {
-            if let Some(file_id) = try_file_id_from_face_id(face_id) {
-                targets.add_photo(join.person, file_id);
+        for (person, clusters) in persons.values().enumerate() {
+            for face_id in clusters.values().flatten() {
+                if let Some(file_id) = try_file_id_from_face_id(face_id) {
+                    targets.add_photo(person, file_id);
+                }
             }
         }
         let known_ids: Vec<String> = faces.into_iter().map(|face| face.face_id).collect();
@@ -140,6 +149,8 @@ impl MlStore {
             if let Some(cluster_id) = group.moves_cluster {
                 moving.extend(self.db.get_face_ids_for_cluster(cluster_id)?);
             }
+            moving.sort();
+            moving.dedup();
             let group_faces = group.faces.iter().map(|&face| &faces[face]).collect();
             candidates.push(joins.candidate(group_faces, &moving));
         }
