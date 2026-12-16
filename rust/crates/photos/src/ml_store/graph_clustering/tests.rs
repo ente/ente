@@ -1004,3 +1004,23 @@ fn a_cluster_whose_members_outside_the_run_do_not_match_stays_unnamed() {
     assert_eq!(cluster_of(&store, 12), "loose");
     assert_eq!(clusters(&store)["alice-cluster"], [1, 2, 3, 4]);
 }
+
+#[test]
+fn the_closer_of_two_faces_of_one_photo_wins_the_join() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(&store, &[(5, 28.0), (6, 30.0), (9, 32.0)]);
+    store
+        .db()
+        .bulk_insert_faces(&[FaceRow {
+            face_id: "9_1".to_owned(),
+            ..face(9, 3.0)
+        }])
+        .unwrap();
+
+    let regroup = regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+
+    assert_eq!(regroup.person_joins, 1);
+    assert_eq!(cluster_of_face(&store, "9_1"), "alice-cluster");
+    assert_ne!(cluster_of_face(&store, "9_0"), "alice-cluster");
+}

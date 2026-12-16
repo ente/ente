@@ -29,10 +29,11 @@ pub struct JoinCandidate<'a> {
     pub photos: &'a [i64],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct JoinProposal {
     pub join: Join,
     pub good_faces: Vec<usize>,
+    pub margin: f64,
 }
 
 pub struct JoinTargets {
@@ -151,6 +152,7 @@ impl JoinTargets {
         Some(JoinProposal {
             join: target.join,
             good_faces,
+            margin,
         })
     }
 

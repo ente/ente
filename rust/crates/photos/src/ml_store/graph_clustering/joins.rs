@@ -261,27 +261,34 @@ impl PersonJoins {
             .map(|&anchor| self.known_ids[anchor].clone())
             .collect();
         let found = store.face_neighbours_among(&queries, &anchors, FACE_GRAPH_WIDTH)?;
-        let mut targets = Vec::with_capacity(candidates.len());
-        for (proposal, candidate) in proposals.into_iter().zip(candidates) {
-            let accepted = proposal.filter(|proposal| {
-                let links = proposal
-                    .good_faces
-                    .iter()
-                    .filter_map(|&face| found.get(&candidate.faces[face].face_id))
-                    .flatten()
-                    .filter_map(|(face_id, similarity)| {
-                        Some((*self.known_positions.get(face_id)?, *similarity))
-                    });
-                self.targets
-                    .photos_allow(proposal.join.person, &candidate.photos)
-                    && self.targets.confirm(proposal.join, links)
-            });
-            if let Some(proposal) = &accepted {
-                for &photo in &candidate.photos {
-                    self.targets.add_photo(proposal.join.person, photo);
-                }
+        let mut ranked: Vec<(&JoinProposal, usize)> = proposals
+            .iter()
+            .enumerate()
+            .filter_map(|(index, proposal)| Some((proposal.as_ref()?, index)))
+            .collect();
+        ranked.sort_by(|(a, _), (b, _)| b.margin.total_cmp(&a.margin));
+        let mut targets = vec![None; candidates.len()];
+        for (proposal, index) in ranked {
+            let candidate = &candidates[index];
+            let links = proposal
+                .good_faces
+                .iter()
+                .filter_map(|&face| found.get(&candidate.faces[face].face_id))
+                .flatten()
+                .filter_map(|(face_id, similarity)| {
+                    Some((*self.known_positions.get(face_id)?, *similarity))
+                });
+            if !self
+                .targets
+                .photos_allow(proposal.join.person, &candidate.photos)
+                || !self.targets.confirm(proposal.join, links)
+            {
+                continue;
             }
-            targets.push(accepted.map(|proposal| self.cluster_ids[proposal.join.cluster].clone()));
+            for &photo in &candidate.photos {
+                self.targets.add_photo(proposal.join.person, photo);
+            }
+            targets[index] = Some(self.cluster_ids[proposal.join.cluster].clone());
         }
         Ok(targets)
     }
