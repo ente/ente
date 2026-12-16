@@ -1,6 +1,6 @@
 use std::{
-    fs,
-    io::Cursor,
+    fs::{self, File},
+    io::{BufReader, Cursor, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
@@ -9,12 +9,12 @@ use fast_image_resize::{
     images::{Image as FirImage, ImageRef as FirImageRef},
 };
 use image::{
-    AnimationDecoder, ColorType, ImageEncoder,
+    AnimationDecoder, ColorType, ImageEncoder, Limits,
     codecs::{gif::GifDecoder, jpeg::JpegEncoder, png::PngEncoder},
 };
 
 use crate::{
-    decode::{decode_image_from_bytes, decode_image_from_bytes_on_white},
+    decode::{decode_image_from_bytes, decode_image_from_path_on_white},
     error::{ImageError, ImageResult},
     types::DecodedImage,
 };
@@ -72,13 +72,16 @@ fn convert_file_to_jpeg(input: &Path, output: &Path, quality: u8) -> ImageResult
             "input and output paths must differ".to_string(),
         ));
     }
-    let bytes = fs::read(input).map_err(|e| {
-        ImageError::Decode(format!(
-            "failed to read input image '{}': {e}",
-            input.display()
-        ))
-    })?;
-    let jpeg = convert_to_jpeg_bytes(&bytes, quality)?;
+    reject_animated_gif(input)?;
+    let decoded = decode_image_from_path_on_white(input)?;
+    let jpeg = encode_rgb(
+        &decoded.rgb,
+        decoded.dimensions.width,
+        decoded.dimensions.height,
+        EncodedImageFormat::Jpeg { quality },
+    )?;
+    ente_exif::verify_clean(&mut Cursor::new(&jpeg))
+        .map_err(|e| ImageError::Postprocess(format!("converted JPEG failed verification: {e}")))?;
     if let Err(e) = fs::write(output, &jpeg) {
         let _ = fs::remove_file(output);
         return Err(ImageError::Postprocess(format!(
@@ -97,23 +100,34 @@ fn same_path(input: &Path, output: &Path) -> bool {
         )
 }
 
-fn convert_to_jpeg_bytes(bytes: &[u8], quality: u8) -> ImageResult<Vec<u8>> {
-    reject_animated_gif(bytes)?;
-    let decoded = decode_image_from_bytes_on_white(bytes)?;
-    let jpeg = encode_rgb(
-        &decoded.rgb,
-        decoded.dimensions.width,
-        decoded.dimensions.height,
-        EncodedImageFormat::Jpeg { quality },
-    )?;
-    ente_exif::verify_clean(&mut Cursor::new(&jpeg))
-        .map_err(|e| ImageError::Postprocess(format!("converted JPEG failed verification: {e}")))?;
-    Ok(jpeg)
-}
-
-fn reject_animated_gif(bytes: &[u8]) -> ImageResult<()> {
-    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        let decoder = GifDecoder::new(Cursor::new(bytes))?;
+fn reject_animated_gif(input: &Path) -> ImageResult<()> {
+    let mut file = File::open(input).map_err(|e| {
+        ImageError::Decode(format!(
+            "failed to open input image '{}': {e}",
+            input.display()
+        ))
+    })?;
+    let mut header = Vec::with_capacity(6);
+    file.by_ref()
+        .take(6)
+        .read_to_end(&mut header)
+        .map_err(|e| {
+            ImageError::Decode(format!(
+                "failed to read input image '{}': {e}",
+                input.display()
+            ))
+        })?;
+    if header.as_slice() == b"GIF87a" || header.as_slice() == b"GIF89a" {
+        file.seek(SeekFrom::Start(0)).map_err(|e| {
+            ImageError::Decode(format!(
+                "failed to rewind input image '{}': {e}",
+                input.display()
+            ))
+        })?;
+        let mut decoder = GifDecoder::new(BufReader::new(file))?;
+        let mut limits = Limits::default();
+        limits.reserve(image::ImageDecoder::total_bytes(&decoder))?;
+        image::ImageDecoder::set_limits(&mut decoder, limits)?;
         let mut frames = decoder.into_frames();
         if let Some(first) = frames.next() {
             first?;
@@ -276,10 +290,9 @@ mod tests {
 
     use super::{
         EncodedImageFormat, FACE_THUMBNAIL_JPEG_QUALITY, compress_image_bytes_to_jpeg,
-        convert_file_to_jpeg, convert_to_jpeg_bytes, encode_rgb, prepare_photo_without_metadata,
-        target_dimensions,
+        convert_file_to_jpeg, encode_rgb, prepare_photo_without_metadata, target_dimensions,
     };
-    use crate::decode::decode_image_from_bytes;
+    use crate::{decode::decode_image_from_bytes, error::ImageError};
 
     #[test]
     fn encode_rgb_jpeg_produces_valid_jpeg() {
@@ -393,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn convert_to_jpeg_bytes_full_size_applies_orientation_and_strips_exif() {
+    fn convert_file_to_jpeg_full_size_applies_orientation_and_strips_exif() {
         let clean_jpeg = encode_rgb(
             &vec![120u8; 32 * 16 * 3],
             32,
@@ -423,7 +436,12 @@ mod tests {
         src.extend_from_slice(&payload);
         src.extend_from_slice(&clean_jpeg[2..]);
 
-        let out_bytes = convert_to_jpeg_bytes(&src, 92).unwrap();
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("in.jpg");
+        let output = dir.path().join("out.jpg");
+        fs::write(&input, &src).unwrap();
+        convert_file_to_jpeg(&input, &output, 92).unwrap();
+        let out_bytes = fs::read(&output).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         assert!(!out_bytes.windows(5).any(|w| w == b"Canon"));
 
@@ -440,14 +458,19 @@ mod tests {
     }
 
     #[test]
-    fn convert_to_jpeg_bytes_composites_transparent_pixels_onto_white() {
+    fn convert_file_to_jpeg_composites_transparent_pixels_onto_white() {
         let rgba = [10u8, 20, 30, 0].repeat(16);
         let mut png = Vec::new();
         PngEncoder::new(&mut png)
             .write_image(&rgba, 4, 4, ColorType::Rgba8.into())
             .unwrap();
 
-        let out_bytes = convert_to_jpeg_bytes(&png, 92).unwrap();
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("in.png");
+        let output = dir.path().join("out.jpg");
+        fs::write(&input, &png).unwrap();
+        convert_file_to_jpeg(&input, &output, 92).unwrap();
+        let out_bytes = fs::read(&output).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         let decoded = decode_image_from_bytes(&out_bytes).unwrap();
         assert_eq!(
@@ -465,17 +488,44 @@ mod tests {
     }
 
     #[test]
-    fn convert_to_jpeg_bytes_rejects_animated_gif() {
-        let err = convert_to_jpeg_bytes(&minimal_gif(2, None), 85).unwrap_err();
+    fn convert_file_to_jpeg_rejects_animated_gif() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("anim.gif");
+        let output = dir.path().join("out.jpg");
+        fs::write(&input, minimal_gif(2, None)).unwrap();
+
+        let err = convert_file_to_jpeg(&input, &output, 85).unwrap_err();
         assert!(err.to_string().contains("animated GIF"));
     }
 
     #[test]
-    fn convert_to_jpeg_bytes_accepts_static_gif_with_xmp_trailer() {
-        let gif = minimal_gif(1, Some(b"<x:xmpmeta/>"));
-        let out_bytes = convert_to_jpeg_bytes(&gif, 85).unwrap();
+    fn convert_file_to_jpeg_accepts_static_gif_with_xmp_trailer() {
+        let dir = tempdir().unwrap();
+        let input = dir.path().join("still.gif");
+        let output = dir.path().join("out.jpg");
+        fs::write(&input, minimal_gif(1, Some(b"<x:xmpmeta/>"))).unwrap();
+
+        convert_file_to_jpeg(&input, &output, 85).unwrap();
+        let out_bytes = fs::read(&output).unwrap();
         ente_exif::verify_clean(&mut Cursor::new(&out_bytes)).unwrap();
         assert!(!out_bytes.windows(9).any(|w| w == b"x:xmpmeta"));
+    }
+
+    #[test]
+    fn prepare_photo_without_metadata_rejects_oversized_jxl_without_reading_into_memory() {
+        let dir = tempdir().unwrap();
+        let out_dir = dir.path().join("out");
+        fs::create_dir_all(&out_dir).unwrap();
+
+        let oversized = dir.path().join("huge.jxl");
+        fs::write(&oversized, [0xFF, 0x0A]).unwrap();
+        let file = fs::OpenOptions::new().write(true).open(&oversized).unwrap();
+        file.set_len(128 * 1024 * 1024 + 1).unwrap();
+        drop(file);
+
+        let result = prepare_photo_without_metadata(&oversized, &out_dir, "Photo");
+        assert!(matches!(result, Err(ImageError::TooLarge(_))));
+        assert!(!out_dir.join("Photo.jpg").exists());
     }
 
     #[test]
