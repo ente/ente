@@ -15,10 +15,13 @@ subprojects { subproject ->
     if (!projectDir.toPath().normalize().startsWith(mobileDirectory)) {
         pluginManager.withPlugin("com.android.library") {
             if (subproject.name == "file_picker") {
+                // file_picker assumes AGP 9's built-in Kotlin is enabled.
                 pluginManager.apply("org.jetbrains.kotlin.android")
                 kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
             } else if (subproject.name == "cronet_http") {
-                dependencies.constraints.add("implementation", "org.chromium.net:cronet-embedded:143.7445.0")
+                dependencies.constraints.add("implementation", "org.chromium.net:cronet-embedded:143.7445.0") {
+                    because("Cronet 141 modules share the org.chromium.net namespace")
+                }
             }
             androidComponents.finalizeDsl { extension ->
                 if (extension.compileSdk < compileSdk) extension.compileSdk = compileSdk
