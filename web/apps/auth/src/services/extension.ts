@@ -12,6 +12,7 @@ interface ExtensionStorage {
 
 declare const chrome: {
     action: { openPopup: (options: { windowId: number }) => Promise<void> };
+    extension: { getViews: (filter: { tabId: number }) => Window[] };
     runtime: { getURL: (path: string) => string };
     storage: { local: ExtensionStorage; session: ExtensionStorage };
     tabs: {
@@ -19,9 +20,7 @@ declare const chrome: {
             url: string;
             active: boolean;
         }) => Promise<{ id?: number; windowId: number }>;
-        get: (
-            id: number,
-        ) => Promise<{ windowId: number; url?: string; pendingUrl?: string }>;
+        get: (id: number) => Promise<{ windowId: number }>;
         update: (id: number, options: { active: true }) => Promise<unknown>;
         getCurrent: () => Promise<{ id?: number } | undefined>;
         remove: (id: number) => Promise<void>;
@@ -93,10 +92,7 @@ const signInTab = async () => {
     const { signInTabID } = await chrome.storage.session.get("signInTabID");
     if (typeof signInTabID !== "number") return;
     const tab = await chrome.tabs.get(signInTabID).catch(() => undefined);
-    if (
-        !tab ||
-        !(tab.pendingUrl ?? tab.url)?.startsWith(chrome.runtime.getURL(""))
-    )
+    if (!tab || !chrome.extension.getViews({ tabId: signInTabID }).length)
         return;
     return { id: signInTabID, windowId: tab.windowId };
 };
