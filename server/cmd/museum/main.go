@@ -865,18 +865,18 @@ func main() {
 	storageAPI.POST("/photobook/import", photobookHandler.CreateImport)
 	publicAPI.POST("/photobook/redeem", photobookHandler.RedeemImport)
 
-	albumReadAPI := server.Group(publicCollectionAPI.BasePath(),
-		photobookHandler.AuthenticateAlbumRead(collectionLinkMiddleware.Authenticate(urlSanitizer)),
-		rateLimiter.APIRateLimitMiddleware(urlSanitizer),
-	)
-	albumReadAPI.GET("/diff", publicCollectionHandler.GetDiff)
-	albumReadAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
-	albumReadAPI.GET("/files/download/v3/:fileID", publicCollectionHandler.GetFileURLV3)
+	photobookAPI := publicAPI.Group("/photobook", photobookHandler.AuthenticateAlbumRead)
+	photobookAPI.GET("/diff", publicCollectionHandler.GetDiff)
+	photobookAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
+	photobookAPI.GET("/files/download/v3/:fileID", publicCollectionHandler.GetFileURLV3)
 
 	publicCollectionAPI.GET("/files/preview/:fileID", publicCollectionHandler.GetThumbnail)
+	publicCollectionAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
 	publicCollectionAPI.GET("/files/download/:fileID", publicCollectionHandler.GetFile)
+	publicCollectionAPI.GET("/files/download/v3/:fileID", publicCollectionHandler.GetFileURLV3)
 	publicCollectionAPI.GET("/files/data/fetch", publicCollectionHandler.GetFileData)
 	publicCollectionAPI.GET("/files/data/preview", publicCollectionHandler.GetPreviewURL)
+	publicCollectionAPI.GET("/diff", publicCollectionHandler.GetDiff)
 	publicCollectionAPI.GET("/info", publicCollectionHandler.GetCollection)
 	publicCollectionAPI.POST("/upload-url", publicCollectionHandler.GetUploadURLV2)
 	publicCollectionAPI.POST("/multipart-upload-url", publicCollectionHandler.GetMultipartUploadURLV2)

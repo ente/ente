@@ -146,19 +146,17 @@ func (h *PhotobookHandler) authenticate(c *gin.Context, raw, audience string, in
 	return &claims
 }
 
-func (h *PhotobookHandler) AuthenticateAlbumRead(authenticateLink gin.HandlerFunc) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		token, ok := strings.CutPrefix(c.GetHeader("X-Auth-Access-Token"), ente.PhotobookTokenPrefix)
-		if !ok {
-			authenticateLink(c)
-			return
-		}
-		claims := h.authenticate(c, token, photobookRead, http.StatusUnauthorized)
-		if claims == nil {
-			return
-		}
-		c.Set(auth.PublicAccessKey, ente.PublicAccessContext{CollectionID: claims.CollectionID})
-		c.Header("Cache-Control", "no-store")
-		c.Next()
+func (h *PhotobookHandler) AuthenticateAlbumRead(c *gin.Context) {
+	token, ok := strings.CutPrefix(c.GetHeader("X-Auth-Access-Token"), ente.PhotobookTokenPrefix)
+	if !ok {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
 	}
+	claims := h.authenticate(c, token, photobookRead, http.StatusUnauthorized)
+	if claims == nil {
+		return
+	}
+	c.Set(auth.PublicAccessKey, ente.PublicAccessContext{CollectionID: claims.CollectionID})
+	c.Header("Cache-Control", "no-store")
+	c.Next()
 }

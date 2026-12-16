@@ -212,7 +212,7 @@ test("landing drops import photos and gallery imports retain all 600 additions a
     ).toEqual(names);
 });
 
-const albumFileOrigin = "https://{public-albums.ente.com,storage.test}";
+const albumFileOrigin = "https://{photobook-albums.ente.com,storage.test}";
 
 async function photosAlbum(page: Page) {
     const key = await generateKey();
@@ -260,14 +260,14 @@ async function photosAlbum(page: Page) {
             updationTime: 1,
         },
     ];
-    await page.route("**/public-collection/diff?*", async (route) => {
+    await page.route("**/photobook/diff?*", async (route) => {
         expect(route.request().headers()["x-auth-access-token"]).toBe(
             "photobook_fixture",
         );
         requests.push("diff");
         await route.fulfill({ headers, json: { diff, hasMore: false } });
     });
-    await page.route("**/public-collection/files/*/v3/1", async (route) => {
+    await page.route("**/photobook/files/*/v3/1", async (route) => {
         expect(route.request().headers()["x-auth-access-token"]).toBe(
             "photobook_fixture",
         );
@@ -403,7 +403,7 @@ test("Photos opens Edit directly and saves the original for use after expiry", a
 test("retrying a Photos import reuses the redeemed token", async ({ page }) => {
     const { url, requests } = await photosAlbum(page);
     await page.route(
-        "**/public-collection/diff?*",
+        "**/photobook/diff?*",
         (route) =>
             route.fulfill({
                 status: 503,

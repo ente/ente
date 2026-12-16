@@ -53,6 +53,7 @@ func TestGlobalRateLimitThumbnailRoutesShareBudget(t *testing.T) {
 		"/public-collection/files/preview/:fileID", "/public-collection/files/thumbnail/v3/:fileID",
 		"/public-memory/files/preview/:fileID", "/public-memory/files/thumbnail/v3/:fileID",
 		"/cast/files/preview/:fileID", "/cast/files/thumbnail/v3/:fileID",
+		"/photobook/files/thumbnail/v3/:fileID",
 		"/file-link/thumbnail", "/file-link/thumbnail/v3",
 	} {
 		router.GET(route, func(c *gin.Context) { c.Status(http.StatusNoContent) })

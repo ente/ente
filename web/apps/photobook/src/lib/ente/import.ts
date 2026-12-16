@@ -9,7 +9,11 @@ import { ensureOk, isHTTP401Error, publicRequestHeaders } from "ente-base/http";
 import { getKVS, setKV } from "ente-base/kv";
 import log from "ente-base/log";
 import { apiOrigin, apiURL, customAPIOrigin } from "ente-base/origins";
-import { decryptRemoteFile, type RemoteEnteFile } from "ente-media/file";
+import {
+    decryptRemoteFile,
+    FileDiffResponse,
+    type RemoteEnteFile,
+} from "ente-media/file";
 import { decodeLivePhoto } from "ente-media/live-photo";
 import {
     downloadPublicCollectionFile,
@@ -29,8 +33,12 @@ import type {
 } from "./types";
 import { parseEnteAlbumUrl } from "./url";
 
-const albumDownloadOrigin = async () =>
-    (await customAPIOrigin()) ?? "https://public-albums.ente.com";
+const photobookAlbumsOrigin = "https://photobook-albums.ente.com";
+
+const photobookHeaders = (accessToken: string) => ({
+    ...publicRequestHeaders(),
+    "X-Auth-Access-Token": accessToken,
+});
 
 const photosAccess = z.object({
     accessToken: z.string(),
@@ -56,7 +64,7 @@ async function redeemPhotosImport({ code, key }: PhotosHandoff) {
         credentials: {
             accessToken,
             photobookExpiresAt: Math.floor(expiresAt / 1000),
-            downloadOrigin: await albumDownloadOrigin(),
+            downloadOrigin: (await customAPIOrigin()) ?? photobookAlbumsOrigin,
         },
         collectionKey,
     };
@@ -84,7 +92,8 @@ export async function openEnteAlbum(
     const credentials: EnteCredentials = {
         ...parsedCredentials,
         linkDeviceToken: await getKVS(deviceTokenKey),
-        downloadOrigin: await albumDownloadOrigin(),
+        downloadOrigin:
+            (await customAPIOrigin()) ?? "https://public-albums.ente.com",
     };
     const info = await getPublicCollectionInfo(credentials);
     if (info.linkDeviceToken) {
@@ -125,6 +134,14 @@ export async function openEnteAlbum(
     return { credentials, collectionKey };
 }
 
+async function getPhotobookDiff(accessToken: string, sinceTime: number) {
+    const res = await fetch(await apiURL("/photobook/diff", { sinceTime }), {
+        headers: photobookHeaders(accessToken),
+    });
+    ensureOk(res);
+    return FileDiffResponse.parse(await res.json());
+}
+
 export async function listAlbumPhotos({
     credentials,
     collectionKey,
@@ -132,10 +149,10 @@ export async function listAlbumPhotos({
     const remote = new Map<number, RemoteEnteFile>();
     let sinceTime = 0;
     while (true) {
-        const { diff, hasMore } = await getPublicCollectionDiff(
-            credentials,
-            sinceTime,
-        );
+        const { diff, hasMore } =
+            credentials.photobookExpiresAt === undefined
+                ? await getPublicCollectionDiff(credentials, sinceTime)
+                : await getPhotobookDiff(credentials.accessToken, sinceTime);
         for (const file of diff) {
             sinceTime = Math.max(sinceTime, file.updationTime);
             if (file.isDeleted) remote.delete(file.id);
@@ -180,17 +197,38 @@ async function downloadAlbumFile(
     fileID: number,
     thumbnail: boolean,
 ) {
-    if (
-        credentials.photobookExpiresAt !== undefined &&
-        Date.now() >= credentials.photobookExpiresAt
-    )
+    const { photobookExpiresAt, accessToken, downloadOrigin } = credentials;
+    if (photobookExpiresAt === undefined)
+        return downloadPublicCollectionFile(
+            credentials,
+            fileID,
+            thumbnail,
+            downloadOrigin,
+        );
+    if (Date.now() >= photobookExpiresAt)
         throw new AlbumImportBlockedError("This album is no longer available.");
-    return downloadPublicCollectionFile(
-        credentials,
-        fileID,
-        thumbnail,
-        credentials.downloadOrigin,
-    );
+
+    const headers = photobookHeaders(accessToken);
+    let res: Response;
+    if (downloadOrigin === photobookAlbumsOrigin) {
+        const path = thumbnail ? "preview" : "download";
+        res = await fetch(`${downloadOrigin}/${path}/?fileID=${fileID}`, {
+            headers,
+        });
+    } else {
+        const path = thumbnail ? "thumbnail" : "download";
+        const signed = await fetch(
+            `${downloadOrigin}/photobook/files/${path}/v3/${fileID}`,
+            { headers },
+        );
+        ensureOk(signed);
+        const { url } = z
+            .object({ url: z.string() })
+            .parse(await signed.json());
+        res = await fetch(url);
+    }
+    ensureOk(res);
+    return new Uint8Array(await res.arrayBuffer());
 }
 
 export async function fetchAndDecryptThumbnail(

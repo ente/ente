@@ -46,36 +46,27 @@ func TestPhotobookImport(t *testing.T) {
 	h := &PhotobookHandler{UserController: users}
 	m := middleware.AuthMiddleware{UserAuthRepo: users.UserAuthRepo, Cache: users.Cache}
 	router := gin.New()
-	router.POST("/import", m.TokenAuthMiddleware(nil), h.CreateImport)
-	router.POST("/redeem", h.RedeemImport)
-	authenticateLink := func(c *gin.Context) {
-		if auth.GetAccessToken(c) != "PUBLICLINK" {
-			c.AbortWithStatus(http.StatusUnauthorized)
-			return
-		}
-		c.Set(auth.PublicAccessKey, ente.PublicAccessContext{CollectionID: album.ID, ID: 1})
-		c.Next()
-	}
-	router.GET("/public-collection/diff", h.AuthenticateAlbumRead(authenticateLink), func(c *gin.Context) {
+	photobook := router.Group("/photobook")
+	photobook.POST("/import", m.TokenAuthMiddleware(nil), h.CreateImport)
+	photobook.POST("/redeem", h.RedeemImport)
+	photobook.GET("/diff", h.AuthenticateAlbumRead, func(c *gin.Context) {
 		grant := auth.MustGetPublicAccessContext(c)
 		require.Equal(t, album.ID, grant.CollectionID)
-		if grant.ID == 0 {
-			require.Equal(t, "no-store", c.Writer.Header().Get("Cache-Control"))
-		}
+		require.Equal(t, "no-store", c.Writer.Header().Get("Cache-Control"))
 		c.Status(http.StatusNoContent)
 	})
 	post := func(path, session string, body any) *httptest.ResponseRecorder {
 		data, err := json.Marshal(body)
 		require.NoError(t, err)
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(data))
+		req := httptest.NewRequest(http.MethodPost, "/photobook"+path, bytes.NewReader(data))
 		req.Header.Set("X-Auth-Token", session)
 		router.ServeHTTP(w, req)
 		return w
 	}
 	read := func(token string) int {
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/public-collection/diff", nil)
+		req := httptest.NewRequest(http.MethodGet, "/photobook/diff", nil)
 		req.Header.Set("X-Auth-Access-Token", token)
 		router.ServeHTTP(w, req)
 		return w.Code
@@ -101,7 +92,7 @@ func TestPhotobookImport(t *testing.T) {
 		require.InDelta(t, time.Now().Add(7*24*time.Hour).UnixMicro(), grant.ExpiresAt, 2e6)
 		return grant
 	}
-	require.Equal(t, http.StatusNoContent, read("PUBLICLINK"))
+	require.Equal(t, http.StatusUnauthorized, read("PUBLICLINK"))
 	require.Equal(t, http.StatusUnauthorized, read(""))
 	require.Equal(t, http.StatusUnauthorized, read(ente.PhotobookTokenPrefix+"invalid"))
 	require.Equal(t, http.StatusUnauthorized, post("/import", "", request).Code)
