@@ -8,6 +8,20 @@ fail() {
     exit 1
 }
 
+assert_rust_pin_is_latest_stable() {
+    local rust_1_1_release=1435190400
+    local rust_release_interval=$((42 * 24 * 60 * 60))
+    local pin minor next_release source_time
+    pin=$(sed -n "s/^  String get _toolchain => '\(1\.[0-9.]*\)';$/\1/p" ../../cargokit/build_tool/lib/src/builder.dart)
+    [[ -n "$pin" ]] || return 0
+    minor=${pin#1.}
+    minor=${minor%%.*}
+    next_release=$((rust_1_1_release + minor * rust_release_interval))
+    source_time=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
+    ((source_time < next_release)) ||
+        fail "Rust $pin was not the latest stable when this source was committed. Bump the Rust version in the F-Droid recipe."
+}
+
 remove_direct_dependencies() {
     local count
     count=$(rg -c "^  (firebase_core|firebase_messaging|in_app_purchase|in_app_purchase_storekit):" pubspec.yaml || true)
@@ -40,6 +54,7 @@ assert_fdroid_source() {
     fi
 }
 
+assert_rust_pin_is_latest_stable
 remove_direct_dependencies
 remove_playstore_sources
 copy_fdroid_overlay
