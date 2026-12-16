@@ -25,7 +25,7 @@ class MLModelDownloadService {
 
   final _activeModelDownloadTriggers = <bool>{};
 
-  bool? _downloadedIndexingModelsUseLiteRt;
+  bool _areIndexingModelsDownloaded = false;
   bool _areNonIndexingModelsDownloaded = false;
   bool _retryOnlyIndexingModels = true;
 
@@ -36,35 +36,27 @@ class MLModelDownloadService {
   static final instance = MLModelDownloadService._privateConstructor();
   factory MLModelDownloadService() => instance;
 
-  bool get _areIndexingModelsDownloaded =>
-      _downloadedIndexingModelsUseLiteRt == useLiteRtInference;
-
   bool areModelsDownloaded({required bool onlyIndexingModels}) {
     return _areIndexingModelsDownloaded &&
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);
   }
 
-  Future<rust_ml.MlModelReadiness> _readModelReadinessFromDisk(
-    bool useLiteRt,
-  ) async {
+  Future<rust_ml.MlModelReadiness> _readModelReadinessFromDisk() async {
     return rust_ml.mlModelReadiness(
       assetsDir: await getAssetsDirectory(),
       runPets: _shouldDownloadPetModels,
-      useLitert: useLiteRt,
+      useLitert: useLiteRtInference,
     );
   }
 
-  Future<void> syncDownloadStateFromDisk() =>
-      _syncDownloadStateFromDisk(useLiteRtInference);
-
-  Future<void> _syncDownloadStateFromDisk(bool useLiteRt) async {
-    final readiness = await _readModelReadinessFromDisk(useLiteRt);
-    _downloadedIndexingModelsUseLiteRt = readiness.indexing ? useLiteRt : null;
+  Future<void> syncDownloadStateFromDisk() async {
+    final readiness = await _readModelReadinessFromDisk();
+    _areIndexingModelsDownloaded = readiness.indexing;
     _areNonIndexingModelsDownloaded = readiness.clipText;
   }
 
   void invalidateModelDownloadCache({bool includeNonIndexingModels = false}) {
-    _downloadedIndexingModelsUseLiteRt = null;
+    _areIndexingModelsDownloaded = false;
     if (includeNonIndexingModels) {
       _areNonIndexingModelsDownloaded = false;
     }
@@ -87,10 +79,9 @@ class MLModelDownloadService {
     required bool onlyIndexingModels,
   }) async {
     if (onlyIndexingModels) {
-      final useLiteRt = useLiteRtInference;
-      final readiness = await _readModelReadinessFromDisk(useLiteRt);
+      final readiness = await _readModelReadinessFromDisk();
       if (readiness.indexing) {
-        _downloadedIndexingModelsUseLiteRt = useLiteRt;
+        _areIndexingModelsDownloaded = true;
         return;
       }
     }
@@ -107,8 +98,7 @@ class MLModelDownloadService {
         await _cancelModelDownloadRetry();
         return;
       }
-      final useLiteRt = useLiteRtInference;
-      await _syncDownloadStateFromDisk(useLiteRt);
+      await syncDownloadStateFromDisk();
       if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
         await _cancelModelDownloadRetryIfComplete();
         return;
@@ -137,7 +127,7 @@ class MLModelDownloadService {
           indexing: downloadIndexing,
           clipText: downloadText,
           runPets: _shouldDownloadPetModels,
-          useLitert: useLiteRt,
+          useLitert: useLiteRtInference,
         )) {
           switch (update) {
             case rust_ml.ModelDownloadEvent_Progress():
@@ -166,7 +156,9 @@ class MLModelDownloadService {
         );
         rethrow;
       }
-      _downloadedIndexingModelsUseLiteRt = useLiteRt;
+      if (!_areIndexingModelsDownloaded) {
+        _areIndexingModelsDownloaded = true;
+      }
       if (!onlyIndexingModels) {
         _areNonIndexingModelsDownloaded = true;
       }
