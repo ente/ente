@@ -10,6 +10,7 @@ import {
     TextField,
     type ModalProps,
 } from "@mui/material";
+import { isExtension } from "ente-base/app";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { useIsSmallWidth } from "ente-base/components/utils/hooks";
 import { ensureOk } from "ente-base/http";
@@ -227,7 +228,9 @@ const Form: React.FC<FormProps> = ({
 
 const isValidEndpoint = (origin: string, httpOnly: boolean) => {
     try {
-        const { protocol } = new URL(origin);
+        const { protocol, hostname } = new URL(origin);
+        if (isExtension && protocol == "http:")
+            return hostname == "localhost" || hostname == "127.0.0.1";
         return !httpOnly || protocol == "http:" || protocol == "https:";
     } catch {
         return false;

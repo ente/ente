@@ -14,6 +14,7 @@ import {
     authFocusRing,
 } from "ente-accounts/components/auth/styles";
 import { TextField } from "ente-accounts/components/auth/TextField";
+import { isExtension } from "ente-base/app";
 import type { DevSettingsPresentationProps } from "ente-new/photos/components/DevSettings";
 import { t } from "i18next";
 import type React from "react";
@@ -57,7 +58,11 @@ export function DevSettingsDialog({
                     error={Boolean(error)}
                     helperText={
                         error == "Invalid endpoint"
-                            ? t("auth_endpoint_invalid_url")
+                            ? t(
+                                  isExtension
+                                      ? "auth_extension_endpoint_invalid_url"
+                                      : "auth_endpoint_invalid_url",
+                              )
                             : error
                               ? t("auth_endpoint_unreachable")
                               : undefined

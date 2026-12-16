@@ -1056,6 +1056,7 @@
     "auth_second_factor_choice_subtitle": "Confirm it’s you with the second factor you set up.",
     "auth_developer_settings_subtitle": "Point this app at your own Ente server. Leave it blank to use api.ente.io.",
     "auth_endpoint_invalid_url": "Enter a full URL, including https://",
+    "auth_extension_endpoint_invalid_url": "Enter a full HTTPS URL. HTTP is only allowed for localhost and 127.0.0.1.",
     "auth_endpoint_unreachable": "Could not reach this endpoint",
     "auth_endpoint_checking": "Checking the endpoint is reachable",
     "auth_signing_in_as": "Signing in as <a>{{email}}</a>",
