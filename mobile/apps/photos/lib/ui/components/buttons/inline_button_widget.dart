@@ -1,4 +1,4 @@
-import "package:flutter/cupertino.dart";
+import "package:cupertino_ui/cupertino_ui.dart";
 import "package:photos/theme/ente_theme.dart";
 
 class InlineButtonWidget extends StatelessWidget {

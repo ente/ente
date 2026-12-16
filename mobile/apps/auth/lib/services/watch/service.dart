@@ -11,8 +11,8 @@ import 'package:ente_auth/store/code_store.dart';
 import 'package:ente_auth/utils/code_sort.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_events/models/signed_out_event.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class WatchService extends ChangeNotifier with WidgetsBindingObserver {

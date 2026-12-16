@@ -170,9 +170,11 @@ class SuperLogging {
     }
   }
 
-  static void setUserID(String userID) async {
+  static Future<void> setUserID(String userID) async {
     if (config.sentryDsn != null) {
-      Sentry.configureScope((scope) => scope.setUser(SentryUser(id: userID)));
+      await Sentry.configureScope(
+        (scope) => scope.setUser(SentryUser(id: userID)),
+      );
       $.info("setting sentry user ID to: $userID");
     }
   }
@@ -245,7 +247,7 @@ class SuperLogging {
 
   static Future<void> setupSentry() async {
     $.info("Setting up sentry");
-    SuperLogging.setUserID(await _getOrCreateAnonymousUserID());
+    SuperLogging.setUserID(await _getOrCreateAnonymousUserID()).ignore();
     await for (final error in sentryQueueControl.stream.asBroadcastStream()) {
       try {
         await Sentry.captureException(error);

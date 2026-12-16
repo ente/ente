@@ -1,8 +1,8 @@
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
-import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/constants.dart";

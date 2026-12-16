@@ -2,8 +2,8 @@ import "dart:math" as math;
 import "dart:ui" show ImageFilter, lerpDouble;
 
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart" show NumberFormat;
+import "package:material_ui/material_ui.dart";
 import "package:photos/theme/ente_theme.dart";
 
 class MemoryLaneCaption extends StatefulWidget {

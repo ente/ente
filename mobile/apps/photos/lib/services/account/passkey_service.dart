@@ -1,4 +1,4 @@
-import "package:flutter/cupertino.dart";
+import "package:cupertino_ui/cupertino_ui.dart";
 import "package:logging/logging.dart";
 import 'package:photos/services/account/user_service.dart';
 import "package:photos/utils/dialog_util.dart";

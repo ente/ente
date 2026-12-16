@@ -1,6 +1,6 @@
 import "dart:math";
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/src/rust/api/rewind_api.dart" as rust;
 import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";

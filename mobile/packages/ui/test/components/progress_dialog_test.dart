@@ -1,6 +1,6 @@
 import 'package:ente_ui/components/progress_dialog.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('show waits for a visible frame before completing', (

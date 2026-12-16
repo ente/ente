@@ -11,11 +11,11 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/utils/toast_util.dart';
 import 'package:ente_utils/platform_util.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_linux/local_auth_linux.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LocalAuthenticationService {
   LocalAuthenticationService._privateConstructor();

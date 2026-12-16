@@ -1,5 +1,5 @@
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/pause_video_event.dart";
 import "package:photos/models/memories/smart_memory.dart";

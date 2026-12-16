@@ -1,5 +1,5 @@
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/rewind/theme/rewind_assets.dart";
 import "package:photos/ui/rewind/widgets/rewind_pixels.dart";
 import "package:rive/rive.dart" as rive;

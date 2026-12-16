@@ -4,11 +4,11 @@ import "dart:io";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/ocr/document_ocr.dart";
 import "package:locker/ui/viewer/copy_recognized_text.dart";
 import "package:locker/ui/viewer/document_text_selection.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 typedef ImageViewerAction = Future<void> Function(BuildContext);
 

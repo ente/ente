@@ -6,7 +6,6 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/models/settings_search_item.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/configuration.dart";
 import "package:locker/services/update_service.dart";
 import "package:locker/ui/settings/pages/about_page.dart";
@@ -16,6 +15,7 @@ import "package:locker/ui/settings/pages/security_settings_page.dart";
 import "package:locker/ui/settings/pages/support_page.dart";
 import "package:locker/ui/settings/pages/theme_settings_page.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
+import "package:material_ui/material_ui.dart";
 
 class SettingsSearchRegistry {
   static List<SettingsSearchItem> getSearchableItems(BuildContext context) {

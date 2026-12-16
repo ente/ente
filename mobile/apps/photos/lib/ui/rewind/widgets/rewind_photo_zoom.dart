@@ -2,8 +2,8 @@ import "dart:async";
 import "dart:math";
 import "dart:ui" show ImageFilter, lerpDouble;
 
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";

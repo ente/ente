@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/store/code_store.dart';
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 const _htmlEscape = HtmlEscape(HtmlEscapeMode.element);

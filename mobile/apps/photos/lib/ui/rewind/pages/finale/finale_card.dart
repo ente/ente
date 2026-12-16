@@ -1,7 +1,7 @@
 import "dart:math";
 
-import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/pages/finale/finale_actions.dart";
 import "package:photos/ui/rewind/theme/rewind_assets.dart";

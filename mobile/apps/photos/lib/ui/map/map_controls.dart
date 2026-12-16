@@ -4,10 +4,10 @@ import "dart:ui" show lerpDouble;
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart" show HapticFeedback;
 import "package:flutter_map/flutter_map.dart";
 import "package:latlong2/latlong.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/map/map_button.dart";
 
 class MapTopControls extends StatelessWidget {

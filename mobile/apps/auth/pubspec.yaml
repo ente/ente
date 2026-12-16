@@ -16,8 +16,9 @@ dependencies:
   collection: 1.19.1
   confetti: 0.8.0
   connectivity_plus: 6.1.4
+  cupertino_ui: 1.1.8
   dio: 5.11.1
-  dots_indicator: 4.0.1
+  dots_indicator: 5.0.0
   dotted_border: 3.1.0
   email_validator: 3.0.0
   ente_account_settings:
@@ -74,8 +75,6 @@ dependencies:
   flutter_displaymode: 0.6.0
   flutter_launcher_icons: 0.14.4
   flutter_local_notifications: 19.3.0
-  flutter_localizations:
-    sdk: flutter
   flutter_native_splash: 2.4.7
   flutter_rust_bridge: 2.13.0
   # Version 9.2.4 leaves lock-screen keys behind after an app reinstall.
@@ -96,6 +95,7 @@ dependencies:
   local_auth_android: 2.0.8
   local_auth_darwin: 2.0.3
   logging: 1.3.0
+  material_ui: 1.14.0
   move_to_background: # no updates in git, replace package
     git:
       url: https://github.com/ente/move_to_background.git
@@ -106,7 +106,6 @@ dependencies:
   password_strength: 0.2.0
   path: 1.9.1
   path_provider: 2.1.5
-  pinput: 5.0.2
   protobuf: 4.2.0
   qr_flutter: 4.1.0
   saf_stream: 2.0.0

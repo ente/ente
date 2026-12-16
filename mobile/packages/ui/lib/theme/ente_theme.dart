@@ -3,7 +3,7 @@ import 'package:ente_ui/theme/effects.dart';
 import "package:ente_ui/theme/ente_theme_data.dart";
 import 'package:ente_ui/theme/text_style.dart';
 import "package:ente_ui/theme/theme_config.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EnteTheme {
   final EnteTextTheme textTheme;

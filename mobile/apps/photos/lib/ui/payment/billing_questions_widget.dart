@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:ente_ui/components/faq/faq_widgets.dart';
 import 'package:ente_ui/components/loading_widget.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/network/network.dart';
 
 class BillingQuestionsWidget extends StatefulWidget {

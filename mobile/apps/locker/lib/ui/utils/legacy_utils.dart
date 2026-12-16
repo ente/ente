@@ -3,10 +3,10 @@ import "package:ente_legacy/pages/emergency_page.dart";
 import "package:ente_legacy/pages/legacy_kit_intro_page.dart";
 import "package:ente_lock_screen/local_authentication_service.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/configuration.dart";
 import "package:locker/services/legacy.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 const _legacy = LockerLegacyApi();
 

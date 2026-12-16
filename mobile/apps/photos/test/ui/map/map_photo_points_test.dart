@@ -1,4 +1,5 @@
-import "package:flutter/material.dart" show Offset, Size;
+import "dart:ui" show Offset, Size;
+
 import "package:flutter_map/flutter_map.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:latlong2/latlong.dart";

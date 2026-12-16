@@ -17,9 +17,9 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/alert_bottom_sheet.dart";
 import "package:ente_ui/utils/dialog_util.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import "package:flutter/material.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:intl/intl.dart";
+import "package:material_ui/material_ui.dart";
 import "package:path_provider/path_provider.dart";
 import "package:share_plus/share_plus.dart";
 

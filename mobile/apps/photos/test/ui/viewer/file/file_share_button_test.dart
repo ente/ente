@@ -2,9 +2,9 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_strings/l10n/strings_localizations_en.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/viewer/file/file_share_button.dart";
 
 const _sheetKey = ValueKey("file-share-sheet");

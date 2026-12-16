@@ -2,7 +2,7 @@ import "dart:async";
 import 'dart:developer' as dev;
 
 import "package:ente_ui/components/loading_widget.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";

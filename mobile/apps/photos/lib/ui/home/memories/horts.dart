@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class PhaseOffset extends Animatable<double> {
   const PhaseOffset(this.offset) : assert(offset >= 0 && offset < 1);

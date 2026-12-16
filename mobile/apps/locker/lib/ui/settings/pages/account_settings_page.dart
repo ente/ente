@@ -11,10 +11,10 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_strings/extensions.dart";
 import "package:ente_ui/utils/dialog_util.dart";
 import "package:ente_utils/email_util.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/configuration.dart";
 import "package:locker/ui/components/recovery_key_sheet.dart";
 import "package:locker/ui/pages/home_page.dart";
+import "package:material_ui/material_ui.dart";
 
 class AccountSettingsPage extends StatelessWidget {
   const AccountSettingsPage({super.key});

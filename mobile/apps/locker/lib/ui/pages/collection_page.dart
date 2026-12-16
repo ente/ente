@@ -4,7 +4,6 @@ import 'package:ente_components/ente_components.dart';
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:locker/events/collections_updated_event.dart';
 import "package:locker/extensions/collection_extension.dart";
 import 'package:locker/models/selected_files.dart';
@@ -24,6 +23,7 @@ import "package:locker/ui/sharing/share_collection_bottom_sheet.dart";
 import "package:locker/ui/viewer/actions/file_selection_overlay_bar.dart";
 import "package:locker/utils/error_sheet.dart";
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 
 class CollectionPage extends UploaderPage {
   final Collection collection;

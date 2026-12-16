@@ -17,7 +17,6 @@ import 'package:ente_logging/logging.dart';
 import 'package:ente_network/network.dart';
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/theme/theme_config.dart";
-import "package:flutter/material.dart";
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:locker/app.dart';
@@ -41,6 +40,7 @@ import 'package:locker/src/rust/frb_generated.dart';
 import 'package:locker/src/rust/third_party/ente_frb_lib/accounts.dart'
     as accounts;
 import 'package:locker/ui/pages/home_page.dart';
+import "package:material_ui/material_ui.dart";
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rive/rive.dart' as rive;
@@ -99,9 +99,7 @@ Future<void> _runInForeground() async {
         ),
         savedThemeMode: savedThemeMode,
         supportedLocales: appSupportedLocales,
-        localizationsDelegates: const [
-          ...StringsLocalizations.localizationsDelegates,
-        ],
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
         localeListResolutionCallback: localResolutionCallBack,
       ),
     );

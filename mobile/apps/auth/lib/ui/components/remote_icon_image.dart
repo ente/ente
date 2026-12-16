@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RemoteIconImage extends StatefulWidget {
   const RemoteIconImage({

@@ -5,10 +5,11 @@ import 'package:adaptive_theme/adaptive_theme.dart';
 import "package:ente_background_manager/ente_background_manager.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
+import 'package:ente_ui/theme/material_compatibility.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:home_widget/home_widget.dart' as hw;
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:media_extension/media_extension.dart";
 import 'package:media_extension/media_extension_action_types.dart';
 import "package:photos/core/event_bus.dart";
@@ -249,13 +250,11 @@ class _EnteAppState extends State<EnteApp> with WidgetsBindingObserver {
           darkTheme: dartTheme,
           home: _buildHome(),
           debugShowCheckedModeBanner: false,
-          builder: EasyLoading.init(),
+          builder: EasyLoading.init(builder: buildWithLegacyMaterial),
           locale: locale,
           supportedLocales: appSupportedLocales,
           localeListResolutionCallback: localResolutionCallBack,
-          localizationsDelegates: const [
-            ...StringsLocalizations.localizationsDelegates,
-          ],
+          localizationsDelegates: StringsLocalizations.localizationsDelegates,
         ),
       ),
     );

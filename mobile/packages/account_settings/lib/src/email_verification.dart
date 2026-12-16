@@ -2,7 +2,7 @@ import 'package:ente_account_settings/src/account_settings_host.dart';
 import 'package:ente_account_settings/src/ui/verify_password_page.dart';
 import 'package:ente_frb/accounts.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 (String, String) changeEmailError(BuildContext context, Object error) {
   final strings = context.strings;

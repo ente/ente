@@ -12,9 +12,9 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/alert_bottom_sheet.dart";
 import "package:ente_ui/theme/ente_theme.dart";
 import "package:ente_ui/utils/dialog_util.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 class OtherContactPage extends StatefulWidget {
   final LegacyContactRecord contact;

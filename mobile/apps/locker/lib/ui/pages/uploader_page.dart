@@ -6,7 +6,6 @@ import "package:ente_strings/ente_strings.dart";
 import 'package:ente_ui/pages/base_home_page.dart';
 import "package:ente_utils/email_util.dart";
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:locker/core/errors.dart';
 import 'package:locker/events/user_details_refresh_event.dart';
 import 'package:locker/services/collections/collections_service.dart';
@@ -18,6 +17,7 @@ import 'package:locker/ui/pages/file_upload_screen.dart';
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract class UploaderPage extends BaseHomePage {
   const UploaderPage({super.key});

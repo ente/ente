@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 // GPano metadata describes the image as a crop of a full equirectangular
 // canvas: https://developers.google.com/streetview/spherical-metadata

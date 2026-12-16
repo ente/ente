@@ -8,8 +8,8 @@ import "package:ente_ui/components/buttons/dynamic_fab.dart";
 import "package:ente_ui/theme/ente_theme.dart";
 import "package:ente_ui/utils/dialog_util.dart";
 import "package:ente_utils/email_util.dart";
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 
 class LoginPasswordVerificationPage extends StatefulWidget {
   final BaseConfiguration config;

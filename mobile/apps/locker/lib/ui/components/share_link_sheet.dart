@@ -3,13 +3,13 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
 import "package:ente_utils/share_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:locker/services/files/links/links_service.dart";
 import "package:locker/services/files/sync/models/file.dart";
 import "package:locker/ui/components/locker_progress_dialog.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showShareLinkSheet(
   BuildContext context,

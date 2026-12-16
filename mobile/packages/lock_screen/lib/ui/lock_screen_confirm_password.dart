@@ -3,8 +3,8 @@ import "package:ente_lock_screen/lock_screen_settings.dart";
 import 'package:ente_lock_screen/ui/lock_screen_app_bar_logo.dart';
 import "package:ente_lock_screen/ui/lock_screen_submit_fab.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:material_ui/material_ui.dart";
 
 class LockScreenConfirmPassword extends StatefulWidget {
   const LockScreenConfirmPassword({super.key, required this.password});

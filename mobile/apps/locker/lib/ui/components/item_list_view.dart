@@ -2,7 +2,6 @@ import "package:ente_components/ente_components.dart";
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:locker/extensions/collection_extension.dart";
 import 'package:locker/models/file_type.dart';
@@ -16,6 +15,7 @@ import "package:locker/ui/components/empty_state_widget.dart";
 import "package:locker/ui/components/file_list_widget.dart";
 import 'package:locker/ui/pages/collection_page.dart';
 import 'package:locker/utils/collection_sort_util.dart';
+import "package:material_ui/material_ui.dart";
 
 class ItemListView extends StatefulWidget {
   static const double _selectionOverlayPadding = 200.0;

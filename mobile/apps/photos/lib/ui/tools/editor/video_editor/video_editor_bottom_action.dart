@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/tools/editor/image_editor/circular_icon_button.dart";
 
 class VideoEditorBottomAction extends StatelessWidget {

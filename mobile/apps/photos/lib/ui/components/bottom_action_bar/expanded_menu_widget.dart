@@ -1,5 +1,5 @@
 import 'package:ente_ui/components/divider_widget.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/ui/components/blur_menu_item_widget.dart';
 
 class ExpandedMenuWidget extends StatelessWidget {

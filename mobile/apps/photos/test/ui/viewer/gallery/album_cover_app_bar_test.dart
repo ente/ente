@@ -2,11 +2,10 @@ import "dart:async";
 import "dart:convert";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
-import "package:flutter_localizations/flutter_localizations.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:intl/date_symbol_data_local.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/models/api/collection/user.dart";

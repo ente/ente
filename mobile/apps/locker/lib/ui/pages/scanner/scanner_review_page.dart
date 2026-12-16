@@ -6,7 +6,6 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/utils/toast_util.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:locker/services/scanner/scan_session_controller.dart';
@@ -15,6 +14,7 @@ import 'package:locker/ui/components/text_input_sheet.dart';
 import 'package:locker/ui/pages/scanner/delayed_reveal.dart';
 import 'package:locker/ui/pages/scanner/scan_projection.dart';
 import 'package:locker/ui/pages/scanner/scanner_crop_page.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 class ScannerPageHero extends StatelessWidget {

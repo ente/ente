@@ -4,7 +4,6 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_sharing/models/user.dart";
 import "package:ente_sharing/user_avatar_widget.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:locker/extensions/user_extension.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/configuration.dart";
@@ -13,6 +12,7 @@ import "package:locker/ui/sharing/add_email_bottom_sheet.dart";
 import "package:locker/ui/sharing/manage_links_widget.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/collection_actions.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showShareCollectionSheet(
   BuildContext context, {
