@@ -6,6 +6,7 @@ import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/services/remote_icon_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
+import 'package:ente_auth/ui/components/website_icon.dart';
 import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -509,15 +510,11 @@ class _CustomIconPageState extends State<CustomIconPage> {
           )
         : bytes != null
         ? (
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.memory(
-                bytes,
-                width: 36,
-                height: 36,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-              ),
+            WebsiteIcon(
+              host: host,
+              bytes: bytes,
+              width: 40,
+              fallback: Icon(Icons.public, size: 28, color: colors.textLight),
             ),
             pendingTranslation('Use website icon'),
             () => Navigator.of(

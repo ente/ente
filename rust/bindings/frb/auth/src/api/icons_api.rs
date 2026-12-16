@@ -26,6 +26,7 @@ pub struct BundledIcon {
     pub source: BundledIconSource,
     pub stem: String,
     pub rgb: Option<u32>,
+    pub fill: bool,
 }
 
 #[frb(non_opaque)]
@@ -51,6 +52,7 @@ impl From<CoreBundledIcon> for BundledIcon {
             },
             stem: icon.stem,
             rgb: icon.rgb,
+            fill: icon.fill,
         }
     }
 }

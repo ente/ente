@@ -1,6 +1,7 @@
 import 'package:ente_auth/models/code_display.dart';
 import 'package:ente_auth/services/preference_service.dart';
 import 'package:ente_auth/src/rust/api/icons_api.dart' as icons_api;
+import 'package:ente_auth/ui/components/icon_circle.dart';
 import 'package:ente_auth/ui/components/remote_icon_image.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:flutter/foundation.dart';
@@ -94,24 +95,26 @@ class IconUtils {
     double width = 24,
   }) {
     final path = assetPath(icon);
-    final rgb = icon.rgb;
+    // Icons marked as filled keep their own colors and cover the circle.
+    final rgb = icon.fill ? null : icon.rgb;
     final background = rgb == null ? Colors.white : Color(0xff000000 | rgb);
     final foreground = background.computeLuminance() > 0.30
         ? Colors.black
         : Colors.white;
+    final artSize = width * (icon.fill ? 1 : 0.62);
     return SizedBox.square(
       dimension: width,
       child: SvgPicture.asset(
         path,
-        width: width * 0.54,
-        height: width * 0.54,
         semanticsLabel: icon.title,
         colorFilter: rgb == null
             ? null
             : ColorFilter.mode(foreground, BlendMode.srcIn),
-        imageBuilder: (context, child) => DecoratedBox(
-          decoration: BoxDecoration(color: background, shape: BoxShape.circle),
-          child: Center(child: child),
+        imageBuilder: (context, child) => IconCircle(
+          size: width,
+          background: background,
+          inset: icon.fill ? 1 : 0,
+          child: SizedBox.square(dimension: artSize, child: child),
         ),
         errorBuilder: (context, error, stackTrace) {
           _logger.warning("Failed to load icon $path", error, stackTrace);

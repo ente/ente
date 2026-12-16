@@ -17,6 +17,8 @@ pub struct BundledIcon {
     pub source: BundledIconSource,
     pub stem: String,
     pub rgb: Option<u32>,
+    /// The artwork is already a solid tile or disc and should fill its circle.
+    pub fill: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -58,6 +60,8 @@ struct CustomIconJson {
     title: String,
     slug: Option<String>,
     hex: Option<String>,
+    #[serde(default)]
+    fill: bool,
     #[serde(rename = "altNames", default)]
     alt_names: Vec<String>,
 }
@@ -133,6 +137,7 @@ impl IconCatalog {
                 source: BundledIconSource::Simple,
                 stem: stem.clone(),
                 rgb: parse_hex_rgb(item.hex.as_deref()),
+                fill: false,
             });
             lookup.insert(title_key, idx);
             if processed_stems.insert((BundledIconSource::Simple, stem)) {
@@ -152,6 +157,7 @@ impl IconCatalog {
                 source: BundledIconSource::Custom,
                 stem: stem.clone(),
                 rgb: parse_hex_rgb(item.hex.as_deref()),
+                fill: item.fill,
             });
             lookup.insert(title_key, idx);
 
@@ -273,7 +279,7 @@ mod tests {
         ]"#;
         let custom = br#"{"icons": [
             {"title": "1984 Hosting", "slug": "1984", "hex": "000000"},
-            {"title": "Aadhaar", "slug": "aadhaar", "altNames": ["uidai", "Unique Identification Authority of India"]},
+            {"title": "Aadhaar", "slug": "aadhaar", "fill": true, "altNames": ["uidai", "Unique Identification Authority of India"]},
             {"title": "SharedBrand", "slug": "shared-custom", "hex": "BBBBBB"},
             {"title": "DupCustomOne", "slug": "same-custom", "hex": "333333"},
             {"title": "DupCustomTwo", "slug": "same-custom", "hex": "444444"},
@@ -328,6 +334,7 @@ mod tests {
         assert_eq!(shared.source, BundledIconSource::Custom);
         assert_eq!(shared.stem, "shared-custom");
         assert_eq!(shared.rgb, Some(0xbb_bb_bb));
+        assert!(!shared.fill);
     }
 
     #[test]
@@ -338,6 +345,7 @@ mod tests {
             source: BundledIconSource::Simple,
             stem: "github".to_owned(),
             rgb: Some(0x18_17_17),
+            fill: false,
         };
 
         assert_eq!(catalog.resolve("   ", true), ResolvedIcon::Empty);
@@ -360,6 +368,7 @@ mod tests {
                 source: BundledIconSource::Custom,
                 stem: "aadhaar".to_owned(),
                 rgb: None,
+                fill: true,
             })
         );
         assert_eq!(

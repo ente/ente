@@ -285,6 +285,48 @@ void main() {
     skip: rustTestSkipReason != null,
   );
 
+  testWidgets('a cached website icon paints on the first frame when reopened', (
+    tester,
+  ) async {
+    await PreferenceService.instance.setShouldFetchRemoteIcons(true);
+    final icon = _testApp(
+      const RemoteIconImage(host: 'zed.dev', width: 40, fallback: SizedBox()),
+    );
+    bool painted() => tester
+        .widgetList<RawImage>(find.byType(RawImage))
+        .any((image) => image.image != null);
+
+    await tester.pumpWidget(icon);
+    await _waitForCondition(tester, painted);
+    expect(painted(), isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(icon);
+    expect(painted(), isTrue);
+    expect(requestedPaths, ['/v1/zed.dev']);
+  }, skip: rustTestSkipReason != null);
+
+  testWidgets('wide bundled artwork stays inside the logo area', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _testApp(
+        Center(
+          child: Builder(
+            builder: (context) =>
+                IconUtils.instance.getIcon(context, 'Hulu', width: 50),
+          ),
+        ),
+      ),
+    );
+    final artwork = find.descendant(
+      of: find.byType(SvgPicture),
+      matching: find.byType(FittedBox),
+    );
+    await _waitForCondition(tester, () => artwork.evaluate().isNotEmpty);
+    expect(tester.getSize(artwork).longestSide, 31);
+  }, skip: rustTestSkipReason != null);
+
   testWidgets(
     'CustomIconPage shows domain hint and fetches website icon on explicit tap',
     (tester) async {
