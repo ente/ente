@@ -814,6 +814,8 @@ class RemoteSyncService {
         .onError((error, stackTrace) {
           return _onFileUploadError(error, stackTrace, file);
         });
+    // An upload can fail while we're still queuing files, before Future.wait.
+    future.ignore();
     futures.add(future);
   }
 
