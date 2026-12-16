@@ -1,4 +1,4 @@
-#[cfg(unix)]
+#[cfg(any(target_os = "android", all(test, unix)))]
 mod chunks;
 mod ffi;
 
@@ -313,7 +313,7 @@ fn build_gpu_options_toml(
 }
 
 fn build_session(request: &SessionBuildRequest<'_, LiteRtProvider>) -> MlResult<LiteRtSession> {
-    #[cfg(unix)]
+    #[cfg(any(target_os = "android", all(test, unix)))]
     if request.provider == LiteRtProvider::Gpu
         && let Some(plan) = chunks::plan(request.model_path)
     {
@@ -403,7 +403,7 @@ fn compile(
 #[derive(Debug)]
 enum Execution {
     Single(CompiledModel),
-    #[cfg(unix)]
+    #[cfg(any(target_os = "android", all(test, unix)))]
     Chunks(chunks::Chain),
 }
 
@@ -411,7 +411,7 @@ impl Execution {
     fn single(&mut self) -> Result<&mut CompiledModel, LiteRtError> {
         match self {
             Self::Single(compiled) => Ok(compiled),
-            #[cfg(unix)]
+            #[cfg(any(target_os = "android", all(test, unix)))]
             Self::Chunks(_) => Err(LiteRtError::InvalidInput(
                 "Cannot resize a chunked LiteRT model".into(),
             )),
@@ -645,7 +645,7 @@ impl LiteRtSession {
                     &mut self.output_buffers,
                 )
                 .map_err(map_run_error),
-            #[cfg(unix)]
+            #[cfg(any(target_os = "android", all(test, unix)))]
             Execution::Chunks(chain) => chain
                 .run(&self.input_buffers[0], &mut self.output_buffers[0])
                 .map_err(|error| SessionRunError::retryable(MlError::Runtime(error.to_string()))),

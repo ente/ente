@@ -11,7 +11,6 @@ use std::{
 
 use flate2::read::GzDecoder;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 use super::{
     CompiledModel, Execution, LITERT_SIGNATURE_INDEX, LiteRtError, LiteRtProvider,
@@ -20,9 +19,6 @@ use super::{
 };
 
 pub(super) fn plan(path: &str) -> Option<&'static [u8]> {
-    if !cfg!(any(target_os = "android", test)) {
-        return None;
-    }
     match Path::new(path).file_name()?.to_str()? {
         "yolov5s_face_640_640_rawhead.tflite" => {
             Some(include_bytes!("plans/face_detection.json.gz"))
@@ -237,7 +233,7 @@ fn runtime(error: impl std::fmt::Display) -> MlError {
 
 fn sha256(bytes: &[u8]) -> String {
     let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(bytes) {
+    for byte in ente_core::crypto::hash::sha256(bytes) {
         let _ = write!(hex, "{byte:02x}");
     }
     hex
