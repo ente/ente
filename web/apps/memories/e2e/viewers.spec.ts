@@ -104,7 +104,13 @@ test("comparison supports dragging, tapping and arrow keys", async ({
     const rect = (await slider.boundingBox())!;
     await page.mouse.move(rect.x + rect.width / 2, rect.y + 40);
     await page.mouse.down();
-    await page.mouse.move(rect.x + rect.width * 0.75, rect.y + 40);
+    const divider = slider.getByTestId("comparison-divider");
+    for (const fraction of [0.8, 0.2, 0.75]) {
+        const x = rect.x + rect.width * fraction;
+        await page.mouse.move(x, rect.y + 40);
+        const line = (await divider.boundingBox())!;
+        expect(Math.abs(line.x + line.width / 2 - x)).toBeLessThan(1.5);
+    }
     await page.mouse.up();
     await expect(slider).toHaveAttribute("aria-valuenow", "75");
     await slider.click({ position: { x: 10, y: 40 } });

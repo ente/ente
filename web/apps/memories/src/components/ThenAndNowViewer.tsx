@@ -1,6 +1,6 @@
 import { Box } from "@mui/material";
 import { fileCreationPhotoDate } from "ente-media/file-metadata";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { usePageHidden } from "../hooks/use-page-hidden";
 import { PhotoImage } from "./PublicMemoryMedia";
 import type { MemoryViewerProps } from "./PublicMemoryViewerShared";
@@ -17,10 +17,9 @@ export default function ThenAndNowViewer({
     const [attempt, setAttempt] = useState(0);
     const [thenReady, setThenReady] = useState<boolean>();
     const [nowReady, setNowReady] = useState<boolean>();
-    const drag = useRef({ x: 0, split: 50, moved: false });
-    const frame = useRef(0);
-    useEffect(() => () => cancelAnimationFrame(frame.current), []);
-    const transition = held ? "none" : "360ms cubic-bezier(.22, .61, .36, 1)";
+    const divider = useRef<HTMLDivElement>(null);
+    const drag = useRef({ x: 0, split: 50, width: 1, moved: false, value: 50 });
+    const transition = "360ms cubic-bezier(.22, .61, .36, 1)";
     const dates = useMemo(
         () =>
             files.map((file) =>
@@ -105,6 +104,7 @@ export default function ThenAndNowViewer({
                             aria-valuemax={100}
                             aria-valuenow={Math.round(split)}
                             aria-valuetext={`${Math.round(split)}% then`}
+                            style={{ "--split": `${split}%` } as CSSProperties}
                             sx={{ cursor: "ew-resize" }}
                             onKeyDown={(e) => {
                                 const value = (
@@ -124,12 +124,28 @@ export default function ThenAndNowViewer({
                             }}
                             onPointerDown={(e) => {
                                 if (!e.isPrimary || e.button !== 0) return;
-                                e.currentTarget.setPointerCapture(e.pointerId);
+                                const slider = e.currentTarget;
+                                const bounds = slider.getBoundingClientRect();
+                                const line =
+                                    divider.current!.getBoundingClientRect();
+                                const visible =
+                                    (100 *
+                                        (line.left +
+                                            line.width / 2 -
+                                            bounds.left)) /
+                                    bounds.width;
+                                slider.setPointerCapture(e.pointerId);
                                 drag.current = {
                                     x: e.clientX,
-                                    split,
+                                    split: visible,
+                                    width: bounds.width,
                                     moved: false,
+                                    value: visible,
                                 };
+                                slider.style.setProperty(
+                                    "--split",
+                                    `${visible}%`,
+                                );
                                 setHeld(true);
                             }}
                             onPointerMove={(e) => {
@@ -139,16 +155,20 @@ export default function ThenAndNowViewer({
                                     )
                                 )
                                     return;
-                                const dx = e.clientX - drag.current.x;
-                                if (Math.abs(dx) < 4 && !drag.current.moved)
-                                    return;
-                                drag.current.moved = true;
-                                const next =
-                                    drag.current.split +
-                                    (100 * dx) / e.currentTarget.clientWidth;
-                                cancelAnimationFrame(frame.current);
-                                frame.current = requestAnimationFrame(() =>
-                                    setSplit(Math.max(0, Math.min(100, next))),
+                                const d = drag.current;
+                                const dx = e.clientX - d.x;
+                                if (Math.abs(dx) < 4 && !d.moved) return;
+                                d.moved = true;
+                                d.value = Math.max(
+                                    0,
+                                    Math.min(
+                                        100,
+                                        d.split + (100 * dx) / d.width,
+                                    ),
+                                );
+                                e.currentTarget.style.setProperty(
+                                    "--split",
+                                    `${d.value}%`,
                                 );
                             }}
                             onPointerUp={(e) => {
@@ -160,15 +180,20 @@ export default function ThenAndNowViewer({
                                     return;
                                 const rect =
                                     e.currentTarget.getBoundingClientRect();
-                                if (!drag.current.moved)
-                                    setSplit(
-                                        e.clientX < rect.left + rect.width / 2
-                                            ? 100
-                                            : 0,
-                                    );
+                                if (drag.current.moved) return;
+                                drag.current.value =
+                                    e.clientX < rect.left + rect.width / 2
+                                        ? 100
+                                        : 0;
+                            }}
+                            onLostPointerCapture={(e) => {
+                                e.currentTarget.style.setProperty(
+                                    "--split",
+                                    `${drag.current.value}%`,
+                                );
+                                setSplit(drag.current.value);
                                 setHeld(false);
                             }}
-                            onLostPointerCapture={() => setHeld(false)}
                         >
                             <Box
                                 sx={{
@@ -188,8 +213,11 @@ export default function ThenAndNowViewer({
                                     style={{
                                         position: "absolute",
                                         inset: 0,
-                                        clipPath: `inset(0 ${100 - split}% 0 0)`,
-                                        transition: "clip-path " + transition,
+                                        clipPath:
+                                            "inset(0 calc(100% - var(--split)) 0 0)",
+                                        transition: held
+                                            ? "none"
+                                            : "clip-path " + transition,
                                     }}
                                 >
                                     <PhotoImage
@@ -201,9 +229,13 @@ export default function ThenAndNowViewer({
                                 </div>
                             </Box>
                             <Box
+                                ref={divider}
+                                data-testid="comparison-divider"
                                 style={{
-                                    left: `${split}%`,
-                                    transition: "left " + transition,
+                                    left: "var(--split)",
+                                    transition: held
+                                        ? "none"
+                                        : "left " + transition,
                                 }}
                                 sx={{
                                     position: "absolute",
@@ -219,6 +251,7 @@ export default function ThenAndNowViewer({
                                     sx={{
                                         position: "absolute",
                                         bottom: "-10px",
+                                        pointerEvents: "auto",
                                         left: "50%",
                                         transform: "translateX(-50%)",
                                         width: 50,
