@@ -46,13 +46,20 @@ export const codeFromURIString = (id: string, uriString: string): Code => {
 const _codeFromURIString = (id: string, uriString: string): Code => {
     const url = new URL(uriString);
 
-    const [type, path] = parsePathname(url);
+    const [pathType, path] = parsePathname(url);
+    const issuer = parseIssuer(url, path);
+    // Steam entries can be saved as "totp", in which case the issuer is the
+    // only way to tell them apart. The mobile app does the same.
+    const type =
+        pathType == "totp" && issuer.toLowerCase() == "steam"
+            ? "steam"
+            : pathType;
 
     return {
         id,
         type,
         account: parseAccount(path),
-        issuer: parseIssuer(url, path),
+        issuer,
         length: parseLength(url, type),
         period: parsePeriod(url),
         algorithm: parseAlgorithm(url),
