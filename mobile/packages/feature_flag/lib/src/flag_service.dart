@@ -137,6 +137,8 @@ class FlagService {
   Future<void> setClusteringV2(bool enabled) =>
       _prefs.setBool(_clusteringV2Key, enabled);
 
+  bool get shareOptions => internalUser;
+
   Future<void> tryRefreshFlags() async {
     try {
       await _fetch();

@@ -29,6 +29,7 @@ pub mod motion_photo;
 pub mod people;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod rewind;
+pub mod share;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod similar_images;
 pub mod source;
