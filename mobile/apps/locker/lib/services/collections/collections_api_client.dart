@@ -234,6 +234,41 @@ class CollectionApiClient {
     }
   }
 
+  Future<void> updatePublicMagicMetadata(
+    Collection collection,
+    Map<String, dynamic> newMetadataUpdate,
+  ) async {
+    final Map<String, dynamic> jsonToUpdate = {
+      ...jsonDecode(collection.mMdPubEncodedJson ?? '{}'),
+      ...newMetadataUpdate,
+    };
+    final encodedJson = jsonEncode(jsonToUpdate);
+    final encryptedMMd = await CryptoUtil.encryptData(
+      utf8.encode(encodedJson),
+      CryptoHelper.instance.getCollectionKey(collection),
+    );
+    final currentVersion = max(collection.mMbPubVersion, 1);
+    final request = UpdateMagicMetadataRequest(
+      id: collection.id,
+      magicMetadata: MetadataRequest(
+        version: currentVersion,
+        count: jsonToUpdate.length,
+        data: CryptoUtil.bin2base64(encryptedMMd.encryptedData!),
+        header: CryptoUtil.bin2base64(encryptedMMd.header!),
+      ),
+    );
+    await _enteDio.put(
+      "/collections/public-magic-metadata",
+      data: request.toJson(),
+    );
+    collection.mMdPubEncodedJson = encodedJson;
+    collection.pubMagicMetadata = CollectionPubMagicMetadata.fromJson(
+      jsonToUpdate,
+    );
+    collection.mMbPubVersion = currentVersion + 1;
+    await _updateCollectionInDB(collection);
+  }
+
   Future<void> leaveCollection(Collection collection) async {
     await CollectionSharingService.instance.leaveCollection(collection.id);
     await _handleCollectionDeletion(collection);

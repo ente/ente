@@ -17,6 +17,7 @@ import 'package:locker/events/user_details_refresh_event.dart';
 import "package:locker/services/authenticated_session.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import 'package:locker/services/collections/models/collection.dart';
+import 'package:locker/services/collections/models/collection_magic.dart';
 import "package:locker/services/collections/models/files_split.dart";
 import "package:locker/services/collections/models/public_url.dart";
 import 'package:locker/services/configuration.dart';
@@ -353,6 +354,23 @@ class CollectionService {
       await sync();
     } catch (e, s) {
       _logger.severe("failed to rename collection", e, s);
+      rethrow;
+    }
+  }
+
+  Future<void> updateNameSort(
+    Collection collection, {
+    required bool ascending,
+  }) async {
+    try {
+      await _apiClient.updatePublicMagicMetadata(
+        collection,
+        CollectionPubMagicMetadata.nameSortUpdate(ascending: ascending),
+      );
+      Bus.instance.fire(CollectionsUpdatedEvent('collection_sort_changed'));
+      sync().ignore();
+    } catch (e, s) {
+      _logger.severe("failed to update collection sort order", e, s);
       rethrow;
     }
   }
