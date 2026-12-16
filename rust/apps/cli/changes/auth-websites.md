@@ -1,1 +1,0 @@
-- Filter `auth code list` by AutoFill website with `--website`. The JSON output of `auth code list` and `auth code view` now includes saved websites.
