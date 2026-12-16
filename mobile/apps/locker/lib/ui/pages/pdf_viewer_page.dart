@@ -21,7 +21,6 @@ class PdfViewerPage extends StatefulWidget {
   const PdfViewerPage({
     super.key,
     required this.localFile,
-    required this.ocrEnabled,
     required this.fileName,
     required this.onOpenExternally,
     this.onDownload,
@@ -29,7 +28,6 @@ class PdfViewerPage extends StatefulWidget {
   });
 
   final File localFile;
-  final bool ocrEnabled;
   final String fileName;
   final PdfViewerAction onOpenExternally;
   final PdfViewerAction? onDownload;
@@ -47,7 +45,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   static const _maxPages = 500;
 
   final _transformation = TransformationController();
-  late final DocumentOcr? _ocr = widget.ocrEnabled ? DocumentOcr() : null;
+  final _ocr = DocumentOcr();
   final _currentPage = ValueNotifier(1);
   final _password = TextEditingController();
   final _tiles = <int, (MemoryImage, int)>{};
@@ -74,7 +72,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
 
   @override
   void dispose() {
-    _ocr?.dispose();
+    _ocr.dispose();
     _transformation.dispose();
     _currentPage.dispose();
     _password.dispose();
@@ -103,7 +101,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
         _document = document;
         _status = _Status.ready;
       });
-      _ocr?.preloadWhenOpened(ModalRoute.of(context)?.animation);
+      _ocr.preloadWhenOpened(ModalRoute.of(context)?.animation);
     } on PdfPasswordRequiredException {
       if (mounted) setState(() => _status = _Status.locked);
     } on PdfPasswordIncorrectException {
@@ -122,7 +120,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
     final page = _currentPage.value;
     return copyRecognizedText(
       context,
-      () => _ocr!.recognizePdfPageText(document, page),
+      () => _ocr.recognizePdfPageText(document, page),
     );
   }
 
@@ -266,7 +264,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
         onShare: widget.onShare,
         onDownload: widget.onDownload,
         onOpenExternally: widget.onOpenExternally,
-        onCopyText: ready && _ocr != null ? _copyPageText : null,
+        onCopyText: ready ? _copyPageText : null,
       ),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -377,8 +375,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
       failed: _failed.contains(index),
       onOpenExternally: widget.onOpenExternally,
     );
-    final ocr = _ocr;
-    if (image == null || ocr == null) return tile;
+    if (image == null) return tile;
     final canHideToolbar = !MediaQuery.accessibleNavigationOf(context);
     return DocumentTextSelection(
       transformation: _transformation,
@@ -390,7 +387,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
       active: _selectionPage == index,
       panFirst: true,
       onActivate: () => setState(() => _selectionPage = index),
-      recognize: () => ocr.recognizePdfPageText(_document!, index + 1),
+      recognize: () => _ocr.recognizePdfPageText(_document!, index + 1),
       onTap: canHideToolbar ? _toggleToolbar : null,
       onLongPressSelection: canHideToolbar ? _hideToolbar : null,
       topInset:
