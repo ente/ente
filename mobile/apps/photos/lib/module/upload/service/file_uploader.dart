@@ -364,26 +364,33 @@ class FileUploader {
     }
     return _uploadArtifactLifecycle.runForceUpload(() async {
       final localID = file.localID!;
-      final existingBackupOwner = _queue.backupOwner(localID);
-      final backupOwner =
-          existingBackupOwner ?? _queue.trackForcedUpload(file, collectionID);
-      _queue.markBackupUploading(backupOwner, localID);
+      final backupOwner = _queue.backupOwner(localID);
+      if (backupOwner != null) {
+        _queue.markBackupUploading(backupOwner, localID);
+      }
       try {
         final result = await _tryToUpload(
           file,
           collectionID,
           true,
-          onSendProgress: (sent, total) =>
-              _queue.updateBackupProgress(backupOwner, localID, sent, total),
-          onUploadRestart: () =>
-              _queue.resetBackupProgress(backupOwner, localID),
+          onSendProgress: backupOwner == null
+              ? null
+              : (sent, total) => _queue.updateBackupProgress(
+                  backupOwner,
+                  localID,
+                  sent,
+                  total,
+                ),
+          onUploadRestart: backupOwner == null
+              ? null
+              : () => _queue.resetBackupProgress(backupOwner, localID),
         );
-        _queue.markBackupUploaded(backupOwner, localID);
+        if (backupOwner != null) {
+          _queue.markBackupUploaded(backupOwner, localID);
+        }
         return result;
       } catch (error) {
-        if (existingBackupOwner == null) {
-          _queue.untrackForcedUpload(backupOwner, localID);
-        } else {
+        if (backupOwner != null) {
           _queue.markBackupForRetry(backupOwner, localID, error);
         }
         rethrow;

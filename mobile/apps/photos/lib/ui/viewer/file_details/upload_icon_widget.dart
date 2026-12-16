@@ -125,7 +125,7 @@ class _UpdateIconWidgetState extends State<UploadIconWidget> {
     }
     setState(() {
       isUploadedNow = isUploadedNow || hasUploaded;
-      _backupStatus = null;
+      _backupStatus = _currentBackupStatus();
     });
   }
 
