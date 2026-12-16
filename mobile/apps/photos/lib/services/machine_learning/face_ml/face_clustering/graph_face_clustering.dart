@@ -37,6 +37,7 @@ class GraphFaceClustering {
     required bool? caughtUp,
     required MlRunControl control,
     required Future<Iterable<int>> Function() loadFileIDs,
+    required Future<Map<String, List<String>>> Function() loadRejectedFaces,
   }) async {
     final store = await _mlDataDB.store;
     for (
@@ -47,6 +48,7 @@ class GraphFaceClustering {
       if (control.stopRequested) return false;
       final expectedEpoch = await store.clusterMutationEpoch();
       final fileIDs = await loadFileIDs();
+      final rejectedFaces = await loadRejectedFaces();
       if (control.stopRequested) return false;
       try {
         final clustering = await store.clusterFacesByGraph(
@@ -54,6 +56,7 @@ class GraphFaceClustering {
           regroup: regroup,
           caughtUp: caughtUp,
           expectedEpoch: expectedEpoch,
+          rejectedFaces: rejectedFaces,
         );
         return await _settle(clustering);
       } on rust.MlDbError_StaleClusteringRun {
@@ -78,11 +81,14 @@ class GraphFaceClustering {
         :final joinedExisting,
         :final newGroups,
         :final loneFaces,
+        :final personJoins,
+        :final personJoinFaces,
         :final elapsedMs,
       ):
         _logger.info(
           "Placed $newFaces new faces in $elapsedMs ms: $joinedExisting joined "
-          "existing clusters, $newGroups new groups, $loneFaces alone",
+          "existing clusters, $newGroups new groups, $loneFaces alone; "
+          "$personJoins clusters ($personJoinFaces faces) joined persons",
         );
       case rust.GraphClustering_Regrouped(
         :final reason,
@@ -91,13 +97,16 @@ class GraphFaceClustering {
         :final loneFaces,
         :final keptIds,
         :final movedFaces,
+        :final personJoins,
+        :final personJoinFaces,
         :final graphBuildMs,
         :final elapsedMs,
       ):
         _logger.info(
           "Regrouped $faces faces (${reason.name}) in $elapsedMs ms, "
           "graph $graphBuildMs ms: $groups groups, $loneFaces alone, "
-          "$keptIds ids kept, $movedFaces faces moved",
+          "$keptIds ids kept, $movedFaces faces moved, "
+          "$personJoins groups ($personJoinFaces faces) joined persons",
         );
         await ServiceLocator.instance.prefs.setInt(
           _regroupedAtKey,

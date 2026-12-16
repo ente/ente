@@ -318,6 +318,9 @@ class MLDataDB {
   Future<void> removePerson(String personID) async =>
       (await store).removePerson(personId: personID);
 
+  Future<void> ungroupPerson(String personID) async =>
+      (await store).ungroupPerson(personId: personID);
+
   Future<Set<int>> getErroredFileIDs() async {
     final db = await store;
     final fileIDs = await db.getErroredFileIds();
