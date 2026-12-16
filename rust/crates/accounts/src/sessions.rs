@@ -1,8 +1,64 @@
-use ente_core::Session;
+use ente_core::{
+    Session, b64,
+    crypto::{Key, Nonce, PublicKey, SecretKey, SecretVec, secretbox::EncryptedBox},
+    http::ApiConfig,
+    pq,
+};
 use serde::{Deserialize, Deserializer};
 use zeroize::Zeroize;
 
 use crate::{Error, Result};
+
+pub struct SessionKeyAttributes {
+    pub public_key: String,
+    pub encrypted_secret_key: String,
+    pub secret_key_decryption_nonce: String,
+    pub recovery_key_encrypted_with_master_key: String,
+    pub recovery_key_decryption_nonce: String,
+    pub pq_key_attributes: Option<pq::KeyAttributes>,
+}
+
+pub fn open(
+    config: ApiConfig,
+    user_id: i64,
+    master_key: Key,
+    attributes: &SessionKeyAttributes,
+) -> Result<Session> {
+    let recovery_key = decode_box(
+        &attributes.recovery_key_encrypted_with_master_key,
+        &attributes.recovery_key_decryption_nonce,
+    )?
+    .decrypt(&master_key)?;
+    let recovery_key = Key::try_from(SecretVec::new(recovery_key))?;
+    let secret_key = SecretKey::open(
+        &decode_box(
+            &attributes.encrypted_secret_key,
+            &attributes.secret_key_decryption_nonce,
+        )?,
+        &master_key,
+        &PublicKey::try_from_slice(&b64::decode(&attributes.public_key)?)?,
+    )?;
+    let pq_secret_key = attributes
+        .pq_key_attributes
+        .as_ref()
+        .map(|attributes| attributes.unlock(&master_key))
+        .transpose()?;
+    Ok(Session::new(
+        config,
+        user_id,
+        master_key,
+        recovery_key,
+        secret_key,
+        pq_secret_key,
+    )?)
+}
+
+fn decode_box(data: &str, nonce: &str) -> Result<EncryptedBox> {
+    Ok(EncryptedBox {
+        encrypted_data: b64::decode(data)?,
+        nonce: Nonce::try_from_slice(&b64::decode(nonce)?)?,
+    })
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

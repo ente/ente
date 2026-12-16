@@ -76,9 +76,7 @@ class AccountSettingsPage extends StatelessWidget {
 
   Future<void> _onManageSubscriptionTapped(BuildContext context) async {
     try {
-      final userDetails = await UserService.instance.getUserDetailsV2(
-        memoryCount: false,
-      );
+      final userDetails = await UserService.instance.getUserDetails();
       if (!context.mounted) {
         return;
       }

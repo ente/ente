@@ -187,6 +187,12 @@
       "title": "Aternos",
       "slug": "aternos"
     },
+	{
+      "title": "audiofire"
+    },
+    {
+      "title": "audiohub"
+    },
     {
       "title": "Autenti",
       "slug": "autenti"
@@ -2204,6 +2210,9 @@
       "title": "Perkbox",
       "slug": "perkbox"
     },
+    {
+      "title": "Phazil"
+    },
 	{
       "title": "PiKVM"
     },
@@ -2473,6 +2482,14 @@
       ]
     },
     {
+      "title": "Retrace",
+      "altNames": [
+        "Retrace AI",
+        "retraceai"
+      ],
+      "hex": "08090A"
+    },
+    {
       "title": "Ripio"
     },
     {
@@ -2482,6 +2499,9 @@
     {
       "title": "Rockstar Games",
       "slug": "rockstar_games"
+    },
+	{
+      "title": "roombeats"
     },
     {
       "title": "Rose-Hulman Institute of Technology",

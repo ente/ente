@@ -33,7 +33,6 @@ import duckieimage from "./components/duckie.png";
 import {
     getScheduledDeletions,
     getUser,
-    initializeFileCounts,
     type ScheduledDeletion,
     type UserResponse,
 } from "./services/admin-user";
@@ -69,9 +68,7 @@ export const App: React.FC = () => {
         useState(false);
     const [scheduledDeletionsLoaded, setScheduledDeletionsLoaded] =
         useState(false);
-    const [fileCountInitPending, setFileCountInitPending] = useState(false);
     const searchRequestID = useRef(0);
-    const activeUserIDRef = useRef<number | undefined>(undefined);
 
     useEffect(() => {
         if (authToken) {
@@ -103,7 +100,6 @@ export const App: React.FC = () => {
         setError("");
         setFetchSuccess(false);
         setUserData(null);
-        activeUserIDRef.current = undefined;
         setScheduledDeletions([]);
         setScheduledDeletionsLoading(false);
         setScheduledDeletionsLoaded(false);
@@ -121,7 +117,6 @@ export const App: React.FC = () => {
                 );
                 setSelectedUserEmail(userDetailsData.email);
                 setUserData(userDetailsData);
-                activeUserIDRef.current = userResult.user.ID;
             } else {
                 if (!userSearchInput.includes("@")) {
                     throw new Error("User not found");
@@ -203,27 +198,6 @@ export const App: React.FC = () => {
         () => ({ email: selectedUserEmail, token: authToken }),
         [authToken, selectedUserEmail],
     );
-    const initializeDisplayedFileCounts = async (userID: number) => {
-        setFileCountInitPending(true);
-        try {
-            const result = await initializeFileCounts(
-                { token: authToken },
-                userID,
-            );
-            if (result.reason) alert(result.reason);
-            if (result.initialized && userID === activeUserIDRef.current) {
-                await fetchData(`${userID}`, authToken);
-            }
-        } catch (error) {
-            alert(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to initialize file counts",
-            );
-        } finally {
-            setFileCountInitPending(false);
-        }
-    };
 
     const tokenForm = (
         <form className="token-form" onSubmit={handleTokenSubmit}>
@@ -438,17 +412,7 @@ export const App: React.FC = () => {
                                     }}
                                 >
                                     {tabValue === 0 && (
-                                        <UserDetails
-                                            userData={userData}
-                                            fileCountInitPending={
-                                                fileCountInitPending
-                                            }
-                                            onInitializeFileCounts={() =>
-                                                initializeDisplayedFileCounts(
-                                                    userData.userID,
-                                                )
-                                            }
-                                        />
+                                        <UserDetails userData={userData} />
                                     )}
                                     {tabValue === 1 && <FamilyTable />}
                                     {tabValue === 2 && (
@@ -521,8 +485,6 @@ const buildUserDetailsData = (
         email: userResponse.user.email || userSearchInput,
         userID: userResponse.user.ID,
         isSuspended: userResponse.user.isSuspended,
-        showFileCountInitializer:
-            photosFileCount === -1 && lockerFileCount === -1,
         user: [
             {
                 kind: "text",

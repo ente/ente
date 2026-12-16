@@ -6,7 +6,7 @@ edition.workspace = true
 crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
-ente-auth = { workspace = true, default-features = false }
+ente-auth = { workspace = true, default-features = false, features = ["autofill"] }
 ente-lock.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true

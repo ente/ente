@@ -1,13 +1,14 @@
-use std::{
-    cell::Cell,
-    sync::{Mutex, MutexGuard},
-};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use once_cell::sync::Lazy;
 
 use crate::{
+    background_priority::{BackgroundPool, run_at_background_priority},
     error::{MlError, MlResult},
-    inference::{self, ActiveSession, InferenceSession, ProviderUsage, SessionRunResult},
+    inference::{
+        self, ActiveSession, EngineKind, GpuOptions, GpuPrecision, InferenceSession, ProviderUsage,
+        SessionRunResult,
+    },
     models::{Model, ModelPaths},
 };
 
@@ -28,7 +29,7 @@ struct ModelRuntime {
 pub(crate) struct MlRuntimeView<'a> {
     runtime: &'a MlRuntime,
     model_paths: &'a ModelPaths,
-    provider_usage: Cell<ProviderUsage>,
+    provider_usage: Mutex<ProviderUsage>,
 }
 
 impl ModelRuntime {
@@ -107,11 +108,15 @@ impl ModelRuntime {
         path: &str,
     ) -> &'a mut InferenceSession {
         let new_session = || {
-            InferenceSession::new(
+            let session = InferenceSession::new(
                 path,
                 self.model.namespace(),
                 default_execution_mode(self.model),
-            )
+            );
+            match litert_gpu_options(self.model, path) {
+                Some(options) => session.with_gpu_options(options),
+                None => session,
+            }
         };
         let session = session.get_or_insert_with(new_session);
         if session.model_path() != path {
@@ -153,6 +158,26 @@ impl MlRuntime {
         }
     }
 
+    fn preload_litert_models(&self, model_paths: &ModelPaths) {
+        run_at_background_priority(BackgroundPool::Inference, || {
+            rayon::scope(|scope| {
+                for model in Model::INDEXING {
+                    let path = model_paths.get(model);
+                    if EngineKind::for_model_path(path) != EngineKind::LiteRt {
+                        continue;
+                    }
+                    let runtime = self.model(model);
+                    scope.spawn(move |_| {
+                        let mut session = runtime.lock_session();
+                        if let Err(error) = runtime.configure_locked(&mut session, path).load() {
+                            log::warn!("could not preload {}: {error}", model.namespace());
+                        }
+                    });
+                }
+            });
+        });
+    }
+
     fn release_indexing_models(&self) {
         for model in Model::INDEXING {
             self.model(model).release_residency();
@@ -166,7 +191,17 @@ impl MlRuntime {
 
 impl<'a> MlRuntimeView<'a> {
     pub(crate) fn provider_usage(&self) -> ProviderUsage {
-        self.provider_usage.get()
+        *self.lock_provider_usage()
+    }
+
+    pub(crate) fn model_path(&self, model: Model) -> &str {
+        self.model_paths.get(model)
+    }
+
+    fn lock_provider_usage(&self) -> MutexGuard<'_, ProviderUsage> {
+        self.provider_usage
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn run<T>(
@@ -178,10 +213,24 @@ impl<'a> MlRuntimeView<'a> {
             .runtime
             .model(model)
             .run(self.model_paths.get(model), operation)?;
-        self.provider_usage
-            .set(self.provider_usage.get().merge(provider_usage));
+        let mut usage = self.lock_provider_usage();
+        *usage = usage.merge(provider_usage);
         Ok(value)
     }
+}
+
+fn litert_gpu_options(model: Model, path: &str) -> Option<GpuOptions> {
+    if EngineKind::for_model_path(path) != EngineKind::LiteRt {
+        return None;
+    }
+    let precision = match model {
+        Model::FaceDetection => GpuPrecision::Fp32,
+        _ => GpuPrecision::Fp16,
+    };
+    Some(GpuOptions {
+        precision,
+        ..GpuOptions::default()
+    })
 }
 
 fn default_execution_mode(model: Model) -> inference::ExecutionMode {
@@ -203,6 +252,7 @@ fn default_execution_mode(model: Model) -> inference::ExecutionMode {
 
 pub(crate) fn prepare_runtime(model_paths: &ModelPaths) {
     GLOBAL_RUNTIME.prepare_indexing_models(model_paths);
+    GLOBAL_RUNTIME.preload_litert_models(model_paths);
 }
 
 pub(crate) fn with_runtime<R>(
@@ -214,7 +264,7 @@ pub(crate) fn with_runtime<R>(
     let runtime_view = MlRuntimeView {
         runtime: &GLOBAL_RUNTIME,
         model_paths,
-        provider_usage: Cell::new(ProviderUsage::default()),
+        provider_usage: Mutex::new(ProviderUsage::default()),
     };
     func(&runtime_view)
 }

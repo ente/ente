@@ -1,7 +1,11 @@
 use std::path::Path;
 
 use ente_assets::{AssetStore, download::Error as DownloadError};
-use ente_ml::{assets, error::MlError, indexing, types};
+use ente_ml::{
+    assets::{self, ModelFormat},
+    error::MlError,
+    indexing, types,
+};
 use ente_photos::ml_commit::{Indexed, IndexedFace};
 use flutter_rust_bridge::{frb, spawn_blocking_with};
 
@@ -16,6 +20,7 @@ pub struct AnalyzeImageRequest {
     pub run_clip: bool,
     pub run_pets: bool,
     pub assets_dir: String,
+    pub use_litert: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -83,6 +88,7 @@ pub struct MlAnalysis {
     pet_bodies: Option<Vec<RustPetBodyResult>>,
     used_coreml: bool,
     used_webgpu: bool,
+    used_litert: bool,
 }
 
 impl MlAnalysis {
@@ -104,6 +110,11 @@ impl MlAnalysis {
     #[frb(sync)]
     pub fn used_webgpu(&self) -> bool {
         self.used_webgpu
+    }
+
+    #[frb(sync)]
+    pub fn used_litert(&self) -> bool {
+        self.used_litert
     }
 
     #[frb(sync)]
@@ -175,7 +186,9 @@ pub async fn init_ml_runtime(
     run_faces: bool,
     run_clip: bool,
     run_pets: bool,
+    use_litert: bool,
 ) -> Result<(), RustMlError> {
+    configure_litert_cache(&assets_dir, use_litert);
     let store = AssetStore::new(&assets_dir);
     let paths = assets::ensure_indexing_models(
         &store,
@@ -183,6 +196,7 @@ pub async fn init_ml_runtime(
         run_faces,
         run_clip,
         run_pets,
+        model_format(use_litert),
     )
     .await?;
     spawn_blocking_with(move || indexing::init_ml_runtime(paths), ())
@@ -199,6 +213,7 @@ pub fn release_clip_text_model() {
 }
 
 pub async fn analyze_image_rust(req: AnalyzeImageRequest) -> Result<MlAnalysis, RustMlError> {
+    configure_litert_cache(&req.assets_dir, req.use_litert);
     let store = AssetStore::new(&req.assets_dir);
     let model_paths = assets::ensure_indexing_models(
         &store,
@@ -206,6 +221,7 @@ pub async fn analyze_image_rust(req: AnalyzeImageRequest) -> Result<MlAnalysis, 
         req.run_faces,
         req.run_clip,
         req.run_pets,
+        model_format(req.use_litert),
     )
     .await?;
     let shared_req = indexing::AnalyzeImageRequest {
@@ -257,6 +273,7 @@ pub async fn preload_ml_models(
     indexing: bool,
     clip_text: bool,
     run_pets: bool,
+    use_litert: bool,
     progress: StreamSink<ModelDownloadEvent>,
 ) {
     if let Err(error) = assets::download_mobile_models(
@@ -265,6 +282,7 @@ pub async fn preload_ml_models(
         indexing,
         clip_text,
         run_pets,
+        model_format(use_litert),
         |update| {
             let _ = progress.add(ModelDownloadEvent::Progress {
                 model: update.model.to_string(),
@@ -287,8 +305,16 @@ pub struct MlModelReadiness {
     pub clip_text: bool,
 }
 
-pub fn ml_model_readiness(assets_dir: String, run_pets: bool) -> MlModelReadiness {
-    let readiness = assets::mobile_model_readiness(&AssetStore::new(&assets_dir), run_pets);
+pub fn ml_model_readiness(
+    assets_dir: String,
+    run_pets: bool,
+    use_litert: bool,
+) -> MlModelReadiness {
+    let readiness = assets::mobile_model_readiness(
+        &AssetStore::new(&assets_dir),
+        run_pets,
+        model_format(use_litert),
+    );
     MlModelReadiness {
         indexing: readiness.indexing,
         clip_text: readiness.clip_text,
@@ -301,6 +327,20 @@ pub fn is_clip_text_downloaded(assets_dir: String, include_vocab: bool) -> bool 
         Path::new(&assets_dir),
         include_vocab,
     )
+}
+
+fn model_format(use_litert: bool) -> ModelFormat {
+    if use_litert {
+        ModelFormat::LiteRt
+    } else {
+        ModelFormat::Onnx
+    }
+}
+
+fn configure_litert_cache(assets_dir: &str, use_litert: bool) {
+    if use_litert {
+        indexing::set_litert_gpu_cache_dir(Path::new(assets_dir).join("litert-gpu-cache"));
+    }
 }
 
 fn task_error(error: impl std::fmt::Display) -> RustMlError {
@@ -364,6 +404,7 @@ fn to_api_analyze_image_result(result: indexing::AnalyzeImageResult) -> MlAnalys
             .map(|bodies| bodies.into_iter().map(to_api_pet_body_result).collect()),
         used_coreml: result.used_coreml,
         used_webgpu: result.used_webgpu,
+        used_litert: result.used_litert,
     }
 }
 

@@ -14,6 +14,8 @@ pub struct Payload {
     #[serde(default)]
     pub logged_in: bool,
     pub snapshot: Snapshot,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    websites: HashMap<String, Vec<String>>,
 }
 
 impl Payload {
@@ -25,6 +27,7 @@ impl Payload {
             time_offset_ms,
             logged_in,
             snapshot,
+            websites: HashMap::new(),
         }
     }
 
@@ -84,66 +87,146 @@ pub fn build_bundle<'a>(
             Ok((hex::encode(mac), record))
         })
         .collect::<Result<Vec<_>>>()?;
-    let (snapshot, _) = crate::code::snapshot(opaque_codes);
-    let identities = quicktype_identities(&snapshot, hide_account_labels);
-    let payload = Payload::new(snapshot, time_offset_ms, logged_in).encode()?;
+    let mut websites = HashMap::new();
+    let (snapshot, _) = crate::code::snapshot_with_websites(opaque_codes, |id, hosts| {
+        websites.insert(id, hosts);
+    });
+    let mut payload = Payload::new(snapshot, time_offset_ms, logged_in);
+    payload.websites = websites;
+    let identities = payload.quicktype_identities(hide_account_labels);
     Ok(Bundle {
-        payload,
+        payload: payload.encode()?,
         identities,
     })
 }
 
-pub fn quicktype_identities(snapshot: &Snapshot, hide_account_labels: bool) -> Vec<DomainIdentity> {
-    if !hide_account_labels {
-        return snapshot
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                let domain = normalized_domain(&entry.issuer)?;
-                let label = if entry.account.is_empty() {
+impl Payload {
+    fn websites_for(&self, entry: &Entry) -> &[String] {
+        self.websites.get(&entry.id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn quicktype_identities(&self, hide_account_labels: bool) -> Vec<DomainIdentity> {
+        let mut identities: Vec<DomainIdentity> = Vec::new();
+        let mut by_domain: HashMap<&str, usize> = HashMap::new();
+        for entry in &self.snapshot.entries {
+            for domain in self.websites_for(entry) {
+                if hide_account_labels {
+                    if let Some(&idx) = by_domain.get(domain.as_str()) {
+                        identities[idx].id = None;
+                        continue;
+                    }
+                    by_domain.insert(domain, identities.len());
+                }
+                let label = if hide_account_labels || entry.account.is_empty() {
                     domain.clone()
                 } else {
                     entry.account.clone()
                 };
-                Some(DomainIdentity {
+                identities.push(DomainIdentity {
                     id: Some(entry.id.clone()),
-                    domain,
+                    domain: domain.clone(),
                     label,
-                })
-            })
-            .collect();
+                });
+            }
+        }
+        identities
     }
 
-    let mut identities: Vec<DomainIdentity> = Vec::new();
-    let mut by_domain: HashMap<String, usize> = HashMap::new();
-    for entry in &snapshot.entries {
-        let Some(domain) = normalized_domain(&entry.issuer) else {
-            continue;
-        };
-        if let Some(&idx) = by_domain.get(&domain) {
-            identities[idx].id = None;
-        } else {
-            by_domain.insert(domain.clone(), identities.len());
-            identities.push(DomainIdentity {
-                id: Some(entry.id.clone()),
-                label: domain.clone(),
-                domain,
-            });
+    pub fn partition<H: AsRef<str>>(&self, query: &str, hosts: &[H]) -> (Vec<&Entry>, Vec<&Entry>) {
+        let ranked_hosts = normalize_domains(hosts);
+
+        let query = query.trim().to_lowercase();
+        let words: Vec<&str> = query.split_whitespace().collect();
+        let mut suggested = Vec::new();
+        let mut others = Vec::new();
+        for entry in &self.snapshot.entries {
+            let issuer = entry.issuer.to_lowercase();
+            let account = entry.account.to_lowercase();
+            if !words
+                .iter()
+                .all(|word| issuer.contains(word) || account.contains(word))
+            {
+                continue;
+            }
+            let rank = self
+                .websites_for(entry)
+                .iter()
+                .filter_map(|domain| host_match_rank(domain, &ranked_hosts))
+                .min();
+            if let Some(rank) = rank {
+                suggested.push((rank, entry));
+            } else {
+                others.push(entry);
+            }
         }
+        suggested.sort_by_key(|(rank, _)| *rank);
+        (
+            suggested.into_iter().map(|(_, entry)| entry).collect(),
+            others,
+        )
     }
-    identities
 }
 
-fn normalized_domain(issuer: &str) -> Option<String> {
-    let trimmed = issuer.trim();
+#[cfg(feature = "vault")]
+pub fn website_host(input: &str) -> Option<String> {
+    let input = input.trim();
+    if input.contains(['\\', '\n', '\r', '\t']) {
+        return None;
+    }
+    let rest = match input.split_once("://") {
+        Some((scheme, rest))
+            if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http") =>
+        {
+            rest
+        }
+        Some(_) => return None,
+        None => input,
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains(['@', '%']) {
+        return None;
+    }
+    let url = url::Url::parse(&format!("https://{authority}")).ok()?;
+    let domain = url.domain()?;
+    normalized_domain(domain)
+}
+
+#[cfg(feature = "vault")]
+pub(crate) fn deserialize_websites<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<String>, D::Error> {
+    let serde_json::Value::Array(values) = serde_json::Value::deserialize(deserializer)? else {
+        return Ok(Vec::new());
+    };
+    Ok(normalize_domains(
+        values.iter().filter_map(serde_json::Value::as_str),
+    ))
+}
+
+pub fn normalize_domains<H: AsRef<str>>(domains: impl IntoIterator<Item = H>) -> Vec<String> {
+    let mut hosts = Vec::new();
+    for domain in domains {
+        if let Some(host) = normalized_domain(domain.as_ref())
+            && !hosts.contains(&host)
+        {
+            hosts.push(host);
+        }
+    }
+    hosts
+}
+
+fn normalized_domain(input: &str) -> Option<String> {
+    let trimmed = input.trim();
     let host = trimmed
         .strip_suffix('.')
         .unwrap_or(trimmed)
         .to_ascii_lowercase();
-    let mut labels = host.split('.');
-    let mut count = 0usize;
-    for label in &mut labels {
+    if host.len() > 253 || host.parse::<std::net::Ipv4Addr>().is_ok() {
+        return None;
+    }
+    for label in host.split('.') {
         if label.is_empty()
+            || label.len() > 63
             || label.starts_with('-')
             || label.ends_with('-')
             || !label
@@ -152,9 +235,9 @@ fn normalized_domain(issuer: &str) -> Option<String> {
         {
             return None;
         }
-        count += 1;
     }
-    (count >= 2).then_some(host)
+    psl::domain_str(&host)?;
+    Some(host)
 }
 
 pub fn service_host(service_identifier: &str, is_url: bool) -> Option<String> {
@@ -172,67 +255,22 @@ pub fn service_host(service_identifier: &str, is_url: bool) -> Option<String> {
     normalized_domain(host)
 }
 
-pub fn filter_entries<'a, H: AsRef<str>>(
-    entries: &'a [Entry],
-    query: &str,
-    hosts: &[H],
-) -> (Vec<&'a Entry>, Vec<&'a Entry>) {
-    let mut ranked_hosts: Vec<String> = Vec::new();
-    for host in hosts {
-        if let Some(normalized) = normalized_domain(host.as_ref())
-            && !ranked_hosts.contains(&normalized)
-        {
-            ranked_hosts.push(normalized);
-        }
-    }
-
-    let query = query.trim().to_lowercase();
-    let words: Vec<&str> = query.split_whitespace().collect();
-    let mut suggested = Vec::new();
-    let mut others = Vec::new();
-    for entry in entries {
-        let issuer = entry.issuer.to_lowercase();
-        let account = entry.account.to_lowercase();
-        if !words
-            .iter()
-            .all(|word| issuer.contains(word) || account.contains(word))
-        {
-            continue;
-        }
-        let rank = normalized_domain(&entry.issuer)
-            .and_then(|domain| host_match_rank(&domain, &ranked_hosts));
-        if let Some(rank) = rank {
-            suggested.push((rank, entry));
-        } else {
-            others.push(entry);
-        }
-    }
-    suggested.sort_by_key(|(rank, _)| *rank);
-    (
-        suggested.into_iter().map(|(_, entry)| entry).collect(),
-        others,
-    )
-}
-
 type HostMatchRank = (usize, bool, Reverse<usize>);
+
+pub(crate) fn host_matches(domain: &str, host: &str) -> bool {
+    host == domain
+        || (host
+            .strip_suffix(domain)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+            && psl::domain_str(host) == psl::domain_str(domain))
+}
 
 fn host_match_rank(domain: &str, ranked_hosts: &[String]) -> Option<HostMatchRank> {
     ranked_hosts
         .iter()
         .enumerate()
-        .filter_map(|(host_idx, host)| {
-            if host == domain {
-                Some((host_idx, false, Reverse(domain.len())))
-            } else if host.len() > domain.len()
-                && host.ends_with(domain)
-                && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
-            {
-                Some((host_idx, true, Reverse(domain.len())))
-            } else {
-                None
-            }
-        })
-        .min()
+        .find(|(_, host)| host_matches(domain, host))
+        .map(|(idx, host)| (idx, host != domain, Reverse(domain.len())))
 }
 
 #[cfg(test)]
@@ -286,8 +324,11 @@ mod tests {
     fn payload_round_trips_and_applies_clock_offset() {
         let payload = Payload::new(sample_snapshot(), 30_000, true);
         let encoded = payload.encode().unwrap();
+        assert!(!std::str::from_utf8(&encoded).unwrap().contains("websites"));
         let decoded = Payload::decode(&encoded).unwrap();
         assert_eq!(decoded, payload);
+        assert!(decoded.quicktype_identities(false).is_empty());
+        assert!(decoded.quicktype_identities(true).is_empty());
         // At 29s + 30s offset = 59s, TOTP for RFC 6238 test secret is 287082, Steam is PV9M4.
         assert_eq!(decoded.code("1", 29_000).as_deref(), Some("287082"));
         assert_eq!(decoded.code("2", 29_000).as_deref(), Some("PV9M4"));
@@ -297,12 +338,11 @@ mod tests {
         assert!(Payload::decode(br#"{"v":2,"snapshot":{"entries":[]}}"#).is_err());
     }
 
-    #[test]
-    fn extracts_quicktype_domain_identities_for_unlocked_and_locked_modes() {
+    fn github_payload() -> Payload {
         let mut snapshot = sample_snapshot();
         snapshot.entries.push(Entry {
             id: "4".into(),
-            issuer: "login.github.com".into(),
+            issuer: "GitHub".into(),
             account: "carol@example.com".into(),
             secret: b"12345678901234567890".to_vec().into(),
             generator: Generator::Totp {
@@ -327,8 +367,22 @@ mod tests {
             tags: vec![],
         });
 
+        let mut payload = Payload::new(snapshot, 0, true);
+        payload.websites = HashMap::from([
+            ("1".into(), vec!["github.com".into()]),
+            ("4".into(), vec!["login.github.com".into()]),
+        ]);
+        payload
+    }
+
+    #[test]
+    fn extracts_quicktype_domain_identities_for_unlocked_and_locked_modes() {
+        let mut payload = github_payload();
+        payload
+            .websites
+            .insert("5".into(), vec!["github.com".into()]);
         assert_eq!(
-            quicktype_identities(&snapshot, false),
+            payload.quicktype_identities(false),
             vec![
                 DomainIdentity {
                     id: Some("1".into()),
@@ -349,7 +403,7 @@ mod tests {
         );
 
         assert_eq!(
-            quicktype_identities(&snapshot, true),
+            payload.quicktype_identities(true),
             vec![
                 DomainIdentity {
                     id: None,
@@ -387,35 +441,8 @@ mod tests {
 
     #[test]
     fn filters_and_orders_exact_domain_boundaries() {
-        let mut snapshot = sample_snapshot();
-        snapshot.entries.push(Entry {
-            id: "4".into(),
-            issuer: "login.github.com".into(),
-            account: "carol@example.com".into(),
-            secret: b"12345678901234567890".to_vec().into(),
-            generator: Generator::Totp {
-                algorithm: Algorithm::Sha1,
-                digits: 6,
-                period: 30,
-            },
-            pinned: false,
-            tags: vec![],
-        });
-        snapshot.entries.push(Entry {
-            id: "5".into(),
-            issuer: "GitHub".into(),
-            account: "brand@example.com".into(),
-            secret: b"12345678901234567890".to_vec().into(),
-            generator: Generator::Totp {
-                algorithm: Algorithm::Sha1,
-                digits: 6,
-                period: 30,
-            },
-            pinned: false,
-            tags: vec![],
-        });
-
-        let (suggested, others) = filter_entries(&snapshot.entries, "", &["login.github.com"]);
+        let mut payload = github_payload();
+        let (suggested, others) = payload.partition("", &["login.github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["4", "1"]
@@ -425,27 +452,27 @@ mod tests {
             ["2", "3", "5"]
         );
 
-        let (suggested, others) = filter_entries(&snapshot.entries, "", &["github.com"]);
+        let (suggested, others) = payload.partition("", &["github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["1"]
         );
         assert!(others.iter().any(|e| e.id == "4"));
 
-        let (suggested, others) = filter_entries(&snapshot.entries, "", &["git-hub.com"]);
+        let (suggested, others) = payload.partition("", &["git-hub.com"]);
         assert!(suggested.is_empty());
         assert_eq!(others.len(), 5);
 
-        let (suggested, _) = filter_entries(&snapshot.entries, "", &["foo.github.io"]);
+        let (suggested, _) = payload.partition("", &["foo.github.io"]);
         assert!(suggested.is_empty());
 
-        let (suggested, _) = filter_entries(&snapshot.entries, "", &["github.io"]);
+        let (suggested, _) = payload.partition("", &["github.io"]);
         assert!(suggested.is_empty());
 
-        let (suggested, _) = filter_entries(&snapshot.entries, "", &["evilgithub.com"]);
+        let (suggested, _) = payload.partition("", &["evilgithub.com"]);
         assert!(suggested.is_empty());
 
-        snapshot.entries.push(Entry {
+        payload.snapshot.entries.push(Entry {
             id: "6".into(),
             issuer: "foo.github.io".into(),
             account: "tenant@example.com".into(),
@@ -458,11 +485,16 @@ mod tests {
             pinned: false,
             tags: vec![],
         });
-        let (suggested, _) = filter_entries(&snapshot.entries, "", &["bar.github.io"]);
+        payload.websites.insert(
+            "6".into(),
+            vec!["foo.github.io".into(), "amazonaws.com".into()],
+        );
+        let (suggested, _) = payload.partition("", &["bar.github.io", "demo.s3.amazonaws.com"]);
         assert!(suggested.is_empty());
+        let (suggested, _) = payload.partition("", &["login.foo.github.io"]);
+        assert_eq!(suggested[0].id, "6");
 
-        let (suggested, others) =
-            filter_entries(&snapshot.entries, "github", &["login.github.com"]);
+        let (suggested, others) = payload.partition("github", &["login.github.com"]);
         assert_eq!(
             suggested.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["4", "1"]
@@ -470,6 +502,125 @@ mod tests {
         assert_eq!(
             others.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
             ["5", "6"]
+        );
+    }
+
+    #[cfg(feature = "vault")]
+    #[test]
+    fn website_host_keeps_only_the_normalized_host() {
+        for (input, expected) in [
+            (" Login.Example.co.uk. ", "login.example.co.uk"),
+            ("https://site.github.io", "site.github.io"),
+            ("www.ck", "www.ck"),
+            (
+                "https://LOGIN.Example.co.uk:8443/a?b=c#d",
+                "login.example.co.uk",
+            ),
+            ("http://bücher.example", "xn--bcher-kva.example"),
+            ("example.com/login", "example.com"),
+        ] {
+            assert_eq!(website_host(input).as_deref(), Some(expected), "{input}");
+        }
+        for input in [
+            "",
+            "co.uk",
+            "https://github.io",
+            "foo.ck",
+            "GitHub",
+            "*.example.com",
+            "not a.site",
+            "bad..example",
+            "-bad.example",
+            "https:///example.com",
+            "ftp://example.com",
+            "https://example.com@evil.example",
+            "me@example.com",
+            "example.com:port",
+            "127.0.0.1",
+            "https://[::1]/",
+            "https://example.com\\@evil.example",
+            "https://exa\nmple.com",
+        ] {
+            assert_eq!(website_host(input), None, "{input}");
+        }
+    }
+
+    #[cfg(feature = "vault")]
+    #[test]
+    fn websites_drive_quicktype_and_picker_without_changing_the_watch_or_search() {
+        let record = |issuer: &str, websites: &str| {
+            let display = format!(r#"{{"websites":{websites}}}"#);
+            format!(
+                r#""otpauth://totp/{issuer}:alice?secret=MY&codeDisplay={}""#,
+                urlencoding::encode(&display)
+            )
+        };
+        let records = [
+            record(
+                "old.example",
+                r#"["Login.Example.","login.example",null,42,"bad","example.org"]"#,
+            ),
+            record(
+                "Brand",
+                r#"["example.org","co.uk","github.io","app.example.org"]"#,
+            ),
+            record("ignored.example", r#""invalid""#),
+            record("Other", "null"),
+        ];
+        let codes = || {
+            records
+                .iter()
+                .enumerate()
+                .map(|(i, uri)| (i.to_string(), uri.as_str()))
+        };
+        let bundle = build_bundle(codes(), 0, false, &[1; 32], false).unwrap();
+        let payload = Payload::decode(&bundle.payload).unwrap();
+        assert_eq!(payload.snapshot.entries.len(), 4);
+        assert_eq!(
+            bundle
+                .identities
+                .iter()
+                .map(|i| i.domain.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "login.example",
+                "example.org",
+                "example.org",
+                "app.example.org"
+            ]
+        );
+        assert_eq!(bundle.identities[0].id, bundle.identities[1].id);
+        assert_eq!(bundle.identities[0].label, "alice");
+        let locked = payload.quicktype_identities(true);
+        assert_eq!(locked.len(), 3);
+        assert!(locked.iter().all(|i| i.label == i.domain));
+        assert!(locked[0].id.is_some());
+        assert!(locked[1].id.is_none());
+
+        let (suggested, _) = payload.partition("", &["app.example.org", "login.example"]);
+        assert_eq!(
+            suggested
+                .iter()
+                .map(|e| e.issuer.as_str())
+                .collect::<Vec<_>>(),
+            ["Brand", "old.example"]
+        );
+        for host in [
+            "old.example",
+            "ignored.example",
+            "notexample.org",
+            "example.org.evil",
+        ] {
+            assert!(payload.partition("", &[host]).0.is_empty());
+        }
+        let (suggested, others) = payload.partition("example.org", &["example.org"]);
+        assert!(suggested.is_empty() && others.is_empty());
+        let (watch, omitted) = crate::code::snapshot(codes());
+        assert!(omitted.is_empty());
+        assert!(
+            !serde_json::to_string(&watch)
+                .unwrap()
+                .contains("example.org")
         );
     }
 
@@ -492,15 +643,12 @@ mod tests {
         ];
         let key = [0x11u8; 32];
         let bundle = build_bundle(codes.iter().cloned(), 30_000, true, &key, false).unwrap();
-        assert_eq!(bundle.identities.len(), 1);
-        let id = bundle.identities[0].id.as_ref().unwrap();
+        assert!(bundle.identities.is_empty());
+        let payload = Payload::decode(&bundle.payload).unwrap();
+        let id = &payload.snapshot.entries[0].id;
         assert_eq!(id.len(), 64);
         assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
         assert!(!id.contains("github") && !id.contains("alice") && !id.contains("account"));
-        assert_eq!(bundle.identities[0].domain, "github.com");
-        assert_eq!(bundle.identities[0].label, "alice");
-
-        let payload = Payload::decode(&bundle.payload).unwrap();
         assert!(payload.logged_in);
         assert_eq!(payload.time_offset_ms, 30_000);
         assert_eq!(payload.snapshot.entries.len(), 2);
@@ -510,7 +658,8 @@ mod tests {
 
         let different_key =
             build_bundle(codes.iter().cloned(), 30_000, true, &[0x22u8; 32], false).unwrap();
-        assert_ne!(different_key.identities[0].id, bundle.identities[0].id);
+        let other_payload = Payload::decode(&different_key.payload).unwrap();
+        assert_ne!(other_payload.snapshot.entries[0].id, *id);
         assert!(build_bundle(codes, 30_000, true, &[0u8; 16], false).is_err());
     }
 }

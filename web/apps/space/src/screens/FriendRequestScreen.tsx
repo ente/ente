@@ -10,6 +10,7 @@ import {
     spaceText,
     spaceTextMuted,
 } from "styles/colors";
+import { friendRequestErrorMessage } from "utils/friend-errors";
 
 interface FriendRequestScreenProps {
     username: string;
@@ -23,16 +24,16 @@ export const FriendRequestScreen: React.FC<FriendRequestScreenProps> = ({
     onAddFriend,
 }) => {
     const [phase, setPhase] = React.useState<"sending" | "sent">();
-    const [failed, setFailed] = React.useState(false);
+    const [failure, setFailure] = React.useState<string>();
 
     const addFriend = async () => {
         setPhase("sending");
-        setFailed(false);
+        setFailure(undefined);
         try {
             if ((await onAddFriend()) == "requested") setPhase("sent");
         } catch (error) {
             log.error("Failed to send friend request", error);
-            setFailed(true);
+            setFailure(friendRequestErrorMessage(error, username));
             setPhase(undefined);
         }
     };
@@ -159,7 +160,7 @@ export const FriendRequestScreen: React.FC<FriendRequestScreenProps> = ({
                                 : "Send friend request"}
                         </Box>
                     </Box>
-                    {failed && (
+                    {failure && (
                         <Box
                             role="alert"
                             sx={{
@@ -169,7 +170,7 @@ export const FriendRequestScreen: React.FC<FriendRequestScreenProps> = ({
                                 mt: "16px",
                             }}
                         >
-                            Couldn&apos;t send your request. Try again.
+                            {failure}
                         </Box>
                     )}
                 </Box>

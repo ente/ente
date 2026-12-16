@@ -29,9 +29,7 @@ class FamilyService {
   final _logger = Logger("FamilyService");
 
   Future<UserDetails> refreshUserDetails() async {
-    final details = await UserService.instance.getUserDetailsV2(
-      memoryCount: false,
-    );
+    final details = await UserService.instance.getUserDetails();
     Bus.instance.fire(UserDetailsChangedEvent());
     return details;
   }

@@ -1,0 +1,126 @@
+{
+  "face_detection": {
+    "path": "infra/ml/playground/optimizations/models/yolov5s_face_640_640_rawhead.tflite",
+    "sha256": "25d6a169001ff55401cd94a2f375bf2f01ec2a0a1f8cc25dc81d8f9231262e98",
+    "bytes": 28311208,
+    "operators": {
+      "ADD": 7,
+      "CONCATENATION": 15,
+      "CONV_2D": 64,
+      "LOGISTIC": 61,
+      "MAX_POOL_2D": 4,
+      "MUL": 61,
+      "PAD": 7,
+      "RESHAPE": 3,
+      "RESIZE_NEAREST_NEIGHBOR": 2
+    },
+    "inputs": {
+      "input": [
+        1,
+        640,
+        640,
+        3
+      ]
+    },
+    "outputs": {
+      "output": [
+        1,
+        25200,
+        16
+      ]
+    },
+    "source_sha256": "e047647409403d52696035ecd445792173e50d7fbdcccac97b958a585db9aa3d",
+    "rewrites": {
+      "raw_head_dead_ops": 179,
+      "chained_spp_pools": 1
+    },
+    "cpu_check": {
+      "max_relative_abs_diff": 1.0342164884006494e-06,
+      "min_cosine": 0.9999999999999986
+    }
+  },
+  "face_embedding": {
+    "path": "infra/ml/playground/optimizations/models/mobilefacenet_prelu_fp16w.tflite",
+    "sha256": "4d5150c8f14ddab046b3e3e27fc4963f496ee599324246e860c867a5504fa090",
+    "bytes": 2665304,
+    "operators": {
+      "ADD": 12,
+      "CONV_2D": 35,
+      "DEPTHWISE_CONV_2D": 17,
+      "DEQUANTIZE": 52,
+      "PRELU": 33,
+      "RESHAPE": 1
+    },
+    "inputs": {
+      "img_inputs": [
+        1,
+        112,
+        112,
+        3
+      ]
+    },
+    "outputs": {
+      "embeddings": [
+        1,
+        192
+      ]
+    },
+    "source_sha256": "0763fc33f54e138476194da95987e133b3e976075a6b1d3e1b2caedb251b1a36",
+    "rewrites": {
+      "native_prelu": 33,
+      "fp16_weights": 52
+    },
+    "cpu_check": {
+      "max_relative_abs_diff": 0.00275340598345987,
+      "min_cosine": 0.9999987220571084
+    }
+  },
+  "clip_image": {
+    "path": "infra/ml/playground/optimizations/models/mobileclip_s2_image_static_fp16w.tflite",
+    "sha256": "2d90081000819fa7086b0d966914caf8e0f51f9f178785380d764766d60a0ec0",
+    "bytes": 71739320,
+    "operators": {
+      "ADD": 56,
+      "AVERAGE_POOL_2D": 1,
+      "BATCH_MATMUL": 17,
+      "CONV_2D": 99,
+      "DEPTHWISE_CONV_2D": 90,
+      "DEQUANTIZE": 198,
+      "GELU": 54,
+      "LOGISTIC": 3,
+      "MEAN": 3,
+      "MUL": 18,
+      "PAD": 5,
+      "RESHAPE": 34,
+      "SLICE": 12,
+      "SOFTMAX": 4,
+      "TRANSPOSE": 25
+    },
+    "inputs": {
+      "input": [
+        1,
+        256,
+        256,
+        3
+      ]
+    },
+    "outputs": {
+      "output": [
+        1,
+        512
+      ]
+    },
+    "source_sha256": "205a430af825e501c5138e5bb9abea942482a7a4fd4a680e98e47cf0830dce7e",
+    "rewrites": {
+      "static_shapes": 48,
+      "folded_reshapes": 12,
+      "dead_ops": 24,
+      "rank4_attention_splits": 4,
+      "fp16_weights": 198
+    },
+    "cpu_check": {
+      "max_relative_abs_diff": 0.004055228398558561,
+      "min_cosine": 0.9999728283970113
+    }
+  }
+}

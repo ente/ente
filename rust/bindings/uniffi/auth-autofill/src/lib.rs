@@ -63,8 +63,7 @@ impl AutoFillCodes {
     }
 
     pub fn partition(&self, query: String, hosts: Vec<String>) -> AutoFillPartition {
-        let (suggested, others) =
-            autofill::filter_entries(&self.0.snapshot.entries, &query, &hosts);
+        let (suggested, others) = self.0.partition(&query, &hosts);
         AutoFillPartition {
             suggested: suggested.into_iter().map(AutoFillEntry::from).collect(),
             others: others.into_iter().map(AutoFillEntry::from).collect(),
@@ -180,7 +179,7 @@ mod tests {
     use super::*;
     use ente_lock::SecretMethod;
 
-    const PAYLOAD: &[u8] = br#"{"v":1,"timeOffsetMs":30000,"loggedIn":true,"snapshot":{"entries":[{"id":"7","issuer":"github.com","account":"a","secret":"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=","generator":"totp","algorithm":"sha1","digits":6,"period":30,"pinned":false,"tags":[]},{"id":"8","issuer":"Ente","account":"b","secret":"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=","generator":"totp","algorithm":"sha1","digits":6,"period":30,"pinned":false,"tags":[]}]}}"#;
+    const PAYLOAD: &[u8] = br#"{"v":1,"timeOffsetMs":30000,"loggedIn":true,"websites":{"8":["ente.io"]},"snapshot":{"entries":[{"id":"7","issuer":"github.com","account":"a","secret":"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=","generator":"totp","algorithm":"sha1","digits":6,"period":30,"pinned":false,"tags":[]},{"id":"8","issuer":"Ente","account":"b","secret":"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=","generator":"totp","algorithm":"sha1","digits":6,"period":30,"pinned":false,"tags":[]}]}}"#;
 
     #[test]
     fn decodes_codes_and_matches_hosts_through_binding() {
@@ -190,9 +189,11 @@ mod tests {
         let host = autofill_service_host("https://login.github.com/session".into(), true).unwrap();
         assert_eq!(host, "login.github.com");
         let partition = codes.partition(String::new(), vec![host]);
+        assert!(partition.suggested.is_empty());
+        assert_eq!(partition.others.len(), 2);
+        let partition = codes.partition(String::new(), vec!["accounts.ente.io".into()]);
         assert_eq!(partition.suggested.len(), 1);
-        assert_eq!(partition.suggested[0].id, "7");
-        assert_eq!(partition.others.len(), 1);
+        assert_eq!(partition.suggested[0].id, "8");
         assert_eq!(codes.code("7".into(), 29_000).as_deref(), Some("287082"));
     }
 

@@ -257,19 +257,15 @@ pub(crate) struct OrientedOutput<'a> {
 }
 
 impl<'a> OrientedOutput<'a> {
-    pub(crate) fn new(rgb: &'a mut [u8], dimensions: &Dimensions, placement: Placement) -> Self {
-        let line_length = if placement.transpose {
-            dimensions.height
-        } else {
-            dimensions.width
-        };
+    pub(crate) fn new(rgb: &'a mut [u8], target: &Dimensions, placement: Placement) -> Self {
+        let output = placement.oriented(target);
         Self {
             lines: rgb
                 .as_chunks_mut::<3>()
                 .0
-                .chunks_exact_mut(line_length as usize)
+                .chunks_exact_mut(output.width as usize)
                 .collect(),
-            width: dimensions.width as usize,
+            width: target.width as usize,
             placement,
         }
     }

@@ -196,7 +196,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
         .await;
     let attrs = srp_attributes(&mut server, signup, false).await;
     let details = server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .with_status(403)
         .create_async()
         .await;
@@ -209,7 +209,7 @@ async fn creation_retry_preserves_keys_and_recovers_after_an_accepted_upload() {
     details.assert_async().await;
     details.remove_async().await;
     server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .with_body(r#"{"email":"new@example.org"}"#)
         .create_async()
         .await;
@@ -389,7 +389,7 @@ async fn interactive_passkey_completion_saves_the_verified_account() {
         );
     }
     let details = server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .match_header(
             "x-auth-token",
             b64::encode_url_safe(b"passkey-token").as_str(),
@@ -463,7 +463,7 @@ pub(super) async fn mock_email_login(
         .create_async()
         .await;
     server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .with_body(r#"{"email":"new@example.org"}"#)
         .create_async()
         .await;
@@ -1075,11 +1075,11 @@ fn referrals_use_only_the_cap_reported_by_museum() {
             account["referralStorageCap"] = json!(cap);
         }
         let details = server
-            .mock("GET", "/users/details/v2?memoryCount=false")
+            .mock("GET", "/users/details/v2")
             .with_body(account.to_string())
             .expect(2)
             .create();
-        let args = ["account", "referrals"];
+        let args = ["account", "referral", "view"];
         let mut expected = json!({"code": "EXAMPLE", "isEnabled": false, "enableApplyCode": false,
             "refCount": 4, "refUpgradeCount": 2,
             "hasAppliedCode": true, "earnedBytes": 15 * GB});
@@ -1123,17 +1123,64 @@ fn family_members_cannot_change_the_shared_referral_code() {
         .create();
     assert!(
         failure(&home.run(&[
-            "account",
-            "referrals",
-            "change",
-            "NEWCODE",
-            "--app",
-            "locker"
+            "account", "referral", "change", "NEWCODE", "--yes", "--app", "locker"
         ]))
         .contains("only the family admin")
     );
     view.assert();
     change.assert();
+}
+
+#[test]
+fn referral_changes_need_confirmation_without_prompts() {
+    let home = TestHome::new();
+    for verb in ["change", "claim"] {
+        let error = failure(&home.run(&["account", "referral", verb, "NEWCODE", "--no-input"]));
+        assert!(error.contains("supply --yes"), "{error}");
+    }
+}
+
+#[test]
+fn locker_usage_shows_personal_and_family_limits_with_the_locker_login() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    assert!(failure(&home.run(&["locker", "usage"])).contains("not logged into Ente Locker"));
+    seed_sessions(
+        &home,
+        &server.url(),
+        json!({"photos": {"token": [1]}, "locker": {"token": [2]}}),
+    );
+    assert!(
+        failure(&home.run(&["locker", "usage", "--offline"])).contains("requires network access")
+    );
+
+    for (family, files, storage, expected) in [
+        (false, 25, GB, "Files    25 / 1000\nStorage  1 GB / 10 GB\n"),
+        (
+            true,
+            120,
+            5 * GB / 2,
+            "Your files      25\nYour storage    1 GB\nFamily files    120 / 1000\nFamily storage  2.5 GB / 10 GB\n",
+        ),
+    ] {
+        let usage = json!({
+            "isPaid": true, "isFamily": family, "userFileCount": 25, "userStorage": GB,
+            "usedFileCount": files, "fileLimit": 1000, "remainingFileCount": 1000 - files,
+            "usedStorage": storage, "storageLimit": 10 * GB, "remainingStorage": 10 * GB - storage,
+        });
+        let request = server
+            .mock("GET", "/users/locker-usage")
+            .match_header("x-client-package", "io.ente.locker")
+            .match_header("x-auth-token", b64::encode_url_safe(&[2]).as_str())
+            .with_body(usage.to_string())
+            .expect(2)
+            .create();
+        assert_eq!(home.json(&["locker", "usage"]), usage);
+        let plain = success(home.run(&["locker", "usage"]));
+        assert_eq!(String::from_utf8(plain.stdout).unwrap(), expected);
+        request.assert();
+    }
 }
 
 #[test]
@@ -1143,7 +1190,6 @@ fn usage_reads_account_details_with_the_saved_login() {
     home.seed(&server.url());
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::UrlEncoded("memoryCount".into(), "true".into()))
         .match_header("x-client-package", "io.ente.photos")
         .match_header("x-auth-token", b64::encode_url_safe(&[0xfb, 0xef]).as_str())
         .with_body(details_body(Value::Null))
@@ -1181,7 +1227,6 @@ fn family_usage_reports_the_admin_plan_and_the_member_limit() {
     body["subscription"]["expiryTime"] = json!(1);
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .with_body(body.to_string())
         .expect(2)
         .create();
@@ -1232,7 +1277,6 @@ fn family_usage_free_space_respects_both_quotas() {
         ]});
         let details = server
             .mock("GET", "/users/details/v2")
-            .match_query(Matcher::Any)
             .with_body(details_body(family))
             .expect(2)
             .create();
@@ -1258,7 +1302,6 @@ fn usage_counts_photos_files_and_needs_a_photos_login() {
     let home = TestHome::new();
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .match_header("x-client-package", "io.ente.photos")
         .match_header("x-auth-token", b64::encode_url_safe(&[0xfb, 0xef]).as_str())
         .with_body(details_body(Value::Null))
@@ -1301,7 +1344,6 @@ fn usage_reports_server_errors_and_refuses_offline_or_missing_accounts() {
     assert!(failure(&home.run(&["photos", "usage", "--account", "nobody"])).contains("nobody"));
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .with_status(503)
         .with_body("maintenance")
         .expect(1)
@@ -1322,7 +1364,6 @@ fn usage_marks_an_expired_plan() {
     body["subscription"]["expiryTime"] = json!(1_767_225_600_000_000i64);
     let details = server
         .mock("GET", "/users/details/v2")
-        .match_query(Matcher::Any)
         .with_body(body.to_string())
         .expect(2)
         .create();

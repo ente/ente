@@ -5,6 +5,7 @@ edition.workspace = true
 
 [features]
 museum = []
+pq-cutoff-preview = []
 
 [dependencies]
 ente-core.workspace = true

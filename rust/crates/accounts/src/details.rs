@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use ente_core::{Session, http::Api};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     AccountsClient, Result,
@@ -8,7 +9,7 @@ use crate::{
     family::{Family, Member},
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountDetails {
     pub email: String,
@@ -18,6 +19,55 @@ pub struct AccountDetails {
     pub storage_bonus: i64,
     pub subscription: Subscription,
     pub family_data: Option<Family>,
+    pub profile_data: Option<ProfileData>,
+    pub bonus_data: Option<BonusData>,
+    pub locker_family_usage: Option<LockerFamilyUsage>,
+    pub shared_collections_count: Option<i64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileData {
+    #[serde(rename = "isEmailMFAEnabled")]
+    pub is_email_mfa_enabled: bool,
+    pub is_two_factor_enabled: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BonusData {
+    pub storage_bonuses: Option<Vec<StorageBonus>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageBonus {
+    pub storage: i64,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub valid_till: i64,
+    pub is_revoked: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockerFamilyUsage {
+    pub family_file_count: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockerUsage {
+    pub is_paid: bool,
+    pub is_family: bool,
+    pub used_file_count: i64,
+    pub file_limit: i64,
+    pub remaining_file_count: i64,
+    pub used_storage: i64,
+    pub storage_limit: i64,
+    pub remaining_storage: i64,
+    pub user_file_count: i64,
+    pub user_storage: i64,
 }
 
 impl AccountDetails {
@@ -85,18 +135,29 @@ pub fn free_storage(
 
 impl AccountsClient {
     pub async fn account_details(&self) -> Result<AccountDetails> {
-        fetch(&self.api, true).await
+        fetch(&self.api).await
+    }
+
+    pub async fn locker_usage(&self) -> Result<LockerUsage> {
+        Ok(self
+            .api
+            .get("/users/locker-usage")
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await?)
     }
 }
 
-pub async fn get(session: &ente_core::Session) -> Result<AccountDetails> {
-    fetch(&session.api, false).await
+pub async fn get(session: &Session) -> Result<AccountDetails> {
+    fetch(&session.api).await
 }
 
-async fn fetch(api: &ente_core::http::Api, memory_count: bool) -> Result<AccountDetails> {
+pub(crate) async fn fetch<T: DeserializeOwned>(api: &Api) -> Result<T> {
     Ok(api
         .get("/users/details/v2")
-        .query(&[("memoryCount", memory_count)])
         .send()
         .await?
         .error_for_code()
@@ -198,10 +259,6 @@ mod tests {
         let mut server = Server::new_async().await;
         let details = server
             .mock("GET", "/users/details/v2")
-            .match_query(mockito::Matcher::UrlEncoded(
-                "memoryCount".into(),
-                "true".into(),
-            ))
             .match_header("x-auth-token", "token")
             .with_body(
                 serde_json::to_string(

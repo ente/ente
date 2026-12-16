@@ -129,6 +129,8 @@ class FlagService {
 
   bool get continuousML => internalUser;
 
+  bool get liteRtInference => internalUser;
+
   bool get clusteringV2 => internalUser;
 
   bool get enableMultiCast =>

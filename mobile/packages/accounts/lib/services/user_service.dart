@@ -2,8 +2,8 @@ import 'dart:async';
 import "dart:io";
 
 import 'package:dio/dio.dart';
+import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/models/errors.dart';
-import 'package:ente_accounts/models/set_recovery_key_request.dart';
 import 'package:ente_accounts/models/user_details.dart';
 import 'package:ente_accounts/pages/login_page.dart';
 import 'package:ente_accounts/pages/ott_verification_page.dart';
@@ -179,37 +179,25 @@ class UserService {
     }
   }
 
-  Future<UserDetails> getUserDetailsV2({
-    bool memoryCount = false,
-    bool shouldCache = true,
-  }) async {
+  Future<UserDetails> getUserDetails() async {
+    final String json;
     try {
-      final response = await _enteDio.get(
-        "/users/details/v2",
-        queryParameters: {"memoryCount": memoryCount},
+      json = await _withAccountsClient(
+        (client) => client.accountDetailsJson(token: _config.getToken()!),
       );
-      final userDetails = UserDetails.fromMap(response.data);
-      if (shouldCache) {
-        await _preferences.setString(keyUserDetails, userDetails.toJson());
-        if (userDetails.profileData != null) {
-          await _preferences.setBool(
-            kIsEmailMFAEnabled,
-            userDetails.profileData!.isEmailMFAEnabled,
-          );
-        }
-        if (userDetails.email != _config.getEmail()) {
-          await setEmail(userDetails.email);
-        }
-      }
-      return userDetails;
-    } catch (e) {
-      _logger.warning("Failed to fetch", e);
-      if (e is DioException && e.response?.statusCode == 401) {
-        throw UnauthorizedError();
-      } else {
-        rethrow;
-      }
+    } on AccountsError_SessionInvalid {
+      throw UnauthorizedError();
     }
+    final userDetails = UserDetails.fromJson(json);
+    await _preferences.setString(keyUserDetails, userDetails.toJson());
+    final profile = userDetails.profileData;
+    if (profile != null) {
+      await _preferences.setBool(kIsEmailMFAEnabled, profile.isEmailMFAEnabled);
+    }
+    if (userDetails.email != _config.getEmail()) {
+      await setEmail(userDetails.email);
+    }
+    return userDetails;
   }
 
   UserDetails? getCachedUserDetails() {
@@ -219,40 +207,24 @@ class UserService {
     return null;
   }
 
-  Future<void> leaveFamilyPlan() async {
-    try {
-      await _enteDio.delete("/family/leave");
-    } on DioException catch (e) {
-      _logger.warning('failed to leave family plan', e);
-      rethrow;
-    }
-  }
-
   Future<void> logout(BuildContext context) async {
     try {
-      final response = await _enteDio.post("/users/logout");
-      if (response.statusCode == 200) {
-        await _logoutLocally(context.mounted ? context : null);
-      } else {
-        throw Exception("Log out action failed");
+      final token = _config.getToken();
+      if (token != null) {
+        await logoutRemotely(
+          _getAccountsClient(),
+          token: token,
+          isProduction: _config.isEnteProduction(),
+        );
+        if (_config.getToken() != token) return;
       }
+      _accountsClient = null;
+      await _config.logout();
+      if (!context.mounted) return;
+      unawaited(
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false),
+      );
     } catch (e) {
-      final bool shouldLogoutLocally =
-          (e is DioException && e.response?.statusCode == 401) ||
-          !_config.isEnteProduction();
-
-      if (shouldLogoutLocally) {
-        if (!_config.isEnteProduction()) {
-          _logger.info(
-            "Custom endpoint detected, proceeding with local logout despite server error",
-          );
-        } else {
-          _logger.info("Token already invalid, proceeding with local logout");
-        }
-        await _logoutLocally(context.mounted ? context : null);
-        return;
-      }
-
       _logger.severe(e);
       // Let the logout dialog close before showing the error.
       Future.delayed(const Duration(milliseconds: 150), () {
@@ -262,17 +234,6 @@ class UserService {
       });
       rethrow;
     }
-  }
-
-  Future<void> _logoutLocally(BuildContext? context) async {
-    _accountsClient = null;
-    await _config.logout();
-    if (context == null || !context.mounted) {
-      return;
-    }
-    unawaited(
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false),
-    );
   }
 
   Future<Map<String, dynamic>?> getTokenForPasskeySession(
@@ -454,63 +415,28 @@ class UserService {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      final response = await _enteDio.post(
-        "/users/change-email",
-        data: {"email": email, "ott": ott},
-      );
+      final userID = _config.getUserID();
+      await AccountSettings.instance.host.changeEmail(email, ott);
+      if (_config.getUserID() != userID || _config.getToken() == null) {
+        await dialog.hide();
+        return;
+      }
+      await setEmail(email);
       await dialog.hide();
-      if (response.statusCode == 200) {
-        await setEmail(email);
-        Bus.instance.fire(UserDetailsChangedEvent());
-        if (context.mounted) {
-          showShortToast(
-            context,
-            context.strings.emailChangedTo(newEmail: email),
-          );
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
-        return;
-      }
-      if (!context.mounted) {
-        return;
-      }
-      // ignore: unawaited_futures
-      showErrorDialog(
-        context,
-        context.strings.oops,
-        context.strings.verificationFailedPleaseTryAgain,
-      );
-    } on DioException catch (e) {
-      await dialog.hide();
-      if (!context.mounted) {
-        return;
-      }
-      if (e.response != null && e.response!.statusCode == 403) {
-        // ignore: unawaited_futures
-        showErrorDialog(
+      Bus.instance.fire(UserDetailsChangedEvent());
+      if (context.mounted) {
+        showShortToast(
           context,
-          context.strings.oops,
-          context.strings.thisEmailIsAlreadyInUse,
+          context.strings.emailChangedTo(newEmail: email),
         );
-      } else {
-        // ignore: unawaited_futures
-        showErrorDialog(
-          context,
-          context.strings.incorrectCode,
-          context.strings.authenticationFailedPleaseTryAgain,
-        );
+        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
       await dialog.hide();
-      _logger.severe(e);
-      if (context.mounted) {
-        // ignore: unawaited_futures
-        showErrorDialog(
-          context,
-          context.strings.oops,
-          context.strings.verificationFailedPleaseTryAgain,
-        );
-      }
+      _logger.warning(e);
+      if (!context.mounted) return;
+      final (title, message) = changeEmailError(context, e);
+      await showErrorDialog(context, title, message);
     }
   }
 
@@ -692,25 +618,6 @@ class UserService {
       recoveryKey: _config.getRecoveryKey(),
     ),
   );
-
-  Future<void> setRecoveryKey(KeyAttributes keyAttributes) async {
-    try {
-      final setRecoveryKeyRequest = SetRecoveryKeyRequest(
-        keyAttributes.masterKeyEncryptedWithRecoveryKey,
-        keyAttributes.masterKeyDecryptionNonce,
-        keyAttributes.recoveryKeyEncryptedWithMasterKey,
-        keyAttributes.recoveryKeyDecryptionNonce,
-      );
-      await _enteDio.put(
-        "/users/recovery-key",
-        data: setRecoveryKeyRequest.toMap(),
-      );
-      await _config.setKeyAttributes(keyAttributes);
-    } catch (e) {
-      _logger.severe(e);
-      rethrow;
-    }
-  }
 
   Future<void> verifyTwoFactor(
     BuildContext context,

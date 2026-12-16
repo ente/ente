@@ -1,7 +1,5 @@
-use super::AccountSpaceCtx;
-use crate::crypto::{open_with_keypair, seal_with_public_key};
+use super::{AccountSpaceCtx, pq::REACTION_INFO};
 use crate::error::{Error, Result};
-use ente_core::b64;
 use serde::{Deserialize, Serialize};
 
 const REACTION_PAYLOAD_BYTES: usize = 256;
@@ -30,17 +28,17 @@ impl AccountSpaceCtx {
             return Ok(());
         };
         let payload = pack_reaction(message_id, emoji)?;
-        let identity = self.space_identity_for(space_id).await?;
         let sender = self
             .friend_actor_for_space(space_id, sender_space_id)
             .await?;
-        let sender_cipher = seal_with_public_key(&payload, &b64::decode(&sender.public_key)?)?;
-        let recipient_cipher = seal_with_public_key(&payload, &identity.public_key)?;
+        let (recipient_cipher, sender_cipher) = self
+            .seal_for_both(space_id, &sender, &payload, REACTION_INFO)
+            .await?;
         self.api()
             .put(&path)
             .json(&serde_json::json!({
-                "senderEncryptedReaction": b64::encode(&sender_cipher),
-                "recipientEncryptedReaction": b64::encode(&recipient_cipher),
+                "senderEncryptedReaction": sender_cipher,
+                "recipientEncryptedReaction": recipient_cipher,
             }))
             .send()
             .await?
@@ -58,12 +56,9 @@ impl AccountSpaceCtx {
         if encrypted_reaction.is_empty() {
             return Ok(liked.then(|| "❤️".to_owned()));
         }
-        let identity = self.space_identity_for(space_id).await?;
-        let plaintext = open_with_keypair(
-            &b64::decode(encrypted_reaction)?,
-            &identity.public_key,
-            &identity.secret_key,
-        )?;
+        let plaintext = self
+            .open_sealed(space_id, encrypted_reaction, REACTION_INFO)
+            .await?;
         Ok(Some(unpack_reaction(message_id, &plaintext)?))
     }
 }
@@ -151,11 +146,13 @@ fn is_emoji_sequence(emoji: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::generate_keypair;
+    use crate::crypto::{generate_keypair, open_with_keypair, seal_with_public_key};
 
+    #[cfg(not(feature = "pq-cutoff-preview"))]
     #[tokio::test]
     async fn reaction_endpoint_encrypts_for_both_participants_and_removes() {
         use super::super::test_support::{test_account_ctx, test_public_key};
+        use ente_core::b64;
         use mockito::Server;
         use serde_json::json;
         use std::sync::{Arc, Mutex};
@@ -169,6 +166,8 @@ mod tests {
                 "friend": { "spaceId": "space_friend", "spaceSlug": "friend", "publicKey": b64::encode(&test_public_key(&sender)), "keyVersion": 1 },
                 "shareKeyVersion": 1, "createdAt": "2026-09-29T00:00:00Z"
             }]).to_string()).create_async().await;
+        let owned = server.mock("GET", "/account/space").with_body("[]");
+        owned.create_async().await;
         let captured = Arc::new(Mutex::new(serde_json::Value::Null));
         let captured_request = captured.clone();
         let put = server

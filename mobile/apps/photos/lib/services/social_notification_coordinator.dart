@@ -134,7 +134,8 @@ class SocialNotificationCoordinator {
 
     final cutoffTime = _getCutoffTime(prefs);
 
-    final hiddenCollectionIds = _collectionsService.getHiddenCollectionIds();
+    final archivedOrHiddenCollectionIds = _collectionsService
+        .archivedOrHiddenCollectionIds();
     final latestByKey = <String, _SocialActivityCandidate>{};
 
     void considerCandidate(_SocialActivityCandidate candidate) {
@@ -149,7 +150,7 @@ class SocialNotificationCoordinator {
       if (candidate.createdAt <= cutoffTime) {
         return;
       }
-      if (hiddenCollectionIds.contains(candidate.collectionID)) {
+      if (archivedOrHiddenCollectionIds.contains(candidate.collectionID)) {
         return;
       }
       if (candidate.fileID == null &&
@@ -273,7 +274,7 @@ class SocialNotificationCoordinator {
     final sharedCandidates = await _getSharedFeedCandidates(
       userID: userID,
       cutoffTime: cutoffTime,
-      hiddenCollectionIds: hiddenCollectionIds,
+      archivedOrHiddenCollectionIds: archivedOrHiddenCollectionIds,
     );
     for (final candidate in sharedCandidates) {
       considerCandidate(candidate);
@@ -443,7 +444,7 @@ class SocialNotificationCoordinator {
   Future<List<_SocialActivityCandidate>> _getSharedFeedCandidates({
     required int userID,
     required int cutoffTime,
-    required Set<int> hiddenCollectionIds,
+    required Set<int> archivedOrHiddenCollectionIds,
   }) async {
     final context = _SharedCollectionsContext.fromCollections(
       _collectionsService.getCollectionsForUI(
@@ -459,7 +460,7 @@ class SocialNotificationCoordinator {
       final ownerID = collection.owner.id;
       if (sharedAt == null ||
           sharedAt <= cutoffTime ||
-          hiddenCollectionIds.contains(collection.id)) {
+          archivedOrHiddenCollectionIds.contains(collection.id)) {
         continue;
       }
       candidates.add(
@@ -494,7 +495,7 @@ class SocialNotificationCoordinator {
         final addedTime = file.addedTime;
         if (collectionID == null ||
             addedTime == null ||
-            hiddenCollectionIds.contains(collectionID) ||
+            archivedOrHiddenCollectionIds.contains(collectionID) ||
             file.uploaderName != null) {
           continue;
         }

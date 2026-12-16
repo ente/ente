@@ -79,11 +79,8 @@ pub async fn logout(account: &Account, app: App) -> Result<()> {
 pub async fn logout_session(origin: &str, app: App, token: &[u8]) -> Result<()> {
     let client = accounts_client(origin, app)?;
     client.set_auth_token(Some(b64::encode_url_safe(token)));
-    match client.logout().await {
-        Ok(()) => Ok(()),
-        Err(ente_accounts::Error::Http(error)) if error.status_code() == Some(401) => Ok(()),
-        Err(error) => Err(error.into()),
-    }
+    client.logout().await?;
+    Ok(())
 }
 
 pub async fn session(account: &Account, app: App, online: bool) -> Result<Session> {

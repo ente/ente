@@ -139,26 +139,26 @@ fn referrals_show_earned_and_usable_storage() -> TestResult {
                 users.push(account.user_id);
             }
             let [inviter, invitee] = &homes;
-            let args = ["account", "referrals"];
+            let args = ["account", "referral", "view"];
             let initial = inviter.json(&args);
             assert_eq!(initial["isEnabled"], true);
             assert_eq!(initial["enableApplyCode"], true);
             assert_eq!(initial["remainingCodeChangeAttempts"], 3);
             let old_code = initial["code"].as_str().unwrap();
-            let change = ["account", "referrals", "change", "  gruß42 "];
+            let change = ["account", "referral", "change", "  gruß42 ", "--yes"];
             for _ in 0..2 {
                 assert_eq!(inviter.json(&change), json!({"code": "GRUSS42"}));
             }
             assert_eq!(inviter.json(&args)["code"], "GRUSS42");
             assert!(failure(&invitee.run(&change)).contains("unavailable"));
             for code in ["SECOND42", "THIRD42"] {
-                inviter.json(&["account", "referrals", "change", code]);
+                inviter.json(&["account", "referral", "change", code, "--yes"]);
             }
             assert!(
-                failure(&inviter.run(&["account", "referrals", "change", "FOURTH42"]))
+                failure(&inviter.run(&["account", "referral", "change", "FOURTH42", "--yes"]))
                     .contains("change limit reached")
             );
-            let claim = ["account", "referrals", "claim", old_code];
+            let claim = ["account", "referral", "claim", old_code, "--yes"];
             assert_eq!(invitee.json(&claim), json!({"claimed": true}));
             assert!(failure(&invitee.run(&claim)).contains("already been applied"));
             let report = inviter.json(&args);
@@ -215,6 +215,11 @@ fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
             assert!(used >= original.len() as i64, "{usage}");
             assert_eq!(total, 10 * GB + bonus);
             assert_eq!(usage["freeBytes"], total - used);
+            login(&home, "locker", &email, &[]);
+            let locker = home.json(&["locker", "usage"]);
+            assert_eq!(locker["usedFileCount"], 0);
+            assert_eq!(locker["usedStorage"], 0);
+            assert_eq!(locker["remainingFileCount"], locker["fileLimit"]);
             museum.execute_sql(&format!(
                 "UPDATE subscriptions SET expiry_time = 1 WHERE user_id = {}",
                 owner.user_id

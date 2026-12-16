@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
+pub use ente_accounts::sessions::SessionKeyAttributes;
 use ente_core::{
-    Session as InnerSession, b64,
-    crypto::{Key, Nonce, PublicKey, SecretKey, secretbox, secretbox::EncryptedBox},
+    Session as InnerSession,
+    crypto::{Key, SecretVec},
     http::{ApiConfig, Auth},
 };
 use flutter_rust_bridge::frb;
@@ -26,8 +27,8 @@ impl<E: std::error::Error> From<E> for SessionError {
 #[derive(Clone)]
 pub struct Session(Arc<InnerSession>);
 
-#[frb(non_opaque)]
-pub struct SessionKeyAttributes {
+#[frb(mirror(SessionKeyAttributes))]
+pub struct _SessionKeyAttributes {
     pub public_key: String,
     pub encrypted_secret_key: String,
     pub secret_key_decryption_nonce: String,
@@ -60,28 +61,7 @@ pub fn open_session(input: OpenSessionInput) -> Result<Session, SessionError> {
         client_package,
         client_version,
     } = input;
-    let master_key = Key::try_from_slice(&master_key)?;
-    let recovery_key = secretbox::decrypt(
-        &b64::decode(&key_attributes.recovery_key_encrypted_with_master_key)?,
-        &Nonce::try_from_slice(&b64::decode(&key_attributes.recovery_key_decryption_nonce)?)?,
-        &master_key,
-    )?;
-    let recovery_key = Key::try_from_slice(&recovery_key)?;
-    let secret_key = SecretKey::open(
-        &EncryptedBox {
-            encrypted_data: b64::decode(&key_attributes.encrypted_secret_key)?,
-            nonce: Nonce::try_from_slice(&b64::decode(
-                &key_attributes.secret_key_decryption_nonce,
-            )?)?,
-        },
-        &master_key,
-        &PublicKey::try_from_slice(&b64::decode(&key_attributes.public_key)?)?,
-    )?;
-    let pq_secret_key = key_attributes
-        .pq_key_attributes
-        .map(|attributes| attributes.unlock(&master_key))
-        .transpose()?;
-    let session = InnerSession::new(
+    let session = ente_accounts::sessions::open(
         ApiConfig {
             origin: base_url,
             client_package,
@@ -90,10 +70,8 @@ pub fn open_session(input: OpenSessionInput) -> Result<Session, SessionError> {
             auth: Some(Auth::User(auth_token)),
         },
         user_id,
-        master_key,
-        recovery_key,
-        secret_key,
-        pq_secret_key,
+        Key::try_from(SecretVec::new(master_key))?,
+        &key_attributes,
     )?;
     Ok(Session(Arc::new(session)))
 }

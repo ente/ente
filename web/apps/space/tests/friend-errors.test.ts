@@ -3,8 +3,10 @@ import {
     openSpaceAccountContext,
     type SpaceAccountCtxHandle,
 } from "ente-space-wasm";
+import { hkdfSync } from "node:crypto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
+    friendNotReadyMessage,
     friendRequestErrorMessage,
     isFriendRequestCanceledError,
 } from "../src/utils/friend-errors";
@@ -13,6 +15,7 @@ let ctx: SpaceAccountCtxHandle;
 const publicKey = Buffer.from([9, ...new Array<number>(31).fill(0)]).toString(
     "base64",
 );
+const pqEncryptedSecretKey = Buffer.from("saved").toString("base64");
 
 beforeEach(async () => {
     const key = Buffer.alloc(32, 1).toString("base64");
@@ -31,6 +34,7 @@ beforeEach(async () => {
                     Buffer.from(nonce, "base64"),
                     Buffer.from(encryptedData, "base64"),
                 ]).toString("base64"),
+                pqEncryptedSecretKey,
             },
         ],
     });
@@ -114,6 +118,54 @@ test.each([
             .requestFriendByUsername("self", "friend")
             .catch((e: unknown) => e);
         expect(error).toBeInstanceOf(Error);
+        expect(friendRequestErrorMessage(error, "friend")).toBe(message);
+    },
+);
+
+test.each(["send", "accept"] as const)(
+    "%s with a PQ key asks a friend without a key pair to open Space",
+    async (operation) => {
+        const key = Buffer.alloc(32, 1);
+        const lock = Buffer.from(
+            hkdfSync(
+                "sha256",
+                key,
+                Buffer.alloc(0),
+                "ente-space-owner-key/1",
+                32,
+            ),
+        );
+        const { encryptedData, nonce } = await encryptBox(
+            key.toString("base64"),
+            lock.toString("base64"),
+        );
+        const pq = await openSpaceAccountContext({
+            baseUrl: "http://localhost",
+            clientPackage: "io.ente.space.web",
+            spaceRootKeyB64: key.toString("base64"),
+            spaceSessionToken: "test-token",
+            ownedSpaces: [
+                {
+                    spaceId: "self",
+                    spaceSlug: "self",
+                    keyVersion: 1,
+                    rootWrappedSpaceKey: Buffer.concat([
+                        Buffer.from(nonce, "base64"),
+                        Buffer.from(encryptedData, "base64"),
+                    ]).toString("base64"),
+                    pqEncryptedSecretKey,
+                },
+            ],
+        });
+        mockAPI("BAD_REQUEST", 400);
+        const error: unknown = await (
+            operation == "send"
+                ? pq.requestFriendByUsername("self", "friend")
+                : pq.confirmFriendRequest("self", 1n)
+        ).catch((e: unknown) => e);
+        pq.free();
+        const message = "Ask @friend to open Space, then try again.";
+        expect(friendNotReadyMessage(error, "friend")).toBe(message);
         expect(friendRequestErrorMessage(error, "friend")).toBe(message);
     },
 );

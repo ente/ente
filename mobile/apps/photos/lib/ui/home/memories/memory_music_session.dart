@@ -181,10 +181,12 @@ class MemoryAudioScope extends InheritedNotifier<MemoryMusicController> {
 class MemoryAudioMuteButton extends StatelessWidget {
   final MemoryAudioScope memoryAudio;
   final bool mutesVideoAudio;
+  final Color backgroundColor;
 
   const MemoryAudioMuteButton(
     this.memoryAudio, {
     this.mutesVideoAudio = false,
+    this.backgroundColor = const Color(0x66000000),
     super.key,
   });
 
@@ -213,8 +215,8 @@ class MemoryAudioMuteButton extends StatelessWidget {
               : memoryAudio.toggleMusicMuted(),
         ),
         icon: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: Color(0x66000000),
+          decoration: BoxDecoration(
+            color: backgroundColor,
             shape: BoxShape.circle,
           ),
           child: SizedBox.square(

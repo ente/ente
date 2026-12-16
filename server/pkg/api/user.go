@@ -8,7 +8,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"net/http"
-	"strconv"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/jwt"
@@ -58,11 +57,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 
 func (h *UserHandler) GetDetailsV2(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
-	fetchMemoryCount, _ := strconv.ParseBool(c.DefaultQuery("memoryCount", "true"))
-
-	enteApp := auth.GetApp(c)
-
-	details, err := h.UserController.GetDetailsV2(c, userID, fetchMemoryCount, enteApp)
+	details, err := h.UserController.GetDetailsV2(c, userID, auth.GetApp(c))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return

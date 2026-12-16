@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:ente_auth/events/codes_updated_event.dart';
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/code_display.dart';
+import 'package:ente_auth/onboarding/view/common/autofill_suggestions.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/ui/components/custom_icon_widget.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
@@ -54,6 +56,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
   late TextEditingController _digitsController;
   late TextEditingController _periodController;
   late List<String> selectedTags = [...?widget.code?.display.tags];
+  late List<String> _websites = widget.code?.display.websites ?? const [];
   List<String> allTags = [];
   StreamSubscription<CodesUpdatedEvent>? _streamSubscription;
   bool isCustomIcon = false;
@@ -154,6 +157,11 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       _issuerController.text.trim().isEmpty &&
       _accountController.text.trim().isEmpty;
 
+  bool get _showAutoFillSuggestions =>
+      _type.isTOTPCompatible &&
+      (AutoFillService.isSupported ||
+          widget.code?.display.websites.isNotEmpty == true);
+
   Future<void> _loadTags() async {
     allTags = await CodeDisplayStore.instance.getAllTags();
     if (mounted) {
@@ -243,6 +251,13 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                     ),
                   ),
                   const SizedBox(height: Spacing.lg),
+                  if (_showAutoFillSuggestions) ...[
+                    AutoFillSuggestions(
+                      websites: _websites,
+                      onChanged: (sites) => setState(() => _websites = sites),
+                    ),
+                    const SizedBox(height: Spacing.lg),
+                  ],
                   Semantics(
                     identifier: 'auth_manual_notes',
                     child: TextInputComponent(
@@ -569,10 +584,11 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       final isStreamCode =
           issuer.toLowerCase() == "steam" ||
           issuer.toLowerCase().contains('steampowered.com');
-      final CodeDisplay display =
-          widget.code?.display.copyWith(tags: selectedTags) ??
-          CodeDisplay(tags: selectedTags);
-      display.note = notes;
+      final display = (widget.code?.display ?? CodeDisplay()).copyWith(
+        tags: selectedTags,
+        note: notes,
+        websites: _type.isTOTPCompatible ? _websites : null,
+      );
       if (widget.code != null) {
         if (widget.code!.display.iconID != _customIconID.toLowerCase()) {
           display.iconID = _customIconID.toLowerCase();

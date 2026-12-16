@@ -75,7 +75,7 @@ fn family_plan_across_accounts() -> TestResult {
             accept(museum, origin, &id).await?;
             let joined = member_home.json(&view);
             assert_eq!(find(&joined, &member_email)["status"], "member");
-            let referrals = ["account", "referrals"];
+            let referrals = ["account", "referral", "view"];
             assert_eq!(
                 admin_home.json(&referrals)["remainingCodeChangeAttempts"],
                 3

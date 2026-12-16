@@ -4,8 +4,13 @@ import "dart:collection";
 import "package:flutter/foundation.dart" show debugPrint, kDebugMode;
 import "package:logging/logging.dart";
 import "package:photos/models/ml/ml_versions.dart"
-    show mlIndexFlagCoreML, mlIndexFlagRuntimeRust, mlIndexFlagWebGPU;
+    show
+        mlIndexFlagCoreML,
+        mlIndexFlagLiteRT,
+        mlIndexFlagRuntimeRust,
+        mlIndexFlagWebGPU;
 import "package:photos/service_locator.dart" show flagService, localSettings;
+import "package:photos/services/machine_learning/litert_inference_policy.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/ml_result.dart";
@@ -17,6 +22,7 @@ typedef _RuntimeArgs = ({
   String assetsDir,
   bool preparePets,
   bool enableWebGpu,
+  bool useLiteRt,
 });
 
 class MLIndexingRuntime {
@@ -31,7 +37,7 @@ class MLIndexingRuntime {
   int _freeSlots = _maxAnalysesInFlight;
   Timer? _idleReleaseTimer;
   _RuntimeArgs? _runtimeArgs;
-  ({String assetsDir, bool preparePets})? _initializedRuntime;
+  ({String assetsDir, bool preparePets, bool useLiteRt})? _initializedRuntime;
   final Set<int> _runtimeFlagCombinations = {};
 
   bool shouldPauseIndexingAndClustering = false;
@@ -57,6 +63,7 @@ class MLIndexingRuntime {
             runPets: instruction.shouldRunPets,
             assetsDir: runtimeArgs.assetsDir,
             enableWebGpu: enableWebGpu,
+            useLiteRt: runtimeArgs.useLiteRt,
           );
         } on RustCorruptModelException {
           shouldPauseIndexingAndClustering = true;
@@ -97,6 +104,7 @@ class MLIndexingRuntime {
       final runtime = (
         assetsDir: runtimeArgs.assetsDir,
         preparePets: runtimeArgs.preparePets,
+        useLiteRt: runtimeArgs.useLiteRt,
       );
       if (_initializedRuntime != runtime) {
         try {
@@ -105,6 +113,7 @@ class MLIndexingRuntime {
             runFaces: true,
             runClip: true,
             runPets: runtimeArgs.preparePets,
+            useLitert: runtimeArgs.useLiteRt,
           );
         } on rust_ml.RustMlError_ModelDownloadNetwork catch (e) {
           throw ModelDownloadNetworkException(e.message);
@@ -196,8 +205,11 @@ class MLIndexingRuntime {
     if ((flags & mlIndexFlagWebGPU) != 0) {
       acceleratedProviders.add("WebGPU");
     }
+    if ((flags & mlIndexFlagLiteRT) != 0) {
+      acceleratedProviders.add("LiteRT");
+    }
     if (acceleratedProviders.isEmpty) {
-      return "Rust (no CoreML/WebGPU flag)";
+      return "Rust (no CoreML/WebGPU/LiteRT flag)";
     }
     return "Rust+${acceleratedProviders.join('+')}";
   }
@@ -208,6 +220,7 @@ class MLIndexingRuntime {
       preparePets:
           flagService.petEnabled && localSettings.petRecognitionEnabled,
       enableWebGpu: await webGpuExecutionPolicy.isEligible(),
+      useLiteRt: useLiteRtInference,
     );
   }
 }

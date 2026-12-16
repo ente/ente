@@ -508,7 +508,7 @@ Future<bool> _isOverQuota() async {
 
 Future<UserDetails?> _latestUserDetails() async {
   try {
-    return await UserService.instance.getUserDetailsV2().timeout(
+    return await UserService.instance.getUserDetails().timeout(
       _saveCheckTimeout,
     );
   } catch (_) {

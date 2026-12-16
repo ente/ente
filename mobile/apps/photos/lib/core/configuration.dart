@@ -542,6 +542,13 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
       UserService.instance.logout(context);
 
   @override
+  Future<void> changeEmail(String email, String ott) => security.changeEmail(
+    session: authenticatedSession(),
+    email: email,
+    ott: ott,
+  );
+
+  @override
   Future<void> setEmailMfa(bool enabled) async {
     await security.setEmailMfa(
       session: authenticatedSession(),

@@ -1,32 +1,39 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    path::PathBuf,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use crate::{
     background_priority::{BackgroundPool, run_at_background_priority},
     clip::{
-        prepare_clip_image_input, run_clip_image, run_clip_text_query,
+        ClipImageInput, prepare_clip_image_input, run_clip_image, run_clip_text_query,
         tokenize_clip_text as tokenize_clip_text_impl,
     },
     decode::{self, decode_image_reusing},
     diagnostics::{AnalysisContext, AnalysisOperation, AnalysisStage, log_public_ml_error},
     error::{MlError, MlResult},
     face::{
-        run_face_alignment, run_face_detection, run_face_embedding,
+        run_face_alignment, run_face_alignment_in_parallel, run_face_detection, run_face_embedding,
         thumbnail::{FaceBox, generate_face_thumbnails},
     },
-    inference::{self, PreparedF32Input},
+    inference::{self, EngineKind},
     models::{self, Model, ModelPaths},
     pet::{
         run_pet_body_detection, run_pet_body_embedding, run_pet_face_alignment,
         run_pet_face_detection, run_pet_face_embedding,
     },
-    preprocess::{self, YoloInput},
-    runtime,
-    types::{self, ClipResult, DecodedImage, Dimensions, FaceResult, PetBodyResult, PetFaceResult},
+    preprocess::{self, TensorLayout, YoloInput},
+    runtime::{self, MlRuntimeView},
+    types::{
+        self, ClipResult, DecodedImage, Dimensions, FaceDetection, FaceResult, PetBodyResult,
+        PetFaceResult,
+    },
 };
 use ente_image::{BoundedDecodeOptions, BoundedDecodedImage};
 
 static DECODE_STAGE: Mutex<()> = Mutex::new(());
 static INFERENCE_STAGE: Mutex<()> = Mutex::new(());
+const FACE_EMBEDDING_GROUP_SIZE: usize = 4;
 
 #[derive(Clone, Debug)]
 pub enum ImageSource {
@@ -56,13 +63,15 @@ pub struct AnalyzeImageResult {
     pub pet_bodies: Option<Vec<PetBodyResult>>,
     pub used_coreml: bool,
     pub used_webgpu: bool,
+    pub used_litert: bool,
 }
 
 struct PreparedImage {
     decoded: DecodedImage,
     original_dimensions: Dimensions,
-    detector_input: Option<YoloInput>,
-    clip_input: Option<PreparedF32Input>,
+    face_detector_input: Option<YoloInput>,
+    pet_detector_input: Option<YoloInput>,
+    clip_input: Option<ClipImageInput>,
 }
 
 #[derive(Clone, Debug)]
@@ -84,6 +93,10 @@ pub fn set_ml_execution_config(enable_webgpu: bool) {
 
 pub fn set_kleidiai_enabled(enabled: bool) {
     inference::set_kleidiai_enabled(enabled);
+}
+
+pub fn set_litert_gpu_cache_dir(dir: PathBuf) {
+    inference::set_gpu_program_cache_dir(dir);
 }
 
 pub fn init_ml_runtime(model_paths: ModelPaths) {
@@ -139,6 +152,37 @@ fn analyze_image_in_stages(
     })
 }
 
+fn embed_faces_in_groups(
+    runtime: &MlRuntimeView<'_>,
+    file_id: i64,
+    decoded: &DecodedImage,
+    detections: Vec<FaceDetection>,
+) -> MlResult<Vec<FaceResult>> {
+    let mut pending = detections.into_iter();
+    let mut embedded = Vec::with_capacity(pending.len());
+    let (mut inputs, mut faces) = run_face_alignment_in_parallel(
+        file_id,
+        decoded,
+        pending.by_ref().take(FACE_EMBEDDING_GROUP_SIZE).collect(),
+    )?;
+    loop {
+        let next_group: Vec<_> = pending.by_ref().take(FACE_EMBEDDING_GROUP_SIZE).collect();
+        if next_group.is_empty() {
+            run_face_embedding(runtime, inputs, &mut faces)?;
+            embedded.append(&mut faces);
+            return Ok(embedded);
+        }
+        let current_inputs = std::mem::take(&mut inputs);
+        let (next, current) = rayon::join(
+            || run_face_alignment_in_parallel(file_id, decoded, next_group),
+            || run_face_embedding(runtime, current_inputs, &mut faces),
+        );
+        current?;
+        embedded.append(&mut faces);
+        (inputs, faces) = next?;
+    }
+}
+
 fn lock_stage(stage: &Mutex<()>) -> MutexGuard<'_, ()> {
     stage.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -159,16 +203,27 @@ fn prepare_image(
         reusable,
     )?;
 
-    let detector_input = if req.run_faces || req.run_pets {
+    let face_layout = TensorLayout::for_model_path(&req.model_paths.face_detection);
+    let face_detector_input = if req.run_faces {
         operation.set_stage(AnalysisStage::YoloPreprocess);
-        Some(preprocess::preprocess_yolo(&decoded)?)
+        Some(preprocess::preprocess_yolo(&decoded, face_layout)?)
     } else {
         None
     };
+    let pet_detector_input =
+        if req.run_pets && (face_detector_input.is_none() || face_layout != TensorLayout::Nchw) {
+            operation.set_stage(AnalysisStage::YoloPreprocess);
+            Some(preprocess::preprocess_yolo(&decoded, TensorLayout::Nchw)?)
+        } else {
+            None
+        };
 
     let clip_input = if req.run_clip {
         operation.set_stage(AnalysisStage::ClipPreprocess);
-        Some(prepare_clip_image_input(&decoded)?)
+        Some(prepare_clip_image_input(
+            &decoded,
+            TensorLayout::for_model_path(&req.model_paths.clip_image),
+        )?)
     } else {
         None
     };
@@ -176,7 +231,8 @@ fn prepare_image(
     Ok(PreparedImage {
         decoded,
         original_dimensions,
-        detector_input,
+        face_detector_input,
+        pet_detector_input,
         clip_input,
     })
 }
@@ -195,31 +251,66 @@ fn analyze_prepared_image(
         ..
     } = req;
     let PreparedImage {
-        mut decoded,
+        decoded,
         original_dimensions,
-        detector_input,
+        face_detector_input,
+        pet_detector_input,
         clip_input,
     } = prepared;
-    let face_input = detector_input.as_ref().filter(|_| run_faces);
-    let pet_input = detector_input.as_ref().filter(|_| run_pets);
+    let pet_input = pet_detector_input
+        .as_ref()
+        .or(face_detector_input.as_ref())
+        .filter(|_| run_pets);
+    let overlap_models = run_faces
+        && clip_input.is_some()
+        && [Model::FaceDetection, Model::FaceEmbedding, Model::ClipImage]
+            .into_iter()
+            .all(|model| EngineKind::for_model_path(model_paths.get(model)) == EngineKind::LiteRt);
 
     operation.set_stage(AnalysisStage::RuntimeSetup);
     let result = runtime::with_runtime(&model_paths, |runtime| {
-        let faces = if let Some(detector_input) = face_input {
+        let (faces, clip) = if overlap_models {
             operation.set_stage(AnalysisStage::FaceDetection);
-            let detections = run_face_detection(runtime, detector_input)?;
-            if detections.is_empty() {
-                Some(Vec::new())
-            } else {
-                operation.set_stage(AnalysisStage::FaceAlignment);
-                let (aligned, mut face_results) =
-                    run_face_alignment(file_id, &mut decoded, detections)?;
-                operation.set_stage(AnalysisStage::FaceEmbedding);
-                run_face_embedding(runtime, aligned, &mut face_results)?;
-                Some(face_results)
-            }
+            let detections = match &face_detector_input {
+                Some(input) => run_face_detection(runtime, input)?,
+                None => Vec::new(),
+            };
+            operation.set_stage(AnalysisStage::FaceAndClipEmbedding);
+            let (clip, faces) = rayon::join(
+                move || {
+                    clip_input
+                        .map(|input| run_clip_image(runtime, &input))
+                        .transpose()
+                },
+                || embed_faces_in_groups(runtime, file_id, &decoded, detections),
+            );
+            (Some(faces?), clip?)
         } else {
-            None
+            let faces = match &face_detector_input {
+                Some(detector_input) if run_faces => {
+                    operation.set_stage(AnalysisStage::FaceDetection);
+                    let detections = run_face_detection(runtime, detector_input)?;
+                    if detections.is_empty() {
+                        Some(Vec::new())
+                    } else {
+                        operation.set_stage(AnalysisStage::FaceAlignment);
+                        let (aligned, mut face_results) =
+                            run_face_alignment(file_id, &decoded, detections)?;
+                        operation.set_stage(AnalysisStage::FaceEmbedding);
+                        run_face_embedding(runtime, aligned, &mut face_results)?;
+                        Some(face_results)
+                    }
+                }
+                _ => None,
+            };
+            let clip = match &clip_input {
+                Some(clip_input) => {
+                    operation.set_stage(AnalysisStage::ClipEmbedding);
+                    Some(run_clip_image(runtime, clip_input)?)
+                }
+                None => None,
+            };
+            (faces, clip)
         };
 
         let face_crops = if generate_face_crops {
@@ -247,14 +338,6 @@ fn analyze_prepared_image(
             })
         } else {
             None
-        };
-
-        let clip = match &clip_input {
-            Some(clip_input) => {
-                operation.set_stage(AnalysisStage::ClipEmbedding);
-                Some(run_clip_image(runtime, clip_input)?)
-            }
-            None => None,
         };
 
         let (pet_faces, pet_bodies) = if let Some(detector_input) = pet_input {
@@ -309,6 +392,7 @@ fn analyze_prepared_image(
             pet_bodies,
             used_coreml: provider_usage.coreml,
             used_webgpu: provider_usage.webgpu,
+            used_litert: provider_usage.litert,
         })
     });
     (result, decoded.rgb)

@@ -5,7 +5,7 @@ use crate::ml_db::vector_encoding::{
     VectorPrecision, clip_has_precision, decode_clip_vector, decode_vector, encode_clip_vector,
     encode_vector, has_precision,
 };
-use crate::ml_db::{Error, MlDb, Result};
+use crate::ml_db::{MlDb, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum VectorTable {
@@ -103,17 +103,10 @@ impl MlDb {
     }
 
     pub(crate) fn vacuum(&self) -> Result<()> {
-        let checkpoint_blocked = self.db.write(|connection| {
+        self.db.write(|connection| {
             connection.execute_batch("VACUUM")?;
-            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
-                Ok(row.get::<_, i64>(0)? != 0)
-            })
+            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
         })?;
-        if checkpoint_blocked {
-            return Err(Error::Invalid(
-                "a reader blocked the WAL checkpoint after VACUUM".into(),
-            ));
-        }
         Ok(())
     }
 }
@@ -124,19 +117,38 @@ mod tests {
     use crate::ml_db::tests::open;
 
     #[test]
-    fn vacuum_fails_while_a_reader_blocks_the_checkpoint() {
+    fn vacuum_shrinks_the_file_once_a_blocking_reader_is_done() {
         let (directory, db) = open();
+        let path = directory.path().join("ente.ml.db");
+        let file_size = || std::fs::metadata(&path).unwrap().len();
         db.db
-            .write(|connection| connection.pragma_update("busy_timeout", 0))
+            .write(|connection| {
+                connection.pragma_update("busy_timeout", 0)?;
+                connection.execute_batch(
+                    "CREATE TABLE kept (value BLOB);
+                     CREATE TABLE dropped (value BLOB);
+                     INSERT INTO kept
+                       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
+                       SELECT randomblob(4000) FROM n;
+                     INSERT INTO dropped
+                       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+                       SELECT randomblob(4000) FROM n;
+                     DROP TABLE dropped;",
+                )?;
+                connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            })
             .unwrap();
-        let reader = Connection::open(directory.path().join("ente.ml.db")).unwrap();
+        let full_size = file_size();
+        let reader = Connection::open(&path).unwrap();
         reader
             .execute_batch("BEGIN; SELECT count(*) FROM faces;")
             .unwrap();
 
-        assert!(db.vacuum().is_err());
+        db.vacuum().unwrap();
+        assert_eq!(file_size(), full_size);
 
         reader.execute_batch("COMMIT;").unwrap();
-        db.vacuum().unwrap();
+        db.set_meta("after_vacuum", "1").unwrap();
+        assert!(file_size() < full_size / 2);
     }
 }

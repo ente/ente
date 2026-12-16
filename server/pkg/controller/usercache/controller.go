@@ -15,7 +15,6 @@ import (
 type Controller struct {
 	FileRepo       *repo.FileRepository
 	UsageRepo      *repo.UsageRepository
-	TrashRepo      *repo.TrashRepository
 	StoreBonusRepo *storagebonus.Repository
 	UserCache      *cache.UserCache
 }

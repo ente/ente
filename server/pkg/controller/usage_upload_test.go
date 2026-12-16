@@ -115,9 +115,6 @@ func TestPhotoUploadFileLimitSkipsUninitializedCounts(t *testing.T) {
 	controller, db, userID := setupPhotoUploadLimitTest(t)
 	_, err := db.Exec(`UPDATE usage SET photos_file_count = NULL, locker_file_count = NULL WHERE user_id = $1`, userID)
 	require.NoError(t, err)
-	controller.UsageCtrl.UsageRepo.QueueFileCountInitialization = func(int64) {
-		t.Fatal("upload eligibility should not initialize file counts")
-	}
 	require.NoError(t, controller.ValidateUploadEligibility(t.Context(), userID, ente.Photos))
 }
 

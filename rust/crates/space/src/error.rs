@@ -39,6 +39,9 @@ pub enum Error {
     #[error("space profile not found")]
     ProfileNotFound,
 
+    #[error("friend needs to open Space first")]
+    FriendNotReady,
+
     #[error("cannot add yourself as a friend")]
     SelfFriendship,
 

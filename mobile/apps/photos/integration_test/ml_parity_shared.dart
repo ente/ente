@@ -207,6 +207,7 @@ Future<_LoadedModels> _downloadModels(List<_ModelSpec> modelSpecs) async {
     runFaces: true,
     runClip: true,
     runPets: false,
+    useLitert: false,
   );
 
   for (final modelSpec in modelSpecs) {
@@ -435,6 +436,7 @@ Future<MLResult> _analyzeImage({
     runPets: false,
     assetsDir: loadedModels.assetsDir,
     enableWebGpu: false,
+    useLiteRt: false,
   );
 }
 

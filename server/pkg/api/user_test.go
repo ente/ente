@@ -24,7 +24,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
+func setupDetailsRouter(t *testing.T) (*gin.Engine, *sql.DB) {
+	t.Helper()
 	handler, db := setupUserHandlerTest(t)
 	controller := handler.UserController
 	controller.UserAuthRepo = &repo.UserAuthRepository{DB: db}
@@ -32,23 +33,54 @@ func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
 	controller.UsageRepo = &repo.UsageRepository{DB: db}
 	controller.BillingController = &museumcontroller.BillingController{BillingRepo: &repo.BillingRepository{DB: db}}
 	controller.UserCacheController = &usercache.Controller{
-		StoreBonusRepo: &storagebonus.Repository{DB: db}, UserCache: cache.NewUserCache(),
+		StoreBonusRepo: &storagebonus.Repository{DB: db},
+		UserCache:      cache.NewUserCache(),
+		UsageRepo:      controller.UsageRepo,
 	}
-	familyRepo := &repo.FamilyRepository{DB: db}
 	controller.FamilyController = &family.Controller{
-		UserRepo: controller.UserRepo, FamilyRepo: familyRepo, UserCacheCtrl: controller.UserCacheController,
+		UserRepo:      controller.UserRepo,
+		FamilyRepo:    &repo.FamilyRepository{DB: db},
+		UserCacheCtrl: controller.UserCacheController,
 	}
 	router := gin.New()
 	router.GET("/users/details/v2", handler.GetDetailsV2)
+	return router, db
+}
+
+func fetchUserDetails(t *testing.T, router http.Handler, userID int64, app ente.App, query string) map[string]json.RawMessage {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/users/details/v2"+query, nil)
+	request.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
+	request.Header.Set("X-Client-Package", "io.ente."+string(app))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &fields))
+	return fields
+}
+
+func TestGetDetailsV2FileCount(t *testing.T) {
+	router, db := setupDetailsRouter(t)
+	insertFreeFamilyTestUser(t, db, 1, "user@ente.com")
+	testutil.InsertUsageWithFileCounts(t, db, 1, 123, 9, 0)
+
+	photos := fetchUserDetails(t, router, 1, ente.Photos, "?memoryCount=false")
+	require.Equal(t, "123", string(photos["usage"]))
+	require.Equal(t, "9", string(photos["fileCount"]))
+	locker := fetchUserDetails(t, router, 1, ente.Locker, "")
+	require.Equal(t, "0", string(locker["fileCount"]))
+	auth := fetchUserDetails(t, router, 1, ente.Auth, "")
+	require.Equal(t, "123", string(auth["usage"]))
+	require.NotContains(t, auth, "fileCount")
+}
+
+func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
+	router, db := setupDetailsRouter(t)
+	familyRepo := &repo.FamilyRepository{DB: db}
 	check := func(userID, capBytes, bonusBytes int64) {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodGet, "/users/details/v2?memoryCount=false", nil)
-		request.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, request)
-		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-		var fields map[string]json.RawMessage
-		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &fields))
+		fields := fetchUserDetails(t, router, userID, ente.Photos, "")
 		require.Equal(t, strconv.FormatInt(capBytes, 10), string(fields["referralStorageCap"]))
 		require.Equal(t, strconv.FormatInt(bonusBytes, 10), string(fields["storageBonus"]))
 	}
@@ -56,6 +88,7 @@ func TestGetDetailsV2ReferralStorageCap(t *testing.T) {
 	const adminID, memberID, addon = 1, 2, 5 << 30
 	insertFreeFamilyTestUser(t, db, adminID, "admin@ente.com")
 	insertFreeFamilyTestUser(t, db, memberID, "member@ente.com")
+	testutil.InsertUsageWithFileCounts(t, db, memberID, 0, 0, 0)
 	_, err := db.Exec(`INSERT INTO storage_bonus (bonus_id, type, user_id, storage) VALUES
 		('addon', 'ADD_ON_SUPPORT', $1, $2), ('referral', 'REFERRAL', $1, $3)`,
 		adminID, addon, 2*(ente.FreePlanStorage+addon))

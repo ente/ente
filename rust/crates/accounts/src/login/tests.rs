@@ -95,7 +95,7 @@ async fn login_without_srp_sets_it_up_with_the_new_token_and_ignores_failures() 
         .create_async()
         .await;
     let details = server
-        .mock("GET", "/users/details/v2?memoryCount=false")
+        .mock("GET", "/users/details/v2")
         .match_header("x-auth-token", Matcher::Missing)
         .with_body(r#"{"email":"user@example.org"}"#)
         .create_async()
