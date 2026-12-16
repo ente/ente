@@ -16,6 +16,7 @@ const savedBook = (page: Page) =>
             new Promise<{
                 book?: BookState;
                 photos?: Photo[];
+                originals: IDBValidKey[];
                 thumbnails: number;
                 previews: number;
             }>((resolve, reject) => {
@@ -30,9 +31,13 @@ const savedBook = (page: Page) =>
                     const db = open.result;
                     const tx = db.transaction([
                         "metadata",
+                        "photo_blobs",
                         "thumbnails",
                         "previews",
                     ]);
+                    const originals = tx
+                        .objectStore("photo_blobs")
+                        .getAllKeys();
                     const thumbnails = tx.objectStore("thumbnails").count();
                     const previews = tx.objectStore("previews").count();
                     const metadata = tx.objectStore("metadata");
@@ -47,6 +52,7 @@ const savedBook = (page: Page) =>
                         resolve({
                             book: book.result,
                             photos: photos.result,
+                            originals: originals.result,
                             thumbnails: thumbnails.result,
                             previews: previews.result,
                         });
@@ -441,6 +447,69 @@ test("cancelling or failing a Photos import preserves the saved book", async ({
     await page.reload();
     await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
     expect(await savedBook(page)).toEqual(before);
+});
+
+test("local uploads only replace a saved book after confirmation and a successful import", async ({
+    page,
+}) => {
+    const edit = page.locator('[data-workspace-view="edit"]');
+    const { url } = await photosAlbum(page);
+    await page.goto(url);
+    await expect(edit).toBeVisible();
+    await expect
+        .poll(async () => (await savedBook(page)).photos?.[0]?.originalStatus)
+        .toBe("ready");
+    const before = await savedBook(page);
+    const upload = page
+        .getByRole("button", { name: "or upload photos from your device" })
+        .first();
+    const choosePhoto = async () => {
+        await page.goto("/");
+        const chooserEvent = page.waitForEvent("filechooser");
+        await upload.click();
+        const chooser = await chooserEvent;
+        await chooser.setFiles({
+            name: "replacement.png",
+            mimeType: "image/png",
+            buffer: Buffer.from(png, "base64"),
+        });
+    };
+    const replace = page.getByRole("button", { name: "Replace book" });
+
+    await choosePhoto();
+    await page
+        .getByRole("button", { name: "Continue existing photobook" })
+        .click();
+    await expect(edit).toBeVisible();
+    expect(await savedBook(page)).toEqual(before);
+
+    await page.goto("/");
+    await expect(upload).toBeEnabled();
+    const dataTransfer = await page.evaluateHandle(() => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["broken"], "unreadable.jpg"));
+        return transfer;
+    });
+    await upload.dispatchEvent("drop", { dataTransfer });
+    await dataTransfer.dispose();
+    await replace.click();
+    await expect(page.getByText("Couldn't import your photos")).toBeVisible();
+    await page.reload();
+    await expect(edit).toBeVisible();
+    expect(await savedBook(page)).toEqual(before);
+
+    await choosePhoto();
+    await replace.click();
+    await expect(edit).toBeVisible();
+    await page.reload();
+    await expect(edit).toBeVisible();
+    const after = await savedBook(page);
+    expect(after.book?.draftID).toBeTruthy();
+    expect(after.book?.draftID).not.toBe(before.book?.draftID);
+    expect(after.photos).toMatchObject([{ fileName: "replacement.png" }]);
+    expect(after.originals).toEqual([after.photos![0]!.id]);
+    expect(after.thumbnails).toBe(1);
+    expect(after.previews).toBe(1);
 });
 
 test("expiry keeps the preview and blocks printing a missing original", async ({

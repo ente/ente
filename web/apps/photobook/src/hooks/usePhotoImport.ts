@@ -161,6 +161,15 @@ function usePhotoImportSession() {
         [],
     );
 
+    const confirmReplacement = useCallback(
+        () =>
+            new Promise<boolean>((resolve) => {
+                replacementResolverRef.current = resolve;
+                setEnteStage("replace");
+            }),
+        [],
+    );
+
     const importEnteAlbum = useCallback(
         async (source: AlbumSource) => {
             if (!source) {
@@ -198,16 +207,10 @@ function usePhotoImportSession() {
                     throw new Error(
                         "This album has no photos we can import. Add photos to the album, then try again.",
                     );
-                if (hasBook) {
-                    const replace = await new Promise<boolean>((resolve) => {
-                        replacementResolverRef.current = resolve;
-                        setEnteStage("replace");
-                    });
-                    if (!replace) {
-                        setImportSource(undefined);
-                        handoffRef.current = null;
-                        return;
-                    }
+                if (hasBook && !(await confirmReplacement())) {
+                    setImportSource(undefined);
+                    handoffRef.current = null;
+                    return;
                 }
                 const failed = await addEntePhotos(album.credentials, files);
                 setSkippedPhotos({ ...skipped, failed });
@@ -237,6 +240,7 @@ function usePhotoImportSession() {
         },
         [
             hasBook,
+            confirmReplacement,
             addEntePhotos,
             requestPassword,
             beginImport,
@@ -294,6 +298,11 @@ function usePhotoImportSession() {
             if (!beginImport("files")) return;
             retryFilesRef.current = selected;
             try {
+                if (hasBook && !(await confirmReplacement())) {
+                    setImportSource(undefined);
+                    retryFilesRef.current = [];
+                    return;
+                }
                 const failed = await addPhotos(supported, { replace: true });
                 setSkippedPhotos({ unsupported, failed });
                 if (failed.length === supported.length)
@@ -317,6 +326,8 @@ function usePhotoImportSession() {
         },
         [
             loading,
+            hasBook,
+            confirmReplacement,
             addPhotos,
             beginImport,
             dismissImport,
@@ -407,6 +418,7 @@ function usePhotoImportSession() {
         handleDragOver,
         handleDragLeave,
         importActive: importActive || !!launch,
+        fromFiles: importSource === "files",
         fromPhotos: !!launch || importSource === "photos",
         importCompleted,
         clearImportCompleted,

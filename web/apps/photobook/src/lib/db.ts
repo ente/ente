@@ -91,13 +91,19 @@ export const getDeliveryDestination = () => getMetadata("deliveryDestination");
 
 export class DraftReplacedError extends Error {}
 
+export interface DraftPhoto {
+    photo: Photo;
+    thumbBlob: Blob;
+    local?: { original: Blob; preview: Blob };
+}
+
 export async function writeDraft(
     expectedID: string | undefined,
     draft: Metadata | null,
-    thumbnails?: { photo: Photo; thumbBlob: Blob }[],
+    images?: DraftPhoto[],
 ) {
     const db = await photobookDB();
-    const replace = !!thumbnails || !draft;
+    const replace = !!images || !draft;
     const tx = db.transaction(
         replace
             ? ["photo_blobs", "thumbnails", "previews", "metadata"]
@@ -110,30 +116,38 @@ export async function writeDraft(
         throw new DraftReplacedError(
             "This photobook was replaced in another tab.",
         );
+    const writes: Promise<unknown>[] = [tx.done];
     try {
         if (replace) {
-            await Promise.all([
-                tx.objectStore("photo_blobs").clear(),
-                tx.objectStore("thumbnails").clear(),
-                tx.objectStore("previews").clear(),
-                metadata.clear(),
-            ]);
+            writes.push(tx.objectStore("photo_blobs").clear());
+            writes.push(tx.objectStore("thumbnails").clear());
+            writes.push(tx.objectStore("previews").clear());
+            writes.push(metadata.clear());
         }
         if (draft) {
-            await Promise.all([
-                metadata.put(draft.bookState, "bookState"),
-                metadata.put(draft.photos, "photos"),
-                metadata.put(draft.appView, "appView"),
+            writes.push(metadata.put(draft.bookState, "bookState"));
+            writes.push(metadata.put(draft.photos, "photos"));
+            writes.push(metadata.put(draft.appView, "appView"));
+            writes.push(
                 metadata.put(draft.deliveryDestination, "deliveryDestination"),
-                ...(thumbnails ?? []).map(({ photo, thumbBlob }) =>
-                    tx.objectStore("thumbnails").put(thumbBlob, photo.id),
-                ),
-            ]);
+            );
+            for (const { photo, thumbBlob, local } of images ?? []) {
+                const { id } = photo;
+                writes.push(tx.objectStore("thumbnails").put(thumbBlob, id));
+                if (local) {
+                    writes.push(
+                        tx.objectStore("photo_blobs").put(local.original, id),
+                    );
+                    writes.push(
+                        tx.objectStore("previews").put(local.preview, id),
+                    );
+                }
+            }
         }
     } catch (error) {
         tx.abort();
-        await tx.done.catch(() => undefined);
+        await Promise.allSettled(writes);
         throw error;
     }
-    await tx.done;
+    await Promise.all(writes);
 }
