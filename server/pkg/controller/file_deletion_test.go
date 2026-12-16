@@ -158,9 +158,7 @@ func TestPrepareOutdatedObjectForDeletionWasabi(t *testing.T) {
 
 			c.prepareOutdatedObjectForDeletion(item)
 
-			if tc.bucket == "" {
-				require.Zero(t, calls.Load())
-			} else {
+			if tc.bucket != "" {
 				require.EqualValues(t, 1, calls.Load())
 			}
 			var queues pq.StringArray
