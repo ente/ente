@@ -16,6 +16,14 @@ jobs:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+            - name: Restore Rust cache
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              with:
+                  workspaces: rust
+                  shared-key: ensu-ios
+                  cache-targets: false
+                  save-if: false
+
             - name: Build watchOS libraries
               env:
                   CONFIGURATION: Release
