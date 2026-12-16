@@ -8,7 +8,6 @@ import "package:photos/service_locator.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/cast/pairing_error.dart";
 
-// The parent cast sheet revokes old single-cast sessions before offering pairing.
 Future<bool?> showPairWithCodeSheet(
   BuildContext context,
   Collection collection,

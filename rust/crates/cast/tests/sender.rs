@@ -39,7 +39,7 @@ fn pair_and_revoke_cast_devices() -> TestResult {
         assert_eq!(devices.len(), 1);
         assert_eq!(devices[0].device_id, second);
         assert_eq!(devices[0].collection_id, id);
-        sender::revoke_all(&session).await?;
+        sender::revoke(&session, second).await?;
         assert!(sender::list(&session).await?.is_empty());
         Ok(())
     })

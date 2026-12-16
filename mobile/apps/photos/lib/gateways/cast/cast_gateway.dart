@@ -20,9 +20,6 @@ class CastGateway {
   Future<List<CastSession>> getAllCastSessions() async =>
       listCastSessions(session: authenticatedSession());
 
-  Future<void> revokeAllTokens() async =>
-      revokeAllCastSessions(session: authenticatedSession());
-
   Future<void> revokeSessionByID(String deviceID) async =>
       revokeCastSession(session: authenticatedSession(), deviceId: deviceID);
 }

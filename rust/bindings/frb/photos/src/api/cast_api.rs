@@ -79,7 +79,3 @@ pub async fn list_cast_sessions(session: &Session) -> Result<Vec<CastSession>, S
 pub async fn revoke_cast_session(session: &Session, device_id: String) -> Result<(), SessionError> {
     Ok(sender::revoke(session.as_ref(), device_id.parse()?).await?)
 }
-
-pub async fn revoke_all_cast_sessions(session: &Session) -> Result<(), SessionError> {
-    Ok(sender::revoke_all(session.as_ref()).await?)
-}

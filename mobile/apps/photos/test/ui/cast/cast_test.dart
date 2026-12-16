@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:dio/dio.dart";
 import "package:ente_cast/ente_cast.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -10,6 +8,7 @@ import "package:photos/ente_theme_data.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/src/rust/api/cast_api.dart";
 import "package:photos/ui/cast/cast.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
@@ -17,7 +16,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      "remote_flags": '{"castUrl":"https://cast.example.com"}',
+    });
     final preferences = await SharedPreferences.getInstance();
     ServiceLocator.instance.init(
       preferences,
@@ -32,114 +33,63 @@ void main() {
       ),
     );
     await localSettings.setInternalUserDisabled(true);
-    // Initialize the flag refresher outside the widget-test fake clock.
-    expect(flagService.enableMultiCast, isFalse);
+    expect(flagService.internalUser, isFalse);
   });
 
-  testWidgets("stop waits for revocation and a failed request can be retried", (
+  testWidgets(
+    "Cast lists existing sessions alongside pairing without a rollout flag",
+    (tester) async {
+      final gateway = _FakeCastGateway()
+        ..sessions = [
+          CastSession(
+            collectionId: 42,
+            deviceId: "device",
+            deviceIp: "127.0.0.1",
+            deviceName: "Living room",
+            lastUsedAt: DateTime.now().microsecondsSinceEpoch,
+          ),
+        ];
+      await _pumpCastButton(tester, gateway);
+      await tester.tap(find.text("Cast"));
+      await tester.pumpAndSettle();
+
+      expect(gateway.listCount, 1);
+      expect(find.textContaining("Living room"), findsOneWidget);
+      expect(find.text("Auto pair"), findsOneWidget);
+      expect(find.text("Pair using code"), findsOneWidget);
+    },
+  );
+
+  testWidgets("a failed session lookup can be retried before pairing by code", (
     tester,
   ) async {
-    final requests = _CastRequests();
-    final transport = _FakeCastService(hasActiveSession: true);
-    await _pumpCastButton(tester, requests, transport);
-
+    final gateway = _FakeCastGateway();
+    await _pumpCastButton(tester, gateway);
     await tester.tap(find.text("Cast"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("No"));
-    await tester.pumpAndSettle();
-    expect(requests.pending, isEmpty);
-    expect(transport.closeCount, 0);
-
-    await tester.tap(find.text("Cast"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("Yes"));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(requests.pending, hasLength(1));
-    expect(transport.closeCount, 0);
-    expect(find.text("No"), findsNothing);
-    expect(find.text("Please wait..."), findsOneWidget);
-
-    await tester.binding.handlePopRoute();
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text("Please wait..."), findsOneWidget);
-
-    requests.fail();
-    await tester.pumpAndSettle();
-    expect(transport.closeCount, 0);
-    expect(find.text("Error"), findsOneWidget);
-
-    await tester.tap(find.text("OK"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("Cast"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("Yes"));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(seconds: 1));
-    expect(transport.closeCount, 0);
-
-    requests.succeed();
-    await tester.pumpAndSettle();
-    expect(transport.closeCount, 1);
-    expect(find.text("Stop casting"), findsNothing);
-  });
-
-  testWidgets("pairing stays blocked until revocation succeeds after retry", (
-    tester,
-  ) async {
-    final requests = _CastRequests();
-    final transport = _FakeCastService(hasActiveSession: false);
-    await _pumpCastButton(tester, requests, transport);
-
-    await tester.tap(find.text("Cast"));
-    await tester.pump(const Duration(seconds: 1));
-    expect(requests.pending, hasLength(1));
-    expect(find.text("Please wait..."), findsOneWidget);
-    expect(find.text("Auto pair"), findsNothing);
-    expect(find.text("Pair using code"), findsNothing);
-
-    requests.fail();
     await tester.pumpAndSettle();
     expect(find.text("Error"), findsOneWidget);
     expect(find.text("Pair using code"), findsNothing);
 
     await tester.tap(find.text("OK"));
     await tester.pumpAndSettle();
+    gateway.sessions = [];
     await tester.tap(find.text("Cast"));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text("Pair using code"), findsNothing);
-
-    requests.succeed();
     await tester.pumpAndSettle();
-    expect(find.text("Auto pair"), findsOneWidget);
-    expect(find.text("Pair using code"), findsOneWidget);
-    expect(transport.closeCount, 0);
-
     await tester.tap(find.text("Pair using code"));
     await tester.pumpAndSettle();
+    expect(find.textContaining("https://cast.example.com"), findsOneWidget);
     await tester.enterText(find.byType(TextField), "ABC123");
     await tester.tap(find.text("Pair"));
-    await tester.pump(const Duration(seconds: 1));
-    expect(requests.pending, hasLength(1));
-    expect(requests.pairings, [("ABC123", 42)]);
-    requests.fail();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(gateway.pairings, [("ABC123", 42)]);
     expect(find.text("Error"), findsOneWidget);
     await tester.tap(find.text("OK"));
     await tester.pumpAndSettle();
   });
 }
 
-Future<void> _pumpCastButton(
-  WidgetTester tester,
-  _CastRequests requests,
-  CastService transport,
-) async {
+Future<void> _pumpCastButton(WidgetTester tester, CastGateway gateway) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: lightThemeData,
@@ -151,8 +101,8 @@ Future<void> _pumpCastButton(
             onPressed: () => showCastSheet(
               context,
               _FakeCollection(),
-              gateway: requests,
-              transport: transport,
+              gateway: gateway,
+              transport: _FakeCastService(),
             ),
             child: const Text("Cast"),
           ),
@@ -162,49 +112,27 @@ Future<void> _pumpCastButton(
   );
 }
 
-class _CastRequests extends Fake implements CastGateway {
-  final pending = <Completer<void>>[];
+class _FakeCastGateway extends Fake implements CastGateway {
+  List<CastSession>? sessions;
+  int listCount = 0;
   final pairings = <(String, int)>[];
 
   @override
-  Future<void> revokeAllTokens() {
-    final request = Completer<void>();
-    pending.add(request);
-    return request.future;
+  Future<List<CastSession>> getAllCastSessions() async {
+    listCount++;
+    return sessions ?? (throw StateError("failed"));
   }
 
   @override
   Future<String?> pair(String code, int collectionID) async {
     pairings.add((code, collectionID));
-    final request = Completer<void>();
-    pending.add(request);
-    await request.future;
-    return null;
+    throw StateError("failed");
   }
-
-  void fail() => pending.removeAt(0).completeError(StateError("failed"));
-
-  void succeed() => pending.removeAt(0).complete();
 }
 
 class _FakeCastService extends Fake implements CastService {
-  bool hasActiveSession;
-  int closeCount = 0;
-
-  _FakeCastService({required this.hasActiveSession});
-
   @override
   bool get isSupported => true;
-
-  @override
-  Map<String, String> getActiveSessions() =>
-      hasActiveSession ? {"device": "connected"} : {};
-
-  @override
-  Future<void> closeActiveCasts() async {
-    closeCount++;
-    hasActiveSession = false;
-  }
 }
 
 class _FakeCollection extends Fake implements Collection {

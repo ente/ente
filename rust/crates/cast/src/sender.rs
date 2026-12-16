@@ -116,14 +116,3 @@ pub async fn revoke(session: &Session, device_id: Uuid) -> Result<(), http::Erro
         .await?;
     Ok(())
 }
-
-pub async fn revoke_all(session: &Session) -> Result<(), http::Error> {
-    session
-        .api
-        .delete("/cast/revoke-all-tokens")
-        .send()
-        .await?
-        .error_for_code()
-        .await?;
-    Ok(())
-}
