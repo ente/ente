@@ -250,11 +250,11 @@ dependencies {
             }
             because("home_widget requests 1.+, which can resolve to pre-release Glance versions requiring newer Android tooling")
         }
-        implementation("androidx.work:work-runtime:2.8.1") {
-            because("Align work-runtime versions")
+        implementation("androidx.work:work-runtime:2.11.2") {
+            because("Align work-runtime versions and pull Room 2.7.0+ R8 keep rules")
         }
-        implementation("androidx.work:work-runtime-ktx:2.8.1") {
-            because("Align work-runtime-ktx versions")
+        implementation("androidx.work:work-runtime-ktx:2.11.2") {
+            because("Align work-runtime-ktx versions and pull Room 2.7.0+ R8 keep rules")
         }
     }
 }
