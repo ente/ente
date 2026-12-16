@@ -46,7 +46,9 @@ export default function YearInAFlashViewer({
     const hidden = usePageHidden();
     const count = files.length;
     const first = Math.max(0, currentIndex - 7);
-    const end = Math.min(count, currentIndex + 11);
+    let nextIndex = currentIndex + 1;
+    while (status[nextIndex] === "failed") nextIndex++;
+    const end = Math.min(count, Math.max(currentIndex + 11, nextIndex + 1));
     const ready =
         status[currentIndex] === "ready" || status[currentIndex] === "original";
     const failed = status[currentIndex] === "failed";
@@ -104,27 +106,34 @@ export default function YearInAFlashViewer({
             }
         }
     }, [currentIndex, failed, files, onSeek, status]);
-    const last = currentIndex === count - 1;
+    const last = nextIndex === count;
+    const nextReady =
+        status[nextIndex] === "ready" || status[nextIndex] === "original";
+    const playing =
+        ready && started && !paused && !held && !hidden && !finished;
+    const [elapsedIndex, setElapsedIndex] = useState<number>();
     useEffect(() => {
-        if (!ready || !started || paused || held || hidden || finished) return;
+        if (!playing) return;
         const timer = window.setTimeout(
-            () => {
-                if (last) setFinished(true);
-                else onSeek(currentIndex + 1);
-            },
+            () => setElapsedIndex(currentIndex),
             last ? 4200 : duration,
         );
-        return () => window.clearTimeout(timer);
+        return () => {
+            window.clearTimeout(timer);
+            setElapsedIndex(undefined);
+        };
+    }, [playing, currentIndex, last, duration]);
+    useEffect(() => {
+        if (!playing || elapsedIndex !== currentIndex) return;
+        if (last) setFinished(true);
+        else if (nextReady) onSeek(nextIndex);
     }, [
-        ready,
-        started,
-        paused,
-        held,
-        hidden,
-        finished,
-        last,
-        duration,
+        playing,
+        elapsedIndex,
         currentIndex,
+        last,
+        nextReady,
+        nextIndex,
         onSeek,
     ]);
     const handleKey = useEffectEvent((event: KeyboardEvent) => {
