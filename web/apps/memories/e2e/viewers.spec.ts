@@ -1,0 +1,202 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+    encryptBlobBytes,
+    encryptBox,
+    encryptMetadataJSON,
+    generateKey,
+    toB64,
+} from "ente-base/crypto/libsodium";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+// Use the same encrypted share and file payloads as Android, without a test
+// route or a decryption bypass in the production viewer.
+async function openShare(
+    page: Page,
+    details: Record<string, unknown>,
+    count: number,
+    unavailable: number[] = [],
+) {
+    const secret = "MemoriesTest";
+    const key = createHash("sha256").update(secret).digest();
+    const box = await encryptBox(Buffer.from(JSON.stringify(details)), key);
+    const image = await readFile(
+        resolve("apps/memories/public/images/favicon.png"),
+    );
+    const fileKey = await generateKey();
+    const wrapped = await encryptBox(fileKey, key);
+    const payload = await encryptBlobBytes(image, fileKey);
+    const attributes = {
+        decryptionHeader: await toB64(payload.decryptionHeader),
+    };
+    const keys = {
+        encryptedKey: wrapped.encryptedData,
+        keyDecryptionNonce: wrapped.nonce,
+    };
+    const files = await Promise.all(
+        Array.from({ length: count }, async (_, position) => {
+            const creationTime =
+                Date.UTC(2025, Math.floor((position * 12) / count), 5, 12) *
+                1000;
+            const metadata = await encryptMetadataJSON(
+                {
+                    fileType: 0,
+                    title: "test.png",
+                    creationTime,
+                    modificationTime: creationTime,
+                },
+                fileKey,
+            );
+            return {
+                position,
+                ...keys,
+                file: {
+                    ...keys,
+                    id: position + 1,
+                    collectionID: 1,
+                    ownerID: 1,
+                    updationTime: creationTime,
+                    metadata,
+                    file: attributes,
+                    thumbnail: attributes,
+                },
+            };
+        }),
+    );
+    await page.route("**/public-memory/**", async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/info"))
+            return route.fulfill({
+                json: {
+                    memoryShare: {
+                        id: 1,
+                        ...keys,
+                        metadataCipher: box.encryptedData,
+                        metadataNonce: box.nonce,
+                    },
+                },
+            });
+        if (path.endsWith("/files"))
+            return route.fulfill({ json: { files: files.toReversed() } });
+        if (path.includes("/v3/")) return route.fulfill({ status: 404 });
+        if (unavailable.includes(Number(path.split("/").at(-1))))
+            return route.fulfill({ body: Buffer.from("corrupt") });
+        return route.fulfill({ body: Buffer.from(payload.encryptedData) });
+    });
+    await page.goto("/sample#" + secret);
+}
+
+const comparison = {
+    name: "Then & now",
+    format: "thenAndNow",
+    thenYear: 2020,
+    nowYear: 2025,
+    yearsApart: 5,
+};
+const flash = { name: "2025 in a flash", format: "yearInAFlash", year: 2025 };
+
+test("comparison supports dragging, tapping and arrow keys", async ({
+    page,
+}) => {
+    await openShare(page, comparison, 2);
+    const slider = page.getByRole("slider", { name: "Compare then and now" });
+    await expect(slider.locator("img")).toHaveCount(2);
+    await expect(slider).toHaveAttribute("aria-valuenow", "50");
+    const rect = (await slider.boundingBox())!;
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width * 0.75, rect.y + 40);
+    await page.mouse.up();
+    await expect(slider).toHaveAttribute("aria-valuenow", "75");
+    await slider.click({ position: { x: 10, y: 40 } });
+    await expect(slider).toHaveAttribute("aria-valuenow", "100");
+    await slider.press("ArrowLeft");
+    await expect(slider).toHaveAttribute("aria-valuenow", "95");
+});
+
+test("year viewer seeks, pauses and keeps a bounded window", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openShare(page, flash, 100);
+    const slider = page.getByRole("slider", { name: "Seek through photos" });
+    await page.getByRole("button", { name: "Pause playback" }).click();
+    await slider.press("Home");
+    const bounds = (await slider.boundingBox())!;
+    await slider.click({
+        position: { x: bounds.width * 0.75, y: bounds.height / 2 },
+    });
+    await expect(slider).toHaveAttribute("aria-valuenow", "3");
+    await page.mouse.move(
+        bounds.x + bounds.width / 2,
+        bounds.y + bounds.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+        bounds.x + bounds.width / 4,
+        bounds.y + bounds.height / 2,
+    );
+    await page.mouse.up();
+    await expect(slider).toHaveAttribute("aria-valuenow", "5");
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuenow", "100");
+    await expect(page.getByText("December", { exact: true })).toBeVisible();
+    await slider.press("Home");
+    await expect(page.getByText("January", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Resume playback" }).click();
+    await expect(slider).not.toHaveAttribute("aria-valuenow", "1");
+    expect(await page.locator("img").count()).toBeLessThanOrEqual(30);
+});
+
+test("one photo finishes and can replay", async ({ page }) => {
+    await openShare(page, flash, 1);
+    await page.getByRole("button", { name: "Restart memories" }).click();
+    await expect(
+        page.getByRole("button", { name: "Pause playback" }),
+    ).toBeVisible();
+});
+
+for (const [name, metadata] of Object.entries({
+    legacy: { name: "Legacy" },
+    incomplete: comparison,
+    malformed: { ...flash, year: "invalid" },
+})) {
+    test(name + " uses the standard viewer", async ({ page }) => {
+        await openShare(page, metadata, 1);
+        await expect(page.getByText(metadata.name)).toBeVisible();
+        await expect(page.getByRole("slider")).toHaveCount(0);
+    });
+}
+
+test("lane takes precedence over special details", async ({ page }) => {
+    await openShare(
+        page,
+        {
+            ...comparison,
+            kind: "lane",
+            name: "Memory lane",
+            frames: [{ fileID: 1 }, { fileID: 2 }],
+        },
+        2,
+    );
+    await expect(
+        page.getByRole("heading", { name: /memory lane/i }),
+    ).toBeVisible();
+});
+test("skips a missing photo and advances to the next month with photos", async ({
+    page,
+}) => {
+    await openShare(page, flash, 2, [1]);
+    await expect(page.getByText("July", { exact: true })).toBeVisible();
+    await expect(page.getByRole("slider")).toHaveAttribute(
+        "aria-valuenow",
+        "2",
+    );
+});
+test("unavailable comparison shows a retry action", async ({ page }) => {
+    await openShare(page, comparison, 2, [1]);
+    await expect(
+        page.getByRole("button", { name: "Retry loading photos" }),
+    ).toBeVisible();
+});

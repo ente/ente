@@ -104,13 +104,15 @@ export const usePublicMemoryPage = (): UsePublicMemoryPageResult => {
     );
 
     useEffect(() => {
+        if (viewerVariant === "thenAndNow" || viewerVariant === "yearInAFlash")
+            return;
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === "ArrowRight") goToNext();
             else if (e.key === "ArrowLeft") goToPrev();
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [goToNext, goToPrev]);
+    }, [goToNext, goToPrev, viewerVariant]);
 
     return {
         currentIndex,

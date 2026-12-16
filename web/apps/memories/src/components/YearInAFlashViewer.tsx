@@ -1,0 +1,356 @@
+import { Box, CircularProgress, IconButton } from "@mui/material";
+import { fileCreationPhotoDate } from "ente-media/file-metadata";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { usePageHidden } from "../hooks/use-page-hidden";
+import { MemoryThumbnailReel } from "./MemoryThumbnailReel";
+import { PlaybackGlyph } from "./PublicMemoryControls";
+import { PhotoImage } from "./PublicMemoryMedia";
+import type { MemoryViewerProps } from "./PublicMemoryViewerShared";
+import { SharedMemoryHeader, SharedMemoryLayout } from "./SharedMemoryLayout";
+import { Frame, Retry, Stage } from "./SpecialMemory";
+
+// Keep pacing and the sliding thumbnail buffer aligned with YearInAFlashPage.
+function pace(index: number, count: number) {
+    const progress = index / Math.max(1, count - 1);
+    return Math.round(380 + 520 * (1 - Math.sin(Math.PI * progress)) ** 2);
+}
+
+function monthProgress(dates: Date[], index: number) {
+    const totals = Array<number>(12).fill(0);
+    const seen = Array<number>(12).fill(0);
+    dates.forEach((date, i) => {
+        const month = date.getMonth();
+        totals[month]!++;
+        if (i <= index) seen[month]!++;
+    });
+    return totals.map((count, i) =>
+        count ? seen[i]! / count : Number(i < dates[index]!.getMonth()),
+    );
+}
+
+type Status = "original" | "ready" | "fallback" | "failed";
+export default function YearInAFlashViewer({
+    files,
+    currentIndex,
+    memoryName,
+    onSeek,
+}: MemoryViewerProps) {
+    const dates = useMemo(() => files.map(fileCreationPhotoDate), [files]);
+    const [status, setStatus] = useState<Record<number, Status>>({});
+    const [attempt, setAttempt] = useState(0);
+    const [paused, setPaused] = useState(false);
+    const [held, setHeld] = useState(false);
+    const [finished, setFinished] = useState(false);
+    const [started, setStarted] = useState(false);
+    const hidden = usePageHidden();
+    const count = files.length;
+    const first = Math.max(0, currentIndex - 7);
+    const end = Math.min(count, currentIndex + 11);
+    const ready =
+        status[currentIndex] === "ready" || status[currentIndex] === "original";
+    const failed = status[currentIndex] === "failed";
+    const buffered = files
+        .slice(currentIndex, currentIndex + 6)
+        .every((_, i) =>
+            ["ready", "original", "failed"].includes(
+                status[currentIndex + i] ?? "",
+            ),
+        );
+    const duration = pace(currentIndex, count);
+    const fade = Math.min(420, Math.round(duration * 0.75));
+    const date = dates[currentIndex]!;
+    const month = date.toLocaleDateString(undefined, { month: "long" });
+    const seek = (i: number) => {
+        setFinished(false);
+        setStarted(true);
+        onSeek(i);
+    };
+    const toggle = () => {
+        if (finished) {
+            seek(0);
+            setPaused(false);
+        } else setPaused((p) => !p);
+    };
+    useEffect(() => {
+        if (buffered) setStarted(true);
+    }, [buffered]);
+    useEffect(() => {
+        if (!failed) return;
+        const next = files.findIndex(
+            (_, i) => i > currentIndex && status[i] !== "failed",
+        );
+        if (next !== -1) onSeek(next);
+        else {
+            const last = files.findLastIndex(
+                (_, i) => status[i] === "ready" || status[i] === "original",
+            );
+            if (last >= 0) {
+                onSeek(last);
+                setFinished(true);
+            }
+        }
+    }, [currentIndex, failed, files, onSeek, status]);
+    const last = currentIndex === count - 1;
+    useEffect(() => {
+        if (!ready || !started || paused || held || hidden || finished) return;
+        const timer = window.setTimeout(
+            () => {
+                if (last) setFinished(true);
+                else onSeek(currentIndex + 1);
+            },
+            last ? 4200 : duration,
+        );
+        return () => window.clearTimeout(timer);
+    }, [
+        ready,
+        started,
+        paused,
+        held,
+        hidden,
+        finished,
+        last,
+        duration,
+        currentIndex,
+        onSeek,
+    ]);
+    const handleKey = useEffectEvent((event: KeyboardEvent) => {
+        if (
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.target instanceof HTMLAnchorElement
+        )
+            return;
+        switch (event.key) {
+            case "ArrowRight":
+            case "ArrowUp":
+                seek(currentIndex + 1);
+                break;
+            case "ArrowLeft":
+            case "ArrowDown":
+                seek(currentIndex - 1);
+                break;
+            case "Home":
+                seek(0);
+                break;
+            case "End":
+                seek(count - 1);
+                break;
+            case " ":
+                if (event.target instanceof HTMLButtonElement) return;
+                toggle();
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+    });
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => handleKey(event);
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
+    const downAt = useRef(0);
+    const allFailed = files.every((_, i) => status[i] === "failed");
+    return (
+        <SharedMemoryLayout
+            compactLandscape
+            header={
+                <SharedMemoryHeader
+                    title={memoryName}
+                    date={date.toLocaleDateString(undefined, {
+                        month: "long",
+                        day: "numeric",
+                    })}
+                    total={12}
+                    current={date.getMonth()}
+                    fills={monthProgress(dates, currentIndex)}
+                    paused={paused}
+                    duration={duration}
+                />
+            }
+        >
+            <Stage>
+                {allFailed ? (
+                    <Retry
+                        onRetry={() => {
+                            setAttempt(attempt + 1);
+                            setStatus({});
+                            setStarted(false);
+                            onSeek(0);
+                        }}
+                    />
+                ) : (
+                    <>
+                        <Frame
+                            key={attempt}
+                            sx={{
+                                width: "min(94cqw, 64cqh)",
+                                overflow: "hidden",
+                                cursor: "pointer",
+                            }}
+                            onPointerDown={(e) => {
+                                if (
+                                    e.button !== 0 ||
+                                    !e.isPrimary ||
+                                    (e.target instanceof Element &&
+                                        e.target.closest("button"))
+                                )
+                                    return;
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                                downAt.current = performance.now();
+                                setHeld(true);
+                            }}
+                            onPointerUp={(e) => {
+                                if (
+                                    e.currentTarget.hasPointerCapture(
+                                        e.pointerId,
+                                    ) &&
+                                    performance.now() - downAt.current < 300
+                                )
+                                    toggle();
+                            }}
+                            onLostPointerCapture={() => setHeld(false)}
+                        >
+                            {files.slice(first, end).map((file, i) => {
+                                const index = first + i;
+                                const active = index === currentIndex;
+                                const fallback =
+                                    status[index] === "fallback" ||
+                                    status[index] === "original";
+                                return (
+                                    <Box
+                                        key={file.id}
+                                        aria-hidden={!active}
+                                        sx={{
+                                            position: "absolute",
+                                            inset: 0,
+                                            pointerEvents: "none",
+                                        }}
+                                        style={{
+                                            opacity: active ? 1 : 0,
+                                            transition: `opacity ${fade}ms ease-in-out`,
+                                        }}
+                                    >
+                                        <PhotoImage
+                                            file={file}
+                                            fillFrame
+                                            objectFit="cover"
+                                            thumbnailOnly={
+                                                !fallback &&
+                                                status[index] !== "failed"
+                                            }
+                                            showLoadingOverlay={false}
+                                            onDisplay={(available) =>
+                                                setStatus((prev) => {
+                                                    const value = available
+                                                        ? fallback
+                                                            ? "original"
+                                                            : "ready"
+                                                        : fallback
+                                                          ? "failed"
+                                                          : "fallback";
+                                                    if (
+                                                        prev[index] === value ||
+                                                        prev[index] === "failed"
+                                                    )
+                                                        return prev;
+                                                    return {
+                                                        ...prev,
+                                                        [index]: value,
+                                                    };
+                                                })
+                                            }
+                                        />
+                                    </Box>
+                                );
+                            })}
+                            {(!started || !ready) && (
+                                <CircularProgress
+                                    color="inherit"
+                                    sx={{
+                                        position: "absolute",
+                                        top: "45%",
+                                        left: "45%",
+                                    }}
+                                />
+                            )}
+                            <Box
+                                sx={{
+                                    position: "absolute",
+                                    inset: "auto 0 0",
+                                    background:
+                                        "linear-gradient(transparent,#0009)",
+                                    pt: "18%",
+                                    pb: "8%",
+                                    textAlign: "center",
+                                    fontSize: "clamp(10px, 4cqh, 16px)",
+                                    fontWeight: 700,
+                                    letterSpacing: 3,
+                                    textTransform: "uppercase",
+                                    pointerEvents: "none",
+                                }}
+                            >
+                                <Box
+                                    key={month}
+                                    sx={{
+                                        "@keyframes roll": {
+                                            from: {
+                                                opacity: 0,
+                                                transform: "translateY(8px)",
+                                            },
+                                            to: {
+                                                opacity: 1,
+                                                transform: "translateY(0)",
+                                            },
+                                        },
+                                        animation: "roll 280ms ease-out",
+                                    }}
+                                >
+                                    {month}
+                                </Box>
+                            </Box>
+                            <IconButton
+                                aria-label={
+                                    finished
+                                        ? "Restart memories"
+                                        : paused
+                                          ? "Resume playback"
+                                          : "Pause playback"
+                                }
+                                onClick={toggle}
+                                sx={{
+                                    position: "absolute",
+                                    backgroundColor: "#0006",
+                                    width: 44,
+                                    height: 44,
+                                    top: 12,
+                                    right: 12,
+                                    "&:hover": { backgroundColor: "#0009" },
+                                }}
+                            >
+                                <PlaybackGlyph paused={paused || finished} />
+                            </IconButton>
+                        </Frame>
+                        <Box
+                            sx={{
+                                height: "18cqh",
+                                width: "min(100%, 125cqh)",
+                                mt: "2cqh",
+                                display: "flex",
+                                justifyContent: "center",
+                            }}
+                        >
+                            <MemoryThumbnailReel
+                                files={files}
+                                currentIndex={currentIndex}
+                                onSeek={seek}
+                                onHold={setHeld}
+                            />
+                        </Box>
+                    </>
+                )}
+            </Stage>
+        </SharedMemoryLayout>
+    );
+}
