@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
 }
 
 group 'io.ente.background'
@@ -10,9 +9,6 @@ android {
     namespace 'io.ente.background'
     defaultConfig {
         minSdkVersion 26
-    }
-    sourceSets {
-        main.java.srcDirs += 'src/main/kotlin'
     }
     testOptions {
         unitTests.includeAndroidResources = true
