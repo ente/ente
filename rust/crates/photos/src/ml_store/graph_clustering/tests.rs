@@ -985,3 +985,22 @@ fn a_cluster_named_for_two_people_takes_no_joins() {
     assert_eq!(update.person_joins, 0);
     assert_ne!(cluster_of(&store, 10), "alice-cluster");
 }
+
+#[test]
+fn a_cluster_whose_members_outside_the_run_do_not_match_stays_unnamed() {
+    let (_directory, store) = open();
+    alice(&store);
+    seed(&store, &[(8, 90.0), (9, 92.0)]);
+    regrouped(&store, &request(1..=9, RegroupPolicy::WhenDue));
+    add(&store, &[(5, 1.0), (12, 150.0), (13, 152.0), (14, 154.0)]);
+    assign(
+        &store,
+        &[(5, "loose"), (12, "loose"), (13, "loose"), (14, "loose")],
+    );
+    add(&store, &[(7, 3.0)]);
+
+    updated(&store, &request(1..=9, RegroupPolicy::Never));
+
+    assert_eq!(cluster_of(&store, 12), "loose");
+    assert_eq!(clusters(&store)["alice-cluster"], [1, 2, 3, 4]);
+}

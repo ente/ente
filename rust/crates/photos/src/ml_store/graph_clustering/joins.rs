@@ -139,21 +139,50 @@ impl MlStore {
         let Some(mut joins) = self.person_joins(&request.rejected_faces)? else {
             return Ok(vec![None; groups.len()]);
         };
-        let mut candidates = Vec::with_capacity(groups.len());
+        let mut moving_ids = Vec::with_capacity(groups.len());
+        let mut outside_run = Vec::with_capacity(groups.len());
         for group in groups {
             let mut moving: Vec<String> = group
                 .faces
                 .iter()
                 .map(|&face| faces[face].face_id.clone())
                 .collect();
+            let mut outside = Vec::new();
             if let Some(cluster_id) = group.moves_cluster {
-                moving.extend(self.db.get_face_ids_for_cluster(cluster_id)?);
+                let in_run: HashSet<&str> = moving.iter().map(String::as_str).collect();
+                let stored = self.db.get_face_ids_for_cluster(cluster_id)?;
+                let outside_ids: Vec<String> = stored
+                    .iter()
+                    .filter(|face_id| !in_run.contains(face_id.as_str()))
+                    .cloned()
+                    .collect();
+                outside = self
+                    .db
+                    .get_faces_for_clustering_by_ids(&outside_ids)?
+                    .into_iter()
+                    .filter(|face| face.embedding.as_deref().is_some_and(is_clusterable))
+                    .collect();
+                moving.extend(stored);
             }
             moving.sort();
             moving.dedup();
-            let group_faces = group.faces.iter().map(|&face| &faces[face]).collect();
-            candidates.push(joins.candidate(group_faces, &moving));
+            moving_ids.push(moving);
+            outside_run.push(outside);
         }
+        let candidates: Vec<Candidate<'_>> = groups
+            .iter()
+            .zip(&moving_ids)
+            .zip(&outside_run)
+            .map(|((group, moving), outside)| {
+                let group_faces = group
+                    .faces
+                    .iter()
+                    .map(|&face| &faces[face])
+                    .chain(outside)
+                    .collect();
+                joins.candidate(group_faces, moving)
+            })
+            .collect();
         joins.decide(self, &candidates)
     }
 
