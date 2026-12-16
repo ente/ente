@@ -1,98 +1,25 @@
-import "package:dio/dio.dart";
-
-class CastInfo {
-  final int collectionID;
-  final String deviceIP;
-  final String deviceID;
-  final DateTime lastUsedAt;
-  final String? deviceName;
-
-  CastInfo({
-    required this.collectionID,
-    required this.deviceIP,
-    required this.deviceID,
-    required this.lastUsedAt,
-    required this.deviceName,
-  });
-
-  factory CastInfo.fromJson(dynamic json) {
-    return CastInfo(
-      collectionID: json["collectionID"],
-      deviceIP: json["deviceIP"],
-      deviceID: json["deviceID"],
-      lastUsedAt: DateTime.fromMicrosecondsSinceEpoch(json["lastUsedAt"]),
-      deviceName: json["deviceName"],
-    );
-  }
-}
+import "package:photos/service_locator.dart";
+import "package:photos/services/authenticated_session.dart";
+import "package:photos/src/rust/api/cast_api.dart";
 
 class CastGateway {
-  final Dio _enteDio;
+  const CastGateway();
 
-  CastGateway(this._enteDio);
-
-  Future<({String publicKey, String? pqPublicKey})?> getPublicKeys(
-    String deviceCode,
-  ) async {
-    try {
-      final response = await _enteDio.get("/cast/device-info/$deviceCode");
-      return (
-        publicKey: response.data["publicKey"] as String,
-        pqPublicKey: response.data["pqPublicKey"] as String?,
-      );
-    } catch (e) {
-      if (e is DioException && e.response != null) {
-        if (e.response!.statusCode == 404) {
-          return null;
-        } else if (e.response!.statusCode == 403) {
-          throw CastIPMismatchException();
-        } else {
-          rethrow;
-        }
-      }
-      rethrow;
-    }
-  }
-
-  Future<List<CastInfo>> getAllCastSessions() async {
-    final response = await _enteDio.get("/cast/device-info");
-    final devices = response.data['devices'] as List<dynamic>;
-    return devices.map((session) => CastInfo.fromJson(session)).toList();
-  }
-
-  Future<String?> publishCastPayload(
-    String code,
-    String castPayload,
-    int collectionID,
-    String castToken,
-  ) async {
-    final response = await _enteDio.post(
-      "/cast/cast-data",
-      data: {
-        "deviceCode": code,
-        "encPayload": castPayload,
-        "collectionID": collectionID,
-        "castToken": castToken,
-      },
+  Future<String?> pair(String code, int collectionID) async {
+    final collection = collectionsService.getCollectionByID(collectionID);
+    return pairCast(
+      session: authenticatedSession(),
+      code: code,
+      collectionId: collectionID,
+      collectionKey: collectionsService.getCollectionKey(collectionID),
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
     );
-    final data = response.data;
-    final deviceID = data is Map ? data["deviceID"] : null;
-    return deviceID is String && deviceID.isNotEmpty ? deviceID : null;
   }
 
-  Future<void> revokeAllTokens() async {
-    await _enteDio.delete("/cast/revoke-all-tokens");
-  }
+  Future<List<CastSession>> getAllCastSessions() async =>
+      listCastSessions(session: authenticatedSession());
 
-  Future<void> revokeSession(CastInfo session) async {
-    await revokeSessionByID(session.deviceID);
-  }
-
-  Future<void> revokeSessionByID(String deviceID) async {
-    await _enteDio.delete("/cast/device-info/$deviceID");
-  }
-}
-
-class CastIPMismatchException implements Exception {
-  CastIPMismatchException();
+  Future<void> revokeSessionByID(String deviceID) async =>
+      revokeCastSession(session: authenticatedSession(), deviceId: deviceID);
 }
