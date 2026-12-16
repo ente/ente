@@ -696,6 +696,7 @@ fn strip_png<R: Read + Seek, W: Write>(
     let mut chunks = Vec::new();
     let mut saw_ihdr = false;
     let mut saw_iend = false;
+    let mut saw_iccp = false;
     let mut exif_ranges = Vec::new();
 
     while offset < total_len {
@@ -733,8 +734,12 @@ fn strip_png<R: Read + Seek, W: Write>(
                 break;
             }
             b"iCCP" => {
-                if let Ok(compressed) = validate_png_iccp_chunk(input, offset + 8, chunk.len, false)
+                if !saw_iccp
+                    && let Ok(compressed) =
+                        validate_png_iccp_chunk(input, offset + 8, chunk.len, false)
+                    && compressed.len() + 5 <= MAX_ICC_PROFILE_BYTES
                 {
+                    saw_iccp = true;
                     chunks.push(PngChunk::Iccp(compressed));
                 }
             }
@@ -782,12 +787,17 @@ fn strip_png<R: Read + Seek, W: Write>(
 fn verify_png_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Result<(), Error> {
     let mut offset = 8u64;
     let mut saw_iend = false;
+    let mut saw_iccp = false;
     while offset < total_len {
         let chunk = read_png_chunk_header(source, offset, total_len)?;
         if !is_allowed_png_chunk(chunk.kind) {
             return Err(Error::Malformed("disallowed PNG chunk"));
         }
         if &chunk.kind == b"iCCP" {
+            if saw_iccp {
+                return Err(Error::Malformed("duplicate PNG ICC profile"));
+            }
+            saw_iccp = true;
             validate_png_iccp_chunk(source, offset + 8, chunk.len, true)?;
         }
         offset += chunk.total;

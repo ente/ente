@@ -1,7 +1,7 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class SharePrepareDialog extends StatelessWidget {
   const SharePrepareDialog({
