@@ -1,5 +1,7 @@
 import { isExtension } from "ente-base/app";
-import { masterKeyFromSession } from "./account-keys";
+import { clearSessionStorage } from "ente-base/session-storage";
+import { savedAuthToken } from "ente-base/token";
+import { getAuthenticatorEntityKey } from "./remote";
 
 interface ExtensionStorage {
     get: (key: string) => Promise<Record<string, unknown>>;
@@ -61,26 +63,34 @@ const focusOrOpenSignIn = async () => {
     });
 };
 
-export const shareExtensionUnlock = async () => {
+export const shareExtensionUnlock = async (authenticatorKey: string | null) => {
     const [{ signInTabID }, tab] = await Promise.all([
         chrome.storage.session.get("signInTabID"),
         chrome.tabs.getCurrent(),
     ]);
-    if (tab?.id === undefined || signInTabID !== tab.id) return;
-    const masterKey = await masterKeyFromSession();
-    if (!masterKey) return;
-    await chrome.storage.session.set({ masterKey });
+    if (tab?.id === undefined || signInTabID !== tab.id) {
+        clearSessionStorage();
+        throw new Error("Unexpected extension sign-in tab");
+    }
+    await chrome.storage.session.set({ authenticatorKey });
+    clearSessionStorage();
     await chrome.storage.session.remove("signInTabID");
     await chrome.tabs.remove(tab.id);
 };
 
-export const extensionMasterKey = async () => {
-    const { masterKey } = await chrome.storage.session.get("masterKey");
-    return typeof masterKey === "string" ? masterKey : undefined;
+export const extensionSession = async () => {
+    if (!(await savedAuthToken())) return "login";
+    const { authenticatorKey } =
+        await chrome.storage.session.get("authenticatorKey");
+    if (typeof authenticatorKey === "string") return { authenticatorKey };
+    // The first code may have been added on mobile since sign-in.
+    if (authenticatorKey === null && !(await getAuthenticatorEntityKey()))
+        return { authenticatorKey: null };
+    return "unlock";
 };
 
 export const clearExtensionUnlock = async () =>
-    chrome.storage.session.remove("masterKey");
+    chrome.storage.session.remove("authenticatorKey");
 
 export const isExtensionLogoutPending = async () =>
     (await chrome.storage.local.get("logoutPending")).logoutPending === true;

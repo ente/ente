@@ -1,8 +1,5 @@
 import { authPageConfig } from "@/auth-page-config";
-import {
-    isExtensionLogoutPending,
-    shareExtensionUnlock,
-} from "@/services/extension";
+import { isExtensionLogoutPending } from "@/services/extension";
 import { authLogout } from "@/services/logout";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
@@ -25,7 +22,6 @@ import {
 } from "ente-base/components/utils/hooks-app";
 import { authTheme } from "ente-base/components/utils/theme";
 import { BaseContext, deriveBaseContext } from "ente-base/context";
-import log from "ente-base/log";
 import { logStartupBanner } from "ente-base/log-web";
 import { t } from "i18next";
 import type { AppProps } from "next/app";
@@ -53,11 +49,6 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
                 url,
                 window.location.href,
             );
-            if (pathname === "/auth") {
-                void shareExtensionUnlock().catch((error: unknown) =>
-                    log.error("Failed to unlock the extension popup", error),
-                );
-            }
             if (pathname.endsWith(".html")) return;
             const file = pathname == "/" ? "/index.html" : `${pathname}.html`;
             window.history.replaceState(

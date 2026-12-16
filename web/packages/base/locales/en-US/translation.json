@@ -1026,6 +1026,8 @@
     "auth_next": "next",
     "auth_download_mobile_app": "Download our mobile app to manage your secrets",
     "auth_search_codes": "Search codes",
+    "auth_load_codes_failed": "Couldn’t load your codes",
+    "auth_copy_code_failed": "Couldn’t copy code",
     "auth_edit_in_mobile_app": "Add or edit your codes in the mobile app.",
     "auth_get_the_app": "Get the app",
     "auth_get_mobile_app": "Get the mobile app",

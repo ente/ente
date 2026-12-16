@@ -1,3 +1,4 @@
+import { clearExtensionUnlock, isExtensionPopup } from "@/services/extension";
 import { openMobileAppDownload } from "@/utils/mobile-app";
 import {
     Cancel01Icon,
@@ -5,6 +6,7 @@ import {
     MoreVerticalIcon,
     Search01Icon,
     SmartPhone01Icon,
+    SquareLock01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -207,7 +209,7 @@ const searchShortcutLabel = () =>
     /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 const AccountMenu: React.FC = () => {
-    const { logout, showMiniDialog } = useBaseContext();
+    const { logout, showMiniDialog, onGenericError } = useBaseContext();
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 
     const close = () => setAnchorEl(null);
@@ -215,6 +217,14 @@ const AccountMenu: React.FC = () => {
     const handleGetApp = () => {
         close();
         openMobileAppDownload();
+    };
+
+    const handleLock = () => {
+        close();
+        void clearExtensionUnlock().then(
+            () => window.location.reload(),
+            onGenericError,
+        );
     };
 
     const handleLogout = () => {
@@ -291,6 +301,16 @@ const AccountMenu: React.FC = () => {
                     {t("auth_get_mobile_app")}
                 </MenuItem>
                 <Divider sx={{ my: "4px !important" }} />
+                {isExtensionPopup() && (
+                    <MenuItem onClick={handleLock} sx={menuItemSx}>
+                        <HugeiconsIcon
+                            icon={SquareLock01Icon}
+                            size={18}
+                            strokeWidth={1.8}
+                        />
+                        {t("lock")}
+                    </MenuItem>
+                )}
                 <MenuItem
                     onClick={handleLogout}
                     sx={{ ...menuItemSx, color: "critical.main" }}

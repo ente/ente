@@ -9,14 +9,23 @@ execSync("npm run build:auth", {
 });
 
 const appDir = path.join(import.meta.dirname, "../apps/auth");
-const extensionDir = path.join(appDir, "out");
+const extensionDir = path.join(appDir, "dist/extension");
 
 fs.renameSync(
     path.join(extensionDir, "_next"),
     path.join(extensionDir, "next"),
 );
-fs.rmSync(path.join(extensionDir, "_headers"), { force: true });
-fs.rmSync(path.join(extensionDir, "_redirects"), { force: true });
+for (const name of [
+    "_headers",
+    "_redirects",
+    ".well-known",
+    "robots.txt",
+    "share.html",
+    "404.html",
+    "passkeys/finish.html",
+]) {
+    fs.rmSync(path.join(extensionDir, name), { recursive: true, force: true });
+}
 
 for (const entry of fs.readdirSync(extensionDir, {
     recursive: true,
@@ -31,8 +40,20 @@ for (const entry of fs.readdirSync(extensionDir, {
 
 fs.cpSync(path.join(appDir, "extension"), extensionDir, { recursive: true });
 
-const popup = path.join(extensionDir, "auth.html");
+for (const name of fs.readdirSync(extensionDir)) {
+    if (name.startsWith("_"))
+        throw new Error(`Reserved extension path: ${name}`);
+}
+
+const manifest = JSON.parse(
+    fs.readFileSync(path.join(extensionDir, "manifest.json"), "utf8"),
+);
+const popup = path.join(
+    extensionDir,
+    manifest.action.default_popup.split("?")[0],
+);
 const html = fs.readFileSync(popup, "utf8");
+if (!html.includes("<head>")) throw new Error("Missing popup <head>");
 const popupStyle = `<style>
     body { min-width: 400px; min-height: 284px; margin: 0; }
     @keyframes delaySpinner { from { visibility: hidden; } }

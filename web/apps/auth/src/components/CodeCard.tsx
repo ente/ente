@@ -1,6 +1,6 @@
 import { generateOTPs, type Code } from "@/services/code";
 import { prettyFormatCode } from "@/utils/format";
-import { Tick02Icon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
     Box,
@@ -48,7 +48,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
     const [otp, setOTP] = useState("");
     const [nextOTP, setNextOTP] = useState("");
     const [errorMessage, setErrorMessage] = useState("");
-    const [isCopied, setIsCopied] = useState(false);
+    const [copyStatus, setCopyStatus] = useState<"copied" | "failed">();
 
     const regen = useCallback(() => {
         try {
@@ -80,16 +80,23 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
     }, [code, timeOffset, regen]);
 
     useEffect(() => {
-        if (!isCopied) return;
-        const timeout = setTimeout(() => setIsCopied(false), 1500);
+        if (!copyStatus) return;
+        const timeout = setTimeout(
+            () => setCopyStatus(undefined),
+            copyStatus === "failed" ? 3000 : 1500,
+        );
         return () => clearTimeout(timeout);
-    }, [isCopied]);
+    }, [copyStatus]);
 
-    const copyCode = () =>
-        void navigator.clipboard
-            .writeText(otp)
-            .then(() => setIsCopied(true))
-            .catch((e: unknown) => log.error("Failed to copy code", e));
+    const copyCode = async () => {
+        try {
+            await navigator.clipboard.writeText(otp);
+            setCopyStatus("copied");
+        } catch (e) {
+            log.error("Failed to copy code", e);
+            setCopyStatus("failed");
+        }
+    };
 
     if (errorMessage) {
         return <UnparseableCodeCard {...{ code, errorMessage }} />;
@@ -99,7 +106,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
 
     return (
         <ButtonBase
-            onClick={copyCode}
+            onClick={() => void copyCode()}
             sx={cardSurfaceSx(isPinned, true)}
             aria-label={[code.issuer, code.account, prettyFormatCode(otp)]
                 .filter((s) => !!s)
@@ -168,24 +175,34 @@ export const CodeCard: React.FC<CodeCardProps> = ({ code, timeOffset }) => {
                     >
                         {prettyFormatCode(otp)}
                     </Typography>
-                    {isCopied ? (
+                    {copyStatus ? (
                         <Stack
+                            role="status"
                             direction="row"
                             sx={{
                                 gap: 0.5,
                                 alignItems: "center",
-                                color: progressColor,
+                                color:
+                                    copyStatus === "failed"
+                                        ? "critical.main"
+                                        : progressColor,
                                 fontSize: 14,
                                 fontWeight: 600,
                                 pb: "4px",
                             }}
                         >
                             <HugeiconsIcon
-                                icon={Tick02Icon}
+                                icon={
+                                    copyStatus === "failed"
+                                        ? AlertCircleIcon
+                                        : Tick02Icon
+                                }
                                 size={18}
                                 strokeWidth={2.5}
                             />
-                            {t("copied")}
+                            {copyStatus === "failed"
+                                ? t("auth_copy_code_failed")
+                                : t("copied")}
                         </Stack>
                     ) : (
                         <Stack sx={{ ml: "auto", alignItems: "flex-end" }}>

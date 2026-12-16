@@ -16,16 +16,15 @@ export interface AuthCodesAndTimeOffset {
     timeOffset?: number;
 }
 
-export const getAuthCodesAndTimeOffset = async (
-    masterKey: string,
-): Promise<AuthCodesAndTimeOffset> => {
-    const authenticatorEntityKey = await getAuthenticatorEntityKey();
-    if (!authenticatorEntityKey) return { codes: [] };
+export const getAuthenticatorKey = async (masterKey: string) => {
+    const remote = await getAuthenticatorEntityKey();
+    return remote ? decryptAuthenticatorKey(remote, masterKey) : null;
+};
 
-    const authenticatorKey = await decryptAuthenticatorKey(
-        authenticatorEntityKey,
-        masterKey,
-    );
+export const getAuthCodesAndTimeOffset = async (
+    authenticatorKey: string | null,
+): Promise<AuthCodesAndTimeOffset> => {
+    if (authenticatorKey === null) return { codes: [] };
 
     const { entities, timeOffset } =
         await authenticatorEntityDiff(authenticatorKey);
@@ -156,7 +155,7 @@ const AuthenticatorEntityKey = z.object({
 
 type AuthenticatorEntityKey = z.infer<typeof AuthenticatorEntityKey>;
 
-const getAuthenticatorEntityKey = async (): Promise<
+export const getAuthenticatorEntityKey = async (): Promise<
     AuthenticatorEntityKey | undefined
 > => {
     const res = await fetch(await apiURL("/authenticator/key"), {

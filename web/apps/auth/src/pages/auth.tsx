@@ -6,84 +6,98 @@ import { GetAppPrompt } from "@/components/GetAppPrompt";
 import { masterKeyFromSession } from "@/services/account-keys";
 import type { Code } from "@/services/code";
 import {
-    extensionMasterKey,
+    extensionSession,
     isExtensionPopup,
     openExtensionSignIn,
+    shareExtensionUnlock,
 } from "@/services/extension";
-import { getAuthCodesAndTimeOffset } from "@/services/remote";
+import {
+    getAuthCodesAndTimeOffset,
+    getAuthenticatorKey,
+} from "@/services/remote";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import { Box, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { Button as AuthButton } from "ente-accounts/components/auth/Button";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
 import { stashRedirect } from "ente-accounts/services/redirect";
+import { isExtension } from "ente-base/app";
 import { LoadingIndicator } from "ente-base/components/loaders";
 import { useBaseContext } from "ente-base/context";
 import { isHTTP401Error } from "ente-base/http";
 import log from "ente-base/log";
 import { t } from "i18next";
 import { useRouter } from "next/router";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 const Page: React.FC = () => {
-    const { logout, showMiniDialog } = useBaseContext();
+    const { logout, showMiniDialog, onGenericError } = useBaseContext();
 
     const router = useRouter();
     const [codes, setCodes] = useState<Code[]>([]);
     const [timeOffset, setTimeOffset] = useState(0);
-    const [hasFetched, setHasFetched] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
-    const [isPopup, setIsPopup] = useState(false);
-    const [isLocked, setIsLocked] = useState(false);
+    const [view, setView] = useState<
+        "loading" | "login" | "unlock" | "error" | "codes"
+    >("loading");
 
-    useEffect(() => {
-        const popup = isExtensionPopup();
-        setIsPopup(popup);
-        const fetchCodes = async () => {
-            const masterKey = await (popup
-                ? extensionMasterKey()
-                : masterKeyFromSession());
-            if (!masterKey) {
-                if (popup) {
-                    setIsLocked(true);
+    const fetchCodes = useCallback(async () => {
+        setView("loading");
+        try {
+            let authenticatorKey;
+            if (isExtensionPopup()) {
+                const session = await extensionSession();
+                if (typeof session === "string") {
+                    setView(session);
                     return;
                 }
-                stashRedirect("/auth");
-                void router.push("/");
+                authenticatorKey = session.authenticatorKey;
+            } else {
+                const masterKey = await masterKeyFromSession();
+                if (!masterKey) {
+                    stashRedirect("/auth");
+                    void router.push("/");
+                    return;
+                }
+                authenticatorKey = await getAuthenticatorKey(masterKey);
+                if (isExtension) {
+                    await shareExtensionUnlock(authenticatorKey);
+                    return;
+                }
+            }
+            const { codes, timeOffset } =
+                await getAuthCodesAndTimeOffset(authenticatorKey);
+            setCodes(codes);
+            setTimeOffset(timeOffset ?? 0);
+        } catch (e) {
+            log.error("Failed to fetch codes", e);
+            if (isHTTP401Error(e)) {
+                showMiniDialog(sessionExpiredDialogAttributes(logout));
                 return;
             }
-
-            try {
-                const { codes, timeOffset } =
-                    await getAuthCodesAndTimeOffset(masterKey);
-                setCodes(codes);
-                setTimeOffset(timeOffset ?? 0);
-            } catch (e) {
-                log.error("Failed to fetch codes", e);
-                if (isHTTP401Error(e))
-                    showMiniDialog(sessionExpiredDialogAttributes(logout));
+            if (isExtension) {
+                setView("error");
+                return;
             }
-            setHasFetched(true);
-        };
-        void fetchCodes();
+        }
+        setView("codes");
     }, [router, logout, showMiniDialog]);
 
-    const lcSearch = searchTerm.toLowerCase();
-    const filteredCodes = codes.filter(
-        (code) =>
-            code.issuer.toLowerCase().includes(lcSearch) ||
-            code.account?.toLowerCase().includes(lcSearch) ||
-            code.codeDisplay?.note?.toLowerCase().includes(lcSearch),
-    );
+    useEffect(() => void fetchCodes(), [fetchCodes]);
 
-    if (isLocked) {
+    if (view === "loading") return <LoadingIndicator />;
+
+    const isPopup = isExtensionPopup();
+    if (view === "login" || view === "unlock") {
         return (
             <Box sx={{ width: 400 }}>
                 <AuthShell viewportHeight="auto">
                     <AuthButton
                         fullWidth
-                        onClick={() => void openExtensionSignIn()}
+                        onClick={() =>
+                            void openExtensionSignIn().catch(onGenericError)
+                        }
                     >
-                        {t("login")}
+                        {view === "unlock" ? t("unlock") : t("login")}
                         <OpenInNewIcon
                             sx={{
                                 ml: 1,
@@ -97,13 +111,48 @@ const Page: React.FC = () => {
         );
     }
 
-    if (!hasFetched) {
-        return <LoadingIndicator />;
+    if (view === "error" && !isPopup) {
+        return (
+            <AuthShell>
+                <Typography role="alert">{t("generic_error_retry")}</Typography>
+                <AuthButton fullWidth onClick={() => void fetchCodes()}>
+                    {t("retry")}
+                </AuthButton>
+            </AuthShell>
+        );
     }
+
+    const lcSearch = searchTerm.toLowerCase();
+    const filteredCodes = codes.filter(
+        (code) =>
+            code.issuer.toLowerCase().includes(lcSearch) ||
+            code.account?.toLowerCase().includes(lcSearch) ||
+            code.codeDisplay?.note?.toLowerCase().includes(lcSearch),
+    );
 
     const layout = (
         <AuthLayout searchTerm={searchTerm} onSearchTermChange={setSearchTerm}>
-            {codes.length == 0 ? (
+            {view === "error" ? (
+                <Stack
+                    sx={{
+                        flex: 1,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 2,
+                        p: 3,
+                    }}
+                >
+                    <Typography role="alert" variant="h6">
+                        {t("auth_load_codes_failed")}
+                    </Typography>
+                    <Button
+                        variant="contained"
+                        onClick={() => void fetchCodes()}
+                    >
+                        {t("retry")}
+                    </Button>
+                </Stack>
+            ) : codes.length == 0 ? (
                 <EmptyState />
             ) : (
                 <Stack
