@@ -2,6 +2,7 @@
     "extends": "ente-build-config/tsconfig-next.json",
     "include": [
         "src",
+        "e2e",
         "next-env.d.ts",
         "../../packages/base/global-electron.d.ts",
         "../../packages/base/global-css.d.ts",

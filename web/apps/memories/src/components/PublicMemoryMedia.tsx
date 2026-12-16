@@ -76,12 +76,14 @@ function MediaLoadingOverlay() {
 
 export interface PhotoImageProps {
     file: EnteFile;
+    onDisplay?: (available: boolean) => void;
     onFullLoad?: () => void;
     onThumbnailResolved?: () => void;
     enableFullLoad?: boolean;
     fillFrame?: boolean;
     objectFit?: "contain" | "cover";
     thumbnailOnly?: boolean;
+    originalOnly?: boolean;
     cropRect?: PublicMemoryShareFrameCrop;
     cropContainerAspectRatio?: number;
     mediaAspectRatio?: number;
@@ -91,18 +93,26 @@ export interface PhotoImageProps {
 
 export function PhotoImage({
     file,
+    onDisplay,
     onFullLoad,
     onThumbnailResolved,
     enableFullLoad = true,
     fillFrame,
     objectFit = "contain",
     thumbnailOnly = false,
+    originalOnly = false,
     cropRect,
     cropContainerAspectRatio,
     mediaAspectRatio,
     onAspectRatio,
     showLoadingOverlay = true,
 }: PhotoImageProps) {
+    const [thumbnailFailed, setThumbnailFailed] = useState(false);
+    const [originalFailed, setOriginalFailed] = useState(false);
+    useEffect(() => {
+        if (thumbnailFailed && (thumbnailOnly || originalFailed))
+            onDisplay?.(false);
+    }, [thumbnailFailed, originalFailed, thumbnailOnly, onDisplay]);
     const [thumbnailURL, setThumbnailURL] = useState<string | undefined>(
         undefined,
     );
@@ -168,6 +178,8 @@ export function PhotoImage({
 
     useEffect(() => {
         let cancelled = false;
+        setThumbnailFailed(originalOnly);
+        setOriginalFailed(false);
         setIsLoading(true);
         setThumbnailURL(undefined);
         setFullImageURL(undefined);
@@ -187,11 +199,13 @@ export function PhotoImage({
 
                 if (nextThumbnailURL) {
                     setThumbnailURL(nextThumbnailURL);
-                } else if (thumbnailOnly) {
-                    setIsLoading(false);
+                } else {
+                    setThumbnailFailed(true);
+                    if (thumbnailOnly) setIsLoading(false);
                 }
             } catch (error) {
                 log.error("Failed to load thumbnail", error);
+                if (!cancelled) setThumbnailFailed(true);
                 if (!cancelled && thumbnailOnly) {
                     setIsLoading(false);
                 }
@@ -202,12 +216,12 @@ export function PhotoImage({
             }
         };
 
-        void loadThumbnail();
+        if (!originalOnly) void loadThumbnail();
 
         return () => {
             cancelled = true;
         };
-    }, [file, signalThumbnailResolved, thumbnailOnly]);
+    }, [file, signalThumbnailResolved, thumbnailOnly, originalOnly]);
 
     useEffect(() => {
         if (!onFullLoad) {
@@ -270,6 +284,7 @@ export function PhotoImage({
             } catch (error) {
                 log.error("Failed to load full image", error);
                 if (!isStaleLoad()) {
+                    setOriginalFailed(true);
                     signalReady();
                 }
             }
@@ -301,6 +316,7 @@ export function PhotoImage({
         (event: SyntheticEvent<HTMLImageElement>) => {
             const image = event.currentTarget;
             reportAspectRatio(image.naturalWidth, image.naturalHeight);
+            onDisplay?.(true);
             const isFullImageLoad =
                 !thumbnailOnly &&
                 !!fullImageURL &&
@@ -310,7 +326,13 @@ export function PhotoImage({
                 signalReady();
             }
         },
-        [fullImageURL, reportAspectRatio, signalReady, thumbnailOnly],
+        [
+            onDisplay,
+            fullImageURL,
+            reportAspectRatio,
+            signalReady,
+            thumbnailOnly,
+        ],
     );
 
     const handleImageError = useCallback(
@@ -321,8 +343,10 @@ export function PhotoImage({
             setIsLoading(false);
 
             if (!thumbnailOnly && fullImageURL && failedURL === fullImageURL) {
+                setOriginalFailed(true);
                 setFullImageURL(undefined);
             } else if (thumbnailURL && failedURL === thumbnailURL) {
+                setThumbnailFailed(true);
                 setThumbnailURL(undefined);
             }
 
