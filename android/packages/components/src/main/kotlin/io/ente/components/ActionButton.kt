@@ -156,7 +156,7 @@ private fun actionColors(
     }
     return when (variant) {
         ActionVariant.Primary ->
-            ActionColors(if (pressed) palette.primaryDarker else palette.primary, Color.White)
+            ActionColors(if (pressed) palette.primaryDarker else palette.primary, palette.onPrimary)
         ActionVariant.Secondary ->
             ActionColors(if (pressed) palette.fillDarkest else palette.fill, palette.text)
         ActionVariant.Neutral -> ActionColors(palette.text, palette.reverseText)

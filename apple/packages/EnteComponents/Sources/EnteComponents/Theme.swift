@@ -7,9 +7,24 @@ public enum EnteApp: Sendable {
     case locker
 }
 
+public enum ThemeMode: String, CaseIterable, Sendable {
+    case system
+    case light
+    case dark
+
+    public var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 public struct Palette: Sendable {
     public let isDark: Bool
     public let primary: Color
+    public let onPrimary: Color
     public let primarySurface: Color
     public let primaryDark: Color
     public let primaryDarker: Color
@@ -19,6 +34,7 @@ public struct Palette: Sendable {
     public let disabledText: Color
     public let reverseText: Color
     public let background: Color
+    public let inverseBackground: Color
     public let surface: Color
     public let fill: Color
     public let fillDarker: Color
@@ -57,6 +73,7 @@ public struct Palette: Sendable {
         return Palette(
             isDark: dark,
             primary: primary,
+            onPrimary: .white,
             primarySurface: Color(hex: primarySurface),
             primaryDark: primaryDark,
             primaryDarker: primaryDarker,
@@ -66,6 +83,7 @@ public struct Palette: Sendable {
             disabledText: Color(hex: dark ? 0x414141 : 0xD6D6D6),
             reverseText: dark ? .black : .white,
             background: Color(hex: dark ? 0x161616 : 0xF4F4F4),
+            inverseBackground: Color(hex: dark ? 0xF4F4F4 : 0x161616),
             surface: Color(hex: dark ? 0x212121 : 0xFFFFFF),
             fill: Color(hex: dark ? 0x0A0A0A : 0xEAEAEA),
             fillDarker: Color(hex: dark ? 0x141414 : 0xDEDEDE),
@@ -112,16 +130,22 @@ public enum EnteTypography {
 public struct EnteTheme<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     private let app: EnteApp
+    private let mode: ThemeMode
     private let content: Content
 
-    public init(app: EnteApp = .photos, @ViewBuilder content: () -> Content) {
+    public init(app: EnteApp, mode: ThemeMode = .system, @ViewBuilder content: () -> Content) {
         self.app = app
+        self.mode = mode
         self.content = content()
     }
 
     public var body: some View {
-        let palette = Palette.make(app: app, dark: colorScheme == .dark)
-        content.environment(\.entePalette, palette)
+        let scheme = mode.colorScheme ?? colorScheme
+        let palette = Palette.make(app: app, dark: scheme == .dark)
+        content
+            .environment(\.colorScheme, scheme)
+            .environment(\.entePalette, palette)
+            .tint(palette.primary)
     }
 }
 

@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,12 +32,7 @@ public fun FilterChip(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val palette = LocalEntePalette.current
-    val background =
-        if (selected) {
-            if (palette.isDark) Color(0xFFF4F4F4) else Color(0xFF161616)
-        } else {
-            palette.surface
-        }
+    val background = if (selected) palette.inverseBackground else palette.surface
     val foreground =
         when {
             selected -> palette.reverseText
@@ -124,7 +118,8 @@ public fun Tag(
     Surface(
         color = if (selected) palette.primary else palette.surface,
         contentColor =
-            if (selected) Color.White else if (enabled) palette.mutedText else palette.disabledText,
+            if (selected) palette.onPrimary
+            else if (enabled) palette.mutedText else palette.disabledText,
         shape = RoundedCornerShape(EnteRadius.large),
         modifier =
             modifier.heightIn(min = 44.dp).toggleable(
