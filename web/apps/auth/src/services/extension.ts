@@ -11,8 +11,7 @@ interface ExtensionStorage {
 }
 
 declare const chrome: {
-    action: { openPopup?: (options: { windowId: number }) => Promise<void> };
-    extension: { getViews: (filter: { tabId: number }) => Window[] };
+    action: { openPopup: (options: { windowId: number }) => Promise<void> };
     runtime: { getURL: (path: string) => string };
     storage: { local: ExtensionStorage; session: ExtensionStorage };
     tabs: {
@@ -22,12 +21,7 @@ declare const chrome: {
         }) => Promise<{ id?: number; windowId: number }>;
         get: (
             id: number,
-        ) => Promise<{
-            windowId: number;
-            url?: string;
-            pendingUrl?: string;
-            status?: string;
-        }>;
+        ) => Promise<{ windowId: number; url?: string; pendingUrl?: string }>;
         update: (id: number, options: { active: true }) => Promise<unknown>;
         getCurrent: () => Promise<{ id?: number } | undefined>;
         remove: (id: number) => Promise<void>;
@@ -62,7 +56,6 @@ const focusOrOpenSignIn = async () => {
         return;
     }
     const existing = await signInTab();
-    if (existing === "loading") return;
     if (existing) {
         await chrome.tabs.update(existing.id, { active: true });
         await chrome.windows.update(existing.windowId, { focused: true });
@@ -100,20 +93,18 @@ const signInTab = async () => {
     const { signInTabID } = await chrome.storage.session.get("signInTabID");
     if (typeof signInTabID !== "number") return;
     const tab = await chrome.tabs.get(signInTabID).catch(() => undefined);
-    if (!tab) return;
-    const url = tab.pendingUrl ?? tab.url;
-    if (url) {
-        if (!url.startsWith(chrome.runtime.getURL(""))) return;
-    } else if (!chrome.extension.getViews({ tabId: signInTabID }).length) {
-        return tab.status === "loading" ? "loading" : undefined;
-    }
+    if (
+        !tab ||
+        !(tab.pendingUrl ?? tab.url)?.startsWith(chrome.runtime.getURL(""))
+    )
+        return;
     return { id: signInTabID, windowId: tab.windowId };
 };
 
 const clearPopupSession = async () => {
     const tab = await signInTab();
     await chrome.storage.session.remove(["authenticatorKey", ...signInKeys]);
-    if (tab && tab !== "loading")
+    if (tab)
         await chrome.tabs
             .remove(tab.id)
             .catch((e: unknown) =>
@@ -149,7 +140,6 @@ export const finishExtensionSignIn = (authenticatorKey: string | null) =>
     });
 
 const returnToPopup = async (windowId: number, signInTabID: number) => {
-    if (!chrome.action.openPopup) return;
     const signInWindow = await chrome.windows.getCurrent();
     if (!signInWindow.focused) return;
     await chrome.windows.update(windowId, { focused: true });
