@@ -169,6 +169,20 @@ class UploadQueue {
 
   Object? backupOwner(String localID) => _backupOwners[localID];
 
+  Object trackForcedUpload(EnteFile file, int collectionID) {
+    final localID = file.localID!;
+    final owner = Object();
+    final item = BackupItem(
+      status: BackupItemStatus.uploading,
+      file: file,
+      collectionID: collectionID,
+    );
+    _backupItems[localID] = item;
+    _backupOwners[localID] = owner;
+    _notifyBackupItemsChanged(upserts: {localID: item});
+    return owner;
+  }
+
   void markBackupUploading(Object owner, String localID) {
     if (_backupItems[localID]?.status != BackupItemStatus.uploading) {
       _setBackupStatusIfOwned(localID, owner, BackupItemStatus.uploading);
