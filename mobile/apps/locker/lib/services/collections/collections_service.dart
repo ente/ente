@@ -367,8 +367,7 @@ class CollectionService {
         collection,
         CollectionPubMagicMetadata.nameSortUpdate(ascending: ascending),
       );
-      Bus.instance.fire(CollectionsUpdatedEvent('collection_sort_changed'));
-      sync().ignore();
+      await sync();
     } catch (e, s) {
       _logger.severe("failed to update collection sort order", e, s);
       rethrow;

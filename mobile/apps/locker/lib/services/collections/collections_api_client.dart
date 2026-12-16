@@ -242,16 +242,14 @@ class CollectionApiClient {
       ...jsonDecode(collection.mMdPubEncodedJson ?? '{}'),
       ...newMetadataUpdate,
     };
-    final encodedJson = jsonEncode(jsonToUpdate);
     final encryptedMMd = await CryptoUtil.encryptData(
-      utf8.encode(encodedJson),
+      utf8.encode(jsonEncode(jsonToUpdate)),
       CryptoHelper.instance.getCollectionKey(collection),
     );
-    final currentVersion = max(collection.mMbPubVersion, 1);
     final request = UpdateMagicMetadataRequest(
       id: collection.id,
       magicMetadata: MetadataRequest(
-        version: currentVersion,
+        version: max(collection.mMbPubVersion, 1),
         count: jsonToUpdate.length,
         data: CryptoUtil.bin2base64(encryptedMMd.encryptedData!),
         header: CryptoUtil.bin2base64(encryptedMMd.header!),
@@ -261,12 +259,6 @@ class CollectionApiClient {
       "/collections/public-magic-metadata",
       data: request.toJson(),
     );
-    collection.mMdPubEncodedJson = encodedJson;
-    collection.pubMagicMetadata = CollectionPubMagicMetadata.fromJson(
-      jsonToUpdate,
-    );
-    collection.mMbPubVersion = currentVersion + 1;
-    await _updateCollectionInDB(collection);
   }
 
   Future<void> leaveCollection(Collection collection) async {
