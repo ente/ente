@@ -1,9 +1,10 @@
+import { PauseIcon, PlayIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, CircularProgress, IconButton } from "@mui/material";
 import { fileCreationPhotoDate } from "ente-media/file-metadata";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePageHidden } from "../hooks/use-page-hidden";
 import { MemoryThumbnailReel } from "./MemoryThumbnailReel";
-import { PlaybackGlyph } from "./PublicMemoryControls";
 import { PhotoImage } from "./PublicMemoryMedia";
 import type { MemoryViewerProps } from "./PublicMemoryViewerShared";
 import { SharedMemoryHeader, SharedMemoryLayout } from "./SharedMemoryLayout";
@@ -169,7 +170,7 @@ export default function YearInAFlashViewer({
                 />
             }
         >
-            <Stage>
+            <Stage sx={{ "--reel-gap": { xs: "28px", sm: "12px" } }}>
                 {allFailed ? (
                     <Retry
                         onRetry={() => {
@@ -184,7 +185,7 @@ export default function YearInAFlashViewer({
                         <Frame
                             key={attempt}
                             sx={{
-                                width: "min(100cqw - 40px, calc((100cqh - clamp(64px, 25cqh, 128px) - 12px) * 0.8))",
+                                width: "min(100cqw - 40px, calc((100cqh - clamp(64px, 25cqh, 128px) - var(--reel-gap)) * 0.8))",
                                 borderRadius: "14px",
                                 overflow: "hidden",
                                 cursor: "pointer",
@@ -333,13 +334,22 @@ export default function YearInAFlashViewer({
                                     "&:hover": { backgroundColor: "#0009" },
                                 }}
                             >
-                                <PlaybackGlyph paused={paused || finished} />
+                                <HugeiconsIcon
+                                    icon={
+                                        paused || finished
+                                            ? PlayIcon
+                                            : PauseIcon
+                                    }
+                                    size={24}
+                                    color="white"
+                                    strokeWidth={2}
+                                />
                             </IconButton>
                         </Frame>
                         <Box
                             sx={{
                                 width: "min(100%, calc(clamp(64px, 25cqh, 128px) * 380 / 128))",
-                                mt: "12px",
+                                mt: "var(--reel-gap)",
                                 display: "flex",
                                 justifyContent: "center",
                             }}
