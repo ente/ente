@@ -476,7 +476,7 @@ SPEC CHECKSUMS:
   flutter_secure_storage: 2c2ff13db9e0a5647389bff88b0ecac56e3f3418
   flutter_sodium: e09c1b44d52949ffbd42afc22c023c13b4728223
   flutter_timezone: 7c838e17ffd4645d261e87037e5bebf6d38fe544
-  fluttertoast: 2c67e14dce98bbdb200df9e1acf610d7a6264ea1
+  fluttertoast: 1a1c71b9fbdf68f5fef34d2c548d5038ac51c0ea
   GoogleDataTransport: a24e58982ab3ba2f64d79613e027fe7f57e88539
   GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
   home_widget: f169fc41fd807b4d46ab6615dc44d62adbf9f64f

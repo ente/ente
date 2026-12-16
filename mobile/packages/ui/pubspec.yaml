@@ -24,7 +24,7 @@ dependencies:
   expandable: 5.0.1
   flutter:
     sdk: flutter
-  fluttertoast: 8.2.14
+  fluttertoast: 10.0.3
   material_ui: 1.14.0
   modal_bottom_sheet: 3.0.0
   package_info_plus: 8.3.1
