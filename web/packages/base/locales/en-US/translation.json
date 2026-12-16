@@ -1027,6 +1027,8 @@
     "auth_download_mobile_app": "Download our mobile app to manage your secrets",
     "auth_search_codes": "Search codes",
     "auth_load_codes_failed": "Couldn’t load your codes",
+    "auth_extension_signed_in": "You’re signed in",
+    "auth_extension_open_codes": "Open Ente Auth from your browser’s Extensions menu to see your codes.",
     "auth_copy_code_failed": "Couldn’t copy code",
     "auth_edit_in_mobile_app": "Add or edit your codes in the mobile app.",
     "auth_get_the_app": "Get the app",

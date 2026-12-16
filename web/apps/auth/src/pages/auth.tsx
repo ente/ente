@@ -7,9 +7,9 @@ import { masterKeyFromSession } from "@/services/account-keys";
 import type { Code } from "@/services/code";
 import {
     extensionSession,
+    finishExtensionSignIn,
     isExtensionPopup,
     openExtensionSignIn,
-    shareExtensionUnlock,
 } from "@/services/extension";
 import {
     getAuthCodesAndTimeOffset,
@@ -18,6 +18,7 @@ import {
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { Button as AuthButton } from "ente-accounts/components/auth/Button";
+import { ScreenHeader } from "ente-accounts/components/auth/ScreenHeader";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
 import { stashRedirect } from "ente-accounts/services/redirect";
 import { isExtension } from "ente-base/app";
@@ -26,8 +27,13 @@ import { useBaseContext } from "ente-base/context";
 import { isHTTP401Error } from "ente-base/http";
 import log from "ente-base/log";
 import { t } from "i18next";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 import React, { useCallback, useEffect, useState } from "react";
+
+const ExtensionUnlock = dynamic(() => import("@/components/ExtensionUnlock"), {
+    loading: () => <LoadingIndicator />,
+});
 
 const Page: React.FC = () => {
     const { logout, showMiniDialog, onGenericError } = useBaseContext();
@@ -37,7 +43,7 @@ const Page: React.FC = () => {
     const [timeOffset, setTimeOffset] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
     const [view, setView] = useState<
-        "loading" | "login" | "unlock" | "error" | "codes"
+        "loading" | "login" | "unlock" | "signed-in" | "error" | "codes"
     >("loading");
 
     const fetchCodes = useCallback(async () => {
@@ -60,7 +66,8 @@ const Page: React.FC = () => {
                 }
                 authenticatorKey = await getAuthenticatorKey(masterKey);
                 if (isExtension) {
-                    await shareExtensionUnlock(authenticatorKey);
+                    await finishExtensionSignIn(authenticatorKey);
+                    setView("signed-in");
                     return;
                 }
             }
@@ -87,7 +94,25 @@ const Page: React.FC = () => {
     if (view === "loading") return <LoadingIndicator />;
 
     const isPopup = isExtensionPopup();
-    if (view === "login" || view === "unlock") {
+    if (view === "signed-in") {
+        return (
+            <AuthShell>
+                <ScreenHeader
+                    title={t("auth_extension_signed_in")}
+                    subtitle={t("auth_extension_open_codes")}
+                />
+                <AuthButton fullWidth onClick={() => window.close()}>
+                    {t("done")}
+                </AuthButton>
+            </AuthShell>
+        );
+    }
+
+    if (view === "unlock") {
+        return <ExtensionUnlock onUnlock={() => void fetchCodes()} />;
+    }
+
+    if (view === "login") {
         return (
             <Box sx={{ width: 400 }}>
                 <AuthShell viewportHeight="auto">
@@ -97,7 +122,7 @@ const Page: React.FC = () => {
                             void openExtensionSignIn().catch(onGenericError)
                         }
                     >
-                        {view === "unlock" ? t("unlock") : t("login")}
+                        {t("login")}
                         <OpenInNewIcon
                             sx={{
                                 ml: 1,
