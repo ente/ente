@@ -10,8 +10,6 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// Use the same encrypted share and file payloads as Android, without a test
-// route or a decryption bypass in the production viewer.
 async function openShare(
     page: Page,
     details: Record<string, unknown>,

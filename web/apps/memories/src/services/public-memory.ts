@@ -80,8 +80,6 @@ export interface PublicMemoryShareFrame {
     year?: number;
 }
 
-// Older shares and Memory Lane have no special format. Ignore malformed
-// optional details without making the rest of a valid share unreadable.
 const specialDetails = z.discriminatedUnion("format", [
     z.object({
         format: z.literal("thenAndNow"),

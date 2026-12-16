@@ -9,7 +9,6 @@ import type { MemoryViewerProps } from "./PublicMemoryViewerShared";
 import { SharedMemoryHeader, SharedMemoryLayout } from "./SharedMemoryLayout";
 import { Frame, Retry, Stage } from "./SpecialMemory";
 
-// Keep pacing and the sliding thumbnail buffer aligned with YearInAFlashPage.
 function pace(index: number, count: number) {
     const progress = index / Math.max(1, count - 1);
     return Math.round(380 + 520 * (1 - Math.sin(Math.PI * progress)) ** 2);
