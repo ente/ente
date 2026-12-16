@@ -97,6 +97,7 @@ class MLService {
   static const _kForceClusteringFaceCount = 8000;
   static const _kForceClusteringFaceCountLocalGallery = 100;
   static const _rewindCheckInterval = Duration(minutes: 5);
+  static const _clusteringCheckInterval = Duration(minutes: 5);
   int _forceClusteringFaceCountForMode(MLMode mode) {
     return mode == MLMode.localGallery
         ? _kForceClusteringFaceCountLocalGallery
@@ -808,6 +809,12 @@ class MLService {
           onlyIndexingModels: true,
         );
       }
+      Future<void> releaseRustRuntime() async {
+        if (!rustRuntimePrepared) return;
+        await MLIndexingRuntime.instance.releaseRustRuntime();
+        rustRuntimePrepared = false;
+      }
+
       var nextRewindCheck = DateTime.now();
       var checkedFirstChunk = false;
       Future<void> checkRewind() async {
@@ -817,12 +824,30 @@ class MLService {
         await _addRewindMlCardsOnceIndexed(
           mode,
           control,
+          beforeClustering: releaseRustRuntime,
+        );
+      }
+
+      var nextClusteringCheck = DateTime.now().add(_clusteringCheckInterval);
+      Future<void> checkClustering() async {
+        if (!flagService.clusteringV2 ||
+            DateTime.now().isBefore(nextClusteringCheck)) {
+          return;
+        }
+        nextClusteringCheck = DateTime.now().add(_clusteringCheckInterval);
+        await _clusterWhileIndexing(
+          mode,
+          control,
           beforeClustering: () async {
-            if (!rustRuntimePrepared) return;
-            await MLIndexingRuntime.instance.releaseRustRuntime();
-            rustRuntimePrepared = false;
+            await drainInFlight();
+            await releaseRustRuntime();
           },
         );
+      }
+
+      Future<void> afterIndexingBatch() async {
+        await checkRewind();
+        await checkClustering();
       }
 
       final Stream<List<FileMLInstruction>> instructionStream =
@@ -831,7 +856,7 @@ class MLService {
             mode: mode,
             client: client,
             control: control,
-            afterRemoteBatch: checkRewind,
+            afterRemoteBatch: afterIndexingBatch,
           );
 
       int fileAnalyzedCount = 0;
@@ -912,7 +937,7 @@ class MLService {
           checkedFirstChunk = true;
           nextRewindCheck = DateTime.now();
         }
-        await checkRewind();
+        await afterIndexingBatch();
       }
       await drainInFlight();
       final error = processingError;
@@ -971,6 +996,23 @@ class MLService {
     }
     if (control.stopRequested) return;
     unawaited(rewindService.refresh(afterMlRun: true, justClustered: true));
+  }
+
+  Future<void> _clusterWhileIndexing(
+    MLMode mode,
+    MlRunControl control, {
+    required Future<void> Function() beforeClustering,
+  }) async {
+    if (control.stopRequested) return;
+    try {
+      final unclustered = await _dbForMode(mode).getUnclusteredFaceCount();
+      if (unclustered == 0) return;
+      _logger.info("Clustering $unclustered faces while indexing continues");
+      await beforeClustering();
+      await _clusterAllImages(control: control, caughtUp: false);
+    } catch (e, s) {
+      _logger.warning("Failed to cluster faces while indexing", e, s);
+    }
   }
 
   Future<MlLockAttempt> clusterAllImages({bool force = false}) async {
