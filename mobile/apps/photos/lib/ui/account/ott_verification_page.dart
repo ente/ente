@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:ente_ui/components/buttons/resend_code_button.dart';
@@ -138,7 +140,9 @@ class _OTTVerificationPageState extends State<OTTVerificationPage> {
           focusNode: _pinFocusNode,
           autofocus: true,
           isDisabled: _isSubmitting || _isResendingCode,
-          autofillHints: const [AutofillHints.oneTimeCode],
+          autofillHints: Platform.isAndroid
+              ? const [AutofillHints.emailOTPCode]
+              : const [AutofillHints.oneTimeCode],
           onChanged: (String pin) {
             setState(() {
               _code = pin;
