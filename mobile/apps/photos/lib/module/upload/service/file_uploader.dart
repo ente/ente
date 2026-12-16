@@ -33,6 +33,7 @@ import "package:photos/module/upload/service/multipart.dart";
 import 'package:photos/module/upload/service/upload_artifact_lifecycle.dart';
 import 'package:photos/module/upload/service/upload_queue.dart';
 import 'package:photos/module/upload/service/upload_transport.dart';
+import 'package:photos/module/upload/upload_artifact.dart';
 import "package:photos/module/upload/upload_data.dart";
 import "package:photos/module/upload/upload_metadata.dart";
 import "package:photos/service_locator.dart";
@@ -915,10 +916,11 @@ class FileUploader {
       // it, so it must be removed after every attempt.
       final bool shouldDeleteSource = file.isSharedMediaToAppSandbox
           ? uploadCompleted
-          : Platform.isIOS &&
-                (file.fileType == FileType.livePhoto ||
-                    uploadCompleted ||
-                    uploadHardFailure);
+          : isStagedOriginArtifactPath(mediaUploadData.sourceFile.path) ||
+                (Platform.isIOS &&
+                    (file.fileType == FileType.livePhoto ||
+                        uploadCompleted ||
+                        uploadHardFailure));
       if (shouldDeleteSource) {
         await _deleteArtifact(mediaUploadData.sourceFile);
       }
