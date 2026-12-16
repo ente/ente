@@ -130,20 +130,16 @@ public enum EnteTypography {
 public struct EnteTheme<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     private let app: EnteApp
-    private let mode: ThemeMode
     private let content: Content
 
-    public init(app: EnteApp, mode: ThemeMode = .system, @ViewBuilder content: () -> Content) {
+    public init(app: EnteApp, @ViewBuilder content: () -> Content) {
         self.app = app
-        self.mode = mode
         self.content = content()
     }
 
     public var body: some View {
-        let scheme = mode.colorScheme ?? colorScheme
-        let palette = Palette.make(app: app, dark: scheme == .dark)
+        let palette = Palette.make(app: app, dark: colorScheme == .dark)
         content
-            .environment(\.colorScheme, scheme)
             .environment(\.entePalette, palette)
             .tint(palette.primary)
     }
