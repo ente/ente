@@ -42,7 +42,7 @@ class UploadQueue {
     }
 
     final completer = Completer<EnteFile>();
-    final item = UploadQueueItem(file, collectionID, completer);
+    final item = UploadQueueItem(localID, file, collectionID, completer);
     _items[localID] = item;
     _backupItems[localID] = BackupItem(
       status: BackupItemStatus.inQueue,
@@ -111,7 +111,7 @@ class UploadQueue {
       _activeVideoUploads++;
     }
     _setBackupStatus(
-      pendingItem.file.localID!,
+      pendingItem.localID,
       pendingItem,
       BackupItemStatus.uploading,
     );
@@ -126,7 +126,7 @@ class UploadQueue {
   }
 
   void complete(UploadQueueItem item, EnteFile uploadedFile) {
-    final localID = item.file.localID!;
+    final localID = item.localID;
     if (!identical(_items[localID], item)) {
       return;
     }
@@ -139,7 +139,7 @@ class UploadQueue {
   }
 
   Future<EnteFile> moveToBackground(UploadQueueItem item) {
-    final localID = item.file.localID!;
+    final localID = item.localID;
     if (!identical(_items[localID], item)) {
       return item.completer.future;
     }
@@ -149,7 +149,7 @@ class UploadQueue {
   }
 
   void fail(UploadQueueItem item, Object error) {
-    final localID = item.file.localID!;
+    final localID = item.localID;
     if (!identical(_items[localID], item)) {
       return;
     }
@@ -332,8 +332,9 @@ class UploadQueueRequest {
 enum UploadQueueDisposition { added, sameCollection, otherCollection }
 
 class UploadQueueItem {
-  UploadQueueItem(this.file, this.collectionID, this.completer);
+  UploadQueueItem(this.localID, this.file, this.collectionID, this.completer);
 
+  final String localID;
   final EnteFile file;
   final int collectionID;
   final Completer<EnteFile> completer;

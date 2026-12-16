@@ -281,8 +281,8 @@ class FileUploader {
         collectionID,
         forcedUpload,
         onSendProgress: (sent, total) =>
-            _queue.updateBackupProgress(item, file.localID!, sent, total),
-        onUploadRestart: () => _queue.resetBackupProgress(item, file.localID!),
+            _queue.updateBackupProgress(item, item.localID, sent, total),
+        onUploadRestart: () => _queue.resetBackupProgress(item, item.localID),
       );
       stopwatch.stop();
       if (stopwatch.elapsed >= _longRunningUploadThreshold) {
@@ -1064,7 +1064,7 @@ class FileUploader {
       try {
         final file = upload.file;
         final isStillLocked = await _uploadLocks.isLocked(
-          file.localID!,
+          upload.localID,
           ProcessType.background.toString(),
         );
         if (!isStillLocked) {
@@ -1090,7 +1090,7 @@ class FileUploader {
             // The upload is marked as in background but has no background lock.
             // Release any foreground lock and complete it with an error.
             final releasedForegroundLocks = await _uploadLocks.releaseLock(
-              file.localID!,
+              upload.localID,
               ProcessType.foreground.toString(),
             );
             if (releasedForegroundLocks > 0) {

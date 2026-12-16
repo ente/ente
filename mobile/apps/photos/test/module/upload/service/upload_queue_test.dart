@@ -267,7 +267,7 @@ void main() {
       completionCount++;
       return file;
     });
-    final uploadedFile = _file('uploaded');
+    final uploadedFile = item.file..localID = null;
 
     queue.complete(item, uploadedFile);
     queue.complete(item, _file('duplicate'));
@@ -302,6 +302,7 @@ void main() {
     final error = _QueueError();
     final result = expectLater(item.completer.future, throwsA(same(error)));
 
+    item.file.localID = null;
     queue.fail(item, error);
     queue.finishAttempt(item);
 
