@@ -28,7 +28,6 @@ void main() {
         }
       });
 
-      // MP4 with GPS location, creation_time, and title tags.
       final inMp4 = p.join(tempDir.path, "in.mp4");
       final outMp4 = p.join(tempDir.path, "out.mp4");
       final createMp4 = await FfmpegService.instance.start([
@@ -82,7 +81,6 @@ void main() {
       expect(stripMp4.isSuccess, isTrue, reason: stripMp4.output);
       expect(await videoMetadataViolationsForFile(outMp4), isEmpty);
 
-      // QuickTime MOV with rotation Display Matrix and QuickTime metadata tags.
       final baseMp4 = p.join(tempDir.path, "base.mp4");
       final inMov = p.join(tempDir.path, "in.mov");
       final outMov = p.join(tempDir.path, "out.mov");
@@ -142,7 +140,6 @@ void main() {
       expect(stripMov.isSuccess, isTrue, reason: stripMov.output);
       expect(await videoMetadataViolationsForFile(outMov), isEmpty);
 
-      // JPEG with COM comment metadata stripped via Rust FRB.
       final rawJpg = p.join(tempDir.path, "raw.jpg");
       final createJpg = await FfmpegService.instance.start([
         "-y",
