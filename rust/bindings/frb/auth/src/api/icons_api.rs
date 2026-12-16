@@ -26,6 +26,7 @@ pub struct BundledIcon {
     pub source: BundledIconSource,
     pub stem: String,
     pub rgb: Option<u32>,
+    pub fill: bool,
 }
 
 #[frb(non_opaque)]
@@ -51,6 +52,7 @@ impl From<CoreBundledIcon> for BundledIcon {
             },
             stem: icon.stem,
             rgb: icon.rgb,
+            fill: icon.fill,
         }
     }
 }
@@ -150,6 +152,12 @@ impl RemoteIconCache {
             CoreIconFetchResult::Found(bytes) => IconFetchResult::Found { bytes },
             CoreIconFetchResult::Missing => IconFetchResult::Missing,
             CoreIconFetchResult::Unavailable => IconFetchResult::Unavailable,
+        }
+    }
+
+    pub fn discard_invalid(&self, host: String, bytes: Vec<u8>) {
+        if let Some(host) = IconHost::parse(&host) {
+            self.0.discard_invalid(&host, &bytes);
         }
     }
 
