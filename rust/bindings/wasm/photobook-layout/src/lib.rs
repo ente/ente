@@ -1,9 +1,9 @@
-use ente_photobook::{format, layout, variants};
+use ente_photobook::{album, format, layout, variants};
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
-#[derive(Deserialize, Tsify)]
+#[derive(Deserialize, Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct LayoutPhoto {
     date_taken: f64,
@@ -11,6 +11,52 @@ pub struct LayoutPhoto {
     ente_file_id: Option<f64>,
     width: f64,
     height: f64,
+}
+
+impl From<layout::Photo> for LayoutPhoto {
+    fn from(photo: layout::Photo) -> Self {
+        Self {
+            date_taken: photo.date_taken_ms as f64,
+            ente_file_id: photo.file_id.map(|id| id as f64),
+            width: photo.width.into(),
+            height: photo.height.into(),
+        }
+    }
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(tag = "kind", content = "layout", rename_all = "kebab-case")]
+pub enum AlbumEntry {
+    Image(LayoutPhoto),
+    LivePhoto(LayoutPhoto),
+    UnsupportedImage,
+    Ignored,
+}
+
+#[wasm_bindgen(js_name=albumEntry)]
+pub fn album_entry(
+    id: f64,
+    file_type: i32,
+    name: &str,
+    created_at_micros: f64,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<<AlbumEntry as Tsify>::JsType, JsValue> {
+    let file = album::AlbumFile {
+        id: id as i64,
+        file_type,
+        name,
+        created_at_micros: created_at_micros as i64,
+        width,
+        height,
+    };
+    Ok(match file.entry() {
+        album::AlbumEntry::Image(photo) => AlbumEntry::Image(photo.into()),
+        album::AlbumEntry::LivePhoto(photo) => AlbumEntry::LivePhoto(photo.into()),
+        album::AlbumEntry::UnsupportedImage => AlbumEntry::UnsupportedImage,
+        album::AlbumEntry::Ignored => AlbumEntry::Ignored,
+    }
+    .into_js()?)
 }
 
 #[derive(Deserialize, Tsify)]

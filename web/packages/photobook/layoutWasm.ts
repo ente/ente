@@ -8,6 +8,7 @@ export type {
 } from "ente-photobook-layout-wasm";
 
 export const {
+    albumEntry,
     bookFormat,
     chooseBestVariantKey,
     currencyForCountry,

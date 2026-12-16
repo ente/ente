@@ -1,25 +1,25 @@
 import type { EnteFile } from "ente-media/file";
 import { fileCreationTime, fileFileName } from "ente-media/file-metadata";
-import { FileType } from "ente-media/file-type";
-import { isSupportedImage } from "./imageFormats";
-import { orderedIndices, type LayoutPhoto } from "./layoutWasm";
+import { albumEntry, orderedIndices, type LayoutPhoto } from "./layoutWasm";
 
 export function albumPhoto(file: EnteFile, skippedPhotos?: string[]) {
-    const kind = file.metadata.fileType;
-    if (kind !== FileType.image && kind !== FileType.livePhoto) return;
     const fileName = fileFileName(file);
-    if (kind === FileType.image && !isSupportedImage(fileName)) {
-        skippedPhotos?.push(fileName);
-        return;
-    }
-    return {
-        enteFileId: file.id,
-        mediaKind: kind === FileType.image ? "image" : "live-photo",
+    const entry = albumEntry(
+        file.id,
+        file.metadata.fileType,
         fileName,
-        dateTaken: Math.round(fileCreationTime(file) / 1000),
-        width: file.pubMagicMetadata?.data.w ?? 0,
-        height: file.pubMagicMetadata?.data.h ?? 0,
-    } as const;
+        fileCreationTime(file),
+        file.pubMagicMetadata?.data.w,
+        file.pubMagicMetadata?.data.h,
+    );
+    if (entry.kind === "unsupported-image") skippedPhotos?.push(fileName);
+    if (!("layout" in entry)) return;
+    return {
+        ...entry.layout,
+        enteFileId: file.id,
+        mediaKind: entry.kind,
+        fileName,
+    };
 }
 
 export const orderedAlbumPhotos = <T extends LayoutPhoto>(photos: T[]) =>

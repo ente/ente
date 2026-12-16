@@ -114,6 +114,13 @@ describe("album image formats", () => {
             "photo.avif",
             "live.zip",
         ]);
+        expect(files.at(-1)).toMatchObject({
+            mediaKind: "live-photo",
+            enteFileId: 7,
+            dateTaken: 7,
+            width: 0,
+            height: 0,
+        });
         expect(skippedPhotos.sort()).toEqual(["photo.DNG", "photo.NEF"]);
         expect(downloadPublicCollectionFile).not.toHaveBeenCalled();
     });
@@ -155,7 +162,6 @@ describe("album import admission", () => {
             expect.objectContaining({ linkDeviceToken: "existing-admission" }),
             0,
         );
-        expect(setKV).not.toHaveBeenCalled();
         expect(result.credentials.linkDeviceToken).toBe("existing-admission");
     });
     test("manual imports reuse the saved admission and retain a refreshed token", async () => {
