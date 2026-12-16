@@ -394,16 +394,13 @@ fn png_strips_metadata_chunks_and_fails_closed_on_non_1_orientation() {
         ],
         false,
     );
+    let compressed_icc = miniz_oxide::deflate::compress_to_vec_zlib(&valid_icc_profile(128), 6);
     let bytes = [
         b"\x89PNG\r\n\x1a\n".to_vec(),
         png_chunk(*b"IHDR", &ihdr),
         png_chunk(
             *b"iCCP",
-            &[
-                b"sRGB\0\0".as_slice(),
-                &miniz_oxide::deflate::compress_to_vec_zlib(&valid_icc_profile(128), 6),
-            ]
-            .concat(),
+            &[b"Photoshop ICC profile\0\0".as_slice(), &compressed_icc].concat(),
         ),
         png_chunk(*b"cICP", &[1, 13, 0, 1]),
         png_chunk(*b"mDCV", &[0; 24]),
@@ -445,6 +442,13 @@ fn png_strips_metadata_chunks_and_fails_closed_on_non_1_orientation() {
         assert!(!cleaned.windows(4).any(|w| w == dropped));
     }
     assert!(!cleaned.windows(5).any(|w| w == b"Nikon"));
+    assert!(!cleaned.windows(9).any(|w| w == b"Photoshop"));
+    let rewritten_iccp_payload = [b"icc\0\0".as_slice(), &compressed_icc].concat();
+    assert!(
+        cleaned
+            .windows(rewritten_iccp_payload.len())
+            .any(|w| w == rewritten_iccp_payload)
+    );
 
     for bad_chunk in [*b"caBX", *b"prVt"] {
         let with_bad = [
@@ -937,7 +941,7 @@ fn png_and_webp_drop_malformed_icc_profiles_and_verify_clean_rejects_them() {
     .concat();
 
     for bad_iccp in [
-        b"sRGB\0\0not-zlib".as_slice(),
+        b"icc\0\0not-zlib".as_slice(),
         compressed_smuggled.as_slice(),
     ] {
         let png = [
@@ -954,6 +958,24 @@ fn png_and_webp_drop_malformed_icc_profiles_and_verify_clean_rejects_them() {
         verify_clean(&mut Cursor::new(&cleaned)).unwrap();
         assert!(!cleaned.windows(4).any(|w| w == b"iCCP"));
     }
+
+    let valid_compressed = miniz_oxide::deflate::compress_to_vec_zlib(&valid_icc_profile(128), 6);
+    let noncanonical_name_png = [
+        b"\x89PNG\r\n\x1a\n".to_vec(),
+        png_chunk(*b"IHDR", &ihdr),
+        png_chunk(
+            *b"iCCP",
+            &[b"Camera Profile\0\0".as_slice(), &valid_compressed].concat(),
+        ),
+        png_chunk(*b"IDAT", &[1, 2, 3, 4]),
+        png_chunk(*b"IEND", &[]),
+    ]
+    .concat();
+    assert!(verify_clean(&mut Cursor::new(&noncanonical_name_png)).is_err());
+    let (cleaned_png, _) = strip_bytes(&noncanonical_name_png).unwrap();
+    verify_clean(&mut Cursor::new(&cleaned_png)).unwrap();
+    assert!(!cleaned_png.windows(14).any(|w| w == b"Camera Profile"));
+    assert!(cleaned_png.windows(4).any(|w| w == b"iCCP"));
 
     let mut vp8x = [0u8; 10];
     vp8x[0] = 0x20;

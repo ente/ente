@@ -563,7 +563,8 @@ fn validate_png_iccp_chunk<R: Read + Seek>(
     source: &mut R,
     payload_offset: u64,
     payload_len: u64,
-) -> Result<(), Error> {
+    require_canonical_name: bool,
+) -> Result<Vec<u8>, Error> {
     if payload_len < 3 || payload_len > MAX_ICC_PROFILE_BYTES as u64 {
         return Err(Error::Malformed("malformed PNG ICC profile"));
     }
@@ -577,15 +578,29 @@ fn validate_png_iccp_chunk<R: Read + Seek>(
     if nul == 0 || nul > 79 || nul + 2 >= payload.len() || payload[nul + 1] != 0 {
         return Err(Error::Malformed("malformed PNG ICC profile"));
     }
-    let icc = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(
-        &payload[nul + 2..],
-        MAX_ICC_PROFILE_BYTES,
-    )
-    .map_err(|_| Error::Malformed("malformed PNG ICC profile"))?;
+    if require_canonical_name && &payload[..nul] != b"icc" {
+        return Err(Error::Malformed("noncanonical PNG ICC profile name"));
+    }
+    let compressed = &payload[nul + 2..];
+    let icc =
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(compressed, MAX_ICC_PROFILE_BYTES)
+            .map_err(|_| Error::Malformed("malformed PNG ICC profile"))?;
     if !is_valid_icc_profile(&icc) {
         return Err(Error::Malformed("malformed PNG ICC profile"));
     }
-    Ok(())
+    Ok(compressed.to_vec())
+}
+
+fn png_crc32(chunk_type: [u8; 4], payload: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &byte in chunk_type.iter().chain(payload.iter()) {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+        }
+    }
+    !crc
 }
 
 fn validate_webp_iccp_chunk<R: Read + Seek>(
@@ -672,6 +687,11 @@ fn strip_png<R: Read + Seek, W: Write>(
         ..StripReport::default()
     };
 
+    enum PngChunk {
+        Copy { offset: u64, total: u64 },
+        Iccp(Vec<u8>),
+    }
+
     let mut offset = 8u64;
     let mut chunks = Vec::new();
     let mut saw_ihdr = false;
@@ -686,7 +706,10 @@ fn strip_png<R: Read + Seek, W: Write>(
                     return Err(Error::Malformed("PNG IHDR"));
                 }
                 saw_ihdr = true;
-                chunks.push((offset, chunk.total));
+                chunks.push(PngChunk::Copy {
+                    offset,
+                    total: chunk.total,
+                });
             }
             b"eXIf" => {
                 exif_ranges.push((offset, offset + chunk.total));
@@ -702,17 +725,24 @@ fn strip_png<R: Read + Seek, W: Write>(
                 if chunk.len != 0 || !saw_ihdr {
                     return Err(Error::Malformed("PNG IEND"));
                 }
-                chunks.push((offset, chunk.total));
+                chunks.push(PngChunk::Copy {
+                    offset,
+                    total: chunk.total,
+                });
                 saw_iend = true;
                 break;
             }
             b"iCCP" => {
-                if validate_png_iccp_chunk(input, offset + 8, chunk.len).is_ok() {
-                    chunks.push((offset, chunk.total));
+                if let Ok(compressed) = validate_png_iccp_chunk(input, offset + 8, chunk.len, false)
+                {
+                    chunks.push(PngChunk::Iccp(compressed));
                 }
             }
             _ if is_allowed_png_chunk(chunk.kind) => {
-                chunks.push((offset, chunk.total));
+                chunks.push(PngChunk::Copy {
+                    offset,
+                    total: chunk.total,
+                });
             }
             _ => {}
         }
@@ -728,8 +758,23 @@ fn strip_png<R: Read + Seek, W: Write>(
 
     output.write_all(&PNG_SIGNATURE)?;
     let mut buf = vec![0u8; COPY_BUF_SIZE];
-    for (chunk_offset, chunk_total) in chunks {
-        copy_range(input, output, chunk_offset, chunk_total, &mut buf)?;
+    for chunk in chunks {
+        match chunk {
+            PngChunk::Copy { offset, total } => {
+                copy_range(input, output, offset, total, &mut buf)?;
+            }
+            PngChunk::Iccp(compressed) => {
+                let mut payload = Vec::with_capacity(5 + compressed.len());
+                payload.extend_from_slice(b"icc\0\0");
+                payload.extend_from_slice(&compressed);
+                let len =
+                    u32::try_from(payload.len()).map_err(|_| Error::Limit("PNG iCCP chunk"))?;
+                output.write_all(&len.to_be_bytes())?;
+                output.write_all(b"iCCP")?;
+                output.write_all(&payload)?;
+                output.write_all(&png_crc32(*b"iCCP", &payload).to_be_bytes())?;
+            }
+        }
     }
     Ok(report)
 }
@@ -743,7 +788,7 @@ fn verify_png_container<R: Read + Seek>(source: &mut R, total_len: u64) -> Resul
             return Err(Error::Malformed("disallowed PNG chunk"));
         }
         if &chunk.kind == b"iCCP" {
-            validate_png_iccp_chunk(source, offset + 8, chunk.len)?;
+            validate_png_iccp_chunk(source, offset + 8, chunk.len, true)?;
         }
         offset += chunk.total;
         if &chunk.kind == b"IEND" {
