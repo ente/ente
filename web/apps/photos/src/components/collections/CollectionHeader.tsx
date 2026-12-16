@@ -275,6 +275,7 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
         void photobookAppURL().then(setPhotobookURL);
     }, []);
     const onPrint =
+        (isInternalUser || isDevBuild) &&
         photobookURL &&
         activeCollection &&
         fileCount > 0 &&

@@ -367,8 +367,20 @@ test("Photos opens Edit directly and saves the original for use after expiry", a
     page,
 }) => {
     const { url, expiresAt, requests } = await photosAlbum(page);
+    const redeem = Promise.withResolvers<undefined>();
+    await page.route("**/photobook/redeem", async (route) => {
+        await redeem.promise;
+        await route.fallback();
+    });
     await page.goto(url);
     await expect(page).toHaveURL(/\/app$/);
+    await expect(
+        page.getByRole("heading", {
+            name: "Loading your photos...",
+            exact: true,
+        }),
+    ).toBeVisible();
+    redeem.resolve(undefined);
     await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
     await expect(page.getByText(/Album access/)).toHaveCount(0);
     await expect

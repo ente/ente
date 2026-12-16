@@ -17,6 +17,7 @@ import {
 } from "react";
 
 type EnteDialogStage = "closed" | "url" | "password" | "replace";
+type ImportSource = "photos" | "link" | "files";
 
 function usePhotoImportSession() {
     const router = useRouter();
@@ -52,7 +53,8 @@ function usePhotoImportSession() {
         setSkippedPhotos(undefined);
         if (router.pathname === "/app") clearSkippedOnRestore();
     }, [router.pathname, clearSkippedOnRestore]);
-    const [importActive, setImportActive] = useState(false);
+    const [importSource, setImportSource] = useState<ImportSource>();
+    const importActive = !!importSource;
     const [importCompleted, setImportCompleted] = useState(false);
     const [deliveryCheckPending, setDeliveryCheckPending] = useState(false);
     const dismissDeliveryCheck = useCallback(
@@ -61,7 +63,7 @@ function usePhotoImportSession() {
     );
     useEffect(() => {
         if (importCompleted && hasBook && router.pathname === "/app")
-            setImportActive(false);
+            setImportSource(undefined);
     }, [importCompleted, hasBook, router.pathname]);
     const clearImportCompleted = useCallback(
         () => setImportCompleted(false),
@@ -105,25 +107,28 @@ function usePhotoImportSession() {
         return () => window.removeEventListener("hashchange", readLaunch);
     }, []);
 
-    const beginImport = useCallback(() => {
-        if (loading || importingRef.current) return false;
-        importingRef.current = true;
-        setImportActive(true);
-        setImportCompleted(false);
-        setDeliveryCheckPending(false);
-        setImporting(true);
-        setImportError(null);
-        setSkippedPhotos(undefined);
-        setEnteError(null);
-        setEnteStage("closed");
-        if (router.pathname !== "/app") void router.push("/app");
-        return true;
-    }, [loading, router]);
+    const beginImport = useCallback(
+        (source: ImportSource) => {
+            if (loading || importingRef.current) return false;
+            importingRef.current = true;
+            setImportSource(source);
+            setImportCompleted(false);
+            setDeliveryCheckPending(false);
+            setImporting(true);
+            setImportError(null);
+            setSkippedPhotos(undefined);
+            setEnteError(null);
+            setEnteStage("closed");
+            if (router.pathname !== "/app") void router.push("/app");
+            return true;
+        },
+        [loading, router],
+    );
 
     const dismissImport = useCallback(() => {
         if (importingRef.current) return;
         setSkippedPhotos(undefined);
-        setImportActive(false);
+        setImportSource(undefined);
         setImportError(null);
         setEnteError(null);
         retryFilesRef.current = [];
@@ -165,8 +170,8 @@ function usePhotoImportSession() {
                 });
                 return;
             }
-            if (!beginImport()) return;
             const fromPhotos = typeof source !== "string";
+            if (!beginImport(fromPhotos ? "photos" : "link")) return;
             handoffRef.current = source;
             retryFilesRef.current = [];
 
@@ -185,7 +190,7 @@ function usePhotoImportSession() {
                     (skippedPhotos.length || unreadableCount)
                 ) {
                     setSkippedPhotos(skipped);
-                    setImportActive(false);
+                    setImportSource(undefined);
                     handoffRef.current = null;
                     return;
                 }
@@ -199,7 +204,7 @@ function usePhotoImportSession() {
                         setEnteStage("replace");
                     });
                     if (!replace) {
-                        setImportActive(false);
+                        setImportSource(undefined);
                         handoffRef.current = null;
                         return;
                     }
@@ -219,7 +224,7 @@ function usePhotoImportSession() {
                 const cancelled =
                     (e as { cancelled?: boolean } | null)?.cancelled === true;
                 if (cancelled) {
-                    setImportActive(false);
+                    setImportSource(undefined);
                     return;
                 }
                 setEnteStage("closed");
@@ -286,7 +291,7 @@ function usePhotoImportSession() {
                 return;
             }
 
-            if (!beginImport()) return;
+            if (!beginImport("files")) return;
             retryFilesRef.current = selected;
             try {
                 const failed = await addPhotos(supported, { replace: true });
@@ -402,6 +407,7 @@ function usePhotoImportSession() {
         handleDragOver,
         handleDragLeave,
         importActive: importActive || !!launch,
+        fromPhotos: !!launch || importSource === "photos",
         importCompleted,
         clearImportCompleted,
         deliveryCheckPending,
