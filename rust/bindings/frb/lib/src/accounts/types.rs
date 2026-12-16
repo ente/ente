@@ -199,13 +199,14 @@ impl AccountsClient {
         key_encryption_key: Option<Vec<u8>>,
         email: Option<String>,
     ) -> Result<UnlockedAccount, AccountsError> {
-        let account = match (key_encryption_key, email) {
-            (Some(key), _) => login::unlock(&response, &SecretVec::new(key))?,
-            (None, Some(email)) => {
-                login::unlock_and_setup_srp_if_needed(&self.0, &response, &password, &email).await?
-            }
-            (None, None) => login::unlock_with_password(&response, &password)?,
-        };
+        let account = login::unlock_for_login(
+            &self.0,
+            &response,
+            &password,
+            key_encryption_key.map(SecretVec::new),
+            email.as_deref(),
+        )
+        .await?;
         Ok(UnlockedAccount {
             master_key: b64::encode(&account.secrets.master_key),
             secret_key: b64::encode(&account.secrets.secret_key),

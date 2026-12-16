@@ -202,18 +202,24 @@ pub fn build_passkey_verification_url(
     format!("{accounts_url}/passkeys/verify?{query}")
 }
 
-pub async fn unlock_and_setup_srp_if_needed(
+pub async fn unlock_for_login(
     client: &AccountsClient,
     response: &AuthResponse,
     password: &str,
-    email: &str,
+    kek: Option<SecretVec>,
+    email: Option<&str>,
 ) -> Result<AuthenticatedAccount> {
+    if let Some(kek) = kek {
+        return unlock(response, &kek);
+    }
     let kek = password_kek(response, password)?;
     let account = unlock(response, &kek)?;
-    match client.get_srp_attributes(email).await {
-        Ok(_) => {}
-        Err(Error::SrpNotConfigured) => setup_srp(client, &account, &kek).await,
-        Err(error) => log::warn!("Could not fetch SRP attributes: {error}"),
+    if let Some(email) = email {
+        match client.get_srp_attributes(email).await {
+            Ok(_) => {}
+            Err(Error::SrpNotConfigured) => setup_srp(client, &account, &kek).await,
+            Err(error) => log::warn!("Could not fetch SRP attributes: {error}"),
+        }
     }
     Ok(account)
 }
