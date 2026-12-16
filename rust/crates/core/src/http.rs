@@ -457,27 +457,15 @@ pub struct PingResponse {
 
 #[derive(Clone, Copy, Debug)]
 pub enum RetryProfile {
-    SingleAttempt,
     Interactive,
     Background,
 }
 
 impl RetryProfile {
-    fn delays(self) -> &'static [Duration] {
-        const INTERACTIVE: &[Duration] = &[
-            Duration::from_secs(2),
-            Duration::from_secs(5),
-            Duration::from_secs(10),
-        ];
-        const BACKGROUND: &[Duration] = &[
-            Duration::from_secs(10),
-            Duration::from_secs(30),
-            Duration::from_secs(120),
-        ];
+    fn delays(self) -> [Duration; 3] {
         match self {
-            Self::SingleAttempt => &[],
-            Self::Interactive => INTERACTIVE,
-            Self::Background => BACKGROUND,
+            RetryProfile::Interactive => [2, 5, 10].map(Duration::from_secs),
+            RetryProfile::Background => [10, 30, 120].map(Duration::from_secs),
         }
     }
 }
@@ -496,7 +484,7 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, Error>>,
 {
-    retry_with_delays(profile.delays(), operation).await
+    retry_with_delays(&profile.delays(), operation).await
 }
 
 pub async fn retry_if<T, E, F, Fut>(
@@ -509,7 +497,7 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, E>>,
 {
-    retry_operation(profile.delays(), operation, should_retry).await
+    retry_operation(&profile.delays(), operation, should_retry).await
 }
 
 async fn retry_with_delays<T, F, Fut>(delays: &[Duration], mut operation: F) -> Result<T, Error>

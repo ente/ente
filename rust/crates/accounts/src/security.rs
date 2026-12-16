@@ -1,6 +1,6 @@
 use ente_core::{
     Session,
-    http::{self, Api, RetryProfile},
+    http::{self, Api},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -62,7 +62,7 @@ pub async fn setup_srp(
         key_attributes.ops_limit,
     )?;
     auth::decrypt_keys_only(&kek, key_attributes)?;
-    setup_srp_with_kek(&session.api, &kek, RetryProfile::Interactive).await
+    setup_srp_with_kek(&session.api, &kek).await
 }
 
 pub async fn disable_email_mfa_with_password(session: &Session, password: &str) -> Result<()> {
@@ -79,10 +79,10 @@ pub async fn disable_email_mfa_with_password(session: &Session, password: &str) 
         .or_else(|error| setup.and(Err(error)))
 }
 
-pub(crate) async fn setup_srp_with_kek(api: &Api, kek: &[u8], retry: RetryProfile) -> Result<()> {
+pub(crate) async fn setup_srp_with_kek(api: &Api, kek: &[u8]) -> Result<()> {
     let srp_user_id = Uuid::new_v4();
     let srp = auth::generate_srp_setup(kek, &srp_user_id.to_string())?;
-    signup::register_srp(api, srp_user_id, &srp, retry).await
+    signup::register_srp(api, srp_user_id, &srp).await
 }
 
 pub async fn change_email(session: &Session, email: &str, ott: &str) -> Result<()> {

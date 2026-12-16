@@ -1,7 +1,7 @@
 use ente_core::{
     b64,
     crypto::{Key, SecretVec},
-    http::{Api, RetryProfile},
+    http::Api,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -204,14 +204,13 @@ pub async fn setup_srp(
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
 ) -> Result<()> {
-    register_srp(&client.api, srp_user_id, srp, RetryProfile::Interactive).await
+    register_srp(&client.api, srp_user_id, srp).await
 }
 
 pub(crate) async fn register_srp(
     api: &Api,
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
-    retry: RetryProfile,
 ) -> Result<()> {
     let mut srp_session =
         SrpSession::new(&srp_user_id.to_string(), &srp.srp_salt, &srp.login_sub_key)?;
@@ -224,7 +223,6 @@ pub(crate) async fn register_srp(
             srp_verifier: b64::encode(&srp.srp_verifier),
             srp_a,
         },
-        retry,
     )
     .await?;
     let srp_b = b64::decode(&response.srp_b)?;
