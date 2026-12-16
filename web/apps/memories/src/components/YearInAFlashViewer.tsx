@@ -29,29 +29,43 @@ function monthProgress(dates: Date[]) {
 }
 
 type Status = "original" | "ready" | "fallback" | "failed";
+
+const isReady = (status: Status | undefined) =>
+    status === "ready" || status === "original";
+
 export default function YearInAFlashViewer({
     files,
     currentIndex,
     memoryName,
     onSeek,
 }: MemoryViewerProps) {
-    const dates = useMemo(() => files.map(fileCreationPhotoDate), [files]);
-    const progress = useMemo(() => monthProgress(dates), [dates]);
     const [status, setStatus] = useState<Record<number, Status>>({});
     const [attempt, setAttempt] = useState(0);
     const [paused, setPaused] = useState(false);
     const [held, setHeld] = useState(false);
     const [finished, setFinished] = useState(false);
     const [started, setStarted] = useState(false);
+    const [elapsedIndex, setElapsedIndex] = useState<number>();
+    const trail = useRef({ at: currentIndex, back: false });
+    const downAt = useRef(0);
     const hidden = usePageHidden();
+
+    const dates = useMemo(() => files.map(fileCreationPhotoDate), [files]);
+    const progress = useMemo(() => monthProgress(dates), [dates]);
+
     const count = files.length;
     const first = Math.max(0, currentIndex - 7);
     let nextIndex = currentIndex + 1;
     while (status[nextIndex] === "failed") nextIndex++;
     const end = Math.min(count, Math.max(currentIndex + 11, nextIndex + 1));
-    const ready =
-        status[currentIndex] === "ready" || status[currentIndex] === "original";
+    const ready = isReady(status[currentIndex]);
     const failed = status[currentIndex] === "failed";
+    const allFailed = files.every((_, i) => status[i] === "failed");
+    const isLast = nextIndex === count;
+    const nextReady = isReady(status[nextIndex]);
+    const playing =
+        ready && started && !paused && !held && !hidden && !finished;
+
     const sourceFor = (index: number) => {
         const state = status[index];
         if (state === "failed") return;
@@ -59,83 +73,101 @@ export default function YearInAFlashViewer({
             ? "original"
             : "thumbnail";
     };
+
     const duration = pace(currentIndex, count);
     const fade = Math.min(420, Math.round(duration * 0.75));
     const date = dates[currentIndex]!;
     const month = date.toLocaleDateString(undefined, { month: "long" });
+
+    useEffect(() => {
+        if (started) return;
+        const frames = Object.values(status);
+        const loaded = frames.filter(isReady).length;
+        const available = end - frames.filter((s) => s === "failed").length;
+        if (loaded >= Math.min(6, available)) setStarted(true);
+    }, [started, status, end]);
+
+    useEffect(() => {
+        const { at } = trail.current;
+        if (at !== currentIndex)
+            trail.current = { at: currentIndex, back: currentIndex < at };
+        if (!failed) return;
+        const previousIndex = trail.current.back
+            ? files
+                  .slice(0, currentIndex)
+                  .findLastIndex((_, i) => status[i] !== "failed")
+            : -1;
+        if (previousIndex !== -1) onSeek(previousIndex);
+        else if (!isLast) onSeek(nextIndex);
+        else {
+            const lastReady = files.findLastIndex((_, i) => isReady(status[i]));
+            if (lastReady >= 0) {
+                onSeek(lastReady);
+                setFinished(true);
+            }
+        }
+    }, [currentIndex, failed, files, isLast, nextIndex, onSeek, status]);
+
+    useEffect(() => {
+        if (!playing) return;
+        const timer = window.setTimeout(
+            () => setElapsedIndex(currentIndex),
+            isLast ? 4200 : duration,
+        );
+        return () => {
+            window.clearTimeout(timer);
+            setElapsedIndex(undefined);
+        };
+    }, [playing, currentIndex, isLast, duration]);
+
+    useEffect(() => {
+        if (!playing || elapsedIndex !== currentIndex) return;
+        if (isLast) setFinished(true);
+        else if (nextReady) onSeek(nextIndex);
+    }, [
+        playing,
+        elapsedIndex,
+        currentIndex,
+        isLast,
+        nextReady,
+        nextIndex,
+        onSeek,
+    ]);
+
     const seek = (i: number) => {
         setFinished(false);
         setStarted(true);
         onSeek(i);
     };
+
     const toggle = () => {
         if (finished) {
             seek(0);
             setPaused(false);
         } else setPaused((p) => !p);
     };
-    useEffect(() => {
-        if (started) return;
-        const frames = Object.values(status);
-        const loaded = frames.filter(
-            (s) => s === "ready" || s === "original",
-        ).length;
-        const available = end - frames.filter((s) => s === "failed").length;
-        if (loaded >= Math.min(6, available)) setStarted(true);
-    }, [started, status, end]);
-    const trail = useRef({ at: currentIndex, back: false });
-    useEffect(() => {
-        const { at } = trail.current;
-        if (at !== currentIndex)
-            trail.current = { at: currentIndex, back: currentIndex < at };
-        if (!failed) return;
-        const usable = (_: unknown, i: number) => status[i] !== "failed";
-        let next = trail.current.back
-            ? files.slice(0, currentIndex).findLastIndex(usable)
-            : -1;
-        if (next === -1)
-            next = files.findIndex((f, i) => i > currentIndex && usable(f, i));
-        if (next !== -1) onSeek(next);
-        else {
-            const last = files.findLastIndex(
-                (_, i) => status[i] === "ready" || status[i] === "original",
-            );
-            if (last >= 0) {
-                onSeek(last);
-                setFinished(true);
-            }
-        }
-    }, [currentIndex, failed, files, onSeek, status]);
-    const last = nextIndex === count;
-    const nextReady =
-        status[nextIndex] === "ready" || status[nextIndex] === "original";
-    const playing =
-        ready && started && !paused && !held && !hidden && !finished;
-    const [elapsedIndex, setElapsedIndex] = useState<number>();
-    useEffect(() => {
-        if (!playing) return;
-        const timer = window.setTimeout(
-            () => setElapsedIndex(currentIndex),
-            last ? 4200 : duration,
-        );
-        return () => {
-            window.clearTimeout(timer);
-            setElapsedIndex(undefined);
-        };
-    }, [playing, currentIndex, last, duration]);
-    useEffect(() => {
-        if (!playing || elapsedIndex !== currentIndex) return;
-        if (last) setFinished(true);
-        else if (nextReady) onSeek(nextIndex);
-    }, [
-        playing,
-        elapsedIndex,
-        currentIndex,
-        last,
-        nextReady,
-        nextIndex,
-        onSeek,
-    ]);
+
+    const handleRetry = () => {
+        setAttempt(attempt + 1);
+        setStatus({});
+        setStarted(false);
+        onSeek(0);
+    };
+
+    const handleDisplay = (
+        index: number,
+        source: "thumbnail" | "original",
+        available: boolean,
+    ) => {
+        const success = source === "original" ? "original" : "ready";
+        const failure = source === "original" ? "failed" : "fallback";
+        const value = available ? success : failure;
+        setStatus((prev) => {
+            if (prev[index] === value || prev[index] === "failed") return prev;
+            return { ...prev, [index]: value };
+        });
+    };
+
     const handleKey = useEffectEvent((event: KeyboardEvent) => {
         if (
             event.altKey ||
@@ -168,13 +200,13 @@ export default function YearInAFlashViewer({
         }
         event.preventDefault();
     });
+
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => handleKey(event);
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);
-    const downAt = useRef(0);
-    const allFailed = files.every((_, i) => status[i] === "failed");
+
     return (
         <SharedMemoryLayout
             compactLandscape
@@ -203,14 +235,7 @@ export default function YearInAFlashViewer({
                 }}
             >
                 {allFailed ? (
-                    <Retry
-                        onRetry={() => {
-                            setAttempt(attempt + 1);
-                            setStatus({});
-                            setStarted(false);
-                            onSeek(0);
-                        }}
-                    />
+                    <Retry onRetry={handleRetry} />
                 ) : (
                     <>
                         <Frame
@@ -249,7 +274,6 @@ export default function YearInAFlashViewer({
                                 const source = sourceFor(index);
                                 if (!source) return null;
                                 const active = index === currentIndex;
-                                const fallback = source === "original";
                                 return (
                                     <Box
                                         key={file.id}
@@ -270,28 +294,17 @@ export default function YearInAFlashViewer({
                                             file={file}
                                             fillFrame
                                             objectFit="cover"
-                                            thumbnailOnly={!fallback}
-                                            originalOnly={fallback}
+                                            thumbnailOnly={
+                                                source === "thumbnail"
+                                            }
+                                            originalOnly={source === "original"}
                                             showLoadingOverlay={false}
                                             onDisplay={(available) =>
-                                                setStatus((prev) => {
-                                                    const value = available
-                                                        ? fallback
-                                                            ? "original"
-                                                            : "ready"
-                                                        : fallback
-                                                          ? "failed"
-                                                          : "fallback";
-                                                    if (
-                                                        prev[index] === value ||
-                                                        prev[index] === "failed"
-                                                    )
-                                                        return prev;
-                                                    return {
-                                                        ...prev,
-                                                        [index]: value,
-                                                    };
-                                                })
+                                                handleDisplay(
+                                                    index,
+                                                    source,
+                                                    available,
+                                                )
                                             }
                                         />
                                     </Box>
