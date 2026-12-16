@@ -1,5 +1,4 @@
 import 'dart:async';
-import "dart:typed_data";
 
 import 'package:ente_base/models/accounts.dart';
 import "package:ente_components/ente_components.dart";
@@ -21,9 +20,7 @@ import 'package:photos/utils/dialog_util.dart';
 import 'package:photos/utils/email_util.dart';
 
 class PasswordReentryPage extends StatefulWidget {
-  final Uint8List? keyEncryptionKey;
-
-  const PasswordReentryPage({this.keyEncryptionKey, super.key});
+  const PasswordReentryPage({super.key});
 
   @override
   State<PasswordReentryPage> createState() => _PasswordReentryPageState();
@@ -35,20 +32,12 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
   final _passwordFocusNode = FocusNode();
   bool _isSubmitting = false;
   String? email;
-  String? _volatilePassword;
   bool _isPasswordIncorrect = false;
 
   @override
   void initState() {
     super.initState();
     email = Configuration.instance.getEmail();
-    _volatilePassword = Configuration.instance.getVolatilePassword();
-    if (_volatilePassword != null) {
-      _passwordController.text = _volatilePassword!;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_onVerifyPasswordPressed());
-      });
-    }
   }
 
   @override
@@ -102,9 +91,6 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
         password,
         Configuration.instance.getKeyAttributes()!,
         srpEmail: email,
-        keyEncryptionKey: password == _volatilePassword
-            ? widget.keyEncryptionKey
-            : null,
       );
       unawaited(installSourceService.autoAttributePendingSource());
     } on AccountsError_KeyDerivation catch (e, s) {

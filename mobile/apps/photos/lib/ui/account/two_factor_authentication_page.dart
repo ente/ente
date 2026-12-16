@@ -102,6 +102,7 @@ class _TwoFactorAuthenticationPageState
               context,
               widget.sessionID,
               TwoFactorType.totp,
+              keyEncryptionKey: widget.keyEncryptionKey,
             );
           },
         ),

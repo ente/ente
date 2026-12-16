@@ -66,7 +66,7 @@ class _PasskeyPageState extends State<PasskeyPage> {
   }
 
   Future<void> checkStatus() async {
-    Map<String, dynamic>? response;
+    AuthResponse? response;
     try {
       response = await UserService.instance.getTokenForPasskeySession(
         widget.sessionID,
@@ -250,6 +250,7 @@ class _PasskeyPageState extends State<PasskeyPage> {
                       context,
                       widget.sessionID,
                       TwoFactorType.passkey,
+                      keyEncryptionKey: widget.keyEncryptionKey,
                     );
                   },
                   child: Text(

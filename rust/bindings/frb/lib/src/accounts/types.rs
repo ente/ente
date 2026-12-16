@@ -1,10 +1,7 @@
 use ente_accounts::{AccountsClient as InnerClient, Error, auth, lifecycle, login, signup};
 pub use ente_accounts::{
     auth::KeyAttributes,
-    models::{
-        AuthResponse, TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorSecret,
-        TwoFactorType,
-    },
+    models::{AuthResponse, TwoFactorRecoveryResponse, TwoFactorSecret, TwoFactorType},
 };
 pub use ente_core::pq::KeyAttributes as PqKeyAttributes;
 use ente_core::{b64, crypto::SecretVec};
@@ -340,7 +337,7 @@ impl AccountsClient {
         session_id: String,
         recovery_response: TwoFactorRecoveryResponse,
         recovery_key: String,
-    ) -> Result<TwoFactorAuthorizationResponse, AccountsError> {
+    ) -> Result<AuthResponse, AccountsError> {
         lifecycle::recover_two_factor(
             &self.0,
             two_factor_type,
@@ -349,6 +346,7 @@ impl AccountsClient {
             &recovery_key,
         )
         .await
+        .map(Into::into)
         .map_err(Into::into)
     }
 }
@@ -468,14 +466,6 @@ pub enum _TwoFactorType {
 pub struct _TwoFactorRecoveryResponse {
     pub encrypted_secret: String,
     pub secret_decryption_nonce: String,
-}
-
-#[frb(mirror(TwoFactorAuthorizationResponse))]
-pub struct _TwoFactorAuthorizationResponse {
-    pub id: i64,
-    pub key_attributes: KeyAttributes,
-    pub encrypted_token: Option<String>,
-    pub pq_encrypted_token: Option<String>,
 }
 
 #[frb(mirror(KeyAttributes))]

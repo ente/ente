@@ -173,7 +173,6 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _onLoginPressed(String email) async {
     await UserService.instance.setEmail(email);
-    Configuration.instance.resetVolatilePassword();
     SrpAttributes? attr;
     bool isEmailVerificationEnabled = true;
     try {

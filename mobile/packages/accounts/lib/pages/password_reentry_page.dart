@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:ente_accounts/ente_accounts.dart';
 import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
@@ -18,14 +17,8 @@ import 'package:material_ui/material_ui.dart';
 class PasswordReentryPage extends StatefulWidget {
   final BaseConfiguration config;
   final BaseHomePage homePage;
-  final Uint8List? keyEncryptionKey;
 
-  const PasswordReentryPage(
-    this.config,
-    this.homePage, {
-    this.keyEncryptionKey,
-    super.key,
-  });
+  const PasswordReentryPage(this.config, this.homePage, {super.key});
 
   @override
   State<PasswordReentryPage> createState() => _PasswordReentryPageState();
@@ -36,19 +29,19 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
   final _passwordController = TextEditingController();
   String? email;
   bool _passwordVisible = false;
-  String? _volatilePassword;
 
   @override
   void initState() {
     super.initState();
     email = widget.config.getEmail();
-    _volatilePassword = widget.config.getVolatilePassword();
-    if (_volatilePassword != null) {
-      _passwordController.text = _volatilePassword!;
-      Future.delayed(
-        Duration.zero,
-        () => verifyPassword(_volatilePassword!, usingVolatilePassword: true),
-      );
+    final password = widget.config.getVolatilePassword();
+    if (password != null) {
+      _passwordController.text = password;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(verifyPassword(password, usingVolatilePassword: true));
+        }
+      });
     }
   }
 
@@ -113,9 +106,6 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
         password,
         widget.config.getKeyAttributes()!,
         srpEmail: email,
-        keyEncryptionKey: password == _volatilePassword
-            ? widget.keyEncryptionKey
-            : null,
       );
       unawaited(UserService.instance.autoAttributePendingSource());
     } on AccountsError_KeyDerivation catch (e, s) {
