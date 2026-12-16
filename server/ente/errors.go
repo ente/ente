@@ -167,7 +167,6 @@ var ErrFileNotFoundInAlbum = ApiError{
 	Message:        "File is either deleted or moved to different collection",
 }
 
-// The Go CLI matches the code. New clients use 410 to distinguish removals from ambiguous 404s.
 var ErrFileRemovedFromAlbum = ApiError{
 	Code:           FileNotFoundInAlbum,
 	HttpStatusCode: http.StatusGone,
