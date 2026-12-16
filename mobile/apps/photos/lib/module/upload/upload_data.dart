@@ -242,12 +242,7 @@ Future<File> _getOriginFile(AssetEntity asset, EnteFile file) async {
     await handle.close();
     return sourceFile;
   } on PathAccessException catch (originalError, originalStack) {
-    final localID = (file.localID != null && file.localID!.isNotEmpty)
-        ? file.localID!
-        : asset.id;
-    if (localID.isEmpty) {
-      rethrow;
-    }
+    final localID = asset.id;
     final uniqueID = '${const Uuid().v4()}_${file.generatedID ?? 'local'}';
     final stagedPath = join(
       Configuration.instance.getTempDirectory(),
@@ -260,6 +255,10 @@ Future<File> _getOriginFile(AssetEntity asset, EnteFile file) async {
         targetPath: stagedPath,
       );
     } catch (stageError, stageStack) {
+      if ('$stageError'.contains('ENOSPC') ||
+          '$stageError'.contains('No space left on device')) {
+        throw const DeviceStorageFullException();
+      }
       _logOriginStageFailure(localID, stageError, stageStack);
       Error.throwWithStackTrace(originalError, originalStack);
     }
