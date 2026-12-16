@@ -409,6 +409,36 @@ pub(crate) struct GoldenTestAssets {
     pub(crate) clip_text_vocab: PathBuf,
 }
 
+pub(crate) struct LiteRtGoldenModels {
+    pub(crate) face_detection: GoldenModelAsset,
+    pub(crate) face_embedding: GoldenModelAsset,
+    pub(crate) clip_image: GoldenModelAsset,
+}
+
+impl LiteRtGoldenModels {
+    pub(crate) async fn load() -> Result<Self> {
+        let repo_root = repo_root()?;
+        let models = load_asset_lock(&repo_root)?.models;
+        let store = AssetStore::new(cache_dir(&repo_root));
+        Ok(Self {
+            face_detection: golden_model(
+                &store,
+                "face-detection-litert",
+                &models.face_detection_litert,
+            )
+            .await?,
+            face_embedding: golden_model(
+                &store,
+                "face-embedding-litert",
+                &models.face_embedding_litert,
+            )
+            .await?,
+            clip_image: golden_model(&store, "clip-image-litert", &models.clip_image_litert)
+                .await?,
+        })
+    }
+}
+
 impl GoldenTestAssets {
     pub(crate) async fn load() -> Result<Self> {
         let repo_root = repo_root()?;
@@ -492,6 +522,9 @@ struct ModelAssets {
     face_detection: ModelAsset,
     face_embedding: ModelAsset,
     clip_image: ModelAsset,
+    face_detection_litert: ModelAsset,
+    face_embedding_litert: ModelAsset,
+    clip_image_litert: ModelAsset,
     clip_text: ModelAsset,
     clip_text_vocab: ModelAsset,
 }

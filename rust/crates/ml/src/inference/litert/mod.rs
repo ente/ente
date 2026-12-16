@@ -2,6 +2,7 @@ mod ffi;
 
 use std::{
     fmt::Write as _,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -13,9 +14,9 @@ use half::prelude::HalfFloatVecExt;
 use crate::{
     error::{MlError, MlResult},
     inference::{
-        BackendSession, BorrowedFloatTensor, ExecutionMode, InferenceBackend, NamedInput,
-        NamedInputData, PreflightCheck, PreparedF32Input, ProviderUsage, SessionBuildRequest,
-        SessionRunError, SessionRunResult, canary::CrashCanaryConfig,
+        BackendSession, BorrowedFloatTensor, ExecutionMode, GpuPrecision, InferenceBackend,
+        NamedInput, NamedInputData, PreflightCheck, PreparedF32Input, ProviderUsage,
+        SessionBuildRequest, SessionRunError, SessionRunResult, canary::CrashCanaryConfig,
         golden_test::PreparedGoldenInput, tensor::transpose_nchw_to_nhwc_f32,
     },
 };
@@ -28,7 +29,9 @@ use ffi::{
 
 const ENV_OPTION_COMPILER_CACHE_DIR: i32 = 18;
 const ENV_OPTION_MIN_LOGGER_SEVERITY: i32 = 25;
-const PRECISION_FP16_WITH_FP32_ACCUM: i64 = 3;
+const PRECISION_FP16: i64 = 1;
+const PRECISION_FP32: i64 = 2;
+const GPU_PRIORITY_LOW: i64 = 1;
 const LITERT_SIGNATURE_INDEX: usize = 0;
 
 pub(super) const LITERT_GPU_CANARY: CrashCanaryConfig = CrashCanaryConfig {
@@ -61,6 +64,43 @@ pub(crate) fn set_gpu_enabled(enabled: bool) {
 
 fn is_gpu_enabled() -> bool {
     LITERT_GPU_ENABLED.load(Ordering::Relaxed)
+}
+
+static GPU_PROGRAM_CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub(crate) fn set_gpu_program_cache_dir(dir: PathBuf) {
+    *GPU_PROGRAM_CACHE_DIR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(dir);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct GpuProgramCache {
+    dir: String,
+    key: String,
+}
+
+fn gpu_program_cache(model_path: &str, precision: GpuPrecision) -> Option<GpuProgramCache> {
+    let dir = GPU_PROGRAM_CACHE_DIR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()?;
+    if let Err(error) = std::fs::create_dir_all(&dir) {
+        log::warn!(
+            "LiteRT GPU program cache disabled ({}): {error}",
+            dir.display()
+        );
+        return None;
+    }
+    let stem = Path::new(model_path).file_stem()?.to_str()?;
+    let precision = match precision {
+        GpuPrecision::Fp16 => "fp16",
+        GpuPrecision::Fp32 => "fp32",
+    };
+    Some(GpuProgramCache {
+        dir: dir.to_str()?.to_string(),
+        key: format!("{stem}-{precision}"),
+    })
 }
 
 fn shared_environment() -> Result<Arc<Environment>, LiteRtError> {
@@ -121,7 +161,10 @@ impl InferenceBackend for LiteRtBackend {
     }
 
     fn provider_usage(_provider: Self::Provider) -> ProviderUsage {
-        ProviderUsage::default()
+        ProviderUsage {
+            litert: true,
+            ..ProviderUsage::default()
+        }
     }
 
     fn crash_canary(provider: Self::Provider) -> Option<CrashCanaryConfig> {
@@ -215,11 +258,27 @@ fn build_cpu_options_toml(num_threads: i64) -> Result<String, String> {
     Ok(toml)
 }
 
-fn build_gpu_options_toml() -> Result<String, String> {
+fn build_gpu_options_toml(
+    precision: GpuPrecision,
+    cache: Option<&GpuProgramCache>,
+) -> Result<String, String> {
     let mut toml = String::new();
     push_toml_int(&mut toml, "backend", 0)?;
-    push_toml_int(&mut toml, "precision", PRECISION_FP16_WITH_FP32_ACCUM)?;
+    push_toml_int(
+        &mut toml,
+        "precision",
+        match precision {
+            GpuPrecision::Fp16 => PRECISION_FP16,
+            GpuPrecision::Fp32 => PRECISION_FP32,
+        },
+    )?;
     push_toml_bool(&mut toml, "hint_waiting_for_completion", true)?;
+    push_toml_int(&mut toml, "priority", GPU_PRIORITY_LOW)?;
+    if let Some(cache) = cache {
+        push_toml_string(&mut toml, "serialization_dir", &cache.dir)?;
+        push_toml_string(&mut toml, "model_cache_key", &cache.key)?;
+        push_toml_bool(&mut toml, "serialize_program_cache", true)?;
+    }
     Ok(toml)
 }
 
@@ -251,7 +310,13 @@ fn build_session(request: &SessionBuildRequest<'_, LiteRtProvider>) -> MlResult<
             options
                 .set_hardware_accelerators(HardwareAccelerators::GPU)
                 .map_err(|e| MlError::Runtime(e.to_string()))?;
-            let gpu_toml = build_gpu_options_toml().map_err(MlError::Runtime)?;
+            let precision = request
+                .gpu_options
+                .map(|options| options.precision)
+                .unwrap_or_default();
+            let cache = gpu_program_cache(request.model_path, precision);
+            let gpu_toml =
+                build_gpu_options_toml(precision, cache.as_ref()).map_err(MlError::Runtime)?;
             options
                 .add_opaque_toml("gpu_options", &gpu_toml)
                 .map_err(|e| MlError::Runtime(e.to_string()))?;
@@ -453,7 +518,11 @@ impl LiteRtSession {
     ) -> SessionRunResult<()> {
         let element_type = self.inputs[index].element_type;
         let bytes = match (element_type, nchw_dims) {
-            (ElementType::Float32, None) => encode_f32(input.f32_data()),
+            (ElementType::Float32, None) => {
+                return self.input_buffers[index]
+                    .write_f32(input.f32_data())
+                    .map_err(map_run_error);
+            }
             (ElementType::Float32, Some([n, c, h, w])) => {
                 let transposed = input.nchw_to_nhwc_f32(n, c, h, w).ok_or_else(|| {
                     SessionRunError::Terminal(MlError::Preprocess(
@@ -912,10 +981,10 @@ fn ensure_finite_f16(data: &[half::f16]) -> SessionRunResult<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        LITERT_GPU_CANARY, LiteRtBackend, LiteRtProvider, build_cpu_options_toml,
+        GpuProgramCache, LITERT_GPU_CANARY, LiteRtBackend, LiteRtProvider, build_cpu_options_toml,
         build_gpu_options_toml, detect_nchw_to_nhwc, push_toml_string, set_gpu_enabled,
     };
-    use crate::inference::{ExecutionMode, InferenceBackend};
+    use crate::inference::{ExecutionMode, GpuPrecision, InferenceBackend};
 
     #[test]
     fn gpu_and_cpu_options_serialize_to_valid_toml() {
@@ -924,8 +993,18 @@ mod tests {
             "kernel_mode = \"delegate\"\nnum_threads = 2\n"
         );
         assert_eq!(
-            build_gpu_options_toml().unwrap(),
-            "backend = 0\nprecision = 3\nhint_waiting_for_completion = true\n"
+            build_gpu_options_toml(GpuPrecision::Fp16, None).unwrap(),
+            "backend = 0\nprecision = 1\nhint_waiting_for_completion = true\npriority = 1\n"
+        );
+        let cache = GpuProgramCache {
+            dir: "/cache/litert".to_string(),
+            key: "detector-fp32".to_string(),
+        };
+        assert_eq!(
+            build_gpu_options_toml(GpuPrecision::Fp32, Some(&cache)).unwrap(),
+            "backend = 0\nprecision = 2\nhint_waiting_for_completion = true\npriority = 1\n\
+             serialization_dir = \"/cache/litert\"\nmodel_cache_key = \"detector-fp32\"\n\
+             serialize_program_cache = true\n"
         );
         let mut bad = String::new();
         assert!(push_toml_string(&mut bad, "serialization_dir", "bad\"quote").is_err());

@@ -351,8 +351,7 @@ mod tests {
             for subgraphs in [false, true] {
                 let options = GpuOptions {
                     subgraphs,
-                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
-                    prefer_nhwc: false,
+                    ..GpuOptions::default()
                 };
                 let ocr = provider_attempt(provider, Some(&options), None);
                 let (strict, provider_count) = match provider {

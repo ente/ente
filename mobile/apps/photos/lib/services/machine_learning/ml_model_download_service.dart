@@ -6,6 +6,7 @@ import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
 import "package:photos/service_locator.dart"
     show flagService, hasGrantedMLConsent, isLocalGalleryMode, localSettings;
+import "package:photos/services/machine_learning/litert_inference_policy.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
 import "package:photos/utils/network_util.dart";
@@ -44,6 +45,7 @@ class MLModelDownloadService {
     return rust_ml.mlModelReadiness(
       assetsDir: await getAssetsDirectory(),
       runPets: _shouldDownloadPetModels,
+      useLitert: useLiteRtInference,
     );
   }
 
@@ -125,6 +127,7 @@ class MLModelDownloadService {
           indexing: downloadIndexing,
           clipText: downloadText,
           runPets: _shouldDownloadPetModels,
+          useLitert: useLiteRtInference,
         )) {
           switch (update) {
             case rust_ml.ModelDownloadEvent_Progress():
