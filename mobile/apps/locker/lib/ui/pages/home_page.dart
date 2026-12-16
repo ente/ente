@@ -857,6 +857,8 @@ class _HomePageState extends UploaderPageState<HomePage>
                     RecentsSectionWidget(
                       collections: _collections,
                       recentFiles: _recentFiles,
+                      loadCollectionIDsByFileID:
+                          CollectionService.instance.getCollectionIDsByFileID,
                       selectedFiles: _selectedFiles,
                       displayedFilesNotifier: _displayedFilesNotifier,
                     ),

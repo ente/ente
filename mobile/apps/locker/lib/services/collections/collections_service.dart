@@ -248,6 +248,9 @@ class CollectionService {
     return null;
   }
 
+  Future<Map<int, Set<int>>> getCollectionIDsByFileID() =>
+      _db.getCollectionIDsByFileID();
+
   Future<List<Collection>> getCollectionsForFile(EnteFile file) async {
     return _db.getCollectionsForFile(file);
   }
