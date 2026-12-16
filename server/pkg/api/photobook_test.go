@@ -12,6 +12,7 @@ import (
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/controller/authsession"
 	"github.com/ente/museum/pkg/controller/user"
 	"github.com/ente/museum/pkg/middleware"
 	"github.com/ente/museum/pkg/repo"
@@ -111,7 +112,12 @@ func TestPhotobookImport(t *testing.T) {
 	require.NotContains(t, string(payload), "wrappedKey")
 	require.NotContains(t, string(payload), request.KeyDecryptionNonce)
 	require.Equal(t, http.StatusOK, redeem(code).Code)
+	users.Cache.Flush()
 	require.Equal(t, http.StatusNoContent, read(grant.AccessToken))
+	ownerHash := auth.HashToken("owner-session")
+	_, _, cached, err := authsession.Authenticate(users.UserAuthRepo, users.Cache, ownerHash[:], ente.Photos)
+	require.NoError(t, err)
+	require.True(t, cached)
 	require.Equal(t, http.StatusUnauthorized, read(grant.AccessToken+"x"))
 	require.Equal(t, http.StatusGone, redeem(readToken).Code)
 	require.Equal(t, http.StatusUnauthorized, post("/import", grant.AccessToken, request).Code)

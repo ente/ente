@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/pkg/controller/authsession"
 	"github.com/ente/museum/pkg/controller/user"
 	"github.com/ente/museum/pkg/utils/auth"
 	"github.com/ente/museum/pkg/utils/crypto"
@@ -125,7 +126,7 @@ func (h *PhotobookHandler) authenticate(c *gin.Context, raw, audience string, in
 		c.AbortWithStatus(invalidStatus)
 		return nil
 	}
-	userID, expired, err := h.UserController.UserAuthRepo.GetUserIDWithTokenHash(claims.SessionTokenHash, ente.Photos)
+	userID, expired, _, err := authsession.Authenticate(h.UserController.UserAuthRepo, h.UserController.Cache, claims.SessionTokenHash, ente.Photos)
 	if errors.Is(err, sql.ErrNoRows) || expired {
 		c.AbortWithStatus(invalidStatus)
 		return nil

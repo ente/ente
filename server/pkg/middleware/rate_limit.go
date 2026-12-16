@@ -349,6 +349,8 @@ func (r *RateLimitMiddleware) getLimiter(reqPath string, reqMethod string) *limi
 		reqPath == "/users/verify-email" ||
 		reqPath == "/users/change-email" ||
 		reqPath == "/paste/create" ||
+		(reqPath == "/photobook/import" && reqMethod == http.MethodPost) ||
+		(reqPath == "/photobook/redeem" && reqMethod == http.MethodPost) ||
 		reqPath == "/discount/claim" ||
 		reqPath == "/public-collection/verify-password" ||
 		reqPath == "/file-link/verify-password" ||
