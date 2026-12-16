@@ -626,20 +626,6 @@ class PersonService {
     }
 
     final entities = await entityService.getEntities(EntityType.cgroup);
-    final remotePersonIDs = entities.map((e) => e.id).toSet();
-    final localPersonMappings = await faceMLDataDB.getPersonToClusterIDs();
-    int removedOrphans = 0;
-    for (final localPersonID in localPersonMappings.keys) {
-      if (!remotePersonIDs.contains(localPersonID)) {
-        removedOrphans++;
-        await _removeOrphanedLocalPerson(localPersonID);
-      }
-    }
-    if (removedOrphans > 0) {
-      logger.info(
-        "Removed $removedOrphans orphaned local person mappings during sync",
-      );
-    }
     // todo: (neerajg) perf change, this can be expensive to do on every sync
     // especially when we have a lot of people. We should only do this when the
     // last sync time is updated for cgroup entity type. To avoid partial update,
@@ -685,6 +671,20 @@ class PersonService {
     logger.info("Storing feedback for ${faceIdToClusterID.length} faces");
     await faceMLDataDB.updateFaceIdToClusterId(faceIdToClusterID);
     await faceMLDataDB.bulkAssignClusterToPersonID(clusterToPersonID);
+    final remotePersonIDs = entities.map((e) => e.id).toSet();
+    final localPersonMappings = await faceMLDataDB.getPersonToClusterIDs();
+    int removedOrphans = 0;
+    for (final localPersonID in localPersonMappings.keys) {
+      if (!remotePersonIDs.contains(localPersonID)) {
+        removedOrphans++;
+        await _removeOrphanedLocalPerson(localPersonID);
+      }
+    }
+    if (removedOrphans > 0) {
+      logger.info(
+        "Removed $removedOrphans orphaned local person mappings during sync",
+      );
+    }
 
     if (shouldCheckRejectedFaces) {
       final dbPeopleClusterInfo = await faceMLDataDB
