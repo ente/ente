@@ -1,0 +1,157 @@
+import { chromium, expect, test, type Page } from "@playwright/test";
+import {
+    decryptBox,
+    encryptBox,
+    encryptMetadataJSON,
+    generateKey,
+} from "ente-base/crypto/libsodium";
+import type { EncryptedBoxB64 } from "ente-base/crypto/types";
+import { resolve } from "node:path";
+import {
+    createAccount,
+    signUp,
+    type Account,
+} from "../../../e2e/fixtures/account";
+import { action } from "../extension/manifest.json";
+
+const createAccountWithCode = async (page: Page) => {
+    const account = createAccount();
+    const request = page.waitForRequest("**/authenticator/key");
+    await signUp(page, account);
+    const keyRequest = await request;
+    const headers = keyRequest.headers();
+    const session = await page.evaluate(
+        () =>
+            JSON.parse(
+                sessionStorage.getItem("encryptionKey")!,
+            ) as EncryptedBoxB64 & { key: string },
+    );
+    const masterKey = await decryptBox(session, session.key);
+    const key = await generateKey();
+    const box = await encryptBox(key, masterKey);
+    const code = await encryptMetadataJSON(
+        "otpauth://totp/Example:alice?issuer=Example&secret=JBSWY3DPEHPK3PXP",
+        key,
+    );
+    const api = new URL(keyRequest.url()).origin;
+    await page.request.post(`${api}/authenticator/key`, {
+        headers,
+        data: { encryptedKey: box.encryptedData, header: box.nonce },
+        failOnStatusCode: true,
+    });
+    await page.request.post(`${api}/authenticator/entity`, {
+        headers,
+        data: {
+            encryptedData: code.encryptedData,
+            header: code.decryptionHeader,
+        },
+        failOnStatusCode: true,
+    });
+    return account;
+};
+
+const signIn = async (page: Page, account: Account) => {
+    const email = page.getByLabel("Email address", { exact: true });
+    await email.fill(account.email);
+    await email.press("Enter");
+    const password = page.getByLabel("Password", { exact: true });
+    await password.fill(account.password);
+    await password.press("Enter");
+};
+
+const expectCode = async (page: Page) => {
+    await expect(
+        page.getByRole("button", { name: /Example, alice, \d{3}\s?\d{3}/ }),
+    ).toBeVisible();
+};
+
+const logout = async (page: Page) => {
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Logout" }).click();
+    await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Logout" })
+        .click();
+};
+
+test("Auth Web signs in, decrypts a code and logs out", async ({ page }) => {
+    const account = await createAccountWithCode(page);
+    await logout(page);
+    await signIn(page, account);
+    await expectCode(page);
+    await logout(page);
+    await expect(page.getByLabel("Email address")).toBeVisible();
+});
+
+test("the extension reuses sign-in, retries loading, locks and logs out", async ({
+    page,
+}) => {
+    const account = await createAccountWithCode(page);
+    const context = await chromium.launchPersistentContext("", {
+        channel: "chromium",
+        ignoreDefaultArgs: ["--disable-extensions"],
+    });
+    try {
+        const cdp = await context.browser()!.newBrowserCDPSession();
+        const { id } = await cdp.send("Extensions.loadUnpacked", {
+            path: resolve("apps/auth/dist/extension-e2e"),
+        });
+        const openPopup = async () => {
+            const popup = await context.newPage();
+            await popup.goto(
+                `chrome-extension://${id}/${action.default_popup}`,
+            );
+            return popup;
+        };
+        const login = async () => {
+            const popup = await openPopup();
+            await Promise.all([
+                popup.waitForEvent("close"),
+                popup.getByRole("button", { name: "Login" }).click(),
+            ]);
+        };
+        const [signInWindow] = await Promise.all([
+            context.waitForEvent("page", {
+                predicate: (tab) => tab.url().endsWith("/index.html"),
+            }),
+            login(),
+        ]);
+        await expect(signInWindow.getByLabel("Email address")).toBeVisible();
+        await login();
+        expect(
+            context
+                .pages()
+                .filter((tab) => tab.url().startsWith("chrome-extension://")),
+        ).toHaveLength(1);
+        await Promise.all([
+            signInWindow.waitForEvent("close"),
+            signIn(signInWindow, account),
+        ]);
+        const popup = await openPopup();
+        await expectCode(popup);
+        await popup.getByRole("button", { name: "More" }).click();
+        await popup.getByRole("menuitem", { name: "Lock" }).click();
+        await popup
+            .getByLabel("Password", { exact: true })
+            .fill(account.password);
+        await popup.getByRole("button", { name: "Unlock" }).click();
+        await expectCode(popup);
+        await popup.route(
+            "**/authenticator/entity/diff?*",
+            (route) => route.abort(),
+            { times: 1 },
+        );
+        await popup.reload();
+        await expect(
+            popup.getByText("Couldn’t load your codes", { exact: true }),
+        ).toBeVisible();
+        await popup.getByRole("button", { name: "Retry" }).click();
+        await expectCode(popup);
+        await logout(popup);
+        await expect(
+            popup.getByRole("button", { name: "Login" }),
+        ).toBeVisible();
+    } finally {
+        await context.close();
+    }
+});

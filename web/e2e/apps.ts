@@ -1,4 +1,5 @@
 export const apps = {
+    auth: { port: 3303, readyPath: "/login" },
     photos: { port: 3300, readyPath: "/signup" },
     locker: { port: 3309, readyPath: "/signup" },
     share: { port: 3305, readyPath: "/" },
