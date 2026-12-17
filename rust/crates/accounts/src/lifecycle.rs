@@ -13,6 +13,7 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 use crate::{
     AccountsClient, Error, Result,
     auth::{self, get_recovery_key_bytes},
+    client,
     models::{
         KeyAttributes, RemoveTwoFactorRequest, SetRecoveryKeyRequest, SrpAttributes,
         TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorType,
@@ -121,7 +122,7 @@ impl TwoFactorSetup {
         verify_totp(&self.secret_code, code, time)?;
         let request =
             security::encrypt_two_factor_secret(&self.secret_code, &self.recovery_key, code)?;
-        client.enable_two_factor(&request).await
+        client::enable_two_factor(&client.api, &request).await
     }
 }
 

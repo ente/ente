@@ -498,10 +498,6 @@ impl AccountsClient {
         setup_two_factor(&self.api).await
     }
 
-    pub async fn enable_two_factor(&self, request: &EnableTwoFactorRequest) -> Result<()> {
-        enable_two_factor(&self.api, request).await
-    }
-
     pub async fn disable_two_factor(&self) -> Result<()> {
         disable_two_factor(&self.api).await
     }
