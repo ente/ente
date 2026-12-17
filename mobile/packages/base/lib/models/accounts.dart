@@ -13,38 +13,18 @@ export 'package:ente_frb/accounts.dart'
         AccountsError_SessionExpired,
         AccountsError_SessionInvalid,
         AuthResponse,
+        LoginCompletion,
+        LoginCompletion_PasswordRequired,
+        LoginCompletion_Unlocked,
         PqKeyAttributes,
         SignupKeys,
         SrpAttributes,
-        TwoFactorAuthorizationResponse,
         TwoFactorRecoveryResponse,
-        TwoFactorType;
+        TwoFactorType,
+        UnlockedAccount;
 
 typedef CreateAccountsClient =
     AccountsClient Function({required AccountsClientConfig config});
-
-extension AuthResponseMap on AuthResponse {
-  Map<String, dynamic> toMap() => {
-    'id': id.toInt(),
-    'keyAttributes': keyAttributes?.toMap(),
-    'encryptedToken': encryptedToken,
-    'pqEncryptedToken': pqEncryptedToken,
-    'token': token,
-    'twoFactorSessionID': twoFactorSessionId,
-    'twoFactorSessionIDV2': twoFactorSessionIdV2,
-    'passkeySessionID': passkeySessionId,
-    'accountsUrl': accountsUrl,
-  };
-}
-
-extension TwoFactorAuthorizationResponseMap on TwoFactorAuthorizationResponse {
-  Map<String, dynamic> toMap() => {
-    'id': id.toInt(),
-    'encryptedToken': encryptedToken,
-    'pqEncryptedToken': pqEncryptedToken,
-    'keyAttributes': keyAttributes.toMap(),
-  };
-}
 
 extension AccountsKeyAttributesMap on KeyAttributes {
   Map<String, dynamic> toMap() => {

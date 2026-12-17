@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -10,12 +12,14 @@ class TwoFactorRecoveryPage extends StatefulWidget {
   final String sessionID;
   final TwoFactorRecoveryResponse recoveryResponse;
   final TwoFactorType type;
+  final Uint8List? keyEncryptionKey;
 
   const TwoFactorRecoveryPage(
     this.client,
     this.type,
     this.sessionID,
     this.recoveryResponse, {
+    this.keyEncryptionKey,
     super.key,
   });
 
@@ -75,6 +79,7 @@ class _TwoFactorRecoveryPageState extends State<TwoFactorRecoveryPage> {
                     widget.sessionID,
                     _recoveryKeyController.text,
                     widget.recoveryResponse,
+                    keyEncryptionKey: widget.keyEncryptionKey,
                   );
                 }
               : null,

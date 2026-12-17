@@ -1,10 +1,7 @@
 use ente_accounts::{AccountsClient as InnerClient, Error, auth, lifecycle, login, signup};
 pub use ente_accounts::{
     auth::KeyAttributes,
-    models::{
-        AuthResponse, TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorSecret,
-        TwoFactorType,
-    },
+    models::{AuthResponse, TwoFactorRecoveryResponse, TwoFactorSecret, TwoFactorType},
 };
 pub use ente_core::pq::KeyAttributes as PqKeyAttributes;
 use ente_core::{b64, crypto::SecretVec};
@@ -204,13 +201,13 @@ impl AccountsClient {
         Ok(account.into())
     }
 
-    pub fn unlock_with_srp_key(
+    pub fn finish_login(
         &self,
         response: AuthResponse,
-        key_encryption_key: Vec<u8>,
-    ) -> Result<UnlockedAccount, AccountsError> {
-        let account = login::unlock(&response, &SecretVec::new(key_encryption_key))?;
-        Ok(account.into())
+        key_encryption_key: Option<Vec<u8>>,
+    ) -> Result<LoginCompletion, AccountsError> {
+        let kek = key_encryption_key.map(SecretVec::new);
+        Ok(login::finish_encrypted_login(&response, kek.as_deref())?.into())
     }
 
     pub fn recover_account(
@@ -340,7 +337,7 @@ impl AccountsClient {
         session_id: String,
         recovery_response: TwoFactorRecoveryResponse,
         recovery_key: String,
-    ) -> Result<TwoFactorAuthorizationResponse, AccountsError> {
+    ) -> Result<AuthResponse, AccountsError> {
         lifecycle::recover_two_factor(
             &self.0,
             two_factor_type,
@@ -349,6 +346,7 @@ impl AccountsClient {
             &recovery_key,
         )
         .await
+        .map(Into::into)
         .map_err(Into::into)
     }
 }
@@ -428,6 +426,23 @@ pub struct SignupKeys {
 }
 
 #[frb(non_opaque)]
+pub enum LoginCompletion {
+    PasswordRequired,
+    Unlocked { account: UnlockedAccount },
+}
+
+impl From<login::LoginCompletion> for LoginCompletion {
+    fn from(completion: login::LoginCompletion) -> Self {
+        match completion {
+            login::LoginCompletion::PasswordRequired => Self::PasswordRequired,
+            login::LoginCompletion::Unlocked(account) => Self::Unlocked {
+                account: (*account).into(),
+            },
+        }
+    }
+}
+
+#[frb(non_opaque)]
 pub struct UnlockedAccount {
     pub master_key: String,
     pub secret_key: String,
@@ -468,14 +483,6 @@ pub enum _TwoFactorType {
 pub struct _TwoFactorRecoveryResponse {
     pub encrypted_secret: String,
     pub secret_decryption_nonce: String,
-}
-
-#[frb(mirror(TwoFactorAuthorizationResponse))]
-pub struct _TwoFactorAuthorizationResponse {
-    pub id: i64,
-    pub key_attributes: KeyAttributes,
-    pub encrypted_token: Option<String>,
-    pub pq_encrypted_token: Option<String>,
 }
 
 #[frb(mirror(KeyAttributes))]

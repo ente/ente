@@ -166,14 +166,57 @@ impl LoginFlow {
             self.state = State::SecondFactor { response, kek };
             return Ok(LoginStep::SecondFactor { totp, passkey });
         }
-        if let Some(kek) = kek {
-            let account = unlock(&response, &kek)?;
-            self.state = State::Complete;
-            Ok(LoginStep::Complete(Box::new(account)))
-        } else {
-            self.state = State::Password(Some(response));
-            Ok(LoginStep::Password)
+        match finish_login(&response, kek.as_deref(), false)? {
+            LoginCompletion::PasswordRequired => {
+                self.state = State::Password(Some(response));
+                Ok(LoginStep::Password)
+            }
+            LoginCompletion::Unlocked(account) => {
+                self.state = State::Complete;
+                Ok(LoginStep::Complete(account))
+            }
         }
+    }
+}
+
+pub enum LoginCompletion {
+    PasswordRequired,
+    Unlocked(Box<AuthenticatedAccount>),
+}
+
+pub fn finish_encrypted_login(
+    response: &AuthResponse,
+    kek: Option<&[u8]>,
+) -> Result<LoginCompletion> {
+    finish_login(response, kek, true)
+}
+
+fn finish_login(
+    response: &AuthResponse,
+    kek: Option<&[u8]>,
+    require_encrypted: bool,
+) -> Result<LoginCompletion> {
+    if response.is_mfa_required() || response.is_passkey_required() {
+        return Err(Error::InvalidInput(
+            "Second factor verification is required".into(),
+        ));
+    }
+    if response.key_attributes.is_none() {
+        return Err(Error::MissingKeyAttributes);
+    }
+    let encrypted = [
+        response.encrypted_token.as_deref(),
+        response.pq_encrypted_token.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|token| !token.is_empty());
+    if !encrypted && (require_encrypted || response.token.as_deref().is_none_or(str::is_empty)) {
+        return Err(Error::Protocol("Missing login token".into()));
+    }
+    match kek {
+        Some(kek) => Ok(LoginCompletion::Unlocked(Box::new(unlock(response, kek)?))),
+        None => Ok(LoginCompletion::PasswordRequired),
     }
 }
 

@@ -99,7 +99,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   late String _personFaceThumbnailCacheDirectory;
 
   late String _sharedDocumentsMediaDirectory;
-  String? _volatilePassword;
 
   Future<void> init(SharedPreferences preferences) async {
     try {
@@ -270,7 +269,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     await _secureStorage.deleteAll();
     _key = null;
     _secretKey = null;
-    _volatilePassword = null;
     clearAuthenticatedSession();
 
     await NotificationService.instance.clearAllScheduledNotifications(
@@ -626,18 +624,6 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     return attributes != null &&
         ((attributes.recoveryKeyEncryptedWithMasterKey ?? '').isEmpty ||
             (attributes.recoveryKeyDecryptionNonce ?? '').isEmpty);
-  }
-
-  void setVolatilePassword(String volatilePassword) {
-    _volatilePassword = volatilePassword;
-  }
-
-  void resetVolatilePassword() {
-    _volatilePassword = null;
-  }
-
-  String? getVolatilePassword() {
-    return _volatilePassword;
   }
 
   Future<void> _migrateSecurityStorageToFirstUnlock() async {
