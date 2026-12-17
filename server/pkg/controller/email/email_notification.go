@@ -39,7 +39,6 @@ const (
 	FirstUploadEmailSubject      = "Congratulations! 🎉"
 
 	onboardingMailLock      = "onboarding_mail_lock"
-	CustomerHelloMailLock   = "customer_hello_mail_lock"
 	CustomerHelloSubject    = "Hello from Ente"
 	CustomerHelloTemplate   = "customer_hello.html"
 	CustomerHelloTemplateID = "customer_hello"
@@ -222,6 +221,7 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 		}
 		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, template, data)
 	}
+	c.sendLegacyHelloMails()
 }
 
 func (c *EmailNotificationController) OnFirstFileUpload(userID int64, userAgent string) {
@@ -321,17 +321,10 @@ func (c *EmailNotificationController) OnSubscriptionCancelled(userID int64) {
 	}
 }
 
-func (c *EmailNotificationController) SayHelloToCustomers() {
-	if !c.onboardingMailsEnabled() || viper.GetString("smtp.host") == "" {
+func (c *EmailNotificationController) sendLegacyHelloMails() {
+	if viper.GetString("smtp.host") == "" {
 		return
 	}
-	log.Info("Running SayHelloToCustomers")
-	lockStatus := c.LockController.TryLock(CustomerHelloMailLock, time.MicrosecondsAfterHours(24))
-	if !lockStatus {
-		log.Error("Could not acquire lock to send customer hellos")
-		return
-	}
-	defer c.LockController.ReleaseLock(CustomerHelloMailLock)
 
 	users, err := c.UserRepo.GetUsersWhoUpgradedNDaysAgo(7)
 	if err != nil {

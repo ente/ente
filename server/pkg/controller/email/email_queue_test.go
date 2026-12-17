@@ -123,7 +123,6 @@ func TestSendOnboardingMails(t *testing.T) {
 	viper.Set("smtp.host", "")
 	_, err = db.Exec(`UPDATE subscriptions SET upgraded_at = $1 WHERE user_id = $2`, time.Now().UnixMicro()-7*onboardingDay-1, paidID)
 	require.NoError(t, err)
-	job.SayHelloToCustomers()
 
 	for _, tc := range []struct {
 		day           int64

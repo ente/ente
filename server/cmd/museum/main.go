@@ -1532,10 +1532,6 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		emailNotificationCtrl.SendStorageLimitExceededMails()
 	})
 
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.SayHelloToCustomers()
-	})
-
 	scheduleAndRun(c, "@every 1h", func() {
 		emailNotificationCtrl.SendOnboardingMails(timeUtil.Microseconds())
 	})
