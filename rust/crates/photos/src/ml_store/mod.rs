@@ -264,6 +264,7 @@ mod tests {
     use super::{CLUSTER_CENTROID_DIMENSIONS, FillOutcome, FillReport, FillState, Index, MlStore};
     use crate::ml_db::vector_encoding::{decode_vector, encode_evector};
     use crate::ml_db::{CLIP_EMBEDDING_DIMENSIONS, ClipEmbedding, ClusterSummary, FaceRow};
+    use crate::similar_images;
 
     pub(super) const DB_FILE: &str = "ente.ml.db";
 
@@ -517,6 +518,44 @@ mod tests {
         assert_eq!(reopened.fill_state(Index::Clip).unwrap(), FillState::Filled);
         assert!(reopened.contains(Index::Clip, "2").unwrap());
         assert_eq!(live_count(&reopened, Index::Clip), 2);
+    }
+
+    #[test]
+    fn similar_images_releases_index_when_there_are_no_eligible_photos() {
+        let (_directory, store) = open();
+        store.put_clip(&clips([1])).unwrap();
+
+        assert!(
+            similar_images::library_groups(&store, &[], 0.04, false)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!store.indexes[Index::Clip.position()].is_open());
+        assert!(store.contains(Index::Clip, "1").unwrap());
+    }
+
+    #[test]
+    fn similar_images_releases_index_when_there_are_no_new_indexed_photos() {
+        let (_directory, store) = open();
+        store.put_clip(&clips([1])).unwrap();
+        let candidates = [1, 2].map(|file_id| similar_images::Candidate {
+            file_id,
+            created_at_micros: file_id,
+        });
+
+        let extended = similar_images::extend_library_groups(
+            &store,
+            &candidates,
+            Vec::new(),
+            &[1].into_iter().collect(),
+            0.04,
+            false,
+        )
+        .unwrap();
+        assert!(extended.groups.is_empty());
+        assert!(!extended.regrouped);
+        assert!(!store.indexes[Index::Clip.position()].is_open());
+        assert!(store.contains(Index::Clip, "1").unwrap());
     }
 
     #[test]
