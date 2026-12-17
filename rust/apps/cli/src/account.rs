@@ -204,7 +204,10 @@ pub async fn create(args: CreateArgs, options: &Options) -> Result<(State, usize
     vault.save()?;
     let access = vault.release();
     let mut authenticated = signup.finish(&client).await?;
-    let email = client.email().await?;
+    let email = client
+        .with_auth_token(b64::encode_url_safe(&authenticated.secrets.token))
+        .email()
+        .await?;
     let (identity, session) = login::saved_keys(&mut authenticated)?;
     let mut vault = access.open()?;
     let pending = vault

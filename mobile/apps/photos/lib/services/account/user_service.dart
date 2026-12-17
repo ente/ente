@@ -40,7 +40,6 @@ import "package:photos/ui/components/alert_bottom_sheet.dart";
 import 'package:photos/ui/notification/toast.dart';
 import 'package:photos/utils/dialog_util.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import "package:uuid/uuid.dart";
 
 class UserService {
   static const keyHasEnabledTwoFactor = "has_enabled_two_factor";
@@ -366,16 +365,20 @@ class UserService {
       } else if (twoFASessionID.isNotEmpty) {
         await _setTwoFactor(true);
         page = TwoFactorAuthenticationPage(twoFASessionID);
+      } else if (response.keyAttributes == null) {
+        final signup = await _withAccountsClient(
+          (client) => client.startSignup(
+            email: _config.getEmail()!,
+            response: response,
+          ),
+        );
+        page = PasswordEntryPage.signup(signup);
       } else {
-        await _saveConfiguration(response);
-        if (Configuration.instance.hasEncryptedToken()) {
-          if (isResettingPasswordScreen) {
-            page = RecoveryPage(isForgotPassword: isForgotPassword);
-          } else {
-            page = const PasswordReentryPage();
-          }
+        await _saveLogin(response);
+        if (isResettingPasswordScreen) {
+          page = RecoveryPage(isForgotPassword: isForgotPassword);
         } else {
-          page = const PasswordEntryPage(mode: PasswordEntryMode.set);
+          page = const PasswordReentryPage();
         }
       }
       if (!context.mounted) return;
@@ -490,29 +493,18 @@ class UserService {
     }
   }
 
-  Future<SignupKeys> generateKey(String password) {
-    return _withAccountsClient(
-      (client) => client.generateSignupKeys(
-        password: password,
-        srpUserId: const Uuid().v4(),
-      ),
-    );
+  Future<SignupResult> finishSignup(Signup signup) {
+    return _withAccountsClient((client) => client.finishSignup(signup: signup));
   }
 
-  Future<void> setAttributes(SignupKeys result) async {
-    final keyAttributes = await _withAccountsClient(
-      (client) => client.completeSignup(
-        email: _config.getEmail()!,
-        token: _config.getToken()!,
-        keyAttributes: result.keyAttributes,
-        srp: result.srp,
-      ),
-    );
-    await _config.setKey(result.masterKey);
-    await _config.setSecretKey(result.secretKey);
+  Future<void> saveSignup(SignupResult result) async {
+    await _config.setUserID(result.userId.toInt());
     await _config.setKeyAttributes(
-      KeyAttributes.fromMap(keyAttributes.toMap()),
+      KeyAttributes.fromMap(result.keyAttributes.toMap()),
     );
+    await _config.setShouldShowRecoveryKey(true);
+    await _saveUnlockedAccount(result.account);
+    unawaited(_recordSource(isSignUp: true));
   }
 
   Future<SrpAttributes> getSrpAttributes(String email) {
@@ -553,7 +545,7 @@ class UserService {
         keyEncryptionKey: keyEncryptionKey,
       ),
     );
-    await _saveConfiguration(response);
+    await _saveLogin(response);
     switch (completion) {
       case LoginCompletion_PasswordRequired():
         return const PasswordReentryPage();
@@ -1063,21 +1055,19 @@ class UserService {
     }
   }
 
-  Future<void> _saveConfiguration(AuthResponse response) async {
+  Future<void> _saveLogin(AuthResponse response) async {
     await _config.setUserID(response.id.toInt());
-    final isSignUp =
-        response.encryptedToken == null && response.pqEncryptedToken == null;
-    if (isSignUp) {
-      await _config.setToken(response.token!);
-    } else {
-      await _config.setEncryptedToken(
-        response.encryptedToken,
-        response.pqEncryptedToken,
-      );
-      await _config.setKeyAttributes(
-        KeyAttributes.fromMap(response.keyAttributes!.toMap()),
-      );
-    }
+    await _config.setEncryptedToken(
+      response.encryptedToken,
+      response.pqEncryptedToken,
+    );
+    await _config.setKeyAttributes(
+      KeyAttributes.fromMap(response.keyAttributes!.toMap()),
+    );
+    await _recordSource(isSignUp: false);
+  }
+
+  Future<void> _recordSource({required bool isSignUp}) async {
     await setShouldAskReferralSource(
       isSignUp &&
           _getRefSource().isEmpty &&

@@ -7,10 +7,13 @@ import "package:ente_strings/ente_strings.dart";
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
+import 'package:photos/core/event_bus.dart';
+import 'package:photos/events/account_configured_event.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/recovery.dart'
     as recovery;
 import "package:photos/ui/account/onboarding_page_scaffold.dart";
 import 'package:photos/ui/notification/toast.dart';
+import 'package:photos/ui/payment/subscription.dart';
 import 'package:photos/utils/share_util.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -33,6 +36,38 @@ class RecoveryKeyPage extends StatefulWidget {
     this.subText,
     this.isOnboarding = false,
   });
+
+  static void showForSignup(BuildContext context, String recoveryKey) {
+    final navigator = Navigator.of(context);
+    Future<void> onDone() async {
+      await Configuration.instance.setShouldShowRecoveryKey(false);
+      if (!navigator.mounted) return;
+      await navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => getSubscriptionPage(isOnBoarding: true),
+        ),
+        (route) => route.isFirst,
+      );
+      Bus.instance.fire(AccountConfiguredEvent());
+    }
+
+    unawaited(
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (context) => PopScope(
+            canPop: false,
+            child: RecoveryKeyPage(
+              recoveryKey,
+              context.strings.next,
+              isOnboarding: true,
+              onDone: onDone,
+            ),
+          ),
+        ),
+        (route) => route.isFirst,
+      ),
+    );
+  }
 
   @override
   State<RecoveryKeyPage> createState() => _RecoveryKeyPageState();

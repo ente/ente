@@ -2,14 +2,12 @@ import "dart:async";
 
 import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
-import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:password_strength/password_strength.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
-import 'package:photos/events/account_configured_event.dart';
 import 'package:photos/events/subscription_purchased_event.dart';
 import 'package:photos/services/account/user_service.dart';
 import "package:photos/ui/account/onboarding_page_scaffold.dart";
@@ -18,7 +16,6 @@ import 'package:photos/ui/common/web_page.dart';
 import "package:photos/ui/components/alert_bottom_sheet.dart";
 import "package:photos/ui/components/models/button_type.dart";
 import 'package:photos/ui/notification/toast.dart';
-import 'package:photos/ui/payment/subscription.dart';
 import 'package:photos/utils/dialog_util.dart';
 import "package:styled_text/styled_text.dart";
 
@@ -26,8 +23,12 @@ enum PasswordEntryMode { set, update, reset }
 
 class PasswordEntryPage extends StatefulWidget {
   final PasswordEntryMode mode;
+  final Signup? signup;
 
-  const PasswordEntryPage({required this.mode, super.key});
+  const PasswordEntryPage({required this.mode, super.key}) : signup = null;
+
+  const PasswordEntryPage.signup(Signup this.signup, {super.key})
+    : mode = PasswordEntryMode.set;
 
   @override
   State<PasswordEntryPage> createState() => _PasswordEntryPageState();
@@ -49,6 +50,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   bool _showPasswordStrength = false;
   bool _showConfirmPasswordValidation = false;
   bool _isSettingPassword = false;
+  Signup? _retrySignup;
   Timer? _passwordStrengthTimer;
   Timer? _confirmPasswordTimer;
 
@@ -60,6 +62,8 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
 
   @override
   void dispose() {
+    _retrySignup?.dispose();
+    widget.signup?.dispose();
     _passwordStrengthTimer?.cancel();
     _confirmPasswordTimer?.cancel();
     _passwordController1.dispose();
@@ -81,20 +85,23 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
     }
 
     if (widget.mode == PasswordEntryMode.set) {
+      final retry = _retrySignup != null;
       return OnboardingPageScaffold(
-        title: title,
+        title: retry ? context.strings.somethingWentWrong : title,
         titleMaxLines: null,
         illustration: OnboardingIllustration.password,
-        body: _getPasswordFields(),
+        body: retry ? const SizedBox.shrink() : _getPasswordFields(),
         actions: [
           TextFieldTapRegion(
             groupId: _passwordController1,
             child: ButtonComponent(
               key: const ValueKey("setPasswordButton"),
-              label: context.strings.continueLabel,
+              label: retry
+                  ? context.strings.retry
+                  : context.strings.continueLabel,
               shouldShowSuccessState: false,
-              isDisabled: !_isFormValid,
-              onTap: _isFormValid ? _submitPassword : null,
+              isDisabled: !retry && !_isFormValid,
+              onTap: retry || _isFormValid ? _submitPassword : null,
             ),
           ),
         ],
@@ -128,7 +135,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   }
 
   Future<void> _submitPassword() async {
-    if (!_isFormValid) {
+    if (_retrySignup == null && !_isFormValid) {
       return;
     }
     if (widget.mode == PasswordEntryMode.set) {
@@ -137,7 +144,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       }
       _isSettingPassword = true;
       try {
-        await _showRecoveryCodeDialog(_passwordController1.text);
+        await _finishSignup(_passwordController1.text);
       } finally {
         _isSettingPassword = false;
       }
@@ -406,59 +413,41 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
     return logOutFromOther;
   }
 
-  Future<void> _showRecoveryCodeDialog(String password) async {
+  Future<void> _finishSignup(String password) async {
     final dialog = createProgressDialog(
       context,
       context.strings.generatingEncryptionKeys,
     );
     await dialog.show();
+    var signup = _retrySignup;
     try {
-      final result = await UserService.instance.generateKey(password);
-      await dialog.hide();
-      Future<void> onDone() async {
-        final dialog = createProgressDialog(
-          context,
-          context.strings.pleaseWait,
-        );
-        await dialog.show();
-        try {
-          await UserService.instance.setAttributes(result);
-          await dialog.hide();
-          if (mounted) {
-            await Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(
-                builder: (BuildContext context) {
-                  return getSubscriptionPage(isOnBoarding: true);
-                },
-              ),
-              (route) => route.isFirst,
-            );
-          }
-          Bus.instance.fire(AccountConfiguredEvent());
-        } catch (e, s) {
-          _logger.severe("Failed to configure account", e, s);
-          await dialog.hide();
-          if (!mounted) return;
-          await showGenericErrorBottomSheet(context: context, error: e);
-        }
-      }
-
+      signup ??= await widget.signup!.prepare(password: password);
       if (!mounted) return;
-      // ignore: unawaited_futures
-      routeToPage(
-        context,
-        RecoveryKeyPage(
-          result.recoveryKey,
-          context.strings.next,
-          onDone: onDone,
-          isOnboarding: true,
-        ),
-      );
+      final result = await UserService.instance.finishSignup(signup);
+      if (!mounted) return;
+      await UserService.instance.saveSignup(result);
+      await dialog.hide();
+      if (!mounted) return;
+      RecoveryKeyPage.showForSignup(context, result.recoveryKey);
     } catch (e) {
       _logger.severe(e);
       await dialog.hide();
       if (!mounted) return;
-      if (e == const AccountsError.keyDerivation()) {
+      if (e == const AccountsError.alreadyRegistered() ||
+          e == const AccountsError.sessionInvalid() ||
+          e == const AccountsError.sessionExpired()) {
+        await showAlertBottomSheet(
+          context,
+          title: e == const AccountsError.alreadyRegistered()
+              ? context.strings.emailAlreadyRegistered
+              : context.strings.sessionExpired,
+          message: context.strings.pleaseTryAgain,
+          assetPath: 'assets/warning-grey.png',
+        );
+        if (mounted) Navigator.of(context).pop();
+      } else if (signup != null) {
+        setState(() => _retrySignup = signup);
+      } else if (e == const AccountsError.keyDerivation()) {
         // ignore: unawaited_futures
         showAlertBottomSheet(
           context,
@@ -471,6 +460,8 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       } else {
         await showGenericErrorBottomSheet(context: context, error: e);
       }
+    } finally {
+      if (_retrySignup == null) signup?.dispose();
     }
   }
 }

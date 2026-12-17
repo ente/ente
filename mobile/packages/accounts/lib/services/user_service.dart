@@ -32,7 +32,6 @@ import "package:flutter/foundation.dart";
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import "package:uuid/uuid.dart";
 
 typedef PublicKeys = ({String publicKey, String? pqPublicKey});
 
@@ -300,16 +299,20 @@ class UserService {
         );
       } else if (twoFASessionID.isNotEmpty) {
         page = TwoFactorAuthenticationPage(twoFASessionID);
+      } else if (response.keyAttributes == null) {
+        final signup = await _withAccountsClient(
+          (client) => client.startSignup(
+            email: _config.getEmail()!,
+            response: response,
+          ),
+        );
+        page = PasswordEntryPage.signup(_config, signup, _homePage);
       } else {
-        await _saveConfiguration(response);
-        if (_config.hasEncryptedToken()) {
-          if (isResettingPasswordScreen) {
-            page = RecoveryPage(_config, _homePage);
-          } else {
-            page = PasswordReentryPage(_config, _homePage);
-          }
+        await _saveLogin(response);
+        if (isResettingPasswordScreen) {
+          page = RecoveryPage(_config, _homePage);
         } else {
-          page = PasswordEntryPage(_config, PasswordEntryMode.set, _homePage);
+          page = PasswordReentryPage(_config, _homePage);
         }
       }
       if (!context.mounted) {
@@ -395,30 +398,18 @@ class UserService {
     }
   }
 
-  Future<SignupKeys> generateKey(String password) {
-    return _withAccountsClient(
-      (client) => client.generateSignupKeys(
-        password: password,
-        srpUserId: const Uuid().v4(),
-      ),
-    );
+  Future<SignupResult> finishSignup(Signup signup) {
+    return _withAccountsClient((client) => client.finishSignup(signup: signup));
   }
 
-  Future<void> setAttributes(SignupKeys result) async {
-    final keyAttributes = await _withAccountsClient(
-      (client) => client.completeSignup(
-        email: _config.getEmail()!,
-        token: _config.getToken()!,
-        keyAttributes: result.keyAttributes,
-        srp: result.srp,
-      ),
-    );
-    await _config.setKey(result.masterKey);
-    await _config.setSecretKey(result.secretKey);
+  Future<void> saveSignup(SignupResult result) async {
+    await _config.setUserID(result.userId.toInt());
     await _config.setKeyAttributes(
-      KeyAttributes.fromMap(keyAttributes.toMap()),
+      KeyAttributes.fromMap(result.keyAttributes.toMap()),
     );
-    Bus.instance.fire(SignedInEvent());
+    await _config.setShouldShowRecoveryKey(true);
+    await _saveUnlockedAccount(result.account);
+    unawaited(autoAttributeSource(isSignUp: true));
   }
 
   Future<SrpAttributes> getSrpAttributes(String email) {
@@ -459,7 +450,7 @@ class UserService {
         keyEncryptionKey: keyEncryptionKey,
       ),
     );
-    await _saveConfiguration(response);
+    await _saveLogin(response);
     switch (completion) {
       case LoginCompletion_PasswordRequired():
         return PasswordReentryPage(_config, _homePage);
@@ -806,22 +797,16 @@ class UserService {
     }
   }
 
-  Future<void> _saveConfiguration(AuthResponse response) async {
+  Future<void> _saveLogin(AuthResponse response) async {
     await _config.setUserID(response.id.toInt());
-    final isSignUp =
-        response.encryptedToken == null && response.pqEncryptedToken == null;
-    if (isSignUp) {
-      await _config.setToken(response.token!);
-    } else {
-      await _config.setEncryptedToken(
-        response.encryptedToken,
-        response.pqEncryptedToken,
-      );
-      await _config.setKeyAttributes(
-        KeyAttributes.fromMap(response.keyAttributes!.toMap()),
-      );
-    }
-    unawaited(autoAttributeSource(isSignUp: isSignUp));
+    await _config.setEncryptedToken(
+      response.encryptedToken,
+      response.pqEncryptedToken,
+    );
+    await _config.setKeyAttributes(
+      KeyAttributes.fromMap(response.keyAttributes!.toMap()),
+    );
+    unawaited(autoAttributeSource(isSignUp: false));
   }
 
   Future<bool> hasInstallSource() async {

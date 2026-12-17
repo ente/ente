@@ -207,6 +207,22 @@ abstract class BaseConfiguration {
     await _preferences.setInt(userIDKey, userID);
   }
 
+  static const _pendingRecoveryKey = "pending_recovery_key";
+
+  String get _accountId => "${getHttpEndpoint()}/${getUserID()}";
+
+  bool get shouldShowRecoveryKey =>
+      hasConfiguredAccount() &&
+      _preferences.getString(_pendingRecoveryKey) == _accountId;
+
+  Future<void> setShouldShowRecoveryKey(bool show) async {
+    if (show) {
+      await _preferences.setString(_pendingRecoveryKey, _accountId);
+    } else {
+      await _preferences.remove(_pendingRecoveryKey);
+    }
+  }
+
   Future<void> setKeyAttributes(KeyAttributes attributes) async {
     await _preferences.setString(keyAttributesKey, attributes.toJson());
   }

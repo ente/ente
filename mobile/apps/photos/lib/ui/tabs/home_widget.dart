@@ -56,6 +56,7 @@ import "package:photos/services/sync/remote_sync_service.dart";
 import "package:photos/services/update_service.dart";
 import "package:photos/states/user_details_state.dart";
 import "package:photos/theme/ente_theme.dart";
+import "package:photos/ui/account/recovery_key_page.dart";
 import "package:photos/ui/collections/collection_action_sheet.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
@@ -351,8 +352,14 @@ class _HomeWidgetState extends State<HomeWidget> {
       MemoryShareService.instance.listMemoryShares().ignore();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _handleMissingRecoveryKey();
+      if (!mounted) return;
+      _handleMissingRecoveryKey();
+      final config = Configuration.instance;
+      if (config.shouldShowRecoveryKey) {
+        RecoveryKeyPage.showForSignup(
+          context,
+          CryptoUtil.bin2hex(config.getRecoveryKey()),
+        );
       }
     });
   }

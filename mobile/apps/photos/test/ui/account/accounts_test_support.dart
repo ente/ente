@@ -4,6 +4,7 @@ import "dart:io";
 import "package:dio/dio.dart";
 import "package:ente_base/models/accounts.dart";
 import "package:flutter/services.dart";
+import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/configuration.dart";
@@ -17,6 +18,7 @@ Future<void> initializeAccountsTest(
   Map<String, Object> initialPreferences = const {},
 }) async {
   EntePhotosRust.initMock(api: _FakePhotosRustApi(client));
+  FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({
     Configuration.emailKey: "person@example.com",
     ...initialPreferences,
@@ -86,13 +88,26 @@ class FakeAccountsClient extends Fake implements AccountsClient {
   }
 
   @override
-  Future<SignupKeys> generateSignupKeys({
-    required String password,
-    required String srpUserId,
-  }) async {
-    requests.add({"password": password});
-    throw failure ?? UnimplementedError();
+  Future<SignupResult> finishSignup({required Signup signup}) async {
+    requests.add({"signup": signup});
+    throw failure ?? const AccountsError.network(timeout: true);
   }
+}
+
+class FakeSignup extends Fake implements Signup {
+  final FakeAccountsClient client;
+
+  FakeSignup(this.client);
+
+  @override
+  Future<Signup> prepare({required String password}) async {
+    client.requests.add({"password": password});
+    if (client.failure != null) throw client.failure!;
+    return FakeSignup(client);
+  }
+
+  @override
+  void dispose() {}
 }
 
 class _FakePhotosRustApi extends Fake implements EntePhotosRustApi {

@@ -48,6 +48,7 @@ async fn run(museum: &Museum) -> TestResult {
         .await?
         .finish(&client)
         .await?;
+    let client = client.with_auth_token(b64::encode_url_safe(&created.secrets.token));
     let pq_key = created
         .key_attributes
         .pq_key_attributes
@@ -64,18 +65,15 @@ async fn run(museum: &Museum) -> TestResult {
         .await?;
 
     let login_client = accounts_client(endpoint);
-    let (mut flow, mut step) = LoginFlow::start(&login_client, email.clone()).await?;
-    let login = loop {
-        step = match step {
-            LoginStep::EmailCode => flow.submit_code(&login_client, HARDCODED_OTT).await?,
-            LoginStep::Password => flow.submit_password(&login_client, &password).await?,
-            LoginStep::SecondFactor { totp: true, .. } => {
-                flow.submit_code(&login_client, &current_totp(&setup.secret_code)?)
-                    .await?
-            }
-            LoginStep::SecondFactor { .. } => panic!("expected authenticator verification"),
-            LoginStep::Complete(account) => break account,
-        };
+    let (mut flow, step) = LoginFlow::start(&login_client, email.clone()).await?;
+    assert!(matches!(step, LoginStep::Password));
+    let step = flow.submit_password(&login_client, &password).await?;
+    assert!(matches!(step, LoginStep::SecondFactor { totp: true, .. }));
+    let LoginStep::Complete(login) = flow
+        .submit_code(&login_client, &current_totp(&setup.secret_code)?)
+        .await?
+    else {
+        panic!("expected login to complete after TOTP");
     };
     assert_eq!(login.user_id, created.user_id);
     assert_eq!(login.secrets.master_key, created.secrets.master_key);

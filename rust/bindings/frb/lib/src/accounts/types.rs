@@ -34,7 +34,7 @@ impl From<Error> for AccountsError {
     fn from(error: Error) -> Self {
         match error {
             Error::NotRegistered => Self::NotRegistered,
-            Error::AlreadyRegistered => Self::AlreadyRegistered,
+            Error::AlreadyRegistered | Error::AccountAlreadyExists => Self::AlreadyRegistered,
             Error::SignupIncomplete => Self::SignupIncomplete,
             Error::EmailAlreadyInUse => Self::EmailAlreadyInUse,
             Error::SrpNotConfigured => Self::SrpNotConfigured,
@@ -145,48 +145,22 @@ impl AccountsClient {
             .map_err(Into::into)
     }
 
-    pub fn generate_signup_keys(
-        &self,
-        password: String,
-        srp_user_id: String,
-    ) -> Result<SignupKeys, AccountsError> {
-        let (keys, srp) = signup::generate_keys(&password, &srp_user_id)?;
-        Ok(SignupKeys {
-            key_attributes: keys.key_attributes,
-            master_key: keys.private_key_attributes.key.into_string(),
-            secret_key: keys.private_key_attributes.secret_key.into_string(),
-            recovery_key: keys.private_key_attributes.recovery_key.into_string(),
-            srp: SrpSetup {
-                srp_user_id,
-                srp_salt: srp.srp_salt,
-                srp_verifier: srp.srp_verifier,
-                login_key: srp.login_sub_key.into_vec(),
-            },
-        })
-    }
-
-    pub async fn complete_signup(
+    pub fn start_signup(
         &self,
         email: String,
-        token: String,
-        key_attributes: KeyAttributes,
-        srp: SrpSetup,
-    ) -> Result<KeyAttributes, AccountsError> {
-        let client = self.0.with_auth_token(token);
-        let srp_user_id = srp
-            .srp_user_id
-            .parse()
-            .map_err(|_| Error::InvalidInput("Invalid SRP user ID".into()))?;
-        signup::complete_signup(
-            &client,
-            &email,
-            &key_attributes,
-            srp_user_id,
-            &srp.into_core(),
-        )
-        .await
-        .map(|(_, key_attributes)| key_attributes)
-        .map_err(Into::into)
+        response: AuthResponse,
+    ) -> Result<Signup, AccountsError> {
+        Ok(Signup(signup::Signup::verified(email, response)?))
+    }
+
+    pub async fn finish_signup(&self, signup: &Signup) -> Result<SignupResult, AccountsError> {
+        let account = signup.0.finish(&self.0).await?;
+        Ok(SignupResult {
+            user_id: account.user_id,
+            key_attributes: account.key_attributes,
+            recovery_key: account.recovery_key,
+            account: account.secrets.into(),
+        })
     }
 
     pub async fn unlock_with_password(
@@ -198,7 +172,7 @@ impl AccountsClient {
         let account =
             login::unlock_password_for_login(&self.0, &response, &password, srp_email.as_deref())
                 .await?;
-        Ok(account.into())
+        Ok(account.secrets.into())
     }
 
     pub fn finish_login(
@@ -398,31 +372,21 @@ pub struct PasswordLogin {
     pub key_encryption_key: Vec<u8>,
 }
 
-#[frb(non_opaque)]
-pub struct SrpSetup {
-    pub srp_user_id: String,
-    pub srp_salt: Vec<u8>,
-    pub srp_verifier: Vec<u8>,
-    pub login_key: Vec<u8>,
-}
+#[frb(opaque)]
+pub struct Signup(signup::Signup);
 
-impl SrpSetup {
-    fn into_core(self) -> auth::GeneratedSrpSetup {
-        auth::GeneratedSrpSetup {
-            srp_salt: self.srp_salt,
-            srp_verifier: self.srp_verifier,
-            login_sub_key: SecretVec::new(self.login_key),
-        }
+impl Signup {
+    pub fn prepare(&self, password: String) -> Result<Signup, AccountsError> {
+        Ok(Signup(self.0.prepare_keys(&password)?))
     }
 }
 
 #[frb(non_opaque)]
-pub struct SignupKeys {
+pub struct SignupResult {
+    pub user_id: i64,
     pub key_attributes: KeyAttributes,
-    pub master_key: String,
-    pub secret_key: String,
     pub recovery_key: String,
-    pub srp: SrpSetup,
+    pub account: UnlockedAccount,
 }
 
 #[frb(non_opaque)]
@@ -436,7 +400,7 @@ impl From<login::LoginCompletion> for LoginCompletion {
         match completion {
             login::LoginCompletion::PasswordRequired => Self::PasswordRequired,
             login::LoginCompletion::Unlocked(account) => Self::Unlocked {
-                account: (*account).into(),
+                account: account.secrets.into(),
             },
         }
     }
@@ -449,12 +413,12 @@ pub struct UnlockedAccount {
     pub token: String,
 }
 
-impl From<ente_accounts::AuthenticatedAccount> for UnlockedAccount {
-    fn from(account: ente_accounts::AuthenticatedAccount) -> Self {
+impl From<ente_accounts::AccountSecrets> for UnlockedAccount {
+    fn from(secrets: ente_accounts::AccountSecrets) -> Self {
         Self {
-            master_key: b64::encode(&account.secrets.master_key),
-            secret_key: b64::encode(&account.secrets.secret_key),
-            token: b64::encode_url_safe(&account.secrets.token),
+            master_key: b64::encode(&secrets.master_key),
+            secret_key: b64::encode(&secrets.secret_key),
+            token: b64::encode_url_safe(&secrets.token),
         }
     }
 }
