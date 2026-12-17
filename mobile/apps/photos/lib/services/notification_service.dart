@@ -362,7 +362,7 @@ class NotificationService {
     String title,
     String message,
   ) async {
-    await _ensurePluginInitialized();
+    if (!await hasGrantedPermissions()) return;
     const channelID = "io.ente.photos.background.debug";
     const androidSpecs = AndroidNotificationDetails(
       channelID,
