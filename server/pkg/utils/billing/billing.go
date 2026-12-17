@@ -19,21 +19,18 @@ var ProviderToExpiryGracePeriodMap = map[ente.PaymentProvider]int64{
 	ente.Stripe:    time.MicroSecondsInOneHour * 336, // 14 days
 }
 
-var CountriesInEU = []string{
+var CountriesUsingEUR = []string{
 	"AT",
 	"BE",
 	"BG",
 	"CY",
-	"CZ",
 	"DE",
-	"DK",
 	"EE",
 	"ES",
 	"FI",
 	"FR",
 	"GR",
 	"HR",
-	"HU",
 	"IE",
 	"IT",
 	"LT",
@@ -41,10 +38,7 @@ var CountriesInEU = []string{
 	"LV",
 	"MT",
 	"NL",
-	"PL",
 	"PT",
-	"RO",
-	"SE",
 	"SI",
 	"SK",
 }

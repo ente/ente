@@ -86,3 +86,42 @@ func TestShouldSkipVerifiedSubscriptionReplacement(t *testing.T) {
 		})
 	}
 }
+
+func TestGetAllPlans(t *testing.T) {
+	controller := &BillingController{
+		BillingPlansPerAccount: ente.BillingPlansPerAccount{
+			ente.StripeUS: {
+				"EU": {{ID: "eu-plan", Price: "€2.99"}},
+				"GB": {{ID: "gb-plan", Price: "£2.99"}},
+				"US": {{ID: "us-plan", Price: "$2.99"}},
+			},
+		},
+	}
+
+	tests := []struct {
+		name        string
+		countryCode string
+		wantID      string
+	}{
+		{name: "eurozone Germany maps to EU", countryCode: "DE", wantID: "eu-plan"},
+		{name: "eurozone Bulgaria maps to EU", countryCode: "BG", wantID: "eu-plan"},
+		{name: "non-EUR Czechia falls back to US", countryCode: "CZ", wantID: "us-plan"},
+		{name: "non-EUR Denmark falls back to US", countryCode: "DK", wantID: "us-plan"},
+		{name: "non-EUR Hungary falls back to US", countryCode: "HU", wantID: "us-plan"},
+		{name: "non-EUR Poland falls back to US", countryCode: "PL", wantID: "us-plan"},
+		{name: "non-EUR Romania falls back to US", countryCode: "RO", wantID: "us-plan"},
+		{name: "non-EUR Sweden falls back to US", countryCode: "SE", wantID: "us-plan"},
+		{name: "explicit GB uses GB plans", countryCode: "GB", wantID: "gb-plan"},
+		{name: "unknown country falls back to US", countryCode: "ZZ", wantID: "us-plan"},
+		{name: "empty country falls back to US", countryCode: "", wantID: "us-plan"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := controller.getAllPlans(test.countryCode, ente.StripeUS)
+			if len(got) != 1 || got[0].ID != test.wantID {
+				t.Fatalf("getAllPlans(%q) = %+v, want ID %q", test.countryCode, got, test.wantID)
+			}
+		})
+	}
+}
