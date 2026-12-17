@@ -501,11 +501,12 @@ class UserService {
 
   Future<T> _withCurrentAccount<T>(Future<T> Function() request) async {
     final userID = _config.getUserID();
+    final token = _config.getToken();
     final origin = _config.getHttpEndpoint();
     final result = await request();
     if (_config.getUserID() != userID ||
         _config.getHttpEndpoint() != origin ||
-        _config.getToken() == null) {
+        _config.getToken() != token) {
       throw const AccountsError.sessionExpired();
     }
     return result;
