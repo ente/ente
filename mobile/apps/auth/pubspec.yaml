@@ -127,7 +127,7 @@ dependencies:
   tray_manager: 0.5.2
   url_launcher: 6.3.2
   url_launcher_ios: 6.4.1
-  uuid: 4.5.3
+  uuid: 4.7.0
   win32: 5.15.0
   window_manager: 0.5.1
   xdg_directories: 1.1.0
