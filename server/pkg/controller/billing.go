@@ -306,7 +306,7 @@ func shouldSkipVerifiedSubscriptionReplacement(currentSubscription ente.Subscrip
 }
 
 func (c *BillingController) getAllPlans(countryCode string, stripeAccountCountry ente.StripeAccountCountry) []ente.BillingPlan {
-	if slices.Contains(billing.CountriesInEU, countryCode) {
+	if slices.Contains(billing.CountriesUsingEUR, countryCode) {
 		countryCode = "EU"
 	}
 	countryWisePlans := c.BillingPlansPerAccount[stripeAccountCountry]
