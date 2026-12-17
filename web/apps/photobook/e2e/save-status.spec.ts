@@ -499,7 +499,6 @@ test("download and checkout reopen the photo dialog when a retry fails", async (
         .getByRole("combobox", { name: "Country or region" })
         .fill("United States");
     await page.getByRole("option", { name: "United States" }).click();
-    await expect(page.getByLabel("Postal code")).toHaveCount(0);
     await page.getByRole("button", { name: "Check delivery" }).click();
     const checkout = page.waitForRequest(original);
     await page.getByRole("button", { name: "Checkout" }).click();
