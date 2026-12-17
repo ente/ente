@@ -53,6 +53,16 @@ struct TransferTables {
     encode: Vec<f32>,
 }
 
+impl TransferTables {
+    fn decode_bgr(&self, pixel: &[u8]) -> [f32; 3] {
+        [
+            self.decode[pixel[2] as usize],
+            self.decode[pixel[1] as usize],
+            self.decode[pixel[0] as usize],
+        ]
+    }
+}
+
 fn transfer_tables() -> &'static TransferTables {
     static TABLES: OnceLock<TransferTables> = OnceLock::new();
     TABLES.get_or_init(|| TransferTables {
@@ -127,7 +137,7 @@ fn analyze(image: &ImageU8, valid: Option<&[u8]>, long_edge: usize) -> Analysis 
     let width = (source_width as f64 * ratio).round().max(1.0) as usize;
     let height = (source_height as f64 * ratio).round().max(1.0) as usize;
     let mut samples = vec![Sample::default(); width * height];
-    let decode = &transfer_tables().decode;
+    let tables = transfer_tables();
     for y in 0..height {
         let top = y * source_height / height;
         let bottom = (y + 1) * source_height / height;
@@ -145,9 +155,10 @@ fn analyze(image: &ImageU8, valid: Option<&[u8]>, long_edge: usize) -> Analysis 
                     }
                     let pixel = &image.data[index * 3..index * 3 + 3];
                     unclipped += usize::from(pixel.iter().all(|&value| value < 254));
-                    rgb[0] += decode[pixel[2] as usize];
-                    rgb[1] += decode[pixel[1] as usize];
-                    rgb[2] += decode[pixel[0] as usize];
+                    let [red, green, blue] = tables.decode_bgr(pixel);
+                    rgb[0] += red;
+                    rgb[1] += green;
+                    rgb[2] += blue;
                     count += 1;
                 }
             }
@@ -741,11 +752,7 @@ fn render(
         if field.is_none() && adaptation == [1.0; 3] && !grayscale {
             continue;
         }
-        let mut rgb = [
-            tables.decode[pixel[2] as usize],
-            tables.decode[pixel[1] as usize],
-            tables.decode[pixel[0] as usize],
-        ];
+        let mut rgb = tables.decode_bgr(pixel);
         if let Some(field) = field {
             let x = (index % width) as f32 / width as f32 + 0.5 / width as f32;
             let y = (index / width) as f32 / height as f32 + 0.5 / height as f32;
@@ -786,11 +793,7 @@ fn stroke_contrast<'a>(
             if valid.is_some_and(|mask| mask[index] == 0) {
                 return 0.0;
             }
-            luminance([
-                tables.decode[pixel[2] as usize],
-                tables.decode[pixel[1] as usize],
-                tables.decode[pixel[0] as usize],
-            ])
+            luminance(tables.decode_bgr(pixel))
         })
         .collect();
     let radius = width.max(height).div_ceil(192).max(2);
@@ -819,11 +822,7 @@ fn enhance_neutral_strokes(image: &mut ImageU8, contrasts: impl IntoIterator<Ite
         if contrast <= 0.02 {
             continue;
         }
-        let rgb = [
-            tables.decode[pixel[2] as usize],
-            tables.decode[pixel[1] as usize],
-            tables.decode[pixel[0] as usize],
-        ];
+        let rgb = tables.decode_bgr(pixel);
         let low = rgb.into_iter().fold(f32::INFINITY, f32::min);
         let high = rgb.into_iter().fold(0.0, f32::max);
         let neutrality = 1.0 - transition((high - low) / high.max(0.01), 0.04, 0.12);
@@ -887,11 +886,7 @@ fn light_stroke_contrast<'a>(
             if valid.is_some_and(|mask| mask[index] == 0) {
                 return 1.0;
             }
-            luminance([
-                tables.decode[pixel[2] as usize],
-                tables.decode[pixel[1] as usize],
-                tables.decode[pixel[0] as usize],
-            ])
+            luminance(tables.decode_bgr(pixel))
         })
         .collect();
     let radius = width.max(height).div_ceil(192).max(2);
@@ -935,11 +930,7 @@ fn enhance_light_strokes(
         if weight == 0.0 {
             continue;
         }
-        let rgb = [
-            tables.decode[pixel[2] as usize],
-            tables.decode[pixel[1] as usize],
-            tables.decode[pixel[0] as usize],
-        ];
+        let rgb = tables.decode_bgr(pixel);
         let level = luminance(rgb);
         let paper = (level - contrast).max(0.0);
         let lift = 2.0 * contrast * (1.0 - level) / (1.0 - paper + 2.0 * contrast);
@@ -955,11 +946,10 @@ fn enhance_light_strokes(
 fn meaningful_color(image: &ImageU8, valid: Option<&[u8]>, adaptation: [f32; 3]) -> bool {
     let width = image.width as usize;
     let height = image.height as usize;
-    let decode = &transfer_tables().decode;
+    let tables = transfer_tables();
     let corrected = |pixel: &[u8]| {
-        std::array::from_fn::<_, 3, _>(|channel| {
-            decode[pixel[2 - channel] as usize] * adaptation[channel]
-        })
+        let rgb = tables.decode_bgr(pixel);
+        std::array::from_fn(|channel| rgb[channel] * adaptation[channel])
     };
     let radius = (width.max(height) / 192).max(2);
     let mut saturated = 0.0;
