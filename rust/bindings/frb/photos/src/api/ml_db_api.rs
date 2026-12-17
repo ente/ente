@@ -10,7 +10,8 @@ use ente_photos::ml_commit;
 use ente_photos::ml_data;
 use ente_photos::ml_db;
 pub use ente_photos::ml_db::{
-    ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo, VectorPrecision,
+    ClipEmbedding, FaceBox, FaceRow, FaceWithoutEmbedding, FdStatus, ImageFaceBoxes, PreviewInfo,
+    VectorPrecision,
 };
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
@@ -200,6 +201,22 @@ pub struct _FaceRow {
     pub image_height: i64,
     pub image_width: i64,
     pub ml_version: i64,
+}
+
+#[frb(mirror(FaceBox))]
+pub struct _FaceBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[frb(mirror(ImageFaceBoxes))]
+pub struct _ImageFaceBoxes {
+    pub image_width: i64,
+    pub image_height: i64,
+    pub boxes: Vec<FaceBox>,
+    pub people: Vec<Option<String>>,
 }
 
 #[frb(mirror(FaceWithoutEmbedding))]
@@ -998,6 +1015,17 @@ impl MlStore {
             .inner
             .db()
             .get_faces_for_given_file_id(file_upload_id)?)
+    }
+
+    pub fn get_face_boxes_for_file_ids(
+        &self,
+        file_ids: Vec<i64>,
+        hidden_people: HashSet<String>,
+    ) -> Result<HashMap<i64, ImageFaceBoxes>, MlDbError> {
+        Ok(self
+            .inner
+            .db()
+            .get_face_boxes_for_file_ids(&file_ids, &hidden_people)?)
     }
 
     pub fn get_errored_file_ids(&self) -> Result<Vec<i64>, MlDbError> {
