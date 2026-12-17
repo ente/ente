@@ -281,8 +281,8 @@ class FileUploader {
         collectionID,
         forcedUpload,
         onSendProgress: (sent, total) =>
-            _queue.updateBackupProgress(item, file.localID!, sent, total),
-        onUploadRestart: () => _queue.resetBackupProgress(item, file.localID!),
+            _queue.updateBackupProgress(item, item.localID, sent, total),
+        onUploadRestart: () => _queue.resetBackupProgress(item, item.localID),
       );
       stopwatch.stop();
       if (stopwatch.elapsed >= _longRunningUploadThreshold) {
@@ -357,14 +357,14 @@ class FileUploader {
   }
 
   Future<EnteFile> forceUpload(EnteFile file, int collectionID) {
-    final foregroundUpload = _queue.foregroundUpload(file.localID!);
+    final localID = file.localID!;
+    final foregroundUpload = _queue.foregroundUpload(localID);
     if (foregroundUpload != null) {
       _logger.info("Waiting for foreground backup upload of ${file.tag}");
       return foregroundUpload;
     }
+    final backupOwner = _queue.backupOwner(localID);
     return _uploadArtifactLifecycle.runForceUpload(() async {
-      final localID = file.localID!;
-      final backupOwner = _queue.backupOwner(localID);
       if (backupOwner != null) {
         _queue.markBackupUploading(backupOwner, localID);
       }
@@ -419,9 +419,12 @@ class FileUploader {
       }
     }
 
-    if ((file.localID ?? '') == '') {
-      _logger.severe('Trying to upload file with missing localID');
-      return file;
+    final lockKey = file.localID;
+    if (lockKey == null || lockKey.isEmpty) {
+      throw InvalidFileError(
+        "Missing local ID",
+        InvalidReason.sourceFileMissing,
+      );
     }
     if (!_allowUpload(collectionID)) {
       _logger.warning('Upload not allowed for collection $collectionID');
@@ -432,7 +435,6 @@ class FileUploader {
       return file;
     }
 
-    final String lockKey = file.localID!;
     bool isMultipartUpload = false;
 
     late final bool acquiredLock;
@@ -1064,7 +1066,7 @@ class FileUploader {
       try {
         final file = upload.file;
         final isStillLocked = await _uploadLocks.isLocked(
-          file.localID!,
+          upload.localID,
           ProcessType.background.toString(),
         );
         if (!isStillLocked) {
@@ -1090,7 +1092,7 @@ class FileUploader {
             // The upload is marked as in background but has no background lock.
             // Release any foreground lock and complete it with an error.
             final releasedForegroundLocks = await _uploadLocks.releaseLock(
-              file.localID!,
+              upload.localID,
               ProcessType.foreground.toString(),
             );
             if (releasedForegroundLocks > 0) {
