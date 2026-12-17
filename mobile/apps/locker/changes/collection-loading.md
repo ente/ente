@@ -1,1 +1,0 @@
-- Improved performance when opening large collections and searching notes.
