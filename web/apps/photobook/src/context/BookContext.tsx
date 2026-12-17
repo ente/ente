@@ -8,7 +8,7 @@ import {
     type BookPageEdit,
 } from "@/lib/bookPageEdits";
 import { makeBlankPage, normalizeBookPages } from "@/lib/bookPages";
-import type { DeliveryDestination } from "@/lib/checkout";
+import type { CheckedDeliveryDestination } from "@/lib/checkout";
 import {
     DraftReplacedError,
     getAppView,
@@ -136,8 +136,6 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         () => setSkippedOnRestore([]),
         [],
     );
-    const [deliveryDestination, setDeliveryDestination] =
-        useState<DeliveryDestination | null>(null);
     const [photos, setPhotos] = useState<Photo[]>([]);
     const photosRef = useRef<Photo[]>(photos);
     photosRef.current = photos;
@@ -157,6 +155,14 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         () => new PreviewCache(getPreview, setPreviewUrls),
     );
     const [book, setBookRaw] = useState<BookState>(emptyBook);
+    const [checkedDestination, setDeliveryDestination] =
+        useState<CheckedDeliveryDestination | null>(null);
+    const deliveryDestination =
+        checkedDestination?.pages === book.pages.length &&
+        checkedDestination.cover ===
+            (getPrintBinding(book.printSelection) ?? PRINT_BINDINGS[0])
+            ? checkedDestination
+            : null;
     const [lastSave, setLastSave] = useState<{
         book: BookState;
         photos: Photo[];

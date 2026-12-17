@@ -1,13 +1,13 @@
 import log from "ente-base/log";
 import { openDB, type DBSchema } from "idb";
-import type { DeliveryDestination } from "./checkout";
+import type { CheckedDeliveryDestination } from "./checkout";
 import type { AppView, BookState, Photo } from "./types";
 
 interface Metadata {
     bookState: BookState;
     photos: Photo[];
     appView: AppView;
-    deliveryDestination: DeliveryDestination | null;
+    deliveryDestination: CheckedDeliveryDestination | null;
 }
 
 interface PhotobookDBSchema extends DBSchema {

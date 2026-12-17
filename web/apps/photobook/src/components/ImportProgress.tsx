@@ -1,11 +1,19 @@
 import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { accentGreen, accentGreenHover } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
+import {
+    Album02Icon,
+    BookOpen02Icon,
+    Camera03Icon,
+    StickerIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, LinearProgress, Typography } from "@mui/material";
+import { PhotobookLogo } from "ente-photobook/PhotobookLogo";
 import { useEffect, useState } from "react";
-import BookHeader from "./BookHeader";
+import styles from "./ImportProgress.module.css";
 import PhotoChoiceDialog from "./PhotoChoiceDialog";
-import { EDITOR_PANEL_INSET } from "./editorLayout";
+import { EDITOR_HEADER_HEIGHT, EDITOR_PANEL_INSET } from "./editorLayout";
 
 export default function ImportProgress() {
     const {
@@ -39,23 +47,56 @@ export default function ImportProgress() {
         <Box
             sx={{
                 minHeight: "100dvh",
-                display: "flex",
-                flexDirection: "column",
+                position: "relative",
+                isolation: "isolate",
+                display: "grid",
+                gridTemplateRows: "1fr auto 1fr",
                 px: EDITOR_PANEL_INSET,
-                pb: EDITOR_PANEL_INSET,
                 bgcolor: uiColors.background,
             }}
         >
-            <BookHeader showBookControls={false}>{null}</BookHeader>
+            {importing && (
+                <div className={styles.illustrations} aria-hidden="true">
+                    <HugeiconsIcon
+                        icon={Camera03Icon}
+                        className={styles.camera}
+                        color="#8da28d"
+                        strokeWidth={0.8}
+                    />
+                    <HugeiconsIcon
+                        icon={Album02Icon}
+                        className={styles.album}
+                        color="#a49a83"
+                        strokeWidth={0.85}
+                    />
+                    <HugeiconsIcon
+                        icon={StickerIcon}
+                        className={styles.sticker}
+                        color="#a8956c"
+                        strokeWidth={0.95}
+                    />
+                    <HugeiconsIcon
+                        icon={BookOpen02Icon}
+                        className={styles.book}
+                        color="#92a489"
+                        strokeWidth={0.75}
+                    />
+                </div>
+            )}
             <Box
+                component="header"
                 sx={{
-                    flex: 1,
+                    alignSelf: "start",
+                    mt: { xs: 3, sm: 4.5 },
+                    minHeight: EDITOR_HEADER_HEIGHT,
                     display: "grid",
                     placeItems: "center",
-                    px: 2,
-                    py: 5,
+                    color: "white",
                 }}
             >
+                <PhotobookLogo />
+            </Box>
+            <Box sx={{ display: "grid", placeItems: "center", px: 2 }}>
                 <Box sx={{ width: "100%", maxWidth: 400, textAlign: "center" }}>
                     {importing ? (
                         <>

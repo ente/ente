@@ -613,10 +613,7 @@ test("creates and fulfills a fixed EUR checkout regardless of shipping country",
         "EUR",
     );
     const { id, checkout, headers } = await upload(request, exportedTail(24));
-    const destination = {
-        countryCode: "US",
-        postalCode: "10001",
-    };
+    const destination = { countryCode: "US" };
     assert.equal(
         (
             await request(
@@ -677,7 +674,6 @@ for (const [country, clientCurrency, expectedCurrency] of [
         );
         const destination = {
             countryCode: expectedCurrency === "EUR" ? "US" : "DE",
-            postalCode: "10001",
             currency: clientCurrency,
         };
         assert.equal(
@@ -768,10 +764,7 @@ for (const [currency, orderCurrency, originalAmount, discountedAmount] of [
         await request(
             checkout,
             "POST",
-            JSON.stringify({
-                countryCode: "DE",
-                postalCode: "10115",
-            }),
+            JSON.stringify({ countryCode: "DE" }),
             headers,
             currency === "EUR" ? "DE" : "US",
         );
@@ -869,7 +862,6 @@ test("reports prices and validates the live key and page count before charging",
     );
     assert.deepEqual(calls.drafts[0].shippingAddress, {
         countryCode: "NL",
-        zip: "1012 JS",
     });
     assert.equal(
         calls.drafts[0].lineItems[0].variantId,
@@ -889,14 +881,14 @@ test("delivery check requires a Standard quote for the selected book and disting
     const body = JSON.stringify({
         cover: "softcover",
         pages: 36,
-        destination: { countryCode: "NL", postalCode: "1012 JS" },
+        destination: { countryCode: "NL" },
     });
     let quote = Response.json({ data: { options: [{ method: "Standard" }] } });
     t.mock.method(globalThis, "fetch", async (url, init) => {
         assert.equal(url, "https://api.prodigi.com/v5/quotes/shipping");
         assert.equal(init.headers["X-API-Key"], "live_fixture");
         assert.deepEqual(JSON.parse(init.body), {
-            destination: { countryCode: "NL", postalOrZipCode: "1012 JS" },
+            destination: { countryCode: "NL" },
             items: [
                 {
                     catalogueVariantId: "BOOK-FE-8_3-SQ-SOFT-G",

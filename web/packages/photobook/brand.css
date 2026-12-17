@@ -11,6 +11,7 @@
 
 .photobook-logo > span {
     margin-top: -1px;
+    padding-inline: 0.125em;
     font:
         400 30px/1 "Gochi Hand",
         cursive;

@@ -158,7 +158,17 @@ fn assemble(photos: &[Photo], indices: &[usize], min_pages: usize) -> Vec<Page> 
         variant: Some("1-full"),
         photo_indices: vec![cover],
     }];
-    pages.extend(interior_pages(photos, interior));
+    let grouped = interior_pages(photos, interior);
+    let target = interior.len().min(min_pages.saturating_sub(2));
+    if grouped.len() < target {
+        for i in 0..target {
+            let start = i * interior.len() / target;
+            let end = (i + 1) * interior.len() / target;
+            pages.push(page(photos, &interior[start..end]));
+        }
+    } else {
+        pages.extend(grouped);
+    }
     pages.push(Page::default());
     if pages.len() < min_pages {
         pages.resize_with(min_pages, Page::default);

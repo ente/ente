@@ -1,4 +1,8 @@
-import { checkDelivery, type DeliveryDestination } from "@/lib/checkout";
+import {
+    checkDelivery,
+    type CheckedDeliveryDestination,
+    type DeliveryDestination,
+} from "@/lib/checkout";
 import { deliveryCountries } from "@/lib/deliveryCountries";
 import type { PrintBinding } from "@/lib/printProducts";
 import {
@@ -47,7 +51,9 @@ export default function DeliveryForm({
     title: string;
     description: string;
     onClose?: () => void;
-    onDestinationChange: (destination: DeliveryDestination | null) => void;
+    onDestinationChange: (
+        destination: CheckedDeliveryDestination | null,
+    ) => void;
     onContinue?: (destination: DeliveryDestination) => void;
 }) {
     const request = useRef<AbortController | null>(null);
@@ -55,19 +61,15 @@ export default function DeliveryForm({
     const [country, setCountry] = useState<
         (typeof deliveryCountries)[number] | null
     >(null);
-    const [postalCode, setPostalCode] = useState("");
     const [countryText, setCountryText] = useState("");
     const [check, setCheck] = useState<DeliveryCheck>({ status: "idle" });
     const checking = check.status === "checking";
     const available = check.status === "available";
-    const requiresPostcode = country && country.code !== "HK";
-    const canCheck =
-        countryText === country?.name &&
-        (!requiresPostcode || postalCode.trim());
+    const canCheck = countryText === country?.name;
     const message = available
-        ? "Free shipping is available to this area."
+        ? "We can ship this book there for free."
         : check.status === "unavailable"
-          ? "Shipping isn’t available to this destination."
+          ? "We can’t ship this book to the selected country or region."
           : check.status === "error"
             ? check.message
             : "";
@@ -75,10 +77,7 @@ export default function DeliveryForm({
     const submit = async (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (checking || !country || !canCheck) return;
-        const destination = {
-            countryCode: country.code,
-            postalCode: postalCode.trim(),
-        };
+        const destination = { countryCode: country.code };
         if (available) {
             if (onContinue) onContinue(destination);
             else onClose?.();
@@ -96,7 +95,7 @@ export default function DeliveryForm({
             );
             if (controller.signal.aborted) return;
             setCheck({ status: delivers ? "available" : "unavailable" });
-            if (delivers) onDestinationChange(destination);
+            if (delivers) onDestinationChange({ ...destination, cover, pages });
         } catch (cause) {
             if (controller.signal.aborted) return;
             setCheck({
@@ -161,7 +160,6 @@ export default function DeliveryForm({
                 }}
                 onChange={(_, selected) => {
                     setCountry(selected);
-                    setPostalCode("");
                     onDestinationChange(null);
                     setCheck({ status: "idle" });
                 }}
@@ -174,22 +172,6 @@ export default function DeliveryForm({
                     />
                 )}
             />
-            {requiresPostcode && (
-                <TextField
-                    label="Postal code"
-                    margin="none"
-                    autoComplete="postal-code"
-                    required
-                    disabled={checking || (available && !onContinue)}
-                    slotProps={{ htmlInput: { maxLength: 20 } }}
-                    value={postalCode}
-                    onChange={(event) => {
-                        setPostalCode(event.target.value);
-                        onDestinationChange(null);
-                        setCheck({ status: "idle" });
-                    }}
-                />
-            )}
             {message && (
                 <Box
                     role="status"
