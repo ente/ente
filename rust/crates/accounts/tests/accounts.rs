@@ -7,16 +7,14 @@ use ente_accounts::{
     auth::{SrpSession, derive_kek, derive_srp_login_key},
     lifecycle::{
         change_password, check_session_validity, enable_two_factor, passkey_management_url,
-        recover_two_factor,
     },
     login::{
-        LoginFlow, LoginStep, recover_account, unlock, unlock_password_for_login,
-        unlock_with_master_key, unlock_with_password,
+        LoginFlow, LoginResult, LoginStep, recover_account, unlock, unlock_password_for_login,
+        unlock_with_master_key, unlock_with_password, verify_email,
     },
     models::TwoFactorType,
     pq::request_pq_key,
     security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa, setup_srp},
-    signup::Signup,
 };
 use ente_core::{b64, crypto::SecretVec};
 use ente_test_support::account_fixture::{
@@ -40,14 +38,17 @@ async fn run(museum: &Museum) -> TestResult {
     let password = format!("Accounts-{}!", Uuid::new_v4().simple());
     let client = accounts_client(endpoint);
     client.send_otp(&email, "signup", false).await?;
-    let response = client
-        .verify_email(&email, HARDCODED_OTT, Some("testAccount"))
-        .await?;
-    let created = Signup::verified(email.clone(), response)?
+    let LoginResult::Signup(signup) =
+        verify_email(&client, &email, HARDCODED_OTT, Some("testAccount")).await?
+    else {
+        panic!("expected signup for a new email");
+    };
+    let created = signup
         .prepare(&client, &password)
         .await?
         .finish(&client)
         .await?;
+    let client = client.with_auth_token(b64::encode_url_safe(&created.secrets.token));
     let pq_key = created
         .key_attributes
         .pq_key_attributes
@@ -64,18 +65,15 @@ async fn run(museum: &Museum) -> TestResult {
         .await?;
 
     let login_client = accounts_client(endpoint);
-    let (mut flow, mut step) = LoginFlow::start(&login_client, email.clone()).await?;
-    let login = loop {
-        step = match step {
-            LoginStep::EmailCode => flow.submit_code(&login_client, HARDCODED_OTT).await?,
-            LoginStep::Password => flow.submit_password(&login_client, &password).await?,
-            LoginStep::SecondFactor { totp: true, .. } => {
-                flow.submit_code(&login_client, &current_totp(&setup.secret_code)?)
-                    .await?
-            }
-            LoginStep::SecondFactor { .. } => panic!("expected authenticator verification"),
-            LoginStep::Complete(account) => break account,
-        };
+    let (mut flow, step) = LoginFlow::start(&login_client, email.clone()).await?;
+    assert!(matches!(step, LoginStep::Password));
+    let step = flow.submit_password(&login_client, &password).await?;
+    assert!(matches!(step, LoginStep::SecondFactor { totp: true, .. }));
+    let LoginStep::Complete(login) = flow
+        .submit_code(&login_client, &current_totp(&setup.secret_code)?)
+        .await?
+    else {
+        panic!("expected login to complete after TOTP");
     };
     assert_eq!(login.user_id, created.user_id);
     assert_eq!(login.secrets.master_key, created.secrets.master_key);
@@ -87,25 +85,28 @@ async fn run(museum: &Museum) -> TestResult {
     assert!(client.get_two_factor_status().await.unwrap());
     let recovery_client = accounts_client(endpoint);
     recovery_client.send_otp(&email, "login", false).await?;
-    let pending = recovery_client
-        .verify_email(&email, HARDCODED_OTT, None)
+    let LoginResult::SecondFactor(challenge) =
+        verify_email(&recovery_client, &email, HARDCODED_OTT, None).await?
+    else {
+        panic!("expected a second factor after the email code");
+    };
+    let envelope = challenge
+        .recovery(&recovery_client, TwoFactorType::Totp)
         .await?;
-    let session = pending.get_two_factor_session_id().unwrap();
-    let envelope = recovery_client
-        .get_two_factor_recovery(session, TwoFactorType::Totp)
-        .await?;
-    let recovered = recover_two_factor(
-        &recovery_client,
-        TwoFactorType::Totp,
-        session,
-        &envelope,
-        &created.recovery_key,
-    )
-    .await?;
-    assert_eq!(recovered.id, created.user_id);
-    assert!(recovered.pq_encrypted_token.is_some());
-    assert!(recovered.encrypted_token.is_none());
-    let response = recovered.into();
+    let LoginResult::PasswordRequired(response) = challenge
+        .recover(
+            &recovery_client,
+            TwoFactorType::Totp,
+            &envelope,
+            &created.recovery_key,
+        )
+        .await?
+    else {
+        panic!("expected password after email-based recovery");
+    };
+    assert_eq!(response.id, created.user_id);
+    assert!(response.pq_encrypted_token.is_some());
+    assert!(response.encrypted_token.is_none());
     let recovered = unlock_with_password(&response, &password)?;
     let restored = unlock_with_master_key(&response, &created.secrets.master_key)?;
     assert_eq!(restored.secrets.token, recovered.secrets.token);

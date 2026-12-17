@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:app_links/app_links.dart';
 import 'package:ente_accounts/ente_accounts.dart';
@@ -18,23 +17,9 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 class PasskeyPage extends StatefulWidget {
   final BaseConfiguration config;
-  final String sessionID;
-  final Uint8List? keyEncryptionKey;
-  final String totp2FASessionID;
-  final String accountsUrl;
-  final String redirectUrl;
-  final String clientPackage;
+  final LoginResult_SecondFactor factor;
 
-  const PasskeyPage(
-    this.config,
-    this.sessionID, {
-    required this.totp2FASessionID,
-    required this.accountsUrl,
-    required this.redirectUrl,
-    required this.clientPackage,
-    this.keyEncryptionKey,
-    super.key,
-  });
+  const PasskeyPage(this.config, this.factor, {super.key});
 
   @override
   State<PasskeyPage> createState() => _PasskeyPageState();
@@ -57,20 +42,18 @@ class _PasskeyPageState extends State<PasskeyPage> {
 
   Future<void> launchPasskey() async {
     await launchUrlString(
-      "${widget.accountsUrl}/passkeys/verify?"
-      "passkeySessionID=${widget.sessionID}"
-      "&redirect=${widget.redirectUrl}"
-      "&clientPackage=${widget.clientPackage}",
+      widget.factor.challenge.passkeyUrl(
+        clientPackage: widget.config.appIdentity.clientPackageName,
+        redirect: widget.config.appIdentity.passkeyRedirectUrl,
+      ),
       mode: LaunchMode.externalApplication,
     );
   }
 
   Future<void> checkStatus() async {
-    AuthResponse? response;
+    LoginResult? result;
     try {
-      response = await UserService.instance.getTokenForPasskeySession(
-        widget.sessionID,
-      );
+      result = await UserService.instance.pollPasskey(widget.factor.challenge);
     } on AccountsError_SessionExpired {
       if (!mounted) {
         return;
@@ -92,7 +75,7 @@ class _PasskeyPageState extends State<PasskeyPage> {
       }
       return;
     }
-    if (response == null) {
+    if (result == null) {
       if (mounted) {
         showToast(context, context.strings.passKeyPendingVerification);
       }
@@ -100,8 +83,7 @@ class _PasskeyPageState extends State<PasskeyPage> {
     }
     await UserService.instance.onPassKeyVerified(
       mounted ? context : null,
-      response,
-      keyEncryptionKey: widget.keyEncryptionKey,
+      result,
     );
   }
 
@@ -113,7 +95,8 @@ class _PasskeyPageState extends State<PasskeyPage> {
       return;
     }
     try {
-      final expectedPrefix = widget.redirectUrl.toLowerCase();
+      final expectedPrefix = widget.config.appIdentity.passkeyRedirectUrl
+          .toLowerCase();
       if (mounted && link.toLowerCase().startsWith(expectedPrefix)) {
         if (widget.config.isLoggedIn()) {
           _logger.info('ignored deeplink: already configured');
@@ -122,7 +105,7 @@ class _PasskeyPageState extends State<PasskeyPage> {
         }
         final parsedUri = Uri.parse(link);
         final sessionID = parsedUri.queryParameters['passkeySessionID'];
-        if (sessionID != widget.sessionID) {
+        if (sessionID != widget.factor.passkeySessionId) {
           showToast(context, "Session ID mismatch");
           _logger.warning('ignored deeplink: sessionID mismatch');
           return;
@@ -221,15 +204,14 @@ class _PasskeyPageState extends State<PasskeyPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                widget.totp2FASessionID.isNotEmpty
+                widget.factor.totpAvailable
                     ? GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
                           routeToPage(
                             context,
                             TwoFactorAuthenticationPage(
-                              widget.totp2FASessionID,
-                              keyEncryptionKey: widget.keyEncryptionKey,
+                              widget.factor.challenge,
                             ),
                           );
                         },
@@ -248,9 +230,8 @@ class _PasskeyPageState extends State<PasskeyPage> {
                   onTap: () {
                     UserService.instance.recoverTwoFactor(
                       context,
-                      widget.sessionID,
+                      widget.factor.challenge,
                       TwoFactorType.passkey,
-                      keyEncryptionKey: widget.keyEncryptionKey,
                     );
                   },
                   child: Text(

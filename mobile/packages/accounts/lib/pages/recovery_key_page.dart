@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io;
 
@@ -6,8 +7,10 @@ import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
 import 'package:ente_configuration/base_configuration.dart';
+import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:ente_ui/pages/base_home_page.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_ui/utils/toast_util.dart';
 import 'package:ente_utils/ente_utils.dart';
@@ -41,6 +44,58 @@ class RecoveryKeyPage extends StatefulWidget {
     this.subText,
     this.showProgressBar = false,
   });
+
+  static void resumeSignup(BuildContext context, BaseConfiguration config) {
+    if (!config.shouldShowRecoveryKey) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+        showForSignup(
+          context,
+          config,
+          CryptoUtil.bin2hex(config.getRecoveryKey()),
+        );
+      }
+    });
+  }
+
+  static void showForSignup(
+    BuildContext context,
+    BaseConfiguration config,
+    String recoveryKey, {
+    BaseHomePage? homePage,
+  }) {
+    final navigator = Navigator.of(context);
+    Future<void> onDone() async {
+      await config.clearPendingRecoveryKey();
+      if (homePage == null || !navigator.mounted) return;
+      unawaited(
+        navigator.pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => homePage),
+          (route) => false,
+        ),
+      );
+    }
+
+    unawaited(
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (context) => PopScope(
+            canPop: false,
+            child: RecoveryKeyPage(
+              config,
+              recoveryKey,
+              context.strings.continueLabel,
+              showAppBar: false,
+              isDismissible: false,
+              showProgressBar: true,
+              onDone: onDone,
+            ),
+          ),
+        ),
+        (route) => homePage == null || route.isFirst,
+      ),
+    );
+  }
 
   @override
   State<RecoveryKeyPage> createState() => _RecoveryKeyPageState();

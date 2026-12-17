@@ -30,15 +30,6 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
     let client =
         AccountsClient::new(AccountsClientConfig::new("io.ente.locker").with_origin(server.url()))
             .unwrap();
-    let empty = server
-        .mock("GET", "/users/session-validity/v2")
-        .match_header(
-            "x-auth-token",
-            b64::encode_url_safe(b"session-token").as_str(),
-        )
-        .with_body(json!({"hasSetKeys": false}).to_string())
-        .create_async()
-        .await;
     let verified = restore(&verified());
     assert!(verified.recovery_key().unwrap().is_none());
     assert!(matches!(
@@ -46,12 +37,7 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
         Err(Error::InvalidInput(_))
     ));
     let prepared = verified
-        .prepare_with_strength(
-            &client,
-            "signup-password",
-            KeyDerivationStrength::Interactive,
-        )
-        .await
+        .prepare_with_strength("signup-password", KeyDerivationStrength::Interactive)
         .unwrap();
     let recovered = restore(&prepared);
     assert_eq!(
@@ -65,10 +51,12 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
     let retried = recovered.prepare(&client, "signup-password").await.unwrap();
     assert!(serde_json::to_vec(&retried).unwrap() == serde_json::to_vec(&recovered).unwrap());
     let keys = recovered.keys.as_ref().unwrap();
-    empty.assert_async().await;
-    empty.remove_async().await;
     let accepted = server
         .mock("GET", "/users/session-validity/v2")
+        .match_header(
+            "x-auth-token",
+            b64::encode_url_safe(b"session-token").as_str(),
+        )
         .with_body(json!({"hasSetKeys": true, "keyAttributes": keys.attributes}).to_string())
         .create_async()
         .await;
@@ -142,7 +130,8 @@ fn checkpoints_resume_signup_against_museum() -> ente_test_support::TestResult {
                 .await?,
         );
         let keys = prepared.keys.as_ref().unwrap();
-        client
+        prepared
+            .authorized_client(&client)
             .set_user_key_attributes(keys.attributes.clone())
             .await?;
         let account = restore(&prepared).finish(&client).await?;
@@ -228,7 +217,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
                 .to_string()
                 .into_bytes()
         })
-        .expect(3)
+        .expect(2)
         .create_async()
         .await;
 
@@ -356,8 +345,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .unwrap();
     let created = Signup::verified(email.into(), verification)
         .unwrap()
-        .prepare(&client, "CorrectHorseBatteryStaple!")
-        .await
+        .prepare_keys("CorrectHorseBatteryStaple!")
         .unwrap()
         .finish(&client)
         .await

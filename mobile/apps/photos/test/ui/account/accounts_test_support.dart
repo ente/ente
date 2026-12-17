@@ -76,7 +76,7 @@ class FakeAccountsClient extends Fake implements AccountsClient {
   }
 
   @override
-  Future<AuthResponse> verifyEmail({
+  Future<LoginResult> verifyEmail({
     required String email,
     required String code,
     String? source,
@@ -86,13 +86,26 @@ class FakeAccountsClient extends Fake implements AccountsClient {
   }
 
   @override
-  Future<SignupKeys> generateSignupKeys({
-    required String password,
-    required String srpUserId,
-  }) async {
-    requests.add({"password": password});
-    throw failure ?? UnimplementedError();
+  Future<SignupResult> finishSignup({required Signup signup}) async {
+    requests.add({"signup": signup});
+    throw failure ?? const AccountsError.network(timeout: true);
   }
+}
+
+class FakeSignup extends Fake implements Signup {
+  final FakeAccountsClient client;
+
+  FakeSignup(this.client);
+
+  @override
+  Future<Signup> prepare({required String password}) async {
+    client.requests.add({"password": password});
+    if (client.failure != null) throw client.failure!;
+    return FakeSignup(client);
+  }
+
+  @override
+  void dispose() {}
 }
 
 class _FakePhotosRustApi extends Fake implements EntePhotosRustApi {

@@ -491,6 +491,22 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     await _preferences.setInt(userIDKey, userID);
   }
 
+  static const _pendingRecoveryKey = "pending_recovery_key";
+
+  String _accountId(int? userID) => "${endpointConfig.endpoint}/$userID";
+
+  bool get shouldShowRecoveryKey =>
+      hasConfiguredAccount() &&
+      _preferences.getString(_pendingRecoveryKey) == _accountId(getUserID());
+
+  Future<void> markRecoveryKeyPending(int userID) async {
+    await _preferences.setString(_pendingRecoveryKey, _accountId(userID));
+  }
+
+  Future<void> clearPendingRecoveryKey() async {
+    await _preferences.remove(_pendingRecoveryKey);
+  }
+
   Future<void> setKeyAttributes(KeyAttributes attributes) async {
     await _preferences.setString(keyAttributesKey, attributes.toJson());
   }
