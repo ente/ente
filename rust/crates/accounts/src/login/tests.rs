@@ -488,6 +488,82 @@ fn recovery_unlocks_the_same_account_for_hex_and_mnemonic() {
     ));
 }
 
+#[tokio::test]
+async fn srp_passkey_login_unlocks_without_another_password() {
+    let attributes = auth::generate_keys_with_strength("pw", KeyDerivationStrength::Interactive)
+        .unwrap()
+        .key_attributes;
+    let public_key =
+        crypto::PublicKey::try_from_slice(&b64::decode(&attributes.public_key).unwrap()).unwrap();
+    let token = [b"auth-token".as_slice(), &[7; 32]].concat();
+    let verified: AuthResponse = serde_json::from_value(json!({
+        "id": 77, "keyAttributes": attributes,
+        "encryptedToken": b64::encode(&crypto::sealed::seal(&token, &public_key).unwrap()),
+    }))
+    .unwrap();
+    let kek = password_kek(&verified, "pw").unwrap();
+    let mut server = Server::new_async().await;
+    let status = server
+        .mock("GET", "/users/two-factor/passkeys/get-token")
+        .match_query(Matcher::UrlEncoded("sessionID".into(), "passkey-1".into()))
+        .with_body(serde_json::to_string(&verified).unwrap())
+        .create_async()
+        .await;
+    let mut flow = LoginFlow {
+        email: "user@example.org".into(),
+        attributes: None,
+        state: State::Password(None),
+    };
+    let challenge = serde_json::from_value(json!({
+        "id": 77, "passkeySessionID": "passkey-1", "accountsUrl": "https://accounts.ente.io"
+    }))
+    .unwrap();
+    assert!(matches!(
+        flow.advance(challenge, Some(kek)).unwrap(),
+        LoginStep::SecondFactor { passkey: true, .. }
+    ));
+    let Some(LoginStep::Complete(account)) =
+        flow.poll_passkey(&make_client(server.url())).await.unwrap()
+    else {
+        panic!("expected an unlocked account");
+    };
+    assert_eq!(account.secrets.token, token);
+    status.assert_async().await;
+}
+
+#[test]
+fn login_completion_requires_a_verified_response() {
+    let attributes = auth::generate_keys_with_strength("pw", KeyDerivationStrength::Interactive)
+        .unwrap()
+        .key_attributes;
+    let plain = serde_json::from_value(json!({
+        "id": 77, "keyAttributes": attributes, "token": b64::encode_url_safe(&[1; 32]),
+    }))
+    .unwrap();
+    let kek = password_kek(&plain, "pw").unwrap();
+    for key in [None, Some(&*kek)] {
+        assert!(finish_login(&plain, key, false).is_ok());
+        assert!(finish_encrypted_login(&plain, key).is_err());
+    }
+    for invalid in [
+        json!({"id": 77, "twoFactorSessionID": "totp"}),
+        json!({"id": 77, "passkeySessionID": "key", "accountsUrl": "https://accounts.ente.io"}),
+        json!({"id": 77, "token": "signup"}),
+        json!({"id": 77, "keyAttributes": attributes}),
+    ] {
+        let response = serde_json::from_value(invalid).unwrap();
+        for key in [None, Some(&*kek)] {
+            assert!(finish_login(&response, key, false).is_err());
+            let result = finish_encrypted_login(&response, key);
+            if response.is_mfa_required() || response.is_passkey_required() {
+                assert!(matches!(result, Err(Error::InvalidInput(_))));
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
+}
+
 #[test]
 fn encrypted_tokens_require_the_login_tag() {
     let keys = auth::generate_keys_with_strength("pw", KeyDerivationStrength::Interactive).unwrap();
@@ -566,4 +642,21 @@ fn opens_a_pq_token_with_the_pq_key_in_the_key_attributes() {
         token
     );
     assert!(unlock_with_master_key(&response(78), &master_key).is_err());
+
+    let mut pq_only = response(77);
+    pq_only.encrypted_token = None;
+    let kek = password_kek(&pq_only, "pw").unwrap();
+    assert!(matches!(
+        finish_encrypted_login(&pq_only, None),
+        Ok(LoginCompletion::PasswordRequired)
+    ));
+    assert!(matches!(
+        finish_encrypted_login(&pq_only, Some(&[0; 32])),
+        Err(Error::IncorrectPassword)
+    ));
+    let LoginCompletion::Unlocked(account) = finish_encrypted_login(&pq_only, Some(&kek)).unwrap()
+    else {
+        panic!("expected an unlocked account");
+    };
+    assert_eq!(account.secrets.token, token);
 }

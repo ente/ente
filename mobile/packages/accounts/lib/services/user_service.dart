@@ -453,23 +453,21 @@ class UserService {
     AuthResponse response,
     Uint8List? keyEncryptionKey,
   ) async {
-    if (keyEncryptionKey == null) {
-      await _saveConfiguration(response);
-      return PasswordReentryPage(_config, _homePage);
-    }
-    if (response.encryptedToken == null && response.pqEncryptedToken == null) {
-      throw Exception("Expected an encrypted token during login");
-    }
-    final account = await _withAccountsClient(
-      (client) => client.unlockWithSrpKey(
+    final completion = await _withAccountsClient(
+      (client) => client.finishLogin(
         response: response,
         keyEncryptionKey: keyEncryptionKey,
       ),
     );
     await _saveConfiguration(response);
-    await _saveUnlockedAccount(account);
-    unawaited(autoAttributePendingSource());
-    return _homePage;
+    switch (completion) {
+      case LoginCompletion_PasswordRequired():
+        return PasswordReentryPage(_config, _homePage);
+      case LoginCompletion_Unlocked(:final account):
+        await _saveUnlockedAccount(account);
+        unawaited(autoAttributePendingSource());
+        return _homePage;
+    }
   }
 
   Future<void> _saveUnlockedAccount(UnlockedAccount result) async {

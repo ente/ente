@@ -201,13 +201,13 @@ impl AccountsClient {
         Ok(account.into())
     }
 
-    pub fn unlock_with_srp_key(
+    pub fn finish_login(
         &self,
         response: AuthResponse,
-        key_encryption_key: Vec<u8>,
-    ) -> Result<UnlockedAccount, AccountsError> {
-        let account = login::unlock(&response, &SecretVec::new(key_encryption_key))?;
-        Ok(account.into())
+        key_encryption_key: Option<Vec<u8>>,
+    ) -> Result<LoginCompletion, AccountsError> {
+        let kek = key_encryption_key.map(SecretVec::new);
+        Ok(login::finish_encrypted_login(&response, kek.as_deref())?.into())
     }
 
     pub fn recover_account(
@@ -423,6 +423,23 @@ pub struct SignupKeys {
     pub secret_key: String,
     pub recovery_key: String,
     pub srp: SrpSetup,
+}
+
+#[frb(non_opaque)]
+pub enum LoginCompletion {
+    PasswordRequired,
+    Unlocked { account: UnlockedAccount },
+}
+
+impl From<login::LoginCompletion> for LoginCompletion {
+    fn from(completion: login::LoginCompletion) -> Self {
+        match completion {
+            login::LoginCompletion::PasswordRequired => Self::PasswordRequired,
+            login::LoginCompletion::Unlocked(account) => Self::Unlocked {
+                account: (*account).into(),
+            },
+        }
+    }
 }
 
 #[frb(non_opaque)]
