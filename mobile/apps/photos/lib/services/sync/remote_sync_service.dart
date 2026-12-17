@@ -329,11 +329,18 @@ class RemoteSyncService {
       collectionID,
       sinceTime,
     );
+    final existingUploadIDs = await _db.getExistingUploadIDs(collectionID, [
+      for (final file in diff.updatedFiles) file.uploadedFileID!,
+      for (final file in diff.deletedFiles) file.uploadedFileID!,
+    ]);
+    diff.deletedFiles.removeWhere(
+      (file) => !existingUploadIDs.contains(file.uploadedFileID),
+    );
     if (diff.deletedFiles.isNotEmpty) {
       await _syncCollectionDiffDelete(diff, collectionID);
     }
     if (diff.updatedFiles.isNotEmpty) {
-      await _storeDiff(diff.updatedFiles, collectionID);
+      await _storeDiff(diff.updatedFiles, existingUploadIDs);
       _logger.info(
         "[Collection-$collectionID] Updated ${diff.updatedFiles.length} files"
         " from remote",
@@ -867,7 +874,10 @@ class RemoteSyncService {
 
   // Moving an edited file between collections does not invalidate cached media
   // because the cache is keyed by upload ID.
-  Future<void> _storeDiff(List<EnteFile> diff, int collectionID) async {
+  Future<void> _storeDiff(
+    List<EnteFile> diff,
+    Set<int> existingUploadIDs,
+  ) async {
     int sharedFileNew = 0,
         sharedFileUpdated = 0,
         localUploadedFromDevice = 0,
@@ -880,15 +890,13 @@ class RemoteSyncService {
 
     final List<EnteFile> toBeInserted = [];
     for (EnteFile remoteFile in diff) {
-      // DiffFetcher preserves generatedID for existing uploadedFileID and
-      // collectionID pairs.
       EnteFile? existingFile;
-      if (remoteFile.generatedID != null) {
-        // The row may have been replaced since the diff was fetched.
+      if (existingUploadIDs.contains(remoteFile.uploadedFileID)) {
         existingFile = await _db.getUploadedFile(
           remoteFile.uploadedFileID!,
           remoteFile.collectionID!,
         );
+        remoteFile.generatedID = existingFile?.generatedID;
         if (existingFile != null &&
             _shouldClearCache(remoteFile, existingFile)) {
           needsGalleryReload = true;

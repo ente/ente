@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
+import "package:collection/collection.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -617,6 +618,28 @@ class FilesDB with SqlDbBase {
       return null;
     }
     return convertToFiles(results)[0];
+  }
+
+  Future<Set<int>> getExistingUploadIDs(
+    int collectionID,
+    List<int> uploadedIDs,
+  ) async {
+    if (uploadedIDs.isEmpty) return {};
+    final db = await instance.sqliteAsyncDB;
+    final existing = <int>{};
+    for (final ids in uploadedIDs.slices(900)) {
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await db.getAll(
+        'SELECT $columnUploadedFileID FROM $filesTable '
+        'WHERE $columnCollectionID = ? AND $columnUploadedFileID IN ($placeholders) '
+        'AND $columnCollectionID != -1 AND $columnUploadedFileID != -1',
+        [collectionID, ...ids],
+      );
+      for (final row in rows) {
+        existing.add(row[columnUploadedFileID] as int);
+      }
+    }
+    return existing;
   }
 
   Future<Set<int>> getUploadedFileIDs(int collectionID) async {
