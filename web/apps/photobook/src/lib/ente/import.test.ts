@@ -9,7 +9,11 @@ import {
     verifyPublicCollectionPassword,
 } from "ente-media/public-albums";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fetchAndDecryptOriginal, prepareEnteAlbum } from "./import";
+import {
+    fetchAndDecryptOriginal,
+    listAlbumPhotos,
+    openEnteAlbum,
+} from "./import";
 import { albumImportIssue } from "./import-error";
 
 vi.mock("ente-base/crypto", () => ({
@@ -31,6 +35,13 @@ vi.mock("ente-media/public-albums", () => ({
 }));
 
 const albumUrl = `https://albums.ente.com/album#${"00".repeat(32)}`;
+const prepareEnteAlbum = async (...args: Parameters<typeof openEnteAlbum>) => {
+    const album = await openEnteAlbum(...args);
+    return {
+        credentials: album.credentials,
+        ...(await listAlbumPhotos(album)),
+    };
+};
 const httpError = (status: number) => {
     const res = new Response(null, { status });
     Object.defineProperty(res, "url", {
@@ -103,6 +114,13 @@ describe("album image formats", () => {
             "photo.avif",
             "live.zip",
         ]);
+        expect(files.at(-1)).toMatchObject({
+            mediaKind: "live-photo",
+            enteFileId: 7,
+            dateTaken: 7,
+            width: 0,
+            height: 0,
+        });
         expect(skippedPhotos.sort()).toEqual(["photo.DNG", "photo.NEF"]);
         expect(downloadPublicCollectionFile).not.toHaveBeenCalled();
     });
@@ -134,22 +152,15 @@ describe("album import admission", () => {
             downloadOrigin: "https://public-albums.ente.com",
         });
     });
-    test("reuses and saves an admission handed off by the app even without a refreshed token", async () => {
-        const result = await prepareEnteAlbum(
-            albumUrl,
-            vi.fn(),
-            "existing-admission",
-        );
+    test("keeps the saved admission when a public link returns no replacement", async () => {
+        vi.mocked(getKVS).mockResolvedValue("existing-admission");
+        const result = await prepareEnteAlbum(albumUrl, vi.fn());
         expect(getPublicCollectionInfo).toHaveBeenCalledWith(
             expect.objectContaining({ linkDeviceToken: "existing-admission" }),
         );
         expect(getPublicCollectionDiff).toHaveBeenCalledWith(
             expect.objectContaining({ linkDeviceToken: "existing-admission" }),
             0,
-        );
-        expect(setKV).toHaveBeenCalledWith(
-            "public-collection-link-device-token:https://api.ente.com:album",
-            "existing-admission",
         );
         expect(result.credentials.linkDeviceToken).toBe("existing-admission");
     });
@@ -165,7 +176,7 @@ describe("album import admission", () => {
             0,
         );
         expect(setKV).toHaveBeenCalledWith(
-            expect.any(String),
+            "public-collection-link-device-token:https://api.ente.com:album",
             "refreshed-admission",
         );
     });
@@ -271,18 +282,12 @@ describe("album import admission", () => {
             {
                 accessToken: "album",
                 downloadOrigin: "https://public-albums.ente.com",
-            },
-            {
                 enteFileId: 1,
                 fileKey: "key",
                 mediaKind: "image",
-                thumbnailDecryptionHeader: "",
                 fileDecryptionHeader: "header",
-                fileName: "photo.jpg",
-                dateTaken: 0,
-                width: 1,
-                height: 1,
             },
+            "photo.jpg",
         );
         expect(getPublicCollectionInfo).not.toHaveBeenCalled();
         expect(getPublicCollectionDiff).not.toHaveBeenCalled();

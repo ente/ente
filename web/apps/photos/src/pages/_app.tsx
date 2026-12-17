@@ -16,6 +16,7 @@ import { photosLogout } from "@/services/logout";
 import { runMigrations } from "@/services/migration";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
+import "@fontsource/gochi-hand";
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { CssBaseline, Typography } from "@mui/material";
 import { styled, ThemeProvider, useColorScheme } from "@mui/material/styles";
@@ -57,6 +58,8 @@ import {
 import { useAppLockSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import { initML, isMLSupported } from "ente-new/photos/services/ml";
 import { PhotosAppContext } from "ente-new/photos/types/context";
+import "ente-photobook/brand.css";
+import "ente-photobook/cover.css";
 import { t } from "i18next";
 import type { AppProps } from "next/app";
 import { useRouter } from "next/router";

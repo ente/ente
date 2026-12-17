@@ -26,6 +26,7 @@ export default function PhotoImportControls() {
         hasFailedImports,
         clearSkippedPhotos,
         importActive,
+        fromFiles,
         processingPhotos,
     } = usePhotoImport();
     const [skippedPhotosClosing, setSkippedPhotosClosing] = useState(false);
@@ -110,13 +111,17 @@ export default function PhotoImportControls() {
                 open={enteStage === "replace"}
                 icon="book"
                 title="Start a new book?"
-                description="Importing this album will replace the photobook saved in this browser."
+                description={
+                    fromFiles
+                        ? "Importing these photos will replace the photobook saved in this browser."
+                        : "Importing this album will replace the photobook saved in this browser."
+                }
                 primary={{
                     label: "Replace book",
                     onClick: () => handleReplaceBook(true),
                 }}
                 secondary={{
-                    label: "Keep current book",
+                    label: "Continue existing photobook",
                     onClick: () => handleReplaceBook(false),
                 }}
                 onClose={() => handleReplaceBook(false)}

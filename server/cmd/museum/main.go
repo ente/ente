@@ -861,6 +861,15 @@ func main() {
 	fileLinkApi.GET("/file/v3", fileHandler.LinkFileURLV3)
 	fileLinkApi.POST("/verify-password", fileHandler.VerifyPassword)
 
+	photobookHandler := &api.PhotobookHandler{UserController: userController}
+	storageAPI.POST("/photobook/import", photobookHandler.CreateImport)
+	publicAPI.POST("/photobook/redeem", photobookHandler.RedeemImport)
+
+	photobookAPI := publicAPI.Group("/photobook", photobookHandler.AuthenticateAlbumRead)
+	photobookAPI.GET("/diff", publicCollectionHandler.GetDiff)
+	photobookAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
+	photobookAPI.GET("/files/download/v3/:fileID", publicCollectionHandler.GetFileURLV3)
+
 	publicCollectionAPI.GET("/files/preview/:fileID", publicCollectionHandler.GetThumbnail)
 	publicCollectionAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
 	publicCollectionAPI.GET("/files/download/:fileID", publicCollectionHandler.GetFile)

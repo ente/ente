@@ -1,3 +1,4 @@
+import PhotoChoiceDialog from "@/components/PhotoChoiceDialog";
 import RestoreErrorDialog from "@/components/RestoreErrorDialog";
 import {
     deleteBookPage,
@@ -9,20 +10,19 @@ import {
 import { makeBlankPage, normalizeBookPages } from "@/lib/bookPages";
 import type { DeliveryDestination } from "@/lib/checkout";
 import {
-    clearAll,
+    DraftReplacedError,
     getAppView,
     getBookState,
     getDeliveryDestination,
     getPhotos,
     getPreview,
     getThumbnail,
-    saveAppView,
-    saveBookState,
-    saveDeliveryDestination,
+    savedOriginalIDs,
     savePhotoBlob,
-    savePhotos,
     savePreview,
     saveThumbnail,
+    writeDraft,
+    type DraftPhoto,
 } from "@/lib/db";
 import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
 import { fillSpread, splitFullSpread, updatePhotoSlot } from "@/lib/fullSpread";
@@ -64,6 +64,7 @@ import { renderableImageBlobWeb } from "ente-gallery/services/convert-core";
 import React, {
     useCallback,
     useEffect,
+    useEffectEvent,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -125,35 +126,10 @@ function normalizeCoverLayout(state: BookState): BookState {
     return pages === state.pages ? state : { ...state, pages };
 }
 
-function buildEnteOriginalDownloadJob(
-    photo: Photo,
-): { credentials: EnteCredentials; descriptor: EnteFileDescriptor } | null {
-    const data = photo.enteOriginal;
-    if (!data) return null;
-
-    return {
-        credentials: {
-            downloadOrigin: data.downloadOrigin,
-            accessToken: data.accessToken,
-            accessTokenJWT: data.accessTokenJWT,
-        },
-        descriptor: {
-            enteFileId: data.enteFileId,
-            fileKey: data.fileKey,
-            mediaKind: data.mediaKind,
-            thumbnailDecryptionHeader: "",
-            fileDecryptionHeader: data.fileDecryptionHeader,
-            fileName: photo.fileName,
-            dateTaken: photo.dateTaken,
-            width: photo.width,
-            height: photo.height,
-        },
-    };
-}
-
 export function BookProvider({ children }: { children: React.ReactNode }) {
     const [appView, setAppViewState] = useState<AppView>("edit");
     const [loading, setLoading] = useState(true);
+    const [draftReplaced, setDraftReplaced] = useState(false);
     const [restoreFailed, setRestoreFailed] = useState(false);
     const [skippedOnRestore, setSkippedOnRestore] = useState<string[]>([]);
     const clearSkippedOnRestore = useCallback(
@@ -192,13 +168,19 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const autosaveRef = useRef<Promise<unknown>>(Promise.resolve());
     const originalWritesRef = useRef<Set<Promise<unknown>>>(new Set());
+    const cancelPendingSave = useCallback(() => {
+        if (saveTimeoutRef.current !== null)
+            clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+    }, []);
 
     useEffect(() => {
         return () => {
+            cancelPendingSave();
             thumbnailUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
             previews.clear();
         };
-    }, [previews]);
+    }, [cancelPendingSave, previews]);
 
     const undoStackRef = useRef<BookState[]>([]);
     const redoStackRef = useRef<BookState[]>([]);
@@ -279,6 +261,24 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const enteOriginalWaitersRef = useRef<Map<string, (() => void)[]>>(
         new Map(),
     );
+    const saveDraft = useEffectEvent(() => {
+        saveTimeoutRef.current = null;
+        autosaveRef.current = autosaveRef.current
+            .then(() =>
+                writeDraft(book.draftID, {
+                    bookState: { ...book, currentSpreadIndex },
+                    photos,
+                    appView,
+                    deliveryDestination,
+                }),
+            )
+            .then(() => setLastSave({ book, photos, succeeded: true }))
+            .catch((error: unknown) => {
+                if (error instanceof DraftReplacedError) setDraftReplaced(true);
+                setLastSave({ book, photos, succeeded: false });
+                console.error("Failed to save photobook", error);
+            });
+    });
     useEffect(() => {
         if (
             loading ||
@@ -286,28 +286,12 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             skippedOnRestore.length > 0 ||
             processingPhotos ||
             resettingRef.current
-        )
+        ) {
+            cancelPendingSave();
             return;
-        const saveTimeout = setTimeout(() => {
-            saveTimeoutRef.current = null;
-            autosaveRef.current = autosaveRef.current
-                .then(() =>
-                    Promise.all([
-                        saveBookState({ ...book, currentSpreadIndex }),
-                        savePhotos(photos),
-                        saveAppView(appView),
-                        saveDeliveryDestination(deliveryDestination),
-                    ]),
-                )
-                .then(() => setLastSave({ book, photos, succeeded: true }))
-                .catch((error: unknown) => {
-                    setLastSave({ book, photos, succeeded: false });
-                    console.error("Failed to save photobook", error);
-                });
-        }, 500);
-        saveTimeoutRef.current = saveTimeout;
-
-        return () => clearTimeout(saveTimeout);
+        }
+        if (saveTimeoutRef.current === null)
+            saveTimeoutRef.current = setTimeout(saveDraft, 500);
     }, [
         book,
         photos,
@@ -318,6 +302,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         restoreFailed,
         skippedOnRestore.length,
         processingPhotos,
+        cancelPendingSave,
     ]);
 
     useEffect(() => {
@@ -338,15 +323,29 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 } else if (savedPhotos && savedBook) {
                     const skipped = new Map<string, string>();
                     const restoredPhotos: Photo[] = [];
+                    const originals = await savedOriginalIDs();
+                    const accessEnded =
+                        savedBook.albumAccessExpiresAt !== undefined &&
+                        savedBook.albumAccessExpiresAt <= Date.now();
                     for (const photo of savedPhotos) {
-                        if (
-                            photo.source === "ente" &&
-                            photo.originalStatus !== "ready" &&
-                            photo.enteOriginal?.mediaKind === "image" &&
-                            !isSupportedImage(photo.fileName)
-                        )
-                            skipped.set(photo.id, photo.fileName);
-                        else restoredPhotos.push(photo);
+                        if (photo.source === "ente") {
+                            const data = photo.enteOriginal;
+                            if (originals.has(photo.id)) {
+                                photo.originalStatus = "ready";
+                                photo.enteOriginal = undefined;
+                                photo.originalError = undefined;
+                            } else if (
+                                data?.mediaKind === "image" &&
+                                !isSupportedImage(photo.fileName)
+                            ) {
+                                skipped.set(photo.id, photo.fileName);
+                                continue;
+                            } else if (!data || accessEnded) {
+                                photo.originalStatus = "failed";
+                                photo.enteOriginal = undefined;
+                            }
+                        }
+                        restoredPhotos.push(photo);
                     }
                     if (skipped.size) {
                         savedBook.pages = removePhotosFromPages(
@@ -412,6 +411,55 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     const progressRef = useRef(0);
     const rafRef = useRef<number>(0);
 
+    const replaceBook = useCallback(
+        async (images: DraftPhoto[], albumAccessExpiresAt?: number) => {
+            const newPhotos = images.map(({ photo }) => photo);
+            const nextBook = {
+                ...emptyBook,
+                draftID: crypto.randomUUID(),
+                albumAccessExpiresAt,
+                pages: createImportedBookPages(newPhotos),
+            };
+            try {
+                cancelPendingSave();
+                await autosaveRef.current;
+                await writeDraft(
+                    book.draftID,
+                    {
+                        bookState: nextBook,
+                        photos: newPhotos,
+                        appView: "edit",
+                        deliveryDestination: null,
+                    },
+                    images,
+                );
+            } catch (error) {
+                if (error instanceof DraftReplacedError) setDraftReplaced(true);
+                throw error;
+            }
+            thumbnailUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+            previews.clear();
+            clearImageCache();
+            const newThumbUrls = new Map<string, string>();
+            for (const { photo, thumbBlob } of images) {
+                newThumbUrls.set(photo.id, URL.createObjectURL(thumbBlob));
+            }
+            photosRef.current = newPhotos;
+            setSkippedOnRestore([]);
+            setPhotos(newPhotos);
+            setThumbnailUrls(newThumbUrls);
+            setBookRaw(nextBook);
+            undoStackRef.current = [];
+            redoStackRef.current = [];
+            setCanUndo(false);
+            setCanRedo(false);
+            setCurrentSpreadIndex(0);
+
+            setAppViewState("edit");
+        },
+        [book.draftID, cancelPendingSave, previews],
+    );
+
     const addPhotos = useCallback(
         async (files: File[], options: AddPhotosOptions = {}) => {
             const replace = options.replace ?? false;
@@ -429,18 +477,6 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             setProcessingProgress(0);
 
             try {
-                if (replace) {
-                    thumbnailUrls.forEach((url) => URL.revokeObjectURL(url));
-                    previews.clear();
-                    clearImageCache();
-                    await clearAll();
-                }
-
-                const newPhotos: Photo[] = [];
-                const newThumbUrls = replace
-                    ? new Map<string, string>()
-                    : new Map(thumbnailUrls);
-
                 const scheduleProgressUpdate = (value: number) => {
                     progressRef.current = value;
                     if (!rafRef.current) {
@@ -451,11 +487,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                     }
                 };
 
-                interface PhotoResult {
-                    photo: Photo;
-                    thumbUrl: string;
-                }
-                const results: (PhotoResult | null)[] = Array.from(
+                const results: (DraftPhoto | null)[] = Array.from(
                     { length: files.length },
                     () => null,
                 );
@@ -487,12 +519,17 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                             source: "local",
                             originalStatus: "ready",
                         };
-                        await savePhotoBlob(photo.id, blob);
-                        await saveThumbnail(photo.id, thumb);
-                        await savePreview(photo.id, preview);
+                        if (!replace) {
+                            await savePhotoBlob(photo.id, blob);
+                            await saveThumbnail(photo.id, thumb);
+                            await savePreview(photo.id, preview);
+                        }
                         results[index] = {
                             photo,
-                            thumbUrl: URL.createObjectURL(thumb),
+                            thumbBlob: thumb,
+                            local: replace
+                                ? { original: blob, preview }
+                                : undefined,
                         };
                     } catch (error) {
                         console.warn(
@@ -521,60 +558,50 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 );
                 await Promise.all(workers);
 
-                const failed: string[] = [];
-                for (const [index, result] of results.entries()) {
-                    if (result) {
-                        newThumbUrls.set(result.photo.id, result.thumbUrl);
-                        newPhotos.push(result.photo);
-                    } else failed.push(files[index]!.name);
-                }
-
                 if (rafRef.current) {
                     cancelAnimationFrame(rafRef.current);
                     rafRef.current = 0;
                 }
                 setProcessingProgress(100);
 
-                if (newPhotos.length === 0) return failed;
-
-                const allPhotos = replace
-                    ? newPhotos
-                    : [...photos, ...newPhotos];
-                const nextPages = replace
-                    ? createImportedBookPages(newPhotos)
-                    : placeImportedPhotos(
-                          book.pages,
-                          allPhotos,
-                          newPhotos,
-                          destination,
-                          setSpreadPageNotice,
-                      );
-                const destinationIndex = replace
-                    ? 0
-                    : destination.kind === "page"
-                      ? nextPages.findIndex(
-                            (page) => page.id === destination.pageId,
-                        )
-                      : Math.max(0, book.pages.length - 1);
-                setPhotos(allPhotos);
-                setThumbnailUrls(newThumbUrls);
+                const successful = results.filter((result) => result !== null);
+                const failed = files
+                    .filter((_, index) => !results[index])
+                    .map((file) => file.name);
+                if (successful.length === 0) return failed;
 
                 if (replace) {
-                    setSkippedOnRestore([]);
-                    setBookRaw({ ...emptyBook, pages: nextPages });
-                    undoStackRef.current = [];
-                    redoStackRef.current = [];
-                    setCanUndo(false);
-                    setCanRedo(false);
-                    setCurrentSpreadIndex(0);
-                } else if (destination.kind !== "gallery") {
-                    setBook((prev) => ({ ...prev, pages: nextPages }));
-                    setCurrentSpreadIndex(destinationIndex);
+                    await replaceBook(successful);
+                    return failed;
                 }
 
-                if (replace || destination.kind !== "gallery") {
+                const newPhotos = successful.map(({ photo }) => photo);
+                const allPhotos = [...photos, ...newPhotos];
+                if (destination.kind !== "gallery") {
+                    const nextPages = placeImportedPhotos(
+                        book.pages,
+                        allPhotos,
+                        newPhotos,
+                        destination,
+                        setSpreadPageNotice,
+                    );
+                    const destinationIndex =
+                        destination.kind === "page"
+                            ? nextPages.findIndex(
+                                  (page) => page.id === destination.pageId,
+                              )
+                            : Math.max(0, book.pages.length - 1);
+                    setBook((prev) => ({ ...prev, pages: nextPages }));
+                    setCurrentSpreadIndex(destinationIndex);
                     setAppViewState("edit");
                 }
+
+                const newThumbUrls = new Map(thumbnailUrls);
+                for (const { photo, thumbBlob } of successful) {
+                    newThumbUrls.set(photo.id, URL.createObjectURL(thumbBlob));
+                }
+                setPhotos(allPhotos);
+                setThumbnailUrls(newThumbUrls);
                 return failed;
             } finally {
                 if (rafRef.current) {
@@ -584,7 +611,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                 setProcessingPhotos(false);
             }
         },
-        [book.pages, thumbnailUrls, previews, photos, setBook],
+        [book.pages, thumbnailUrls, photos, setBook, replaceBook],
     );
 
     const markEnteOriginalDone = useCallback(
@@ -620,65 +647,33 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
     const startEnteOriginalDownloads = useCallback(
         async (photoIds: string[]) => {
-            const entries = photoIds
-                .map((photoId) => {
-                    const photo = photosRef.current.find(
-                        (candidate) => candidate.id === photoId,
-                    );
-                    if (!photo || !isPendingEnteOriginal(photo)) {
-                        return null;
-                    }
-                    const job = buildEnteOriginalDownloadJob(photo);
-                    if (!job) {
-                        activeEnteOriginalDownloadsRef.current.delete(photoId);
-                        markEnteOriginalDone(
-                            photoId,
-                            "failed",
-                            "Missing Ente download metadata.",
-                        );
-                        return null;
-                    }
-                    return { photoId, fileName: photo.fileName, ...job };
-                })
-                .filter(
-                    (
-                        entry,
-                    ): entry is {
-                        photoId: string;
-                        fileName: string;
-                        credentials: EnteCredentials;
-                        descriptor: EnteFileDescriptor;
-                    } => entry !== null,
-                );
-
             const CONCURRENCY = 3;
             let cursor = 0;
             const workers = Array.from(
-                { length: Math.min(CONCURRENCY, entries.length) },
+                { length: Math.min(CONCURRENCY, photoIds.length) },
                 async () => {
-                    while (cursor < entries.length) {
-                        const i = cursor++;
-                        const { photoId, fileName, credentials, descriptor } =
-                            entries[i]!;
+                    while (cursor < photoIds.length) {
+                        const photoId = photoIds[cursor++]!;
                         try {
+                            const photo = photosRef.current.find(
+                                (candidate) => candidate.id === photoId,
+                            );
                             if (
                                 isResetting() ||
-                                !photosRef.current.some(
-                                    (photo) => photo.id === photoId,
-                                )
+                                !photo ||
+                                !isPendingEnteOriginal(photo)
                             )
                                 continue;
-                            const {
-                                fetchAndDecryptOriginal,
-                                extractRenderableImage,
-                            } = await import("@/lib/ente/import");
-                            const blob = await fetchAndDecryptOriginal(
-                                credentials,
-                                descriptor,
-                            );
-                            const renderable = await extractRenderableImage(
-                                descriptor,
-                                blob,
+                            if (!photo.enteOriginal)
+                                throw new Error(
+                                    "Missing Ente download metadata.",
+                                );
+                            const { fetchAndDecryptOriginal } =
+                                await import("@/lib/ente/import");
+                            const renderable = await fetchAndDecryptOriginal(
+                                photo.enteOriginal,
+                                photo.fileName,
+                                book.albumAccessExpiresAt,
                             );
                             const normalizedBlob = await renderableImageBlobWeb(
                                 renderable.blob,
@@ -736,7 +731,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                                         ? e.message
                                         : "Failed to prepare the original photo.";
                                 console.warn(
-                                    `Ente: failed to download original for "${fileName}"`,
+                                    `Ente: failed to download original for "${currentPhoto.fileName}"`,
                                     e,
                                 );
                                 markEnteOriginalDone(
@@ -755,37 +750,23 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             );
             await Promise.all(workers);
         },
-        [markEnteOriginalDone, isResetting, previews],
+        [
+            book.albumAccessExpiresAt,
+            markEnteOriginalDone,
+            isResetting,
+            previews,
+        ],
     );
 
     const addEntePhotos = useCallback(
         async (credentials: EnteCredentials, files: EnteFileDescriptor[]) => {
+            const { fetchAndDecryptThumbnail } =
+                await import("@/lib/ente/import");
             setProcessingPhotos(true);
             progressRef.current = 0;
             setProcessingProgress(0);
 
-            let fetchAndDecryptThumbnail: (typeof import("@/lib/ente/import"))["fetchAndDecryptThumbnail"];
-            try {
-                const enteImport = await import("@/lib/ente/import");
-                fetchAndDecryptThumbnail = enteImport.fetchAndDecryptThumbnail;
-                thumbnailUrlsRef.current.forEach((url) =>
-                    URL.revokeObjectURL(url),
-                );
-                previews.clear();
-                clearImageCache();
-                await clearAll();
-                activeEnteOriginalDownloadsRef.current.clear();
-                enteOriginalWaitersRef.current = new Map();
-            } catch (e) {
-                setProcessingPhotos(false);
-                throw e;
-            }
-
-            interface ThumbResult {
-                photo: Photo;
-                thumbUrl: string;
-            }
-            const thumbResults: (ThumbResult | null)[] = Array.from(
+            const thumbResults: (DraftPhoto | null)[] = Array.from(
                 { length: files.length },
                 () => null,
             );
@@ -843,15 +824,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
                         },
                     };
 
-                    await Promise.all([
-                        saveThumbnail(photoId, thumbBlob),
-                        savePreview(photoId, thumbBlob),
-                    ]);
-
-                    thumbResults[index] = {
-                        photo,
-                        thumbUrl: URL.createObjectURL(thumbBlob),
-                    };
+                    thumbResults[index] = { photo, thumbBlob };
                 } catch (e) {
                     console.warn(
                         `Ente: failed to prepare "${descriptor.fileName}"`,
@@ -884,41 +857,26 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
             }
             setProcessingProgress(100);
 
-            const successful = thumbResults.filter(
-                (r): r is ThumbResult => r !== null,
-            );
+            const successful = thumbResults.filter((r) => r !== null);
             const failed = files
                 .filter((_, index) => !thumbResults[index])
                 .map((file) => file.fileName);
-            successful.sort((a, b) => a.photo.dateTaken - b.photo.dateTaken);
 
             if (successful.length === 0) {
                 setProcessingPhotos(false);
                 return failed;
             }
 
-            const newPhotos: Photo[] = successful.map((r) => r.photo);
-            const newThumbUrls = new Map<string, string>();
-            for (const r of successful) {
-                newThumbUrls.set(r.photo.id, r.thumbUrl);
+            try {
+                await replaceBook(successful, credentials.photobookExpiresAt);
+                activeEnteOriginalDownloadsRef.current.clear();
+                enteOriginalWaitersRef.current.clear();
+                return failed;
+            } finally {
+                setProcessingPhotos(false);
             }
-
-            const pages = createImportedBookPages(newPhotos);
-            setSkippedOnRestore([]);
-            setPhotos(newPhotos);
-            setThumbnailUrls(newThumbUrls);
-            setBookRaw({ ...emptyBook, pages });
-            undoStackRef.current = [];
-            redoStackRef.current = [];
-            setCanUndo(false);
-            setCanRedo(false);
-            setCurrentSpreadIndex(0);
-
-            setProcessingPhotos(false);
-            setAppViewState("edit");
-            return failed;
         },
-        [previews],
+        [replaceBook],
     );
 
     const waitForEnteOriginals = useCallback(
@@ -1413,15 +1371,13 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
 
     const startOver = useCallback(async () => {
         resettingRef.current = true;
-        if (saveTimeoutRef.current !== null)
-            clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
+        cancelPendingSave();
         try {
             await Promise.allSettled([
                 autosaveRef.current,
                 ...originalWritesRef.current,
             ]);
-            await clearAll();
+            await writeDraft(book.draftID, null);
             thumbnailUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
             previews.clear();
             clearImageCache();
@@ -1450,7 +1406,7 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
         } finally {
             resettingRef.current = false;
         }
-    }, [previews]);
+    }, [book.draftID, cancelPendingSave, previews]);
 
     const value = {
         appView,
@@ -1512,6 +1468,19 @@ export function BookProvider({ children }: { children: React.ReactNode }) {
     useLayoutEffect(() => store.update(value));
 
     if (restoreFailed) return <RestoreErrorDialog />;
+    if (draftReplaced)
+        return (
+            <PhotoChoiceDialog
+                open
+                icon="book"
+                title="This book was replaced"
+                description="A new photobook was saved in another tab."
+                primary={{
+                    label: "Open saved book",
+                    onClick: () => window.location.reload(),
+                }}
+            />
+        );
 
     return (
         <BookContext.Provider value={store}>{children}</BookContext.Provider>

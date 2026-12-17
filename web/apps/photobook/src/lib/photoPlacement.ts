@@ -7,39 +7,16 @@ import {
 import {
     applyVariant,
     chooseBestVariantKey,
-    generateAutoLayout,
-    getMaxAutoLayoutPhotos,
+    createImportedBookPages,
     getVariantsForCount,
+    MAX_AUTO_LAYOUT_PHOTOS,
 } from "./layouts";
-import { MAX_PRINT_PAGES, MIN_PRINT_PAGES } from "./printProducts";
+import { MAX_PRINT_PAGES } from "./printProducts";
 import type { BookPage, Photo } from "./types";
 
-const MAX_PAGE_PHOTOS = 4;
-export const MAX_AUTO_LAYOUT_PHOTOS = getMaxAutoLayoutPhotos(MAX_PRINT_PAGES);
+export { createImportedBookPages, MAX_AUTO_LAYOUT_PHOTOS };
 
-export function createImportedBookPages(photos: Photo[]) {
-    let layoutPhotos = photos;
-    if (photos.length > MAX_AUTO_LAYOUT_PHOTOS) {
-        const sorted = [...photos].sort((a, b) => a.dateTaken - b.dateTaken);
-        const interval = (sorted.length - 1) / (MAX_AUTO_LAYOUT_PHOTOS - 1);
-        layoutPhotos = Array.from(
-            { length: MAX_AUTO_LAYOUT_PHOTOS },
-            (_, index) => sorted[Math.round(index * interval)]!,
-        );
-    }
-    const pages = generateAutoLayout(layoutPhotos);
-    if (pages.length > 0 && pages.length < MIN_PRINT_PAGES) {
-        pages.splice(
-            pages.length - 1,
-            0,
-            ...Array.from(
-                { length: MIN_PRINT_PAGES - pages.length },
-                makeBlankPage,
-            ),
-        );
-    }
-    return pages;
-}
+const MAX_PAGE_PHOTOS = 4;
 
 export type PhotoDestination =
     { kind: "page"; pageId: string } | { kind: "end" } | { kind: "gallery" };

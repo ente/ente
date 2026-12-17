@@ -1,0 +1,9 @@
+{
+    "extends": "ente-build-config/tsconfig-next.json",
+    "include": [
+        ".",
+        "../../packages/base/global-electron.d.ts",
+        "../../packages/base/global-css.d.ts",
+        "../../packages/base/components/utils/mui-theme.d.ts"
+    ]
+}

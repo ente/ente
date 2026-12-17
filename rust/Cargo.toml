@@ -23,6 +23,7 @@ members = [
     "bindings/wasm/locker",
     "bindings/wasm/paste",
     "bindings/wasm/photobook",
+    "bindings/wasm/photobook-layout",
     "bindings/wasm/photos",
     "bindings/wasm/prelogin",
     "bindings/wasm/space",
@@ -85,7 +86,7 @@ ente-lock = { path = "crates/lock" }
 ente-locker = { path = "crates/locker" }
 ente-ml = { path = "crates/ml" }
 ente-paste = { path = "crates/paste" }
-ente-photobook = { path = "crates/photobook" }
+ente-photobook = { path = "crates/photobook", default-features = false }
 ente-photos = { path = "crates/photos" }
 ente-photos-export = { path = "crates/photos-export" }
 ente-space = { path = "crates/space" }

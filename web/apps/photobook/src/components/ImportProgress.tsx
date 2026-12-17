@@ -10,6 +10,7 @@ import { EDITOR_PANEL_INSET } from "./editorLayout";
 export default function ImportProgress() {
     const {
         importing,
+        fromPhotos,
         processingProgress,
         enteError,
         importError,
@@ -20,6 +21,9 @@ export default function ImportProgress() {
         chooseAnotherAlbum,
     } = usePhotoImport();
     const canRetry = enteError?.canRetry ?? true;
+    const alternative = enteError?.fromPhotos
+        ? { label: "Close", onClick: dismissImport }
+        : { label: "Try a different album", onClick: chooseAnotherAlbum };
     const retryAt = enteError?.retryAt ?? 0;
     const [now, setNow] = useState(Date.now);
     useEffect(() => {
@@ -66,12 +70,18 @@ export default function ImportProgress() {
                                     mb: 3,
                                 }}
                             >
-                                Importing your photos...
+                                {fromPhotos
+                                    ? "Loading your photos..."
+                                    : "Importing your photos..."}
                             </Typography>
                             <LinearProgress
                                 variant="determinate"
                                 value={processingProgress}
-                                aria-label="Import progress"
+                                aria-label={
+                                    fromPhotos
+                                        ? "Photo loading progress"
+                                        : "Import progress"
+                                }
                                 sx={{
                                     height: { xs: 8, sm: 10 },
                                     borderRadius: "999px",
@@ -107,24 +117,16 @@ export default function ImportProgress() {
                                 importError ||
                                 "Please try again."
                             }
-                            primary={{
-                                label: canRetry
-                                    ? "Try again"
-                                    : "Try a different album",
-                                onClick: () => {
-                                    if (canRetry) void retryImport();
-                                    else chooseAnotherAlbum();
-                                },
-                                disabled: canRetry && now < retryAt,
-                            }}
-                            secondary={
+                            primary={
                                 canRetry
                                     ? {
-                                          label: "Try a different album",
-                                          onClick: chooseAnotherAlbum,
+                                          label: "Try again",
+                                          onClick: () => void retryImport(),
+                                          disabled: now < retryAt,
                                       }
-                                    : undefined
+                                    : alternative
                             }
+                            secondary={canRetry ? alternative : undefined}
                             onClose={dismissImport}
                         />
                     )}

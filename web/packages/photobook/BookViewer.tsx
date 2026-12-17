@@ -1,18 +1,5 @@
-import { useBook } from "@/context/book";
-import { usePreviews } from "@/hooks/usePreviews";
-import { getPrintBinding } from "@/lib/printProducts";
-import {
-    clipSoftcoverInsidePages,
-    setPreviewPageDensity,
-} from "@/lib/softcoverPreview";
-import {
-    getFlipPageIndex,
-    getFlipPages,
-    getSpreadPageIndices,
-    getSpreads,
-} from "@/lib/spreads";
-import type { BookPage } from "@/lib/types";
-import { uiColors } from "@/theme/colors";
+import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, IconButton, Typography, useMediaQuery } from "@mui/material";
 import { PageFlip } from "page-flip";
 import {
@@ -25,33 +12,47 @@ import {
     useMemo,
     useRef,
     useState,
+    type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Layer, Stage } from "react-konva";
-import BookPageNavigation from "./BookPageNavigation";
+import { BookIntro } from "./BookIntro";
+import { MAX_DISPLAY_PAGE_SIZE, type PrintBinding } from "./bookFormats";
 import {
-    LARGE_DESKTOP_QUERY,
-    MAX_DISPLAY_PAGE_SIZE,
-    MOBILE_QUERY,
-} from "./editorLayout";
-import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
-import PageCanvas from "./PageCanvas";
-import PrinterBlankPage from "./PrinterBlankPage";
+    clipSoftcoverInsidePages,
+    setPreviewPageDensity,
+} from "./softcoverPreview";
+import {
+    getFlipPageIndex,
+    getFlipPages,
+    getSpreadPageIndices,
+    getSpreads,
+    type Spread,
+} from "./spreads";
+import type { BookPage } from "./types";
+import { LARGE_DESKTOP_QUERY, MOBILE_QUERY, uiColors } from "./viewerStyles";
 
 const PAGE_NAVIGATION_SPACE = 72;
 const PAGE_LABEL_SPACE = 30;
 
 const navigationButtonSx = {
+    color: uiColors.text,
+    bgcolor: uiColors.control,
+    "&:hover, &:focus-visible": { bgcolor: uiColors.controlHover },
+    "&.Mui-disabled": {
+        color: uiColors.text,
+        bgcolor: uiColors.control,
+        opacity: 0.45,
+    },
+} as const;
+
+const desktopNavigationButtonSx = {
+    ...navigationButtonSx,
     position: "absolute",
     top: 0,
     transform: "translateY(-50%)",
     pointerEvents: "auto",
     width: { xs: 40, sm: 48 },
     height: { xs: 40, sm: 48 },
-    color: uiColors.text,
-    bgcolor: uiColors.control,
-    "&:hover": { bgcolor: uiColors.controlHover },
-    "&.Mui-disabled": { opacity: 0.3 },
 } as const;
 
 export interface BookViewerHandle {
@@ -60,18 +61,49 @@ export interface BookViewerHandle {
     goToSpread: (spreadIndex: number) => void;
 }
 
-interface BookViewerProps {
+export interface BookViewerProps {
     pages: BookPage[];
-    onSpreadChange: (spreadIndex: number) => void;
+    binding: PrintBinding | undefined;
+    compact?: boolean;
+    intro?: { playing: boolean; onEnd: () => void };
+    onSpreadChange?: (spreadIndex: number) => void;
+    renderPage: (
+        page: BookPage,
+        width: number,
+        height: number,
+        cover: "front" | "back" | undefined,
+    ) => ReactNode;
+    renderMobileNavigation?: (
+        pages: Spread[],
+        index: number,
+        select: (index: number) => void,
+    ) => ReactNode;
 }
 
 const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
-    function BookViewer({ pages, onSpreadChange }, ref) {
-        const singlePage = useMediaQuery(MOBILE_QUERY);
+    function BookViewer(
+        {
+            pages,
+            binding,
+            compact = false,
+            intro,
+            onSpreadChange,
+            renderPage,
+            renderMobileNavigation,
+        },
+        ref,
+    ) {
+        const singlePage = useMediaQuery(
+            compact ? "(max-width: 599px)" : MOBILE_QUERY,
+        );
+        const playingIntro = intro?.playing ?? false;
         const largeDesktop = useMediaQuery(LARGE_DESKTOP_QUERY);
+        const navigationSpace = singlePage
+            ? PAGE_NAVIGATION_SPACE
+            : compact
+              ? 0
+              : PAGE_LABEL_SPACE;
         const swipeStart = useRef<{ x: number; y: number } | null>(null);
-        const { book: bookState } = useBook("book");
-        const binding = getPrintBinding(bookState.printSelection);
         const flipPages = useMemo(
             () => getFlipPages(pages.length),
             [pages.length],
@@ -81,14 +113,20 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
         const mountRef = useRef<HTMLDivElement>(null);
         const pageFlipRef = useRef<PageFlip | null>(null);
         const [pageElements, setPageElements] = useState<HTMLElement[]>([]);
-        const [pageSize, setPageSize] = useState(1);
+        const [displaySize, setDisplaySize] = useState(1);
+        const overhang = binding === "Layflat" ? 6 : 0;
+        const pageSize = Math.max(1, displaySize - overhang * 2);
+        const coverWidth = pageSize + overhang;
+        const coverHeight = pageSize + overhang * 2;
         const [currentPage, setCurrentPage] = useState(0);
         const [turning, setTurning] = useState(false);
+        const [spreadOffset, setSpreadOffset] = useState(0);
         const onSpreadChangeRef = useRef(onSpreadChange);
         onSpreadChangeRef.current = onSpreadChange;
         const startPageRef = useRef(0);
 
         const currentSpread = flipPages[currentPage]?.spreadIndex ?? 0;
+        const visibleSpread = currentSpread + spreadOffset;
         const renderedPages = useMemo(
             () =>
                 flipPages
@@ -99,22 +137,6 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                     ),
             [flipPages, currentSpread],
         );
-        const nearbyPhotoIds = useMemo(
-            () => [
-                ...new Set(
-                    renderedPages.flatMap(({ pageIndex }) =>
-                        pageIndex === null
-                            ? []
-                            : pages[pageIndex]!.slots.flatMap(({ photoId }) =>
-                                  photoId ? [photoId] : [],
-                              ),
-                    ),
-                ),
-            ],
-            [renderedPages, pages],
-        );
-        usePreviews(nearbyPhotoIds);
-
         useLayoutEffect(() => {
             const container = containerRef.current;
             if (!container) return;
@@ -122,22 +144,16 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                 const { width, height } = container.getBoundingClientRect();
                 const availableSize = Math.min(
                     width / (singlePage ? 1 : 2),
-                    Math.max(
-                        1,
-                        height -
-                            (singlePage
-                                ? PAGE_NAVIGATION_SPACE
-                                : PAGE_LABEL_SPACE),
-                    ),
+                    Math.max(1, height - navigationSpace),
                 );
                 const scale = singlePage || largeDesktop ? 1 : 0.768;
-                setPageSize(
+                setDisplaySize(
                     Math.max(
                         1,
                         Math.floor(
                             Math.min(
                                 availableSize * scale,
-                                MAX_DISPLAY_PAGE_SIZE,
+                                MAX_DISPLAY_PAGE_SIZE + overhang * 2,
                             ),
                         ),
                     ),
@@ -147,7 +163,7 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             const observer = new ResizeObserver(measure);
             observer.observe(container);
             return () => observer.disconnect();
-        }, [singlePage, largeDesktop]);
+        }, [singlePage, largeDesktop, overhang, navigationSpace]);
 
         const showMobilePage = useCallback(
             (index: number) => {
@@ -156,7 +172,7 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                 const pageIndex = flipPages[next]?.pageIndex;
                 if (pageIndex !== null && pageIndex !== undefined)
                     startPageRef.current = pageIndex;
-                onSpreadChangeRef.current(flipPages[next]?.spreadIndex ?? 0);
+                onSpreadChangeRef.current?.(flipPages[next]?.spreadIndex ?? 0);
             },
             [flipPages],
         );
@@ -167,7 +183,8 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                 return;
             }
             const book = pageFlipRef.current;
-            if (book?.getState() === "read") book.flipNext("bottom");
+            if (book && book.getState() !== "user_fold")
+                book.flipNext("bottom");
         }, [singlePage, showMobilePage, currentPage]);
         const flipPrev = useCallback(() => {
             if (singlePage) {
@@ -175,7 +192,8 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                 return;
             }
             const book = pageFlipRef.current;
-            if (book?.getState() === "read") book.flipPrev("bottom");
+            if (book && book.getState() !== "user_fold")
+                book.flipPrev("bottom");
         }, [singlePage, showMobilePage, currentPage]);
         const goToSpread = useCallback(
             (spreadIndex: number) => {
@@ -192,11 +210,11 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             },
             [flipPages, singlePage, showMobilePage],
         );
-        useImperativeHandle(ref, () => ({ flipNext, flipPrev, goToSpread }), [
-            flipNext,
-            flipPrev,
-            goToSpread,
-        ]);
+        useImperativeHandle(
+            playingIntro ? null : ref,
+            () => ({ flipNext, flipPrev, goToSpread }),
+            [flipNext, flipPrev, goToSpread],
+        );
 
         useEffect(() => {
             if (singlePage) {
@@ -263,12 +281,26 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             ? 0
                             : pages.length - 1);
                 setCurrentPage(event.data);
-                onSpreadChangeRef.current(
+                onSpreadChangeRef.current?.(
                     flipPages[event.data]?.spreadIndex ?? 0,
                 );
             });
-            book.on("changeState", (event: { data: string }) => {
-                setTurning(event.data !== "read");
+            let spreadFrame = 0;
+            const updateSpread = () => {
+                const fold = book.getFlipController().getCalculation();
+                if (!fold) return;
+                const pastSpine = fold.getFlippingProgress() >= 50;
+                const direction = fold.getDirection() === 0 ? 1 : -1;
+                setSpreadOffset(pastSpine ? direction : 0);
+                if (!pastSpine || book.getState() === "user_fold")
+                    spreadFrame = requestAnimationFrame(updateSpread);
+            };
+            book.on("changeState", ({ data }) => {
+                cancelAnimationFrame(spreadFrame);
+                setTurning(data !== "read");
+                setSpreadOffset(0);
+                if (data !== "read")
+                    spreadFrame = requestAnimationFrame(updateSpread);
             });
             book.loadFromHTML(elements);
             elements.forEach((element, index) =>
@@ -283,8 +315,10 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             setPageElements(elements);
             setCurrentPage(book.getCurrentPageIndex());
             setTurning(false);
+            setSpreadOffset(0);
 
             return () => {
+                cancelAnimationFrame(spreadFrame);
                 const index = book.getCurrentPageIndex();
                 const indices = getSpreadPageIndices(
                     spreads[flipPages[index]?.spreadIndex ?? 0]!,
@@ -310,13 +344,116 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             if (!singlePage) pageFlipRef.current?.update();
         }, [pageSize, singlePage]);
 
-        const frontCover = currentPage === 0 && flipPages.length > 1;
+        const atStart = currentPage === 0 || flipPages.length === 0;
+        const atEnd = currentPage >= flipPages.length - 1;
+        const frontCover = atStart && flipPages.length > 1;
         const backCover = currentPage === flipPages.length - 1;
         const closed = frontCover || backCover;
         const showSpread = !closed || turning;
         const shift = turning ? 0 : frontCover ? "-25%" : backCover ? "25%" : 0;
+        const introNavigationSx = playingIntro && {
+            visibility: "hidden",
+            opacity: 0,
+        };
+
+        const boardSx = {
+            position: "absolute",
+            top: 0,
+            width: coverWidth + 1,
+            height: coverHeight,
+        };
+
+        const renderSheet = (index: number, singlePage: boolean) => {
+            const pageIndex = flipPages[index]?.pageIndex;
+            const page = pageIndex != null ? pages[pageIndex] : null;
+            const cover =
+                pageIndex === 0
+                    ? "front"
+                    : pageIndex === pages.length - 1
+                      ? "back"
+                      : undefined;
+            const width = cover ? coverWidth : pageSize;
+            const height = cover ? coverHeight : pageSize;
+            const paperStyle = {
+                width,
+                height,
+                backgroundColor: cover ? undefined : uiColors.paper,
+                boxShadow:
+                    !cover && overhang
+                        ? "0 1px 3px rgba(0,0,0,0.22)"
+                        : undefined,
+            };
+            const content = (
+                <div style={paperStyle}>
+                    {page && renderPage(page, width, height, cover)}
+                </div>
+            );
+            if (!cover && (!overhang || (!singlePage && page))) return content;
+            const left = index % 2 === 1;
+            const side = left ? "left" : "right";
+            return (
+                <Box
+                    data-preview-cover={cover}
+                    data-preview-board={cover || singlePage ? undefined : side}
+                    sx={{
+                        position: "absolute",
+                        width: coverWidth,
+                        height: coverHeight,
+                        ...(!cover &&
+                            singlePage && {
+                                borderRadius: left
+                                    ? "2px 0 0 2px"
+                                    : "0 2px 2px 0",
+                                background: `linear-gradient(to ${side}, var(--book-spine-color) 1.2%, transparent 2.3%), var(--book-cover-board)`,
+                                boxShadow: `inset 0 1px 0 rgba(0,0,0,0.06),
+                                inset 0 -1px 0 rgba(0,0,0,0.21),
+                                inset ${left ? 1 : -1}px 0 0 rgba(0,0,0,0.06)`,
+                            }),
+                        top: singlePage ? 0 : -overhang,
+                        [left ? "right" : "left"]: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: left ? "flex-end" : "flex-start",
+                    }}
+                >
+                    {content}
+                </Box>
+            );
+        };
+
+        const renderPreviewPage = (index: number) => {
+            const sheet = renderSheet(index, singlePage);
+            if (index !== 0 || !intro) return sheet;
+            const sheets: ReactNode[] = [];
+            if (playingIntro) {
+                for (const [i, spread] of spreads.slice(1, 6).entries()) {
+                    const indices = getSpreadPageIndices(spread);
+                    if (!indices.some((n) => pages[n]?.slots.length)) break;
+                    sheets.push(
+                        renderSheet(2 * i + 1, false),
+                        renderSheet(2 * i + 2, false),
+                    );
+                }
+            }
+            return (
+                <BookIntro
+                    onEnd={intro.onEnd}
+                    pageSize={pageSize}
+                    overhang={overhang}
+                    singlePage={singlePage}
+                    sheets={sheets}
+                >
+                    {sheet}
+                </BookIntro>
+            );
+        };
 
         if (singlePage) {
+            const mobileNavigationButtonSx = {
+                ...(compact && navigationButtonSx),
+                width: 44,
+                height: 44,
+            };
             const entry = flipPages[currentPage];
             const page =
                 entry?.pageIndex != null ? pages[entry.pageIndex] : null;
@@ -327,12 +464,13 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             return (
                 <Box
                     ref={containerRef}
+                    inert={playingIntro}
                     data-binding={binding}
                     sx={{
                         flex: 1,
                         minWidth: 0,
                         minHeight: 0,
-                        my: 2,
+                        my: compact ? 0 : 2,
                         position: "relative",
                     }}
                 >
@@ -342,7 +480,7 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             top: "50%",
                             left: "50%",
                             transform: "translate(-50%, -50%)",
-                            width: pageSize,
+                            width: coverWidth,
                             maxWidth: "100%",
                         }}
                     >
@@ -383,42 +521,21 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             onPointerCancel={() => {
                                 swipeStart.current = null;
                             }}
-                            sx={{ touchAction: "pan-y pinch-zoom" }}
+                            sx={{
+                                position: "relative",
+                                touchAction: "pan-y pinch-zoom",
+                                height: coverHeight,
+                            }}
                         >
-                            {page ? (
-                                <Stage
-                                    width={pageSize}
-                                    height={pageSize}
-                                    listening={false}
-                                >
-                                    <Layer>
-                                        <PageCanvas
-                                            page={page}
-                                            preview
-                                            pageWidth={pageSize}
-                                            pageHeight={pageSize}
-                                            isFrontCover={
-                                                entry?.pageIndex === 0
-                                            }
-                                            isBackCover={
-                                                entry?.pageIndex ===
-                                                pages.length - 1
-                                            }
-                                        />
-                                    </Layer>
-                                </Stage>
-                            ) : (
-                                <PrinterBlankPage
-                                    width={pageSize}
-                                    height={pageSize}
-                                />
-                            )}
+                            {renderPreviewPage(currentPage)}
                         </Box>
                         <Box
                             sx={{
                                 display: "flex",
                                 alignItems: "center",
-                                justifyContent: "space-between",
+                                justifyContent: renderMobileNavigation
+                                    ? "space-between"
+                                    : "center",
                                 width: "max-content",
                                 minWidth: "100%",
                                 position: "relative",
@@ -428,32 +545,42 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                                 mt: 3,
                             }}
                         >
-                            <BookPageNavigation
-                                pageCount={pages.length}
-                                spreads={navigationPages}
-                                spreadIndex={currentPage}
-                                disabled={flipPages.length === 0}
-                                turning={false}
-                                onGoToSpread={showMobilePage}
-                            />
-                            <Box sx={{ display: "flex", gap: 1 }}>
+                            {renderMobileNavigation?.(
+                                navigationPages,
+                                currentPage,
+                                showMobilePage,
+                            )}
+                            <Box
+                                sx={{
+                                    display: "flex",
+                                    gap: 1,
+                                    ...introNavigationSx,
+                                    transition: "opacity 200ms ease-out",
+                                }}
+                            >
                                 <IconButton
                                     aria-label="Previous page"
-                                    disabled={currentPage === 0}
+                                    disabled={atStart}
                                     onClick={flipPrev}
-                                    sx={{ width: 44, height: 44 }}
+                                    sx={mobileNavigationButtonSx}
                                 >
-                                    <ChevronLeftIcon />
+                                    <HugeiconsIcon
+                                        icon={ArrowLeft01Icon}
+                                        size={24}
+                                        strokeWidth={1.8}
+                                    />
                                 </IconButton>
                                 <IconButton
                                     aria-label="Next page"
-                                    disabled={
-                                        currentPage >= flipPages.length - 1
-                                    }
+                                    disabled={atEnd}
                                     onClick={flipNext}
-                                    sx={{ width: 44, height: 44 }}
+                                    sx={mobileNavigationButtonSx}
                                 >
-                                    <ChevronRightIcon />
+                                    <HugeiconsIcon
+                                        icon={ArrowRight01Icon}
+                                        size={24}
+                                        strokeWidth={1.8}
+                                    />
                                 </IconButton>
                             </Box>
                         </Box>
@@ -465,40 +592,21 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
         return (
             <Box
                 ref={containerRef}
+                inert={playingIntro}
                 data-binding={binding}
                 sx={{
                     flex: 1,
                     minWidth: 0,
                     minHeight: 0,
                     position: "relative",
-                    mx: { xs: 0, sm: 7 },
-                    my: 3,
+                    mx: compact ? "72px" : { xs: 0, sm: 7 },
+                    my: compact ? 0 : 3,
                     "& .book-preview-root, & .book-preview-mount": {
                         width: "100%",
                         height: "100%",
                     },
-                    "& .book-preview-page": {
+                    "& .book-preview-page[data-spine-edge]": {
                         backgroundColor: uiColors.paper,
-                        overflow: "hidden",
-                        "&[data-spine-edge]::after": {
-                            content: '""',
-                            position: "absolute",
-                            top: 0,
-                            bottom: 0,
-                            width: 2,
-                            zIndex: 1,
-                            pointerEvents: "none",
-                        },
-                        '&[data-spine-edge="left"]::after': {
-                            left: 0,
-                            background:
-                                "linear-gradient(to right, rgba(0, 0, 0, 0.03), transparent)",
-                        },
-                        '&[data-spine-edge="right"]::after': {
-                            right: 0,
-                            background:
-                                "linear-gradient(to left, rgba(0, 0, 0, 0.03), transparent)",
-                        },
                     },
                 }}
             >
@@ -507,15 +615,17 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                         position: "absolute",
                         left: "50%",
                         top: "50%",
-                        width: pageSize * 2,
-                        height: pageSize + PAGE_LABEL_SPACE,
+                        width: coverWidth * 2,
+                        height: coverHeight + navigationSpace,
                         transform: "translate(-50%, -50%)",
                     }}
                 >
                     <Box
                         sx={{
+                            position: "relative",
                             width: "100%",
-                            height: pageSize,
+                            height: coverHeight,
+                            padding: `${overhang}px`,
                             transform: `translateX(${shift})`,
                             transition: "transform 300ms ease",
                             "@media (prefers-reduced-motion: reduce)": {
@@ -523,52 +633,77 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                             },
                         }}
                     >
+                        {overhang > 0 && showSpread && visibleSpread > 1 && (
+                            <Box
+                                data-preview-board="left"
+                                sx={{ ...boardSx, left: 0 }}
+                            />
+                        )}
+                        {overhang > 0 &&
+                            showSpread &&
+                            visibleSpread < spreads.length - 2 && (
+                                <Box
+                                    data-preview-board="right"
+                                    sx={{ ...boardSx, right: 0 }}
+                                />
+                            )}
                         <div ref={mountRef} className="book-preview-mount" />
                     </Box>
-                    <Box
-                        sx={{
-                            display: "flex",
-                            justifyContent: "center",
-                            mt: 1.5,
-                            opacity: turning ? 0 : 1,
-                        }}
-                    >
-                        {flipPages
-                            .filter(
-                                ({ spreadIndex }) =>
-                                    spreadIndex === currentSpread,
-                            )
-                            .map(({ pageIndex }, index) => (
-                                <Typography
-                                    key={index}
-                                    sx={{
-                                        width: pageSize,
-                                        fontSize: 14,
-                                        lineHeight: "18px",
-                                        color: uiColors.muted,
-                                        fontWeight: 600,
-                                        textAlign: "center",
-                                    }}
-                                >
-                                    {pageIndex === null
-                                        ? "Blank page (required)"
-                                        : pageIndex === 0
-                                          ? "Cover"
-                                          : pageIndex === pages.length - 1
-                                            ? "Back cover"
-                                            : pageIndex}
-                                </Typography>
-                            ))}
-                    </Box>
+                    {!compact && (
+                        <Box
+                            sx={{
+                                display: "flex",
+                                justifyContent: "center",
+                                mt: "12px",
+                                "@media (prefers-reduced-motion: no-preference)":
+                                    {
+                                        opacity:
+                                            turning && spreadOffset === 0
+                                                ? 0
+                                                : 1,
+                                        transition: "opacity 240ms ease-in-out",
+                                    },
+                            }}
+                        >
+                            {flipPages
+                                .filter(
+                                    ({ spreadIndex }) =>
+                                        spreadIndex === visibleSpread,
+                                )
+                                .map(({ pageIndex }, index) => (
+                                    <Typography
+                                        key={index}
+                                        sx={{
+                                            width: pageSize,
+                                            fontSize: 14,
+                                            lineHeight: "18px",
+                                            color: uiColors.muted,
+                                            fontWeight: 600,
+                                            textAlign: "center",
+                                        }}
+                                    >
+                                        {pageIndex === null
+                                            ? "Blank page (required)"
+                                            : pageIndex === 0
+                                              ? "Cover"
+                                              : pageIndex === pages.length - 1
+                                                ? "Back cover"
+                                                : pageIndex}
+                                    </Typography>
+                                ))}
+                        </Box>
+                    )}
                     <Box
                         sx={{
                             position: "absolute",
                             left: "50%",
-                            top: pageSize / 2,
+                            top: coverHeight / 2,
                             width: showSpread ? "100%" : "50%",
                             height: 0,
                             transform: "translate(-50%, -50%)",
-                            transition: "width 300ms ease",
+                            ...introNavigationSx,
+                            transition:
+                                "width 300ms ease, opacity 200ms ease-out",
                             "@media (prefers-reduced-motion: reduce)": {
                                 transition: "none",
                             },
@@ -578,63 +713,50 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
                     >
                         <IconButton
                             aria-label="Previous pages"
+                            disableRipple
                             onClick={flipPrev}
-                            disabled={
-                                currentPage === 0 ||
-                                turning ||
-                                flipPages.length === 0
-                            }
+                            disabled={atStart}
                             sx={{
-                                ...navigationButtonSx,
+                                ...desktopNavigationButtonSx,
                                 right: "100%",
                                 mr: { xs: 1, sm: 3 },
                             }}
                         >
-                            <ChevronLeftIcon
-                                sx={{ fontSize: { xs: 28, sm: 32 } }}
+                            <HugeiconsIcon
+                                icon={ArrowLeft01Icon}
+                                size={32}
+                                strokeWidth={1.8}
                             />
                         </IconButton>
                         <IconButton
                             aria-label="Next pages"
+                            disableRipple
                             onClick={flipNext}
-                            disabled={
-                                currentPage >= flipPages.length - 1 || turning
-                            }
+                            disabled={atEnd}
                             sx={{
-                                ...navigationButtonSx,
+                                ...desktopNavigationButtonSx,
                                 left: "100%",
                                 ml: { xs: 1, sm: 3 },
                             }}
                         >
-                            <ChevronRightIcon
-                                sx={{ fontSize: { xs: 28, sm: 32 } }}
+                            <HugeiconsIcon
+                                icon={ArrowRight01Icon}
+                                size={32}
+                                strokeWidth={1.8}
                             />
                         </IconButton>
                     </Box>
                 </Box>
                 {renderedPages.map(({ pageIndex, spreadIndex, index }) => {
                     const element = pageElements.at(index);
-                    const page = pageIndex === null ? null : pages[pageIndex];
-                    if (!element || !page) return null;
+                    if (!element || (pageIndex === null && !overhang))
+                        return null;
                     return createPortal(
-                        <Stage
-                            width={pageSize}
-                            height={pageSize}
-                            listening={false}
-                        >
-                            <Layer>
-                                <PageCanvas
-                                    page={page}
-                                    preview
-                                    pageWidth={pageSize}
-                                    pageHeight={pageSize}
-                                    isBackCover={pageIndex === pages.length - 1}
-                                    isFrontCover={pageIndex === 0}
-                                />
-                            </Layer>
-                        </Stage>,
+                        renderPreviewPage(index),
                         element,
-                        `${page.id}-${spreadIndex}`,
+                        compact
+                            ? index
+                            : `${pageIndex === null ? "blank" : pages[pageIndex]!.id}-${spreadIndex}`,
                     );
                 })}
             </Box>

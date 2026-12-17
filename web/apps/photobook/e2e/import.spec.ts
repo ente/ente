@@ -1,4 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+    encryptBlob,
+    encryptBox,
+    encryptMetadataJSON,
+    generateKey,
+} from "ente-base/crypto/libsodium";
 import type { BookState, Photo } from "../src/lib/types";
 
 const png =
@@ -7,43 +13,60 @@ const png =
 const savedBook = (page: Page) =>
     page.evaluate(
         () =>
-            new Promise<{ book?: BookState; photos?: Photo[] }>(
-                (resolve, reject) => {
-                    const open = indexedDB.open("photobook", 1);
-                    open.onerror = () =>
+            new Promise<{
+                book?: BookState;
+                photos?: Photo[];
+                originals: IDBValidKey[];
+                thumbnails: number;
+                previews: number;
+            }>((resolve, reject) => {
+                const open = indexedDB.open("photobook", 1);
+                open.onerror = () =>
+                    reject(
+                        new Error("Unable to open photobook database", {
+                            cause: open.error,
+                        }),
+                    );
+                open.onsuccess = () => {
+                    const db = open.result;
+                    const tx = db.transaction([
+                        "metadata",
+                        "photo_blobs",
+                        "thumbnails",
+                        "previews",
+                    ]);
+                    const originals = tx
+                        .objectStore("photo_blobs")
+                        .getAllKeys();
+                    const thumbnails = tx.objectStore("thumbnails").count();
+                    const previews = tx.objectStore("previews").count();
+                    const metadata = tx.objectStore("metadata");
+                    const book = metadata.get("bookState") as IDBRequest<
+                        BookState | undefined
+                    >;
+                    const photos = metadata.get("photos") as IDBRequest<
+                        Photo[] | undefined
+                    >;
+                    tx.oncomplete = () => {
+                        db.close();
+                        resolve({
+                            book: book.result,
+                            photos: photos.result,
+                            originals: originals.result,
+                            thumbnails: thumbnails.result,
+                            previews: previews.result,
+                        });
+                    };
+                    tx.onerror = () => {
+                        db.close();
                         reject(
-                            new Error("Unable to open photobook database", {
-                                cause: open.error,
+                            new Error("Unable to read saved photobook", {
+                                cause: tx.error,
                             }),
                         );
-                    open.onsuccess = () => {
-                        const db = open.result;
-                        const tx = db.transaction("metadata");
-                        const metadata = tx.objectStore("metadata");
-                        const book = metadata.get("bookState") as IDBRequest<
-                            BookState | undefined
-                        >;
-                        const photos = metadata.get("photos") as IDBRequest<
-                            Photo[] | undefined
-                        >;
-                        tx.oncomplete = () => {
-                            db.close();
-                            resolve({
-                                book: book.result,
-                                photos: photos.result,
-                            });
-                        };
-                        tx.onerror = () => {
-                            db.close();
-                            reject(
-                                new Error("Unable to read saved photobook", {
-                                    cause: tx.error,
-                                }),
-                            );
-                        };
                     };
-                },
-            ),
+                };
+            }),
     );
 
 test("imports a PNG labeled as HEIC", async ({ page }) => {
@@ -193,4 +216,345 @@ test("landing drops import photos and gallery imports retain all 600 additions a
             images.map((img) => img.getAttribute("alt")),
         ),
     ).toEqual(names);
+});
+
+const albumFileOrigin = "https://{photobook-albums.ente.com,storage.test}";
+
+async function photosAlbum(page: Page) {
+    const key = await generateKey();
+    const collectionKey = await generateKey();
+    const fileKey = await generateKey();
+    const album = await encryptBox(collectionKey, key);
+    const file = await encryptBox(fileKey, collectionKey);
+    const metadata = await encryptMetadataJSON(
+        {
+            fileType: 0,
+            title: "Holiday.png",
+            creationTime: 1000000,
+            modificationTime: 1000000,
+        },
+        fileKey,
+    );
+    const photo = await encryptBlob(png, fileKey);
+    const expiresAt = Date.now() + 7 * 86400000;
+    const requests: string[] = [];
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    await page.route("**/photobook/redeem", async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ code: "fixture" });
+        requests.push("redeem");
+        await route.fulfill({
+            headers,
+            json: {
+                accessToken: "photobook_fixture",
+                expiresAt: expiresAt * 1000,
+                encryptedKey: album.encryptedData,
+                keyDecryptionNonce: album.nonce,
+            },
+        });
+    });
+    const image = { decryptionHeader: photo.decryptionHeader };
+    const diff = [
+        {
+            id: 1,
+            ownerID: 2,
+            collectionID: 3,
+            encryptedKey: file.encryptedData,
+            keyDecryptionNonce: file.nonce,
+            file: image,
+            thumbnail: image,
+            metadata,
+            updationTime: 1,
+        },
+    ];
+    await page.route("**/photobook/diff?*", async (route) => {
+        expect(route.request().headers()["x-auth-access-token"]).toBe(
+            "photobook_fixture",
+        );
+        requests.push("diff");
+        await route.fulfill({ headers, json: { diff, hasMore: false } });
+    });
+    await page.route("**/photobook/files/*/v3/1", async (route) => {
+        expect(route.request().headers()["x-auth-access-token"]).toBe(
+            "photobook_fixture",
+        );
+        const path = route.request().url().includes("/thumbnail/")
+            ? "preview"
+            : "download";
+        await route.fulfill({
+            headers,
+            json: { url: `https://storage.test/${path}/1` },
+        });
+    });
+    await page.route(`${albumFileOrigin}/**`, async (route) => {
+        const url = new URL(route.request().url());
+        expect(route.request().headers()["x-auth-access-token"]).toBe(
+            url.hostname === "storage.test" ? undefined : "photobook_fixture",
+        );
+        requests.push(url.pathname.split("/")[1]!);
+        await route.fulfill({
+            headers,
+            body: Buffer.from(photo.encryptedData, "base64"),
+        });
+    });
+    const url = `/app#${new URLSearchParams({ code: "fixture", key })}`;
+    return { url, expiresAt, requests, diff };
+}
+
+test("unreadable album metadata counts as a skipped photo without a filename", async ({
+    page,
+}) => {
+    const { url, diff } = await photosAlbum(page);
+    diff.push({
+        ...diff[0]!,
+        id: 2,
+        metadata: await encryptMetadataJSON({}, await generateKey()),
+    });
+    await page.goto(url);
+    const warning = page.getByRole("dialog", { name: "1 photo skipped" });
+    await expect(
+        warning.getByText(/We couldn't load these photos/),
+    ).toBeVisible();
+    await expect(warning.getByRole("listitem")).toHaveCount(0);
+    await warning.getByRole("button", { name: "Got it" }).click();
+    expect((await savedBook(page)).photos).toMatchObject([
+        { fileName: "Holiday.png" },
+    ]);
+});
+
+test("original download updates do not postpone a pending title save", async ({
+    page,
+}) => {
+    const { url } = await photosAlbum(page);
+    const download = Promise.withResolvers<undefined>();
+    await page.route(`${albumFileOrigin}/download/**`, async (route) => {
+        await download.promise;
+        await route.fulfill({ status: 503 });
+    });
+    await page.clock.install();
+    await page.goto(url);
+    const title = page.getByRole("textbox", { name: "Photobook title" });
+    await expect(title).toBeVisible();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await title.fill("Summer trip");
+    await title.press("Enter");
+    await page.clock.runFor(300);
+    download.resolve(undefined);
+    await expect(
+        page.getByRole("dialog", { name: "1 photo can’t be used" }),
+    ).toBeVisible();
+    await page.clock.runFor(300);
+    await expect
+        .poll(async () => (await savedBook(page)).book?.title)
+        .toBe("Summer trip");
+    expect((await savedBook(page)).photos?.[0]?.originalStatus).toBe("failed");
+});
+
+test("the delivery check waits for the missing original warning to close", async ({
+    page,
+}) => {
+    const { url } = await photosAlbum(page);
+    await page.route(`${albumFileOrigin}/download/**`, (route) =>
+        route.fulfill({ status: 503 }),
+    );
+    await page.clock.install();
+    await page.goto(url);
+    const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
+    const delivery = page.getByRole("dialog", { name: "Check delivery" });
+    await expect(warning).toBeVisible();
+    await page.clock.fastForward(9000);
+    await expect(delivery).toHaveCount(0);
+    await warning.getByRole("button", { name: "Close" }).click();
+    await expect(warning).toBeHidden();
+    await page.clock.fastForward(9000);
+    await expect(delivery).toBeVisible();
+});
+
+test("Photos opens Edit directly and saves the original for use after expiry", async ({
+    page,
+}) => {
+    const { url, expiresAt, requests } = await photosAlbum(page);
+    const redeem = Promise.withResolvers<undefined>();
+    await page.route("**/photobook/redeem", async (route) => {
+        await redeem.promise;
+        await route.fallback();
+    });
+    await page.goto(url);
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(
+        page.getByRole("heading", {
+            name: "Loading your photos...",
+            exact: true,
+        }),
+    ).toBeVisible();
+    redeem.resolve(undefined);
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    await expect(page.getByText(/Album access/)).toHaveCount(0);
+    await expect
+        .poll(async () => (await savedBook(page)).photos)
+        .toMatchObject([{ fileName: "Holiday.png", originalStatus: "ready" }]);
+    const saved = await savedBook(page);
+    expect(saved.photos?.[0]?.enteOriginal).toBeUndefined();
+    expect(saved.thumbnails).toBe(1);
+    expect(saved.previews).toBe(1);
+    expect(saved.book?.albumAccessExpiresAt).toEqual(expiresAt);
+    await page.clock.setFixedTime(expiresAt + 1000);
+    await page.reload();
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    await expect(page.getByText(/Album access/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(page.locator('[data-workspace-view="results"]')).toBeVisible();
+    expect(requests).toEqual(["redeem", "diff", "preview", "download"]);
+});
+
+test("retrying a Photos import reuses the redeemed token", async ({ page }) => {
+    const { url, requests } = await photosAlbum(page);
+    await page.route(
+        "**/photobook/diff?*",
+        (route) =>
+            route.fulfill({
+                status: 503,
+                headers: { "Access-Control-Allow-Origin": "*" },
+            }),
+        { times: 1 },
+    );
+    await page.goto(url);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    expect(requests.filter((request) => request === "redeem")).toHaveLength(1);
+});
+
+test("cancelling or failing a Photos import preserves the saved book", async ({
+    page,
+}) => {
+    const { url } = await photosAlbum(page);
+    await page.goto(url);
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    await expect
+        .poll(async () => (await savedBook(page)).photos?.[0]?.originalStatus)
+        .toBe("ready");
+    const before = await savedBook(page);
+    await page.goto(url);
+    await page
+        .getByRole("button", { name: "Continue existing photobook" })
+        .click();
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    await page.route(`${albumFileOrigin}/preview/**`, (route) =>
+        route.fulfill({ status: 503 }),
+    );
+    await page.goto(url);
+    await page.getByRole("button", { name: "Replace book" }).click();
+    await expect(page.getByText("Couldn't import your photos")).toBeVisible();
+    await page.reload();
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    expect(await savedBook(page)).toEqual(before);
+});
+
+test("local uploads only replace a saved book after confirmation and a successful import", async ({
+    page,
+}) => {
+    const edit = page.locator('[data-workspace-view="edit"]');
+    const { url } = await photosAlbum(page);
+    await page.goto(url);
+    await expect(edit).toBeVisible();
+    await expect
+        .poll(async () => (await savedBook(page)).photos?.[0]?.originalStatus)
+        .toBe("ready");
+    const before = await savedBook(page);
+    const upload = page
+        .getByRole("button", { name: "or upload photos from your device" })
+        .first();
+    const choosePhoto = async () => {
+        await page.goto("/");
+        const chooserEvent = page.waitForEvent("filechooser");
+        await upload.click();
+        const chooser = await chooserEvent;
+        await chooser.setFiles({
+            name: "replacement.png",
+            mimeType: "image/png",
+            buffer: Buffer.from(png, "base64"),
+        });
+    };
+    const replace = page.getByRole("button", { name: "Replace book" });
+
+    await choosePhoto();
+    await page
+        .getByRole("button", { name: "Continue existing photobook" })
+        .click();
+    await expect(edit).toBeVisible();
+    expect(await savedBook(page)).toEqual(before);
+
+    await page.goto("/");
+    await expect(upload).toBeEnabled();
+    const dataTransfer = await page.evaluateHandle(() => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["broken"], "unreadable.jpg"));
+        return transfer;
+    });
+    await upload.dispatchEvent("drop", { dataTransfer });
+    await dataTransfer.dispose();
+    await replace.click();
+    await expect(page.getByText("Couldn't import your photos")).toBeVisible();
+    await page.reload();
+    await expect(edit).toBeVisible();
+    expect(await savedBook(page)).toEqual(before);
+
+    await choosePhoto();
+    await replace.click();
+    await expect(edit).toBeVisible();
+    await page.reload();
+    await expect(edit).toBeVisible();
+    const after = await savedBook(page);
+    expect(after.book?.draftID).toBeTruthy();
+    expect(after.book?.draftID).not.toBe(before.book?.draftID);
+    expect(after.photos).toMatchObject([{ fileName: "replacement.png" }]);
+    expect(after.originals).toEqual([after.photos![0]!.id]);
+    expect(after.thumbnails).toBe(1);
+    expect(after.previews).toBe(1);
+});
+
+test("expiry keeps the preview and blocks printing a missing original", async ({
+    page,
+}) => {
+    const { url, expiresAt } = await photosAlbum(page);
+    let attempts = 0;
+    await page.route(`${albumFileOrigin}/download/**`, (route) => {
+        attempts++;
+        return route.fulfill({ status: 503 });
+    });
+    await page.goto(url);
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    await expect
+        .poll(async () => (await savedBook(page)).photos?.[0]?.originalStatus)
+        .toBe("failed");
+    const draft = await savedBook(page);
+    expect(draft.thumbnails).toBe(1);
+    expect(draft.previews).toBe(0);
+    expect(draft.book?.albumAccessExpiresAt).toBe(expiresAt);
+    expect(draft.photos?.[0]?.enteOriginal).toBeDefined();
+    expect(draft.photos?.[0]?.enteOriginal).not.toHaveProperty(
+        "photobookExpiresAt",
+    );
+    await page.clock.setFixedTime(expiresAt + 1000);
+    await page.reload();
+    const dialog = page.getByRole("dialog", { name: "1 photo can’t be used" });
+    await expect(
+        dialog.getByText("Remove or replace this photo to print."),
+    ).toBeVisible();
+    await expect(page.getByText(/album access|expir/i)).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(
+        page.locator('[data-workspace-view="results"] canvas').first(),
+    ).toBeAttached();
+    await page
+        .getByRole("button", {
+            name: "Download the full-resolution print file",
+        })
+        .click();
+    await expect(dialog.getByRole("listitem")).toHaveText("Holiday.png");
+    expect(attempts).toBe(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(dialog.getByText("Remove this photo to print.")).toBeVisible();
+    await dialog.getByText("Close", { exact: true }).click();
+    await expect(dialog).toBeHidden();
 });

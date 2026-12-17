@@ -150,6 +150,22 @@ test("uploads the exported bytes in order and retries only the failed part", asy
     expect(progress.at(-1)).toBe(100);
 });
 
+test("checkout offers a retry without showing session details", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi
+            .fn()
+            .mockResolvedValue(
+                new Response("Upload session expired.", { status: 403 }),
+            ),
+    );
+    await expect(
+        createCheckout(upload, { countryCode: "US", postalCode: "10001" }),
+    ).rejects.toThrow(
+        "Couldn't upload your photobook. Click Checkout to try again.",
+    );
+});
+
 test("rejects a completed upload with the wrong byte count", async () => {
     const fetch = vi
         .fn<typeof globalThis.fetch>()

@@ -1,19 +1,23 @@
-import PhotoImportControls from "@/components/PhotoImportControls";
-import { BookProvider } from "@/context/BookContext";
-import { CurrencyProvider } from "@/context/CurrencyContext";
-import { PhotoImportProvider } from "@/hooks/usePhotoImport";
+import { uiColors } from "@/theme/colors";
 import theme from "@/theme/theme";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
 import "@fontsource/gochi-hand";
-import { CssBaseline } from "@mui/material";
+import { CssBaseline, GlobalStyles } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
 import { staticAppTitle } from "ente-base/app";
 import { CustomHead } from "ente-base/components/Head";
 import { useSetupLogs } from "ente-base/components/utils/hooks-app";
+import "ente-photobook/brand.css";
+import "ente-photobook/cover.css";
 import type { AppProps } from "next/app";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 import "../globals.css";
+
+const BookProviders = dynamic(() => import("@/context/BookProviders"), {
+    ssr: false,
+});
 
 const landingFontURLs = [
     new URL(
@@ -89,18 +93,32 @@ export default function App({ Component, pageProps }: AppProps) {
                     </>
                 )}
                 {pathname === "/app" && (
-                    <meta name="robots" content="noindex, follow" />
+                    <>
+                        <style>{`html { background-color: ${uiColors.background}; }`}</style>
+                        <meta name="robots" content="noindex, follow" />
+                    </>
                 )}
             </CustomHead>
             <CssBaseline enableColorScheme />
-            <CurrencyProvider>
-                <BookProvider>
-                    <PhotoImportProvider>
-                        <Component {...pageProps} />
-                        <PhotoImportControls />
-                    </PhotoImportProvider>
-                </BookProvider>
-            </CurrencyProvider>
+            {pathname === "/" && (
+                <GlobalStyles
+                    styles={{
+                        "html, html body": {
+                            backgroundColor: "#f6f4ee",
+                            colorScheme: "light",
+                        },
+                        "@media (min-width: 901px) and (prefers-reduced-motion: reduce)":
+                            {
+                                "html, html body": {
+                                    backgroundColor: "#17b02f",
+                                },
+                            },
+                    }}
+                />
+            )}
+            <BookProviders>
+                <Component {...pageProps} />
+            </BookProviders>
         </ThemeProvider>
     );
 }
