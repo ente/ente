@@ -1,1 +1,0 @@
-- Added text selection and copying in images and PDF pages.

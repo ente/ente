@@ -1,1 +1,0 @@
-- Made filtering items by collection faster on Home.
