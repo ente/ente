@@ -1,10 +1,10 @@
-use ente_accounts::{AccountsClient as InnerClient, Error, auth, lifecycle, login, signup};
+use ente_accounts::{AccountsClient as InnerClient, Error, auth, login, signup};
 pub use ente_accounts::{
     auth::KeyAttributes,
     models::{AuthResponse, TwoFactorRecoveryResponse, TwoFactorSecret, TwoFactorType},
 };
+use ente_core::b64;
 pub use ente_core::pq::KeyAttributes as PqKeyAttributes;
-use ente_core::{b64, crypto::SecretVec};
 use flutter_rust_bridge::frb;
 
 #[frb(non_opaque)]
@@ -168,48 +168,12 @@ impl AccountsClient {
         Ok(account.secrets.into())
     }
 
-    pub async fn change_password(
-        &self,
-        token: String,
-        password: String,
-        master_key: Vec<u8>,
-        key_attributes: KeyAttributes,
-        log_out_other_devices: bool,
-    ) -> Result<KeyAttributes, AccountsError> {
-        lifecycle::change_password(
-            &self.0.with_auth_token(token),
-            lifecycle::ChangePasswordParams {
-                password: password.into(),
-                master_key: SecretVec::new(master_key),
-                key_attributes,
-                log_out_other_devices,
-            },
-        )
-        .await
-        .map_err(Into::into)
-    }
-
     pub async fn logout(&self, token: String) -> Result<(), AccountsError> {
         self.0
             .with_auth_token(token)
             .logout()
             .await
             .map_err(Into::into)
-    }
-
-    pub async fn account_details_json(&self, token: String) -> Result<String, AccountsError> {
-        let details = self
-            .0
-            .with_auth_token(token)
-            .account_details()
-            .await
-            .map_err(|error| match error {
-                Error::Http(error) if error.status_code() == Some(401) => {
-                    AccountsError::SessionInvalid
-                }
-                _ => error.into(),
-            })?;
-        serde_json::to_string(&details).map_err(|error| Error::from(error).into())
     }
 
     pub async fn set_source(&self, token: String, source: String) -> Result<(), AccountsError> {

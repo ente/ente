@@ -360,6 +360,7 @@ Future<void> _runMinimally(
     await SyncService.instance.init(prefs);
     _isSyncInitialized = true;
 
+    AccountSettings.instance.init(host: Configuration.instance);
     await UserService.instance.init();
     SocialNotificationCoordinator.instance.init(prefs);
     await NotificationService.instance.initializeForBackground();

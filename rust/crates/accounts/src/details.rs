@@ -4,7 +4,7 @@ use ente_core::{Session, http::Api};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
-    AccountsClient, Result,
+    AccountsClient, Error, Result,
     admin::Subscription,
     family::{Family, Member},
 };
@@ -161,7 +161,11 @@ pub(crate) async fn fetch<T: DeserializeOwned>(api: &Api) -> Result<T> {
         .send()
         .await?
         .error_for_code()
-        .await?
+        .await
+        .map_err(|error| match error.status_code() {
+            Some(401) => Error::SessionInvalid,
+            _ => error.into(),
+        })?
         .json()
         .await?)
 }

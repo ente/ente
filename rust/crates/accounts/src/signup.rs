@@ -221,6 +221,17 @@ pub(crate) async fn register_srp(
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
 ) -> Result<()> {
+    let (srp_session, setup_id, srp_m1) = begin_srp_setup(api, srp_user_id, srp).await?;
+    let complete = client::post_srp_complete(api, &setup_id, &srp_m1).await?;
+    srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
+    Ok(())
+}
+
+pub(crate) async fn begin_srp_setup(
+    api: &Api,
+    srp_user_id: Uuid,
+    srp: &GeneratedSrpSetup,
+) -> Result<(SrpSession, Uuid, String)> {
     let mut srp_session =
         SrpSession::new(&srp_user_id.to_string(), &srp.srp_salt, &srp.login_sub_key)?;
     let srp_a = b64::encode(&srp_session.public_a());
@@ -236,9 +247,7 @@ pub(crate) async fn register_srp(
     .await?;
     let srp_b = b64::decode(&response.srp_b)?;
     let srp_m1 = b64::encode(&srp_session.compute_m1(&srp_b)?);
-    let complete = client::post_srp_complete(api, &response.setup_id, &srp_m1).await?;
-    srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
-    Ok(())
+    Ok((srp_session, response.setup_id, srp_m1))
 }
 
 #[cfg(test)]

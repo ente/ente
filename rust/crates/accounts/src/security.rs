@@ -1,12 +1,18 @@
 use ente_core::{
-    Session,
+    Session, b64,
+    crypto::{self, secretbox},
     http::{self, Api},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Error, KeyAttributes, Result, auth, client, details, lifecycle, models::TwoFactorSecret, signup,
+    Error, KeyAttributes, Result, auth, client, details,
+    models::{
+        ConfigurePasskeyRecoveryRequest, EnableTwoFactorRequest, TwoFactorSecret,
+        UpdateSrpAndKeysRequest, UpdatedKeyAttr,
+    },
+    signup,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -57,7 +63,41 @@ pub async fn setup_two_factor(session: &Session) -> Result<TwoFactorSecret> {
 }
 
 pub async fn enable_two_factor(session: &Session, secret: &str, code: &str) -> Result<()> {
-    lifecycle::enable_two_factor_with_key(&session.api, secret, &session.recovery_key, code).await
+    enable_two_factor_with_key(&session.api, secret, &session.recovery_key, code).await
+}
+
+pub(crate) async fn enable_two_factor_with_key(
+    api: &Api,
+    secret: &str,
+    recovery_key: &crypto::Key,
+    code: &str,
+) -> Result<()> {
+    let request = encrypt_two_factor_secret(secret, recovery_key, code)?;
+    client::enable_two_factor(api, &request)
+        .await
+        .map_err(|error| match error {
+            Error::Http(http::Error::Api {
+                status: 401,
+                ref code,
+                ..
+            }) if code == "INCORRECT_TOTP" => Error::IncorrectTotp,
+            Error::Http(error) if error.status_code() == Some(401) => Error::SessionInvalid,
+            error => error,
+        })
+}
+
+pub(crate) fn encrypt_two_factor_secret(
+    secret_code: &str,
+    recovery_key: &crypto::Key,
+    code: &str,
+) -> Result<EnableTwoFactorRequest> {
+    let encrypted = secretbox::encrypt(&b64::decode(secret_code)?, recovery_key);
+
+    Ok(EnableTwoFactorRequest {
+        code: code.to_string(),
+        encrypted_two_factor_secret: b64::encode(&encrypted.encrypted_data),
+        two_factor_secret_decryption_nonce: b64::encode(encrypted.nonce.as_bytes()),
+    })
 }
 
 pub async fn disable_two_factor(session: &Session) -> Result<()> {
@@ -65,7 +105,32 @@ pub async fn disable_two_factor(session: &Session) -> Result<()> {
 }
 
 pub async fn passkey_management_url(session: &Session) -> Result<String> {
-    lifecycle::passkey_management_url_with_key(&session.api, &session.recovery_key).await
+    passkey_management_url_with_key(&session.api, &session.recovery_key).await
+}
+
+pub(crate) async fn passkey_management_url_with_key(
+    api: &Api,
+    recovery_key: &crypto::Key,
+) -> Result<String> {
+    if !client::two_factor_recovery_status(api)
+        .await?
+        .is_passkey_recovery_enabled
+    {
+        let secret = crypto::Key::generate();
+        let encrypted = secretbox::encrypt(secret.as_bytes(), recovery_key);
+        let request = ConfigurePasskeyRecoveryRequest {
+            secret: b64::encode(secret.as_bytes()),
+            user_secret_cipher: b64::encode(&encrypted.encrypted_data),
+            user_secret_nonce: b64::encode(encrypted.nonce.as_bytes()),
+        };
+        client::configure_passkey_recovery(api, &request).await?;
+    }
+    let response = client::accounts_token(api).await?;
+    Ok(format!(
+        "{}/passkeys?token={}",
+        response.accounts_url,
+        urlencoding::encode(&response.accounts_token)
+    ))
 }
 
 pub async fn setup_srp(
@@ -101,6 +166,56 @@ pub(crate) async fn setup_srp_with_kek(api: &Api, kek: &[u8]) -> Result<()> {
     let srp_user_id = Uuid::new_v4();
     let srp = auth::generate_srp_setup(kek, &srp_user_id.to_string())?;
     signup::register_srp(api, srp_user_id, &srp).await
+}
+
+pub async fn change_password(
+    session: &Session,
+    password: &str,
+    key_attributes: &KeyAttributes,
+    log_out_other_devices: bool,
+) -> Result<KeyAttributes> {
+    change_password_with_strength(
+        &session.api,
+        &session.master_key,
+        password,
+        key_attributes,
+        log_out_other_devices,
+        auth::KeyDerivationStrength::Sensitive,
+    )
+    .await
+}
+
+pub(crate) async fn change_password_with_strength(
+    api: &Api,
+    master_key: &crypto::Key,
+    password: &str,
+    key_attributes: &KeyAttributes,
+    log_out_other_devices: bool,
+    key_derivation_strength: auth::KeyDerivationStrength,
+) -> Result<KeyAttributes> {
+    let (updated_key_attributes, login_key) =
+        auth::generate_key_attributes_for_new_password_with_strength(
+            master_key,
+            key_attributes,
+            password,
+            key_derivation_strength,
+        )?;
+    let srp_user_id = Uuid::new_v4();
+    let srp_setup = auth::generate_srp_setup_with_login_key(&login_key, &srp_user_id.to_string())?;
+    let (srp_session, setup_id, srp_m1) =
+        signup::begin_srp_setup(api, srp_user_id, &srp_setup).await?;
+    let response = client::post_srp_update(
+        api,
+        &UpdateSrpAndKeysRequest {
+            setup_id: setup_id.to_string(),
+            srp_m1,
+            updated_key_attr: UpdatedKeyAttr::from(&updated_key_attributes),
+            log_out_other_devices,
+        },
+    )
+    .await?;
+    srp_session.verify_m2(&b64::decode(&response.srp_m2)?)?;
+    Ok(updated_key_attributes)
 }
 
 pub async fn change_email(session: &Session, email: &str, ott: &str) -> Result<()> {

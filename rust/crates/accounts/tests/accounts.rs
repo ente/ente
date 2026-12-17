@@ -185,14 +185,12 @@ async fn run(museum: &Museum) -> TestResult {
         Err(Error::IncorrectPassword)
     ));
 
-    let changed = change_password(
-        &recovery_client,
-        ChangePasswordParams {
-            password: Zeroizing::new(new_password.clone()),
-            master_key: SecretVec::new(recovered.secrets.master_key.clone()),
-            key_attributes: recovered.key_attributes.clone(),
-            log_out_other_devices: false,
-        },
+    let session = account_session(endpoint, &recovered, None)?;
+    let changed = ente_accounts::security::change_password(
+        &session,
+        &new_password,
+        &recovered.key_attributes,
+        false,
     )
     .await?;
     assert!(matches!(

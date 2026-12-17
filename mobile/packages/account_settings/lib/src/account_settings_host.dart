@@ -1,4 +1,5 @@
 import 'package:ente_frb/account_deletion.dart';
+import 'package:ente_frb/accounts.dart' show KeyAttributes;
 import 'package:ente_frb/active_sessions.dart';
 import 'package:flutter/widgets.dart';
 
@@ -22,6 +23,11 @@ abstract class AccountSettingsHost {
   Future<void> logoutThisDevice(BuildContext context);
   String? getEmail();
   Future<String> passkeyManagementUrl();
+  Future<String> accountDetailsJson();
+  Future<KeyAttributes> changePassword(
+    String password, {
+    required bool logoutOtherDevices,
+  });
   Future<void> changeEmail(String email, String ott);
   Future<void> setEmailMfa(bool enabled);
   Future<void> setupSrp(String password);

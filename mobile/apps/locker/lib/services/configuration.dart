@@ -2,6 +2,7 @@ import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_base/models/accounts.dart' show accountsKeyAttributes;
 import 'package:ente_configuration/base_configuration.dart';
+import 'package:ente_frb/accounts.dart' as frb;
 import 'package:ente_lock_screen/lock_screen_host.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:flutter/widgets.dart';
@@ -11,13 +12,13 @@ import 'package:locker/services/favorites_service.dart';
 import 'package:locker/services/files/offline/offline_file_storage.dart';
 import 'package:locker/src/rust/third_party/ente_frb_lib/account_deletion.dart'
     as account_deletion;
+import 'package:locker/src/rust/third_party/ente_frb_lib/accounts.dart'
+    as accounts;
 import 'package:locker/src/rust/third_party/ente_frb_lib/active_sessions.dart'
     as active_sessions;
 import 'package:locker/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:locker/src/rust/third_party/ente_frb_lib/recovery.dart'
     as recovery;
-import 'package:locker/src/rust/third_party/ente_frb_lib/security.dart'
-    as security;
 import 'package:logging/logging.dart';
 
 class Configuration extends BaseConfiguration
@@ -89,10 +90,10 @@ class Configuration extends BaseConfiguration
 
   @override
   Future<String> passkeyManagementUrl() =>
-      security.passkeyManagementUrl(session: authenticatedSession());
+      accounts.passkeyManagementUrl(session: authenticatedSession());
 
   @override
-  Future<void> changeEmail(String email, String ott) => security.changeEmail(
+  Future<void> changeEmail(String email, String ott) => accounts.changeEmail(
     session: authenticatedSession(),
     email: email,
     ott: ott,
@@ -100,7 +101,7 @@ class Configuration extends BaseConfiguration
 
   @override
   Future<void> setEmailMfa(bool enabled) async {
-    await security.setEmailMfa(
+    await accounts.setEmailMfa(
       session: authenticatedSession(),
       enabled: enabled,
     );
@@ -108,7 +109,22 @@ class Configuration extends BaseConfiguration
   }
 
   @override
-  Future<void> setupSrp(String password) => security.setupSrp(
+  Future<String> accountDetailsJson() =>
+      accounts.accountDetailsJson(session: authenticatedSession());
+
+  @override
+  Future<frb.KeyAttributes> changePassword(
+    String password, {
+    required bool logoutOtherDevices,
+  }) => accounts.changePassword(
+    session: authenticatedSession(),
+    password: password,
+    keyAttributes: accountsKeyAttributes(getKeyAttributes()!.toMap()),
+    logOutOtherDevices: logoutOtherDevices,
+  );
+
+  @override
+  Future<void> setupSrp(String password) => accounts.setupSrp(
     session: authenticatedSession(),
     password: password,
     keyAttributes: accountsKeyAttributes(getKeyAttributes()!.toMap()),

@@ -67,6 +67,21 @@ pub(crate) async fn post_srp_complete(
         .await?)
 }
 
+pub(crate) async fn post_srp_update(
+    api: &Api,
+    request: &UpdateSrpAndKeysRequest,
+) -> Result<UpdateSrpAndKeysResponse> {
+    Ok(api
+        .post("/users/srp/update")
+        .json(request)
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?)
+}
+
 pub(crate) async fn session_validity(api: &Api) -> Result<SessionValidityResponse> {
     http::retry(|| async {
         api.get("/users/session-validity/v2")
@@ -439,22 +454,6 @@ impl AccountsClient {
         srp_m1: &str,
     ) -> Result<CompleteSrpSetupResponse> {
         post_srp_complete(&self.api, setup_id, srp_m1).await
-    }
-
-    pub async fn update_srp_and_key_attributes(
-        &self,
-        request: &UpdateSrpAndKeysRequest,
-    ) -> Result<UpdateSrpAndKeysResponse> {
-        Ok(self
-            .api
-            .post("/users/srp/update")
-            .json(request)
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await?)
     }
 
     pub async fn get_session_validity(&self) -> Result<SessionValidityResponse> {

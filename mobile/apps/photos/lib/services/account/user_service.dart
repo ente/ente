@@ -27,8 +27,6 @@ import "package:photos/services/collections_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart'
     as accounts;
-import 'package:photos/src/rust/third_party/ente_frb_lib/security.dart'
-    as security;
 import 'package:photos/ui/account/login_page.dart';
 import 'package:photos/ui/account/ott_verification_page.dart';
 import "package:photos/ui/account/passkey_page.dart";
@@ -253,10 +251,14 @@ class UserService {
   }
 
   Future<UserDetails> getUserDetails() async {
+    final email = _config.getEmail();
     _logger.info("Fetching user details");
-    final json = await _withAccountsClient(
-      (client) => client.accountDetailsJson(token: _config.getToken()!),
+    final json = await _withCurrentAccount(
+      AccountSettings.instance.host.accountDetailsJson,
     );
+    if (_config.getEmail() != email) {
+      throw const AccountsError.sessionExpired();
+    }
     final userDetails = UserDetails.fromJson(json);
     await _preferences.setString(keyUserDetails, userDetails.toJson());
 
@@ -570,15 +572,10 @@ class UserService {
     String password, {
     required bool logoutOtherDevices,
   }) async {
-    final attributes = await _withAccountsClient(
-      (client) => client.changePassword(
-        token: _config.getToken()!,
-        password: password,
-        masterKey: _config.getKey()!,
-        keyAttributes: accountsKeyAttributes(
-          _config.getKeyAttributes()!.toMap(),
-        ),
-        logOutOtherDevices: logoutOtherDevices,
+    final attributes = await _withCurrentAccount(
+      () => AccountSettings.instance.host.changePassword(
+        password,
+        logoutOtherDevices: logoutOtherDevices,
       ),
     );
     await _config.setKeyAttributes(KeyAttributes.fromMap(attributes.toMap()));
@@ -603,12 +600,12 @@ class UserService {
   }
 
   Future<String> passkeyManagementUrl() =>
-      _withCurrentAccount(AccountSettings.instance.host.passkeyManagementUrl());
+      _withCurrentAccount(AccountSettings.instance.host.passkeyManagementUrl);
 
-  Future<T> _withCurrentAccount<T>(Future<T> request) async {
+  Future<T> _withCurrentAccount<T>(Future<T> Function() request) async {
     final userID = _config.getUserID();
     final origin = endpointConfig.endpoint;
-    final result = await request;
+    final result = await request();
     if (_config.getUserID() != userID ||
         endpointConfig.endpoint != origin ||
         _config.getToken() == null) {
@@ -856,7 +853,7 @@ class UserService {
     await dialog.show();
     try {
       final responseData = await _withCurrentAccount(
-        security.setupTwoFactor(session: authenticatedSession()),
+        () => accounts.setupTwoFactor(session: authenticatedSession()),
       );
       await dialog.hide();
       if (!context.mounted) return;
@@ -887,7 +884,7 @@ class UserService {
     await dialog.show();
     try {
       await _withCurrentAccount(
-        security.enableTwoFactor(
+        () => accounts.enableTwoFactor(
           session: authenticatedSession(),
           secret: secret,
           code: code,
@@ -933,7 +930,7 @@ class UserService {
     await dialog.show();
     try {
       await _withCurrentAccount(
-        security.disableTwoFactor(session: authenticatedSession()),
+        () => accounts.disableTwoFactor(session: authenticatedSession()),
       );
       await _setTwoFactor(false);
       await dialog.hide();
