@@ -45,7 +45,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
 import BookBindingSelect from "./BookBindingSelect";
 import BookHeader from "./BookHeader";
-import BookPageNavigation from "./BookPageNavigation";
 import BookProgressContent from "./BookProgressContent";
 import BookSidebar, {
     type SidebarScrollPositions,
@@ -64,6 +63,7 @@ import {
     MOBILE_QUERY,
 } from "./editorLayout";
 import { ArrowRightIcon, BookIcon, CheckoutIcon, EditIcon } from "./icons";
+import MobileBookViewer from "./MobileBookViewer";
 import PageCanvas from "./PageCanvas";
 import PrintValidationDialog, {
     type PrintValidation,
@@ -107,6 +107,7 @@ function ResultsPage({
     const viewerRef = useRef<BookViewerHandle>(null);
     const previewContainerRef = useRef<HTMLElement>(null);
     const [spreadIndex, setSpreadIndex] = useState(0);
+    const Viewer = mobile ? MobileBookViewer : BookViewer;
     const [desktopEditingOpen, setDesktopEditingOpen] = useState(false);
     const [checkoutProgress, setCheckoutProgress] =
         useState<CheckoutProgress>();
@@ -539,7 +540,8 @@ function ResultsPage({
                         px: { xs: 1, sm: 4 },
                     }}
                 >
-                    <BookViewer
+                    <Viewer
+                        initialSpreadIndex={spreadIndex}
                         ref={viewerRef}
                         pages={pages}
                         binding={binding}
@@ -561,20 +563,6 @@ function ResultsPage({
                                     />
                                 </Layer>
                             </Stage>
-                        )}
-                        renderMobileNavigation={(
-                            navigationPages,
-                            index,
-                            select,
-                        ) => (
-                            <BookPageNavigation
-                                pageCount={totalPages}
-                                spreads={navigationPages}
-                                spreadIndex={index}
-                                disabled={!navigationPages.length}
-                                turning={false}
-                                onGoToSpread={select}
-                            />
                         )}
                     />
                 </Box>

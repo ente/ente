@@ -1,4 +1,5 @@
 :root {
+    --book-spine-dip: 2px;
     --book-cover-board: linear-gradient(180deg, #fbf6ea, #e3dac6);
     --book-spine-color: #d2ccbf;
     --book-cover-crease: linear-gradient(
@@ -95,14 +96,14 @@
     clip-path: polygon(
         0 0,
         97.3% 0,
-        97.9% 0.3px,
-        98.6% 1.7px,
-        99.1% 2px,
-        100% 2px,
-        100% calc(100% - 2px),
-        99.1% calc(100% - 2px),
-        98.6% calc(100% - 1.7px),
-        97.9% calc(100% - 0.3px),
+        97.9% calc(0.15 * var(--book-spine-dip)),
+        98.6% calc(0.85 * var(--book-spine-dip)),
+        99.1% var(--book-spine-dip),
+        100% var(--book-spine-dip),
+        100% calc(100% - var(--book-spine-dip)),
+        99.1% calc(100% - var(--book-spine-dip)),
+        98.6% calc(100% - 0.85 * var(--book-spine-dip)),
+        97.9% calc(100% - 0.15 * var(--book-spine-dip)),
         97.3% 100%,
         0 100%
     );

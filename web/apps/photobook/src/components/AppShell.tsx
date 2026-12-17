@@ -11,11 +11,11 @@ import {
     Alert,
     Backdrop,
     Box,
-    CircularProgress,
     Snackbar,
     Typography,
     useMediaQuery,
 } from "@mui/material";
+import { LoadingSpinner } from "ente-base/components/LoadingSpinner";
 import {
     useCallback,
     useEffect,
@@ -23,6 +23,7 @@ import {
     useRef,
     useState,
 } from "react";
+import BookLoadingScreen from "./BookLoadingScreen";
 import type { SidebarTab, SidebarTabsState } from "./BookSidebar";
 import DeliveryCheckDialog from "./DeliveryCheckDialog";
 import { MOBILE_QUERY } from "./editorLayout";
@@ -173,20 +174,7 @@ export default function AppShell() {
         photoInputRef.current?.click();
     }, [processingPhotos]);
 
-    if (loading) {
-        return (
-            <Box
-                sx={{
-                    minHeight: "100vh",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                }}
-            >
-                <CircularProgress sx={{ color: "#08C225" }} />
-            </Box>
-        );
-    }
+    if (loading) return <BookLoadingScreen />;
 
     return (
         <>
@@ -275,7 +263,7 @@ export default function AppShell() {
                             borderRadius: 3,
                         }}
                     >
-                        <CircularProgress size={24} sx={{ color: "#08C225" }} />
+                        <LoadingSpinner size={mobile ? 22 : 24} />
                         <Typography>
                             {"Adding photos… "}
                             {processingProgress}%

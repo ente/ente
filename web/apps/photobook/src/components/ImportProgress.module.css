@@ -1,3 +1,18 @@
+@media (prefers-reduced-motion: no-preference) {
+    .dots {
+        animation: revealDots 1.6s steps(4, jump-none) infinite;
+    }
+}
+
+@keyframes revealDots {
+    from {
+        clip-path: inset(0 100% 0 0);
+    }
+    to {
+        clip-path: inset(0);
+    }
+}
+
 .illustrations {
     position: absolute;
     inset: 0;
