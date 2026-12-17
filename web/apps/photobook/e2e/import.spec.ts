@@ -104,6 +104,11 @@ test("local imports list skipped files and show photos in date order", async ({
         transfer.items.add(
             new File([png], "earlier.png", { lastModified: 1000 }),
         );
+        for (let i = 1; i <= 21; i++) {
+            transfer.items.add(
+                new File([png], `middle-${i}.png`, { lastModified: 1000 + i }),
+            );
+        }
         transfer.items.add(new File(["raw"], "unsupported.NEF"));
         transfer.items.add(new File(["broken"], "unreadable.jpg"));
         return transfer;
@@ -118,13 +123,14 @@ test("local imports list skipped files and show photos in date order", async ({
     await dialog.getByRole("button", { name: "Got it" }).click();
     await page.getByRole("tab", { name: "Photos" }).click();
     const photos = page.locator("[data-gallery-photo]");
+    await expect(photos).toHaveCount(23);
     await expect(photos.first()).toHaveAttribute(
         "aria-label",
         "earlier.png · Cover",
     );
     await expect(photos.last()).toHaveAttribute(
         "aria-label",
-        "later.png · Page 1",
+        "later.png · Page 22",
     );
 });
 

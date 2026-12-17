@@ -20,7 +20,6 @@ interface Product {
 
 interface Destination {
     countryCode: string;
-    postalCode: string;
 }
 
 interface Book {
@@ -466,9 +465,7 @@ function validDestination(
 ): destination is Destination {
     return (
         typeof destination?.countryCode === "string" &&
-        /^[A-Z]{2}$/.test(destination.countryCode) &&
-        typeof destination.postalCode === "string" &&
-        destination.postalCode.length <= 20
+        /^[A-Z]{2}$/.test(destination.countryCode)
     );
 }
 
@@ -486,7 +483,6 @@ async function checkDelivery(request: Request, env: Env) {
             status: 400,
         });
     }
-    const { countryCode, postalCode } = input.destination;
     const unavailable = () =>
         new Response(
             "Standard delivery is unavailable for this book at this destination.",
@@ -501,10 +497,7 @@ async function checkDelivery(request: Request, env: Env) {
             "X-API-Key": env.PRODIGI_LIVE_KEY,
         },
         body: JSON.stringify({
-            destination: {
-                countryCode,
-                postalOrZipCode: postalCode.trim() || undefined,
-            },
+            destination: { countryCode: input.destination.countryCode },
             items: [
                 {
                     catalogueVariantId: product.sku,
@@ -1290,7 +1283,6 @@ async function openCheckout(
                     tags: ["ente-photobook"],
                     shippingAddress: destination && {
                         countryCode: destination.countryCode,
-                        zip: destination.postalCode || undefined,
                     },
                     allowDiscountCodesInCheckout: true,
                     acceptAutomaticDiscounts: false,

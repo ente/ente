@@ -1,4 +1,4 @@
-import type { DeliveryDestination } from "@/lib/checkout";
+import type { CheckedDeliveryDestination } from "@/lib/checkout";
 import type { PrintBinding } from "@/lib/printProducts";
 import { dialogPaperSx } from "@/theme/dialogs";
 import { Dialog } from "@mui/material";
@@ -14,7 +14,9 @@ export default function DeliveryCheckDialog({
     cover: PrintBinding;
     pages: number;
     onClose: () => void;
-    onDestinationChange: (destination: DeliveryDestination | null) => void;
+    onDestinationChange: (
+        destination: CheckedDeliveryDestination | null,
+    ) => void;
 }) {
     const id = useId();
     return (
@@ -34,7 +36,7 @@ export default function DeliveryCheckDialog({
                 cover={cover}
                 pages={pages}
                 title="Check delivery"
-                description="Before you make it yours, check that we can deliver your photobook to you."
+                description="Choose your country or region to check whether we can ship this book there."
                 onClose={onClose}
                 onDestinationChange={onDestinationChange}
             />

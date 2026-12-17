@@ -1,4 +1,7 @@
-import type { DeliveryDestination } from "@/lib/checkout";
+import type {
+    CheckedDeliveryDestination,
+    DeliveryDestination,
+} from "@/lib/checkout";
 import type { PrintBinding } from "@/lib/printProducts";
 import { dialogPaperSx } from "@/theme/dialogs";
 import { Box, Collapse, Dialog, useMediaQuery } from "@mui/material";
@@ -20,7 +23,9 @@ export default function CheckoutDialog({
     pages: number;
     progress?: CheckoutProgress;
     onClose: () => void;
-    onDestinationChange: (destination: DeliveryDestination | null) => void;
+    onDestinationChange: (
+        destination: CheckedDeliveryDestination | null,
+    ) => void;
     onContinue: (destination: DeliveryDestination) => void;
 }) {
     const id = useId();
@@ -59,7 +64,7 @@ export default function CheckoutDialog({
                         cover={cover}
                         pages={pages}
                         title="Choose a destination"
-                        description="Check whether delivery is available in your area."
+                        description="Choose your shipping country or region. You’ll enter your full address at checkout."
                         onClose={progress ? undefined : onClose}
                         onDestinationChange={onDestinationChange}
                         onContinue={onContinue}

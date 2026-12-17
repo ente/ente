@@ -268,20 +268,40 @@ test("the import cutoff fits exactly within the printable page limit", () => {
     assert.equal(generateAutoLayout(makePhotos(600)).length, 268);
 });
 
-test("imports keep every photo within the auto-layout limit and pad to 24 pages", () => {
-    for (const count of [1, 2, 10, 45, 50, 60, 222, 223]) {
+test("small imports fill as many inside pages as possible in date order", () => {
+    for (let count = 1; count <= 47; count++) {
+        const photos = makePhotos(count);
+        const pages = createImportedBookPages(photos.toReversed());
+        const insidePages = MIN_PRINT_PAGES - 2;
+        const filled = Math.min(count - 1, insidePages);
+        assert.equal(pages.length, MIN_PRINT_PAGES);
+        assert.equal(pages[0]!.slots.length, 1);
+        assert.equal(pages[0]!.layoutVariant, "1-full");
+        for (const page of pages.slice(1, 1 + filled)) {
+            const size = page.slots.length;
+            assert.ok(
+                size >= 1 && Math.abs(size - (count - 1) / insidePages) < 1,
+            );
+        }
+        assert.ok(pages.slice(1 + filled).every(isBlankPage));
+        assert.deepEqual(
+            pages.flatMap((page) => page.slots.map((slot) => slot.photoId)),
+            photos.map((photo) => photo.id),
+        );
+        assert.equal(new Set(pages.map((page) => page.id)).size, pages.length);
+    }
+});
+
+test("imports keep the regular layout when it already fills the book", () => {
+    for (const count of [48, 50, 53, 54, 60, 222, 223]) {
         const photos = makePhotos(count);
         const pages = createImportedBookPages(photos);
-        const autoPages = generateAutoLayout(photos);
         const placed = (book: typeof pages) =>
-            book.map((page) => page.slots.map((slot) => slot.photoId));
-        assert.equal(pages.length, Math.max(MIN_PRINT_PAGES, autoPages.length));
-        assert.deepEqual(
-            placed(pages.slice(0, autoPages.length - 1)),
-            placed(autoPages.slice(0, -1)),
-        );
-        assert.ok(pages.slice(autoPages.length - 1).every(isBlankPage));
-        assert.equal(new Set(pages.map((page) => page.id)).size, pages.length);
+            book.map((page) => ({
+                layout: page.layoutVariant,
+                photos: page.slots.map((slot) => slot.photoId),
+            }));
+        assert.deepEqual(placed(pages), placed(generateAutoLayout(photos)));
     }
 });
 

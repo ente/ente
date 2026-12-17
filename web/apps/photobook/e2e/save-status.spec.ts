@@ -422,6 +422,48 @@ test("removing a failed original from the book can be undone", async ({
     await expect(warning).toHaveCount(0);
 });
 
+test("delivery is checked by country again when the book’s page count changes", async ({
+    page,
+}) => {
+    const quotes: unknown[] = [];
+    await page.route("**/checkout", (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        quotes.push(route.request().postDataJSON());
+        return route.fulfill({ status: quotes.length === 1 ? 204 : 422 });
+    });
+    await importTestPhotos(page);
+    const check = page.getByRole("dialog", { name: "Check delivery" });
+    await check.getByRole("combobox").fill("Canada");
+    await page.getByRole("option", { name: "Canada" }).click();
+    await check.getByRole("button", { name: "Check delivery" }).click();
+    await check.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Checkout" })).toBeVisible();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+
+    await page.getByRole("button", { name: "Add pages", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add pages" });
+    await add.getByRole("combobox", { name: "Number of pages" }).click();
+    await page.getByRole("option", { name: "2 pages", exact: true }).click();
+    await add.getByRole("button", { name: "Add 2 pages" }).click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    const checkout = page.getByRole("dialog", { name: "Choose a destination" });
+    await checkout.getByRole("combobox").fill("Canada");
+    await page.getByRole("option", { name: "Canada" }).click();
+    await checkout.getByRole("button", { name: "Check delivery" }).click();
+    await expect(checkout.getByRole("status")).toHaveText(
+        /can’t ship this book/,
+    );
+    expect(quotes).toEqual(
+        [24, 26].map((pages) => ({
+            cover: "layflat",
+            pages,
+            destination: { countryCode: "CA" },
+        })),
+    );
+});
+
 test("download and checkout reopen the photo dialog when a retry fails", async ({
     page,
 }) => {
@@ -455,8 +497,8 @@ test("download and checkout reopen the photo dialog when a retry fails", async (
     await page.getByRole("button", { name: "Continue" }).click();
     await page
         .getByRole("combobox", { name: "Country or region" })
-        .fill("Hong Kong");
-    await page.getByRole("option", { name: "Hong Kong" }).click();
+        .fill("United States");
+    await page.getByRole("option", { name: "United States" }).click();
     await page.getByRole("button", { name: "Check delivery" }).click();
     const checkout = page.waitForRequest(original);
     await page.getByRole("button", { name: "Checkout" }).click();

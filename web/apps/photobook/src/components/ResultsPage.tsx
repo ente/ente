@@ -214,7 +214,7 @@ function ResultsPage({
         if (action === "checkout") {
             const title = getSpineTitle(book.title);
             setDeliveryBook({ cover, title });
-            if (deliveryDestination)
+            if (deliveryDestination?.cover === cover)
                 void startCheckout(cover, title, deliveryDestination);
         } else void downloadPdf(printSelection);
     };
