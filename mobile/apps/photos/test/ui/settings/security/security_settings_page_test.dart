@@ -175,8 +175,11 @@ void main() {
   });
 }
 
-class _SecurityHost extends Fake implements AccountSettingsHost {
+class _SecurityHost extends Fake implements AccountSettingsHost, Session {
   final detailsRequests = <Completer<String>>[];
+
+  @override
+  Session session() => this;
 
   @override
   Future<String> accountDetailsJson() {

@@ -27,11 +27,6 @@ pub async fn request_pq_key(session: &Session) -> Result<Option<PqKeyAttributes>
     Ok(ente_accounts::pq::request_pq_key(session.as_ref()).await?)
 }
 
-pub async fn account_details_json(session: &Session) -> Result<String, AccountsError> {
-    let details = ente_accounts::details::get(session.as_ref()).await?;
-    serde_json::to_string(&details).map_err(|error| ente_accounts::Error::from(error).into())
-}
-
 #[frb(sync)]
 pub fn free_storage(
     total_storage: i64,
@@ -40,48 +35,6 @@ pub fn free_storage(
     member_limit: Option<i64>,
 ) -> i64 {
     ente_accounts::details::free_storage(total_storage, used_storage, user_usage, member_limit)
-}
-
-pub async fn change_email(
-    session: &Session,
-    email: String,
-    ott: String,
-) -> Result<(), AccountsError> {
-    security::change_email(session.as_ref(), &email, &ott)
-        .await
-        .map_err(Into::into)
-}
-
-pub async fn change_password(
-    session: &Session,
-    password: String,
-    key_attributes: KeyAttributes,
-    log_out_other_devices: bool,
-) -> Result<KeyAttributes, AccountsError> {
-    security::change_password(
-        session.as_ref(),
-        &SecretString::new(password),
-        &key_attributes,
-        log_out_other_devices,
-    )
-    .await
-    .map_err(Into::into)
-}
-
-pub async fn set_email_mfa(session: &Session, enabled: bool) -> Result<(), AccountsError> {
-    security::set_email_mfa(session.as_ref(), enabled)
-        .await
-        .map_err(Into::into)
-}
-
-pub async fn setup_srp(
-    session: &Session,
-    password: String,
-    key_attributes: KeyAttributes,
-) -> Result<(), AccountsError> {
-    security::setup_srp(session.as_ref(), &password, &key_attributes)
-        .await
-        .map_err(Into::into)
 }
 
 pub async fn setup_two_factor(session: &Session) -> Result<TwoFactorSecret, AccountsError> {
@@ -106,8 +59,53 @@ pub async fn disable_two_factor(session: &Session) -> Result<(), AccountsError> 
         .map_err(Into::into)
 }
 
-pub async fn passkey_management_url(session: &Session) -> Result<String, AccountsError> {
-    security::passkey_management_url(session.as_ref())
+impl Session {
+    pub async fn account_details_json(&self) -> Result<String, AccountsError> {
+        let details = ente_accounts::details::get(self.as_ref()).await?;
+        serde_json::to_string(&details).map_err(|error| ente_accounts::Error::from(error).into())
+    }
+
+    pub async fn change_email(&self, email: String, ott: String) -> Result<(), AccountsError> {
+        security::change_email(self.as_ref(), &email, &ott)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn change_password(
+        &self,
+        password: String,
+        key_attributes: KeyAttributes,
+        log_out_other_devices: bool,
+    ) -> Result<KeyAttributes, AccountsError> {
+        security::change_password(
+            self.as_ref(),
+            &SecretString::new(password),
+            &key_attributes,
+            log_out_other_devices,
+        )
         .await
         .map_err(Into::into)
+    }
+
+    pub async fn set_email_mfa(&self, enabled: bool) -> Result<(), AccountsError> {
+        security::set_email_mfa(self.as_ref(), enabled)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn setup_srp(
+        &self,
+        password: String,
+        key_attributes: KeyAttributes,
+    ) -> Result<(), AccountsError> {
+        security::setup_srp(self.as_ref(), &password, &key_attributes)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn passkey_management_url(&self) -> Result<String, AccountsError> {
+        security::passkey_management_url(self.as_ref())
+            .await
+            .map_err(Into::into)
+    }
 }

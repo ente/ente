@@ -175,6 +175,15 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
     };
     let shared_dir = repo_root.join("mobile/packages/frb/lib");
     write_generated_gitignore(&shared_dir)?;
+    let modules = [
+        "account_deletion",
+        "accounts",
+        "active_sessions",
+        "contacts",
+        "legacy",
+        "lock",
+        "session",
+    ];
     let mut shared_types = HashMap::new();
     for app in apps {
         let package_dir = repo_root.join("mobile/apps").join(app);
@@ -183,21 +192,14 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
             fs::remove_dir_all(&generated_dir)?;
         }
         generate_frb_package(&package_dir)?;
-        for name in [
-            "account_deletion",
-            "accounts",
-            "active_sessions",
-            "contacts",
-            "legacy",
-            "lock",
-        ] {
+        for name in modules {
             if *app == "auth" && matches!(name, "contacts" | "legacy") {
                 continue;
             }
             let types_path = package_dir
                 .join("lib/src/rust/third_party/ente_frb_lib")
                 .join(format!("{name}/types.dart"));
-            let types = fs::read_to_string(&types_path)?
+            let mut types = fs::read_to_string(&types_path)?
                 .replace(
                     "part 'types.freezed.dart';",
                     &format!("part '{name}.freezed.dart';"),
@@ -207,6 +209,12 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
                 .collect::<Vec<_>>()
                 .join("\n")
                 + "\n";
+            for module in modules {
+                types = types.replace(
+                    &format!("import '../{module}/types.dart';"),
+                    &format!("import 'package:ente_frb/{module}.dart';"),
+                );
+            }
             if shared_types
                 .get(name)
                 .is_some_and(|previous| previous != &types)

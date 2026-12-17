@@ -5,7 +5,6 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/models/user_details.dart';
 import 'package:photos/src/rust/frb_generated.dart';
-import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart';
 
 import 'rust_test_helpers.dart';
 
@@ -38,9 +37,7 @@ void main() {
       });
       final session = openTestSession(server.port);
       addTearDown(session.dispose);
-      final details = UserDetails.fromJson(
-        await accountDetailsJson(session: session),
-      );
+      final details = UserDetails.fromJson(await session.accountDetailsJson());
       expect(details.fileCount, 9);
       expect(details.referralStorageCap, 10);
       expect(details.subscription.period, 'year');
@@ -48,7 +45,7 @@ void main() {
       expect(details.profileData!.isTwoFactorEnabled, isFalse);
       session.updateAuthToken(authToken: 'invalid');
       await expectLater(
-        accountDetailsJson(session: session),
+        session.accountDetailsJson(),
         throwsA(const AccountsError.sessionInvalid()),
       );
     },

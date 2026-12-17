@@ -1,36 +1,14 @@
-import 'package:ente_frb/account_deletion.dart';
 import 'package:ente_frb/accounts.dart' show KeyAttributes;
-import 'package:ente_frb/active_sessions.dart';
+import 'package:ente_frb/session.dart' show Session;
 import 'package:flutter/widgets.dart';
 
 abstract class AccountSettingsHost {
-  Future<AccountDeletionSummary?> getDeletionSummary();
-
-  Future<String> getDeleteChallenge();
-
-  Future<void> deleteAccount({
-    required String challenge,
-    required String reason,
-    String? feedback,
-  });
-
-  Future<void> logoutLocally();
-
-  Future<List<ActiveSession>> listActiveSessions();
-
-  Future<void> revokeActiveSession(String id);
-
-  Future<void> logoutThisDevice(BuildContext context);
+  Session session();
+  KeyAttributes get keyAttributes;
   String? getEmail();
-  Future<String> passkeyManagementUrl();
-  Future<String> accountDetailsJson();
-  Future<KeyAttributes> changePassword(
-    String password, {
-    required bool logoutOtherDevices,
-  });
-  Future<void> changeEmail(String email, String ott);
-  Future<void> setEmailMfa(bool enabled);
-  Future<void> setupSrp(String password);
+  Future<void> onEmailMfaChanged(bool enabled);
+  Future<void> logoutLocally();
+  Future<void> logoutThisDevice(BuildContext context);
 }
 
 class AccountSettings {

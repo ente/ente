@@ -57,12 +57,6 @@ import 'package:photos/services/search_service.dart';
 import 'package:photos/services/sync/sync_service.dart';
 import 'package:photos/services/video_preview_service.dart';
 import 'package:photos/settings/local_settings.dart';
-import 'package:photos/src/rust/third_party/ente_frb_lib/account_deletion.dart'
-    as account_deletion;
-import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart'
-    as accounts;
-import 'package:photos/src/rust/third_party/ente_frb_lib/active_sessions.dart'
-    as active_sessions;
 import 'package:photos/src/rust/third_party/ente_frb_lib/lock.dart' as lock;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -522,81 +516,22 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
   }
 
   @override
-  Future<AccountDeletionSummary?> getDeletionSummary() =>
-      account_deletion.getDeletionSummary(session: authenticatedSession());
+  Session session() => authenticatedSession();
 
   @override
-  Future<String> getDeleteChallenge() =>
-      account_deletion.getDeleteChallenge(session: authenticatedSession());
+  frb.KeyAttributes get keyAttributes =>
+      accountsKeyAttributes(getKeyAttributes()!.toMap());
 
   @override
-  Future<void> deleteAccount({
-    required String challenge,
-    required String reason,
-    String? feedback,
-  }) => account_deletion.deleteAccount(
-    session: authenticatedSession(),
-    challenge: challenge,
-    reason: reason,
-    feedback: feedback,
-  );
+  Future<void> onEmailMfaChanged(bool enabled) =>
+      UserService.instance.setEmailMFAStatus(enabled);
 
   @override
   Future<void> logoutLocally() => logout();
 
   @override
-  Future<List<ActiveSession>> listActiveSessions() =>
-      active_sessions.listActiveSessions(session: authenticatedSession());
-
-  @override
-  Future<void> revokeActiveSession(String id) => active_sessions
-      .revokeActiveSession(session: authenticatedSession(), id: id);
-
-  @override
   Future<void> logoutThisDevice(BuildContext context) =>
       UserService.instance.logout(context);
-
-  @override
-  Future<String> passkeyManagementUrl() =>
-      accounts.passkeyManagementUrl(session: authenticatedSession());
-
-  @override
-  Future<void> changeEmail(String email, String ott) => accounts.changeEmail(
-    session: authenticatedSession(),
-    email: email,
-    ott: ott,
-  );
-
-  @override
-  Future<void> setEmailMfa(bool enabled) async {
-    await accounts.setEmailMfa(
-      session: authenticatedSession(),
-      enabled: enabled,
-    );
-    await UserService.instance.setEmailMFAStatus(enabled);
-  }
-
-  @override
-  Future<String> accountDetailsJson() =>
-      accounts.accountDetailsJson(session: authenticatedSession());
-
-  @override
-  Future<frb.KeyAttributes> changePassword(
-    String password, {
-    required bool logoutOtherDevices,
-  }) => accounts.changePassword(
-    session: authenticatedSession(),
-    password: password,
-    keyAttributes: accountsKeyAttributes(getKeyAttributes()!.toMap()),
-    logOutOtherDevices: logoutOtherDevices,
-  );
-
-  @override
-  Future<void> setupSrp(String password) => accounts.setupSrp(
-    session: authenticatedSession(),
-    password: password,
-    keyAttributes: accountsKeyAttributes(getKeyAttributes()!.toMap()),
-  );
 
   Future<void> setKey(String? key) async {
     _key = key;

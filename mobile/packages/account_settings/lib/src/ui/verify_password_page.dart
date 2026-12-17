@@ -105,7 +105,10 @@ class _VerifyPasswordPageState extends State<VerifyPasswordPage> {
     FocusScope.of(context).unfocus();
     final loading = showLoadingComponent(context, context.strings.pleaseWait);
     try {
-      await _host.setupSrp(_passwordController.text);
+      await _host.session().setupSrp(
+        password: _passwordController.text,
+        keyAttributes: _host.keyAttributes,
+      );
     } on AccountsError_IncorrectPassword {
       await loading.hide();
       if (mounted) {

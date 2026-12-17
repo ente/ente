@@ -254,7 +254,7 @@ class UserService {
     final email = _config.getEmail();
     _logger.info("Fetching user details");
     final json = await _withCurrentAccount(
-      AccountSettings.instance.host.accountDetailsJson,
+      AccountSettings.instance.host.session().accountDetailsJson,
     );
     if (_config.getEmail() != email) {
       throw const AccountsError.sessionExpired();
@@ -433,7 +433,10 @@ class UserService {
     await dialog.show();
     try {
       final userID = _config.getUserID();
-      await AccountSettings.instance.host.changeEmail(email, ott);
+      await AccountSettings.instance.host.session().changeEmail(
+        email: email,
+        ott: ott,
+      );
       if (_config.getUserID() != userID || _config.getToken() == null) {
         await dialog.hide();
         return;
@@ -572,10 +575,12 @@ class UserService {
     String password, {
     required bool logoutOtherDevices,
   }) async {
+    final host = AccountSettings.instance.host;
     final attributes = await _withCurrentAccount(
-      () => AccountSettings.instance.host.changePassword(
-        password,
-        logoutOtherDevices: logoutOtherDevices,
+      () => host.session().changePassword(
+        password: password,
+        keyAttributes: host.keyAttributes,
+        logOutOtherDevices: logoutOtherDevices,
       ),
     );
     await _config.setKeyAttributes(KeyAttributes.fromMap(attributes.toMap()));
@@ -599,8 +604,9 @@ class UserService {
     await _saveUnlockedAccount(result);
   }
 
-  Future<String> passkeyManagementUrl() =>
-      _withCurrentAccount(AccountSettings.instance.host.passkeyManagementUrl);
+  Future<String> passkeyManagementUrl() => _withCurrentAccount(
+    AccountSettings.instance.host.session().passkeyManagementUrl,
+  );
 
   Future<T> _withCurrentAccount<T>(Future<T> Function() request) async {
     final userID = _config.getUserID();
