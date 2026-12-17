@@ -115,7 +115,7 @@ dependencies:
   fluttertoast: 10.0.3
   fraction: 5.0.5
   freezed_annotation: 3.1.0
-  home_widget: 0.8.0
+  home_widget: 0.9.4
   http: 1.6.0
   image: 4.7.0
   in_app_purchase: 3.3.0
