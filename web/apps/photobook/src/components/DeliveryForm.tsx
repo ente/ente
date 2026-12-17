@@ -67,7 +67,7 @@ export default function DeliveryForm({
     const available = check.status === "available";
     const canCheck = countryText === country?.name;
     const message = available
-        ? "We can ship this book there for free."
+        ? "Free standard shipping is available."
         : check.status === "unavailable"
           ? "We can’t ship this book to the selected country or region."
           : check.status === "error"
