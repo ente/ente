@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:io";
+import "dart:ui" as ui;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_ui/components/loading_widget.dart";
@@ -8,6 +9,7 @@ import "package:flutter/services.dart";
 import "package:fluttertoast/fluttertoast.dart";
 import "package:logging/logging.dart";
 import "package:material_ui/material_ui.dart";
+import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/stream_switched_event.dart";
 import "package:photos/events/use_media_kit_for_video.dart";
@@ -16,13 +18,16 @@ import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/preview/playlist_data.dart";
 import "package:photos/models/preview/preview_item_status.dart";
+import "package:photos/module/download/thumbnail.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/video_preview_service.dart";
+import "package:photos/src/rust/api/memories_api.dart" show memoryVideoScale;
 import "package:photos/states/detail_page_state.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/viewer/file/pip/pip_action.dart";
 import "package:photos/ui/viewer/file/pip/pip_session.dart";
+import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/file/video_stream_change.dart";
 import "package:photos/ui/viewer/file/video_widget_media_kit.dart";
 import "package:photos/ui/viewer/file/video_widget_native.dart";
@@ -78,6 +83,7 @@ class _VideoWidgetState extends State<VideoWidget> {
       widget.playbackSpeed ?? ValueNotifier<double>(1.0);
 
   bool isPreviewLoadable = false;
+  double? _posterAspect;
   bool _isCheckingPreview = false;
   bool _isCurrentlyProcessing = false;
   PreviewItemStatus? _processingStatus;
@@ -99,6 +105,7 @@ class _VideoWidgetState extends State<VideoWidget> {
     }
     widget.activeItemIndexListenable?.addListener(_onActiveItemChanged);
     _refreshProcessingState();
+    if (widget.isFromMemories) unawaited(_loadPosterAspect());
     if (widget.streamChangeController != null) {
       _videoPreviewStateChangedSubscription = Bus.instance
           .on<VideoPreviewStateChangedEvent>()
@@ -232,7 +239,7 @@ class _VideoWidgetState extends State<VideoWidget> {
   @override
   Widget build(BuildContext context) {
     final playPreview = isPreviewLoadable && selectPreviewForPlay;
-    final Widget child;
+    Widget child;
     if (playPreview && playlistData == null) {
       child = Center(
         child: Container(
@@ -251,6 +258,25 @@ class _VideoWidgetState extends State<VideoWidget> {
           ),
         ),
       );
+      if (widget.isFromMemories) {
+        final fill = memoryVideoScale(
+          videoAspect: widget.file.width / widget.file.height,
+          posterAspect: _posterAspect,
+          viewportAspect: MediaQuery.sizeOf(context).aspectRatio,
+        );
+        child = Stack(
+          fit: StackFit.expand,
+          children: [
+            ThumbnailWidget(
+              widget.file,
+              fit: fill > 1 ? BoxFit.cover : BoxFit.contain,
+              shouldShowVideoOverlayIcon: false,
+              rawThumbnail: true,
+            ),
+            child,
+          ],
+        );
+      }
     } else {
       final shouldUseNativeVideoPlayer =
           useNativeVideoPlayer &&
@@ -268,6 +294,7 @@ class _VideoWidgetState extends State<VideoWidget> {
               selectedPreview: playPreview,
               playbackSpeed: _playbackSpeed,
               isFromMemories: widget.isFromMemories,
+              posterAspect: _posterAspect,
               isActive: _isActive,
               isAudioMutedOverride: widget.isAudioMutedOverride,
               onFinalFileLoad: widget.onFinalFileLoad,
@@ -283,6 +310,7 @@ class _VideoWidgetState extends State<VideoWidget> {
               selectedPreview: playPreview,
               playbackSpeed: _playbackSpeed,
               isFromMemories: widget.isFromMemories,
+              posterAspect: _posterAspect,
               isActive: _isActive,
               isAudioMutedOverride: widget.isAudioMutedOverride,
               onFinalFileLoad: widget.onFinalFileLoad,
@@ -294,6 +322,26 @@ class _VideoWidgetState extends State<VideoWidget> {
       value: SystemUiOverlayStyle.light,
       child: child,
     );
+  }
+
+  Future<void> _loadPosterAspect() async {
+    try {
+      final thumbnail =
+          ThumbnailInMemoryLruCache.get(widget.file) ??
+          await getThumbnail(widget.file);
+      if (thumbnail == null) return;
+      final buffer = await ui.ImmutableBuffer.fromUint8List(thumbnail);
+      try {
+        final descriptor = await ui.ImageDescriptor.encoded(buffer);
+        final aspect = descriptor.width / descriptor.height;
+        descriptor.dispose();
+        if (mounted) setState(() => _posterAspect = aspect);
+      } finally {
+        buffer.dispose();
+      }
+    } catch (e) {
+      _logger.info("Could not read the poster size: $e");
+    }
   }
 
   void _changeStream() {

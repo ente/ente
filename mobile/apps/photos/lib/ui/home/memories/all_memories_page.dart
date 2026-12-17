@@ -2,12 +2,14 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:material_ui/material_ui.dart';
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/pause_video_event.dart";
+import "package:photos/models/memories/people_memory.dart";
 import "package:photos/models/memories/smart_memory.dart";
 import "package:photos/models/memories/special_memory.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";
 import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/app_navigation_service.dart";
+import "package:photos/services/memories/memory_faces.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/ui/home/memories/full_screen_memory.dart";
 import "package:photos/ui/home/memories/memory_cover_util.dart";
@@ -34,6 +36,11 @@ Future<void> openAllMemoriesPage({
   bool isFromWidgetOrNotifications = false,
 }) async {
   memoriesCacheService.onMemoriesOpened();
+  await warmMemoryFaces(allMemories);
+  if (context != null &&
+      (!context.mounted || ModalRoute.of(context)?.isCurrent == false)) {
+    return;
+  }
   final page = AllMemoriesPage(
     allMemories: allMemories,
     memoryLane: memoryLane,
@@ -173,6 +180,9 @@ class _AllMemoriesPageState extends State<AllMemoriesPage> {
                 smartMemory.title,
                 initialMemoryIndex,
                 memoryID: smartMemory.id,
+                personID: smartMemory is PeopleMemory
+                    ? smartMemory.personID
+                    : null,
                 isActive: isActive,
                 onMediaInteractionLockChanged: (isLocked) {
                   if (index != _activePageIndex ||

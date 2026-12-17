@@ -125,6 +125,59 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets("a swipe down closes a zoomed Memories photo", (tester) async {
+    final directory = Directory.systemTemp.createTempSync("viewer_swipe_");
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final jpeg = File("${directory.path}/photo.jpg")
+      ..writeAsBytesSync(img.encodeJpg(img.Image(width: 30, height: 40)));
+    final photo = EnteFile()
+      ..localID = "swipe-viewer-test"
+      ..title = "photo.jpg"
+      ..fileType = FileType.image;
+    FileLruCache.put("${photo.tag}falsefalse", jpeg);
+    ThumbnailInMemoryLruCache.put(
+      photo,
+      jpeg.readAsBytesSync(),
+      thumbnailLargeSize,
+    );
+    addTearDown(FileLruCache.clearAll);
+    addTearDown(ThumbnailInMemoryLruCache.clearAll);
+
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => Transform.scale(
+                scale: 3,
+                child: ZoomableImage(
+                  photo,
+                  tagPrefix: "viewer",
+                  isFromMemories: true,
+                  isSelectedViewerPage: true,
+                ),
+              ),
+            ),
+          ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ZoomableImage), findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(ZoomableImage)),
+    );
+    for (var i = 0; i < 4; i++) {
+      await gesture.moveBy(const Offset(0, 10));
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ZoomableImage), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 Future<void> _pumpUntil(WidgetTester tester, bool Function() ready) async {

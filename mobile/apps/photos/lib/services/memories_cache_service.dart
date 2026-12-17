@@ -33,6 +33,7 @@ import "package:photos/services/app_navigation_service.dart";
 import "package:photos/services/language_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
+import "package:photos/services/memories/memory_faces.dart";
 import "package:photos/services/notification_service.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/sync/local_sync_service.dart";
@@ -1436,6 +1437,7 @@ class MemoriesCacheService {
   }
 
   Future<void> clearMemoriesCache({bool fromDisk = true}) async {
+    clearMemoryFaces();
     if (fromDisk) {
       final file = File(await _getCachePath());
       if (file.existsSync()) {
@@ -1598,6 +1600,7 @@ class MemoriesCacheService {
       );
       return;
     }
+    await warmMemoryFaces(allMemories);
     if (context != null && !context.mounted) return;
     final page = FullScreenMemoryDataUpdater(
       initialIndex: 0,
@@ -1610,6 +1613,7 @@ class MemoriesCacheService {
           personMemory.title,
           0,
           memoryID: personMemory.id,
+          personID: personMemory.personID,
           isActive: true,
         ),
       ),

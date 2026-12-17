@@ -20,9 +20,15 @@ import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory.dart";
 import "package:photos/models/memories/memory_music_track.dart";
+import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/memories/memory_faces.dart";
 import "package:photos/services/memories/memory_music_controller.dart";
 import "package:photos/services/memories/memory_music_player.dart";
+import "package:photos/src/rust/api/memories_api.dart"
+    show MemoryPhotoFraming, MemoryPhotoPose;
+import "package:photos/src/rust/api/ml_db_api.dart"
+    show FaceBox, ImageFaceBoxes;
 import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/home/memories/full_screen_memory.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
@@ -43,14 +49,15 @@ void main() {
   late ValueNotifier<int> indexNotifier;
   late _MemoryMusicPlayer player;
   late MemoryMusicController music;
+  final rust = _RustApi();
   const track = MemoryMusicTrack(
     id: "track",
     url: "https://example.com/track.mp3",
   );
 
   setUpAll(() async {
-    EntePhotosRust.initMock(api: _LocalTimeRustApi());
-    SharedPreferences.setMockInitialValues({});
+    EntePhotosRust.initMock(api: rust);
+    SharedPreferences.setMockInitialValues({"remote_flags": "{}"});
     final preferences = await SharedPreferences.getInstance();
     ServiceLocator.instance.init(
       preferences,
@@ -64,11 +71,13 @@ void main() {
         buildNumber: "1",
       ),
     );
+    expect(hasGrantedMLConsent, isFalse);
     // Configuration stores preferences before initializing native plugins.
     try {
       await Configuration.instance.init(preferences);
     } on MissingPluginException catch (_) {}
 
+    memoriesCacheService;
     directory = Directory.systemTemp.createTempSync("memory_popup_test");
     imageFile = File("${directory.path}/photo.png")
       ..writeAsBytesSync(imageBytes);
@@ -104,7 +113,11 @@ void main() {
     FileLruCache.clearAll();
   });
 
-  Future<void> openMemory(WidgetTester tester, {bool isActive = true}) async {
+  Future<void> openMemory(
+    WidgetTester tester, {
+    bool isActive = true,
+    List<EnteFile>? files,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: lightThemeData,
@@ -117,7 +130,9 @@ void main() {
           toggleMusicMuted: () async {},
           toggleVideoMuted: () async {},
           child: FullScreenMemoryData(
-            memories: [Memory(file, -1)],
+            memories: [
+              for (final file in files ?? [file]) Memory(file, -1),
+            ],
             indexNotifier: indexNotifier,
             removeCurrentMemory: () {},
             preloadThumbnail: (_) {},
@@ -126,6 +141,7 @@ void main() {
               "Memory",
               0,
               memoryID: "memory",
+              personID: "person",
               isActive: isActive,
             ),
           ),
@@ -143,7 +159,7 @@ void main() {
       .widget<Transform>(
         find
             .descendant(
-              of: find.byType(MemoriesZoomWidget),
+              of: find.byType(MemoriesZoomWidget).last,
               matching: find.byType(Transform),
             )
             .first,
@@ -244,6 +260,130 @@ void main() {
     await waitFor(fit);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));
+  });
+
+  EnteFile laterPhoto() {
+    final later = EnteFile()
+      ..generatedID = 2
+      ..localID = "later-photo"
+      ..fileType = FileType.image;
+    ThumbnailInMemoryLruCache.put(later, imageBytes, thumbnailSmallSize);
+    ThumbnailInMemoryLruCache.put(later, imageBytes, thumbnailLargeSize);
+    FileLruCache.put("${later.tag}falsefalse", imageFile);
+    return later;
+  }
+
+  testWidgets("a photo moves along the framing planned for its faces", (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(720, 1440);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const faces = ImageFaceBoxes(
+      imageWidth: 1200,
+      imageHeight: 1600,
+      boxes: [FaceBox(x: 0.1, y: 0.2, width: 0.3, height: 0.4)],
+      people: ["person"],
+    );
+    final preferences = await SharedPreferences.getInstance();
+    addTearDown(() {
+      memoryFaces = const {};
+      rust.framing = _RustApi.still;
+      return preferences.setString("remote_flags", "{}");
+    });
+    memoryFaces = {file.localID!: faces};
+    expect(memoryFaces, isEmpty);
+    await preferences.setString("remote_flags", '{"faceSearchEnabled":true}');
+    expect(memoryFaces, isNotEmpty);
+    rust.framing = const MemoryPhotoFraming(
+      start: MemoryPhotoPose(scale: 1.5, dx: 0.3, dy: 0),
+      end: MemoryPhotoPose(scale: 1.8, dx: -0.18, dy: 0.09),
+      decodeScale: 1.8,
+      fills: true,
+    );
+    file.pubMagicMetadata = PubMagicMetadata(w: 1200, h: 1600);
+    final later = laterPhoto();
+    Offset shift() => tester
+        .widget<FractionalTranslation>(
+          find.descendant(
+            of: find.byType(MemoriesZoomWidget),
+            matching: find.byType(FractionalTranslation),
+          ),
+        )
+        .translation;
+
+    await openMemory(tester, files: [file, later]);
+    expect(rust.planned, (
+      0.75,
+      0.5,
+      faces,
+      "person",
+      108 / 720,
+      80 / 720,
+      false,
+    ));
+    expect(media(tester).jpegPreviewScale, 1.8);
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(zoom(tester).first, 1.5);
+    expect(shift(), const Offset(0.3 / 1.5, 0));
+    await tester.pump(const Duration(seconds: 2));
+    expect(zoom(tester).first, inExclusiveRange(1.5, 1.8));
+    expect(shift().dx, lessThan(0.3 / 1.5));
+
+    memoryFaces = {later.localID!: faces};
+    rust.planned = null;
+    await openMemory(tester, files: [file, later]);
+    expect(rust.planned?.$3, faces);
+    indexNotifier.value = 1;
+    await tester.pump();
+    expect(rust.planned?.$3, faces);
+    expect(rust.planned?.$7, isTrue);
+    indexNotifier.value = 0;
+    await tester.pump();
+    expect(rust.planned?.$3, isNull);
+    expect(rust.planned?.$7, isFalse);
+    rust.framing = _RustApi.still;
+    indexNotifier.value = 1;
+    await tester.pump();
+    expect(find.byType(ImageFiltered), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
+  testWidgets("rapid returns keep the active photo's zoom pausable", (
+    tester,
+  ) async {
+    final later = laterPhoto();
+    await openMemory(tester, files: [file, later]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester), greaterThan(0));
+
+    final screen = tester.getRect(find.byType(FullScreenMemory));
+    for (final x in [0.9, 0.1, 0.9]) {
+      await tester.tapAt(Offset(screen.width * x, screen.center.dy));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(indexNotifier.value, 1);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
+    final hold = await tester.startGesture(screen.center);
+    await tester.pump();
+    final zoomAfterReturn = zoom(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(zoom(tester), zoomAfterReturn);
+    await hold.up();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester), greaterThan(0));
+    expect(zoom(tester), isNot(zoomAfterReturn));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
   });
 
   const popup = Key("popup");
@@ -371,7 +511,38 @@ class _MemoryMusicPlayer implements MemoryMusicPlayer {
   Future<void> dispose() async {}
 }
 
-class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+class _RustApi extends Fake implements EntePhotosRustApi {
+  static const still = MemoryPhotoFraming(
+    start: MemoryPhotoPose(scale: 1, dx: 0, dy: 0),
+    end: MemoryPhotoPose(scale: 1.08, dx: 0, dy: 0),
+    decodeScale: 1.15,
+    fills: false,
+  );
+  MemoryPhotoFraming framing = still;
+  (double, double, ImageFaceBoxes?, String?, double, double, bool)? planned;
+
+  @override
+  MemoryPhotoFraming crateApiMemoriesApiPlanMemoryPhotoFraming({
+    required double metadataAspect,
+    required double viewportAspect,
+    ImageFaceBoxes? faces,
+    String? person,
+    required double safeTop,
+    required double safeBottom,
+    required bool reverse,
+  }) {
+    planned = (
+      metadataAspect,
+      viewportAspect,
+      faces,
+      person,
+      safeTop,
+      safeBottom,
+      reverse,
+    );
+    return framing;
+  }
+
   @override
   int crateApiMetadataApiPhotoLocalTime({
     required int creationTime,

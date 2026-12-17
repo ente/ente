@@ -234,9 +234,15 @@ class _ZoomableImageState extends State<ZoomableImage> {
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_ignoreDrag || _imageZoomController.isZoomed) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    if (details.delta.dy > dragSensitivity) {
+    var dy = details.delta.dy;
+    if (widget.isFromMemories) {
+      final box = context.findRenderObject()! as RenderBox;
+      dy = (box.localToGlobal(details.delta) - box.localToGlobal(Offset.zero))
+          .dy;
+    }
+    if (dy > dragSensitivity) {
       unawaited(Navigator.maybePop(context));
-    } else if (details.delta.dy < -dragSensitivity) {
+    } else if (dy < -dragSensitivity) {
       if (_sheetOpen) return;
       _sheetOpen = true;
       showDetailsSheet(

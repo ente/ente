@@ -7,8 +7,10 @@ import "package:logging/logging.dart";
 import "package:material_ui/material_ui.dart";
 import "package:media_kit_video/media_kit_video.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/src/rust/api/memories_api.dart" show memoryVideoScale;
 import "package:photos/states/detail_page_state.dart";
 import "package:photos/theme/colors.dart";
+import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/file/video_control/gallery_video_controls.dart";
 import "package:photos/ui/viewer/file/video_double_tap_seek.dart";
 import "package:photos/ui/viewer/file/video_seek_controller.dart";
@@ -21,6 +23,7 @@ class VideoWidget extends StatefulWidget {
   final TransformationController? transformationController;
   final ValueChanged<bool>? onInteractionLockChanged;
   final bool isFromMemories;
+  final double? posterAspect;
   final bool isPreviewPlayer;
   final ValueNotifier<double> playbackSpeed;
 
@@ -32,6 +35,7 @@ class VideoWidget extends StatefulWidget {
     this.transformationController,
     this.onInteractionLockChanged,
     required this.isFromMemories,
+    this.posterAspect,
     required this.isPreviewPlayer,
     required this.playbackSpeed,
   });
@@ -151,10 +155,47 @@ class _VideoWidgetState extends State<VideoWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final videoWidget = Video(
+    Widget videoWidget = Video(
       controller: widget.controller,
       controls: NoVideoControls,
     );
+    if (widget.isFromMemories) {
+      videoWidget = ValueListenableBuilder(
+        valueListenable: widget.controller.rect,
+        child: videoWidget,
+        builder: (context, rect, video) {
+          final ready =
+              rect != null &&
+              rect.isFinite &&
+              rect.width > 1 &&
+              rect.height > 1;
+          final scale = memoryVideoScale(
+            videoAspect: ready
+                ? rect.width / rect.height
+                : widget.file.width / widget.file.height,
+            posterAspect: ready ? null : widget.posterAspect,
+            viewportAspect: MediaQuery.sizeOf(context).aspectRatio,
+          );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Transform.scale(scale: scale, child: video),
+              AnimatedOpacity(
+                opacity: ready ? 0 : 1,
+                duration: const Duration(milliseconds: 300),
+                curve: const Interval(0.5, 1),
+                child: ThumbnailWidget(
+                  widget.file,
+                  fit: scale > 1 ? BoxFit.cover : BoxFit.contain,
+                  shouldShowVideoOverlayIcon: false,
+                  rawThumbnail: true,
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
 
     return Stack(
       alignment: Alignment.center,

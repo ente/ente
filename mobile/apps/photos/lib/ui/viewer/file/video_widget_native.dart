@@ -26,6 +26,7 @@ import "package:photos/module/metadata/video.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/files_service.dart";
 import "package:photos/services/wake_lock_service.dart";
+import "package:photos/src/rust/api/memories_api.dart" show memoryVideoScale;
 import "package:photos/states/detail_page_state.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/ui/actions/file/file_actions.dart";
@@ -50,6 +51,7 @@ class VideoWidgetNative extends StatefulWidget {
   final FullScreenRequestCallback? playbackCallback;
   final Function(bool)? shouldDisableScroll;
   final bool isFromMemories;
+  final double? posterAspect;
   final bool isActive;
   final bool? isAudioMutedOverride;
   final PlaylistData? playlistData;
@@ -64,6 +66,7 @@ class VideoWidgetNative extends StatefulWidget {
     this.playbackCallback,
     this.shouldDisableScroll,
     this.isFromMemories = false,
+    this.posterAspect,
     required this.isActive,
     this.isAudioMutedOverride,
     super.key,
@@ -91,11 +94,13 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
   String? _filePath;
   String? duration;
   double? aspectRatio;
+  bool _hasPlaybackAspect = false;
   final _isPlaybackReady = ValueNotifier(false);
 
   String? _temporaryCopy;
   bool _isPipSupported = false;
   PipRestore? _pipResume;
+  late final _memoryVisibilityKey = UniqueKey();
   bool _isCompletelyVisible = false;
   final _showControls = ValueNotifier(true);
   final _isSeeking = ValueNotifier(false);
@@ -389,7 +394,9 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     return Hero(
       tag: widget.tagPrefix! + widget.file.tag,
       child: VisibilityDetector(
-        key: Key(widget.file.generatedID?.toString() ?? widget.file.tag),
+        key: widget.isFromMemories
+            ? _memoryVisibilityKey
+            : Key(widget.file.generatedID?.toString() ?? widget.file.tag),
         onVisibilityChanged: (info) {
           if (info.visibleFraction == 1) {
             setState(() {
@@ -415,7 +422,9 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
               return AnimatedSwitcher(
                 duration: const Duration(milliseconds: 750),
                 switchOutCurve: Curves.easeOutExpo,
-                switchInCurve: Curves.easeInExpo,
+                switchInCurve: widget.isFromMemories
+                    ? const Threshold(0)
+                    : Curves.easeInExpo,
                 // Two high-resolution portrait videos can blank one another.
                 // Load only the completely visible one.
                 child: !_isCompletelyVisible || _filePath == null
@@ -426,11 +435,13 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
                           ZoomableVideoViewer(
                             transformationController: _transformationController,
                             onInteractionLockChanged: _onInteractionLockChanged,
-                            child: Center(
-                              child: AspectRatio(
-                                aspectRatio: aspectRatio ?? 1,
-                                child: NativeVideoPlayerView(
-                                  onViewReady: _initializeController,
+                            child: _filledInMemories(
+                              Center(
+                                child: AspectRatio(
+                                  aspectRatio: aspectRatio ?? 1,
+                                  child: NativeVideoPlayerView(
+                                    onViewReady: _initializeController,
+                                  ),
                                 ),
                               ),
                             ),
@@ -881,14 +892,15 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       key: const ValueKey("video_loading"),
       children: [
         Container(
-          color: Colors.black,
+          color: widget.isFromMemories ? null : Colors.black,
           constraints: const BoxConstraints.expand(),
           child: _getThumbnail(),
         ),
-        Container(
-          color: Colors.black.withValues(alpha: 0.3),
-          constraints: const BoxConstraints.expand(),
-        ),
+        if (!widget.isFromMemories)
+          Container(
+            color: Colors.black.withValues(alpha: 0.3),
+            constraints: const BoxConstraints.expand(),
+          ),
         Center(
           child: Container(
             width: 48,
@@ -911,10 +923,25 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     );
   }
 
+  double get _memoryScale {
+    if (!widget.isFromMemories) return 1;
+    return memoryVideoScale(
+      videoAspect: aspectRatio ?? widget.file.width / widget.file.height,
+      posterAspect: _hasPlaybackAspect ? null : widget.posterAspect,
+      viewportAspect: MediaQuery.sizeOf(context).aspectRatio,
+    );
+  }
+
+  Widget _filledInMemories(Widget video) {
+    if (!widget.isFromMemories) return video;
+    final scale = _hasPlaybackAspect ? _memoryScale : 1.0;
+    return Transform.scale(scale: scale, child: video);
+  }
+
   Widget _getThumbnail() {
     return ThumbnailWidget(
       widget.file,
-      fit: BoxFit.contain,
+      fit: _memoryScale > 1 ? BoxFit.cover : BoxFit.contain,
       shouldShowVideoOverlayIcon: false,
       rawThumbnail: true,
     );
@@ -950,6 +977,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
 
     if (widget.playlistData != null && widget.selectedPreview) {
       aspectRatio = widget.playlistData!.width! / widget.playlistData!.height!;
+      _hasPlaybackAspect = true;
       if (duration == "0:00" || duration == null) {
         if ((widget.file.duration ?? 0) > 0) {
           duration = secondsToDuration(widget.file.duration!);
@@ -964,7 +992,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       // FFprobe can crash on some iOS media; use AVPlayer metadata instead.
       if (widget.file.hasDimensions) {
         aspectRatio = widget.file.width / widget.file.height;
-      } else {
+      } else if (!widget.isFromMemories) {
         aspectRatio ??= 1;
       }
       if ((duration == null || duration == "0:00") &&
@@ -981,6 +1009,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       if (videoProps.width != null && videoProps.height != null) {
         if (videoProps.width != null && videoProps.height != 0) {
           aspectRatio = videoProps.width! / videoProps.height!;
+          _hasPlaybackAspect = true;
         } else {
           _logger.info("Video props height or width is 0");
           aspectRatio = 1;
@@ -1007,6 +1036,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       // AVPlayer's aspect ratio includes rotation; stored dimensions may not.
       if (probeAspectRatio > 0) {
         aspectRatio = probeAspectRatio;
+        _hasPlaybackAspect = true;
       }
       final durationInMilliseconds = value.duration.inMilliseconds;
       if ((duration == null || duration == "0:00") &&
