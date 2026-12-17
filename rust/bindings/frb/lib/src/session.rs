@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 pub use ente_accounts::sessions::SessionKeyAttributes;
 use ente_core::{
-    Session as InnerSession,
     crypto::{Key, SecretVec},
     http::{ApiConfig, Auth},
 };
@@ -10,22 +9,8 @@ use flutter_rust_bridge::frb;
 
 use crate::accounts::types::PqKeyAttributes;
 
-#[frb(non_opaque)]
-pub enum SessionError {
-    Other { message: String },
-}
-
-impl<E: std::error::Error> From<E> for SessionError {
-    fn from(error: E) -> Self {
-        Self::Other {
-            message: ente_core::error::chain(&error),
-        }
-    }
-}
-
-#[frb(opaque)]
-#[derive(Clone)]
-pub struct Session(Arc<InnerSession>);
+pub mod types;
+pub use types::{Session, SessionError};
 
 #[frb(mirror(SessionKeyAttributes))]
 pub struct _SessionKeyAttributes {
@@ -86,10 +71,4 @@ impl Session {
 #[frb(sync)]
 pub fn accepts_pq(session: &Session) -> bool {
     session.as_ref().accepts_pq()
-}
-
-impl AsRef<InnerSession> for Session {
-    fn as_ref(&self) -> &InnerSession {
-        &self.0
-    }
 }

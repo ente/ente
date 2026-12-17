@@ -5,7 +5,6 @@ import 'package:ente_frb/active_sessions.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/src/rust/frb_generated.dart';
-import 'package:photos/src/rust/third_party/ente_frb_lib/active_sessions.dart';
 
 import 'rust_test_helpers.dart';
 
@@ -57,7 +56,7 @@ void main() {
       final session = openTestSession(server.port);
       addTearDown(session.dispose);
 
-      final sessions = await listActiveSessions(session: session);
+      final sessions = await session.listActiveSessions();
       expect(sessions, const [
         ActiveSession(
           id: 'th:current',
@@ -79,7 +78,7 @@ void main() {
         ),
       ]);
 
-      await revokeActiveSession(session: session, id: 'th:other');
+      await session.revokeActiveSession(id: 'th:other');
       expect(requests, [
         ('GET', '/users/sessions', null),
         ('DELETE', '/users/session', 'th:other'),

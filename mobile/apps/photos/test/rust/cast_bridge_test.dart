@@ -1,11 +1,10 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:ente_frb/session.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/src/rust/api/cast_api.dart';
 import 'package:photos/src/rust/frb_generated.dart';
-import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 
 import 'rust_test_helpers.dart';
 

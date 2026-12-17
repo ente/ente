@@ -11,6 +11,7 @@ import 'package:ente_auth/src/rust/third_party/ente_frb_lib/session.dart';
 import 'package:ente_auth/store/authenticator_db.dart';
 import 'package:ente_base/models/key_attributes.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
+import 'package:ente_frb/session.dart';
 import 'package:ente_network/network.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';

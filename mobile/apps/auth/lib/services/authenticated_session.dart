@@ -4,6 +4,7 @@ import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/accounts.dart';
 import 'package:ente_auth/src/rust/third_party/ente_frb_lib/session.dart';
 import 'package:ente_base/models/accounts.dart';
+import 'package:ente_frb/session.dart';
 import 'package:ente_network/network.dart';
 
 Session? _session;

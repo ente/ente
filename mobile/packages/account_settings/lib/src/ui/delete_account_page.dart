@@ -118,7 +118,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       _summaryLoading = true;
     });
     try {
-      final summary = await _host.getDeletionSummary();
+      final summary = await _host.session().getDeletionSummary();
       if (!mounted) {
         return;
       }
@@ -144,8 +144,8 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     final reason = _selectedReason!;
     try {
       setState(() => _isDeleting = true);
-      final challenge = await _host.getDeleteChallenge();
-      await _host.deleteAccount(
+      final challenge = await _host.session().getDeleteChallenge();
+      await _host.session().deleteAccount(
         challenge: challenge,
         reason: reason.apiValue,
         feedback: _optionalFeedback,
