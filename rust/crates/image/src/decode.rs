@@ -53,6 +53,11 @@ fn ensure_within_decode_alloc_cap(total_bytes: u64) -> image::ImageResult<()> {
     Ok(())
 }
 
+enum AlphaHandling {
+    Discard,
+    CompositeOnWhite,
+}
+
 struct DecodedDynamicImage {
     image: DynamicImage,
     icc_profile: Option<Vec<u8>>,
@@ -69,18 +74,12 @@ impl DecodedDynamicImage {
 
     fn into_oriented_rgb(
         self,
-        orient: impl FnOnce(DynamicImage, Option<Orientation>) -> DynamicImage,
-    ) -> DecodedImage {
-        self.into_oriented_rgb_with(false, orient)
-    }
-
-    fn into_oriented_rgb_with(
-        self,
-        composite_white: bool,
+        alpha: AlphaHandling,
         orient: impl FnOnce(DynamicImage, Option<Orientation>) -> DynamicImage,
     ) -> DecodedImage {
         let (image, orientation) = self.into_srgb();
-        let image = if composite_white && image.color().has_alpha() {
+        let image = if matches!(alpha, AlphaHandling::CompositeOnWhite) && image.color().has_alpha()
+        {
             composite_onto_white(image)
         } else if image.color().bytes_per_pixel() > 3 {
             DynamicImage::ImageRgb8(image.into_rgb8())
@@ -113,16 +112,16 @@ fn composite_onto_white(image: DynamicImage) -> DynamicImage {
 }
 
 pub fn decode_image_from_path(image_path: &str) -> ImageResult<DecodedImage> {
-    decode_image_from_path_with(Path::new(image_path), false)
+    decode_image_from_path_with(Path::new(image_path), AlphaHandling::Discard)
 }
 
 pub fn decode_image_from_path_on_white(image_path: &Path) -> ImageResult<DecodedImage> {
-    decode_image_from_path_with(image_path, true)
+    decode_image_from_path_with(image_path, AlphaHandling::CompositeOnWhite)
 }
 
 fn decode_image_from_path_with(
     image_path: &Path,
-    composite_white: bool,
+    alpha: AlphaHandling,
 ) -> ImageResult<DecodedImage> {
     init_image_decoders();
 
@@ -153,18 +152,18 @@ fn decode_image_from_path_with(
         Err(other) => Err(other.into()),
     }?;
 
-    Ok(
-        decoded.into_oriented_rgb_with(composite_white, |image, orientation| {
-            orient_decoded_image(image, image_path, guessed_format, orientation)
-        }),
-    )
+    Ok(decoded.into_oriented_rgb(alpha, |image, orientation| {
+        orient_decoded_image(image, image_path, guessed_format, orientation)
+    }))
 }
 
 pub fn decode_image_from_bytes(image_bytes: &[u8]) -> ImageResult<DecodedImage> {
     let decoded_dynamic = decode_bytes_with_image_crate(image_bytes)?;
-    Ok(decoded_dynamic.into_oriented_rgb(|image, orientation| {
-        orient_decoded_image_from_bytes(image, image_bytes, orientation)
-    }))
+    Ok(
+        decoded_dynamic.into_oriented_rgb(AlphaHandling::Discard, |image, orientation| {
+            orient_decoded_image_from_bytes(image, image_bytes, orientation)
+        }),
+    )
 }
 
 fn decode_bytes_with_image_crate(image_bytes: &[u8]) -> ImageResult<DecodedDynamicImage> {
