@@ -57,6 +57,7 @@ func TestSendOnboardingMails(t *testing.T) {
 		Streams:             map[ente.EmailType]string{ente.ProductMailsEmailType: "product-mails"},
 	}
 	job := &EmailNotificationController{
+		UserRepo:                sender.Users,
 		LockController:          &lock.LockController{TaskLockingRepo: &repo.TaskLockRepository{DB: db}, HostName: "test"},
 		NotificationHistoryRepo: history,
 		EmailQueue:              &repo.EmailQueueRepository{DB: db},
@@ -116,6 +117,13 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.EnqueueFirstPaymentMails(payment, now)
 	require.Len(t, transport.messages, 3)
 	require.Equal(t, SubscriptionUpgradedSubject, transport.messages[2].Subject)
+
+	oldHost := viper.GetString("smtp.host")
+	t.Cleanup(func() { viper.Set("smtp.host", oldHost) })
+	viper.Set("smtp.host", "")
+	_, err = db.Exec(`UPDATE subscriptions SET upgraded_at = $1 WHERE user_id = $2`, time.Now().UnixMicro()-7*onboardingDay-1, paidID)
+	require.NoError(t, err)
+	job.SayHelloToCustomers()
 
 	for _, tc := range []struct {
 		day           int64

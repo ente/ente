@@ -322,7 +322,7 @@ func (c *EmailNotificationController) OnSubscriptionCancelled(userID int64) {
 }
 
 func (c *EmailNotificationController) SayHelloToCustomers() {
-	if !c.onboardingMailsEnabled() {
+	if !c.onboardingMailsEnabled() || viper.GetString("smtp.host") == "" {
 		return
 	}
 	log.Info("Running SayHelloToCustomers")

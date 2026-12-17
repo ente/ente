@@ -69,3 +69,38 @@ func TestTakeDueOnboardingEmails(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT string_agg(email, ',' ORDER BY email) FROM email_queue`).Scan(&remaining))
 	require.Equal(t, "check_in_locker,unknown", remaining)
 }
+
+func TestReschedulePendingFirstRenewal(t *testing.T) {
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	queue := EmailQueueRepository{DB: db}
+	billing := BillingRepository{DB: db}
+	const day = 24 * time.MicroSecondsInOneHour
+	now := time.Microseconds()
+	userID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "paid@example.test", CreationTime: 1})
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: userID, ProductID: "monthly", Storage: 1, ExpiryTime: now + 30*day})
+	sub, err := billing.GetUserSubscription(userID)
+	require.NoError(t, err)
+	oldDue := sub.ExpiryTime - RenewalLeadTime
+	require.NoError(t, queue.Add(userID, "first_renewal", oldDue))
+
+	sub.ProductID, sub.ExpiryTime = "yearly", now+365*day
+	require.NoError(t, billing.ReplaceSubscription(sub.ID, sub))
+	got, err := queue.TakeDue(oldDue)
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	expiry := sub.ExpiryTime - day
+	require.NoError(t, billing.UpdateSubscriptionExpiryTime(sub.ID, expiry))
+	got, err = queue.TakeDue(expiry - RenewalLeadTime)
+	require.NoError(t, err)
+	require.Equal(t, []int64{userID}, got[EmailBatch{TemplateID: "first_renewal", RenewalDay: expiry - expiry%day}])
+
+	require.NoError(t, billing.UpdateSubscriptionExpiryTime(sub.ID, expiry+365*day))
+	require.NoError(t, queue.Add(userID, "first_renewal", now-day-RenewalLeadTime))
+	require.NoError(t, billing.UpdateSubscriptionExpiryTime(sub.ID, expiry+366*day))
+	got, err = queue.TakeDue(expiry + 366*day - RenewalLeadTime)
+	require.NoError(t, err)
+	require.Empty(t, got)
+}
