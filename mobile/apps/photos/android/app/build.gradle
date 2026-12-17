@@ -250,6 +250,9 @@ dependencies {
             }
             because("home_widget requests 1.+, which can resolve to pre-release Glance versions requiring newer Android tooling")
         }
+        implementation("androidx.webkit:webkit:1.18.0") {
+            because("Avoid a WebSettingsWrapper cast failure on Android 11")
+        }
         implementation("androidx.work:work-runtime:2.11.2") {
             because("Align work-runtime versions and pull Room 2.7.0+ R8 keep rules")
         }
