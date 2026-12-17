@@ -1,28 +1,47 @@
-import AuthCore
 import AuthenticationServices
 import LocalAuthentication
 import SwiftUI
 import ente_auth_autofill_uniffi
+#if os(iOS)
+  import AuthCore
+#endif
 
 final class CredentialProviderViewController: ASCredentialProviderViewController {
   private var model: AutoFillModel?
   private var started = false
   private var completed = false
 
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(handleBackground),
-      name: .NSExtensionHostDidEnterBackground,
-      object: extensionContext)
-  }
-
-  @objc private func handleBackground() {
-    Task { @MainActor [weak self] in
-      self?.model?.cancel()
+  #if os(macOS)
+    override func loadView() {
+      preferredContentSize = NSSize(width: 420, height: 480)
+      view = NSView(frame: NSRect(origin: .zero, size: preferredContentSize))
     }
-  }
+
+    override func viewDidDisappear() {
+      super.viewDidDisappear()
+      model?.cancel()
+    }
+  #else
+    override func viewDidLoad() {
+      super.viewDidLoad()
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(handleBackground),
+        name: .NSExtensionHostDidEnterBackground,
+        object: extensionContext)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+      super.viewDidAppear(animated)
+      startIfNeeded()
+    }
+
+    @objc private func handleBackground() {
+      Task { @MainActor [weak self] in
+        self?.model?.cancel()
+      }
+    }
+  #endif
 
   override func prepareOneTimeCodeCredentialList(
     for serviceIdentifiers: [ASCredentialServiceIdentifier]
@@ -67,8 +86,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     show(hosts: Self.serviceHosts([identity.serviceIdentifier]), recordID: identity.recordIdentifier)
   }
 
-  override func viewDidAppear(_ animated: Bool) {
-    super.viewDidAppear(animated)
+  private func startIfNeeded() {
     guard let model, !started else { return }
     started = true
     Task { await model.start() }
@@ -92,12 +110,20 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         self.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
       })
     self.model = model
-    let host = UIHostingController(rootView: AutoFillRootView(hosts: hosts, model: model))
-    addChild(host)
-    host.view.frame = view.bounds
-    host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    view.addSubview(host.view)
-    host.didMove(toParent: self)
+    let root = AutoFillRootView(hosts: hosts, model: model)
+    #if os(macOS)
+      let host = NSHostingView(rootView: root.onAppear { [weak self] in self?.startIfNeeded() })
+      host.frame = view.bounds
+      host.autoresizingMask = [.width, .height]
+      view.addSubview(host)
+    #else
+      let host = UIHostingController(rootView: root)
+      addChild(host)
+      host.view.frame = view.bounds
+      host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      view.addSubview(host.view)
+      host.didMove(toParent: self)
+    #endif
   }
 
   private static func serviceHosts(_ identifiers: [ASCredentialServiceIdentifier]) -> [String] {
@@ -460,14 +486,26 @@ private struct AutoFillRootView: View {
   @State private var search = ""
 
   var body: some View {
-    NavigationStack {
-      content
-        .navigationTitle("Ente Auth")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: model.cancel) }
+    #if os(macOS)
+      VStack(spacing: 12) {
+        HStack {
+          Text("Ente Auth").font(.headline)
+          Spacer()
+          Button("Cancel", action: model.cancel).keyboardShortcut(.cancelAction)
         }
-    }
+        content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .padding()
+    #else
+      NavigationStack {
+        content
+          .navigationTitle("Ente Auth")
+          .navigationBarTitleDisplayMode(.inline)
+          .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: model.cancel) }
+          }
+      }
+    #endif
   }
 
   @ViewBuilder private var content: some View {
@@ -487,7 +525,14 @@ private struct AutoFillRootView: View {
         await model.submitSecret(secret)
       }
     case .ready(let codes, _):
-      list(codes)
+      #if os(macOS)
+        VStack {
+          TextField("Search", text: $search).textFieldStyle(.roundedBorder)
+          list(codes).buttonStyle(.plain)
+        }
+      #else
+        list(codes).searchable(text: $search)
+      #endif
     }
   }
 
@@ -503,7 +548,6 @@ private struct AutoFillRootView: View {
         }
       }
     }
-    .searchable(text: $search)
   }
 
   private func row(_ entry: AutoFillEntry) -> some View {
@@ -516,6 +560,10 @@ private struct AutoFillRootView: View {
           Text(entry.account).font(.footnote).foregroundStyle(.secondary)
         }
       }
+      #if os(macOS)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      #endif
     }
     .foregroundStyle(.primary)
   }
@@ -565,7 +613,9 @@ private struct SecretLockView: View {
   private var pinInput: some View {
     SecureField("PIN", text: $input)
       .textFieldStyle(.roundedBorder)
-      .keyboardType(.numberPad)
+      #if os(iOS)
+        .keyboardType(.numberPad)
+      #endif
       .multilineTextAlignment(.center)
       .focused($focused)
       .disabled(state.verifying)

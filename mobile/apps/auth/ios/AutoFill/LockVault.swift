@@ -11,6 +11,7 @@ enum LockVault {
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: "io.ente.lock",
       kSecAttrAccount as String: key,
+      kSecUseDataProtectionKeychain as String: true,
       kSecAttrSynchronizable as String: false,
       kSecAttrAccessGroup as String: Bundle.main.object(
         forInfoDictionaryKey: "EnteLockKeychainGroup") as! String,

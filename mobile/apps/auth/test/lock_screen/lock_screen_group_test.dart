@@ -31,18 +31,15 @@ void _tests() {
   tearDown(() => settings.clock = bootClockMillis);
 
   test('migrates lock config and attempts into the shared keychain group', () async {
-    expect(
-      LockScreenSettings.lockStorage(
-        groupId: 'TEAM.io.ente.auth.lock',
-      ).iOptions.toMap()['groupId'],
-      'TEAM.io.ente.auth.lock',
-    );
-    expect(
-      LockScreenSettings.lockStorage(
-        groupId: 'TEAM.io.ente.auth',
-      ).iOptions.toMap()['groupId'],
-      'TEAM.io.ente.auth',
-    );
+    for (final group in ['TEAM.io.ente.auth', 'TEAM.io.ente.auth.lock']) {
+      final storage = LockScreenSettings.lockStorage(groupId: group);
+      for (final options in [storage.iOptions, storage.mOptions]) {
+        final values = options.toMap();
+        expect(values['groupId'], group);
+        expect(values['accountName'], 'io.ente.lock');
+        expect(values['synchronizable'], 'false');
+      }
+    }
 
     final sharedBucket = <String, String>{};
     final unsharedBucket = <String, String>{
@@ -66,7 +63,7 @@ void _tests() {
     SharedPreferences.setMockInitialValues({});
     await settings.init(
       _Host(),
-      iosKeychainStorage: (
+      keychainStorage: (
         shared: _BucketSecureStorage(sharedBucket),
         unshared: _BucketSecureStorage(unsharedBucket),
       ),
@@ -101,7 +98,7 @@ void _tests() {
     SharedPreferences.setMockInitialValues({});
     await settings.init(
       host,
-      iosKeychainStorage: (
+      keychainStorage: (
         shared: _BucketSecureStorage(sharedBucket),
         unshared: _BucketSecureStorage(unsharedBucket),
       ),

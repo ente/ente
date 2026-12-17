@@ -249,7 +249,7 @@ SPEC CHECKSUMS:
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
   DKImagePickerController: 946cec48c7873164274ecc4624d19e3da4c1ef3c
   DKPhotoGallery: b3834fecb755ee09a593d7c9e389d8b5d6deed60
-  ente_auth_autofill_uniffi: b38a8b0a052495e5d68ce36ad68dbf8fc1014b27
+  ente_auth_autofill_uniffi: a59e8153bc3a76f90c9f458307cb09e3cf55908f
   ente_auth_frb: 2f9fe254c3faed407bda0b0fbb89d810a291411e
   ente_auth_watch_uniffi: c1a4606790754266ef69cc60ba3cfc76006395c9
   ente_mail: f0569c7ea17e8324ef28f36a93c49fa1f3de724f

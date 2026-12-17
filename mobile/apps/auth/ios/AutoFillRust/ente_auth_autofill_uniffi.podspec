@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
   s.license = { :type => 'AGPL-3.0-only', :file => '../../../../../LICENSE' }
   s.author = 'Ente'
   s.source = { :git => 'https://github.com/ente-io/ente.git', :tag => s.version.to_s }
-  s.platform = :ios, '15.0'
+  s.platforms = { :ios => '15.0', :osx => '15.0' }
   s.swift_version = '6.0'
   s.static_framework = true
   s.source_files = 'Generated/ente_auth_autofill_uniffi.swift', 'Generated/ente_auth_autofill_uniffiFFI.h'

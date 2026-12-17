@@ -92,15 +92,15 @@ class LockScreenSettings extends ChangeNotifier {
     String appLogoAsset = 'assets/svg/app-logo.svg',
     double? appLogoHeight,
     ({FlutterSecureStorage shared, FlutterSecureStorage unshared})?
-    iosKeychainStorage,
+    keychainStorage,
   }) async {
     _host = config;
     _hideAppContentDefault = hideAppContentDefault;
     _appLogoAsset = appLogoAsset;
     _appLogoHeight = appLogoHeight;
-    if (iosKeychainStorage != null) {
-      _storage = iosKeychainStorage.shared;
-      _unsharedLockStorage = iosKeychainStorage.unshared;
+    if (keychainStorage != null) {
+      _storage = keychainStorage.shared;
+      _unsharedLockStorage = keychainStorage.unshared;
     } else {
       _storage = _defaultStorage;
       _unsharedLockStorage = null;
