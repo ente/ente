@@ -1029,6 +1029,8 @@
     "auth_load_codes_failed": "Couldn’t load your codes",
     "auth_extension_signed_in": "You’re signed in",
     "auth_extension_open_codes": "Open Ente Auth from your browser’s Extensions menu to see your codes.",
+    "auth_extension_sign_in_expired": "This sign-in window has expired",
+    "auth_extension_restart_sign_in": "Open Ente Auth from your browser toolbar to continue.",
     "auth_copy_code_failed": "Couldn’t copy code",
     "auth_edit_in_mobile_app": "Add or edit your codes in the mobile app.",
     "auth_get_the_app": "Get the app",

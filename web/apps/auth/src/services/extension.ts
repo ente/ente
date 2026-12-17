@@ -1,3 +1,7 @@
+import {
+    savedKeyAttributes,
+    savedLocalUser,
+} from "ente-accounts/services/accounts-db";
 import { isExtension } from "ente-base/app";
 import log from "ente-base/log";
 import { clearSessionStorage } from "ente-base/session-storage";
@@ -42,7 +46,7 @@ export const isExtensionPopup = () =>
     isExtension &&
     new URLSearchParams(window.location.search).get("popup") === "1";
 
-const withSignInLock = (action: () => Promise<void>) =>
+const withSignInLock = <T>(action: () => Promise<T>) =>
     navigator.locks.request("extension-sign-in", action);
 
 export const openExtensionSignIn = () => withSignInLock(focusOrOpenSignIn);
@@ -122,7 +126,7 @@ export const finishExtensionSignIn = (authenticatorKey: string | null) =>
         ]);
         if (tab?.id === undefined || signInTabID !== tab.id) {
             clearSessionStorage();
-            throw new Error("Unexpected extension sign-in tab");
+            return false;
         }
         await chrome.storage.session.set({ authenticatorKey });
         clearSessionStorage();
@@ -133,7 +137,13 @@ export const finishExtensionSignIn = (authenticatorKey: string | null) =>
         } catch (e) {
             log.warn("Could not return to the Auth popup", e);
         }
+        return true;
     });
+
+export const closeExtensionSignIn = async () => {
+    const tab = await chrome.tabs.getCurrent();
+    if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+};
 
 const returnToPopup = async (windowId: number, signInTabID: number) => {
     const signInWindow = await chrome.windows.getCurrent();
@@ -150,7 +160,13 @@ const returnToPopup = async (windowId: number, signInTabID: number) => {
 };
 
 export const extensionSession = async () => {
-    if (!(await savedAuthToken())) return "login";
+    const user = savedLocalUser();
+    if (
+        !user?.token ||
+        user.token !== (await savedAuthToken()) ||
+        !savedKeyAttributes()
+    )
+        return "login";
     const { authenticatorKey } =
         await chrome.storage.session.get("authenticatorKey");
     if (typeof authenticatorKey === "string") return { authenticatorKey };

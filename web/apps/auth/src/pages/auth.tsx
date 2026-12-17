@@ -6,6 +6,7 @@ import { GetAppPrompt } from "@/components/GetAppPrompt";
 import { masterKeyFromSession } from "@/services/account-keys";
 import type { Code } from "@/services/code";
 import {
+    closeExtensionSignIn,
     extensionSession,
     finishExtensionSignIn,
     isExtensionPopup,
@@ -43,7 +44,13 @@ const Page: React.FC = () => {
     const [timeOffset, setTimeOffset] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
     const [view, setView] = useState<
-        "loading" | "login" | "unlock" | "signed-in" | "error" | "codes"
+        | "loading"
+        | "login"
+        | "unlock"
+        | "signed-in"
+        | "expired"
+        | "error"
+        | "codes"
     >("loading");
 
     const fetchCodes = useCallback(async () => {
@@ -66,8 +73,9 @@ const Page: React.FC = () => {
                 }
                 authenticatorKey = await getAuthenticatorKey(masterKey);
                 if (isExtension) {
-                    await finishExtensionSignIn(authenticatorKey);
-                    setView("signed-in");
+                    const signedIn =
+                        await finishExtensionSignIn(authenticatorKey);
+                    setView(signedIn ? "signed-in" : "expired");
                     return;
                 }
             }
@@ -94,15 +102,29 @@ const Page: React.FC = () => {
     if (view === "loading") return <LoadingIndicator />;
 
     const isPopup = isExtensionPopup();
-    if (view === "signed-in") {
+    if (view === "signed-in" || view === "expired") {
+        const expired = view === "expired";
         return (
             <AuthShell>
                 <ScreenHeader
-                    title={t("auth_extension_signed_in")}
-                    subtitle={t("auth_extension_open_codes")}
+                    title={
+                        expired
+                            ? t("auth_extension_sign_in_expired")
+                            : t("auth_extension_signed_in")
+                    }
+                    subtitle={
+                        expired
+                            ? t("auth_extension_restart_sign_in")
+                            : t("auth_extension_open_codes")
+                    }
                 />
-                <AuthButton fullWidth onClick={() => window.close()}>
-                    {t("done")}
+                <AuthButton
+                    fullWidth
+                    onClick={() =>
+                        void closeExtensionSignIn().catch(onGenericError)
+                    }
+                >
+                    {expired ? t("close") : t("done")}
                 </AuthButton>
             </AuthShell>
         );
@@ -211,7 +233,7 @@ const Page: React.FC = () => {
                             ))}
                         </Box>
                     )}
-                    <Footer />
+                    {!isPopup && <Footer />}
                 </Stack>
             )}
         </AuthLayout>
