@@ -310,6 +310,8 @@
     },
     {
       "title": "Bethesda",
+      "hex": "000000",
+      "fill": true,
       "altNames": [
         "Bethesda Softworks"
       ]
@@ -774,6 +776,7 @@
     },
     {
       "title": "Cwallet",
+      "fill": true,
       "altNames": [
         "cwallet",
         "c-wallet",
@@ -1303,7 +1306,8 @@
     },
     {
       "title": "HaloPSA",
-      "slug": "halo"
+      "slug": "halo",
+      "fill": true
     },
     {
       "title": "HARDRADA",
@@ -1548,7 +1552,9 @@
     },
     {
       "title": "JumpCloud",
-      "slug": "jumpcloud"
+      "slug": "jumpcloud",
+      "hex": "000000",
+      "fill": true
     },
     {
       "title": "Kagi",
@@ -2064,8 +2070,7 @@
       "hex": "858585"
     },
     {
-      "title": "NI Direct",
-      "hex": "003e7e"
+      "title": "NI Direct"
     },
     {
       "title": "Ninety One",
@@ -2547,7 +2552,8 @@
     {
       "title": "RealVNC",
       "slug": "realvnc",
-      "hex": "488aec"
+      "hex": "488aec",
+      "fill": true
     },
     {
       "title": "Rebrandly",
@@ -2720,7 +2726,9 @@
     },
     {
       "title": "Sherweb",
-      "slug": "sherweb"
+      "slug": "sherweb",
+      "hex": "000000",
+      "fill": true
     },
     {
       "title": "SignWell",
@@ -2868,7 +2876,9 @@
     },
     {
       "title": "Supercell",
-      "slug": "supercell"
+      "slug": "supercell",
+      "hex": "000000",
+      "fill": true
     },
     {
       "title": "Surfshark"
