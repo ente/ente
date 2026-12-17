@@ -7,11 +7,11 @@ import { masterKeyFromSession } from "@/services/account-keys";
 import type { Code } from "@/services/code";
 import {
     closeExtensionSignIn,
-    extensionSession,
     finishExtensionSignIn,
     isExtensionPopup,
     openExtensionSignIn,
 } from "@/services/extension";
+import { popupCodes } from "@/services/extension-cache";
 import {
     getAuthCodesAndTimeOffset,
     getAuthenticatorKey,
@@ -56,14 +56,18 @@ const Page: React.FC = () => {
     const fetchCodes = useCallback(async () => {
         setView("loading");
         try {
-            let authenticatorKey;
+            let result;
             if (isExtensionPopup()) {
-                const session = await extensionSession();
-                if (typeof session === "string") {
-                    setView(session);
+                result = await popupCodes(({ codes, timeOffset }) => {
+                    setCodes(codes);
+                    setTimeOffset(timeOffset ?? 0);
+                    setView("codes");
+                });
+                if (typeof result === "string") {
+                    setCodes([]);
+                    setView(result);
                     return;
                 }
-                authenticatorKey = session.authenticatorKey;
             } else {
                 const masterKey = await masterKeyFromSession();
                 if (!masterKey) {
@@ -71,21 +75,23 @@ const Page: React.FC = () => {
                     void router.push("/");
                     return;
                 }
-                authenticatorKey = await getAuthenticatorKey(masterKey);
                 if (isExtension) {
-                    const signedIn =
-                        await finishExtensionSignIn(authenticatorKey);
+                    const signedIn = await finishExtensionSignIn(masterKey);
                     setView(signedIn ? "signed-in" : "expired");
                     return;
                 }
+                const authenticatorKey = await getAuthenticatorKey(masterKey);
+                result = await getAuthCodesAndTimeOffset(authenticatorKey);
             }
-            const { codes, timeOffset } =
-                await getAuthCodesAndTimeOffset(authenticatorKey);
-            setCodes(codes);
-            setTimeOffset(timeOffset ?? 0);
+            setCodes(result.codes);
+            setTimeOffset(result.timeOffset ?? 0);
         } catch (e) {
             log.error("Failed to fetch codes", e);
             if (isHTTP401Error(e)) {
+                if (isExtensionPopup()) {
+                    setCodes([]);
+                    setView("unlock");
+                }
                 showMiniDialog(sessionExpiredDialogAttributes(logout));
                 return;
             }
@@ -131,7 +137,11 @@ const Page: React.FC = () => {
     }
 
     if (view === "unlock") {
-        return <ExtensionUnlock onUnlock={() => void fetchCodes()} />;
+        return (
+            <Box sx={{ width: 400 }}>
+                <ExtensionUnlock onUnlock={() => void fetchCodes()} />
+            </Box>
+        );
     }
 
     if (view === "login") {

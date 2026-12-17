@@ -14,6 +14,7 @@ import {
     isExtensionPopup,
     setExtensionLogoutPending,
 } from "./extension";
+import { clearAuthCache } from "./extension-cache";
 
 export const authLogout = async () => {
     clearAuthenticatedSession();
@@ -21,6 +22,7 @@ export const authLogout = async () => {
         if (isExtension)
             await setExtensionLogoutPending(true)
                 .finally(clearExtensionUnlock)
+                .finally(clearAuthCache)
                 .finally(startExtensionLogout);
     } finally {
         await accountLogout();
