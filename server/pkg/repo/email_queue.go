@@ -21,16 +21,6 @@ func (r *EmailQueueRepository) Add(userID int64, email string, availableAt int64
 	return stacktrace.Propagate(err, "add onboarding email")
 }
 
-func (r *EmailQueueRepository) QueueCustomerHellos(now int64) error {
-	const day = 24 * time.MicroSecondsInOneHour
-	_, err := r.DB.Exec(`INSERT INTO email_queue (user_id, email, available_at)
-		SELECT user_id, 'customer_hello', upgraded_at + $1
-		FROM subscriptions
-		WHERE upgraded_at > 0 AND upgraded_at >= $2 AND upgraded_at < $3
-		ON CONFLICT (user_id, email) DO NOTHING`, 7*day, now-8*day, now-7*day)
-	return stacktrace.Propagate(err, "queue customer hellos")
-}
-
 type EmailBatch struct {
 	TemplateID    string
 	BillingPeriod string
@@ -81,18 +71,12 @@ func (r *EmailQueueRepository) TakeDue(now int64) (map[EmailBatch][]int64, error
 			return nil, stacktrace.Propagate(err, "read onboarding email")
 		}
 		batch := EmailBatch{TemplateID: email}
-		const day = 24 * time.MicroSecondsInOneHour
 		if email == "first_renewal" || email == "paypal_plan_ending" {
+			const day = 24 * time.MicroSecondsInOneHour
 			batch.RenewalDay = expiry - expiry%day
 		}
-		if email == "first_renewal" && upgradedAt > 0 {
-			duration := expiry - upgradedAt
-			switch {
-			case duration >= 27*day && duration <= 32*day:
-				batch.BillingPeriod = ente.PeriodMonth
-			case duration >= 364*day && duration <= 367*day:
-				batch.BillingPeriod = ente.PeriodYear
-			}
+		if email == "first_renewal" {
+			batch.BillingPeriod = renewalBillingPeriod(upgradedAt, expiry)
 		}
 		recipients[batch] = append(recipients[batch], userID)
 	}
@@ -100,4 +84,20 @@ func (r *EmailQueueRepository) TakeDue(now int64) (map[EmailBatch][]int64, error
 		return nil, stacktrace.Propagate(err, "read onboarding emails")
 	}
 	return recipients, nil
+}
+
+func renewalBillingPeriod(upgradedAt, expiry int64) string {
+	if upgradedAt <= 0 {
+		return ""
+	}
+	const day = 24 * time.MicroSecondsInOneHour
+	duration := expiry - upgradedAt
+	switch {
+	case duration >= 27*day && duration <= 32*day:
+		return ente.PeriodMonth
+	case duration >= 364*day && duration <= 367*day:
+		return ente.PeriodYear
+	default:
+		return ""
+	}
 }

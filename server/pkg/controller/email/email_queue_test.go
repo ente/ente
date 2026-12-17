@@ -168,16 +168,4 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(nextExpiry - 3*onboardingDay)
 	require.Len(t, transport.messages, 8)
 	require.Contains(t, transport.messages[7].HTMLBody, formatDate(nextExpiry))
-
-	legacyDue := nextExpiry + 7*onboardingDay
-	_, err = db.Exec(`UPDATE subscriptions SET product_id = 'paid', upgraded_at = $1, expiry_time = $2 WHERE user_id = $3`,
-		nextExpiry, legacyDue+onboardingDay, id)
-	require.NoError(t, err)
-	job.SendOnboardingMails(legacyDue - 1)
-	require.Len(t, transport.messages, 8)
-	job.SendOnboardingMails(legacyDue + 1)
-	job.SendOnboardingMails(legacyDue + 2)
-	require.Len(t, transport.messages, 9)
-	require.Equal(t, "free@example.test", transport.messages[8].To)
-	require.Equal(t, CustomerHelloSubject, transport.messages[8].Subject)
 }
