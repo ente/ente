@@ -5,16 +5,17 @@ use ente_accounts::{
     AccountsClient, AccountsClientConfig, AuthenticatedAccount, ChangePasswordParams,
     CheckSessionValidityParams, Error, SessionValidity, TwoFactorSetup,
     auth::{SrpSession, derive_kek, derive_srp_login_key},
-    lifecycle::{
-        change_password, check_session_validity, enable_two_factor, passkey_management_url,
-    },
+    lifecycle::{change_password, check_session_validity},
     login::{
         LoginFlow, LoginResult, LoginStep, recover_account, unlock, unlock_password_for_login,
         unlock_with_master_key, unlock_with_password, verify_email,
     },
     models::TwoFactorType,
     pq::request_pq_key,
-    security::{EmailMfaStatus, change_email, get_email_mfa_status, set_email_mfa, setup_srp},
+    security::{
+        EmailMfaStatus, change_email, disable_two_factor, enable_two_factor, get_email_mfa_status,
+        passkey_management_url, set_email_mfa, setup_srp, setup_two_factor,
+    },
 };
 use ente_core::{b64, crypto::SecretVec};
 use ente_test_support::account_fixture::{
@@ -279,8 +280,8 @@ async fn run(museum: &Museum) -> TestResult {
         created.secrets.master_key
     );
 
-    let recovery_key = hex::decode(&created.recovery_key)?;
-    let passkey_url = passkey_management_url(&recovered_client, &recovery_key).await?;
+    let session = account_session(endpoint, &recovered, None)?;
+    let passkey_url = passkey_management_url(&session).await?;
     assert!(passkey_url.contains("/passkeys?token="));
     assert!(
         recovered_client
@@ -288,7 +289,6 @@ async fn run(museum: &Museum) -> TestResult {
             .await?
             .is_passkey_recovery_enabled
     );
-    let session = account_session(endpoint, &recovered, None)?;
     ente_accounts::deletion::get_delete_challenge(&session).await?;
     assert_eq!(request_pq_key(&session).await?.as_ref(), Some(&pq_key));
     let session = account_session(endpoint, &recovered, Some(&pq_key))?;
@@ -480,23 +480,15 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
         .await?;
     assert_eq!(response.id, verified.id);
 
-    let setup =
-        TwoFactorSetup::start(&client, &account.master_key, &account.key_attributes).await?;
+    let setup = setup_two_factor(&session).await?;
     assert!(matches!(
-        enable_two_factor(
-            &client,
-            &setup.secret_code,
-            &account.recovery_key,
-            "invalid"
-        )
-        .await,
+        enable_two_factor(&session, &setup.secret_code, "invalid").await,
         Err(Error::IncorrectTotp)
     ));
-    setup
-        .enable(&client, &current_totp(&setup.secret_code)?)
-        .await?;
+    let code = current_totp(&setup.secret_code)?;
+    enable_two_factor(&session, &setup.secret_code, &code).await?;
     assert!(client.get_two_factor_status().await?);
-    client.disable_two_factor().await?;
+    disable_two_factor(&session).await?;
     assert!(!client.get_two_factor_status().await?);
 
     assert!(matches!(
@@ -537,13 +529,7 @@ async fn run_security_settings(museum: &Museum) -> TestResult {
 
     client.logout().await?;
     assert!(matches!(
-        enable_two_factor(
-            &client,
-            &setup.secret_code,
-            &account.recovery_key,
-            "invalid"
-        )
-        .await,
+        enable_two_factor(&session, &setup.secret_code, "invalid").await,
         Err(Error::SessionInvalid)
     ));
     assert!(matches!(

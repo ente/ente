@@ -197,51 +197,6 @@ impl AccountsClient {
             .map_err(Into::into)
     }
 
-    pub async fn setup_two_factor(&self, token: String) -> Result<TwoFactorSecret, AccountsError> {
-        self.0
-            .with_auth_token(token)
-            .setup_two_factor()
-            .await
-            .map_err(Into::into)
-    }
-
-    pub async fn enable_two_factor(
-        &self,
-        token: String,
-        secret: String,
-        recovery_key: Vec<u8>,
-        code: String,
-    ) -> Result<(), AccountsError> {
-        let recovery_key = SecretVec::new(recovery_key);
-        lifecycle::enable_two_factor(
-            &self.0.with_auth_token(token),
-            &secret,
-            &recovery_key,
-            &code,
-        )
-        .await
-        .map_err(Into::into)
-    }
-
-    pub async fn disable_two_factor(&self, token: String) -> Result<(), AccountsError> {
-        self.0
-            .with_auth_token(token)
-            .disable_two_factor()
-            .await
-            .map_err(Into::into)
-    }
-
-    pub async fn passkey_management_url(
-        &self,
-        token: String,
-        recovery_key: Vec<u8>,
-    ) -> Result<String, AccountsError> {
-        let recovery_key = SecretVec::new(recovery_key);
-        lifecycle::passkey_management_url(&self.0.with_auth_token(token), &recovery_key)
-            .await
-            .map_err(Into::into)
-    }
-
     pub async fn account_details_json(&self, token: String) -> Result<String, AccountsError> {
         let details = self
             .0

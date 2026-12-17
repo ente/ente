@@ -491,12 +491,17 @@ class UserService {
     await _saveUnlockedAccount(result);
   }
 
-  Future<String> passkeyManagementUrl() => _withAccountsClient(
-    (client) => client.passkeyManagementUrl(
-      token: _config.getToken()!,
-      recoveryKey: _config.getRecoveryKey(),
-    ),
-  );
+  Future<String> passkeyManagementUrl() async {
+    final userID = _config.getUserID();
+    final origin = _config.getHttpEndpoint();
+    final url = await AccountSettings.instance.host.passkeyManagementUrl();
+    if (_config.getUserID() != userID ||
+        _config.getHttpEndpoint() != origin ||
+        _config.getToken() == null) {
+      throw const AccountsError.sessionExpired();
+    }
+    return url;
+  }
 
   Future<void> verifyTwoFactor(
     BuildContext context,

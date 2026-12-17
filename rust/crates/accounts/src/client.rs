@@ -84,6 +84,87 @@ pub(crate) async fn session_validity(api: &Api) -> Result<SessionValidityRespons
     })
 }
 
+pub(crate) async fn setup_two_factor(api: &Api) -> Result<TwoFactorSecret> {
+    let body = serde_json::json!({});
+    Ok(api
+        .post("/users/two-factor/setup")
+        .json(&body)
+        .send()
+        .await?
+        .error_for_code()
+        .await?
+        .json()
+        .await?)
+}
+
+pub(crate) async fn enable_two_factor(api: &Api, request: &EnableTwoFactorRequest) -> Result<()> {
+    api.post("/users/two-factor/enable")
+        .json(request)
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn disable_two_factor(api: &Api) -> Result<()> {
+    let body = serde_json::json!({});
+    Ok(http::retry(|| async {
+        api.post("/users/two-factor/disable")
+            .json(&body)
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        Ok(())
+    })
+    .await?)
+}
+
+pub(crate) async fn two_factor_recovery_status(
+    api: &Api,
+) -> Result<TwoFactorRecoveryStatusResponse> {
+    Ok(http::retry(|| async {
+        api.get("/users/two-factor/recovery-status")
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await
+    })
+    .await?)
+}
+
+pub(crate) async fn configure_passkey_recovery(
+    api: &Api,
+    request: &ConfigurePasskeyRecoveryRequest,
+) -> Result<()> {
+    Ok(http::retry(|| async {
+        api.post("/users/two-factor/passkeys/configure-recovery")
+            .json(request)
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        Ok(())
+    })
+    .await?)
+}
+
+pub(crate) async fn accounts_token(api: &Api) -> Result<AccountsTokenResponse> {
+    Ok(http::retry(|| async {
+        api.get("/users/accounts-token")
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await
+    })
+    .await?)
+}
+
 pub struct AccountsClient {
     pub(crate) api: Api,
     config: AccountsClientConfig,
@@ -415,43 +496,15 @@ impl AccountsClient {
     }
 
     pub async fn setup_two_factor(&self) -> Result<TwoFactorSecret> {
-        let body = serde_json::json!({});
-        Ok(self
-            .api
-            .post("/users/two-factor/setup")
-            .json(&body)
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await?)
+        setup_two_factor(&self.api).await
     }
 
     pub async fn enable_two_factor(&self, request: &EnableTwoFactorRequest) -> Result<()> {
-        self.api
-            .post("/users/two-factor/enable")
-            .json(request)
-            .send()
-            .await?
-            .error_for_code()
-            .await?;
-        Ok(())
+        enable_two_factor(&self.api, request).await
     }
 
     pub async fn disable_two_factor(&self) -> Result<()> {
-        let body = serde_json::json!({});
-        Ok(http::retry(|| async {
-            self.api
-                .post("/users/two-factor/disable")
-                .json(&body)
-                .send()
-                .await?
-                .error_for_code()
-                .await?;
-            Ok(())
-        })
-        .await?)
+        disable_two_factor(&self.api).await
     }
 
     pub async fn set_source(&self, source: &str) -> Result<()> {
@@ -548,34 +601,7 @@ impl AccountsClient {
     }
 
     pub async fn get_two_factor_recovery_status(&self) -> Result<TwoFactorRecoveryStatusResponse> {
-        Ok(http::retry(|| async {
-            self.api
-                .get("/users/two-factor/recovery-status")
-                .send()
-                .await?
-                .error_for_code()
-                .await?
-                .json()
-                .await
-        })
-        .await?)
-    }
-
-    pub async fn configure_passkey_recovery(
-        &self,
-        request: &ConfigurePasskeyRecoveryRequest,
-    ) -> Result<()> {
-        Ok(http::retry(|| async {
-            self.api
-                .post("/users/two-factor/passkeys/configure-recovery")
-                .json(request)
-                .send()
-                .await?
-                .error_for_code()
-                .await?;
-            Ok(())
-        })
-        .await?)
+        two_factor_recovery_status(&self.api).await
     }
 
     pub async fn check_passkey_status(&self, session_id: &str) -> Result<Option<AuthResponse>> {
@@ -601,20 +627,6 @@ impl AccountsClient {
                 _ => Err(error.into()),
             },
         }
-    }
-
-    pub async fn get_accounts_token(&self) -> Result<AccountsTokenResponse> {
-        Ok(http::retry(|| async {
-            self.api
-                .get("/users/accounts-token")
-                .send()
-                .await?
-                .error_for_code()
-                .await?
-                .json()
-                .await
-        })
-        .await?)
     }
 }
 

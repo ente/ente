@@ -556,6 +556,10 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
       UserService.instance.logout(context);
 
   @override
+  Future<String> passkeyManagementUrl() =>
+      security.passkeyManagementUrl(session: authenticatedSession());
+
+  @override
   Future<void> changeEmail(String email, String ott) => security.changeEmail(
     session: authenticatedSession(),
     email: email,

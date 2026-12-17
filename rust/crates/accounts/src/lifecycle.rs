@@ -1,5 +1,9 @@
 use ente_core::crypto::{self, SecretVec, secretbox};
-use ente_core::{b64, http, otp};
+use ente_core::{
+    b64,
+    http::{self, Api},
+    otp,
+};
 use serde::Serialize;
 use std::{
     fmt,
@@ -14,6 +18,7 @@ use crate::{
         self, GeneratedSrpSetup, KeyDerivationStrength, generate_srp_setup_with_login_key,
         get_recovery_key_bytes,
     },
+    client,
     models::{
         ConfigurePasskeyRecoveryRequest, EnableTwoFactorRequest, KeyAttributes,
         RemoveTwoFactorRequest, SetRecoveryKeyRequest, SetupSrpRequest, SrpAttributes,
@@ -273,9 +278,17 @@ pub async fn enable_two_factor(
     code: &str,
 ) -> Result<()> {
     let recovery_key = crypto::Key::try_from_slice(recovery_key)?;
-    let request = encrypt_two_factor_secret(secret, &recovery_key, code)?;
-    client
-        .enable_two_factor(&request)
+    enable_two_factor_with_key(&client.api, secret, &recovery_key, code).await
+}
+
+pub(crate) async fn enable_two_factor_with_key(
+    api: &Api,
+    secret: &str,
+    recovery_key: &crypto::Key,
+    code: &str,
+) -> Result<()> {
+    let request = encrypt_two_factor_secret(secret, recovery_key, code)?;
+    client::enable_two_factor(api, &request)
         .await
         .map_err(|error| match error {
             Error::Http(http::Error::Api {
@@ -293,15 +306,21 @@ pub async fn passkey_management_url(
     recovery_key: &[u8],
 ) -> Result<String> {
     let recovery_key = crypto::Key::try_from_slice(recovery_key)?;
-    if !client
-        .get_two_factor_recovery_status()
+    passkey_management_url_with_key(&client.api, &recovery_key).await
+}
+
+pub(crate) async fn passkey_management_url_with_key(
+    api: &Api,
+    recovery_key: &crypto::Key,
+) -> Result<String> {
+    if !client::two_factor_recovery_status(api)
         .await?
         .is_passkey_recovery_enabled
     {
         let secret = Zeroizing::new(b64::encode(crypto::Key::generate().as_bytes()));
-        configure_passkey_recovery(client, &secret, recovery_key.as_bytes()).await?;
+        configure_passkey_recovery_with_key(api, &secret, recovery_key).await?;
     }
-    let response = client.get_accounts_token().await?;
+    let response = client::accounts_token(api).await?;
     Ok(format!(
         "{}/passkeys?token={}",
         response.accounts_url,
@@ -314,16 +333,22 @@ pub async fn configure_passkey_recovery(
     secret: &str,
     recovery_key: &[u8],
 ) -> Result<()> {
-    let encrypted = secretbox::encrypt(
-        &b64::decode(secret)?,
-        &crypto::Key::try_from_slice(recovery_key)?,
-    );
+    let recovery_key = crypto::Key::try_from_slice(recovery_key)?;
+    configure_passkey_recovery_with_key(&client.api, secret, &recovery_key).await
+}
+
+async fn configure_passkey_recovery_with_key(
+    api: &Api,
+    secret: &str,
+    recovery_key: &crypto::Key,
+) -> Result<()> {
+    let encrypted = secretbox::encrypt(&b64::decode(secret)?, recovery_key);
     let request = ConfigurePasskeyRecoveryRequest {
         secret: secret.to_string(),
         user_secret_cipher: b64::encode(&encrypted.encrypted_data),
         user_secret_nonce: b64::encode(encrypted.nonce.as_bytes()),
     };
-    client.configure_passkey_recovery(&request).await
+    client::configure_passkey_recovery(api, &request).await
 }
 
 async fn complete_srp_update(

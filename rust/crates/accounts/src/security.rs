@@ -5,7 +5,9 @@ use ente_core::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Error, KeyAttributes, Result, auth, client, details, signup};
+use crate::{
+    Error, KeyAttributes, Result, auth, client, details, lifecycle, models::TwoFactorSecret, signup,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct EmailMfaStatus {
@@ -48,6 +50,22 @@ pub async fn set_email_mfa(session: &Session, enabled: bool) -> Result<()> {
             _ => error.into(),
         })?;
     Ok(())
+}
+
+pub async fn setup_two_factor(session: &Session) -> Result<TwoFactorSecret> {
+    client::setup_two_factor(&session.api).await
+}
+
+pub async fn enable_two_factor(session: &Session, secret: &str, code: &str) -> Result<()> {
+    lifecycle::enable_two_factor_with_key(&session.api, secret, &session.recovery_key, code).await
+}
+
+pub async fn disable_two_factor(session: &Session) -> Result<()> {
+    client::disable_two_factor(&session.api).await
+}
+
+pub async fn passkey_management_url(session: &Session) -> Result<String> {
+    lifecycle::passkey_management_url_with_key(&session.api, &session.recovery_key).await
 }
 
 pub async fn setup_srp(
