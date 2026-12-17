@@ -33,6 +33,19 @@ void main() {
     expect((small.width, small.height), (640, 480));
   });
 
+  test("JPEG preview limits survive rounding and isolate cached images", () {
+    final jpeg = File("photo.jpg");
+    const viewport = Size(5900, 9000);
+    const source = Size(8449, 6000);
+    final preview = ViewerJpegImage.fit(jpeg, viewport, maxSide: 6000);
+    final gallery = ViewerJpegImage.fit(jpeg, viewport);
+
+    expect(preview, isNot(gallery));
+    final capped = preview.targetSizeFor(source);
+    expect((capped.width, capped.height), (6000, 4261));
+    expect(gallery.targetSizeFor(source).width, 6337);
+  });
+
   testWidgets(
     "oriented JPEG returns to fit when it loses selection during zoom",
     (tester) async {

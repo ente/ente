@@ -443,21 +443,20 @@ mod tests {
 
     #[test]
     fn a_face_is_centred_and_zoomed_towards() {
-        let faces = [face(0.1, 0.3, 0.16, 0.12)];
+        let faces = found(&[face(0.1, 0.3, 0.16, 0.12)]);
         let ratio = 0.75 / PHONE;
-        let framing = plan(0.75, &faces);
-        assert!(close(framing.start.scale, ratio));
-        assert!(close(framing.end.scale, ratio * 1.08));
-        assert!(close(framing.start.dx, (ratio - 1.0) / 2.0));
-        for pose in [framing.start, framing.end] {
-            let [left, top, right, bottom] = on_screen(pose, ratio, &faces[0]);
-            assert!(left >= 0.0 && right <= 1.0, "{pose:?}");
-            assert!(top >= TOP && bottom <= 1.0 - BOTTOM, "{pose:?}");
+        for reverse in [false, true] {
+            let framing =
+                plan_memory_photo_framing(0.75, PHONE, Some(&faces), None, TOP, BOTTOM, reverse);
+            assert!(close(framing.start.scale, ratio));
+            assert!(close(framing.end.scale, ratio * 1.08));
+            assert!(close(framing.start.dx, (ratio - 1.0) / 2.0));
+            for pose in [framing.start, framing.end] {
+                let [left, top, right, bottom] = on_screen(pose, ratio, &faces.boxes[0]);
+                assert!(left >= 0.0 && right <= 1.0, "{pose:?}");
+                assert!(top >= TOP && bottom <= 1.0 - BOTTOM, "{pose:?}");
+            }
         }
-        assert_eq!(
-            plan_memory_photo_framing(0.75, PHONE, Some(&found(&faces)), None, TOP, BOTTOM, true),
-            framing
-        );
 
         let centred = plan(0.75, &[face(0.42, 0.3, 0.16, 0.12)]);
         assert_eq!((centred.start.dx, centred.end.dx), (0.0, 0.0));

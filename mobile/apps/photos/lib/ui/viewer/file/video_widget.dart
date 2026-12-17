@@ -270,6 +270,7 @@ class _VideoWidgetState extends State<VideoWidget> {
             ThumbnailWidget(
               widget.file,
               fit: fill > 1 ? BoxFit.cover : BoxFit.contain,
+              placeholderColor: Colors.black,
               shouldShowVideoOverlayIcon: false,
               rawThumbnail: true,
             ),
@@ -328,7 +329,9 @@ class _VideoWidgetState extends State<VideoWidget> {
     try {
       final thumbnail =
           ThumbnailInMemoryLruCache.get(widget.file) ??
-          await getThumbnail(widget.file);
+          await (widget.file.isRemoteOnlyFile
+              ? getThumbnailFromServer(widget.file)
+              : getThumbnailFromLocal(widget.file));
       if (thumbnail == null) return;
       final buffer = await ui.ImmutableBuffer.fromUint8List(thumbnail);
       try {

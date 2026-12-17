@@ -187,6 +187,7 @@ class _VideoWidgetState extends State<VideoWidget> {
                 child: ThumbnailWidget(
                   widget.file,
                   fit: scale > 1 ? BoxFit.cover : BoxFit.contain,
+                  placeholderColor: Colors.black,
                   shouldShowVideoOverlayIcon: false,
                   rawThumbnail: true,
                 ),

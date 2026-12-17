@@ -182,7 +182,11 @@ void main() {
       ..writeAsBytesSync(img.encodeJpg(img.Image(width: 1200, height: 1600)));
     file.title = "portrait.jpg";
     FileLruCache.put("${file.tag}falsefalse", jpeg);
-    final fit = ViewerJpegImage.fit(jpeg, const Size(720, 1440) * 1.15);
+    final fit = ViewerJpegImage.fit(
+      jpeg,
+      const Size(720, 1440) * 1.15,
+      maxSide: 6000,
+    );
     final detail = FileImage(jpeg);
     final viewerFinder = find.byType(ImageZoomViewer);
     ImageZoomViewer viewer() => tester.widget<ImageZoomViewer>(viewerFinder);

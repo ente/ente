@@ -892,7 +892,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
       key: const ValueKey("video_loading"),
       children: [
         Container(
-          color: widget.isFromMemories ? null : Colors.black,
+          color: Colors.black,
           constraints: const BoxConstraints.expand(),
           child: _getThumbnail(),
         ),
@@ -942,6 +942,7 @@ class _VideoWidgetNativeState extends State<VideoWidgetNative>
     return ThumbnailWidget(
       widget.file,
       fit: _memoryScale > 1 ? BoxFit.cover : BoxFit.contain,
+      placeholderColor: widget.isFromMemories ? Colors.black : null,
       shouldShowVideoOverlayIcon: false,
       rawThumbnail: true,
     );

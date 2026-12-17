@@ -633,6 +633,7 @@ class MemoriesCacheService {
     String personID, {
     required bool isCurrentUser,
   }) async {
+    clearMemoryFaces();
     bool shouldPurge(String? memoryPersonID, PeopleMemoryType? memoryType) {
       return memoryPersonID == personID ||
           (isCurrentUser &&
