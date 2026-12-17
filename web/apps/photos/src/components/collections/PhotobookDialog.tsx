@@ -250,6 +250,17 @@ export default function PhotobookDialog({
                     <Stack
                         sx={{ ...afterIntroSx, gap: 2, alignItems: "center" }}
                     >
+                        <Typography
+                            component="p"
+                            sx={{
+                                mb: { xs: 0.5, sm: 1 },
+                                color: "#eeeae3",
+                                font: '450 clamp(22px, 2.1vw, 30px)/1.2 "Outfit Variable", sans-serif',
+                                letterSpacing: "-0.025em",
+                            }}
+                        >
+                            {t("photobook_preview_caption")}
+                        </Typography>
                         <LoadingButton
                             color="accent"
                             sx={{
@@ -260,13 +271,11 @@ export default function PhotobookDialog({
                                 gap: "12px",
                                 font: '600 20px/1 "Outfit Variable", sans-serif',
                                 "&, &.Mui-disabled": {
-                                    background: "#fff",
-                                    color: "#064c16",
+                                    background: "var(--photobook-green)",
+                                    color: "#fff",
                                 },
-                                transition:
-                                    "background-color 200ms ease, transform 160ms ease",
+                                transition: "transform 160ms ease",
                                 "&:hover": {
-                                    background: "#f6f4ee",
                                     transform: "translateY(-2px)",
                                     boxShadow:
                                         "0 10px 20px -10px rgba(0, 30, 8, 0.55)",
@@ -277,12 +286,7 @@ export default function PhotobookDialog({
                             onClick={handlePrint}
                         >
                             {t("make_your_book")}
-                            <FavoriteRoundedIcon
-                                sx={{
-                                    fontSize: 20,
-                                    color: "color(display-p3 0.031373 0.760784 0.145098)",
-                                }}
-                            />
+                            <FavoriteRoundedIcon sx={{ fontSize: 20 }} />
                         </LoadingButton>
                         <Link
                             href={new URL(appURL).origin}
