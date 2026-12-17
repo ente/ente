@@ -71,7 +71,7 @@ const (
 )
 
 var checkInApps = map[string]struct{ name, helpPath string }{
-	"check_in_photos": {"Photos", "photos"},
+	"check_in_photos": {"Photos", "photos/"},
 	"check_in_locker": {"Locker", "locker/"},
 	"check_in_auth":   {"Auth", "auth/"},
 }
@@ -338,7 +338,22 @@ func (c *EmailNotificationController) SayHelloToCustomers() {
 		log.Error("Error while fetching users", err)
 		return
 	}
+	if len(users) == 0 {
+		return
+	}
+	userIDs := make([]int64, len(users))
+	for i, u := range users {
+		userIDs[i] = u.ID
+	}
+	subscribed, err := c.SubscriptionSender.Subscriptions.SubscribedUserIDs(context.Background(), userIDs, ente.ProductMailsEmailType)
+	if err != nil {
+		log.WithError(err).Error("Could not check Product Mails subscriptions for Hello")
+		return
+	}
 	for _, u := range users {
+		if !subscribed[u.ID] {
+			continue
+		}
 		lastNotificationTime, err := c.NotificationHistoryRepo.GetLastNotificationTime(u.ID, CustomerHelloTemplateID)
 		logger := log.WithFields(log.Fields{
 			"user_id": u.ID,

@@ -1536,7 +1536,7 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		emailNotificationCtrl.SayHelloToCustomers()
 	})
 
-	scheduleAndRun(c, "@every 24h", func() {
+	scheduleAndRun(c, "@every 1h", func() {
 		emailNotificationCtrl.SendOnboardingMails(timeUtil.Microseconds())
 	})
 
