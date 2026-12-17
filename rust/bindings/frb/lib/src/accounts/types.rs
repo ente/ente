@@ -1,10 +1,10 @@
-use ente_accounts::{AccountsClient as InnerClient, Error, auth, lifecycle, login, signup};
+use ente_accounts::{AccountsClient as InnerClient, Error, auth, login, signup};
 pub use ente_accounts::{
     auth::KeyAttributes,
     models::{AuthResponse, TwoFactorRecoveryResponse, TwoFactorSecret, TwoFactorType},
 };
+use ente_core::b64;
 pub use ente_core::pq::KeyAttributes as PqKeyAttributes;
-use ente_core::{b64, crypto::SecretVec};
 use flutter_rust_bridge::frb;
 
 #[frb(non_opaque)]
@@ -168,93 +168,12 @@ impl AccountsClient {
         Ok(account.secrets.into())
     }
 
-    pub async fn change_password(
-        &self,
-        token: String,
-        password: String,
-        master_key: Vec<u8>,
-        key_attributes: KeyAttributes,
-        log_out_other_devices: bool,
-    ) -> Result<KeyAttributes, AccountsError> {
-        lifecycle::change_password(
-            &self.0.with_auth_token(token),
-            lifecycle::ChangePasswordParams {
-                password: password.into(),
-                master_key: SecretVec::new(master_key),
-                key_attributes,
-                log_out_other_devices,
-            },
-        )
-        .await
-        .map_err(Into::into)
-    }
-
     pub async fn logout(&self, token: String) -> Result<(), AccountsError> {
         self.0
             .with_auth_token(token)
             .logout()
             .await
             .map_err(Into::into)
-    }
-
-    pub async fn setup_two_factor(&self, token: String) -> Result<TwoFactorSecret, AccountsError> {
-        self.0
-            .with_auth_token(token)
-            .setup_two_factor()
-            .await
-            .map_err(Into::into)
-    }
-
-    pub async fn enable_two_factor(
-        &self,
-        token: String,
-        secret: String,
-        recovery_key: Vec<u8>,
-        code: String,
-    ) -> Result<(), AccountsError> {
-        let recovery_key = SecretVec::new(recovery_key);
-        lifecycle::enable_two_factor(
-            &self.0.with_auth_token(token),
-            &secret,
-            &recovery_key,
-            &code,
-        )
-        .await
-        .map_err(Into::into)
-    }
-
-    pub async fn disable_two_factor(&self, token: String) -> Result<(), AccountsError> {
-        self.0
-            .with_auth_token(token)
-            .disable_two_factor()
-            .await
-            .map_err(Into::into)
-    }
-
-    pub async fn passkey_management_url(
-        &self,
-        token: String,
-        recovery_key: Vec<u8>,
-    ) -> Result<String, AccountsError> {
-        let recovery_key = SecretVec::new(recovery_key);
-        lifecycle::passkey_management_url(&self.0.with_auth_token(token), &recovery_key)
-            .await
-            .map_err(Into::into)
-    }
-
-    pub async fn account_details_json(&self, token: String) -> Result<String, AccountsError> {
-        let details = self
-            .0
-            .with_auth_token(token)
-            .account_details()
-            .await
-            .map_err(|error| match error {
-                Error::Http(error) if error.status_code() == Some(401) => {
-                    AccountsError::SessionInvalid
-                }
-                _ => error.into(),
-            })?;
-        serde_json::to_string(&details).map_err(|error| Error::from(error).into())
     }
 
     pub async fn set_source(&self, token: String, source: String) -> Result<(), AccountsError> {

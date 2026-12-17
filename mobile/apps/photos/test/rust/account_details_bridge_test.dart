@@ -7,6 +7,8 @@ import 'package:photos/models/user_details.dart';
 import 'package:photos/src/rust/frb_generated.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart';
 
+import 'rust_test_helpers.dart';
+
 void main() {
   final library = Platform.environment['ENTE_PHOTOS_FRB_LIBRARY'] ?? '';
   test(
@@ -17,7 +19,7 @@ void main() {
       addTearDown(() => server.close(force: true));
       server.listen((request) async {
         final response = request.response;
-        if (request.headers.value('X-Auth-Token') != 'token') {
+        if (request.headers.value('X-Auth-Token') != 'test-token') {
           response.statusCode = HttpStatus.unauthorized;
         } else {
           response.headers.contentType = ContentType.json;
@@ -34,23 +36,19 @@ void main() {
         }
         await response.close();
       });
-      final client = createAccountsClient(
-        config: AccountsClientConfig(
-          origin: 'http://127.0.0.1:${server.port}',
-          clientPackage: 'io.ente.photos',
-        ),
-      );
-      addTearDown(client.dispose);
+      final session = openTestSession(server.port);
+      addTearDown(session.dispose);
       final details = UserDetails.fromJson(
-        await client.accountDetailsJson(token: 'token'),
+        await accountDetailsJson(session: session),
       );
       expect(details.fileCount, 9);
       expect(details.referralStorageCap, 10);
       expect(details.subscription.period, 'year');
       expect(details.profileData!.isEmailMFAEnabled, isTrue);
       expect(details.profileData!.isTwoFactorEnabled, isFalse);
+      session.updateAuthToken(authToken: 'invalid');
       await expectLater(
-        client.accountDetailsJson(token: 'invalid'),
+        accountDetailsJson(session: session),
         throwsA(const AccountsError.sessionInvalid()),
       );
     },

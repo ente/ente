@@ -22,6 +22,7 @@ import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import 'package:photos/models/user_details.dart';
 import "package:photos/service_locator.dart";
+import 'package:photos/services/authenticated_session.dart';
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart'
@@ -250,10 +251,14 @@ class UserService {
   }
 
   Future<UserDetails> getUserDetails() async {
+    final email = _config.getEmail();
     _logger.info("Fetching user details");
-    final json = await _withAccountsClient(
-      (client) => client.accountDetailsJson(token: _config.getToken()!),
+    final json = await _withCurrentAccount(
+      AccountSettings.instance.host.accountDetailsJson,
     );
+    if (_config.getEmail() != email) {
+      throw const AccountsError.sessionExpired();
+    }
     final userDetails = UserDetails.fromJson(json);
     await _preferences.setString(keyUserDetails, userDetails.toJson());
 
@@ -567,15 +572,10 @@ class UserService {
     String password, {
     required bool logoutOtherDevices,
   }) async {
-    final attributes = await _withAccountsClient(
-      (client) => client.changePassword(
-        token: _config.getToken()!,
-        password: password,
-        masterKey: _config.getKey()!,
-        keyAttributes: accountsKeyAttributes(
-          _config.getKeyAttributes()!.toMap(),
-        ),
-        logOutOtherDevices: logoutOtherDevices,
+    final attributes = await _withCurrentAccount(
+      () => AccountSettings.instance.host.changePassword(
+        password,
+        logoutOtherDevices: logoutOtherDevices,
       ),
     );
     await _config.setKeyAttributes(KeyAttributes.fromMap(attributes.toMap()));
@@ -599,12 +599,20 @@ class UserService {
     await _saveUnlockedAccount(result);
   }
 
-  Future<String> passkeyManagementUrl() => _withAccountsClient(
-    (client) => client.passkeyManagementUrl(
-      token: _config.getToken()!,
-      recoveryKey: _config.getRecoveryKey(),
-    ),
-  );
+  Future<String> passkeyManagementUrl() =>
+      _withCurrentAccount(AccountSettings.instance.host.passkeyManagementUrl);
+
+  Future<T> _withCurrentAccount<T>(Future<T> Function() request) async {
+    final userID = _config.getUserID();
+    final origin = endpointConfig.endpoint;
+    final result = await request();
+    if (_config.getUserID() != userID ||
+        endpointConfig.endpoint != origin ||
+        _config.getToken() == null) {
+      throw const AccountsError.sessionExpired();
+    }
+    return result;
+  }
 
   Future<void> setRecoveryKey(KeyAttributes keyAttributes) async {
     try {
@@ -844,8 +852,8 @@ class UserService {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      final responseData = await _withAccountsClient(
-        (client) => client.setupTwoFactor(token: _config.getToken()!),
+      final responseData = await _withCurrentAccount(
+        () => accounts.setupTwoFactor(session: authenticatedSession()),
       );
       await dialog.hide();
       if (!context.mounted) return;
@@ -872,23 +880,13 @@ class UserService {
     String secret,
     String code,
   ) async {
-    Uint8List recoveryKey;
-    try {
-      recoveryKey = await getOrCreateRecoveryKey(context);
-    } catch (e) {
-      if (!context.mounted) return false;
-      await showGenericErrorBottomSheet(context: context, error: e);
-      return false;
-    }
-    if (!context.mounted) return false;
     final dialog = createProgressDialog(context, context.strings.verifying);
     await dialog.show();
     try {
-      await _withAccountsClient(
-        (client) => client.enableTwoFactor(
-          token: _config.getToken()!,
+      await _withCurrentAccount(
+        () => accounts.enableTwoFactor(
+          session: authenticatedSession(),
           secret: secret,
-          recoveryKey: recoveryKey,
           code: code,
         ),
       );
@@ -931,8 +929,8 @@ class UserService {
     );
     await dialog.show();
     try {
-      await _withAccountsClient(
-        (client) => client.disableTwoFactor(token: _config.getToken()!),
+      await _withCurrentAccount(
+        () => accounts.disableTwoFactor(session: authenticatedSession()),
       );
       await _setTwoFactor(false);
       await dialog.hide();

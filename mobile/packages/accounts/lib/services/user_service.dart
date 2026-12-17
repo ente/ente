@@ -178,13 +178,17 @@ class UserService {
   }
 
   Future<UserDetails> getUserDetails() async {
+    final email = _config.getEmail();
     final String json;
     try {
-      json = await _withAccountsClient(
-        (client) => client.accountDetailsJson(token: _config.getToken()!),
+      json = await _withCurrentAccount(
+        AccountSettings.instance.host.accountDetailsJson,
       );
     } on AccountsError_SessionInvalid {
       throw UnauthorizedError();
+    }
+    if (_config.getEmail() != email) {
+      throw const AccountsError.sessionExpired();
     }
     final userDetails = UserDetails.fromJson(json);
     await _preferences.setString(keyUserDetails, userDetails.toJson());
@@ -459,15 +463,10 @@ class UserService {
     String password, {
     required bool logoutOtherDevices,
   }) async {
-    final attributes = await _withAccountsClient(
-      (client) => client.changePassword(
-        token: _config.getToken()!,
-        password: password,
-        masterKey: _config.getKey()!,
-        keyAttributes: accountsKeyAttributes(
-          _config.getKeyAttributes()!.toMap(),
-        ),
-        logOutOtherDevices: logoutOtherDevices,
+    final attributes = await _withCurrentAccount(
+      () => AccountSettings.instance.host.changePassword(
+        password,
+        logoutOtherDevices: logoutOtherDevices,
       ),
     );
     await _config.setKeyAttributes(KeyAttributes.fromMap(attributes.toMap()));
@@ -491,12 +490,20 @@ class UserService {
     await _saveUnlockedAccount(result);
   }
 
-  Future<String> passkeyManagementUrl() => _withAccountsClient(
-    (client) => client.passkeyManagementUrl(
-      token: _config.getToken()!,
-      recoveryKey: _config.getRecoveryKey(),
-    ),
-  );
+  Future<String> passkeyManagementUrl() =>
+      _withCurrentAccount(AccountSettings.instance.host.passkeyManagementUrl);
+
+  Future<T> _withCurrentAccount<T>(Future<T> Function() request) async {
+    final userID = _config.getUserID();
+    final origin = _config.getHttpEndpoint();
+    final result = await request();
+    if (_config.getUserID() != userID ||
+        _config.getHttpEndpoint() != origin ||
+        _config.getToken() == null) {
+      throw const AccountsError.sessionExpired();
+    }
+    return result;
+  }
 
   Future<void> verifyTwoFactor(
     BuildContext context,
