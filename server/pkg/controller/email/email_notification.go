@@ -1,11 +1,11 @@
 package email
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
 	"strings"
-	stdtime "time"
 
 	"github.com/avct/uasurfer"
 	"github.com/ente/museum/ente"
@@ -24,15 +24,21 @@ type UserAccessResetter interface {
 }
 
 const (
-	welcomeSubject = "Welcome to Ente"
-	checkInSubject = "How's Ente working for you?"
-	onboardingDay  = 24 * time.MicroSecondsInOneHour
+	welcomePhotosSubject       = "Welcome to Ente Photos"
+	welcomeLockerSubject       = "Welcome to Ente Locker"
+	welcomeAuthSubject         = "Welcome to Ente Auth"
+	checkInSubject             = "Need a hand with Ente %s?"
+	firstRenewalTemplateID     = "first_renewal"
+	firstRenewalSubject        = "Your Ente plan renews soon"
+	payPalPlanEndingTemplateID = "paypal_plan_ending"
+	payPalPlanEndingSubject    = "Your Ente plan ends soon"
+	onboardingDay              = 24 * time.MicroSecondsInOneHour
 
 	WebAppFirstUploadTemplate    = "web_app_first_upload.html"
 	MobileAppFirstUploadTemplate = "mobile_app_first_upload.html"
 	FirstUploadEmailSubject      = "Congratulations! 🎉"
 
-	CustomerHelloMailLock   = "customer_hello_mail_lock"
+	onboardingMailLock      = "onboarding_mail_lock"
 	CustomerHelloSubject    = "Hello from Ente"
 	CustomerHelloTemplate   = "customer_hello.html"
 	CustomerHelloTemplateID = "customer_hello"
@@ -45,8 +51,8 @@ const (
 	FilesCollectedTemplateID = "files_collected"
 	FilesCollectedSubject    = "You've got photos!"
 
-	SubscriptionUpgradedTemplate = "subscription_upgraded.html"
-	SubscriptionUpgradedSubject  = "Thank you for choosing Ente!"
+	subscriptionUpgradedTemplateID = "subscription_upgraded"
+	SubscriptionUpgradedSubject    = "Thank you for choosing Ente!"
 
 	SubscriptionCancelledSubject        = "Good bye (?) from Ente"
 	SubscriptionCancelledTemplate       = "subscription_cancelled.html"
@@ -59,18 +65,15 @@ const (
 	LoginSuccessSubject  = "New login to your Ente account"
 	LoginSuccessTemplate = "on_login.html"
 
-	FamilyNudgeMailLock   = "family_nudge_mail_lock"
-	FamilyNudgeTemplate   = "family_nudge.html"
 	FamilyNudgeSubject    = "Share your Ente Subscription with your Family!"
 	FamilyNudgeTemplateID = "family_nudge"
-
-	LockerIntroMailLock   = "locker_intro_mail"
-	LockerIntroTemplate   = "locker_intro.html"
-	LockerIntroSubject    = "Let Ente take care of your documents"
-	LockerIntroTemplateID = "locker_intro"
 )
 
-var lockerIntroRolloutTime = stdtime.Date(2026, stdtime.November, 1, 0, 0, 0, 0, stdtime.UTC).UnixMicro()
+var checkInApps = map[string]struct{ name, helpPath string }{
+	"check_in_photos": {"Photos", "photos/"},
+	"check_in_locker": {"Locker", "locker/"},
+	"check_in_auth":   {"Auth", "auth/"},
+}
 
 type EmailNotificationController struct {
 	EmailQueue                         *repo.EmailQueueRepository
@@ -90,7 +93,7 @@ func (c *EmailNotificationController) EnqueueSignupMails(userID int64, clientPac
 	if !c.onboardingMailsEnabled() {
 		return
 	}
-	id, useWebCopy := welcomeMail(clientPackage)
+	id, subject, useWebCopy := welcomeMail(clientPackage)
 	if id == "" {
 		return
 	}
@@ -98,39 +101,77 @@ func (c *EmailNotificationController) EnqueueSignupMails(userID int64, clientPac
 	if err := c.EmailQueue.Add(userID, checkInID, now+4*onboardingDay); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("Could not queue check-in email")
 	}
-	c.SubscriptionSender.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType, id, welcomeSubject, id+".html",
+	c.SubscriptionSender.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType, id, subject, id+".html",
 		map[string]any{"UseWebCopy": useWebCopy})
 }
 
-func welcomeMail(clientPackage string) (id string, useWebCopy bool) {
+func welcomeMail(clientPackage string) (id, subject string, useWebCopy bool) {
 	pkg := clientPackage + "."
 	web := strings.HasSuffix(clientPackage, ".web")
 	desktop := strings.HasSuffix(clientPackage, ".desktop")
 	switch {
 	case strings.HasPrefix(pkg, "io.ente.frame."), strings.HasPrefix(pkg, "io.ente.photos."):
-		return "welcome_photos", web || desktop
+		return "welcome_photos", welcomePhotosSubject, web || desktop
 	case strings.HasPrefix(pkg, "io.ente.auth."):
-		return "welcome_auth", web
+		return "welcome_auth", welcomeAuthSubject, web
 	case strings.HasPrefix(pkg, "io.ente.locker."):
-		return "welcome_locker", web || desktop
+		return "welcome_locker", welcomeLockerSubject, web || desktop
 	default:
-		return "", false
+		return "", "", false
 	}
 }
 
 func (c *EmailNotificationController) onboardingMailsEnabled() bool {
-	return !viper.GetBool("internal.silent") && c.SubscriptionSender.Configured(ente.ProductMailsEmailType)
+	return c != nil && c.EmailQueue != nil && !viper.GetBool("internal.silent") &&
+		c.SubscriptionSender.Configured(ente.ProductMailsEmailType)
 }
 
-func (c *EmailNotificationController) EnqueueFirstPaymentMails(userID, now int64) {
-	if !c.onboardingMailsEnabled() {
+func (c *EmailNotificationController) EnqueueFirstPaymentMails(subscription ente.Subscription, now int64) {
+	if !c.onboardingMailsEnabled() || subscription.ExpiryTime <= now || subscription.ProductID == ente.FreePlanProductID {
 		return
 	}
+
+	userID := subscription.UserID
 	if err := c.EmailQueue.Add(userID, CustomerHelloTemplateID, now+7*onboardingDay); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("Could not queue Hello email")
 	}
 	if err := c.EmailQueue.Add(userID, FamilyNudgeTemplateID, now+15*onboardingDay); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("Could not queue Family email")
+	}
+	if subscription.PaymentProvider != ente.Paypal {
+		if err := c.EmailQueue.Add(userID, firstRenewalTemplateID, subscription.ExpiryTime-repo.RenewalLeadTime); err != nil {
+			log.WithError(err).WithField("user_id", userID).Error("Could not queue first renewal email")
+		}
+	}
+	c.sendThankYouMail(userID)
+}
+
+func (c *EmailNotificationController) sendThankYouMail(userID int64) {
+	lockName := subscriptionUpgradedTemplateID + "_" + strconv.FormatInt(userID, 10)
+	if !c.LockController.TryLock(lockName, time.MicrosecondsAfterMinutes(5)) {
+		return
+	}
+	defer c.LockController.ReleaseLock(lockName)
+
+	lastAttempt, err := c.NotificationHistoryRepo.GetLastNotificationTime(userID, subscriptionUpgradedTemplateID)
+	if err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not check first payment email history")
+		return
+	}
+	if lastAttempt > 0 {
+		return
+	}
+
+	c.SubscriptionSender.Send(context.Background(), []int64{userID}, ente.ProductMailsEmailType,
+		subscriptionUpgradedTemplateID, SubscriptionUpgradedSubject, subscriptionUpgradedTemplateID+".html", nil)
+}
+
+func (c *EmailNotificationController) EnqueuePayPalPlanEndingMail(userID, expiryTime int64) {
+	if !c.onboardingMailsEnabled() || expiryTime <= time.Microseconds() {
+		return
+	}
+	if err := c.EmailQueue.Add(userID, payPalPlanEndingTemplateID, expiryTime-repo.RenewalLeadTime); err != nil {
+		log.WithError(err).WithField("user_id", userID).Error("Could not queue PayPal plan-ending email")
 	}
 }
 
@@ -138,23 +179,49 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 	if !c.onboardingMailsEnabled() {
 		return
 	}
+	if !c.LockController.TryLock(onboardingMailLock, time.MicrosecondsAfterHours(24)) {
+		return
+	}
+	defer c.LockController.ReleaseLock(onboardingMailLock)
+
 	recipients, err := c.EmailQueue.TakeDue(now)
 	if err != nil {
 		log.WithError(err).Error("Could not take onboarding emails")
 		return
 	}
-	for id, users := range recipients {
+	for batch, users := range recipients {
+		id := batch.TemplateID
+		template := id + ".html"
 		sender := *c.SubscriptionSender
-		subject := checkInSubject
+		var subject string
+		var data map[string]any
 		switch id {
 		case CustomerHelloTemplateID:
 			sender.From = "vishnu@ente.com"
 			subject = CustomerHelloSubject
 		case FamilyNudgeTemplateID:
 			subject = FamilyNudgeSubject
+		case firstRenewalTemplateID:
+			subject = firstRenewalSubject
+			data = map[string]any{
+				"RenewalDate":   formatDate(batch.RenewalDay),
+				"BillingPeriod": cmp.Or(batch.BillingPeriod, "billing period"),
+			}
+		case payPalPlanEndingTemplateID:
+			subject = payPalPlanEndingSubject
+			data = map[string]any{"ExpiryDate": formatDate(batch.RenewalDay)}
+		default:
+			app, ok := checkInApps[id]
+			if !ok {
+				continue
+			}
+			template = "check_in.html"
+			subject = fmt.Sprintf(checkInSubject, app.name)
+			data = map[string]any{"App": app.name, "HelpPath": app.helpPath}
 		}
-		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, id+".html", nil)
+		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, template, data)
 	}
+	c.sendLegacyHelloMails()
 }
 
 func (c *EmailNotificationController) OnFirstFileUpload(userID int64, userAgent string) {
@@ -241,19 +308,6 @@ func (c *EmailNotificationController) OnFilesCollected(userID int64) {
 	c.NotificationHistoryRepo.SetLastNotificationTimeToNow(userID, FilesCollectedTemplateID)
 }
 
-func (c *EmailNotificationController) OnAccountUpgrade(userID int64) {
-	user, err := c.UserRepo.Get(userID)
-	if err != nil {
-		log.Error("Could not find user to email", err)
-		return
-	}
-	log.Info(fmt.Sprintf("Emailing on account upgrade %d", user.ID))
-	err = email.SendTemplatedEmail([]string{user.Email}, "team@ente.com", "team@ente.com", SubscriptionUpgradedSubject, SubscriptionUpgradedTemplate, nil, nil)
-	if err != nil {
-		log.Error("Error sending files collected email ", err)
-	}
-}
-
 func (c *EmailNotificationController) OnSubscriptionCancelled(userID int64) {
 	user, err := c.UserRepo.Get(userID)
 	if err != nil {
@@ -267,21 +321,32 @@ func (c *EmailNotificationController) OnSubscriptionCancelled(userID int64) {
 	}
 }
 
-func (c *EmailNotificationController) SayHelloToCustomers() {
-	log.Info("Running SayHelloToCustomers")
-	lockStatus := c.LockController.TryLock(CustomerHelloMailLock, time.MicrosecondsAfterHours(24))
-	if !lockStatus {
-		log.Error("Could not acquire lock to send customer hellos")
+func (c *EmailNotificationController) sendLegacyHelloMails() {
+	if viper.GetString("smtp.host") == "" {
 		return
 	}
-	defer c.LockController.ReleaseLock(CustomerHelloMailLock)
 
 	users, err := c.UserRepo.GetUsersWhoUpgradedNDaysAgo(7)
 	if err != nil {
 		log.Error("Error while fetching users", err)
 		return
 	}
+	if len(users) == 0 {
+		return
+	}
+	userIDs := make([]int64, len(users))
+	for i, u := range users {
+		userIDs[i] = u.ID
+	}
+	subscribed, err := c.SubscriptionSender.Subscriptions.SubscribedUserIDs(context.Background(), userIDs, ente.ProductMailsEmailType)
+	if err != nil {
+		log.WithError(err).Error("Could not check Product Mails subscriptions for Hello")
+		return
+	}
 	for _, u := range users {
+		if !subscribed[u.ID] {
+			continue
+		}
 		lastNotificationTime, err := c.NotificationHistoryRepo.GetLastNotificationTime(u.ID, CustomerHelloTemplateID)
 		logger := log.WithFields(log.Fields{
 			"user_id": u.ID,
@@ -295,7 +360,7 @@ func (c *EmailNotificationController) SayHelloToCustomers() {
 			continue
 		}
 		logger.Info("Sending hello email to customer")
-		err = email.SendTemplatedEmail([]string{u.Email}, "vishnu@ente.com", "vishnu@ente.com", CustomerHelloSubject, CustomerHelloTemplate, nil, nil)
+		err = email.SendTemplatedEmailV2([]string{u.Email}, "vishnu@ente.com", "vishnu@ente.com", CustomerHelloSubject, "base_v2.html", CustomerHelloTemplate, nil, nil)
 		if err != nil {
 			logger.Info("Error notifying", err)
 			continue
@@ -346,68 +411,4 @@ func (c *EmailNotificationController) SendStorageLimitExceededMails() {
 
 func (c *EmailNotificationController) setStorageLimitExceededMailerJobStatus(isSending bool) {
 	c.isSendingStorageLimitExceededMails = isSending
-}
-
-func (c *EmailNotificationController) NudgePaidSubscriberForFamily() {
-	log.Info("Running NudgePaidSubscriberForFamily")
-	lockStatus := c.LockController.TryLock(FamilyNudgeMailLock, time.MicrosecondsAfterHours(24))
-	if !lockStatus {
-		log.Error("Could not acquire lock to send family nudge mails")
-		return
-	}
-	defer c.LockController.ReleaseLock(FamilyNudgeMailLock)
-
-	users, err := c.UserRepo.GetUsersWhoUpgradedNDaysAgo(30)
-	if err != nil {
-		log.Error("Error while fetching users", err)
-		return
-	}
-	for _, u := range users {
-		lastNotificationTime, err := c.NotificationHistoryRepo.GetLastNotificationTime(u.ID, FamilyNudgeTemplateID)
-		logger := log.WithFields(log.Fields{
-			"user_id": u.ID,
-			"email":   u.Email,
-		})
-
-		if err != nil {
-			logger.Error("Could not fetch last notification time", err)
-			continue
-		}
-
-		if lastNotificationTime > 0 {
-			continue
-		}
-
-		if u.FamilyAdminID != nil {
-			continue
-		}
-
-		logger.Info("Sending family nudge mail to paid subscriber")
-		err = email.SendTemplatedEmail([]string{u.Email}, "team@ente.com", "team@ente.com", FamilyNudgeSubject, FamilyNudgeTemplate, nil, nil)
-		if err != nil {
-			logger.Info("Error notifying", err)
-			continue
-		}
-		c.NotificationHistoryRepo.SetLastNotificationTimeToNow(u.ID, FamilyNudgeTemplateID)
-	}
-}
-
-func (c *EmailNotificationController) SendLockerIntroMails(now int64) {
-	if viper.GetBool("internal.silent") || !c.SubscriptionSender.Configured(ente.ProductMailsEmailType) {
-		return
-	}
-	log.Info("Running SendLockerIntroMails")
-	if !c.LockController.TryLock(LockerIntroMailLock, time.MicrosecondsAfterHours(24)) {
-		log.Error("Could not acquire lock to send Locker intro mails")
-		return
-	}
-	defer c.LockController.ReleaseLock(LockerIntroMailLock)
-
-	userIDs, err := c.NotificationHistoryRepo.GetLockerIntroCandidates(lockerIntroRolloutTime, now, LockerIntroTemplateID)
-	if err != nil {
-		log.WithError(err).Error("Could not fetch Locker intro candidates")
-		return
-	}
-	c.SubscriptionSender.Send(context.Background(), userIDs, ente.ProductMailsEmailType,
-		LockerIntroTemplateID, LockerIntroSubject, LockerIntroTemplate, nil)
 }
