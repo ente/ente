@@ -89,68 +89,52 @@ impl AccountsClient {
             .map_err(Into::into)
     }
 
+    pub async fn prepare_login(
+        &self,
+        email: String,
+    ) -> Result<Option<PasswordLogin>, AccountsError> {
+        Ok(match login::login_method(&self.0, &email).await? {
+            login::LoginMethod::EmailCode { .. } => None,
+            login::LoginMethod::Password(attributes) => Some(PasswordLogin(attributes)),
+        })
+    }
+
     pub async fn verify_email(
         &self,
         email: String,
         code: String,
         source: Option<String>,
-    ) -> Result<AuthResponse, AccountsError> {
-        self.0
-            .verify_email(&email, &code, source.as_deref())
-            .await
-            .map_err(Into::into)
-    }
-
-    pub async fn get_srp_attributes(&self, email: String) -> Result<SrpAttributes, AccountsError> {
-        self.0
-            .get_srp_attributes(&email)
-            .await
-            .map(SrpAttributes::from)
-            .map_err(Into::into)
+    ) -> Result<LoginResult, AccountsError> {
+        Ok(
+            login::verify_email(&self.0, &email, &code, source.as_deref())
+                .await?
+                .into(),
+        )
     }
 
     pub async fn login_with_password(
         &self,
-        attributes: SrpAttributes,
+        login: &PasswordLogin,
         password: String,
-    ) -> Result<PasswordLogin, AccountsError> {
-        let (response, kek) = self
-            .0
-            .login_with_srp(&password, &attributes.try_into()?)
-            .await?;
-        Ok(PasswordLogin {
-            response,
-            key_encryption_key: kek.into_vec(),
-        })
+    ) -> Result<LoginResult, AccountsError> {
+        Ok(login::login_with_password(&self.0, &login.0, &password)
+            .await?
+            .into())
     }
 
     pub async fn verify_totp(
         &self,
-        session_id: String,
+        challenge: &LoginChallenge,
         code: String,
-    ) -> Result<AuthResponse, AccountsError> {
-        self.0
-            .verify_totp(&session_id, &code)
-            .await
-            .map_err(Into::into)
+    ) -> Result<LoginResult, AccountsError> {
+        Ok(challenge.0.verify_totp(&self.0, &code).await?.into())
     }
 
     pub async fn poll_passkey(
         &self,
-        session_id: String,
-    ) -> Result<Option<AuthResponse>, AccountsError> {
-        self.0
-            .check_passkey_status(&session_id)
-            .await
-            .map_err(Into::into)
-    }
-
-    pub fn start_signup(
-        &self,
-        email: String,
-        response: AuthResponse,
-    ) -> Result<Signup, AccountsError> {
-        Ok(Signup(signup::Signup::verified(email, response)?))
+        challenge: &LoginChallenge,
+    ) -> Result<Option<LoginResult>, AccountsError> {
+        Ok(challenge.0.poll_passkey(&self.0).await?.map(Into::into))
     }
 
     pub async fn finish_signup(&self, signup: &Signup) -> Result<SignupResult, AccountsError> {
@@ -175,26 +159,13 @@ impl AccountsClient {
         Ok(account.secrets.into())
     }
 
-    pub fn finish_login(
-        &self,
-        response: AuthResponse,
-        key_encryption_key: Option<Vec<u8>>,
-    ) -> Result<LoginCompletion, AccountsError> {
-        let kek = key_encryption_key.map(SecretVec::new);
-        Ok(login::finish_encrypted_login(&response, kek.as_deref())?.into())
-    }
-
     pub fn recover_account(
         &self,
         response: AuthResponse,
         recovery_key: String,
-    ) -> Result<RecoveredAccount, AccountsError> {
+    ) -> Result<UnlockedAccount, AccountsError> {
         let account = login::recover_account(&response, &recovery_key)?;
-        Ok(RecoveredAccount {
-            master_key: b64::encode(&account.secrets.master_key),
-            secret_key: b64::encode(&account.secrets.secret_key),
-            token: b64::encode_url_safe(&account.secrets.token),
-        })
+        Ok(account.secrets.into())
     }
 
     pub async fn change_password(
@@ -297,10 +268,11 @@ impl AccountsClient {
     pub async fn get_two_factor_recovery(
         &self,
         two_factor_type: TwoFactorType,
-        session_id: String,
+        challenge: &LoginChallenge,
     ) -> Result<TwoFactorRecoveryResponse, AccountsError> {
-        self.0
-            .get_two_factor_recovery(&session_id, two_factor_type)
+        challenge
+            .0
+            .recovery(&self.0, two_factor_type)
             .await
             .map_err(Into::into)
     }
@@ -308,68 +280,33 @@ impl AccountsClient {
     pub async fn recover_two_factor(
         &self,
         two_factor_type: TwoFactorType,
-        session_id: String,
+        challenge: &LoginChallenge,
         recovery_response: TwoFactorRecoveryResponse,
         recovery_key: String,
-    ) -> Result<AuthResponse, AccountsError> {
-        lifecycle::recover_two_factor(
-            &self.0,
-            two_factor_type,
-            &session_id,
-            &recovery_response,
-            &recovery_key,
-        )
-        .await
-        .map(Into::into)
-        .map_err(Into::into)
+    ) -> Result<LoginResult, AccountsError> {
+        Ok(challenge
+            .0
+            .recover(&self.0, two_factor_type, &recovery_response, &recovery_key)
+            .await?
+            .into())
     }
 }
 
-#[frb(non_opaque)]
-pub struct SrpAttributes {
-    pub srp_user_id: String,
-    pub srp_salt: String,
-    pub mem_limit: u64,
-    pub ops_limit: u32,
-    pub kek_salt: String,
-    pub is_email_mfa_enabled: bool,
-}
+#[frb(opaque)]
+pub struct PasswordLogin(auth::SrpAttributes);
 
-impl From<auth::SrpAttributes> for SrpAttributes {
-    fn from(value: auth::SrpAttributes) -> Self {
-        Self {
-            srp_user_id: value.srp_user_id.to_string(),
-            srp_salt: value.srp_salt,
-            mem_limit: value.mem_limit,
-            ops_limit: value.ops_limit,
-            kek_salt: value.kek_salt,
-            is_email_mfa_enabled: value.is_email_mfa_enabled,
-        }
+#[frb(opaque)]
+pub struct LoginChallenge(Box<login::LoginChallenge>);
+
+impl LoginChallenge {
+    #[frb(sync)]
+    pub fn passkey_url(
+        &self,
+        client_package: String,
+        redirect: String,
+    ) -> Result<String, AccountsError> {
+        Ok(self.0.passkey_url(&client_package, &redirect)?)
     }
-}
-
-impl TryFrom<SrpAttributes> for auth::SrpAttributes {
-    type Error = ente_accounts::Error;
-
-    fn try_from(value: SrpAttributes) -> Result<Self, Self::Error> {
-        Ok(Self {
-            srp_user_id: value
-                .srp_user_id
-                .parse()
-                .map_err(|_| Error::InvalidInput("Invalid SRP user ID".into()))?,
-            srp_salt: value.srp_salt,
-            mem_limit: value.mem_limit,
-            ops_limit: value.ops_limit,
-            kek_salt: value.kek_salt,
-            is_email_mfa_enabled: value.is_email_mfa_enabled,
-        })
-    }
-}
-
-#[frb(non_opaque)]
-pub struct PasswordLogin {
-    pub response: AuthResponse,
-    pub key_encryption_key: Vec<u8>,
 }
 
 #[frb(opaque)]
@@ -390,16 +327,40 @@ pub struct SignupResult {
 }
 
 #[frb(non_opaque)]
-pub enum LoginCompletion {
-    PasswordRequired,
-    Unlocked { account: UnlockedAccount },
+pub enum LoginResult {
+    Signup {
+        user_id: i64,
+        signup: Signup,
+    },
+    SecondFactor {
+        challenge: LoginChallenge,
+        passkey_session_id: Option<String>,
+        totp_available: bool,
+    },
+    PasswordRequired {
+        response: Box<AuthResponse>,
+    },
+    Unlocked {
+        response: Box<AuthResponse>,
+        account: UnlockedAccount,
+    },
 }
 
-impl From<login::LoginCompletion> for LoginCompletion {
-    fn from(completion: login::LoginCompletion) -> Self {
-        match completion {
-            login::LoginCompletion::PasswordRequired => Self::PasswordRequired,
-            login::LoginCompletion::Unlocked(account) => Self::Unlocked {
+impl From<login::LoginResult> for LoginResult {
+    fn from(result: login::LoginResult) -> Self {
+        match result {
+            login::LoginResult::Signup(signup) => Self::Signup {
+                user_id: signup.user_id,
+                signup: Signup(*signup),
+            },
+            login::LoginResult::SecondFactor(challenge) => Self::SecondFactor {
+                passkey_session_id: challenge.passkey_session_id().map(str::to_owned),
+                totp_available: challenge.totp_available(),
+                challenge: LoginChallenge(challenge),
+            },
+            login::LoginResult::PasswordRequired(response) => Self::PasswordRequired { response },
+            login::LoginResult::Unlocked { response, account } => Self::Unlocked {
+                response,
                 account: account.secrets.into(),
             },
         }
@@ -471,13 +432,6 @@ pub struct _PqKeyAttributes {
     pub public_key: String,
     pub encrypted_secret_key: String,
     pub secret_key_decryption_nonce: String,
-}
-
-#[frb(non_opaque)]
-pub struct RecoveredAccount {
-    pub master_key: String,
-    pub secret_key: String,
-    pub token: String,
 }
 
 #[frb(mirror(TwoFactorSecret))]

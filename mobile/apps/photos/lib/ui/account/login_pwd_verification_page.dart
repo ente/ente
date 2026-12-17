@@ -15,9 +15,9 @@ import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/email_util.dart";
 
 class LoginPasswordVerificationPage extends StatefulWidget {
-  final SrpAttributes srpAttributes;
+  final PasswordLogin login;
 
-  const LoginPasswordVerificationPage({super.key, required this.srpAttributes});
+  const LoginPasswordVerificationPage({super.key, required this.login});
 
   @override
   State<LoginPasswordVerificationPage> createState() =>
@@ -46,6 +46,7 @@ class _LoginPasswordVerificationPageState
 
   @override
   void dispose() {
+    widget.login.dispose();
     _passwordFocusNode.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -164,9 +165,9 @@ class _LoginPasswordVerificationPageState
         await dialog.hide();
         return;
       }
-      await UserService.instance.verifyEmailViaPassword(
+      await UserService.instance.loginWithPassword(
         context,
-        widget.srpAttributes,
+        widget.login,
         password,
         dialog,
       );

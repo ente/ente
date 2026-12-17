@@ -23,12 +23,16 @@ enum PasswordEntryMode { set, update, reset }
 
 class PasswordEntryPage extends StatefulWidget {
   final PasswordEntryMode mode;
-  final Signup? signup;
+  final LoginResult_Signup? registration;
 
-  const PasswordEntryPage({required this.mode, super.key}) : signup = null;
+  const PasswordEntryPage({required this.mode, super.key})
+    : assert(mode != PasswordEntryMode.set),
+      registration = null;
 
-  const PasswordEntryPage.signup(Signup this.signup, {super.key})
-    : mode = PasswordEntryMode.set;
+  const PasswordEntryPage.signup(
+    LoginResult_Signup this.registration, {
+    super.key,
+  }) : mode = PasswordEntryMode.set;
 
   @override
   State<PasswordEntryPage> createState() => _PasswordEntryPageState();
@@ -63,7 +67,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   @override
   void dispose() {
     _retrySignup?.dispose();
-    widget.signup?.dispose();
+    widget.registration?.signup.dispose();
     _passwordStrengthTimer?.cancel();
     _confirmPasswordTimer?.cancel();
     _passwordController1.dispose();
@@ -416,12 +420,21 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   Future<void> _finishSignup(String password) async {
     final dialog = createProgressDialog(
       context,
-      context.strings.generatingEncryptionKeys,
+      _retrySignup == null
+          ? context.strings.generatingEncryptionKeys
+          : context.strings.pleaseWait,
     );
     await dialog.show();
     var signup = _retrySignup;
     try {
-      signup ??= await widget.signup!.prepare(password: password);
+      if (signup == null) {
+        final registration = widget.registration!;
+        signup = await registration.signup.prepare(password: password);
+        if (!mounted) return;
+        await Configuration.instance.markRecoveryKeyPending(
+          registration.userId.toInt(),
+        );
+      }
       if (!mounted) return;
       final result = await UserService.instance.finishSignup(signup);
       if (!mounted) return;

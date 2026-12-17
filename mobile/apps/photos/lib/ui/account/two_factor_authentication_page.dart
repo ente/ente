@@ -8,14 +8,9 @@ import "package:photos/ui/account/onboarding_page_scaffold.dart";
 import 'package:photos/ui/lifecycle_event_handler.dart';
 
 class TwoFactorAuthenticationPage extends StatefulWidget {
-  final String sessionID;
-  final Uint8List? keyEncryptionKey;
+  final LoginChallenge challenge;
 
-  const TwoFactorAuthenticationPage(
-    this.sessionID, {
-    this.keyEncryptionKey,
-    super.key,
-  });
+  const TwoFactorAuthenticationPage(this.challenge, {super.key});
 
   @override
   State<TwoFactorAuthenticationPage> createState() =>
@@ -100,9 +95,8 @@ class _TwoFactorAuthenticationPageState
             // ignore: unawaited_futures
             UserService.instance.recoverTwoFactor(
               context,
-              widget.sessionID,
+              widget.challenge,
               TwoFactorType.totp,
-              keyEncryptionKey: widget.keyEncryptionKey,
             );
           },
         ),
@@ -111,12 +105,7 @@ class _TwoFactorAuthenticationPageState
   }
 
   Future<void> _verifyTwoFactorCode(String code) async {
-    await UserService.instance.verifyTwoFactor(
-      context,
-      widget.sessionID,
-      code,
-      keyEncryptionKey: widget.keyEncryptionKey,
-    );
+    await UserService.instance.verifyTwoFactor(context, widget.challenge, code);
     if (!mounted) return;
     if (ModalRoute.of(context)?.isCurrent ?? false) {
       _pinController.clear();

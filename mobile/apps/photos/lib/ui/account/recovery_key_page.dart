@@ -40,7 +40,7 @@ class RecoveryKeyPage extends StatefulWidget {
   static void showForSignup(BuildContext context, String recoveryKey) {
     final navigator = Navigator.of(context);
     Future<void> onDone() async {
-      await Configuration.instance.setShouldShowRecoveryKey(false);
+      await Configuration.instance.clearPendingRecoveryKey();
       if (!navigator.mounted) return;
       await navigator.pushAndRemoveUntil(
         MaterialPageRoute<void>(

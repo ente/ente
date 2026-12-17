@@ -162,9 +162,16 @@ class _HomeWidgetState extends State<HomeWidget> {
     });
   }
 
-  void _handleMissingRecoveryKey() {
-    if (Configuration.instance.isMissingRecoveryKey) {
+  void _handleRecoveryKey() {
+    final config = Configuration.instance;
+    if (config.isMissingRecoveryKey) {
       Bus.instance.fire(TriggerLogoutEvent());
+    } else if (config.shouldShowRecoveryKey &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      RecoveryKeyPage.showForSignup(
+        context,
+        CryptoUtil.bin2hex(config.getRecoveryKey()),
+      );
     }
   }
 
@@ -227,7 +234,7 @@ class _HomeWidgetState extends State<HomeWidget> {
       _startWithoutAccount = false;
       unawaited(localSettings.setLocalGalleryOnboardingPending(false));
       setState(() {});
-      _handleMissingRecoveryKey();
+      _handleRecoveryKey();
       if (!isLocalGalleryMode) {
         flagService.flags;
       }
@@ -353,14 +360,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _handleMissingRecoveryKey();
-      final config = Configuration.instance;
-      if (config.shouldShowRecoveryKey) {
-        RecoveryKeyPage.showForSignup(
-          context,
-          CryptoUtil.bin2hex(config.getRecoveryKey()),
-        );
-      }
+      _handleRecoveryKey();
     });
   }
 

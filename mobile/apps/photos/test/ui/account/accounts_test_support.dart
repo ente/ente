@@ -4,7 +4,6 @@ import "dart:io";
 import "package:dio/dio.dart";
 import "package:ente_base/models/accounts.dart";
 import "package:flutter/services.dart";
-import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/configuration.dart";
@@ -18,7 +17,6 @@ Future<void> initializeAccountsTest(
   Map<String, Object> initialPreferences = const {},
 }) async {
   EntePhotosRust.initMock(api: _FakePhotosRustApi(client));
-  FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({
     Configuration.emailKey: "person@example.com",
     ...initialPreferences,
@@ -78,7 +76,7 @@ class FakeAccountsClient extends Fake implements AccountsClient {
   }
 
   @override
-  Future<AuthResponse> verifyEmail({
+  Future<LoginResult> verifyEmail({
     required String email,
     required String code,
     String? source,

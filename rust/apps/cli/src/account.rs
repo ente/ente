@@ -3,7 +3,11 @@ use std::{collections::BTreeMap, io::Write};
 use anyhow::{Context, Result, ensure};
 use dialoguer::{Confirm, Password, console::Term};
 use ente_accounts::{
-    DEFAULT_API_ORIGIN, lifecycle::TwoFactorSetup, security, sessions, signup::Signup,
+    DEFAULT_API_ORIGIN,
+    lifecycle::TwoFactorSetup,
+    login::{LoginResult, verify_email},
+    security, sessions,
+    signup::Signup,
 };
 use ente_core::{b64, crypto::Key};
 use serde::{Deserialize, Serialize};
@@ -136,7 +140,7 @@ pub async fn create(args: CreateArgs, options: &Options) -> Result<(State, usize
             );
         }
         let mut supplied = credentials.as_mut().and_then(|input| input.otp.take());
-        let response = loop {
+        loop {
             let code = Zeroizing::new(if interactive {
                 Password::new()
                     .with_prompt("Email verification code")
@@ -144,16 +148,19 @@ pub async fn create(args: CreateArgs, options: &Options) -> Result<(State, usize
             } else {
                 supplied.take().context("creation requires otp in --input; request it with account request-otp --email EMAIL")?
             });
-            match client.verify_email(&email, &code, None).await {
-                Ok(response) => break response,
+            match verify_email(&client, &email, &code, None).await {
+                Ok(LoginResult::Signup(signup)) => break *signup,
+                Ok(_) => {
+                    return Err(ente_accounts::Error::AccountAlreadyExists).context(
+                        "cannot create this account; use account login for an existing account",
+                    );
+                }
                 Err(ente_accounts::Error::IncorrectEmailVerificationCode) if interactive => {
                     eprintln!("Incorrect verification code. Try again.")
                 }
                 Err(error) => return Err(error.into()),
             }
-        };
-        Signup::verified(email.clone(), response)
-            .context("cannot create this account; use account login for an existing account")?
+        }
     };
     let password = Zeroizing::new(match credentials.as_mut() {
         Some(input) => std::mem::take(&mut input.password),

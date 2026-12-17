@@ -33,6 +33,10 @@ void main() {
     }
   }
 
+  PasswordEntryPage signupPage() => PasswordEntryPage.signup(
+    LoginResult_Signup(userId: 1, signup: FakeSignup(client)),
+  );
+
   Widget app(Widget home, {Locale? locale}) {
     return MaterialApp(
       theme: lightThemeData,
@@ -166,7 +170,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 20);
     addTearDown(tester.view.reset);
     client.requests.clear();
-    await tester.pumpWidget(app(PasswordEntryPage.signup(FakeSignup(client))));
+    await tester.pumpWidget(app(signupPage()));
     await settle(tester);
     final context = tester.element(find.byType(PasswordEntryPage));
     final fields = find.byType(TextField);
@@ -234,9 +238,7 @@ void main() {
     "signup retries the same keys without asking for the password again",
     (tester) async {
       client.requests.clear();
-      await tester.pumpWidget(
-        app(PasswordEntryPage.signup(FakeSignup(client))),
-      );
+      await tester.pumpWidget(app(signupPage()));
       await settle(tester);
       final context = tester.element(find.byType(PasswordEntryPage));
       final fields = find.byType(TextField);
@@ -262,7 +264,7 @@ void main() {
   testWidgets("set password pairs the new password with the account email", (
     tester,
   ) async {
-    await tester.pumpWidget(app(PasswordEntryPage.signup(FakeSignup(client))));
+    await tester.pumpWidget(app(signupPage()));
     await settle(tester);
     final group = tester.state<AutofillGroupState>(find.byType(AutofillGroup));
     final hints = group.autofillClients.expand(
@@ -282,12 +284,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(
-      app(
-        PasswordEntryPage.signup(FakeSignup(client)),
-        locale: const Locale("fr"),
-      ),
-    );
+    await tester.pumpWidget(app(signupPage(), locale: const Locale("fr")));
     await settle(tester);
 
     final context = tester.element(find.byType(PasswordEntryPage));

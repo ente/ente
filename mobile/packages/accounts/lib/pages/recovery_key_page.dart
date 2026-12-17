@@ -66,7 +66,7 @@ class RecoveryKeyPage extends StatefulWidget {
   }) {
     final navigator = Navigator.of(context);
     Future<void> onDone() async {
-      await config.setShouldShowRecoveryKey(false);
+      await config.clearPendingRecoveryKey();
       if (homePage == null || !navigator.mounted) return;
       unawaited(
         navigator.pushAndRemoveUntil(
@@ -92,7 +92,7 @@ class RecoveryKeyPage extends StatefulWidget {
             ),
           ),
         ),
-        (route) => route.isFirst,
+        (route) => homePage == null || route.isFirst,
       ),
     );
   }

@@ -25,14 +25,15 @@ class PasswordEntryPage extends StatefulWidget {
   final BaseConfiguration config;
   final PasswordEntryMode mode;
   final BaseHomePage homePage;
-  final Signup? signup;
+  final LoginResult_Signup? registration;
 
   const PasswordEntryPage(this.config, this.mode, this.homePage, {super.key})
-    : signup = null;
+    : assert(mode != PasswordEntryMode.set),
+      registration = null;
 
   const PasswordEntryPage.signup(
     this.config,
-    Signup this.signup,
+    LoginResult_Signup this.registration,
     this.homePage, {
     super.key,
   }) : mode = PasswordEntryMode.set;
@@ -99,7 +100,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   @override
   void dispose() {
     _retrySignup?.dispose();
-    widget.signup?.dispose();
+    widget.registration?.signup.dispose();
     super.dispose();
   }
 
@@ -533,12 +534,19 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
     _isSettingPassword = true;
     final dialog = createProgressDialog(
       context,
-      context.strings.generatingEncryptionKeysTitle,
+      _retrySignup == null
+          ? context.strings.generatingEncryptionKeysTitle
+          : context.strings.pleaseWait,
     );
     await dialog.show();
     var signup = _retrySignup;
     try {
-      signup ??= await widget.signup!.prepare(password: password);
+      if (signup == null) {
+        final registration = widget.registration!;
+        signup = await registration.signup.prepare(password: password);
+        if (!mounted) return;
+        await widget.config.markRecoveryKeyPending(registration.userId.toInt());
+      }
       if (!mounted) return;
       final result = await UserService.instance.finishSignup(signup);
       if (!mounted) return;
@@ -557,7 +565,6 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       if (!mounted) {
         return;
       }
-      _isSettingPassword = false;
       if (_autoSubmitting) setState(() => _autoSubmitting = false);
       if (e == const AccountsError.alreadyRegistered() ||
           e == const AccountsError.sessionInvalid() ||
@@ -588,6 +595,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
         showGenericErrorDialog(context: context, error: e);
       }
     } finally {
+      _isSettingPassword = false;
       if (_retrySignup == null) signup?.dispose();
     }
   }
