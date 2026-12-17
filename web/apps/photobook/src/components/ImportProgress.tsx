@@ -112,8 +112,9 @@ export default function ImportProgress() {
                                 }}
                             >
                                 {fromPhotos
-                                    ? "Loading your photos..."
-                                    : "Importing your photos..."}
+                                    ? "Loading your photos"
+                                    : "Importing your photos"}
+                                <span className={styles.dots}>...</span>
                             </Typography>
                             <LinearProgress
                                 variant="determinate"

@@ -45,7 +45,7 @@ textarea {
     }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
     [data-workspace-view] main > div {
         animation: book-content-appear 140ms ease-out;
     }

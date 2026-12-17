@@ -564,3 +564,28 @@ test("expiry keeps the preview and blocks printing a missing original", async ({
     await dialog.getByText("Close", { exact: true }).click();
     await expect(dialog).toBeHidden();
 });
+
+test.describe("mobile photobook preview", () => {
+    test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
+
+    test("one tap opens the cover to the first spread", async ({ page }) => {
+        const { url } = await photosAlbum(page);
+        await page.clock.install();
+        await page.goto(url);
+        const preview = page.getByRole("main", { name: /Photobook preview/ });
+        await expect(preview).toHaveAccessibleName("Photobook preview: Cover");
+        await expect(
+            preview.getByRole("button", { name: "Previous spread" }),
+        ).toBeDisabled();
+        const cover = await preview
+            .locator('[data-preview-cover="front"]:visible')
+            .boundingBox();
+        if (!cover) throw new Error("Front cover is not visible");
+        await page.touchscreen.tap(
+            cover.x + cover.width * 0.75,
+            cover.y + cover.height / 2,
+        );
+        await page.clock.runFor(1200);
+        await expect(preview).toHaveAccessibleName("Photobook preview: 1");
+    });
+});

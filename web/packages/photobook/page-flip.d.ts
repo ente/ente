@@ -40,6 +40,8 @@ declare module "page-flip" {
         };
         getRender(): { getRect(): { pageWidth: number; height: number } };
         getFlipController(): {
+            fold(point: { x: number; y: number }): void;
+            stopMove(): void;
             getCalculation(): {
                 getDirection(): number;
                 getFlippingProgress(): number;
