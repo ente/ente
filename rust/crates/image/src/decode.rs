@@ -220,9 +220,44 @@ fn decode_reader_with_image_crate<R>(
 where
     R: BufRead + Seek,
 {
+    if reader.format() == Some(ImageFormat::Jpeg) {
+        let mut input = reader.into_inner();
+        // Keep the extra encoded copy bounded and off the normal JPEG path.
+        const MAX_JPEG_REPAIR_BYTES: u64 = 32 * 1024 * 1024;
+        let length = input.seek(std::io::SeekFrom::End(0))?;
+        if (3..=MAX_JPEG_REPAIR_BYTES).contains(&length) {
+            input.seek(std::io::SeekFrom::End(-2))?;
+            let mut end = [0; 2];
+            input.read_exact(&mut end)?;
+            if end != [0xff, 0xd9] {
+                input.rewind()?;
+                let mut bytes = Vec::new();
+                // One scan over the encoded input, only for this recovery path.
+                (&mut input).take(length).read_to_end(&mut bytes)?;
+                if bytes.len() as u64 == length
+                    && crate::jpeg::repair_missing_end_marker(&mut bytes)
+                {
+                    return decode_with_image_decoder(
+                        ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg)
+                            .into_decoder()?,
+                    );
+                }
+            }
+        }
+        input.rewind()?;
+        return decode_with_image_decoder(
+            ImageReader::with_format(input, ImageFormat::Jpeg).into_decoder()?,
+        );
+    }
+
+    decode_with_image_decoder(reader.into_decoder()?)
+}
+
+fn decode_with_image_decoder(
+    mut decoder: impl ImageDecoder,
+) -> image::ImageResult<DecodedDynamicImage> {
     // ente_heic decodes lazily into DynamicImage's output buffer, so the
-    // decoder must remain intact through `from_decoder`.
-    let mut decoder = reader.into_decoder()?;
+    // decoder must remain intact through from_decoder.
     let (width, height) = decoder.dimensions();
     ensure_within_decode_pixel_cap(width, height)?;
     ensure_within_decode_alloc_cap(decoder.total_bytes())?;

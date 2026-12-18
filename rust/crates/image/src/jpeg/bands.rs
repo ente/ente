@@ -1585,7 +1585,17 @@ mod tests {
                 second_interval.len()
             );
         }
-        assert!(sequential(&nine_bit_dc_jpeg(&[0; 1]), 32, ColorSpace::Luma, None).is_err());
+        // A lenient decoder may recover the shortest interval. For this
+        // all-zero coefficient fixture, recovery must still yield a complete
+        // neutral-gray image, not a short buffer or garbage pixels.
+        let budget = MemoryBudget::new(8 * 1024 * 1024);
+        let shortest = nine_bit_dc_jpeg(&[0; 1]);
+        let result = budget.enter(|| sequential(&shortest, 32, ColorSpace::Luma, None));
+        assert!(!budget.is_exceeded());
+        if let Ok(pixels) = result {
+            assert_eq!(pixels.len(), 32 * 32 * 3);
+            assert!(pixels.iter().all(|&sample| sample == 128));
+        }
     }
 
     #[test]

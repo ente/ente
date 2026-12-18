@@ -120,6 +120,18 @@ pub(crate) fn decode(
     }
 }
 
+// Only synthesize an end marker for an unterminated scan, never for a
+// complete JPEG with trailing data or a JPEG with multiple scans.
+pub(crate) fn repair_missing_end_marker(bytes: &mut Vec<u8>) -> bool {
+    if !bytes.starts_with(SIGNATURE)
+        || !read_scan(bytes).is_ok_and(|scan| scan.data_end == bytes.len())
+    {
+        return false;
+    }
+    bytes.extend_from_slice(END_OF_IMAGE);
+    true
+}
+
 fn input_bytes(file_bytes: u64) -> u64 {
     file_bytes
         .saturating_add(END_OF_IMAGE.len() as u64)
@@ -1038,25 +1050,37 @@ mod tests {
     }
 
     #[test]
-    fn missing_end_markers_decode_like_the_full_decoder() {
+    fn missing_end_markers_decode_like_the_intact_jpeg() {
         let bytes = encode_jpeg(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
+        let intact = decode_image_from_bytes(&bytes).unwrap();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("image.jpg");
         for length in [bytes.len() - 2, bytes.len() - 1] {
             let truncated = &bytes[..length];
             std::fs::write(&path, truncated).unwrap();
-            let full = decode_image_from_bytes(truncated).unwrap();
+            let from_bytes = decode_image_from_bytes(truncated).unwrap();
+            let from_path = crate::decode::decode_image_from_path(path.to_str().unwrap()).unwrap();
+            for full in [&from_bytes, &from_path] {
+                assert_eq!(full.dimensions, intact.dimensions);
+                assert!(full.rgb == intact.rgb, "full decode at length {length}");
+            }
             for input in [
                 ImageInput::Bytes(truncated),
                 ImageInput::Path(path.to_str().unwrap()),
             ] {
-                assert_eq!(
-                    decode_bounded(input, options(6000)).unwrap().image.rgb,
-                    full.rgb,
-                    "length {length}"
+                let bounded = decode_bounded(input, options(6000)).unwrap().image;
+                assert_eq!(bounded.dimensions, intact.dimensions);
+                assert!(
+                    bounded.rgb == intact.rgb,
+                    "bounded decode at length {length}"
                 );
             }
         }
+        let mut trailing = bytes;
+        trailing.extend_from_slice(b"trailing metadata");
+        let before = trailing.clone();
+        assert!(!repair_missing_end_marker(&mut trailing));
+        assert_eq!(trailing, before);
     }
 
     #[test]
