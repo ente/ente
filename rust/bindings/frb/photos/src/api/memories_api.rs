@@ -19,6 +19,11 @@ pub fn select_memory_video_end_card_photos(photo_slots: Vec<bool>) -> Option<Vec
 }
 
 #[frb(sync)]
+pub fn select_memory_collage_photos(items: Vec<(u32, f64)>) -> Vec<u32> {
+    memories::select_memory_collage_photos(&items)
+}
+
+#[frb(sync)]
 pub fn is_junk_album_name(name: String) -> bool {
     memories::is_junk_album_name(&name)
 }
