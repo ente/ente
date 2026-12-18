@@ -53,6 +53,7 @@ import {
     generateAndSaveInteractiveKeyAttributes,
     type KeyAttributes,
 } from "ente-accounts/services/user";
+import { isExtension } from "ente-base/app";
 import { LoadingIndicator } from "ente-base/components/loaders";
 import { useBaseContext } from "ente-base/context";
 import { isDevBuild } from "ente-base/env";
@@ -341,7 +342,7 @@ const Page: React.FC = () => {
         // navigating to the passkey verification URL. Show a spinner on web
         // so that the VerifyingPasskey component does not flash before the
         // redirect completes.
-        if (!globalThis.electron) {
+        if (!globalThis.electron && !isExtension) {
             return <LoadingIndicator />;
         }
 

@@ -62,6 +62,8 @@ jobs:
 
             - run: _ENTE_IS_DESKTOP=1 npm exec --workspace photos -- next build --webpack
 
+            - run: npm run build:auth-extension
+
             - run: node scripts/lint.mjs
 
             - run: npm test

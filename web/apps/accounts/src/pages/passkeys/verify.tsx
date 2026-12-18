@@ -37,6 +37,7 @@ const Page = () => {
         | "lockerRolloutLimitReached"
         | "needUserFocus"
         | "waitingForUser"
+        | "verified"
         | "redirectingWeb"
         | "redirectingApp";
 
@@ -45,7 +46,7 @@ const Page = () => {
     // Safari can reject WebAuthn on a newly opened page as unfocused.
     // Preserve the server response so a user click can retry the browser step.
     interface Continuation {
-        redirectURL: URL;
+        redirectURL: URL | undefined;
         clientPackage: string;
         passkeySessionID: string;
         beginResponse: BeginPasskeyAuthenticationResponse;
@@ -66,17 +67,26 @@ const Page = () => {
 
         const searchParams = new URLSearchParams(window.location.search);
 
+        const clientPackage = nullToUndefined(
+            searchParams.get("clientPackage"),
+        );
+        const pollOnly = searchParams.get("pollOnly") === "true";
         const redirect = nullToUndefined(searchParams.get("redirect"));
         const redirectURL = parseRedirectURLParam(redirect);
-        if (!redirectURL) {
+        if (pollOnly) {
+            if (
+                clientPackage !== "io.ente.auth.web" ||
+                redirect !== undefined
+            ) {
+                setStatus("unknownRedirect");
+                return;
+            }
+        } else if (!redirectURL) {
             log.error(`Redirect '${redirect}' is not whitelisted`);
             setStatus("unknownRedirect");
             return;
         }
 
-        const clientPackage = nullToUndefined(
-            searchParams.get("clientPackage"),
-        );
         if (!clientPackage) {
             setStatus("unrecoverableFailure");
             return;
@@ -158,6 +168,12 @@ const Page = () => {
             return;
         }
 
+        if (!redirectURL) {
+            window.history.replaceState(null, "", window.location.pathname);
+            setStatus("verified");
+            return;
+        }
+
         setStatus(isHTTP(redirectURL) ? "redirectingWeb" : "redirectingApp");
 
         setSuccessRedirectURL(
@@ -232,7 +248,8 @@ const Page = () => {
         ),
         needUserFocus: <Verify onVerify={handleVerify} />,
         waitingForUser: <WaitingForUser />,
-        redirectingWeb: <RedirectingWeb />,
+        verified: <PasskeyVerified pollOnly />,
+        redirectingWeb: <PasskeyVerified />,
         redirectingApp: <RedirectingApp onRetry={handleRedirectAgain} />,
     };
 
@@ -436,13 +453,26 @@ const WaitingImgContainer = styled("div")`
     margin-block-start: 1rem;
 `;
 
-const RedirectingWeb: React.FC = () => (
+const PasskeyVerified: React.FC<{ pollOnly?: boolean }> = ({ pollOnly }) => (
     <ContentPaper>
         <InfoIcon color="accent" fontSize="large" />
         <Typography variant="h5">{t("passkey_verified")}</Typography>
         <Typography sx={{ color: "text.muted" }}>
-            {t("redirecting_back_to_app")}
+            {pollOnly
+                ? t("passkey_return_to_auth", {
+                      checkStatus: t("check_status"),
+                  })
+                : t("redirecting_back_to_app")}
         </Typography>
+        {pollOnly && (
+            <FocusVisibleButton
+                fullWidth
+                color="accent"
+                onClick={() => window.close()}
+            >
+                {t("close_tab")}
+            </FocusVisibleButton>
+        )}
     </ContentPaper>
 );
 

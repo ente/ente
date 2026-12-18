@@ -1,3 +1,4 @@
+import { clearExtensionUnlock, isExtensionPopup } from "@/services/extension";
 import { openMobileAppDownload } from "@/utils/mobile-app";
 import {
     Cancel01Icon,
@@ -5,6 +6,7 @@ import {
     MoreVerticalIcon,
     Search01Icon,
     SmartPhone01Icon,
+    SquareLock01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -15,6 +17,7 @@ import {
     Menu,
     MenuItem,
     Stack,
+    type Theme,
 } from "@mui/material";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { useBaseContext } from "ente-base/context";
@@ -96,6 +99,7 @@ const TopBar: React.FC<TopBarProps> = ({ searchTerm, onSearchTermChange }) => (
         <Box sx={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>
             <SearchField value={searchTerm} onChange={onSearchTermChange} />
         </Box>
+        {isExtensionPopup() && <ExtensionLock />}
         <AccountMenu />
     </Stack>
 );
@@ -206,6 +210,33 @@ const SearchField: React.FC<SearchFieldProps> = ({ value, onChange }) => {
 const searchShortcutLabel = () =>
     /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
+const ExtensionLock = () => {
+    const { onGenericError } = useBaseContext();
+
+    const handleLock = () => {
+        void clearExtensionUnlock().then(
+            () => window.location.reload(),
+            onGenericError,
+        );
+    };
+
+    return (
+        <FocusVisibleButton
+            color="secondary"
+            aria-label={t("lock")}
+            title={t("lock")}
+            onClick={handleLock}
+            sx={toolbarButtonSx}
+        >
+            <HugeiconsIcon
+                icon={SquareLock01Icon}
+                size={18}
+                strokeWidth={1.8}
+            />
+        </FocusVisibleButton>
+    );
+};
+
 const AccountMenu: React.FC = () => {
     const { logout, showMiniDialog } = useBaseContext();
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -235,21 +266,7 @@ const AccountMenu: React.FC = () => {
                 aria-haspopup="menu"
                 aria-expanded={!!anchorEl}
                 onClick={(e) => setAnchorEl(e.currentTarget)}
-                sx={(theme) => ({
-                    minWidth: 0,
-                    width: 36,
-                    height: 36,
-                    p: 0,
-                    flexShrink: 0,
-                    borderRadius: "10px",
-                    color: "text.base",
-                    backgroundColor: islandSurfaceLight,
-                    "&:hover": { backgroundColor: "#ececec" },
-                    ...theme.applyStyles("dark", {
-                        backgroundColor: controlDark,
-                        "&:hover": { backgroundColor: "#2b2b2b" },
-                    }),
-                })}
+                sx={toolbarButtonSx}
             >
                 <HugeiconsIcon
                     icon={MoreVerticalIcon}
@@ -306,6 +323,22 @@ const AccountMenu: React.FC = () => {
         </>
     );
 };
+
+const toolbarButtonSx = (theme: Theme) => ({
+    minWidth: 0,
+    width: 36,
+    height: 36,
+    p: 0,
+    flexShrink: 0,
+    borderRadius: "10px",
+    color: "text.base",
+    backgroundColor: islandSurfaceLight,
+    "&:hover": { backgroundColor: "#ececec" },
+    ...theme.applyStyles("dark", {
+        backgroundColor: controlDark,
+        "&:hover": { backgroundColor: "#2b2b2b" },
+    }),
+});
 
 const menuItemSx = {
     gap: 1.5,
