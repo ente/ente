@@ -51,7 +51,7 @@ class _LayflatBookState extends State<LayflatBook>
     _intro?.cancel();
     final next = _position.value.round() + 1;
     if (_manual ||
-        _sheetAnimation?.isForwardOrCompleted == false ||
+        _sheetAnimation?.isCompleted == false ||
         _position.isAnimating ||
         MediaQuery.disableAnimationsOf(context) ||
         next > 4 ||
