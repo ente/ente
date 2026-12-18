@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 
 use ente_core::crypto::Key;
+use ente_core::http;
 use ente_frb_lib::session::Session;
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
@@ -33,6 +34,7 @@ pub enum MlDbError {
     Index { message: String },
     StaleClusteringRun { message: String },
     Forbidden { message: String },
+    Network { message: String },
     Other { message: String },
 }
 
@@ -63,20 +65,29 @@ impl From<ml_store::Error> for MlDbError {
     }
 }
 
-impl From<ml_data::HydrateError> for MlDbError {
-    fn from(error: ml_data::HydrateError) -> Self {
+impl MlDbError {
+    fn from_ml_data(error: ml_data::Error, map_forbidden: bool) -> Self {
         match error {
-            ml_data::HydrateError::Store(error) => Self::from(error),
-            ml_data::HydrateError::Download(ml_data::Error::Http(error))
-                if error.status_code() == Some(403) =>
-            {
+            ml_data::Error::Http(error @ http::Error::Network(_)) => Self::Network {
+                message: ente_core::error::chain(&error),
+            },
+            ml_data::Error::Http(error) if map_forbidden && error.status_code() == Some(403) => {
                 Self::Forbidden {
                     message: ente_core::error::chain(&error),
                 }
             }
-            ml_data::HydrateError::Download(error) => Self::Other {
-                message: ente_core::error::chain(&error),
+            other => Self::Other {
+                message: ente_core::error::chain(&other),
             },
+        }
+    }
+}
+
+impl From<ml_data::HydrateError> for MlDbError {
+    fn from(error: ml_data::HydrateError) -> Self {
+        match error {
+            ml_data::HydrateError::Store(error) => Self::from(error),
+            ml_data::HydrateError::Download(error) => Self::from_ml_data(error, true),
         }
     }
 }
@@ -85,6 +96,7 @@ impl From<ml_commit::Error> for MlDbError {
     fn from(error: ml_commit::Error) -> Self {
         match error {
             ml_commit::Error::Store(error) => Self::from(error),
+            ml_commit::Error::Data(error) => Self::from_ml_data(error, false),
             other => Self::Other {
                 message: ente_core::error::chain(&other),
             },
@@ -1397,9 +1409,8 @@ impl MlStore {
 
 #[cfg(test)]
 mod tests {
-    use ente_vecdb::VecDbError;
-
     use ente_core::http;
+    use ente_vecdb::VecDbError;
 
     use super::{FillOutcome, FillReport, MlDbError, ml_data, ml_db, ml_store};
 
@@ -1523,6 +1534,7 @@ mod tests {
                         | MlDbError::Index { message }
                         | MlDbError::StaleClusteringRun { message }
                         | MlDbError::Forbidden { message }
+                        | MlDbError::Network { message }
                         | MlDbError::Other { message } => message,
                     };
                     panic!("unexpected MlDbError: {message}");
