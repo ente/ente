@@ -1,0 +1,1 @@
+- Improved clustering for better face recognition out of the box
