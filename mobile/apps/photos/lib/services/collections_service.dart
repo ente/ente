@@ -944,6 +944,23 @@ class CollectionsService {
     return collectionKey;
   }
 
+  Future<Uri> createPhotobookURL(int collectionID, Uri origin) async {
+    final key = CryptoUtil.generateKey();
+    final wrapped = CryptoUtil.encryptSync(
+      _shareableCollectionKey(collectionID),
+      key,
+    );
+    final code = await collectionShareGateway.createPhotobookImport(
+      collectionID: collectionID,
+      encryptedKey: CryptoUtil.bin2base64(wrapped.encryptedData!),
+      keyDecryptionNonce: CryptoUtil.bin2base64(wrapped.nonce!),
+    );
+    final fragment = Uri(
+      queryParameters: {"code": code, "key": CryptoUtil.bin2base64(key)},
+    ).query;
+    return origin.resolve("/app").replace(fragment: fragment);
+  }
+
   SealedCollectionKey _sealCollectionKey(
     int collectionID,
     PublicKeys recipient,

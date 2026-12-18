@@ -343,6 +343,7 @@ void main() {
         await _pumpAlbum(tester, collection);
         await _expectCover(tester, file, count: 1);
 
+        expect(find.byTooltip("Make a photobook"), findsOneWidget);
         if (isOwner) {
           collection.mMdVersion = 1;
           collection.magicMetadata = CollectionMagicMetadata(
@@ -358,6 +359,7 @@ void main() {
           CollectionUpdatedEvent(1, [], "test_hide", type: EventType.hide),
         );
         await tester.pumpAndSettle();
+        expect(find.byTooltip("Make a photobook"), findsNothing);
         await tester.tap(find.byTooltip("More"));
         await tester.pumpAndSettle();
         expect(find.byType(BottomSheetComponent), findsOneWidget);
@@ -369,6 +371,86 @@ void main() {
       },
     );
   }
+
+  testWidgets("photobook requires a printable photo in the album", (
+    tester,
+  ) async {
+    final collection = _collection();
+    final book = find.byTooltip("Make a photobook");
+    await _pumpAlbum(tester, collection);
+    await _expectCover(tester, null, count: 0);
+    expect(book, findsNothing);
+    await _disposeAlbum(tester);
+
+    final video = _file(4)..fileType = FileType.video;
+    final raw = _file(3)..title = "capture.dng";
+    final local = _file(2, uploaded: false);
+    await tester.runAsync(
+      () => FilesDB.instance.insertMultiple([video, raw, local]),
+    );
+    await _pumpAlbum(tester, collection);
+    await _expectCover(tester, video, count: 3);
+    expect(book, findsNothing);
+
+    final photo = _file(1)..title = "photo.JPG";
+    await tester.runAsync(() => FilesDB.instance.insertMultiple([photo]));
+    Bus.instance.fire(CollectionUpdatedEvent(1, [photo], "addedPhoto"));
+    await _expectCover(tester, video, count: 4);
+    expect(book, findsOneWidget);
+
+    await tester.runAsync(
+      () => FilesDB.instance.deleteFilesFromCollection(1, [1]),
+    );
+    Bus.instance.fire(
+      CollectionUpdatedEvent(
+        1,
+        [photo],
+        "removePhoto",
+        type: EventType.deletedFromRemote,
+      ),
+    );
+    await _expectCover(tester, video, count: 3);
+    expect(book, findsNothing);
+    final live = _file(1)
+      ..fileType = FileType.livePhoto
+      ..title = "live.zip";
+    await tester.runAsync(() => FilesDB.instance.insertMultiple([live]));
+    Bus.instance.fire(CollectionUpdatedEvent(1, [live], "addedLivePhoto"));
+    await _expectCover(tester, video, count: 4);
+    expect(book, findsOneWidget);
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets(
+    "photobook is hidden for archived albums and non-internal users",
+    (tester) async {
+      final file = _file(1);
+      await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
+      for (final collection in [
+        _collection()
+          ..mMdVersion = 1
+          ..magicMetadata = CollectionMagicMetadata(
+            visibility: archiveVisibility,
+          ),
+        _collection(ownerID: 2)
+          ..sharedMmdVersion = 1
+          ..sharedMagicMetadata = ShareeMagicMetadata(
+            visibility: archiveVisibility,
+          ),
+      ]) {
+        await _pumpAlbum(tester, collection);
+        await _expectCover(tester, file, count: 1);
+        expect(find.byTooltip("Make a photobook"), findsNothing);
+        await _disposeAlbum(tester);
+      }
+      await localSettings.setInternalUserDisabled(true);
+      addTearDown(() => localSettings.setInternalUserDisabled(false));
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file, count: 1);
+      expect(find.byTooltip("Make a photobook"), findsNothing);
+      await _disposeAlbum(tester);
+    },
+  );
 
   testWidgets("paints the pinned date flush with the album app bar", (
     tester,
@@ -567,7 +649,7 @@ void main() {
       final selectedFiles = tester
           .widget<GalleryAppBarWidget>(find.byType(GalleryAppBarWidget))
           .selectedFiles;
-      expect(find.byType(AlbumCoverActionButton), findsNWidgets(2));
+      expect(find.byType(AlbumCoverActionButton), findsNWidgets(3));
       expect(find.byTooltip("Sort"), findsNothing);
       await tester.tap(find.byTooltip("More"));
       await tester.pumpAndSettle();
@@ -625,7 +707,7 @@ void main() {
         padding.value,
         MediaQuery.paddingOf(tester.element(find.byType(Gallery))).bottom,
       );
-      expect(find.byType(AlbumCoverActionButton), findsNWidgets(2));
+      expect(find.byType(AlbumCoverActionButton), findsNWidgets(3));
       expect(find.byTooltip("Sort"), findsNothing);
 
       collection.pubMagicMetadata = CollectionPubMagicMetadata(asc: true);
@@ -1497,6 +1579,16 @@ const _onePixelPng =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  bool crateApiPhotobookApiPhotobookHasPhotos({
+    required List<(int, String)> files,
+  }) => files.any(
+    (file) =>
+        file.$1 == FileType.livePhoto.index ||
+        (file.$1 == FileType.image.index &&
+            file.$2.toLowerCase().endsWith(".jpg")),
+  );
+
   @override
   int crateApiMetadataApiPhotoLocalTime({
     required int creationTime,
