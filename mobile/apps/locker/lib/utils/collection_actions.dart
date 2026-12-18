@@ -13,6 +13,7 @@ import 'package:locker/services/collections/collections_service.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import "package:locker/services/configuration.dart";
 import "package:locker/services/trash/trash_service.dart";
+import "package:locker/ui/components/collection_sort_sheet.dart";
 import "package:locker/ui/components/delete_confirmation_sheet.dart";
 import 'package:locker/ui/components/locker_progress_dialog.dart';
 import "package:locker/ui/components/subscription_required_sheet.dart";
@@ -109,6 +110,38 @@ class CollectionActions {
         }
       },
     );
+  }
+
+  static Future<void> sortCollection(
+    BuildContext context,
+    Collection collection,
+  ) async {
+    final wasAscending = collection.pubMagicMetadata.isNameAscending;
+    final ascending = await showCollectionSortSheet(
+      context,
+      ascending: wasAscending,
+    );
+    if (ascending == null || ascending == wasAscending || !context.mounted) {
+      return;
+    }
+
+    final progressDialog = await showLockerProgressDialog(
+      context,
+      context.strings.pleaseWait,
+    );
+    try {
+      await CollectionService.instance.updateNameSort(
+        collection,
+        ascending: ascending,
+      );
+      await progressDialog.hide();
+    } catch (error) {
+      await progressDialog.hide();
+
+      if (context.mounted) {
+        await showLockerErrorSheet(context, error);
+      }
+    }
   }
 
   static Future<void> deleteMultipleCollections(
