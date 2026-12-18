@@ -129,7 +129,7 @@ class LocalSettings {
   static const _kLocalGalleryOnboardingPending =
       "ls.local_gallery_onboarding_pending";
   static const _kDeletePreference = "delete_preference";
-  static const _kShareModeDefault = "share_mode_default_v1";
+  static const _kShareModeDefault = "share_mode_default_v2";
   static const _kSharedPhotoLocationWarningDismissed =
       "shared_photo_location_warning_dismissed";
   static const _kMediaManagementHintDeleteAttempts =

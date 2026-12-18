@@ -23,7 +23,7 @@ final class ShareLinkChoice extends ShareSheetChoice {
 Future<ShareSheetChoice?> showShareOptionsSheet(
   BuildContext context, {
   required ShareMode? currentDefault,
-  Future<void> Function(ShareMode mode)? onSaveDefault,
+  Future<void> Function(ShareMode? mode)? onSaveDefault,
   bool canSendLink = false,
   int? itemCount,
   void Function(ModalRoute<ShareSheetChoice>?)? onRoute,
@@ -45,10 +45,12 @@ Future<ShareSheetChoice?> showShareOptionsSheet(
   await route?.completed;
   onRoute?.call(null);
   if (!context.mounted) return null;
-  if (choice is ShareFileChoice &&
-      choice.saveAsDefault &&
-      onSaveDefault != null) {
-    await onSaveDefault(choice.mode);
+  if (choice is ShareFileChoice && onSaveDefault != null) {
+    if (choice.saveAsDefault) {
+      await onSaveDefault(choice.mode);
+    } else if (currentDefault != null) {
+      await onSaveDefault(null);
+    }
   }
   return choice;
 }
@@ -70,7 +72,13 @@ class ShareOptionsSheet extends StatefulWidget {
 }
 
 class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
-  bool _saveAsDefault = true;
+  late bool _saveAsDefault;
+
+  @override
+  void initState() {
+    super.initState();
+    _saveAsDefault = widget.currentDefault != null;
+  }
 
   void _select(ShareSheetChoice choice) {
     if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -97,14 +105,8 @@ class _ShareOptionsSheetState extends State<ShareOptionsSheet> {
     return "$label (i)";
   }
 
-  String? _tagFor(ShareMode mode) {
-    if (widget.currentDefault == null) {
-      return mode == ShareMode.withoutMetadata
-          ? pendingTranslation("Recommended")
-          : null;
-    }
-    return widget.currentDefault == mode ? pendingTranslation("Default") : null;
-  }
+  String? _tagFor(ShareMode mode) =>
+      widget.currentDefault == mode ? pendingTranslation("Default") : null;
 
   @override
   Widget build(BuildContext context) {
