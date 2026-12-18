@@ -2,8 +2,8 @@ import "dart:math";
 import "dart:typed_data";
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart";
+import "package:material_ui/material_ui.dart";
 
 class BackupStatusIndicator extends StatelessWidget {
   const BackupStatusIndicator({

@@ -295,7 +295,7 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         )
         .listen((event) {
           final latest = _latestUpload;
-          if (latest != null && !_isUploadOfAnotherFile(event, latest.file)) {
+          if (latest != null && !_isRedundantUploadEvent(event, latest.file)) {
             _checkHomeGallery().ignore();
           }
         });
@@ -303,12 +303,14 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
     super.initState();
   }
 
-  bool _isUploadOfAnotherFile(Event event, EnteFile latest) {
+  bool _isRedundantUploadEvent(Event event, EnteFile latest) {
     return event is FilesUpdatedEvent &&
         (event.source == "uploadCompleted" || event.source == "fileUpload") &&
         event.updatedFiles.isNotEmpty &&
         event.updatedFiles.every(
-          (file) => file.uploadedFileID != latest.uploadedFileID,
+          (file) =>
+              file.uploadedFileID != latest.uploadedFileID ||
+              file.collectionID == latest.collectionID,
         );
   }
 

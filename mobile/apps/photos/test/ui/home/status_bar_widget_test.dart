@@ -3,9 +3,9 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/errors.dart";
