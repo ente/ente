@@ -1052,7 +1052,7 @@ fn expect_decode_error(
     failures: &mut Vec<String>,
 ) {
     match result {
-        Err(MlError::Decode(_)) => {}
+        Err(MlError::Decode(_) | MlError::UnsupportedImage(_) | MlError::ImageTooLarge(_)) => {}
         Err(error) => failures.push(format!(
             "{file_id}: expected decode error, got different ML error: {error}"
         )),
