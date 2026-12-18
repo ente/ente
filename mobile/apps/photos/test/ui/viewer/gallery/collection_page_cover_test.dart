@@ -5,6 +5,7 @@ import "dart:ui" as ui;
 
 import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
+import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
@@ -82,7 +83,8 @@ import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart
 import "package:photos/ui/viewer/gallery/state/search_filter_data_provider.dart";
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
-import "package:photos/ui/viewer/photobook/layflat_book.dart";
+import "package:photos/ui/viewer/photobook/book_binding.dart";
+import "package:photos/ui/viewer/photobook/preview_book.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -433,7 +435,7 @@ void main() {
       }
       expect(requestedSizes, [thumbnailLargeSize]);
       final photo = find.descendant(
-        of: find.byType(LayflatBook),
+        of: find.byType(PreviewBook),
         matching: find.byType(RawImage),
       );
       int? renderedWidth() =>
@@ -504,7 +506,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     final coverPhoto = find.descendant(
-      of: find.byType(LayflatBook),
+      of: find.byType(PreviewBook),
       matching: find.byType(ThumbnailWidget),
     );
     expect(tester.widget<ThumbnailWidget>(coverPhoto).file, same(files.last));
@@ -531,7 +533,16 @@ void main() {
     expect(find.text("Add photos to preview your photobook"), findsOneWidget);
     expect(find.text("Learn more"), findsOneWidget);
     expect(find.text("Make your book"), findsNothing);
-    expect(find.byType(LayflatBook), findsNothing);
+    final illustratedCover = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is BookBoard,
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is HugeIcon && widget.icon == HugeIcons.strokeRoundedImage01,
+      ),
+    );
+    expect(illustratedCover, findsOneWidget);
     await _disposeAlbum(tester);
   });
 
