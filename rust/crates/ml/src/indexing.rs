@@ -548,7 +548,7 @@ mod tests {
         };
         assert!(matches!(
             decode_image(&source, too_large, "file_id=1"),
-            Err(MlError::Decode(_))
+            Err(MlError::ImageTooLarge(_))
         ));
         let invalid = BoundedDecodeOptions {
             max_side: 0,
@@ -673,8 +673,8 @@ mod tests {
         };
 
         match analyze_image(req) {
-            Err(MlError::Decode(_)) => {}
-            other => panic!("expected a decode error, got {other:?}"),
+            Err(MlError::UnsupportedImage(_)) => {}
+            other => panic!("expected an unsupported image error, got {other:?}"),
         }
     }
 

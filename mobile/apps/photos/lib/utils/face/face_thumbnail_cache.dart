@@ -256,9 +256,7 @@ Future<Map<String, Uint8List>?> getCachedFaceCrops(
         );
         await Future.delayed(backoff);
         _logger.fine(
-          "Error getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()}, retrying (attempt ${fetchAttempt + 1}) in ${backoff.inMilliseconds} ms",
-          e,
-          s,
+          "Error getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()}, retrying (attempt ${fetchAttempt + 1}) in ${backoff.inMilliseconds} ms: $e",
         );
         return getCachedFaceCrops(
           enteFile,
@@ -274,7 +272,7 @@ Future<Map<String, Uint8List>?> getCachedFaceCrops(
         s,
       );
     } else {
-      _logger.severe(
+      _logger.info(
         "Stopped getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()} due to $e",
       );
     }
@@ -450,8 +448,21 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
     faceIds.add(e.key);
     faceBoxes.add(e.value);
   }
-  final List<Uint8List> faceCrop = await FaceThumbnailGenerator.instance
-      .generateFaceThumbnails(imagePath, faceBoxes);
+  final List<Uint8List> faceCrop;
+  try {
+    faceCrop = await FaceThumbnailGenerator.instance.generateFaceThumbnails(
+      imagePath,
+      faceBoxes,
+    );
+  } on UnsupportedFaceThumbnailException {
+    if (useFullFile && file.fileType != FileType.video && file.isUploaded) {
+      _logger.info(
+        "Full image unsupported for face crops, falling back to thumbnail for ${file.tag}",
+      );
+      return _getFaceCrops(file, faceBoxeMap, useFullFile: false);
+    }
+    rethrow;
+  }
   final Map<String, Uint8List> result = {};
   for (int i = 0; i < faceCrop.length; i++) {
     result[faceIds[i]] = faceCrop[i];

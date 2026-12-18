@@ -352,7 +352,10 @@ fn task_error(error: impl std::fmt::Display) -> RustMlError {
 impl From<MlError> for RustMlError {
     fn from(value: MlError) -> Self {
         match value {
-            MlError::Decode(message) | MlError::Image(message) => Self::InvalidImage { message },
+            MlError::Decode(message)
+            | MlError::UnsupportedImage(message)
+            | MlError::ImageTooLarge(message)
+            | MlError::Image(message) => Self::InvalidImage { message },
             MlError::CorruptModel(message) => Self::CorruptModel { message },
             MlError::InvalidRequest(message)
             | MlError::Preprocess(message)
