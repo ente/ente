@@ -15,6 +15,7 @@ import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
     show PlatformInt64;
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:image/image.dart" as img;
 import "package:material_ui/material_ui.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
@@ -57,6 +58,7 @@ import "package:photos/services/machine_learning/face_ml/person/person_service.d
 import "package:photos/settings/local_settings.dart";
 import "package:photos/src/rust/api/ml_db_api.dart"
     show MlStore, VectorPrecision;
+import "package:photos/src/rust/api/photobook_api.dart";
 import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/collections/album/row_item.dart";
 import "package:photos/ui/collections/collection_list_page.dart";
@@ -79,6 +81,7 @@ import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart
 import "package:photos/ui/viewer/gallery/state/search_filter_data_provider.dart";
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
+import "package:photos/ui/viewer/photobook/layflat_book.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -371,6 +374,87 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    "photobook keeps the small thumbnail visible until the large one is ready",
+    (tester) async {
+      final file = _file(17)..pubMmdEncodedJson = '{"w":1024,"h":1024}';
+      await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file);
+
+      Uint8List thumbnail(int size) =>
+          img.encodePng(img.Image(width: size, height: size));
+      final small = thumbnail(thumbnailSmallSize);
+      ThumbnailInMemoryLruCache.clearCache(file);
+      ThumbnailInMemoryLruCache.put(file, small, thumbnailSmallSize);
+      addTearDown(() => ThumbnailInMemoryLruCache.clearCache(file));
+      await precacheTestImage(
+        Image.memory(small, cacheHeight: thumbnailSmallSize).image,
+      );
+
+      final large = Completer<Uint8List>();
+      final requestedSizes = <int>[];
+      const channel = MethodChannel("com.fluttercandies/photo_manager");
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case "fetchEntityProperties":
+            return {
+              "id": file.localID,
+              "type": 1,
+              "width": 1024,
+              "height": 1024,
+            };
+          case "assetExists":
+            return true;
+          case "getThumb":
+            expect(call.arguments["id"], file.localID);
+            requestedSizes.add(call.arguments["option"]["width"] as int);
+            return large.future;
+          default:
+            throw StateError("Unexpected photo manager call: ${call.method}");
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.tap(find.byTooltip("Make a photobook"));
+      for (var i = 0; i < 100 && requestedSizes.isEmpty; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(requestedSizes, [thumbnailLargeSize]);
+      final photo = find.descendant(
+        of: find.byType(LayflatBook),
+        matching: find.byType(RawImage),
+      );
+      int? renderedWidth() =>
+          tester.renderObject<RenderImage>(photo).image?.width;
+      expect(renderedWidth(), thumbnailSmallSize);
+      await tester.pump(const Duration(seconds: 4));
+      expect(renderedWidth(), thumbnailSmallSize);
+
+      large.complete(thumbnail(thumbnailLargeSize));
+      await tester.idle();
+      await tester.pump();
+      for (var i = 0; i < 100 && renderedWidth() != thumbnailLargeSize; i++) {
+        expect(renderedWidth(), thumbnailSmallSize);
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(renderedWidth(), thumbnailLargeSize);
+      await _disposeAlbum(tester);
+    },
+  );
 
   testWidgets("photobook requires a printable photo in the album", (
     tester,
@@ -1579,6 +1663,22 @@ const _onePixelPng =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  Future<List<List<PhotobookSlot>>> crateApiPhotobookApiPhotobookPreview({
+    required List<PhotobookFile> files,
+  }) async => [
+    [
+      PhotobookSlot(
+        fileId: files.single.id,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+      ),
+    ],
+    [],
+  ];
+
   @override
   bool crateApiPhotobookApiPhotobookHasPhotos({
     required List<(int, String)> files,

@@ -162,6 +162,69 @@ test("Photos seals an album key only when it opens the album's name", async () =
     }
 });
 
+test("Photos creates a photobook link that opens the wrapped album key", async () => {
+    const masterKey = await generateKey();
+    const albumKey = await generateKey();
+    const name = await encryptBox(btoa("Trip"), albumKey);
+    const session = await photos.openSession({
+        baseUrl: "http://localhost",
+        authToken: "test-token",
+        masterKeyB64: masterKey,
+        ...(await sessionKeyAttributes(masterKey)),
+    });
+    const code = "import+/=&%";
+    let box: { encryptedData: string; nonce: string } | undefined;
+    mockFetch(async (request) => {
+        expect(request.url).toBe("http://localhost/photobook/import");
+        expect(request.method).toBe("POST");
+        expect(request.headers.get("X-Auth-Token")).toBe("test-token");
+        const body = (await request.json()) as {
+            collectionID: number;
+            encryptedKey: string;
+            keyDecryptionNonce: string;
+        };
+        expect(Object.keys(body).sort()).toEqual([
+            "collectionID",
+            "encryptedKey",
+            "keyDecryptionNonce",
+        ]);
+        expect(body.collectionID).toBe(9);
+        box = {
+            encryptedData: body.encryptedKey,
+            nonce: body.keyDecryptionNonce,
+        };
+        return Response.json({ code });
+    });
+    const link = (key: string) =>
+        photos.createPhotobookImportLink(
+            session,
+            9,
+            key,
+            name.encryptedData,
+            name.nonce,
+            "https://book.example",
+        );
+    try {
+        await expect(link(masterKey)).rejects.toMatchObject({
+            name: "CollectionKeyNotShareable",
+        });
+        expect(box).toBeUndefined();
+        const url = new URL(await link(albumKey));
+        expect(url.origin + url.pathname + url.search).toBe(
+            "https://book.example/app",
+        );
+        const params = new URLSearchParams(url.hash.slice(1));
+        expect(params.get("code")).toBe(code);
+        expect(await photos.decryptBox(box!, params.get("key")!)).toBe(
+            albumKey,
+        );
+        mockFetch(() => new Response(null, { status: 403 }));
+        await expect(link(albumKey)).rejects.toThrow("HTTP 403");
+    } finally {
+        session.free();
+    }
+});
+
 test("Photos gets its PQ key and reopens with it from the key attributes", async () => {
     const masterKey = await generateKey();
     const input = await sessionKeyAttributes(masterKey);

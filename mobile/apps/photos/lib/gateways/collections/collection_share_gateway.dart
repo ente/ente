@@ -11,22 +11,6 @@ class CollectionShareGateway {
 
   CollectionShareGateway(this._enteDio);
 
-  Future<String> createPhotobookImport({
-    required int collectionID,
-    required String encryptedKey,
-    required String keyDecryptionNonce,
-  }) async {
-    final response = await _enteDio.post(
-      "/photobook/import",
-      data: {
-        "collectionID": collectionID,
-        "encryptedKey": encryptedKey,
-        "keyDecryptionNonce": keyDecryptionNonce,
-      },
-    );
-    return response.data["code"] as String;
-  }
-
   Future<List<User>> getSharees(int collectionID) async {
     final response = await _enteDio.get(
       "/collections/sharees",

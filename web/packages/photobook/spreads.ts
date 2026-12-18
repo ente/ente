@@ -1,4 +1,4 @@
-import { spreads, type PageSide } from "./layoutWasm";
+import { flipPages, spreads, type PageSide } from "./layoutWasm";
 
 type SpreadPageRef = number | "printer-blank" | null;
 
@@ -34,18 +34,7 @@ export function getSpreadLabel(
     return indices.join("–");
 }
 
-export function getFlipPages(
-    pageCount: number,
-): { pageIndex: number | null; spreadIndex: number }[] {
-    return getSpreads(pageCount).flatMap((spread, spreadIndex) =>
-        [spread.left, spread.right]
-            .filter((page) => page !== null)
-            .map((page) => ({
-                pageIndex: typeof page === "number" ? page : null,
-                spreadIndex,
-            })),
-    );
-}
+export const getFlipPages = flipPages;
 
 export function getFlipPageIndex(
     pageCount: number,

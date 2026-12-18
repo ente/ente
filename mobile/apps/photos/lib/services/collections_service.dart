@@ -49,6 +49,7 @@ import 'package:photos/services/memory_share_service.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
 import "package:photos/settings/local_settings.dart";
+import "package:photos/src/rust/api/photobook_api.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:photos/utils/dialog_util.dart";
@@ -947,20 +948,16 @@ class CollectionsService {
   }
 
   Future<Uri> createPhotobookURL(int collectionID, Uri origin) async {
-    final key = CryptoUtil.generateKey();
-    final wrapped = CryptoUtil.encryptSync(
-      _shareableCollectionKey(collectionID),
-      key,
+    final collection = _collectionIDToCollections[collectionID];
+    final url = await createPhotobookImportLink(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: getCollectionKey(collectionID),
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+      editorOrigin: origin.toString(),
     );
-    final code = await collectionShareGateway.createPhotobookImport(
-      collectionID: collectionID,
-      encryptedKey: CryptoUtil.bin2base64(wrapped.encryptedData!),
-      keyDecryptionNonce: CryptoUtil.bin2base64(wrapped.nonce!),
-    );
-    final fragment = Uri(
-      queryParameters: {"code": code, "key": CryptoUtil.bin2base64(key)},
-    ).query;
-    return origin.resolve("/app").replace(fragment: fragment);
+    return Uri.parse(url);
   }
 
   SealedCollectionKey _sealCollectionKey(
