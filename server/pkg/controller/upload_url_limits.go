@@ -202,8 +202,7 @@ func (c *UsageController) ReserveUploadURLs(ctx context.Context, userID int64, s
 		if notice != "" {
 			go c.UploadNotifier.NotifyUploadActivity(notice)
 		}
-		var limited *ente.UploadRateLimitError
-		if errors.As(err, &limited) {
+		if limited, ok := errors.AsType[*ente.UploadRateLimitError](err); ok {
 			uploadGuardRejections.WithLabelValues(string(limited.Reason.Code)).Inc()
 		}
 	}()

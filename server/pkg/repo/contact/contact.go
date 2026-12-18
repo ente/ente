@@ -758,7 +758,7 @@ func attachmentIDForPolicy(entity *contactmodel.Entity, policy contactmodel.Atta
 }
 
 type rowScanner interface {
-	Scan(dest ...interface{}) error
+	Scan(dest ...any) error
 }
 
 func scanEntity(scanner rowScanner) (*contactmodel.Entity, error) {

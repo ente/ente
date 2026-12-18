@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/s3"
 	timeutil "github.com/ente/museum/pkg/utils/time"
 	spacerepo "github.com/ente/museum/space/repo"
@@ -125,7 +124,7 @@ func (c *CleanupController) deleteObject(tempObject spacerepo.SpaceTempObjectRec
 	s3Client := c.AssetsRepo.S3Config.GetS3Client(tempObject.BucketID)
 	_, err := s3Client.DeleteObject(&s3.DeleteObjectInput{
 		Bucket: c.AssetsRepo.S3Config.GetBucket(tempObject.BucketID),
-		Key:    aws.String(tempObject.ObjectKey),
+		Key:    new(tempObject.ObjectKey),
 	})
 	return stacktrace.Propagate(err, "failed to delete space temp object from bucket %s", tempObject.BucketID)
 }

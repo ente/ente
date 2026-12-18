@@ -53,6 +53,11 @@ fn ensure_within_decode_alloc_cap(total_bytes: u64) -> image::ImageResult<()> {
     Ok(())
 }
 
+enum AlphaHandling {
+    Discard,
+    CompositeOnWhite,
+}
+
 struct DecodedDynamicImage {
     image: DynamicImage,
     icc_profile: Option<Vec<u8>>,
@@ -69,18 +74,12 @@ impl DecodedDynamicImage {
 
     fn into_oriented_rgb(
         self,
-        orient: impl FnOnce(DynamicImage, Option<Orientation>) -> DynamicImage,
-    ) -> DecodedImage {
-        self.into_oriented_rgb_with(false, orient)
-    }
-
-    fn into_oriented_rgb_with(
-        self,
-        composite_white: bool,
+        alpha: AlphaHandling,
         orient: impl FnOnce(DynamicImage, Option<Orientation>) -> DynamicImage,
     ) -> DecodedImage {
         let (image, orientation) = self.into_srgb();
-        let image = if composite_white && image.color().has_alpha() {
+        let image = if matches!(alpha, AlphaHandling::CompositeOnWhite) && image.color().has_alpha()
+        {
             composite_onto_white(image)
         } else if image.color().bytes_per_pixel() > 3 {
             DynamicImage::ImageRgb8(image.into_rgb8())
@@ -113,16 +112,16 @@ fn composite_onto_white(image: DynamicImage) -> DynamicImage {
 }
 
 pub fn decode_image_from_path(image_path: &str) -> ImageResult<DecodedImage> {
-    decode_image_from_path_with(Path::new(image_path), false)
+    decode_image_from_path_with(Path::new(image_path), AlphaHandling::Discard)
 }
 
 pub fn decode_image_from_path_on_white(image_path: &Path) -> ImageResult<DecodedImage> {
-    decode_image_from_path_with(image_path, true)
+    decode_image_from_path_with(image_path, AlphaHandling::CompositeOnWhite)
 }
 
 fn decode_image_from_path_with(
     image_path: &Path,
-    composite_white: bool,
+    alpha: AlphaHandling,
 ) -> ImageResult<DecodedImage> {
     init_image_decoders();
 
@@ -153,18 +152,18 @@ fn decode_image_from_path_with(
         Err(other) => Err(other.into()),
     }?;
 
-    Ok(
-        decoded.into_oriented_rgb_with(composite_white, |image, orientation| {
-            orient_decoded_image(image, image_path, guessed_format, orientation)
-        }),
-    )
+    Ok(decoded.into_oriented_rgb(alpha, |image, orientation| {
+        orient_decoded_image(image, image_path, guessed_format, orientation)
+    }))
 }
 
 pub fn decode_image_from_bytes(image_bytes: &[u8]) -> ImageResult<DecodedImage> {
     let decoded_dynamic = decode_bytes_with_image_crate(image_bytes)?;
-    Ok(decoded_dynamic.into_oriented_rgb(|image, orientation| {
-        orient_decoded_image_from_bytes(image, image_bytes, orientation)
-    }))
+    Ok(
+        decoded_dynamic.into_oriented_rgb(AlphaHandling::Discard, |image, orientation| {
+            orient_decoded_image_from_bytes(image, image_bytes, orientation)
+        }),
+    )
 }
 
 fn decode_bytes_with_image_crate(image_bytes: &[u8]) -> ImageResult<DecodedDynamicImage> {
@@ -196,12 +195,23 @@ fn tiff_fallback_failure(
     if matches!(primary_error, ImageError::TooLarge(_)) {
         return primary_error;
     }
-    let ImageError::Decode(fallback_message) = fallback_error else {
+    if matches!(fallback_error, ImageError::TooLarge(_)) {
         return fallback_error;
+    }
+    let unsupported = matches!(primary_error, ImageError::Unsupported(_))
+        || matches!(fallback_error, ImageError::Unsupported(_));
+    let fallback_message = match fallback_error {
+        ImageError::Decode(message) | ImageError::Unsupported(message) => message,
+        other => return other,
     };
-    ImageError::Decode(format!(
+    let combined = format!(
         "failed to decode TIFF with image crate: {primary_message}; fallback with tiff crate also failed: {fallback_message}"
-    ))
+    );
+    if unsupported {
+        ImageError::Unsupported(combined)
+    } else {
+        ImageError::Decode(combined)
+    }
 }
 
 fn decode_reader_with_image_crate<R>(
@@ -262,14 +272,14 @@ fn decode_tiff_from_bytes(image_bytes: &[u8]) -> ImageResult<DecodedDynamicImage
 
 fn decode_tiff<R: Read + Seek>(reader: R, source: &str) -> ImageResult<DecodedDynamicImage> {
     let mut decoder = TiffDecoder::new(reader)
-        .map_err(|e| ImageError::Decode(format!("failed to initialize TIFF decoder: {e}")))?;
+        .map_err(|e| tiff_stage_error("failed to initialize TIFF decoder", e))?;
     let (width, height) = decoder
         .dimensions()
-        .map_err(|e| ImageError::Decode(format!("failed to read TIFF dimensions: {e}")))?;
+        .map_err(|e| tiff_stage_error("failed to read TIFF dimensions", e))?;
     ensure_within_decode_pixel_cap(width, height)?;
     let color_type = decoder
         .colortype()
-        .map_err(|e| ImageError::Decode(format!("failed to read TIFF color type: {e}")))?;
+        .map_err(|e| tiff_stage_error("failed to read TIFF color type", e))?;
     let icc_profile = decoder.get_tag_u8_vec(TiffTag::IccProfile).ok();
     let orientation = decoder
         .find_tag_unsigned::<u16>(TiffTag::Orientation)
@@ -277,7 +287,9 @@ fn decode_tiff<R: Read + Seek>(reader: R, source: &str) -> ImageResult<DecodedDy
         .flatten()
         .and_then(|value| u8::try_from(value).ok())
         .and_then(Orientation::from_exif);
-    let decoded = decoder.read_image().map_err(tiff_decode_error)?;
+    let decoded = decoder
+        .read_image()
+        .map_err(|e| tiff_stage_error("failed to decode TIFF image data", e))?;
 
     Ok(DecodedDynamicImage {
         image: dynamic_image_from_tiff(source, width, height, color_type, decoded)?,
@@ -286,13 +298,16 @@ fn decode_tiff<R: Read + Seek>(reader: R, source: &str) -> ImageResult<DecodedDy
     })
 }
 
-fn tiff_decode_error(error: tiff::TiffError) -> ImageError {
-    if matches!(error, tiff::TiffError::LimitsExceeded) {
-        return ImageError::TooLarge(image::ImageError::Limits(
+fn tiff_stage_error(stage: &str, error: tiff::TiffError) -> ImageError {
+    match error {
+        tiff::TiffError::LimitsExceeded => ImageError::TooLarge(image::ImageError::Limits(
             image::error::LimitError::from_kind(image::error::LimitErrorKind::InsufficientMemory),
-        ));
+        )),
+        tiff::TiffError::UnsupportedError(_) => {
+            ImageError::Unsupported(format!("{stage}: {error}"))
+        }
+        other => ImageError::Decode(format!("{stage}: {other}")),
     }
-    ImageError::Decode(format!("failed to decode TIFF image data: {error}"))
 }
 
 fn dynamic_image_from_tiff(
@@ -343,7 +358,7 @@ fn dynamic_image_from_tiff(
                 .ok_or_else(|| tiff_buffer_mismatch_error(source, width, height, "RGBA(16)"))?;
             Ok(DynamicImage::ImageRgba16(image))
         }
-        (observed_color_type, observed_result_type) => Err(ImageError::Decode(format!(
+        (observed_color_type, observed_result_type) => Err(ImageError::Unsupported(format!(
             "unsupported TIFF pixel format for '{source}': color_type={observed_color_type:?}, sample_type={}",
             tiff_result_type_name(&observed_result_type)
         ))),
@@ -1225,5 +1240,40 @@ mod tests {
 
         let shared = decode_image_from_path(temp.path().to_str().unwrap()).unwrap();
         assert_eq!(shared.rgb, [12, 34, 56, 0, 0, 0, 20, 80, 200]);
+    }
+
+    #[test]
+    fn unsupported_cfa_tiff_returns_unsupported_while_corrupt_jpeg_stays_decode_error() {
+        const CFA_TIFF: [u8; 74] = [
+            0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, // II* + IFD offset 8
+            0x05, 0x00, // 5 IFD entries
+            0x00, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x00, // ImageWidth=1
+            0x01, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x00, // ImageLength=1
+            0x02, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00,
+            0x00, // BitsPerSample=8
+            0x03, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x00, // Compression=1
+            0x06, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x23, 0x80, 0x00,
+            0x00, // Photometric=32803 (CFA)
+            0x00, 0x00, 0x00, 0x00, // next IFD = 0
+        ];
+        assert!(matches!(
+            decode_image_from_bytes(&CFA_TIFF),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        const CORRUPT_JPEG: [u8; 6] = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x02];
+        assert!(matches!(
+            decode_image_from_bytes(&CORRUPT_JPEG),
+            Err(ImageError::Decode(_))
+        ));
+
+        let empty = tempfile::NamedTempFile::new().unwrap();
+        assert!(matches!(
+            decode_image_from_path(empty.path().to_str().unwrap()),
+            Err(ImageError::Decode(_))
+        ));
     }
 }

@@ -83,7 +83,7 @@ func TestNewS3ConfigHTTPClientReusesWrappedDefaultTransport(t *testing.T) {
 	client := cfg.GetS3Client(cfg.GetHotBackblazeDC())
 	_, err := client.HeadObject(&s3.HeadObjectInput{
 		Bucket: cfg.GetBucket(cfg.GetHotBackblazeDC()),
-		Key:    aws.String("test-key"),
+		Key:    new("test-key"),
 	})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, calls.Load())
@@ -159,15 +159,13 @@ func TestNewS3ConfigHTTPClientPoolsMoreThanTwoConnsPerHost(t *testing.T) {
 
 		errs := make(chan error, concurrency)
 		for range concurrency {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				_, err := client.HeadObject(&s3.HeadObjectInput{
 					Bucket: bucket,
-					Key:    aws.String("test-key"),
+					Key:    new("test-key"),
 				})
 				errs <- err
-			}()
+			})
 		}
 
 		waitTimeout := time.NewTimer(5 * time.Second)

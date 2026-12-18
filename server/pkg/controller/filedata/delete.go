@@ -21,7 +21,7 @@ func (c *Controller) StartDataDeletion() {
 func (c *Controller) startDeleteWorkers(n int) {
 	log.Infof("Starting %d delete workers for fileData", n)
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		go c.delete(i)
 		time.Sleep(time.Duration(2*i+1) * time.Minute)
 	}

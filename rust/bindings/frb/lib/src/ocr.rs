@@ -147,9 +147,12 @@ impl From<ocr::OcrError> for RustOcrError {
             error @ ocr::OcrError::ImageNotFound(_) => Self::ImageNotFound {
                 message: error.to_string(),
             },
-            ocr::OcrError::Ml(MlError::Decode(message) | MlError::Image(message)) => {
-                Self::InvalidImage { message }
-            }
+            ocr::OcrError::Ml(
+                MlError::Decode(message)
+                | MlError::UnsupportedImage(message)
+                | MlError::ImageTooLarge(message)
+                | MlError::Image(message),
+            ) => Self::InvalidImage { message },
             ocr::OcrError::Ml(MlError::CorruptModel(message)) => Self::CorruptModel { message },
             ocr::OcrError::Ml(
                 error @ (MlError::InvalidRequest(_)

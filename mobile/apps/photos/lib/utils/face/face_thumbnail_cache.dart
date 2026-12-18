@@ -256,9 +256,7 @@ Future<Map<String, Uint8List>?> getCachedFaceCrops(
         );
         await Future.delayed(backoff);
         _logger.fine(
-          "Error getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()}, retrying (attempt ${fetchAttempt + 1}) in ${backoff.inMilliseconds} ms",
-          e,
-          s,
+          "Error getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()}, retrying (attempt ${fetchAttempt + 1}) in ${backoff.inMilliseconds} ms: $e",
         );
         return getCachedFaceCrops(
           enteFile,
@@ -269,13 +267,13 @@ Future<Map<String, Uint8List>?> getCachedFaceCrops(
         );
       }
       _logger.warning(
-        "Error getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()}",
+        "Error getting face crops for ${enteFile.tag}, faceIDs: ${faces.map((face) => face.faceID).toList()}",
         e,
         s,
       );
     } else {
-      _logger.severe(
-        "Stopped getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()} due to $e",
+      _logger.info(
+        "Stopped getting face crops for ${enteFile.tag}, faceIDs: ${faces.map((face) => face.faceID).toList()} due to $e",
       );
     }
     return null;
@@ -450,8 +448,22 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
     faceIds.add(e.key);
     faceBoxes.add(e.value);
   }
-  final List<Uint8List> faceCrop = await FaceThumbnailGenerator.instance
-      .generateFaceThumbnails(imagePath, faceBoxes);
+  final List<Uint8List> faceCrop;
+  try {
+    faceCrop = await FaceThumbnailGenerator.instance.generateFaceThumbnails(
+      imagePath,
+      faceBoxes,
+      fileTag: file.tag,
+    );
+  } on UnsupportedFaceThumbnailException {
+    if (useFullFile && file.fileType != FileType.video && file.isUploaded) {
+      _logger.info(
+        "Full image unsupported for face crops, falling back to thumbnail for ${file.tag}",
+      );
+      return _getFaceCrops(file, faceBoxeMap, useFullFile: false);
+    }
+    rethrow;
+  }
   final Map<String, Uint8List> result = {};
   for (int i = 0; i < faceCrop.length; i++) {
     result[faceIds[i]] = faceCrop[i];

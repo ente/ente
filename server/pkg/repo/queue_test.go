@@ -11,7 +11,7 @@ import (
 func TestOutdatedObjectQueueUsesNoDelayAndBatchLimit(t *testing.T) {
 	repository, db := setupQueueRepositoryTest(t)
 
-	for i := 0; i < 205; i++ {
+	for i := range 205 {
 		if _, err := db.Exec(`INSERT INTO queue(queue_name, item) VALUES($1, $2)`, OutdatedObjectsQueue, fmt.Sprintf("object-%03d", i)); err != nil {
 			t.Fatalf("failed to insert queue item: %v", err)
 		}

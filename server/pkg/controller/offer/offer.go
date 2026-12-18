@@ -102,7 +102,7 @@ func (c *OfferController) ApplyOffer(email string, productID string) error {
 	go c.UserCacheCtrl.GetActiveStorageBonus(context.Background(), userID)
 	go emailUtil.SendTemplatedEmail([]string{email}, "Ente", "team@ente.com",
 		ente.BF2024EmailSubject,
-		ente.BF2024EmailTemplate, map[string]interface{}{
+		ente.BF2024EmailTemplate, map[string]any{
 			"Storage": c.readableStorage(offerToBeApplied.Storage),
 		}, nil)
 	c.DiscordController.NotifyBlackFridayUser(userID, offerToBeApplied.Price)

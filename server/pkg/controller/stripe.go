@@ -94,13 +94,13 @@ func (c *StripeController) GetCheckoutSession(productID string, userID int64, re
 	stripeCancelURL := redirectRootURL + viper.GetString("stripe.path.cancel")
 	allowPromotionCodes := true
 	params := &stripe.CheckoutSessionParams{
-		ClientReferenceID: stripe.String(strconv.FormatInt(userID, 10)),
-		SuccessURL:        stripe.String(stripeSuccessURL),
-		CancelURL:         stripe.String(stripeCancelURL),
+		ClientReferenceID: new(strconv.FormatInt(userID, 10)),
+		SuccessURL:        new(stripeSuccessURL),
+		CancelURL:         new(stripeCancelURL),
 		Mode:              stripe.String(string(stripe.CheckoutSessionModeSubscription)),
 		LineItems: []*stripe.CheckoutSessionLineItemParams{
 			{
-				Price:    stripe.String(productID),
+				Price:    new(productID),
 				Quantity: stripe.Int64(1),
 			},
 		},
@@ -109,14 +109,14 @@ func (c *StripeController) GetCheckoutSession(productID string, userID int64, re
 	var stripeClient *client.API
 	if subscription.PaymentProvider == ente.Stripe {
 		stripeClient = c.StripeClients[subscription.Attributes.StripeAccountCountry]
-		params.Customer = stripe.String(subscription.Attributes.CustomerID)
+		params.Customer = new(subscription.Attributes.CustomerID)
 	} else {
 		stripeClient = c.StripeClients[ente.DefaultStripeAccountCountry]
 		user, err := c.UserRepo.Get(userID)
 		if err != nil {
 			return "", stacktrace.Propagate(err, "")
 		}
-		params.CustomerEmail = stripe.String(user.Email)
+		params.CustomerEmail = new(user.Email)
 	}
 
 	s, err := stripeClient.CheckoutSessions.New(params)
@@ -475,11 +475,11 @@ func (c *StripeController) UpdateSubscription(stripeID string, userID int64) (en
 		ProrationBehavior: stripe.String(string(stripe.SubscriptionProrationBehaviorAlwaysInvoice)),
 		Items: []*stripe.SubscriptionItemsParams{
 			{
-				ID:    stripe.String(stripeSubscription.Items.Data[0].ID),
-				Price: stripe.String(stripeID),
+				ID:    new(stripeSubscription.Items.Data[0].ID),
+				Price: new(stripeID),
 			},
 		},
-		PaymentBehavior: stripe.String(string(paymentBehavior)),
+		PaymentBehavior: new(string(paymentBehavior)),
 	}
 	params.AddExpand("latest_invoice.payment_intent")
 	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
@@ -537,7 +537,7 @@ func (c *StripeController) UpdateSubscriptionCancellationStatus(userID int64, sh
 
 	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
 	params := &stripe.SubscriptionParams{
-		CancelAtPeriodEnd: stripe.Bool(shouldCancel),
+		CancelAtPeriodEnd: new(shouldCancel),
 	}
 	_, err = client.Subscriptions.Update(subscription.OriginalTransactionID, params)
 	if err != nil {
@@ -580,8 +580,8 @@ func (c *StripeController) GetStripeCustomerPortal(userID int64, redirectRootURL
 	}
 
 	params := &stripe.BillingPortalSessionParams{
-		Customer:  stripe.String(subscription.Attributes.CustomerID),
-		ReturnURL: stripe.String(redirectRootURL),
+		Customer:  new(subscription.Attributes.CustomerID),
+		ReturnURL: new(redirectRootURL),
 	}
 	ps, err := client.BillingPortalSessions.New(params)
 	if err != nil {
@@ -610,7 +610,7 @@ func (c *StripeController) sendAccountOnHoldEmail(userID int64) error {
 		return stacktrace.Propagate(err, "")
 	}
 	err = email.SendTemplatedEmail([]string{user.Email}, "ente", "support@ente.com",
-		ente.AccountOnHoldEmailSubject, ente.OnHoldTemplate, map[string]interface{}{
+		ente.AccountOnHoldEmailSubject, ente.OnHoldTemplate, map[string]any{
 			"PaymentProvider": "Stripe",
 		}, nil)
 	return err
@@ -858,8 +858,8 @@ func voidInvoiceIfUnpaid(stripeClient *client.API, invoice *stripe.Invoice) erro
 func (c *StripeController) voidUnpaidSubscriptionInvoices(stripeClient *client.API, subscriptionID string) error {
 	for _, status := range []stripe.InvoiceStatus{stripe.InvoiceStatusOpen, stripe.InvoiceStatusUncollectible} {
 		iter := stripeClient.Invoices.List(&stripe.InvoiceListParams{
-			Subscription: stripe.String(subscriptionID),
-			Status:       stripe.String(string(status)),
+			Subscription: new(subscriptionID),
+			Status:       new(string(status)),
 		})
 		for iter.Next() {
 			if err := voidInvoiceIfUnpaid(stripeClient, iter.Invoice()); err != nil {

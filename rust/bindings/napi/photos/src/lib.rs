@@ -286,7 +286,9 @@ pub fn tokenize_clip_text(text: String, vocab_path: String) -> Result<Vec<i32>> 
 fn ml_error_to_napi(env: Env, error: MlError) -> Result<Error> {
     let name = match &error {
         MlError::CorruptModel(_) => "ml_init",
-        MlError::Decode(_) => "ml_decode",
+        MlError::Decode(_) | MlError::UnsupportedImage(_) | MlError::ImageTooLarge(_) => {
+            "ml_decode"
+        }
         MlError::Image(_) => "ml_image",
         _ => return Ok(Error::from_reason(error.to_string())),
     };

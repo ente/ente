@@ -118,7 +118,7 @@ func (ca SubscriptionAttributes) Value() (driver.Value, error) {
 	return json.Marshal(ca)
 }
 
-func (ca *SubscriptionAttributes) Scan(value interface{}) error {
+func (ca *SubscriptionAttributes) Scan(value any) error {
 	b, ok := value.([]byte)
 	if !ok {
 		return stacktrace.NewError("type assertion to []byte failed")
