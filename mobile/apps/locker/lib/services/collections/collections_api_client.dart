@@ -238,6 +238,8 @@ class CollectionApiClient {
     Collection collection,
     Map<String, dynamic> newMetadataUpdate,
   ) async {
+    collection =
+        CollectionService.instance.getFromCache(collection.id) ?? collection;
     final Map<String, dynamic> jsonToUpdate = {
       ...jsonDecode(collection.mMdPubEncodedJson ?? '{}'),
       ...newMetadataUpdate,
