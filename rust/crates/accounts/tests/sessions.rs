@@ -1,12 +1,9 @@
 #![cfg(test)]
 #![cfg(feature = "museum")]
 
+mod support;
+
 use ente_accounts::{AccountsClient, AccountsClientConfig, Error, login, sessions};
-use ente_core::{
-    b64,
-    crypto::Key,
-    http::{ApiConfig, Auth},
-};
 use ente_test_support::{Museum, TestResult, account_fixture::create_account};
 
 const SECOND_DEVICE: &str = "ente-sessions-second-device";
@@ -35,17 +32,7 @@ fn sessions() -> TestResult {
             .login_with_srp(&account.password, &attributes)
             .await?;
         let login = login::unlock(&response, &kek)?;
-        let second = sessions::open(
-            ApiConfig {
-                client_package: Some("io.ente.photos".into()),
-                user_agent: Some(SECOND_DEVICE.into()),
-                auth: Some(Auth::User(b64::encode_url_safe(&login.secrets.token))),
-                ..ApiConfig::new(endpoint)
-            },
-            login.user_id,
-            Key::try_from_slice(&login.secrets.master_key)?,
-            &login.key_attributes.try_into()?,
-        )?;
+        let second = support::open_session(&endpoint, &login, Some(SECOND_DEVICE))?;
         assert!(second.recovery_key.as_bytes() == account.recovery_key.as_slice());
         assert!(second.secret_key.as_bytes() == account.secret_key.as_slice());
 

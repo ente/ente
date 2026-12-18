@@ -1,9 +1,11 @@
 #![cfg(test)]
 #![cfg(feature = "museum")]
 
+mod support;
+
 use ente_accounts::{
-    AccountsClient, AccountsClientConfig, AuthenticatedAccount, ChangePasswordParams,
-    CheckSessionValidityParams, Error, SessionValidity, TwoFactorSetup,
+    AccountsClient, AccountsClientConfig, ChangePasswordParams, CheckSessionValidityParams, Error,
+    SessionValidity, TwoFactorSetup,
     auth::{SrpSession, derive_kek, derive_srp_login_key},
     lifecycle::{change_password, check_session_validity},
     login::{
@@ -16,7 +18,6 @@ use ente_accounts::{
         EmailMfaStatus, change_email, disable_two_factor, enable_two_factor, get_email_mfa_status,
         passkey_management_url, set_email_mfa, setup_srp, setup_two_factor,
     },
-    sessions::{self, SessionKeyAttributes},
 };
 use ente_core::{b64, crypto::SecretVec};
 use ente_test_support::account_fixture::{
@@ -186,7 +187,7 @@ async fn run(museum: &Museum) -> TestResult {
         Err(Error::IncorrectPassword)
     ));
 
-    let session = account_session(endpoint, &recovered, None)?;
+    let session = support::open_session(endpoint, &recovered, None)?;
     let changed = ente_accounts::security::change_password(
         &session,
         &new_password,
@@ -241,7 +242,7 @@ async fn run(museum: &Museum) -> TestResult {
     let response = login_client
         .verify_email(&email, HARDCODED_OTT, None)
         .await?;
-    let recovered = recover_account(&response, &created.recovery_key)?;
+    let mut recovered = recover_account(&response, &created.recovery_key)?;
     assert_eq!(recovered.secrets.secret_key, created.secrets.secret_key);
     let recovered_client =
         login_client.with_auth_token(b64::encode_url_safe(&recovered.secrets.token));
@@ -279,7 +280,8 @@ async fn run(museum: &Museum) -> TestResult {
         created.secrets.master_key
     );
 
-    let session = account_session(endpoint, &recovered, None)?;
+    recovered.key_attributes.pq_key_attributes = None;
+    let session = support::open_session(endpoint, &recovered, None)?;
     let passkey_url = passkey_management_url(&session).await?;
     assert!(passkey_url.contains("/passkeys?token="));
     assert!(
@@ -289,8 +291,12 @@ async fn run(museum: &Museum) -> TestResult {
             .is_passkey_recovery_enabled
     );
     ente_accounts::deletion::get_delete_challenge(&session).await?;
-    assert_eq!(request_pq_key(&session).await?.as_ref(), Some(&pq_key));
-    let session = account_session(endpoint, &recovered, Some(&pq_key))?;
+    recovered.key_attributes.pq_key_attributes = request_pq_key(&session).await?;
+    assert_eq!(
+        recovered.key_attributes.pq_key_attributes.as_ref(),
+        Some(&pq_key)
+    );
+    let session = support::open_session(endpoint, &recovered, None)?;
     let served: serde_json::Value = session
         .api
         .get("/users/delete-challenge")
@@ -306,28 +312,6 @@ async fn run(museum: &Museum) -> TestResult {
     let challenge = ente_accounts::deletion::get_delete_challenge(&session).await?;
     ente_accounts::deletion::delete_account(&session, &challenge, "not_listed", None).await?;
     Ok(())
-}
-
-fn account_session(
-    endpoint: &str,
-    account: &AuthenticatedAccount,
-    pq_key: Option<&ente_core::pq::KeyAttributes>,
-) -> TestResult<ente_core::Session> {
-    Ok(sessions::open(
-        ente_core::http::ApiConfig {
-            auth: Some(ente_core::http::Auth::User(b64::encode_url_safe(
-                &account.secrets.token,
-            ))),
-            client_package: Some("io.ente.photos".into()),
-            ..ente_core::http::ApiConfig::new(endpoint.to_string())
-        },
-        account.user_id,
-        ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?,
-        &SessionKeyAttributes {
-            pq_key_attributes: pq_key.cloned(),
-            ..account.key_attributes.clone().try_into()?
-        },
-    )?)
 }
 
 #[test]

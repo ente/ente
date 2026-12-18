@@ -169,7 +169,6 @@ impl SrpAttributes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sessions::SessionKeyAttributes;
 
     fn sample_key_attributes() -> KeyAttributes {
         KeyAttributes {
@@ -187,23 +186,6 @@ mod tests {
             recovery_key_decryption_nonce: None,
             pq_key_attributes: None,
         }
-    }
-
-    #[test]
-    fn test_session_key_attributes_need_both_recovery_key_fields() {
-        assert!(matches!(
-            SessionKeyAttributes::try_from(sample_key_attributes()),
-            Err(Error::MissingField(
-                "recovery_key_encrypted_with_master_key"
-            ))
-        ));
-        assert!(matches!(
-            SessionKeyAttributes::try_from(KeyAttributes {
-                recovery_key_encrypted_with_master_key: Some("server-recovery-key".to_string()),
-                ..sample_key_attributes()
-            }),
-            Err(Error::MissingField("recovery_key_decryption_nonce"))
-        ));
     }
 
     #[test]

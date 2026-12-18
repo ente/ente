@@ -7,7 +7,7 @@ use ente_core::{
 use serde::{Deserialize, Deserializer};
 use zeroize::Zeroize;
 
-use crate::{Error, KeyAttributes, Result};
+use crate::{Error, Result};
 
 pub struct SessionKeyAttributes {
     pub public_key: String,
@@ -16,27 +16,6 @@ pub struct SessionKeyAttributes {
     pub recovery_key_encrypted_with_master_key: String,
     pub recovery_key_decryption_nonce: String,
     pub pq_key_attributes: Option<pq::KeyAttributes>,
-}
-
-impl TryFrom<KeyAttributes> for SessionKeyAttributes {
-    type Error = Error;
-
-    fn try_from(attributes: KeyAttributes) -> Result<Self> {
-        Ok(Self {
-            public_key: attributes.public_key,
-            encrypted_secret_key: attributes.encrypted_secret_key,
-            secret_key_decryption_nonce: attributes.secret_key_decryption_nonce,
-            recovery_key_encrypted_with_master_key: attributes
-                .recovery_key_encrypted_with_master_key
-                .ok_or(Error::MissingField(
-                    "recovery_key_encrypted_with_master_key",
-                ))?,
-            recovery_key_decryption_nonce: attributes
-                .recovery_key_decryption_nonce
-                .ok_or(Error::MissingField("recovery_key_decryption_nonce"))?,
-            pq_key_attributes: attributes.pq_key_attributes,
-        })
-    }
 }
 
 pub fn open(
