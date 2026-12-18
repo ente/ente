@@ -1585,9 +1585,7 @@ mod tests {
                 second_interval.len()
             );
         }
-        // A lenient decoder may recover the shortest interval. For this
-        // all-zero coefficient fixture, recovery must still yield a complete
-        // neutral-gray image, not a short buffer or garbage pixels.
+        // The zero-coefficient fixture must recover to neutral gray if accepted.
         let budget = MemoryBudget::new(8 * 1024 * 1024);
         let shortest = nine_bit_dc_jpeg(&[0; 1]);
         let result = budget.enter(|| sequential(&shortest, 32, ColorSpace::Luma, None));

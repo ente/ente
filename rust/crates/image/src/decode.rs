@@ -223,9 +223,7 @@ where
     if reader.format() == Some(ImageFormat::Jpeg) {
         let mut input = reader.into_inner();
         return match decode_jpeg(&mut input) {
-            // The image crate reports unsupported zune color conversions as
-            // decoding errors. Check the headers only on failure, so normal
-            // JPEGs do not get an extra header pass.
+            // image reports unsupported zune color conversions as decoding errors.
             Err(image::ImageError::Decoding(_))
                 if input.rewind().is_ok() && crate::jpeg::has_multiband_colorspace(&mut input) =>
             {
@@ -258,14 +256,13 @@ fn decode_jpeg(input: &mut (impl BufRead + Seek)) -> image::ImageResult<DecodedD
         if end != [0xff, 0xd9] {
             input.rewind()?;
             let mut bytes = Vec::new();
-            // One scan over the encoded input, only for this recovery path.
             input.take(length).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 == length && crate::jpeg::repair_missing_end_marker(&mut bytes) {
-                return decode_with_image_decoder(
-                    ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg)
-                        .into_decoder()?,
-                );
+            if bytes.len() as u64 == length {
+                crate::jpeg::repair_missing_end_marker(&mut bytes);
             }
+            return decode_with_image_decoder(
+                ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg).into_decoder()?,
+            );
         }
     }
     input.rewind()?;
@@ -658,6 +655,60 @@ mod tests {
         should_attempt_tiff_fallback,
     };
     use crate::ImageError;
+
+    #[test]
+    fn full_jpeg_reads_trailing_payload_only_once() {
+        use std::io::{BufRead, Read, Seek, SeekFrom};
+
+        struct CountReads {
+            inner: Cursor<Vec<u8>>,
+            bytes_read: usize,
+        }
+
+        impl Read for CountReads {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let read = self.inner.read(buf)?;
+                self.bytes_read += read;
+                Ok(read)
+            }
+        }
+
+        impl BufRead for CountReads {
+            fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+                self.inner.fill_buf()
+            }
+
+            fn consume(&mut self, amount: usize) {
+                self.inner.consume(amount);
+                self.bytes_read += amount;
+            }
+        }
+
+        impl Seek for CountReads {
+            fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+                self.inner.seek(pos)
+            }
+        }
+
+        let mut bytes = crate::test_support::encode_jpeg(
+            &[128; 8 * 8 * 3],
+            8,
+            8,
+            image::ExtendedColorType::Rgb8,
+            None,
+            None,
+        );
+        let intact = decode_image_from_bytes(&bytes).unwrap();
+        bytes.extend_from_slice(b"\0\0\0\x18ftypmp42 trailing video");
+        let length = bytes.len();
+        let mut input = CountReads {
+            inner: Cursor::new(bytes),
+            bytes_read: 0,
+        };
+        let decoded = super::decode_jpeg(&mut input).unwrap().image.into_rgb8();
+        assert_eq!(decoded.into_raw(), intact.rgb);
+        assert_eq!(input.bytes_read, length + 2, "one read plus the tail probe");
+    }
 
     #[test]
     fn attempts_tiff_fallback_for_tiff_format() {

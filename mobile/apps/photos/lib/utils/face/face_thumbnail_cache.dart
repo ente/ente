@@ -364,7 +364,7 @@ Future<Map<String, Uint8List>?> _getFaceCropsUsingHeapPriorityQueue(
 
   return relevantTaskQueue.runTask(
     taskId,
-    () => _getFaceCrops(file, faceBoxeMap, useFullFile: useFullFile),
+    () => getFaceCrops(file, faceBoxeMap, useFullFile: useFullFile),
   );
 }
 
@@ -399,18 +399,21 @@ Future<String> _faceCropTaskId(
   return _buildFaceCropTaskId(baseId, faceIDs, useFullFile: useFullFile);
 }
 
-Future<Map<String, Uint8List>?> _getFaceCrops(
+@visibleForTesting
+Future<Map<String, Uint8List>?> getFaceCrops(
   EnteFile file,
   Map<String, FaceBox> faceBoxeMap, {
   bool useFullFile = true,
+  Future<File?> Function(EnteFile) loadOriginal = getFile,
+  Future<File?> Function(EnteFile) loadThumbnail = getThumbnailForUploadedFile,
 }) async {
   late String? imagePath;
   if (useFullFile && file.fileType != FileType.video) {
-    File? ioFile = await getFile(file);
+    File? ioFile = await loadOriginal(file);
     if (file.isUploaded &&
         !file.isRemoteOnlyFile &&
         (ioFile == null || !await ioFile.exists())) {
-      ioFile = await getFile(EnteFile.from(file)..localID = null);
+      ioFile = await loadOriginal(EnteFile.from(file)..localID = null);
     }
     if (ioFile == null) {
       _logger.severe("Failed to get file for face crop generation");
@@ -420,7 +423,7 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
   } else {
     File? thumbnail;
     try {
-      thumbnail = await getThumbnailForUploadedFile(file);
+      thumbnail = await loadThumbnail(file);
     } catch (e, s) {
       if (!file.isUploaded || file.isRemoteOnlyFile) {
         rethrow;
@@ -432,9 +435,7 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
       );
     }
     if (thumbnail == null && file.isUploaded && !file.isRemoteOnlyFile) {
-      thumbnail = await getThumbnailForUploadedFile(
-        EnteFile.from(file)..localID = null,
-      );
+      thumbnail = await loadThumbnail(EnteFile.from(file)..localID = null);
     }
     if (thumbnail == null) {
       _logger.severe("Failed to get thumbnail for face crop generation");
@@ -460,7 +461,13 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
       _logger.info(
         "Full image unsupported for face crops, falling back to thumbnail for ${file.tag}",
       );
-      return _getFaceCrops(file, faceBoxeMap, useFullFile: false);
+      return getFaceCrops(
+        file,
+        faceBoxeMap,
+        useFullFile: false,
+        loadOriginal: loadOriginal,
+        loadThumbnail: loadThumbnail,
+      );
     }
     rethrow;
   }

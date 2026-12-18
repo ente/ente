@@ -167,7 +167,6 @@ fn read_scan(bytes: &[u8]) -> ImageResult<Scan> {
     scan_data(bytes, first_scan(bytes)?)
 }
 
-// Inspect headers without requesting an RGB decode or reading the whole file.
 pub(crate) fn has_multiband_colorspace(input: impl BufRead + Seek) -> bool {
     let mut decoder = JpegDecoder::new_with_options(input, decoder_options());
     decoder.decode_headers().is_ok()
