@@ -33,6 +33,7 @@ pub mod share;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod similar_images;
 pub mod source;
+pub mod sync;
 
 pub use motion_photo::{
     MotionPhotoError, VideoIndex, extract_motion_video_file_from_path,
