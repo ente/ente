@@ -130,6 +130,7 @@
         "rust/crates/lock/**",
         "rust/crates/locker/**",
         "rust/crates/ml/**",
+        "rust/crates/photobook/**",
         "rust/crates/photos/**",
         "rust/crates/vecdb/**",
         "rust/tools/codegen/**"
