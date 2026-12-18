@@ -12,9 +12,11 @@ import { CloseIcon, EditIcon } from "./icons";
 
 export default function DesktopEditingDialog({
     open,
+    fromPhotos,
     onClose,
 }: {
     open: boolean;
+    fromPhotos: boolean;
     onClose: () => void;
 }) {
     return (
@@ -71,8 +73,9 @@ export default function DesktopEditingDialog({
                             id="desktop-editing-description"
                             sx={dialogDescriptionSx}
                         >
-                            Open Ente Photobook in a browser on your computer to
-                            arrange photos, change layouts and edit page text.
+                            {fromPhotos
+                                ? "Open Ente Photos on your computer, go to the album and make your photobook there to arrange photos, change layouts and edit page text."
+                                : "Open Ente Photobook in a browser on your computer to arrange photos, change layouts and edit page text."}
                         </Typography>
                     </Box>
                     <Button
