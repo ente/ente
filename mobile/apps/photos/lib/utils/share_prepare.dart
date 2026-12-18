@@ -293,16 +293,32 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
       file.localID != null &&
       !file.isSharedMediaToAppSandbox &&
       !file.isDeviceTrash) {
-    final asset = await fetchIosAsset(file);
+    ShareIosAssetHandle? asset;
+    try {
+      asset = await fetchIosAsset(file);
+    } catch (e, s) {
+      _logger.warning("Failed to resolve iOS asset for sharing", e, s);
+    }
     if (isCancelled?.call() ?? false) return null;
     if (asset == null) {
       return file.isUploaded ? resolveFromEnte() : null;
     }
 
-    final locallyAvailable = await asset.isLocallyAvailable();
+    var locallyAvailable = false;
+    try {
+      locallyAvailable = await asset.isLocallyAvailable();
+    } catch (e, s) {
+      _logger.warning("Failed to check local availability for iOS asset", e, s);
+    }
     if (isCancelled?.call() ?? false) return null;
     if (locallyAvailable) {
-      final path = await asset.getLocalOriginPath();
+      String? path;
+      try {
+        path = await asset.getLocalOriginPath();
+      } catch (e, s) {
+        _logger.warning("Failed to read local origin for iOS asset", e, s);
+      }
+      if (isCancelled?.call() ?? false) return null;
       if (path != null) {
         return ResolvedOriginalFile(path: path, isTemporaryOriginCopy: true);
       }
@@ -324,14 +340,19 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
     }
 
     onDownloadProgress?.call(ShareDownloadSource.iCloud, null);
-    final iCloudPath = await asset.loadFromICloud(
-      onProgress: (progress) {
-        if (!(isCancelled?.call() ?? false)) {
-          onDownloadProgress?.call(ShareDownloadSource.iCloud, progress);
-        }
-      },
-      isCancelled: isCancelled ?? () => false,
-    );
+    String? iCloudPath;
+    try {
+      iCloudPath = await asset.loadFromICloud(
+        onProgress: (progress) {
+          if (!(isCancelled?.call() ?? false)) {
+            onDownloadProgress?.call(ShareDownloadSource.iCloud, progress);
+          }
+        },
+        isCancelled: isCancelled ?? () => false,
+      );
+    } catch (e, s) {
+      _logger.warning("Failed to download iOS asset from iCloud", e, s);
+    }
     if (iCloudPath != null) {
       return ResolvedOriginalFile(
         path: iCloudPath,

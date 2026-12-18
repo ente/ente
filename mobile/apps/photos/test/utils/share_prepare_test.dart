@@ -11,22 +11,32 @@ class _FakeIosAssetHandle implements ShareIosAssetHandle {
     this.localOriginPath,
     this.iCloudResultPath,
     this.iCloudProgressSteps = const [],
+    this.throwOnAvailability = false,
+    this.throwOnLocalOrigin = false,
+    this.throwOnICloud = false,
   });
 
   final bool locallyAvailable;
   final String? localOriginPath;
   final String? iCloudResultPath;
   final List<double> iCloudProgressSteps;
+  final bool throwOnAvailability;
+  final bool throwOnLocalOrigin;
+  final bool throwOnICloud;
 
   var getLocalOriginCalls = 0;
   var loadFromICloudCalls = 0;
 
   @override
-  Future<bool> isLocallyAvailable() async => locallyAvailable;
+  Future<bool> isLocallyAvailable() async {
+    if (throwOnAvailability) throw StateError("availability failed");
+    return locallyAvailable;
+  }
 
   @override
   Future<String?> getLocalOriginPath() async {
     getLocalOriginCalls++;
+    if (throwOnLocalOrigin) throw StateError("origin read failed");
     return localOriginPath;
   }
 
@@ -36,6 +46,7 @@ class _FakeIosAssetHandle implements ShareIosAssetHandle {
     required bool Function() isCancelled,
   }) async {
     loadFromICloudCalls++;
+    if (throwOnICloud) throw StateError("iCloud download failed");
     for (final step in iCloudProgressSteps) {
       if (isCancelled()) return null;
       onProgress(step);
@@ -374,6 +385,114 @@ void main() {
           (ShareDownloadSource.iCloud, 0.3),
           (ShareDownloadSource.iCloud, 0.9),
         ]);
+      },
+    );
+
+    test(
+      "falls back to Ente for uploaded file when fetchIosAsset throws, and returns null if not uploaded",
+      () async {
+        final uploaded = EnteFile()
+          ..localID = "asset-7"
+          ..uploadedFileID = 16;
+        final localOnly = EnteFile()..localID = "asset-8";
+
+        final resolvedUploaded = await resolveOriginalFile(
+          uploaded,
+          deps: ShareOriginalFileDeps(
+            isIOS: true,
+            getIosAsset: (_) async => throw StateError("fetch asset failed"),
+            isFileCached: (_) async => true,
+            getFileFromServer: (f, {onDownloadProgress}) async =>
+                File("/tmp/ente_fallback_1.mov"),
+          ),
+        );
+        expect(resolvedUploaded?.path, "/tmp/ente_fallback_1.mov");
+        expect(resolvedUploaded?.isTemporaryOriginCopy, isFalse);
+
+        final resolvedLocalOnly = await resolveOriginalFile(
+          localOnly,
+          deps: ShareOriginalFileDeps(
+            isIOS: true,
+            getIosAsset: (_) async => throw StateError("fetch asset failed"),
+          ),
+        );
+        expect(resolvedLocalOnly, isNull);
+      },
+    );
+
+    test(
+      "falls back to Ente for uploaded file when isLocallyAvailable throws",
+      () async {
+        final uploaded = EnteFile()
+          ..localID = "asset-9"
+          ..uploadedFileID = 17;
+        final asset = _FakeIosAssetHandle(
+          locallyAvailable: true,
+          throwOnAvailability: true,
+        );
+
+        final resolved = await resolveOriginalFile(
+          uploaded,
+          deps: ShareOriginalFileDeps(
+            isIOS: true,
+            getIosAsset: (_) async => asset,
+            isFileCached: (_) async => true,
+            getFileFromServer: (f, {onDownloadProgress}) async =>
+                File("/tmp/ente_fallback_2.mov"),
+          ),
+        );
+
+        expect(resolved?.path, "/tmp/ente_fallback_2.mov");
+        expect(resolved?.isTemporaryOriginCopy, isFalse);
+      },
+    );
+
+    test(
+      "falls back to Ente for uploaded file when getLocalOriginPath throws",
+      () async {
+        final uploaded = EnteFile()
+          ..localID = "asset-10"
+          ..uploadedFileID = 18;
+        final asset = _FakeIosAssetHandle(
+          locallyAvailable: true,
+          throwOnLocalOrigin: true,
+        );
+
+        final resolved = await resolveOriginalFile(
+          uploaded,
+          deps: ShareOriginalFileDeps(
+            isIOS: true,
+            getIosAsset: (_) async => asset,
+            isFileCached: (_) async => true,
+            getFileFromServer: (f, {onDownloadProgress}) async =>
+                File("/tmp/ente_fallback_3.mov"),
+          ),
+        );
+
+        expect(resolved?.path, "/tmp/ente_fallback_3.mov");
+        expect(resolved?.isTemporaryOriginCopy, isFalse);
+      },
+    );
+
+    test(
+      "returns null without rethrowing when loadFromICloud throws",
+      () async {
+        final localOnly = EnteFile()..localID = "asset-11";
+        final asset = _FakeIosAssetHandle(
+          locallyAvailable: false,
+          throwOnICloud: true,
+        );
+
+        final resolved = await resolveOriginalFile(
+          localOnly,
+          deps: ShareOriginalFileDeps(
+            isIOS: true,
+            getIosAsset: (_) async => asset,
+          ),
+        );
+
+        expect(resolved, isNull);
+        expect(asset.loadFromICloudCalls, 1);
       },
     );
   });
