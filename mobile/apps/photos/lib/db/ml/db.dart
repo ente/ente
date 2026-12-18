@@ -261,6 +261,14 @@ class MLDataDB {
         : rows.map(mappers.toFaceWithoutEmbedding).toList();
   }
 
+  Future<Map<int, rust.ImageFaceBoxes>> getFaceBoxesForFileIDs(
+    Iterable<int> fileIDs, {
+    Set<String> hiddenPeople = const {},
+  }) async => (await store).getFaceBoxesForFileIds(
+    fileIds: Int64List.fromList(fileIDs.toList()),
+    hiddenPeople: hiddenPeople,
+  );
+
   Future<Map<String, Iterable<String>>> getClusterToFaceIDs(
     Set<String> clusterIDs,
   ) async => (await store).getClusterToFaceIds(clusterIds: clusterIDs);

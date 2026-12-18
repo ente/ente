@@ -234,9 +234,15 @@ class _ZoomableImageState extends State<ZoomableImage> {
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_ignoreDrag || _imageZoomController.isZoomed) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    if (details.delta.dy > dragSensitivity) {
+    var dy = details.delta.dy;
+    if (widget.isFromMemories) {
+      final box = context.findRenderObject()! as RenderBox;
+      dy = (box.localToGlobal(details.delta) - box.localToGlobal(Offset.zero))
+          .dy;
+    }
+    if (dy > dragSensitivity) {
       unawaited(Navigator.maybePop(context));
-    } else if (details.delta.dy < -dragSensitivity) {
+    } else if (dy < -dragSensitivity) {
       if (_sheetOpen) return;
       _sheetOpen = true;
       showDetailsSheet(
@@ -540,17 +546,23 @@ class _ZoomableImageState extends State<ZoomableImage> {
       return;
     }
     final fit = _jpegFit;
+    final maxSide = widget.isFromMemories && widget.jpegPreviewScale > 1
+        ? _rustDecodeMaxSide
+        : null;
     if (fit == null ||
+        fit.maxSide != maxSide ||
         fit.width != viewport.width.ceil() ||
         fit.height != viewport.height.ceil()) {
-      _jpegFit = ViewerJpegImage.fit(file, viewport);
+      _jpegFit = ViewerJpegImage.fit(file, viewport, maxSide: maxSide);
     }
     final source = _jpegSourceSize;
     final canUseDetail =
         widget.isSelectedViewerPage == true &&
         _imageZoomController.transform.scale > 1.001 &&
         source != null &&
-        (source.width > _jpegFit!.width || source.height > _jpegFit!.height);
+        (source.width > _jpegFit!.width ||
+            source.height > _jpegFit!.height ||
+            (maxSide != null && source.longestSide > maxSide));
     final detailRequested = _requestedJpegImage == _jpegDetail;
     final pinchSteady = _isPinchSteady(
       needsDetail: canUseDetail && !detailRequested,
