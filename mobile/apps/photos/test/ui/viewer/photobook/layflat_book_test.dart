@@ -4,6 +4,31 @@ import "package:material_ui/material_ui.dart";
 import "package:photos/ui/viewer/photobook/layflat_book.dart";
 
 void main() {
+  testWidgets("keeps a one-photo book on its cover until tapped", (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
+        supportedLocales: StringsLocalizations.supportedLocales,
+        home: Scaffold(
+          body: LayflatBook(
+            pageSize: 100,
+            pages: [Text("Cover photo"), null, null, null, null, SizedBox()],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text("Cover photo"), findsOneWidget);
+
+    await tester.tap(find.byType(LayflatBook));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text("Cover photo"), findsNothing);
+  });
+
   for (final loadMs in [0, 60, 240, 700]) {
     testWidgets("times automatic flips with the preview ready at ${loadMs}ms", (
       tester,

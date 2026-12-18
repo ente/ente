@@ -55,6 +55,7 @@ import "package:photos/ui/viewer/gallery/gallery_app_bar_config.dart";
 import "package:photos/ui/viewer/gallery/hooks/add_photos_sheet.dart";
 import "package:photos/ui/viewer/gallery/hooks/album_sort_sheet.dart";
 import "package:photos/ui/viewer/gallery/hooks/edit_album_details_sheet.dart";
+import "package:photos/ui/viewer/gallery/state/gallery_context_state.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart";
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
@@ -392,12 +393,26 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
     );
   }
 
+  VoidCallback? _photobookAction(BuildContext context) {
+    final collection = widget.collection;
+    if (collection == null ||
+        (galleryType != GalleryType.ownedCollection &&
+            galleryType != GalleryType.sharedCollection) ||
+        collection.isHidden() ||
+        collection.isArchived() ||
+        !flagService.internalUser ||
+        GalleryContextState.of(context)?.allFilesLoaded != true) {
+      return null;
+    }
+    final origin = endpointConfig.photobookOrigin;
+    if (origin == null) return null;
+    final files = GalleryFilesState.of(context).galleryFiles;
+    if (files.isEmpty) return null;
+    return () => showPhotobookSheet(context, collection, origin, files);
+  }
+
   Widget _albumCoverAppBar({PreferredSizeWidget? bottom}) {
     final strings = context.strings;
-    final collection = widget.collection;
-    final photobookOrigin = collection != null && flagService.internalUser
-        ? endpointConfig.photobookOrigin
-        : null;
     return AlbumCoverAppBar(
       key: widget.coverAppBarKey,
       collection: widget.collection,
@@ -427,21 +442,11 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
               tooltip: strings.map,
               onTap: showOnMap,
             ),
-          if (collection != null &&
-              widget.cover != null &&
-              (galleryType == GalleryType.ownedCollection ||
-                  galleryType == GalleryType.sharedCollection) &&
-              photobookOrigin != null &&
-              !collection.isHidden() &&
-              !collection.isArchived() &&
-              hasPhotobookPhotos(
-                GalleryFilesState.maybeOf(context)?.galleryFilesOrNull,
-              ))
+          if (_photobookAction(context) case final open?)
             AlbumCoverActionButton(
               icon: HugeIcons.strokeRoundedBookOpen01,
               tooltip: strings.makeAPhotobook,
-              onTap: () =>
-                  showPhotobookSheet(context, collection, photobookOrigin),
+              onTap: open,
             ),
         ],
       ],
@@ -698,6 +703,20 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
     final int userId = Configuration.instance.getUserID()!;
     isQuickLink = widget.collection?.isQuickLinkCollection() ?? false;
     final collection = widget.collection;
+    final openPhotobook = onCover ? null : _photobookAction(context);
+    if (openPhotobook != null) {
+      actions.add(
+        IconButtonComponent(
+          tooltip: strings.makeAPhotobook,
+          icon: const HugeIcon(icon: HugeIcons.strokeRoundedBookOpen01),
+          variant: iconButtonVariant,
+          size: 36,
+          iconSize: IconSizes.small,
+          shouldSurfaceExecutionStates: false,
+          onTap: openPhotobook,
+        ),
+      );
+    }
     if (collection != null &&
         (collection.isOwner(userId) || collection.isAdmin(userId)) &&
         collection.publicURLs.any((url) => url.requireApproval)) {

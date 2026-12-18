@@ -278,7 +278,6 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
         (isInternalUser || isDevBuild) &&
         photobookURL &&
         activeCollection &&
-        fileCount > 0 &&
         isAlbumSummary(collectionSummary) &&
         !isHiddenCollection(activeCollection) &&
         !collectionSummary.attributes.has("archived")

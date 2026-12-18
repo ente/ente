@@ -35,6 +35,7 @@ import "package:photos/models/collection/collection.dart";
 import "package:photos/models/collection/collection_items.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/file_load_result.dart";
 import "package:photos/models/gallery_type.dart";
 import "package:photos/models/ignored_file.dart";
 import "package:photos/models/local_entity_data.dart";
@@ -456,52 +457,81 @@ void main() {
     },
   );
 
-  testWidgets("photobook requires a printable photo in the album", (
+  testWidgets("photobook finds a live photo after the first 100 videos", (
     tester,
   ) async {
-    final collection = _collection();
-    final book = find.byTooltip("Make a photobook");
-    await _pumpAlbum(tester, collection);
-    await _expectCover(tester, null, count: 0);
-    expect(book, findsNothing);
-    await _disposeAlbum(tester);
-
-    final video = _file(4)..fileType = FileType.video;
-    final raw = _file(3)..title = "capture.dng";
-    final local = _file(2, uploaded: false);
-    await tester.runAsync(
-      () => FilesDB.instance.insertMultiple([video, raw, local]),
-    );
-    await _pumpAlbum(tester, collection);
-    await _expectCover(tester, video, count: 3);
-    expect(book, findsNothing);
-
-    final photo = _file(1)..title = "photo.JPG";
-    await tester.runAsync(() => FilesDB.instance.insertMultiple([photo]));
-    Bus.instance.fire(CollectionUpdatedEvent(1, [photo], "addedPhoto"));
-    await _expectCover(tester, video, count: 4);
-    expect(book, findsOneWidget);
-
-    await tester.runAsync(
-      () => FilesDB.instance.deleteFilesFromCollection(1, [1]),
-    );
-    Bus.instance.fire(
-      CollectionUpdatedEvent(
-        1,
-        [photo],
-        "removePhoto",
-        type: EventType.deletedFromRemote,
+    final files = [
+      for (var i = 1; i <= 100; i++) _file(i)..fileType = FileType.video,
+      _file(101)..fileType = FileType.livePhoto,
+    ];
+    final fullLoad = Completer<FileLoadResult>();
+    final selection = SelectedFiles();
+    addTearDown(selection.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightThemeData,
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
+        supportedLocales: StringsLocalizations.supportedLocales,
+        home: GalleryFilesState(
+          child: GalleryBoundariesProvider(
+            child: Scaffold(
+              body: Gallery(
+                tagPrefix: "photobook",
+                selectedFiles: selection,
+                appBar: GalleryAppBarWidget.sliverConfig(
+                  GalleryType.ownedCollection,
+                  "Album",
+                  selection,
+                  collection: _collection(),
+                  cover: files.first,
+                ),
+                asyncLoader: (start, end, {limit, asc}) async => limit == null
+                    ? await fullLoad.future
+                    : FileLoadResult(files.take(limit).toList(), true),
+              ),
+            ),
+          ),
+        ),
       ),
     );
-    await _expectCover(tester, video, count: 3);
+    final book = find.byTooltip("Make a photobook");
+    await _expectCover(tester, files.first, count: 100);
     expect(book, findsNothing);
-    final live = _file(1)
-      ..fileType = FileType.livePhoto
-      ..title = "live.zip";
-    await tester.runAsync(() => FilesDB.instance.insertMultiple([live]));
-    Bus.instance.fire(CollectionUpdatedEvent(1, [live], "addedLivePhoto"));
-    await _expectCover(tester, video, count: 4);
-    expect(book, findsOneWidget);
+
+    fullLoad.complete(FileLoadResult(files, false));
+    await tester.pumpAndSettle();
+    await tester.tap(book);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final coverPhoto = find.descendant(
+      of: find.byType(LayflatBook),
+      matching: find.byType(ThumbnailWidget),
+    );
+    expect(tester.widget<ThumbnailWidget>(coverPhoto).file, same(files.last));
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets("an empty album hides the photobook action", (tester) async {
+    await _pumpAlbum(tester, _collection());
+    await _expectCover(tester, null, count: 0);
+    expect(find.byTooltip("Make a photobook"), findsNothing);
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets("a video-only album shows the photobook cover and hint", (
+    tester,
+  ) async {
+    final video = _file(4)..fileType = FileType.video;
+    await tester.runAsync(() => FilesDB.instance.insertMultiple([video]));
+    await _pumpAlbum(tester, _collection());
+    await _expectCover(tester, video, count: 1);
+    await tester.tap(find.byTooltip("Make a photobook"));
+    await tester.pumpAndSettle();
+    expect(find.text("Your favorite moments, in a book"), findsOneWidget);
+    expect(find.text("Add photos to preview your photobook"), findsOneWidget);
+    expect(find.text("Learn more"), findsOneWidget);
+    expect(find.text("Make your book"), findsNothing);
+    expect(find.byType(LayflatBook), findsNothing);
     await _disposeAlbum(tester);
   });
 
@@ -1678,16 +1708,6 @@ class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
     ],
     [],
   ];
-
-  @override
-  bool crateApiPhotobookApiPhotobookHasPhotos({
-    required List<(int, String)> files,
-  }) => files.any(
-    (file) =>
-        file.$1 == FileType.livePhoto.index ||
-        (file.$1 == FileType.image.index &&
-            file.$2.toLowerCase().endsWith(".jpg")),
-  );
 
   @override
   int crateApiMetadataApiPhotoLocalTime({

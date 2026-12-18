@@ -56,8 +56,7 @@ class _LayflatBookState extends State<LayflatBook>
         MediaQuery.disableAnimationsOf(context) ||
         next > 4 ||
         next >= _last ||
-        (next > 1 &&
-            widget.pages[next * 2 - 1] == null &&
+        (widget.pages[next * 2 - 1] == null &&
             widget.pages[next * 2] == null)) {
       return;
     }

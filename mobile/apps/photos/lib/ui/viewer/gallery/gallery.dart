@@ -1246,6 +1246,7 @@ class GalleryState extends State<Gallery> with WidgetsBindingObserver {
         scrollController: _scrollController,
         child: GalleryContextState(
           sortOrderAsc: _sortOrderAsc,
+          allFilesLoaded: _allFilesLoaded,
           inSelectionMode: widget.inSelectionMode,
           disableSelection: widget.disableSelection,
           type: _groupType,
