@@ -578,10 +578,8 @@ fn suggested(
     }
     let found = unnamed.iter().enumerate().flat_map(|(index, cluster)| {
         let faces: Vec<GraphFace<'_>> = cluster.faces.iter().map(graph_face).collect();
-        let photos: Vec<i64> = cluster.faces.iter().map(|face| face.file_id).collect();
         let candidate = SuggestionCandidate {
             faces: &faces,
-            photos: &photos,
             blocked_for: &cluster.blocked_for,
         };
         match person {
@@ -592,7 +590,16 @@ fn suggested(
             None => targets.suggest_to_anyone(index, &candidate),
         }
     });
-    let found = found.collect();
+    let found = found
+        .filter(|suggestion| {
+            let photos: Vec<i64> = unnamed[suggestion.candidate]
+                .faces
+                .iter()
+                .map(|face| face.file_id)
+                .collect();
+            !targets.shares_too_many_photos(suggestion.person, &photos)
+        })
+        .collect();
     let ranked = match person {
         Some(_) => rank_for_person(found),
         None => rank_for_everyone(found),

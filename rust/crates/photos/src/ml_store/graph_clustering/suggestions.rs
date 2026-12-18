@@ -84,10 +84,8 @@ impl MlStore {
             }
             let blocked_for = blocked.remove(&cluster_id).unwrap_or_default();
             let graph_faces: Vec<GraphFace<'_>> = faces.iter().map(graph_face).collect();
-            let photos: Vec<i64> = faces.iter().map(|face| face.file_id).collect();
             let candidate = SuggestionCandidate {
                 faces: &graph_faces,
-                photos: &photos,
                 blocked_for: &blocked_for,
             };
             let index = cluster_ids.len();
@@ -103,6 +101,10 @@ impl MlStore {
                 cluster_ids.push(cluster_id);
             }
         })?;
+        let photos = self.cluster_photos(&cluster_ids)?;
+        suggestions.retain(|suggestion| {
+            !targets.shares_too_many_photos(suggestion.person, &photos[suggestion.candidate])
+        });
         let ranked = match asked {
             Some(_) => rank_for_person(suggestions),
             None => rank_for_everyone(suggestions),
@@ -138,6 +140,23 @@ impl MlStore {
             }
         })?;
         Ok(targets)
+    }
+
+    fn cluster_photos(&self, cluster_ids: &[String]) -> Result<Vec<Vec<i64>>> {
+        let mut face_ids = self
+            .db
+            .get_cluster_to_face_ids(&cluster_ids.iter().cloned().collect())?;
+        Ok(cluster_ids
+            .iter()
+            .map(|cluster_id| {
+                face_ids
+                    .remove(cluster_id)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|face_id| try_file_id_from_face_id(face_id))
+                    .collect()
+            })
+            .collect())
     }
 
     fn for_each_cluster(
@@ -262,5 +281,24 @@ mod tests {
 
         assert!(suggested(&store, Some("alice"), &rejected).is_empty());
         assert!(suggested(&store, None, &rejected).is_empty());
+    }
+
+    #[test]
+    fn a_blurry_face_on_a_photo_of_the_person_still_counts_as_shared() {
+        let (_directory, store) = open();
+        alice_and_two_unnamed_clusters(&store);
+        let blurry = FaceRow {
+            face_id: "1_1".to_owned(),
+            blur: 1.0,
+            ..face(1, 52.0)
+        };
+        store.db().bulk_insert_faces(&[blurry]).unwrap();
+        store
+            .db()
+            .update_face_id_to_cluster_id(&HashMap::from([("1_1".to_owned(), "close".to_owned())]))
+            .unwrap();
+
+        assert!(suggested(&store, Some("alice"), &[]).is_empty());
+        assert!(suggested(&store, None, &[]).is_empty());
     }
 }

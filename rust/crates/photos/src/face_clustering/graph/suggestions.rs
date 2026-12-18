@@ -14,7 +14,6 @@ const LOWEST_AVERAGE: f64 = AVERAGE_BAR + MIN_MARGIN;
 #[derive(Clone, Copy, Debug)]
 pub struct SuggestionCandidate<'a> {
     pub faces: &'a [GraphFace<'a>],
-    pub photos: &'a [i64],
     pub blocked_for: &'a HashSet<usize>,
 }
 
@@ -79,8 +78,7 @@ impl SuggestionTargets {
         let suggested = margin >= MIN_MARGIN
             && self
                 .margins(&sum, |owner| owner != person)
-                .all(|(_, rival)| rival <= margin)
-            && self.photos_allow(person, candidate.photos);
+                .all(|(_, rival)| rival <= margin);
         suggested.then_some(Suggestion {
             person,
             candidate: index,
@@ -108,10 +106,7 @@ impl SuggestionTargets {
         };
         best.into_iter()
             .filter(|&(person, margin)| {
-                margin >= MIN_MARGIN
-                    && margin == top
-                    && !candidate.blocked_for.contains(&person)
-                    && self.photos_allow(person, candidate.photos)
+                margin >= MIN_MARGIN && margin == top && !candidate.blocked_for.contains(&person)
             })
             .map(|(person, margin)| Suggestion {
                 person,
@@ -133,13 +128,13 @@ impl SuggestionTargets {
             .filter_map(move |(owner, cluster)| Some((*owner, sum.margin(cluster)?)))
     }
 
-    fn photos_allow(&self, person: usize, photos: &[i64]) -> bool {
+    pub fn shares_too_many_photos(&self, person: usize, photos: &[i64]) -> bool {
         let Some(known) = self.photos.get(&person) else {
-            return true;
+            return false;
         };
         let photos: HashSet<i64> = photos.iter().copied().collect();
         let shared = photos.iter().filter(|photo| known.contains(photo)).count();
-        shared as f64 <= MAX_PERSON_PHOTO_SHARE * photos.len() as f64
+        shared as f64 > MAX_PERSON_PHOTO_SHARE * photos.len() as f64
     }
 }
 
