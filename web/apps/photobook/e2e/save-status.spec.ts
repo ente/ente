@@ -422,6 +422,61 @@ test("removing a failed original from the book can be undone", async ({
     await expect(warning).toHaveCount(0);
 });
 
+test("checkout waits for a spine title with no emojis", async ({ page }) => {
+    await importTestPhotos(page);
+    const title = page.getByRole("textbox", { name: "Photobook title" });
+    const message = "Emojis are not supported";
+    await title.fill("Camp Journal 🏕️");
+    await expect(title).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByRole("tooltip")).toHaveText(message);
+    await expect(page.getByText(message, { exact: true })).toHaveCSS(
+        "background-color",
+        "rgb(183, 28, 28)",
+    );
+    await title.press("Enter");
+    await expect(
+        page.locator('header [role="status"] > span[aria-hidden="false"]'),
+    ).toHaveText("Saved in this browser");
+    await page.reload();
+    await expect(title).toHaveValue("Camp Journal 🏕️");
+    const orderRequests: string[] = [];
+    await page.route(/\/uploads(?:$|[/?])/, (route) => {
+        orderRequests.push(route.request().url());
+        return route.abort();
+    });
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    const alert = page.getByRole("alert").filter({ hasText: message });
+    const checkoutMessage = "Emojis are not supported in the spine title";
+    await expect(alert).toHaveText(checkoutMessage);
+    const visibleMessages = await alert.evaluate(async (element) => {
+        const messages = new Set<string>();
+        while (element.isConnected) {
+            messages.add(element.textContent);
+            await new Promise(requestAnimationFrame);
+        }
+        return [...messages];
+    });
+    expect(visibleMessages).toEqual([checkoutMessage]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await title.click();
+    const dialog = page.getByRole("dialog", { name: "Add a spine title" });
+    await expect(dialog.getByText(message, { exact: true })).toHaveCSS(
+        "background-color",
+        "rgb(183, 28, 28)",
+    );
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(orderRequests).toEqual([]);
+    await dialog.getByRole("textbox").fill("Camp Journal");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(title).toHaveValue("Camp Journal");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(
+        page.getByRole("dialog", { name: "Choose a destination" }),
+    ).toBeVisible();
+});
+
 test("delivery is checked by country again when the book’s page count changes", async ({
     page,
 }) => {

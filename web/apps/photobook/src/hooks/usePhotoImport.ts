@@ -86,7 +86,7 @@ function usePhotoImportSession() {
         null,
     );
     const handoffRef = useRef<AlbumSource | null>(null);
-    const [launch, setLaunch] = useState<PhotosHandoff>();
+    const [launch, setLaunch] = useState<string | PhotosHandoff>();
 
     useEffect(() => {
         const readLaunch = () => {
@@ -94,18 +94,19 @@ function usePhotoImportSession() {
             const params = new URLSearchParams(window.location.hash.slice(1));
             const code = params.get("code");
             const key = params.get("key");
-            if (!code || !key) return;
+            const source = code && key ? { code, key } : params.get("album");
+            if (!source) return;
             window.history.replaceState(
                 { ...window.history.state, as: "/app" },
                 "",
                 "/app",
             );
-            setLaunch({ code, key });
+            setLaunch(source);
         };
         readLaunch();
         window.addEventListener("hashchange", readLaunch);
         return () => window.removeEventListener("hashchange", readLaunch);
-    }, []);
+    }, [router.pathname]);
 
     const beginImport = useCallback(
         (source: ImportSource) => {
@@ -249,15 +250,20 @@ function usePhotoImportSession() {
     );
 
     useEffect(() => {
-        if (loading || importing || !launch) return;
+        if (router.pathname !== "/app" || loading || importing || !launch)
+            return;
         setLaunch(undefined);
         void importEnteAlbum(launch);
-    }, [loading, importing, launch, importEnteAlbum]);
+    }, [router.pathname, loading, importing, launch, importEnteAlbum]);
 
-    const handleImportEnte = useCallback(
-        () => importEnteAlbum(enteUrl.trim()),
-        [enteUrl, importEnteAlbum],
-    );
+    const handleImportEnte = useCallback(async () => {
+        const album = enteUrl.trim();
+        if (!album || router.pathname === "/app") return importEnteAlbum(album);
+        setLaunch(album);
+        const fragment = new URLSearchParams({ album });
+        if (!(await router.push("/app", `/app#${fragment}`)))
+            setLaunch(undefined);
+    }, [enteUrl, importEnteAlbum, router]);
 
     const handleReplaceBook = useCallback((replace: boolean) => {
         const resolve = replacementResolverRef.current;
@@ -419,7 +425,7 @@ function usePhotoImportSession() {
         handleDragLeave,
         importActive: importActive || !!launch,
         fromFiles: importSource === "files",
-        fromPhotos: !!launch || importSource === "photos",
+        fromPhotos: typeof launch === "object" || importSource === "photos",
         importCompleted,
         clearImportCompleted,
         deliveryCheckPending,

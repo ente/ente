@@ -32,6 +32,7 @@ import {
 import { uiColors } from "ente-photobook/viewerStyles";
 import { t } from "i18next";
 import { useMemo, useRef, useState } from "react";
+import { PhotobookCoverStars } from "./PhotobookCoverStars";
 
 const galleryBlur = keyframes({ from: { backdropFilter: "blur(0px)" } });
 const previewFadeIn = keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
@@ -232,6 +233,9 @@ export default function PhotobookDialog({
                             flex: 1,
                             mt: 1,
                             mb: 2,
+                            px: { xs: 1.5, sm: 0 },
+                            pt: "24px",
+                            pb: "16px",
                             minHeight: { xs: 140, sm: 120 },
                         }}
                     >
@@ -243,6 +247,7 @@ export default function PhotobookDialog({
                             intro={{
                                 playing: playingIntro,
                                 onEnd: () => setPlayingIntro(false),
+                                decoration: <PhotobookCoverStars />,
                             }}
                             renderPage={renderPage}
                         />
@@ -255,7 +260,7 @@ export default function PhotobookDialog({
                             sx={{
                                 mb: { xs: 0.5, sm: 1 },
                                 color: "#eeeae3",
-                                font: '450 clamp(22px, 2.1vw, 30px)/1.2 "Outfit Variable", sans-serif',
+                                font: '500 20px/1.2 "Outfit Variable", sans-serif',
                                 letterSpacing: "-0.025em",
                             }}
                         >
@@ -267,7 +272,7 @@ export default function PhotobookDialog({
                                 minWidth: 252,
                                 height: 64,
                                 borderRadius: 99,
-                                px: "34px",
+                                px: { xs: 1.5, sm: "34px" },
                                 gap: "12px",
                                 font: '600 20px/1 "Outfit Variable", sans-serif',
                                 "&, &.Mui-disabled": {
