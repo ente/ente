@@ -92,6 +92,29 @@ void main() {
       expect(records.where((r) => r.error != null), isEmpty);
 
       records.clear();
+      // A valid two-component JPEG with no defined conversion to RGB.
+      final multibandJpeg = File('${tempDir.path}/two-component.jpg')
+        ..writeAsBytesSync(
+          base64Decode(
+            '/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAOCAAoACACAREAAhEA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAKAgEAAgAAPwB4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4D/2Q==',
+          ),
+        );
+      await expectLater(
+        FaceThumbnailGenerator.instance.generateFaceThumbnails(
+          multibandJpeg.path,
+          box,
+        ),
+        throwsA(
+          isA<UnsupportedFaceThumbnailException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<FaceThumbnailError_Unsupported>(),
+          ),
+        ),
+      );
+      expect(records.where((r) => r.error != null), isEmpty);
+
+      records.clear();
       final corruptJpeg = File('${tempDir.path}/broken.jpg')
         ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x02]);
       await expectLater(
