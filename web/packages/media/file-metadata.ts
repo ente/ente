@@ -130,11 +130,18 @@ export const fileCreationTime = (file: EnteFile) =>
     file.pubMagicMetadata?.data.editedTime ?? file.metadata.creationTime;
 
 export const fileCreationPhotoDate = (file: EnteFile) =>
-    createPhotoDate(
-        file.pubMagicMetadata?.data.dateTime ??
-            file.pubMagicMetadata?.data.editedTime ??
-            file.metadata.creationTime,
-    );
+    validPhotoDate(file.pubMagicMetadata?.data.dateTime) ??
+    validPhotoDate(file.pubMagicMetadata?.data.editedTime) ??
+    validPhotoDate(file.metadata.creationTime) ??
+    new Date(0);
+
+// An invalid Date throws when formatted and can prevent the gallery from rendering.
+const validPhotoDate = (value: string | number | undefined) => {
+    if (value === undefined) return undefined;
+    // Numeric timestamps are in microseconds.
+    const date = new Date(typeof value === "number" ? value / 1000 : value);
+    return Number.isFinite(date.getTime()) ? date : undefined;
+};
 
 // The result is a comparable photo-local value in milliseconds, not an
 // absolute UTC timestamp.
@@ -241,15 +248,3 @@ export const parseMetadataDate = (
 };
 
 const dropLast = (s: string) => (s ? s.substring(0, s.length - 1) : s);
-
-const createPhotoDate = (dateLike: ParsedMetadataDate | string | number) => {
-    switch (typeof dateLike) {
-        case "object":
-            return new Date(dateLike.dateTime);
-        case "string":
-            return new Date(dateLike);
-        case "number":
-            // Epoch microseconds to milliseconds.
-            return new Date(dateLike / 1000);
-    }
-};
