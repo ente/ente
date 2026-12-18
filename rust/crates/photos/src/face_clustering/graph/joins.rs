@@ -8,6 +8,7 @@ const SMALLEST_TARGET: usize = 3;
 const SUPPORT_LINK: f32 = 0.8;
 const SMALLEST_SUPPORT: usize = 3;
 const OTHER_PERSON_SHARE: usize = 3;
+const JOIN_BAR_BELOW_MERGE_BAR: f64 = 0.05;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Join {
@@ -136,7 +137,8 @@ impl JoinTargets {
         let mut best: Option<(&Target, f64)> = None;
         for target in &self.targets {
             let pairs = size * target.faces as f64;
-            let margin = dot(&sum, &target.sum) / pairs - average_bar(pairs);
+            let margin =
+                dot(&sum, &target.sum) / pairs - (average_bar(pairs) - JOIN_BAR_BELOW_MERGE_BAR);
             if best.is_none_or(|(_, best_margin)| margin > best_margin) {
                 best = Some((target, margin));
             }
