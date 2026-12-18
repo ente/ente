@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 import { randomInt } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createAccount, signUp } from "../../../e2e/fixtures/account";
 import { expect, test } from "../../../e2e/fixtures/test";
 
 test.use({ actionTimeout: 15_000 });
@@ -39,7 +42,7 @@ const openAlbumWithPhotos = async (
     page: Page,
     photos: Awaited<ReturnType<typeof testPhotos>>,
     destinationAlbums: string[],
-    metadataSidecars = false,
+    { metadataSidecars = false, albumSize = photos.length } = {},
 ) => {
     await page.setViewportSize(desktop);
     await page
@@ -59,6 +62,15 @@ const openAlbumWithPhotos = async (
             .getByRole("button", { name: "Create", exact: true })
             .click();
         await expect(newAlbum).toBeHidden();
+    }
+
+    const album = navigation.getByRole("button", {
+        name: albumName,
+        exact: true,
+    });
+    if (!photos.length) {
+        await album.click();
+        return;
     }
 
     await page.getByRole("button", { name: "Upload", exact: true }).click();
@@ -91,16 +103,90 @@ const openAlbumWithPhotos = async (
             })
             .click();
     }
-    await navigation
-        .getByRole("button", { name: albumName, exact: true })
-        .click();
-    await expectAlbumSize(page, photos.length);
+    await album.click();
+    await expectAlbumSize(page, albumSize);
     const uploadComplete = page.getByText("Upload complete", { exact: true });
     await uploadComplete
         .locator("../..")
         .getByRole("button", { name: "Close", exact: true })
         .click();
 };
+
+for (const { contents, names, canPrint, livePhoto } of [
+    { contents: "empty", names: [], canPrint: false },
+    { contents: "video-only", names: ["clip.mp4"], canPrint: false },
+    { contents: "unsupported-image-only", names: ["raw.dng"], canPrint: false },
+    { contents: "mixed", names: ["clip.mp4", "photo.png"], canPrint: true },
+    {
+        contents: "Live Photo",
+        names: ["live.mp4", "live.png"],
+        canPrint: true,
+        livePhoto: true,
+    },
+]) {
+    test(`photobook toolbar and menu actions in ${contents} albums`, async ({
+        page,
+    }) => {
+        await page.route("**/remote-store/feature-flags", (route) =>
+            route.fulfill({ json: { internalUser: true } }),
+        );
+        await signUp(page, createAccount());
+        const [photo] = await testPhotos(page, 1);
+        const video = {
+            mimeType: "video/mp4",
+            buffer: await readFile(
+                join(__dirname, "../../albums/public/videos/preview.mp4"),
+            ),
+        };
+        const files = names.map((name) => ({
+            ...(name.endsWith(".mp4") ? video : photo!),
+            name,
+        }));
+        await openAlbumWithPhotos(
+            page,
+            files,
+            [],
+            livePhoto ? { metadataSidecars: true, albumSize: 1 } : {},
+        );
+
+        const name = "Make a photobook";
+        const more = page.locator("#collection-options-trigger");
+        const photobookButton = page.getByRole("button", { name });
+        const menu = page.getByRole("menu");
+        const photobookMenuItem = menu.getByRole("menuitem", { name });
+        await expect(more).toBeVisible();
+        await expect(photobookButton).toHaveCount(canPrint ? 1 : 0);
+        await page.setViewportSize(mobile);
+        await more.click();
+        await expect(menu).toBeVisible();
+        await expect(photobookMenuItem).toHaveCount(canPrint ? 1 : 0);
+
+        if (contents === "empty") {
+            await test.step("Show both actions after the first photo is added", async () => {
+                await page.keyboard.press("Escape");
+                await page.setViewportSize(desktop);
+                await page
+                    .getByRole("button", { name: "Add photos", exact: true })
+                    .click();
+                const chooser = page.waitForEvent("filechooser");
+                await page
+                    .getByRole("button", { name: "Files", exact: true })
+                    .click();
+                await (await chooser).setFiles(photo!);
+                await page
+                    .getByText("Upload complete", { exact: true })
+                    .locator("../..")
+                    .getByRole("button", { name: "Close", exact: true })
+                    .click();
+                await expectAlbumSize(page, 1);
+                await expect(photobookButton).toBeVisible();
+                await page.setViewportSize(mobile);
+                await more.click();
+                await expect(photobookMenuItem).toBeVisible();
+            });
+        }
+    });
+}
 
 test("keeps album selection actions reachable across toolbar widths", async ({
     signedInPage: page,
@@ -209,7 +295,7 @@ test("performs every selection action on shuffled batches of photos", async ({
         page,
         await testPhotos(page, remaining),
         ["Add destination", "Move destination"],
-        true,
+        { metadataSidecars: true },
     );
 
     const toolbar = page.getByRole("toolbar");
