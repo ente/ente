@@ -658,35 +658,19 @@ mod tests {
 
     #[test]
     fn full_jpeg_reads_trailing_payload_only_once() {
-        use std::io::{BufRead, Read, Seek, SeekFrom};
+        use std::io::{BufReader, Read, Seek, SeekFrom};
 
-        struct CountReads {
-            inner: Cursor<Vec<u8>>,
-            bytes_read: usize,
-        }
-
-        impl Read for CountReads {
+        struct CountReads<R>(R, usize);
+        impl<R: Read> Read for CountReads<R> {
             fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-                let read = self.inner.read(buf)?;
-                self.bytes_read += read;
+                let read = self.0.read(buf)?;
+                self.1 += read;
                 Ok(read)
             }
         }
-
-        impl BufRead for CountReads {
-            fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
-                self.inner.fill_buf()
-            }
-
-            fn consume(&mut self, amount: usize) {
-                self.inner.consume(amount);
-                self.bytes_read += amount;
-            }
-        }
-
-        impl Seek for CountReads {
+        impl<R: Seek> Seek for CountReads<R> {
             fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-                self.inner.seek(pos)
+                self.0.seek(pos)
             }
         }
 
@@ -701,13 +685,14 @@ mod tests {
         let intact = decode_image_from_bytes(&bytes).unwrap();
         bytes.extend_from_slice(b"\0\0\0\x18ftypmp42 trailing video");
         let length = bytes.len();
-        let mut input = CountReads {
-            inner: Cursor::new(bytes),
-            bytes_read: 0,
-        };
+        let mut input = BufReader::new(CountReads(Cursor::new(bytes), 0));
         let decoded = super::decode_jpeg(&mut input).unwrap().image.into_rgb8();
         assert_eq!(decoded.into_raw(), intact.rgb);
-        assert_eq!(input.bytes_read, length + 2, "one read plus the tail probe");
+        assert_eq!(
+            input.get_ref().1,
+            length + 2,
+            "one read plus the tail probe"
+        );
     }
 
     #[test]
