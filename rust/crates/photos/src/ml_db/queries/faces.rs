@@ -461,6 +461,26 @@ impl MlDb {
         Ok(faces)
     }
 
+    pub(crate) fn for_each_face_for_clustering_by_cluster(
+        &self,
+        named: bool,
+        mut visit: impl FnMut(FaceForClustering),
+    ) -> Result<()> {
+        let membership = if named { "IN" } else { "NOT IN" };
+        self.read_each(
+            &format!(
+                "{CLUSTERED_FACES_FOR_CLUSTERING}
+                AND face_clusters.cluster_id {membership} (SELECT cluster_id FROM cluster_person)
+                ORDER BY face_clusters.cluster_id"
+            ),
+            (MINIMUM_QUALITY_FACE_SCORE, LAPLACIAN_HARD_THRESHOLD),
+            |row| {
+                visit(read_face_for_clustering(row)?);
+                Ok(())
+            },
+        )
+    }
+
     pub(crate) fn for_each_unnamed_clusterable_face(
         &self,
         mut visit: impl FnMut(String, Option<String>),
@@ -762,6 +782,16 @@ const FACES_FOR_CLUSTERING: &str = r#"
     FROM faces
     LEFT JOIN face_clusters
         ON face_clusters.face_id = faces.face_id
+    WHERE faces.score > ?
+        AND faces.blur > ?
+"#;
+
+const CLUSTERED_FACES_FOR_CLUSTERING: &str = r#"
+    SELECT faces.face_id, faces.file_id, face_clusters.cluster_id, faces.embedding,
+        faces.score, faces.blur, faces.is_sideways, faces.ml_version
+    FROM face_clusters
+    JOIN faces
+        ON faces.face_id = face_clusters.face_id
     WHERE faces.score > ?
         AND faces.blur > ?
 "#;

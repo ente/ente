@@ -33,8 +33,8 @@ pub use face_distances::{FaceDistance, MedianQuery, MedianSuggestion, PersonFace
 pub use face_graph::{FaceGraph, NO_NEIGHBOUR};
 pub use fill::{FillOutcome, FillReport};
 pub use graph_clustering::{
-    GraphClustering, GraphClusteringRequest, GraphRegroup, GraphUpdate, RegroupPolicy,
-    RegroupReason,
+    GraphClustering, GraphClusteringRequest, GraphRegroup, GraphSuggestion, GraphSuggestionRequest,
+    GraphUpdate, RegroupPolicy, RegroupReason,
 };
 pub use index::{CLUSTER_CENTROID_DIMENSIONS, Index};
 pub use state::FillState;
