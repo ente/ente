@@ -1,19 +1,20 @@
 import "dart:math" as math;
 import "dart:ui";
 
-import "package:collection/collection.dart";
 import "package:ente_components/ente_components.dart";
+import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/core/constants.dart";
-import "package:photos/db/files_db.dart";
 import "package:photos/models/collection/collection.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/src/rust/api/photobook_api.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
+import "package:photos/ui/viewer/photobook/book_binding.dart";
 import "package:photos/ui/viewer/photobook/layflat_book.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/image_util.dart";
@@ -21,23 +22,19 @@ import "package:url_launcher/url_launcher.dart";
 
 const _wordmark = "packages/ente_components/assets/ente_wordmark.svg";
 
-bool hasPhotobookPhotos(List<EnteFile>? files) =>
-    files
-        ?.where((file) => file.isUploaded)
-        .map((file) => (file.fileType.index, file.displayName))
-        .slices(32)
-        .any((batch) => photobookHasPhotos(files: batch)) ??
-    false;
-
 Future<void> showPhotobookSheet(
   BuildContext context,
   Collection collection,
   Uri origin,
+  List<EnteFile> files,
 ) => Navigator.of(context).push(
   _PhotobookRoute(
     context,
-    builder: (_) =>
-        _PhotobookSheet(collectionID: collection.id, origin: origin),
+    builder: (_) => _PhotobookSheet(
+      collectionID: collection.id,
+      origin: origin,
+      files: files,
+    ),
   ),
 );
 
@@ -73,17 +70,27 @@ class _PhotobookRoute extends ModalBottomSheetRoute<void> {
 }
 
 class _PhotobookSheet extends StatefulWidget {
-  const _PhotobookSheet({required this.collectionID, required this.origin});
+  const _PhotobookSheet({
+    required this.collectionID,
+    required this.origin,
+    required this.files,
+  });
   final int collectionID;
   final Uri origin;
+  final List<EnteFile> files;
 
   @override
   State<_PhotobookSheet> createState() => _PhotobookSheetState();
 }
 
 class _PhotobookSheetState extends State<_PhotobookSheet> {
-  late var _preview = _loadPreview();
-  late Map<int, EnteFile> _files;
+  late var _preview = _layout();
+  late var _files = <int, EnteFile>{
+    for (final file in widget.files)
+      if (file.fileType == FileType.image ||
+          file.fileType == FileType.livePhoto)
+        ?file.uploadedFileID: file,
+  };
   final _sizes = <int, Size>{};
   int? _relayoutFrame;
   bool _opening = false;
@@ -128,11 +135,7 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
             final pages = snapshot.data;
             final loading = snapshot.connectionState == ConnectionState.waiting;
             final hasBook = pages != null && pages.isNotEmpty;
-            final caption = snapshot.hasError
-                ? strings.somethingWentWrong
-                : loading || hasBook
-                ? strings.photobookPreviewCaption
-                : strings.noPhotosFoundHere;
+            final empty = !loading && pages != null && pages.isEmpty;
             return Stack(
               fit: StackFit.passthrough,
               children: [
@@ -150,7 +153,9 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
                         _PhotobookLogo(scale: scale),
                         const SizedBox(height: Spacing.md),
                         Text(
-                          caption,
+                          snapshot.hasError
+                              ? strings.somethingWentWrong
+                              : strings.photobookPreviewCaption,
                           textAlign: TextAlign.center,
                           style: TextStyles.display3.copyWith(
                             color: colors.textBase,
@@ -180,6 +185,39 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
                               foregroundColor: colors.specialWhite,
                               textStyle: TextStyles.display3,
                             ),
+                          )
+                        else if (empty)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.fillBase.withValues(alpha: .06),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  HugeIcon(
+                                    icon: HugeIcons
+                                        .strokeRoundedInformationCircle,
+                                    size: 16,
+                                    color: colors.textLight,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      strings.photobookPreviewAddPhotos,
+                                      style: TextStyles.body.copyWith(
+                                        color: colors.textLight,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         const SizedBox(height: Spacing.sm),
                         TextButton(
@@ -199,6 +237,8 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
                   height: stageHeight,
                   child: hasBook
                       ? LayflatBook(pageSize: pageSize, pages: pages)
+                      : empty
+                      ? _EmptyBookCover(size: pageSize)
                       : loading
                       ? const Center(
                           child: CircularProgressIndicator.adaptive(),
@@ -228,17 +268,8 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
     }).ignore();
   }
 
-  Future<List<Widget?>> _loadPreview() async {
-    final album = await FilesDB.instance.getAllFilesCollection(
-      widget.collectionID,
-    );
-    _files = <int, EnteFile>{
-      for (final file in album) ?file.uploadedFileID: file,
-    };
-    return _layout();
-  }
-
   Future<List<Widget?>> _layout() async {
+    if (_files.isEmpty) return [];
     final sheets = await photobookPreview(
       files: [
         for (final MapEntry(key: id, value: file) in _files.entries)
@@ -306,6 +337,42 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
       onThumbnailLoaded: measure
           ? (provider) => _measureThumbnail(id, provider)
           : null,
+    );
+  }
+}
+
+class _EmptyBookCover extends StatelessWidget {
+  const _EmptyBookCover({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Center(
+        child: Transform.rotate(
+          angle: -math.pi / 36,
+          child: CustomPaint(
+            painter: const BookBoard(left: false, cover: true),
+            foregroundPainter: const BookSurface(
+              left: false,
+              cover: true,
+              shade: 0,
+            ),
+            child: SizedBox(
+              width: size * 61 / 60,
+              height: size * 62 / 60,
+              child: Center(
+                child: HugeIcon(
+                  icon: HugeIcons.strokeRoundedImage01,
+                  size: size * .30,
+                  color: const Color(0xff827660),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
