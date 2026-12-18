@@ -354,6 +354,8 @@ const (
 	ActiveRecoverySession ErrorCode = "ACTIVE_RECOVERY_SESSION"
 
 	ClientUpdateRequired ErrorCode = "CLIENT_UPDATE_REQUIRED"
+
+	AuthTokenInvalid ErrorCode = "AUTH_TOKEN_INVALID"
 )
 
 type ApiError struct {

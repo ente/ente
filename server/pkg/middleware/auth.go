@@ -48,12 +48,12 @@ func (m *AuthMiddleware) TokenAuthMiddleware(jwtClaimScope *jwt.ClaimScope) gin.
 				return
 			}
 			if err != nil {
-				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": ente.AuthTokenInvalid, "error": "invalid token"})
 				return
 			}
 			if expired {
 				logrus.Warningf("User token expired: %d", userID)
-				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token expired"})
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": ente.AuthTokenInvalid, "error": "token expired"})
 				return
 			}
 			if !cached {
