@@ -5,16 +5,17 @@ import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { imageFileAccept, splitImageFiles } from "@/lib/imageFormats";
 import { MAX_AUTO_LAYOUT_PHOTOS } from "@/lib/photoPlacement";
 import { getPrintBinding, PRINT_BINDINGS } from "@/lib/printProducts";
+import type { Photo } from "@/lib/types";
 import { uiColors } from "@/theme/colors";
 import {
     Alert,
     Backdrop,
     Box,
-    CircularProgress,
     Snackbar,
     Typography,
     useMediaQuery,
 } from "@mui/material";
+import { LoadingSpinner } from "ente-base/components/LoadingSpinner";
 import {
     useCallback,
     useEffect,
@@ -22,6 +23,7 @@ import {
     useRef,
     useState,
 } from "react";
+import BookLoadingScreen from "./BookLoadingScreen";
 import type { SidebarTab, SidebarTabsState } from "./BookSidebar";
 import DeliveryCheckDialog from "./DeliveryCheckDialog";
 import { MOBILE_QUERY } from "./editorLayout";
@@ -57,6 +59,7 @@ export default function AppShell() {
         spreadPageNotice,
         clearSpreadPageNotice,
         book,
+        blockedEntePhotos,
         addPhotos,
         processingPhotos,
         processingProgress,
@@ -68,6 +71,7 @@ export default function AppShell() {
         "spreadPageNotice",
         "clearSpreadPageNotice",
         "book",
+        "blockedEntePhotos",
         "addPhotos",
         "processingPhotos",
         "processingProgress",
@@ -91,8 +95,28 @@ export default function AppShell() {
         setSkippedPhotos,
     } = usePhotoImport();
     const [deliveryCheckOpen, setDeliveryCheckOpen] = useState(false);
+    const [dismissedFailures, setDismissedFailures] =
+        useState<WeakSet<Photo>>();
+    const failedOriginals = blockedEntePhotos.filter(
+        (photo) =>
+            photo.originalStatus === "failed" && !dismissedFailures?.has(photo),
+    );
+    const importReady = !importActive && skippedPhotoCount === 0;
+    const showPhotoChoice =
+        importReady && importCompleted && isLargeAlbum && !mobile;
+    const showOriginalError =
+        importReady &&
+        !showPhotoChoice &&
+        !deliveryCheckOpen &&
+        failedOriginals.length > 0 &&
+        !blockedEntePhotos.some((photo) => photo.originalStatus === "pending");
+    const scheduleDeliveryCheck =
+        importReady &&
+        !showPhotoChoice &&
+        !showOriginalError &&
+        deliveryCheckPending;
     useEffect(() => {
-        if (importActive || skippedPhotoCount > 0 || !deliveryCheckPending) {
+        if (!scheduleDeliveryCheck) {
             setDeliveryCheckOpen(false);
             return;
         }
@@ -101,13 +125,7 @@ export default function AppShell() {
             8000,
         );
         return () => window.clearTimeout(timeout);
-    }, [importActive, skippedPhotoCount, deliveryCheckPending]);
-    const showPhotoChoice =
-        !importActive &&
-        skippedPhotoCount === 0 &&
-        importCompleted &&
-        isLargeAlbum &&
-        !mobile;
+    }, [scheduleDeliveryCheck]);
     useEffect(() => {
         if (importActive) {
             sidebarScrollPositions.current = { pages: 0, photos: 0 };
@@ -156,24 +174,17 @@ export default function AppShell() {
         photoInputRef.current?.click();
     }, [processingPhotos]);
 
-    if (loading) {
-        return (
-            <Box
-                sx={{
-                    minHeight: "100vh",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                }}
-            >
-                <CircularProgress sx={{ color: "#08C225" }} />
-            </Box>
-        );
-    }
+    if (loading) return <BookLoadingScreen />;
 
     return (
         <>
-            <OriginalDownloadErrorDialog />
+            <OriginalDownloadErrorDialog
+                open={showOriginalError}
+                failed={failedOriginals}
+                onDismiss={() =>
+                    setDismissedFailures(new WeakSet(blockedEntePhotos))
+                }
+            />
             {importActive ? (
                 <ImportProgress />
             ) : (
@@ -252,7 +263,7 @@ export default function AppShell() {
                             borderRadius: 3,
                         }}
                     >
-                        <CircularProgress size={24} sx={{ color: "#08C225" }} />
+                        <LoadingSpinner size={mobile ? 22 : 24} />
                         <Typography>
                             {"Adding photos… "}
                             {processingProgress}%
@@ -301,20 +312,17 @@ export default function AppShell() {
                 onClose={clearSpreadPageNotice}
             />
 
-            {!importActive &&
-                deliveryCheckPending &&
-                deliveryCheckOpen &&
-                !showPhotoChoice && (
-                    <DeliveryCheckDialog
-                        cover={
-                            getPrintBinding(book.printSelection) ??
-                            PRINT_BINDINGS[0]
-                        }
-                        pages={book.pages.length}
-                        onClose={dismissDeliveryCheck}
-                        onDestinationChange={setDeliveryDestination}
-                    />
-                )}
+            {scheduleDeliveryCheck && deliveryCheckOpen && (
+                <DeliveryCheckDialog
+                    cover={
+                        getPrintBinding(book.printSelection) ??
+                        PRINT_BINDINGS[0]
+                    }
+                    pages={book.pages.length}
+                    onClose={dismissDeliveryCheck}
+                    onDestinationChange={setDeliveryDestination}
+                />
+            )}
         </>
     );
 }

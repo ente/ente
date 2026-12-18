@@ -1,7 +1,7 @@
 name: locker
 description: "Ente Locker – Safe space for your important documents"
 publish_to: "none"
-version: 1.0.15+182
+version: 1.0.16+182
 
 resolution: workspace
 environment:
@@ -88,7 +88,7 @@ dependencies:
   sqflite: 2.4.2
   tuple: 2.0.2
   url_launcher: 6.3.2
-  uuid: 4.5.3
+  uuid: 4.7.0
 
 dev_dependencies:
   build_runner: 2.13.1

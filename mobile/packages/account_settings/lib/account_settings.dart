@@ -1,5 +1,4 @@
-export 'package:ente_frb/account_deletion.dart';
-export 'package:ente_frb/active_sessions.dart';
+export 'package:ente_frb/session.dart' show Session;
 
 export 'src/account_settings_host.dart';
 export 'src/email_verification.dart';

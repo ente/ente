@@ -4,7 +4,7 @@ description: Renders PDF pages with the OS renderer (PdfRenderer on Android, PDF
 resolution: workspace
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.22.0"
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:

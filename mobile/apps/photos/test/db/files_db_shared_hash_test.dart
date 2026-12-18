@@ -100,6 +100,20 @@ void main() {
     expect(await files.getUploadedFile(1, 20), isNull);
   });
 
+  test("matches sync rows only within the requested album and page", () async {
+    await files.clearTable();
+    await files.insertMultiple([
+      for (final id in [1, 2, 2500, 2501])
+        _storedFile(uploadedFileID: id, ownerID: 7, hash: ""),
+      for (final id in [1, 3])
+        _storedFile(uploadedFileID: id, ownerID: 7, hash: "")
+          ..collectionID = 20,
+    ]);
+    final ids = List.generate(2500, (i) => i + 1);
+    expect(await files.getExistingUploadIDs(10, ids), {1, 2, 2500});
+    expect(await files.getExistingUploadIDs(10, []), isEmpty);
+  });
+
   test("writes and removes device album mappings across chunks", () async {
     final db = await files.sqliteAsyncDB;
     await db.execute("DELETE FROM device_files");

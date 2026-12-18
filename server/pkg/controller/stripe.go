@@ -230,18 +230,16 @@ func (c *StripeController) handleCheckoutSessionCompleted(event stripe.Event, co
 			currentSubscription.ID,
 			newSubscription,
 		)
+		if err != nil {
+			return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+		}
 		if isUpgradingFromFreePlan {
 			go func() {
 				cur := currency.MustParseISO(string(session.Currency))
 				amount := fmt.Sprintf("%v%v", currency.Symbol(cur), float64(session.AmountTotal)/float64(100))
 				c.DiscordController.NotifyNewSub(userID, "stripe", amount)
 			}()
-			go func() {
-				c.EmailNotificationCtrl.OnAccountUpgrade(userID)
-			}()
-		}
-		if err != nil {
-			return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+			go c.EmailNotificationCtrl.EnqueueFirstPaymentMails(newSubscription, newSubscription.UpgradedAt)
 		}
 		return ente.StripeEventLog{UserID: userID, StripeSubscription: stripeSubscription, Event: event}, nil
 	} else {

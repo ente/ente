@@ -1081,13 +1081,9 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
           AlbumPopupAction.castAlbum,
           strings.castAlbum,
           HugeIcon(
-            icon:
-                !flagService.enableMultiCast &&
-                    castService.getActiveSessions().isNotEmpty
-                ? HugeIcons.strokeRoundedTvSmart
-                : (onCover
-                      ? HugeIcons.strokeRoundedAirplayLine
-                      : HugeIcons.strokeRoundedTv02),
+            icon: onCover
+                ? HugeIcons.strokeRoundedAirplayLine
+                : HugeIcons.strokeRoundedTv02,
             size: IconSizes.small,
           ),
         ),

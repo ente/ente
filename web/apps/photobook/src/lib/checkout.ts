@@ -12,7 +12,11 @@ export class UploadSessionExpiredError extends Error {}
 
 export interface DeliveryDestination {
     countryCode: string;
-    postalCode: string;
+}
+
+export interface CheckedDeliveryDestination extends DeliveryDestination {
+    cover: PrintBinding;
+    pages: number;
 }
 
 export async function checkDelivery(
@@ -85,7 +89,7 @@ async function send(
                 : "";
             if (token && response.status === 403)
                 throw new UploadSessionExpiredError(
-                    "Upload session expired. Click Checkout to try again.",
+                    "Couldn't upload your photobook. Click Checkout to try again.",
                 );
             throw new Error(
                 detail || `Checkout returned HTTP ${response.status}.`,
@@ -150,7 +154,7 @@ export async function uploadBook(
 
 export async function createCheckout(
     { id, token }: UploadedBook,
-    destination: DeliveryDestination,
+    { countryCode }: DeliveryDestination,
 ) {
     const response = await send(
         `/uploads/${encodeURIComponent(id)}/checkout`,
@@ -158,7 +162,7 @@ export async function createCheckout(
         {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(destination),
+            body: JSON.stringify({ countryCode }),
         },
     );
     const { checkout } = (await response.json()) as { checkout: string };

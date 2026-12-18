@@ -60,12 +60,16 @@ impl Signup {
     pub fn verified(email: String, response: AuthResponse) -> Result<Self> {
         if response.key_attributes.is_some()
             || response.encrypted_token.is_some()
+            || response.pq_encrypted_token.is_some()
             || response.is_mfa_required()
             || response.is_passkey_required()
         {
             return Err(Error::AccountAlreadyExists);
         }
-        let token = response.token.ok_or(Error::MissingField("token"))?;
+        let token = response
+            .token
+            .filter(|token| !token.is_empty())
+            .ok_or(Error::MissingField("token"))?;
         Ok(Self {
             user_id: response.id,
             email,
@@ -74,18 +78,29 @@ impl Signup {
         })
     }
 
-    fn authorize(&self, client: &AccountsClient) {
-        client.set_auth_token(Some(b64::encode_url_safe(&self.token)));
+    fn authorized_client(&self, client: &AccountsClient) -> AccountsClient {
+        client.with_auth_token(b64::encode_url_safe(&self.token))
     }
 
     pub async fn prepare(&self, client: &AccountsClient, password: &str) -> Result<Self> {
-        self.prepare_with_strength(client, password, KeyDerivationStrength::Sensitive)
-            .await
+        if self.keys.is_none() {
+            let remote = self
+                .authorized_client(client)
+                .get_session_validity()
+                .await?;
+            if remote.has_set_keys || remote.key_attributes.is_some() {
+                return Err(Error::AccountAlreadyExists);
+            }
+        }
+        self.prepare_keys(password)
     }
 
-    pub(crate) async fn prepare_with_strength(
+    pub fn prepare_keys(&self, password: &str) -> Result<Self> {
+        self.prepare_with_strength(password, KeyDerivationStrength::Sensitive)
+    }
+
+    fn prepare_with_strength(
         &self,
-        client: &AccountsClient,
         password: &str,
         strength: KeyDerivationStrength,
     ) -> Result<Self> {
@@ -99,11 +114,6 @@ impl Signup {
             )?;
             decrypt_keys_only(&kek, attributes)?;
             return Ok(self.clone());
-        }
-        self.authorize(client);
-        let remote = client.get_session_validity().await?;
-        if remote.has_set_keys || remote.key_attributes.is_some() {
-            return Err(Error::AccountAlreadyExists);
         }
         let srp_user_id = Uuid::new_v4();
         let (generated, srp) =
@@ -137,9 +147,8 @@ impl Signup {
             .keys
             .as_ref()
             .ok_or_else(|| Error::InvalidInput("Prepare signup keys first".into()))?;
-        self.authorize(client);
         let (_, key_attributes) = complete_signup(
-            client,
+            &self.authorized_client(client),
             &self.email,
             &keys.attributes,
             keys.srp_user_id,
@@ -212,6 +221,17 @@ pub(crate) async fn register_srp(
     srp_user_id: Uuid,
     srp: &GeneratedSrpSetup,
 ) -> Result<()> {
+    let (srp_session, setup_id, srp_m1) = begin_srp_setup(api, srp_user_id, srp).await?;
+    let complete = client::post_srp_complete(api, &setup_id, &srp_m1).await?;
+    srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
+    Ok(())
+}
+
+pub(crate) async fn begin_srp_setup(
+    api: &Api,
+    srp_user_id: Uuid,
+    srp: &GeneratedSrpSetup,
+) -> Result<(SrpSession, Uuid, String)> {
     let mut srp_session =
         SrpSession::new(&srp_user_id.to_string(), &srp.srp_salt, &srp.login_sub_key)?;
     let srp_a = b64::encode(&srp_session.public_a());
@@ -227,9 +247,7 @@ pub(crate) async fn register_srp(
     .await?;
     let srp_b = b64::decode(&response.srp_b)?;
     let srp_m1 = b64::encode(&srp_session.compute_m1(&srp_b)?);
-    let complete = client::post_srp_complete(api, &response.setup_id, &srp_m1).await?;
-    srp_session.verify_m2(&b64::decode(&complete.srp_m2)?)?;
-    Ok(())
+    Ok((srp_session, response.setup_id, srp_m1))
 }
 
 #[cfg(test)]

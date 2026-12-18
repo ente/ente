@@ -100,7 +100,7 @@ jobs:
                   tag: auth-extension-beta
                   name: Ente Auth browser extension beta
                   body: |
-                      Requires Chrome or Edge 154 or later. Extract the ZIP and select the extracted folder using Load unpacked in developer mode.
+                      Requires Chrome or Edge 127 or later. Extract the ZIP and select the extracted folder using Load unpacked in developer mode.
 
                       [Source](https://github.com/ente/ente/commit/${{ github.sha }})
                   artifacts: ente-auth-extension.zip,SHA256SUMS

@@ -26,9 +26,15 @@ export const getAuthCodesAndTimeOffset = async (
 ): Promise<AuthCodesAndTimeOffset> => {
     if (authenticatorKey === null) return { codes: [] };
 
-    const { entities, timeOffset } =
-        await authenticatorEntityDiff(authenticatorKey);
+    return authCodesFromEntities(
+        await authenticatorEntityDiff(authenticatorKey),
+    );
+};
 
+export const authCodesFromEntities = ({
+    entities,
+    timeOffset,
+}: AuthenticatorEntityDiffResult) => {
     const codes = entities
         .map((entity) => {
             try {
@@ -71,12 +77,12 @@ const RemoteAuthenticatorEntityChange = z.object({
     updatedAt: z.number(),
 });
 
-const AuthenticatorEntityDiffResponse = z.object({
+export const AuthenticatorEntityDiffResponse = z.object({
     diff: z.array(RemoteAuthenticatorEntityChange),
     timestamp: z.number().nullish().transform(nullToUndefined),
 });
 
-const authenticatorEntityDiffBatchSize = 2500;
+export const authenticatorEntityDiffBatchSize = 2500;
 
 interface AuthenticatorEntityDiffResult {
     entities: AuthenticatorEntity[];
@@ -148,12 +154,12 @@ const authenticatorEntityDiff = async (
     return { entities, timeOffset };
 };
 
-const AuthenticatorEntityKey = z.object({
+export const AuthenticatorEntityKey = z.object({
     encryptedKey: z.string(),
     header: z.string(),
 });
 
-type AuthenticatorEntityKey = z.infer<typeof AuthenticatorEntityKey>;
+export type AuthenticatorEntityKey = z.infer<typeof AuthenticatorEntityKey>;
 
 export const getAuthenticatorEntityKey = async (): Promise<
     AuthenticatorEntityKey | undefined
@@ -168,7 +174,7 @@ export const getAuthenticatorEntityKey = async (): Promise<
     return AuthenticatorEntityKey.parse(await res.json());
 };
 
-const decryptAuthenticatorKey = async (
+export const decryptAuthenticatorKey = async (
     remote: AuthenticatorEntityKey,
     masterKey: string,
 ) =>

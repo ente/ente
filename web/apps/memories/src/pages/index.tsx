@@ -24,6 +24,15 @@ const LaneMemoryViewer = dynamic<LaneMemoryViewerProps>(
     { loading: ViewerChunkLoadingFallback },
 );
 
+const ThenAndNowViewer = dynamic<MemoryViewerProps>(
+    () => import("../components/ThenAndNowViewer"),
+    { loading: ViewerChunkLoadingFallback },
+);
+const YearInAFlashViewer = dynamic<MemoryViewerProps>(
+    () => import("../components/YearInAFlashViewer"),
+    { loading: ViewerChunkLoadingFallback },
+);
+
 const MemoryViewer = dynamic<MemoryViewerProps>(
     () =>
         import("../components/MemoryViewer").then(
@@ -86,6 +95,10 @@ export default function PublicMemoryPage() {
         <PublicMemoryPageShell>
             {viewerVariant === "lane" ? (
                 <LaneMemoryViewer {...laneViewerProps} />
+            ) : viewerVariant === "thenAndNow" ? (
+                <ThenAndNowViewer {...sharedViewerProps} />
+            ) : viewerVariant === "yearInAFlash" ? (
+                <YearInAFlashViewer {...sharedViewerProps} />
             ) : (
                 <MemoryViewer {...sharedViewerProps} />
             )}

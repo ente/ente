@@ -1,5 +1,7 @@
 import "dart:async";
+import "dart:io";
 
+import "package:cupertino_ui/cupertino_ui.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:material_ui/material_ui.dart";
@@ -269,4 +271,16 @@ Widget shareIcon(
     size: IconSizes.small,
     strokeWidth: 1.6,
   );
+}
+
+Widget sharePlatformGlyph(BuildContext context, {Color? color, double? size}) {
+  final effectiveColor = color ?? context.componentColors.textLight;
+  return Platform.isAndroid
+      ? HugeIcon(
+          icon: HugeIcons.strokeRoundedShare08,
+          color: effectiveColor,
+          size: size,
+          strokeWidth: 1.6,
+        )
+      : Icon(CupertinoIcons.share, color: effectiveColor, size: size);
 }

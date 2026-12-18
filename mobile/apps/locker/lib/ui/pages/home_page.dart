@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import "package:app_links/app_links.dart";
+import 'package:ente_accounts/pages/recovery_key_page.dart';
 import "package:ente_accounts/services/user_service.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
@@ -270,6 +271,7 @@ class _HomePageState extends UploaderPageState<HomePage>
   @override
   void initState() {
     super.initState();
+    RecoveryKeyPage.resumeSignup(context, Configuration.instance);
 
     _hasSetupLegacyKit = LocalSettings.instance.hasSetupLegacyKit;
 
@@ -857,6 +859,8 @@ class _HomePageState extends UploaderPageState<HomePage>
                     RecentsSectionWidget(
                       collections: _collections,
                       recentFiles: _recentFiles,
+                      loadCollectionIDsByFileID:
+                          CollectionService.instance.getCollectionIDsByFileID,
                       selectedFiles: _selectedFiles,
                       displayedFilesNotifier: _displayedFilesNotifier,
                     ),

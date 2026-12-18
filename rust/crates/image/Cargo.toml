@@ -3,6 +3,7 @@ name = "ente-image"
 edition.workspace = true
 
 [dependencies]
+ente-exif.workspace = true
 ente_heic = { package = "heic_decoder", git = "https://github.com/ente/heic-decoder.git", rev = "8033ab80749bd08fb53a182bbdbe09e820ab1d57", features = [
     "image-integration",
 ] }

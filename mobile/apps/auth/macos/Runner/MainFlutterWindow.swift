@@ -10,6 +10,9 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    if #available(macOS 15, *) {
+      AutoFillPlugin.register(with: flutterViewController.registrar(forPlugin: "AutoFillPlugin"))
+    }
 
     super.awakeFromNib()
   }

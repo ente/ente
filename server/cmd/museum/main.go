@@ -262,6 +262,7 @@ func main() {
 		},
 	}
 	emailNotificationCtrl := &email.EmailNotificationController{
+		EmailQueue:              &repo.EmailQueueRepository{DB: db},
 		UserRepo:                userRepo,
 		UsageRepo:               usageRepo,
 		BillingRepo:             billingRepo,
@@ -742,8 +743,9 @@ func main() {
 		LockCtrl:   lockController,
 	}
 	userHandler := &api.UserHandler{
-		UserController:      userController,
-		EmergencyController: emergencyCtrl,
+		EmailNotificationCtrl: emailNotificationCtrl,
+		UserController:        userController,
+		EmergencyController:   emergencyCtrl,
 	}
 	publicAPI.POST("/users/ott", userHandler.SendOTT)
 	publicAPI.POST("/users/verify-email", userHandler.VerifyEmail)
@@ -860,6 +862,15 @@ func main() {
 	fileLinkApi.GET("/file", fileHandler.LinkFile)
 	fileLinkApi.GET("/file/v3", fileHandler.LinkFileURLV3)
 	fileLinkApi.POST("/verify-password", fileHandler.VerifyPassword)
+
+	photobookHandler := &api.PhotobookHandler{UserController: userController}
+	storageAPI.POST("/photobook/import", photobookHandler.CreateImport)
+	publicAPI.POST("/photobook/redeem", photobookHandler.RedeemImport)
+
+	photobookAPI := publicAPI.Group("/photobook", photobookHandler.AuthenticateAlbumRead)
+	photobookAPI.GET("/diff", publicCollectionHandler.GetDiff)
+	photobookAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
+	photobookAPI.GET("/files/download/v3/:fileID", publicCollectionHandler.GetFileURLV3)
 
 	publicCollectionAPI.GET("/files/preview/:fileID", publicCollectionHandler.GetThumbnail)
 	publicCollectionAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
@@ -1525,16 +1536,8 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		emailNotificationCtrl.SendStorageLimitExceededMails()
 	})
 
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.SayHelloToCustomers()
-	})
-
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.SendLockerIntroMails(timeUtil.Microseconds())
-	})
-
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.NudgePaidSubscriberForFamily()
+	scheduleAndRun(c, "@every 1h", func() {
+		emailNotificationCtrl.SendOnboardingMails(timeUtil.Microseconds())
 	})
 
 	scheduleAndRun(c, "@every 1m", func() {

@@ -1,4 +1,4 @@
-import type { DeliveryDestination } from "@/lib/checkout";
+import type { CheckedDeliveryDestination } from "@/lib/checkout";
 import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
 import type { AddPhotosOptions } from "@/lib/photoPlacement";
 import type {
@@ -23,8 +23,10 @@ export interface BookContextValue {
     setAppView: (view: AppView) => void;
     loading: boolean;
     saveStatus: "saving" | "saved" | null;
-    deliveryDestination: DeliveryDestination | null;
-    setDeliveryDestination: (destination: DeliveryDestination | null) => void;
+    deliveryDestination: CheckedDeliveryDestination | null;
+    setDeliveryDestination: (
+        destination: CheckedDeliveryDestination | null,
+    ) => void;
 
     photos: Photo[];
     getPhoto: (id: string) => Photo | undefined;

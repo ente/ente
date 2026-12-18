@@ -29,22 +29,18 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> onPressed() async {
     await UserService.instance.setEmail(_email!);
     widget.config.resetVolatilePassword();
-    SrpAttributes? attr;
-    bool isEmailVerificationEnabled = true;
+    PasswordLogin? login;
     try {
-      attr = await UserService.instance.getSrpAttributes(_email!);
-      isEmailVerificationEnabled = attr.isEmailMfaEnabled;
+      login = await UserService.instance.prepareLogin(_email!);
     } catch (e) {
-      if (e != const AccountsError.srpNotConfigured()) {
-        _logger.severe('Error getting SRP attributes', e);
-      }
+      _logger.severe('Error preparing login', e);
     }
-    if (attr != null && !isEmailVerificationEnabled) {
+    if (login != null) {
       if (mounted) {
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (BuildContext context) {
-              return LoginPasswordVerificationPage(widget.config, attr!);
+              return LoginPasswordVerificationPage(widget.config, login!);
             },
           ),
         );

@@ -60,15 +60,18 @@ cargo test -p ente-ml --test ml_indexing --features ml-assets -- --nocapture
 ```
 
 By default the test downloads the external fixture manifest, fixture images,
-Python golden JSON, ONNX Runtime dynamic library, and ONNX models into
-`rust/.cache/`, with SHA-256 verification for every asset.
+Python golden JSON, ONNX Runtime and LiteRT dynamic libraries, and ONNX and
+LiteRT models into `rust/.cache/`, with SHA-256 verification for every asset.
+It indexes the fixtures with ONNX Runtime and then with LiteRT on the CPU, and
+compares both runs with the same Python goldens and thresholds.
 
 Optional env vars:
 
 - `ENTE_ML_INDEXING_PRINT_STATS=1`: print a per-metric comparison summary (count, max observed value, threshold) even when the test passes; on failure the summary is always appended to the failure message.
 
 `infra/ml/test/ml_indexing/assets.json` locks the external manifest, Python
-golden, model URLs, expected unsupported decode files, and thresholds. The
+golden, runtime library and model URLs, expected unsupported decode files, and
+thresholds. The
 current RAW/CR2 fixture is expected to fail Rust decode; the test verifies that
 failure path and skips golden comparison for that file until RAW support lands.
 

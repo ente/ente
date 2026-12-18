@@ -15,6 +15,7 @@ import 'package:ente_base/models/key_attributes.dart';
 import 'package:ente_crypto_api/ente_crypto_api.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_network/network.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -365,12 +366,13 @@ void main() {
       final events = <String>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      AutoFillService.isIOSOverride = true;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       messenger.setMockMethodCallHandler(AutoFillService.channel, (call) async {
         events.add('autofill.${call.method}');
         return call.method == 'isEnabled' ? true : null;
       });
       addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
         AutoFillService.resetForTest();
         messenger.setMockMethodCallHandler(AutoFillService.channel, null);
       });

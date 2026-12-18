@@ -331,7 +331,7 @@ class NotificationService {
     String channelName = "ente",
     String payload = "ente://home",
   }) async {
-    await _ensurePluginInitialized();
+    if (!await hasGrantedPermissions()) return;
     _logger.info(
       "Showing notification with: $title, $message, $channelID, $channelName, $payload",
     );
@@ -362,7 +362,7 @@ class NotificationService {
     String title,
     String message,
   ) async {
-    await _ensurePluginInitialized();
+    if (!await hasGrantedPermissions()) return;
     const channelID = "io.ente.photos.background.debug";
     const androidSpecs = AndroidNotificationDetails(
       channelID,

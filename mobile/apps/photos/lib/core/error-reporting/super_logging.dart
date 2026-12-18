@@ -4,6 +4,7 @@ import 'dart:core';
 import 'dart:io';
 
 import "package:dio/dio.dart";
+import 'package:ente_frb/accounts.dart' show AccountsError_Network;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -16,6 +17,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photos/core/error-reporting/tunneled_transport.dart';
 import "package:photos/core/exceptions.dart";
 import 'package:photos/models/typedefs.dart';
+import 'package:photos/src/rust/api/ml_db_api.dart' show MlDbError_Network;
+import 'package:photos/src/rust/third_party/ente_frb_lib/contacts.dart'
+    show ContactsError_Network;
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/device_storage_error.dart";
 import "package:photos/utils/ram_check_util.dart";
@@ -290,8 +294,15 @@ class SuperLogging {
     }
   }
 
+  @visibleForTesting
+  static bool shouldSkipSentry(Object error) => _shouldSkipSentry(error);
+
   static bool _shouldSkipSentry(Object error) {
-    if (error is DioException) {
+    if (error is DioException ||
+        error is http.ClientException ||
+        error is AccountsError_Network ||
+        error is ContactsError_Network ||
+        error is MlDbError_Network) {
       return true;
     }
     final bool result =

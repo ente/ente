@@ -8,28 +8,39 @@ export interface AlbumImportIssue {
     message: string;
     canRetry: boolean;
     retryAt?: number;
+    fromPhotos?: boolean;
 }
 
 export class AlbumImportBlockedError extends Error {}
 
 export async function albumImportIssue(
     error: unknown,
+    fromPhotos?: boolean,
 ): Promise<AlbumImportIssue> {
     if (error instanceof AlbumImportBlockedError)
-        return { message: error.message, canRetry: false };
+        return { message: error.message, canRetry: false, fromPhotos };
+    if (fromPhotos && error instanceof HTTPError) {
+        const { status } = error.res;
+        if (status === 400 || status === 410 || status === 401)
+            return {
+                message:
+                    status === 401
+                        ? "This album is no longer available."
+                        : "Open the album in Ente Photos and choose “Make a photobook” again.",
+                canRetry: false,
+                fromPhotos,
+            };
+    }
     if (await isMuseumHTTPError(error, 403, "LINK_DEVICE_LIMIT_EXCEEDED"))
         return {
             message:
                 "This album has reached its device limit. Increase the limit in the album's sharing settings, then try again.",
             canRetry: true,
         };
-    if (await isMuseumHTTPError(error, 410, "LINK_EXPIRED"))
-        return {
-            message:
-                "This album link has expired. Update its expiry in the album's sharing settings, then try again.",
-            canRetry: true,
-        };
-    if (await isMuseumHTTPError(error, 410, "LINK_UNAVAILABLE"))
+    if (
+        (await isMuseumHTTPError(error, 410, "LINK_EXPIRED")) ||
+        (await isMuseumHTTPError(error, 410, "LINK_UNAVAILABLE"))
+    )
         return {
             message:
                 "This album is currently unavailable. Please try again later or use a different album.",
@@ -62,6 +73,7 @@ export async function albumImportIssue(
             message:
                 "There have been too many attempts to open this album. Please wait a little and try again.",
             canRetry: true,
+            fromPhotos,
             retryAt: Number.isFinite(retryAt)
                 ? Math.max(now, retryAt)
                 : now + 30000,
@@ -75,5 +87,6 @@ export async function albumImportIssue(
                 ? error.message
                 : "Couldn't import this album right now. Please try again.",
         canRetry: true,
+        fromPhotos,
     };
 }

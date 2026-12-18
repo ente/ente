@@ -130,7 +130,6 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
     final email = _email!;
     _isSubmitting = true;
     try {
-      _config.resetVolatilePassword();
       await UserService.instance.setEmail(email);
       await UserService.instance.setRefSource(
         widget.referralSource?.trim() ?? '',

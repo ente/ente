@@ -4,7 +4,7 @@ description: Ente-owned native video metadata, frame extraction, and editing ope
 resolution: workspace
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=2.5.0"
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:

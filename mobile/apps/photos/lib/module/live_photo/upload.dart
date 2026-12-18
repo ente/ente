@@ -35,7 +35,12 @@ Future<LivePhotoUploadData> prepareLivePhotoForUpload(
     try {
       // photo_manager can return the same iOS temp copy to concurrent upload or
       // hash-check paths, where cleanup may have already run.
-      await deleteFileSystemEntityIfPresent(imageFile);
+      final deleted = await deleteFileSystemEntityIfPresent(imageFile);
+      if (!deleted) {
+        _logger.info(
+          "Live Photo origin image was already removed during upload prep: ${imageFile.path}",
+        );
+      }
       return (sourceFile: archiveFile, fileHash: livePhotoHash);
     } catch (_) {
       await deleteFileSystemEntityIfPresent(archiveFile);

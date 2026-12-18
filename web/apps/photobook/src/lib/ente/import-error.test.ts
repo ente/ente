@@ -17,19 +17,29 @@ const httpError = (
 };
 
 describe("album import recovery", () => {
+    test.each(["LINK_EXPIRED", "LINK_UNAVAILABLE"])(
+        "offers a retry or another album for %s",
+        async (code) => {
+            await expect(
+                albumImportIssue(httpError(410, code)),
+            ).resolves.toMatchObject({
+                canRetry: true,
+                message:
+                    "This album is currently unavailable. Please try again later or use a different album.",
+            });
+        },
+    );
+
     test.each([
         [403, "LINK_DEVICE_LIMIT_EXCEEDED", true],
-        [410, "LINK_EXPIRED", true],
-        [410, "LINK_UNAVAILABLE", true],
         [410, "LINK_DISABLED", false],
         [410, "UNKNOWN", false],
         [401, "UNAUTHORIZED", false],
     ] as const)(
         "chooses recovery for %s %s",
         async (status, code, canRetry) => {
-            await expect(
-                albumImportIssue(httpError(status, code)),
-            ).resolves.toMatchObject({ canRetry });
+            const issue = await albumImportIssue(httpError(status, code));
+            expect(issue.canRetry).toBe(canRetry);
         },
     );
 
@@ -40,6 +50,32 @@ describe("album import recovery", () => {
             ),
         ).resolves.toMatchObject({ canRetry: true });
     });
+
+    test.each([400, 410])(
+        "directs users back to Photos on HTTP %s",
+        async (status) => {
+            await expect(
+                albumImportIssue(httpError(status), true),
+            ).resolves.toMatchObject({
+                canRetry: false,
+                fromPhotos: true,
+                message:
+                    "Open the album in Ente Photos and choose “Make a photobook” again.",
+            });
+        },
+    );
+
+    test.each([
+        [401, false],
+        [429, true],
+        [503, true],
+    ] as const)(
+        "chooses recovery for Photos imports on HTTP %s",
+        async (status, canRetry) => {
+            const issue = await albumImportIssue(httpError(status), true);
+            expect(issue).toMatchObject({ canRetry, fromPhotos: true });
+        },
+    );
 
     test("preserves the explanation for a blocked import", async () => {
         await expect(

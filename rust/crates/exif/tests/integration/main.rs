@@ -11,4 +11,5 @@ mod limits;
 mod metadata;
 mod png_profiles;
 mod reader;
+mod strip;
 mod text;

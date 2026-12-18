@@ -1,8 +1,4 @@
-import {
-    BOOK_LAYOUT,
-    BOOK_SIZE_MM,
-    PRINT_SAFE_MARGIN_PCT,
-} from "./bookFormats";
+import { COVER_INSET_PCT, PRINT_SAFE_MARGIN_PCT } from "./bookFormats";
 import { getCaptionZones } from "./layouts";
 import type { BookPage, TextBlock } from "./types";
 
@@ -12,9 +8,7 @@ export const CAPTION_FONT_WEIGHT = 300;
 export const CAPTION_TEXT_COLOR = "#555555";
 const TITLE_FONT_SIZE = Math.min(
     5,
-    ((BOOK_LAYOUT.coverInsetMarginMm.v / BOOK_SIZE_MM) * 100 -
-        2 * PRINT_SAFE_MARGIN_PCT) /
-        TEXT_LINE_HEIGHT,
+    (COVER_INSET_PCT - 2 * PRINT_SAFE_MARGIN_PCT) / TEXT_LINE_HEIGHT,
 );
 export const SAFE_AREA = {
     x: PRINT_SAFE_MARGIN_PCT,

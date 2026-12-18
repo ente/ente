@@ -107,6 +107,33 @@ func TestPublicCollectionFileRateLimitMatchesUploadLimit(t *testing.T) {
 	}
 }
 
+func TestPhotobookRateLimits(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rl := NewRateLimitMiddleware(discord.NewDiscordController(nil, "test", "test"), 1000, 1000, time.Minute)
+	t.Cleanup(rl.Stop)
+	router := gin.New()
+	ok := func(c *gin.Context) { c.Status(http.StatusNoContent) }
+	router.POST("/photobook/import", rl.APIRateLimitForUserMiddleware((*gin.Context).FullPath), ok)
+	router.POST("/photobook/redeem", rl.APIRateLimitMiddleware((*gin.Context).FullPath), ok)
+
+	post := func(path, ip, userID string) int {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.RemoteAddr = ip + ":1234"
+		req.Header.Set("X-Auth-User-ID", userID)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+	for range 10 {
+		require.Equal(t, http.StatusNoContent, post("/photobook/import", "198.51.100.1", "1"))
+		require.Equal(t, http.StatusNoContent, post("/photobook/redeem", "198.51.100.1", ""))
+	}
+	require.Equal(t, http.StatusTooManyRequests, post("/photobook/import", "198.51.100.2", "1"))
+	require.Equal(t, http.StatusNoContent, post("/photobook/import", "198.51.100.1", "2"))
+	require.Equal(t, http.StatusTooManyRequests, post("/photobook/redeem", "198.51.100.1", ""))
+	require.Equal(t, http.StatusNoContent, post("/photobook/redeem", "198.51.100.2", ""))
+}
+
 func TestPublicCollectionFileRateLimitEnforcesPerCollection(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rateLimiter := NewRateLimitMiddleware(discord.NewDiscordController(nil, "test", "test"), 1000, 1000, time.Minute)

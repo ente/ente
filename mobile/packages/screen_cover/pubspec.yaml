@@ -4,6 +4,7 @@ description: "Hides app content from screenshots/recents (Android) and the app s
 resolution: workspace
 environment:
   sdk: ">=3.10.0 <4.0.0"
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:

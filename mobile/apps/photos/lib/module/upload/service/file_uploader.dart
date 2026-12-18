@@ -33,6 +33,7 @@ import "package:photos/module/upload/service/multipart.dart";
 import 'package:photos/module/upload/service/upload_artifact_lifecycle.dart';
 import 'package:photos/module/upload/service/upload_queue.dart';
 import 'package:photos/module/upload/service/upload_transport.dart';
+import 'package:photos/module/upload/upload_artifact.dart';
 import "package:photos/module/upload/upload_data.dart";
 import "package:photos/module/upload/upload_metadata.dart";
 import "package:photos/service_locator.dart";
@@ -281,8 +282,8 @@ class FileUploader {
         collectionID,
         forcedUpload,
         onSendProgress: (sent, total) =>
-            _queue.updateBackupProgress(item, file.localID!, sent, total),
-        onUploadRestart: () => _queue.resetBackupProgress(item, file.localID!),
+            _queue.updateBackupProgress(item, item.localID, sent, total),
+        onUploadRestart: () => _queue.resetBackupProgress(item, item.localID),
       );
       stopwatch.stop();
       if (stopwatch.elapsed >= _longRunningUploadThreshold) {
@@ -357,14 +358,14 @@ class FileUploader {
   }
 
   Future<EnteFile> forceUpload(EnteFile file, int collectionID) {
-    final foregroundUpload = _queue.foregroundUpload(file.localID!);
+    final localID = file.localID!;
+    final foregroundUpload = _queue.foregroundUpload(localID);
     if (foregroundUpload != null) {
       _logger.info("Waiting for foreground backup upload of ${file.tag}");
       return foregroundUpload;
     }
+    final backupOwner = _queue.backupOwner(localID);
     return _uploadArtifactLifecycle.runForceUpload(() async {
-      final localID = file.localID!;
-      final backupOwner = _queue.backupOwner(localID);
       if (backupOwner != null) {
         _queue.markBackupUploading(backupOwner, localID);
       }
@@ -419,9 +420,12 @@ class FileUploader {
       }
     }
 
-    if ((file.localID ?? '') == '') {
-      _logger.severe('Trying to upload file with missing localID');
-      return file;
+    final lockKey = file.localID;
+    if (lockKey == null || lockKey.isEmpty) {
+      throw InvalidFileError(
+        "Missing local ID",
+        InvalidReason.sourceFileMissing,
+      );
     }
     if (!_allowUpload(collectionID)) {
       _logger.warning('Upload not allowed for collection $collectionID');
@@ -432,7 +436,6 @@ class FileUploader {
       return file;
     }
 
-    final String lockKey = file.localID!;
     bool isMultipartUpload = false;
 
     late final bool acquiredLock;
@@ -834,7 +837,9 @@ class FileUploader {
         );
         _logger.info("File upload complete for " + remoteFile.toString());
         uploadCompleted = true;
-        Bus.instance.fire(FileUploadedEvent(remoteFile));
+        Bus.instance.fire(
+          FileUploadedEvent(remoteFile, thumbnail: thumbnailData),
+        );
         return remoteFile;
       } catch (e, s) {
         if (isDeviceStorageFullError(e)) {
@@ -888,9 +893,17 @@ class FileUploader {
     }
   }
 
-  Future<void> _deleteArtifact(FileSystemEntity entity) async {
+  Future<void> _deleteArtifact(
+    FileSystemEntity entity, {
+    bool logIfMissing = false,
+  }) async {
     try {
-      await deleteFileSystemEntityIfPresent(entity);
+      final deleted = await deleteFileSystemEntityIfPresent(entity);
+      if (!deleted && logIfMissing) {
+        _logger.info(
+          "Upload source file was already removed before cleanup: ${entity.path}",
+        );
+      }
     } catch (e, s) {
       _logger.warning("Failed to delete upload artifact ${entity.path}", e, s);
     }
@@ -915,12 +928,16 @@ class FileUploader {
       // it, so it must be removed after every attempt.
       final bool shouldDeleteSource = file.isSharedMediaToAppSandbox
           ? uploadCompleted
-          : Platform.isIOS &&
-                (file.fileType == FileType.livePhoto ||
-                    uploadCompleted ||
-                    uploadHardFailure);
+          : isStagedOriginArtifactPath(
+                  mediaUploadData.sourceFile.path,
+                  tempDirectory: _getTempDirectory(),
+                ) ||
+                (Platform.isIOS &&
+                    (file.fileType == FileType.livePhoto ||
+                        uploadCompleted ||
+                        uploadHardFailure));
       if (shouldDeleteSource) {
-        await _deleteArtifact(mediaUploadData.sourceFile);
+        await _deleteArtifact(mediaUploadData.sourceFile, logIfMissing: true);
       }
     }
     if (encryptedFilePath != null) {
@@ -1064,7 +1081,7 @@ class FileUploader {
       try {
         final file = upload.file;
         final isStillLocked = await _uploadLocks.isLocked(
-          file.localID!,
+          upload.localID,
           ProcessType.background.toString(),
         );
         if (!isStillLocked) {
@@ -1090,7 +1107,7 @@ class FileUploader {
             // The upload is marked as in background but has no background lock.
             // Release any foreground lock and complete it with an error.
             final releasedForegroundLocks = await _uploadLocks.releaseLock(
-              file.localID!,
+              upload.localID,
               ProcessType.foreground.toString(),
             );
             if (releasedForegroundLocks > 0) {

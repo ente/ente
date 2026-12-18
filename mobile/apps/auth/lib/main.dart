@@ -226,7 +226,7 @@ Future<void> _init() async {
   await LockScreenSettings.instance.init(
     Configuration.instance,
     hideAppContentDefault: true,
-    iosKeychainStorage: groups == null
+    keychainStorage: groups == null
         ? null
         : (
             shared: LockScreenSettings.lockStorage(groupId: groups.shared),

@@ -111,6 +111,7 @@ test("keeps album selection actions reachable across toolbar widths", async ({
 
     const toolbar = page.getByRole("toolbar", { name: "1 selected" });
     const albumMenu = page.locator("#collection-options-trigger");
+    const shareAlbum = page.getByRole("button", { name: "Share album" });
     const selectionMenu = toolbar.getByRole("button", { name: "More options" });
     const photoCheckbox = page.locator('input[type="checkbox"]:not([name])');
     const actionNames = [
@@ -127,9 +128,11 @@ test("keeps album selection actions reachable across toolbar widths", async ({
     ];
 
     await expect(albumMenu).toBeEnabled();
+    await expect(shareAlbum).toBeEnabled();
     await photoCheckbox.locator("..").hover();
     await photoCheckbox.check();
     await expect(albumMenu).toBeDisabled();
+    await expect(shareAlbum).toBeDisabled();
     for (const name of actionNames) {
         await expect(
             toolbar.getByRole("button", { name, exact: true }),

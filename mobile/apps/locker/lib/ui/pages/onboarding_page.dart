@@ -4,7 +4,6 @@ import 'package:dots_indicator/dots_indicator.dart';
 import 'package:ente_accounts/pages/developer_settings_page.dart';
 import 'package:ente_accounts/pages/email_entry_page.dart';
 import 'package:ente_accounts/pages/login_page.dart';
-import 'package:ente_accounts/pages/password_entry_page.dart';
 import 'package:ente_accounts/pages/password_reentry_page.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
@@ -209,7 +208,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                             ButtonComponent(
                               variant: ButtonComponentVariant.neutral,
                               label: l10n.createAnEnteAccount,
-                              onTap: _navigateToSignUpPage,
+                              onTap: () => _navigateToAccount(
+                                EmailEntryPage(Configuration.instance),
+                              ),
                               shouldSurfaceExecutionStates: false,
                             ),
                           ],
@@ -220,7 +221,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: TextButton(
-                        onPressed: _navigateToSignInPage,
+                        onPressed: () => _navigateToAccount(
+                          LoginPage(Configuration.instance),
+                        ),
                         style: TextButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
                           padding: const EdgeInsets.symmetric(
@@ -275,56 +278,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  void _navigateToSignUpPage() {
-    Widget page;
-    if (!Configuration.instance.hasEncryptedToken()) {
-      page = EmailEntryPage(Configuration.instance);
-    } else {
-      if (Configuration.instance.getKeyAttributes() == null) {
-        page = PasswordEntryPage(
-          Configuration.instance,
-          PasswordEntryMode.set,
-          const HomePage(),
-        );
-      } else if (Configuration.instance.getKey() == null) {
-        page = PasswordReentryPage(Configuration.instance, const HomePage());
-      } else {
-        page = const HomePage();
-      }
+  void _navigateToAccount(Widget entryPage) {
+    final config = Configuration.instance;
+    Widget page = entryPage;
+    if (config.hasEncryptedToken() && config.getKeyAttributes() != null) {
+      page = config.getKey() == null
+          ? PasswordReentryPage(config, const HomePage())
+          : const HomePage();
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return page;
-        },
-      ),
-    );
-  }
-
-  void _navigateToSignInPage() {
-    Widget page;
-    if (!Configuration.instance.hasEncryptedToken()) {
-      page = LoginPage(Configuration.instance);
-    } else {
-      if (Configuration.instance.getKeyAttributes() == null) {
-        page = PasswordEntryPage(
-          Configuration.instance,
-          PasswordEntryMode.set,
-          const HomePage(),
-        );
-      } else if (Configuration.instance.getKey() == null) {
-        page = PasswordReentryPage(Configuration.instance, const HomePage());
-      } else {
-        page = const HomePage();
-      }
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return page;
-        },
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 }
 

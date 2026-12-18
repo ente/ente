@@ -190,10 +190,14 @@ fn margin(a: &Cluster, b: &Cluster) -> Option<f64> {
     let pairs = a.faces as f64 * b.faces as f64;
     let average = dot(&a.sum, &b.sum) / pairs;
     let adjusted = average - SHARED_PHOTO_PENALTY * shared as f64;
-    let bar = AVERAGE_BAR + (SINGLE_FACE_BAR - AVERAGE_BAR) * pairs.powf(-BAR_SIZE_POWER);
+    let bar = average_bar(pairs);
     (adjusted >= bar).then_some(adjusted - bar)
 }
 
-fn dot(a: &[f64], b: &[f64]) -> f64 {
+pub(super) fn average_bar(pairs: f64) -> f64 {
+    AVERAGE_BAR + (SINGLE_FACE_BAR - AVERAGE_BAR) * pairs.powf(-BAR_SIZE_POWER)
+}
+
+pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }

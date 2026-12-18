@@ -1,8 +1,18 @@
+import {
+    savedKeyAttributes,
+    savedLocalUser,
+} from "ente-accounts/services/accounts-db";
 import { isExtension } from "ente-base/app";
 import log from "ente-base/log";
+import { apiOrigin } from "ente-base/origins";
 import { clearSessionStorage } from "ente-base/session-storage";
 import { savedAuthToken } from "ente-base/token";
-import { getAuthenticatorEntityKey } from "./remote";
+import { z } from "zod";
+import {
+    AuthenticatorEntityKey,
+    decryptAuthenticatorKey,
+    getAuthenticatorEntityKey,
+} from "./remote";
 
 interface ExtensionStorage {
     get: (key: string | string[]) => Promise<Record<string, unknown>>;
@@ -12,9 +22,16 @@ interface ExtensionStorage {
 
 declare const chrome: {
     action: { openPopup: (options: { windowId: number }) => Promise<void> };
-    extension: { getViews: (filter: { tabId: number }) => Window[] };
+    extension: { getViews: (filter: { tabId?: number }) => Window[] };
     runtime: { getURL: (path: string) => string };
-    storage: { local: ExtensionStorage; session: ExtensionStorage };
+    storage: {
+        local: ExtensionStorage & {
+            setAccessLevel: (options: {
+                accessLevel: "TRUSTED_CONTEXTS";
+            }) => Promise<void>;
+        };
+        session: ExtensionStorage;
+    };
     tabs: {
         create: (options: {
             url: string;
@@ -38,11 +55,11 @@ declare const chrome: {
     };
 };
 
-export const isExtensionPopup = () =>
+export const isExtensionPopup = (view?: Window) =>
     isExtension &&
-    new URLSearchParams(window.location.search).get("popup") === "1";
+    new URLSearchParams((view ?? window).location.search).get("popup") === "1";
 
-const withSignInLock = (action: () => Promise<void>) =>
+export const withSignInLock = <T>(action: () => Promise<T>) =>
     navigator.locks.request("extension-sign-in", action);
 
 export const openExtensionSignIn = () => withSignInLock(focusOrOpenSignIn);
@@ -99,7 +116,8 @@ const signInTab = async () => {
 
 const clearPopupSession = async () => {
     const tab = await signInTab();
-    await chrome.storage.session.remove(["authenticatorKey", ...signInKeys]);
+    await forgetPopupSession();
+    await chrome.storage.session.remove(signInKeys);
     if (tab)
         await chrome.tabs
             .remove(tab.id)
@@ -108,32 +126,58 @@ const clearPopupSession = async () => {
             );
 };
 
-export const unlockExtensionPopup = (authenticatorKey: string | null) =>
+export type PopupSession = z.infer<typeof PopupSession>;
+type PopupKey = PopupSession["authenticatorKey"];
+
+export const unwrapPopupKey = async (
+    masterKey: string,
+    wrappedKey: AuthenticatorEntityKey | null,
+): Promise<PopupKey> => ({
+    key: wrappedKey
+        ? await decryptAuthenticatorKey(wrappedKey, masterKey)
+        : null,
+    wrappedKey,
+});
+
+export const unlockExtensionPopup = (authenticatorKey: PopupKey) =>
     withSignInLock(async () => {
         await clearPopupSession();
-        await chrome.storage.session.set({ authenticatorKey });
+        await savePopupSession(authenticatorKey);
     });
 
-export const finishExtensionSignIn = (authenticatorKey: string | null) =>
-    withSignInLock(async () => {
-        const [{ signInTabID, originWindowID }, tab] = await Promise.all([
-            chrome.storage.session.get(signInKeys),
-            chrome.tabs.getCurrent(),
-        ]);
-        if (tab?.id === undefined || signInTabID !== tab.id) {
+export const finishExtensionSignIn = async (masterKey: string) => {
+    const tabID = (await chrome.tabs.getCurrent())?.id;
+    const { signInTabID } = await chrome.storage.session.get("signInTabID");
+    if (tabID === undefined || tabID !== signInTabID) {
+        clearSessionStorage();
+        return false;
+    }
+    const wrappedKey = (await getAuthenticatorEntityKey()) ?? null;
+    const authenticatorKey = await unwrapPopupKey(masterKey, wrappedKey);
+    return withSignInLock(async () => {
+        const { signInTabID, originWindowID } =
+            await chrome.storage.session.get(signInKeys);
+        if (signInTabID !== tabID) {
             clearSessionStorage();
-            throw new Error("Unexpected extension sign-in tab");
+            return false;
         }
-        await chrome.storage.session.set({ authenticatorKey });
+        await savePopupSession(authenticatorKey);
         clearSessionStorage();
         try {
             await chrome.storage.session.remove(signInKeys);
             if (typeof originWindowID === "number")
-                await returnToPopup(originWindowID, tab.id);
+                await returnToPopup(originWindowID, tabID);
         } catch (e) {
             log.warn("Could not return to the Auth popup", e);
         }
+        return true;
     });
+};
+
+export const closeExtensionSignIn = async () => {
+    const tab = await chrome.tabs.getCurrent();
+    if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+};
 
 const returnToPopup = async (windowId: number, signInTabID: number) => {
     const signInWindow = await chrome.windows.getCurrent();
@@ -149,23 +193,66 @@ const returnToPopup = async (windowId: number, signInTabID: number) => {
     await chrome.tabs.remove(signInTabID);
 };
 
+const PopupSession = z.object({
+    id: z.string(),
+    owner: z.string(),
+    syncedAt: z.number().optional(),
+    authenticatorKey: z.object({
+        key: z.string().nullable(),
+        wrappedKey: AuthenticatorEntityKey.nullable(),
+    }),
+});
+
+export const extensionStorage = () => chrome.storage;
+
+export const accountOwner = async () => {
+    const user = savedLocalUser();
+    if (
+        !user?.token ||
+        user.token !== (await savedAuthToken()) ||
+        !savedKeyAttributes()
+    )
+        return;
+    return JSON.stringify([await apiOrigin(), user.id]);
+};
+
+const savePopupSession = async (authenticatorKey: PopupKey) => {
+    const owner = await accountOwner();
+    if (!owner || (await isExtensionLogoutPending()))
+        throw new Error("Auth account changed");
+    await chrome.storage.session.set({
+        authSession: { owner, id: crypto.randomUUID(), authenticatorKey },
+    });
+};
+
 export const extensionSession = async () => {
-    if (!(await savedAuthToken())) return "login";
-    const { authenticatorKey } =
-        await chrome.storage.session.get("authenticatorKey");
-    if (typeof authenticatorKey === "string") return { authenticatorKey };
-    // The first code may have been added on mobile since sign-in.
-    if (authenticatorKey === null && !(await getAuthenticatorEntityKey()))
-        return { authenticatorKey: null };
-    return "unlock";
+    const owner = await accountOwner();
+    if (!owner) return "login";
+    const { authSession } = await chrome.storage.session.get("authSession");
+    const session = PopupSession.safeParse(authSession);
+    if (!session.success || session.data.owner !== owner) return "unlock";
+    return session.data;
+};
+
+const forgetPopupSession = async () => {
+    await chrome.storage.session.remove(["authSession", "authenticatorKey"]);
+    for (const view of chrome.extension.getViews({})) {
+        if (view !== window && isExtensionPopup(view)) view.close();
+    }
 };
 
 export const clearExtensionUnlock = () =>
     withSignInLock(() =>
-        isExtensionPopup()
-            ? clearPopupSession()
-            : chrome.storage.session.remove("authenticatorKey"),
+        isExtensionPopup() ? clearPopupSession() : forgetPopupSession(),
     );
+
+export const expireExtensionSession = async () => {
+    await setExtensionLogoutPending(true);
+    await clearExtensionUnlock();
+};
+
+export const initializeExtensionStorage = () =>
+    chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 export const isExtensionLogoutPending = async () =>
     (await chrome.storage.local.get("logoutPending")).logoutPending === true;

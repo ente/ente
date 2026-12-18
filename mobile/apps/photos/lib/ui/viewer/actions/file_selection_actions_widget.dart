@@ -34,6 +34,7 @@ import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/hidden_service.dart';
 import 'package:photos/services/machine_learning/face_ml/feedback/cluster_feedback.dart';
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
+import "package:photos/settings/local_settings.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/actions/collection/collection_file_actions.dart';
@@ -45,6 +46,7 @@ import "package:photos/ui/components/bottom_action_bar/selection_action_sheet.da
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/models/button_type.dart';
 import 'package:photos/ui/notification/toast.dart';
+import "package:photos/ui/sharing/share_options_sheet.dart";
 import "package:photos/ui/tools/collage/collage_creator_page.dart";
 import "package:photos/ui/viewer/actions/suggest_delete_sheet.dart";
 import "package:photos/ui/viewer/date/edit_date_sheet.dart";
@@ -89,6 +91,7 @@ class _FileSelectionActionsWidgetState
   late int currentUserID;
   late FilesSplit split;
   late CollectionActions collectionActions;
+  bool _openingShareOptions = false;
   late bool isCollectionOwner;
   // Reuse the link while the selection is unchanged.
   Collection? _cachedCollectionForSharedLink;
@@ -225,6 +228,9 @@ class _FileSelectionActionsWidgetState
             hugeIcon: HugeIcons.strokeRoundedShare08,
             key: shareButtonKey,
             onTap: _shareSelectedFiles,
+            onLongPress: flagService.shareOptions
+                ? _openShareOptionsForSelectedFiles
+                : null,
           ),
         );
       }
@@ -611,8 +617,62 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _shareSelectedFiles() async {
-    shareSelected(context, shareButtonKey, widget.selectedFiles.files.toList());
+    if (!flagService.shareOptions) {
+      shareSelected(
+        context,
+        shareButtonKey,
+        widget.selectedFiles.files.toList(),
+      );
+      widget.selectedFiles.clearAll();
+      return;
+    }
+    final defaultMode = localSettings.getShareModeDefault();
+    if (defaultMode == null) {
+      await _openShareOptionsForSelectedFiles();
+      return;
+    }
+    _dispatchSelectedFilesShare(
+      defaultMode,
+      shareContext: Navigator.of(context).context,
+      originRect: shareButtonRect(context, shareButtonKey),
+    );
+  }
+
+  Future<void> _openShareOptionsForSelectedFiles() async {
+    if (_openingShareOptions) return;
+    _openingShareOptions = true;
+    final originRect = shareButtonRect(context, shareButtonKey);
+    final shareContext = Navigator.of(context).context;
+    try {
+      final choice = await showShareOptionsSheet(
+        context,
+        currentDefault: localSettings.getShareModeDefault(),
+        onSaveDefault: localSettings.setShareModeDefault,
+        itemCount: widget.selectedFiles.files.length,
+      );
+      if (!mounted || choice is! ShareFileChoice || !shareContext.mounted) {
+        return;
+      }
+      _dispatchSelectedFilesShare(
+        choice.mode,
+        shareContext: shareContext,
+        originRect: originRect,
+      );
+    } finally {
+      _openingShareOptions = false;
+    }
+  }
+
+  void _dispatchSelectedFilesShare(
+    ShareMode mode, {
+    required BuildContext shareContext,
+    required Rect originRect,
+  }) {
+    final files = widget.selectedFiles.files.toList();
     widget.selectedFiles.clearAll();
+    unawaited(
+      share(shareContext, files, shareOriginRect: originRect, mode: mode),
+    );
   }
 
   Future<void> _moveFiles() async {

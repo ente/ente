@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/controller/lock"
 	"github.com/ente/museum/pkg/external/postmark"
 	"github.com/ente/museum/pkg/repo"
 	emailutil "github.com/ente/museum/pkg/utils/email"
@@ -55,24 +57,24 @@ func TestSendOnboardingMails(t *testing.T) {
 		Streams:             map[ente.EmailType]string{ente.ProductMailsEmailType: "product-mails"},
 	}
 	job := &EmailNotificationController{
-		EmailQueue:         &repo.EmailQueueRepository{DB: db},
-		SubscriptionSender: sender,
+		UserRepo:                sender.Users,
+		LockController:          &lock.LockController{TaskLockingRepo: &repo.TaskLockRepository{DB: db}, HostName: "test"},
+		NotificationHistoryRepo: history,
+		EmailQueue:              &repo.EmailQueueRepository{DB: db},
+		SubscriptionSender:      sender,
 	}
-	viper.Set("internal.silent", false)
 	const now int64 = 20 * onboardingDay
 	id := testutil.InsertUser(t, db, testutil.UserFixture{Email: "free@example.test", CreationTime: 1})
 	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: id, ProductID: "free", Storage: 1})
 	_, err = db.Exec(`INSERT INTO email_subscriptions(user_id,email_type,subscribed) VALUES ($1,$2,true)`, id, ente.ProductMailsEmailType)
 	require.NoError(t, err)
+	viper.Set("internal.silent", true)
+	job.EnqueueSignupMails(id, "io.ente.auth.web", now)
+	require.Empty(t, transport.messages)
+	viper.Set("internal.silent", false)
 	job.EnqueueSignupMails(id, "io.ente.auth.web", now)
 	require.Len(t, transport.messages, 1)
-	require.Equal(t, welcomeSubject, transport.messages[0].Subject)
-
-	paidID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "paid@example.test", CreationTime: 1})
-	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{
-		UserID: paidID, ProductID: "paid", Storage: 1, ExpiryTime: now + 30*onboardingDay, Attributes: `{"isCancelled":true}`,
-	})
-	job.EnqueueFirstPaymentMails(paidID, now)
+	require.Equal(t, "Welcome to Ente Auth", transport.messages[0].Subject)
 
 	due := now + 4*onboardingDay
 	job.SendOnboardingMails(due - 1)
@@ -97,25 +99,80 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(due)
 	require.Len(t, transport.messages, 2)
 	require.Equal(t, "free@example.test", transport.messages[1].To)
-	require.Equal(t, checkInSubject, transport.messages[1].Subject)
+	require.Equal(t, "Need a hand with Ente Auth?", transport.messages[1].Subject)
 	require.Contains(t, transport.messages[1].HTMLBody, "Ente Auth")
 	attempt, err := history.GetLastNotificationTime(id, "check_in_auth")
 	require.NoError(t, err)
 	require.Positive(t, attempt)
 
+	paidID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "paid@example.test", CreationTime: 1})
+	expiry := now + 30*onboardingDay
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{
+		UserID: paidID, ProductID: "paid", Storage: 1, ExpiryTime: expiry, Attributes: `{"isCancelled":true}`,
+	})
+	_, err = db.Exec(`INSERT INTO email_subscriptions(user_id,email_type,subscribed) VALUES ($1,$2,true)`, paidID, ente.ProductMailsEmailType)
+	require.NoError(t, err)
+	payment := ente.Subscription{UserID: paidID, ProductID: "paid", PaymentProvider: ente.Stripe, ExpiryTime: expiry}
+	job.EnqueueFirstPaymentMails(payment, now)
+	job.EnqueueFirstPaymentMails(payment, now)
+	require.Len(t, transport.messages, 3)
+	require.Equal(t, SubscriptionUpgradedSubject, transport.messages[2].Subject)
+
+	oldHost := viper.GetString("smtp.host")
+	t.Cleanup(func() { viper.Set("smtp.host", oldHost) })
+	viper.Set("smtp.host", "")
+	_, err = db.Exec(`UPDATE subscriptions SET upgraded_at = $1 WHERE user_id = $2`, time.Now().UnixMicro()-7*onboardingDay-1, paidID)
+	require.NoError(t, err)
+
 	for _, tc := range []struct {
-		day int64
-		id  string
+		day           int64
+		subject, from string
 	}{
-		{7, CustomerHelloTemplateID},
-		{15, FamilyNudgeTemplateID},
+		{7, CustomerHelloSubject, "vishnu@ente.com"},
+		{15, FamilyNudgeSubject, sender.From},
+		{27, firstRenewalSubject, sender.From},
 	} {
 		at := now + tc.day*onboardingDay
-		early, err := job.EmailQueue.TakeDue(at - 1)
-		require.NoError(t, err)
-		require.Empty(t, early)
-		due, err := job.EmailQueue.TakeDue(at)
-		require.NoError(t, err)
-		require.Equal(t, map[string][]int64{tc.id: {paidID}}, due)
+		before := len(transport.messages)
+		job.SendOnboardingMails(at - 1)
+		require.Len(t, transport.messages, before)
+		job.SendOnboardingMails(at)
+		require.Len(t, transport.messages, before+1)
+		msg := transport.messages[before]
+		require.Equal(t, "paid@example.test", msg.To)
+		require.Equal(t, tc.subject, msg.Subject)
+		require.Equal(t, tc.from, msg.From)
+		require.Contains(t, msg.HTMLBody, "Unsubscribe")
+		if tc.day == 27 {
+			require.Equal(t, 2, strings.Count(msg.HTMLBody, "February 20, 1970"))
+			require.Contains(t, msg.HTMLBody, "this past billing period.")
+		}
 	}
+	job.EnqueueFirstPaymentMails(payment, now)
+	job.SendOnboardingMails(expiry - 1)
+	require.Len(t, transport.messages, 6)
+
+	payPalExpiry := time.Now().UnixMicro() + 2*onboardingDay
+	_, err = db.Exec(`UPDATE subscriptions SET payment_provider = 'paypal', expiry_time = $2 WHERE user_id = $1`, paidID, payPalExpiry)
+	require.NoError(t, err)
+	job.EnqueuePayPalPlanEndingMail(paidID, payPalExpiry)
+	job.SendOnboardingMails(payPalExpiry - 3*onboardingDay)
+	require.Len(t, transport.messages, 7)
+	require.Equal(t, payPalPlanEndingSubject, transport.messages[6].Subject)
+	require.Contains(t, transport.messages[6].HTMLBody, formatDate(payPalExpiry))
+	require.Contains(t, transport.messages[6].HTMLBody, `href="mailto:support@ente.com"`)
+	job.EnqueuePayPalPlanEndingMail(paidID, payPalExpiry)
+	job.SendOnboardingMails(payPalExpiry - 2*onboardingDay)
+	require.Len(t, transport.messages, 7)
+
+	nextExpiry := payPalExpiry + 365*onboardingDay
+	job.EnqueuePayPalPlanEndingMail(paidID, payPalExpiry)
+	_, err = db.Exec(`UPDATE subscriptions SET expiry_time = $2 WHERE user_id = $1`, paidID, nextExpiry)
+	require.NoError(t, err)
+	job.EnqueuePayPalPlanEndingMail(paidID, nextExpiry)
+	job.SendOnboardingMails(nextExpiry - 3*onboardingDay - 1)
+	require.Len(t, transport.messages, 7)
+	job.SendOnboardingMails(nextExpiry - 3*onboardingDay)
+	require.Len(t, transport.messages, 8)
+	require.Contains(t, transport.messages[7].HTMLBody, formatDate(nextExpiry))
 }

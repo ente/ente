@@ -1,5 +1,8 @@
 import { authPageConfig } from "@/auth-page-config";
-import { isExtensionLogoutPending } from "@/services/extension";
+import {
+    initializeExtensionStorage,
+    isExtensionLogoutPending,
+} from "@/services/extension";
 import { authLogout } from "@/services/logout";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
@@ -84,7 +87,8 @@ const App: React.FC<AppProps> = ({ Component, pageProps }) => {
 
     useEffect(() => {
         if (!isExtension) return;
-        void isExtensionLogoutPending()
+        void initializeExtensionStorage()
+            .then(isExtensionLogoutPending)
             .then(async (pending) => {
                 if (pending) await authLogout();
                 else setExtensionState("ready");

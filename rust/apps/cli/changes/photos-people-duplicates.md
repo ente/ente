@@ -1,1 +1,0 @@
-- `photos person` is now `photos people`, and `photos duplicate` is now `photos duplicates`.

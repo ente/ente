@@ -733,14 +733,13 @@ packages:
     source: hosted
     version: "4.5.2"
   flutter_cache_manager:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: flutter_cache_manager
-      ref: "54904e499a06d0364a2b3f4ca9789e5f829f1879"
-      resolved-ref: "54904e499a06d0364a2b3f4ca9789e5f829f1879"
-      url: "https://github.com/Baseflow/flutter_cache_manager.git"
-    source: git
-    version: "3.4.1"
+      name: flutter_cache_manager
+      sha256: "32a5365c71c6e972e0df72551151bbcb45a8d43cf1936b50b4af574c0a984555"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.4.7"
   flutter_context_menu:
     dependency: transitive
     description:
@@ -1155,10 +1154,10 @@ packages:
     dependency: transitive
     description:
       name: home_widget
-      sha256: ad9634ef5894f3bac73f04d59e2e5151a39798f49985399fd928dadc828d974a
+      sha256: b8d377e6a5aacc65193170addf252cce7868fa621b740cdd7b517a233871c185
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.0"
+    version: "0.9.4"
   hooks:
     dependency: transitive
     description:
@@ -2609,10 +2608,10 @@ packages:
     dependency: transitive
     description:
       name: uuid
-      sha256: "1fef9e8e11e2991bb773070d4656b7bd5d850967a2456cfc83cf47925ba79489"
+      sha256: "83dbef912bd344d484f1fabbde8e38e83c81b1a78d77f15d22017325e12ba013"
       url: "https://pub.dev"
     source: hosted
-    version: "4.5.3"
+    version: "4.7.0"
   vector_graphics:
     dependency: transitive
     description:
@@ -2662,22 +2661,21 @@ packages:
     source: hosted
     version: "2.9.5"
   video_player_avfoundation:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "packages/video_player/video_player_avfoundation"
-      ref: e6f7518a2ea4b31cf44e7bd6f44b35b1d66b2085
-      resolved-ref: e6f7518a2ea4b31cf44e7bd6f44b35b1d66b2085
-      url: "https://github.com/ente/packages.git"
-    source: git
-    version: "2.9.5"
+      name: video_player_avfoundation
+      sha256: "0cfda676a6be169159cae63be46786d5cc1b13fbd69866246a254ce1349e444f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.12.6"
   video_player_platform_interface:
     dependency: transitive
     description:
       name: video_player_platform_interface
-      sha256: "16eaed5268c571c31840dc58ef8da5f0cd4db2a98490c3b8f1cf70122546c6e0"
+      sha256: "92c0fbabe20c788e71fd10d26cea998d0d253282e65d145aed0818731cf593ce"
       url: "https://pub.dev"
     source: hosted
-    version: "6.7.0"
+    version: "6.9.0"
   video_player_web:
     dependency: transitive
     description:

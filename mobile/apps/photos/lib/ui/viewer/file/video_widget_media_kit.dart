@@ -39,6 +39,7 @@ class VideoWidgetMediaKit extends StatefulWidget {
   final FullScreenRequestCallback? playbackCallback;
   final Function(bool)? shouldDisableScroll;
   final bool isFromMemories;
+  final double? posterAspect;
   final bool isActive;
   final bool? isAudioMutedOverride;
   final File? preview;
@@ -53,6 +54,7 @@ class VideoWidgetMediaKit extends StatefulWidget {
     this.playbackCallback,
     this.shouldDisableScroll,
     this.isFromMemories = false,
+    this.posterAspect,
     required this.isActive,
     this.isAudioMutedOverride,
     this.preview,
@@ -297,6 +299,7 @@ class _VideoWidgetMediaKitState extends State<VideoWidgetMediaKit>
                 transformationController: _transformationController,
                 onInteractionLockChanged: _onInteractionLockChanged,
                 isFromMemories: widget.isFromMemories,
+                posterAspect: widget.posterAspect,
                 isPreviewPlayer: widget.selectedPreview,
                 playbackSpeed: widget.playbackSpeed,
               )

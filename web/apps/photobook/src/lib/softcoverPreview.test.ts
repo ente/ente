@@ -1,11 +1,11 @@
+import {
+    clipSoftcoverInsidePages,
+    setPreviewPageDensity,
+} from "ente-photobook/softcoverPreview";
 import assert from "node:assert/strict";
 import type { PageFlip } from "page-flip";
 import { test, vi } from "vitest";
 import type { PrintBinding } from "./printProducts";
-import {
-    clipSoftcoverInsidePages,
-    setPreviewPageDensity,
-} from "./softcoverPreview";
 
 function fixture(binding: PrintBinding = "Softcover") {
     const state = { index: 1, direction: 1, folding: true };

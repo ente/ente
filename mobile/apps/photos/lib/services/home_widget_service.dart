@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ente_pure_utils/ente_pure_utils.dart'
+    show deleteFileSystemEntityIfPresent;
 import 'package:home_widget/home_widget.dart' as hw;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -228,7 +230,7 @@ class HomeWidgetService {
       final String widgetPath = '$widgetParent/$WIDGET_DIRECTORY';
       final dir = Directory(widgetPath);
 
-      await dir.delete(recursive: true);
+      await deleteFileSystemEntityIfPresent(dir, recursive: true);
       _logger.info("Widget directory cleared successfully");
     } catch (e) {
       _logger.severe("Failed to clear widget directory", e);

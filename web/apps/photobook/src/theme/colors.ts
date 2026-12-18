@@ -1,15 +1,4 @@
-export const uiColors = {
-    background: "#161616",
-    surface: "#212121",
-    canvas: "#161616",
-    paper: "#FFFFFF",
-    control: "#333A3E",
-    controlHover: "#414A4F",
-    text: "#E9EDEF",
-    muted: "#A6AFB4",
-    border: "#3B4348",
-    danger: "#FF9292",
-} as const;
+export { uiColors } from "ente-photobook/viewerStyles";
 
 export const pageMenuColors = {
     background: "#2B2B2B",

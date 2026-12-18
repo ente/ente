@@ -23,10 +23,22 @@ const extensionDir = path.join(appDir, distDir);
 const nextDir = path.join(extensionDir, "next");
 fs.mkdirSync(nextDir);
 fs.renameSync(path.join(extensionDir, "_next"), path.join(nextDir, "_next"));
-for (const name of ["_headers", "_redirects"])
-    fs.rmSync(path.join(extensionDir, name), { force: true });
+for (const name of [
+    "_headers",
+    "_redirects",
+    ".well-known",
+    "404.html",
+    "passkeys/finish.html",
+    "robots.txt",
+    "share.html",
+])
+    fs.rmSync(path.join(extensionDir, name), { recursive: true, force: true });
 
 fs.cpSync(path.join(appDir, "extension"), extensionDir, { recursive: true });
+
+for (const name of fs.readdirSync(extensionDir))
+    if (name.startsWith("_"))
+        throw new Error(`Invalid extension root entry: ${name}`);
 
 const popup = path.join(extensionDir, "auth.html");
 const html = fs.readFileSync(popup, "utf8");

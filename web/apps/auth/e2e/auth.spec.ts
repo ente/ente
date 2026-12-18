@@ -98,6 +98,7 @@ test("the extension reuses sign-in, retries loading, locks and logs out", async 
         });
         const openPopup = async () => {
             const popup = await context.newPage();
+            await popup.setViewportSize({ width: 400, height: 600 });
             await popup.goto(
                 `chrome-extension://${id}/${action.default_popup}`,
             );
@@ -123,29 +124,24 @@ test("the extension reuses sign-in, retries loading, locks and logs out", async 
                 .pages()
                 .filter((tab) => tab.url().startsWith("chrome-extension://")),
         ).toHaveLength(1);
+        const diff = "**/authenticator/entity/diff?*";
+        await context.route(diff, (route) => route.abort());
         await Promise.all([
             signInWindow.waitForEvent("close"),
             signIn(signInWindow, account),
         ]);
         const popup = await openPopup();
+        await expect(
+            popup.getByText("Couldn’t load your codes", { exact: true }),
+        ).toBeVisible();
+        await context.unroute(diff);
+        await popup.getByRole("button", { name: "Retry" }).click();
         await expectCode(popup);
-        await popup.getByRole("button", { name: "More" }).click();
-        await popup.getByRole("menuitem", { name: "Lock" }).click();
+        await popup.getByRole("button", { name: "Lock" }).click();
         await popup
             .getByLabel("Password", { exact: true })
             .fill(account.password);
         await popup.getByRole("button", { name: "Unlock" }).click();
-        await expectCode(popup);
-        await popup.route(
-            "**/authenticator/entity/diff?*",
-            (route) => route.abort(),
-            { times: 1 },
-        );
-        await popup.reload();
-        await expect(
-            popup.getByText("Couldn’t load your codes", { exact: true }),
-        ).toBeVisible();
-        await popup.getByRole("button", { name: "Retry" }).click();
         await expectCode(popup);
         await logout(popup);
         await expect(

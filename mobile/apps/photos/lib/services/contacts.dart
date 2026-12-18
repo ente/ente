@@ -1,8 +1,8 @@
 import 'package:ente_contacts/contacts_api.dart';
 import 'package:ente_frb/contacts.dart';
+import 'package:ente_frb/session.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/contacts.dart'
     as contacts;
-import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 
 class PhotosContactsApi implements ContactsApi {
   const PhotosContactsApi(this._session);

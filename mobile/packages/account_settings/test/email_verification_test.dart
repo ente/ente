@@ -9,7 +9,16 @@ import 'package:material_ui/material_ui.dart';
 
 final _strings = lookupStringsLocalizations(const Locale('en'));
 
-class _FakeHost implements AccountSettingsHost {
+class _KeyAttributes extends Fake implements KeyAttributes {}
+
+class _FakeHost extends Fake implements AccountSettingsHost, Session {
+  @override
+  Session session() => this;
+
+  @override
+  final keyAttributes = _KeyAttributes();
+
+  final cachedSettings = <bool>[];
   final setEmailMfaCalls = <bool>[];
   final passwords = <String>[];
   bool srpConfigured = false;
@@ -19,7 +28,7 @@ class _FakeHost implements AccountSettingsHost {
   String? getEmail() => 'user@example.org';
 
   @override
-  Future<void> setEmailMfa(bool enabled) async {
+  Future<void> setEmailMfa({required bool enabled}) async {
     setEmailMfaCalls.add(enabled);
     if (!enabled && !srpConfigured) {
       throw const AccountsError.srpNotConfigured();
@@ -27,7 +36,15 @@ class _FakeHost implements AccountSettingsHost {
   }
 
   @override
-  Future<void> setupSrp(String password) async {
+  Future<void> onEmailMfaChanged(bool enabled) async {
+    cachedSettings.add(enabled);
+  }
+
+  @override
+  Future<void> setupSrp({
+    required String password,
+    required KeyAttributes keyAttributes,
+  }) async {
     passwords.add(password);
     if (pendingSetup != null) {
       await pendingSetup!.future;
@@ -37,9 +54,6 @@ class _FakeHost implements AccountSettingsHost {
     }
     srpConfigured = true;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Future<BuildContext> _pumpApp(WidgetTester tester, _FakeHost host) async {
@@ -96,6 +110,7 @@ void main() {
 
     expect(host.setEmailMfaCalls, [false]);
     expect(host.passwords, isEmpty);
+    expect(host.cachedSettings, isEmpty);
   });
 
   testWidgets('a wrong password stays on the page, the right one retries', (
@@ -122,6 +137,7 @@ void main() {
     expect(host.passwords, ['wrong', 'correct horse']);
     expect(host.setEmailMfaCalls, [false, false]);
     await done;
+    expect(host.cachedSettings, [false]);
   });
 
   testWidgets(

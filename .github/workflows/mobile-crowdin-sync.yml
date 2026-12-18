@@ -33,6 +33,11 @@ jobs:
                   permission-contents: write
                   permission-pull-requests: write
 
+            - name: Preserve the Kurdish locale for Flutter
+              run: |
+                  echo 'mobile/packages/strings/lib/l10n/arb/strings_ckb.arb filter=ckb' >> .git/info/attributes
+                  git config filter.ckb.clean "jq -j '{\"@@locale\":\"ckb\"} + .'"
+
             - name: Crowdin's action
               uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
               with:

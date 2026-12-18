@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
 }
 
 group 'io.ente.install_source'
@@ -10,11 +9,9 @@ android {
     namespace 'io.ente.install_source'
 
     sourceSets {
-        main.java.srcDirs += 'src/main/kotlin'
-        playstore.java.srcDirs += 'src/playstore/kotlin'
-        fdroid.java.srcDirs += 'src/noReferrer/kotlin'
-        independent.java.srcDirs += 'src/noReferrer/kotlin'
-        dev.java.srcDirs += 'src/noReferrer/kotlin'
+        fdroid.kotlin.srcDir 'src/noReferrer/kotlin'
+        independent.kotlin.srcDir 'src/noReferrer/kotlin'
+        dev.kotlin.srcDir 'src/noReferrer/kotlin'
     }
 
     flavorDimensions "default"

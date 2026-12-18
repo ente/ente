@@ -10,27 +10,35 @@ import "package:intl/intl.dart";
 import "package:logging/logging.dart";
 import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/event_bus.dart';
-import 'package:photos/ente_theme_data.dart';
+import 'package:photos/db/files_db.dart';
 import 'package:photos/events/christmas_banner_event.dart';
+import 'package:photos/events/event.dart';
+import 'package:photos/events/file_uploaded_event.dart';
+import 'package:photos/events/files_updated_event.dart';
+import 'package:photos/events/force_reload_home_gallery_event.dart';
 import 'package:photos/events/notification_event.dart';
 import 'package:photos/events/sync_status_update_event.dart';
 import 'package:photos/events/tab_changed_event.dart';
+import 'package:photos/models/file/file.dart';
 import 'package:photos/models/home_tab.dart';
+import 'package:photos/models/metadata/common_keys.dart';
 import "package:photos/service_locator.dart";
+import 'package:photos/services/collections_service.dart';
+import 'package:photos/services/filter/db_filters.dart';
 import "package:photos/services/sync/large_backup_session_tracker.dart";
 import 'package:photos/services/sync/sync_service.dart';
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/account/verify_recovery_page.dart';
 import 'package:photos/ui/components/home_header_widget.dart';
+import 'package:photos/ui/home/backup_status_indicator.dart';
 import 'package:photos/ui/home/christmas/christmas_lights_banner.dart';
 import 'package:photos/ui/home/christmas/christmas_utils.dart';
 import 'package:photos/ui/home/header_error_widget.dart';
+import 'package:photos/ui/home/home_gallery_widget.dart';
 import "package:photos/ui/home/large_backup_screen.dart";
 import "package:photos/ui/settings/backup/backup_settings_screen.dart";
 import "package:photos/ui/settings/backup/backup_status_screen.dart";
 import "package:photos/ui/settings/ml/ml_consent_sheet.dart";
-
-const double kContainerHeight = 36;
 
 class StatusBarWidget extends StatefulWidget {
   const StatusBarWidget({super.key});
@@ -123,6 +131,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
         HomeHeaderWidget(
           centerWidget: _showStatus && !_showErrorBanner
               ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () {
                     routeToPage(
                       context,
@@ -254,7 +263,13 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
   static const Duration kSleepDuration = Duration(milliseconds: 3000);
 
   SyncStatusUpdate? _event;
+  FileUploadedEvent? _latestUpload;
+  FileUploadedEvent? _homeGalleryUpload;
+  bool _isCheckingHomeGallery = false;
+  bool _shouldCheckHomeGallery = false;
   late StreamSubscription<SyncStatusUpdate> _subscription;
+  late StreamSubscription<FileUploadedEvent> _fileUploadedSubscription;
+  late StreamSubscription<Event> _homeGalleryChangeSubscription;
 
   @override
   void initState() {
@@ -263,13 +278,101 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         _event = event;
       });
     });
+    _fileUploadedSubscription = Bus.instance.on<FileUploadedEvent>().listen((
+      event,
+    ) {
+      if (event.thumbnail != null) {
+        _latestUpload = event;
+        _checkHomeGallery().ignore();
+      }
+    });
+    _homeGalleryChangeSubscription = Bus.instance
+        .on<Event>()
+        .where(
+          (event) =>
+              event is FilesUpdatedEvent ||
+              event is ForceReloadHomeGalleryEvent,
+        )
+        .listen((event) {
+          final latest = _latestUpload;
+          if (latest != null && !_isRedundantUploadEvent(event, latest.file)) {
+            _checkHomeGallery().ignore();
+          }
+        });
     _event = SyncService.instance.getLastSyncStatusEvent();
     super.initState();
+  }
+
+  bool _isRedundantUploadEvent(Event event, EnteFile latest) {
+    return event is FilesUpdatedEvent &&
+        (event.source == "uploadCompleted" || event.source == "fileUpload") &&
+        event.updatedFiles.isNotEmpty &&
+        event.updatedFiles.every(
+          (file) =>
+              file.uploadedFileID != latest.uploadedFileID ||
+              file.collectionID == latest.collectionID,
+        );
+  }
+
+  Future<void> _checkHomeGallery() async {
+    _shouldCheckHomeGallery = true;
+    if (_isCheckingHomeGallery) {
+      return;
+    }
+    _isCheckingHomeGallery = true;
+    try {
+      while (mounted && _shouldCheckHomeGallery) {
+        _shouldCheckHomeGallery = false;
+        final largeBackupSession =
+            SyncService.instance.largeBackupSessionTracker;
+        final latest = _latestUpload;
+        final onHomeGallery =
+            latest != null &&
+                !largeBackupSession.isStandbyScreenActive &&
+                await _isOnHomeGallery(latest.file) &&
+                !largeBackupSession.isStandbyScreenActive
+            ? latest
+            : null;
+        if (mounted && !identical(onHomeGallery, _homeGalleryUpload)) {
+          setState(() {
+            _homeGalleryUpload = onHomeGallery;
+          });
+        }
+      }
+    } finally {
+      _isCheckingHomeGallery = false;
+    }
+  }
+
+  Future<bool> _isOnHomeGallery(EnteFile upload) async {
+    final uploadedFileID = upload.uploadedFileID;
+    if (uploadedFileID == null) {
+      return false;
+    }
+    final albumCopies = await FilesDB.instance
+        .getUploadedFileInCollections(uploadedFileID, {
+          ...CollectionsService.instance.collectionIDToCollections.keys,
+          ?upload.collectionID,
+        });
+    if (albumCopies.any(
+      (copy) => copy.magicMetadata.visibility != visibleVisibility,
+    )) {
+      return false;
+    }
+    final shown = await applyDBFilters(
+      albumCopies,
+      HomeGalleryWidget.filterOptions(
+        hideSharedItems: localSettings.hideSharedItemsFromHomeGallery,
+      ),
+    );
+    return shown.isNotEmpty;
   }
 
   @override
   void dispose() {
     _subscription.cancel();
+    _fileUploadedSubscription.cancel();
+    _homeGalleryChangeSubscription.cancel();
     super.dispose();
   }
 
@@ -287,10 +390,24 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         _event!.status == SyncStatus.error) {
       return const SizedBox.shrink();
     }
-    if (_event!.status == SyncStatus.completedBackup) {
-      return const SyncStatusCompletedWidget();
-    }
-    return RefreshIndicatorWidget(_getRefreshingText(context));
+    final event = _event!;
+    final isUploading = event.status == SyncStatus.inProgress;
+    final isPaused = event.status == SyncStatus.paused || event.wasStopped;
+    final isBackupComplete =
+        event.status == SyncStatus.completedBackup && !event.wasStopped;
+    return BackupStatusIndicator(
+      caption: _getRefreshingText(context),
+      progress: isBackupComplete
+          ? 1
+          : isUploading && event.total! > 0
+          ? event.completed! / event.total!
+          : null,
+      thumbnail: isUploading || isPaused || isBackupComplete
+          ? _homeGalleryUpload?.thumbnail
+          : null,
+      isPaused: isPaused,
+      isDone: isBackupComplete,
+    );
   }
 
   String _getRefreshingText(BuildContext context) {
@@ -334,85 +451,5 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
       }
     }
     return context.strings.allMemoriesPreserved;
-  }
-}
-
-class RefreshIndicatorWidget extends StatelessWidget {
-  static const _inProgressIcon = CircularProgressIndicator(
-    strokeWidth: 2,
-    valueColor: AlwaysStoppedAnimation<Color>(Color.fromRGBO(45, 194, 98, 1.0)),
-  );
-
-  final String text;
-
-  const RefreshIndicatorWidget(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: kContainerHeight,
-      alignment: Alignment.center,
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  width: 22,
-                  height: 22,
-                  child: _inProgressIcon,
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
-                  child: Text(text),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class SyncStatusCompletedWidget extends StatelessWidget {
-  const SyncStatusCompletedWidget({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Theme.of(context).colorScheme.defaultBackgroundColor,
-      height: kContainerHeight,
-      child: Align(
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.cloud_done_outlined,
-                  color: Theme.of(context).colorScheme.greenAlternative,
-                  size: 22,
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Text(context.strings.allMemoriesPreserved),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

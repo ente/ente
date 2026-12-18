@@ -1,6 +1,8 @@
 import "dart:async";
 import "dart:io";
 
+import "package:ente_pure_utils/ente_pure_utils.dart"
+    show deleteFileSystemEntityIfPresent;
 import 'package:exif_reader/exif_reader.dart';
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
@@ -48,7 +50,20 @@ Future<Map<String, IfdTag>> getExif(EnteFile file) async {
     }
     final exif = await readExifAsync(originFile);
     if (!file.isRemoteOnlyFile && Platform.isIOS) {
-      await originFile.delete();
+      try {
+        final deleted = await deleteFileSystemEntityIfPresent(originFile);
+        if (!deleted) {
+          _logger.info(
+            "Origin file was already removed after reading EXIF: ${originFile.path}",
+          );
+        }
+      } catch (e, s) {
+        _logger.warning(
+          "Failed to delete origin file after reading EXIF: ${originFile.path}",
+          e,
+          s,
+        );
+      }
     }
     return exif;
   } catch (e, s) {

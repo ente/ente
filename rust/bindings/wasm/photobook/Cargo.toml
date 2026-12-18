@@ -6,7 +6,7 @@ edition.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-ente-photobook.workspace = true
+ente-photobook = { workspace = true, features = ["pdf"] }
 ente-wasm-lib.workspace = true
 wasm-bindgen.workspace = true
 

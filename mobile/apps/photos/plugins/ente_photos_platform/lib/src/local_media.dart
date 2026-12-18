@@ -55,6 +55,19 @@ class LocalMediaClient {
     });
   }
 
+  Future<String?> stageOriginFile({
+    required String localID,
+    required String targetPath,
+  }) async {
+    if (!_isAndroid || localID.isEmpty || targetPath.isEmpty) {
+      return null;
+    }
+    return _methodChannel.invokeMethod<String>('localMedia.stageOriginFile', {
+      'localID': localID,
+      'targetPath': targetPath,
+    });
+  }
+
   Future<LocalMediaMutationResult> deleteAssets(List<String> localIDs) {
     return _mutate('localMedia.deleteAssets', localIDs);
   }

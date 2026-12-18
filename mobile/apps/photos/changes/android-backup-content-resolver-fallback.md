@@ -1,0 +1,1 @@
+- Fixed Android backups getting stuck on some photos when direct file access is denied, by falling back to Android's MediaStore reader.

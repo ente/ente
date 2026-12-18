@@ -29,6 +29,15 @@ void main() {
     }
   });
 
+  test("source disappears while a forced upload is starting", () async {
+    final uploader = FileUploader.forTesting(uploadLocks: locksDB);
+    final file = _enteFile("local");
+    final result = uploader.forceUpload(file, 1);
+    file.localID = null;
+
+    await expectLater(result, throwsA(isA<InvalidFileError>()));
+  });
+
   test("releases lock when sourceFile vanishes before length()", () async {
     final missingFile = File(p.join(tempDir.path, "missing_source.jpg"));
     final uploader = _uploader(

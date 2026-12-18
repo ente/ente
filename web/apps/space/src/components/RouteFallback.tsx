@@ -2,6 +2,7 @@ import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box } from "@mui/material";
 import { SpacePageMeta } from "components/PageMeta";
+import { LoadingSpinner } from "ente-base/components/LoadingSpinner";
 import React from "react";
 import { spaceAppBackground, spaceText } from "styles/colors";
 import { spaceTouchTargetSize } from "styles/touch-targets";
@@ -13,36 +14,7 @@ interface SpaceRouteFallbackProps {
     preview?: "home" | "invite";
 }
 
-interface SpaceLoadingSpinnerProps {
-    ariaLabel?: string;
-    color?: string;
-    size?: number;
-    trackColor?: string;
-}
-
-export const SpaceLoadingSpinner: React.FC<SpaceLoadingSpinnerProps> = ({
-    ariaLabel = "Loading",
-    color = "#08C225",
-    size = 26,
-    trackColor = "rgba(8, 194, 37, 0.18)",
-}) => (
-    <Box
-        component="span"
-        role="status"
-        aria-label={ariaLabel}
-        sx={{
-            animation: "spaceRouteFallbackSpin 800ms linear infinite",
-            border: `2px solid ${trackColor}`,
-            borderRadius: "50%",
-            borderTopColor: color,
-            height: size,
-            width: size,
-            "@keyframes spaceRouteFallbackSpin": {
-                to: { transform: "rotate(360deg)" },
-            },
-        }}
-    />
-);
+export { LoadingSpinner as SpaceLoadingSpinner };
 
 export const SpaceRouteFallback: React.FC<SpaceRouteFallbackProps> = ({
     background,
@@ -123,7 +95,7 @@ export const SpaceRouteFallback: React.FC<SpaceRouteFallbackProps> = ({
                         position: "fixed",
                     }}
                 >
-                    <SpaceLoadingSpinner />
+                    <LoadingSpinner />
                 </Box>
             )}
         </Box>

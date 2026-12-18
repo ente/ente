@@ -49,7 +49,6 @@ dependencies:
   styled_text: 8.1.0
   url_launcher: 6.3.2
   url_launcher_ios: 6.4.1
-  uuid: 4.5.3
 
 dev_dependencies:
   flutter_lints: 6.0.0

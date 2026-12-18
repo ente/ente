@@ -28,6 +28,7 @@ import {
 } from "ente-new/photos/services/collection-summary";
 
 import { uploadManager } from "@/services/upload-manager";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { albumFiles, albumView } from "./album-files";
 
@@ -38,6 +39,11 @@ import { usePhotosNavigation } from "../../navigation/PhotosNavigationContext";
 import type { GallerySectionProps } from "../types";
 import { AlbumsNavigation } from "./AlbumsNavigation";
 import { GalleryLoadingSkeleton } from "./GalleryLoadingSkeleton";
+
+const PhotobookDialog = dynamic(
+    () => import("@/components/collections/PhotobookDialog"),
+    { ssr: false },
+);
 
 const emptyAlbums: CollectionSummary[] = [];
 
@@ -220,6 +226,7 @@ export const AlbumsSection = ({
         tempDeletedFileIDs,
         tempHiddenFileIDs,
     ]);
+    const [photobookURL, setPhotobookURL] = useState<string>();
     const { slideshow, startSlideshow, closeSlideshow } = useGallerySlideshow({
         activeCollection,
         activeCollectionFiles,
@@ -419,6 +426,7 @@ export const AlbumsSection = ({
                             }
                             onEditAlbumDetails={showEditAlbumDetails}
                             onCollectionSlideshow={startSlideshow}
+                            onCollectionPrint={setPhotobookURL}
                             emailByUserID={library.emailByUserID}
                             shareSuggestionEmails={
                                 library.shareSuggestionEmails
@@ -447,6 +455,15 @@ export const AlbumsSection = ({
                         onClose={closeSlideshow}
                     />
                 )}
+            {activeCollection && photobookURL && (
+                <PhotobookDialog
+                    key={activeCollection.id}
+                    collection={activeCollection}
+                    files={filteredFiles}
+                    appURL={photobookURL}
+                    onClose={() => setPhotobookURL(undefined)}
+                />
+            )}
             {activeCollection && editAlbumDetailsVisibilityProps.open && (
                 <EditAlbumDetailsDialog
                     key={activeCollection.id}

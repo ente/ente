@@ -42,6 +42,7 @@ type AlbumContentHeaderProps = {
     | "onAddSaveGroup"
     | "onEditAlbumDetails"
     | "onCollectionSlideshow"
+    | "onCollectionPrint"
     | "showBackToAlbums"
 > &
     Pick<
@@ -63,6 +64,7 @@ export const AlbumContentHeader: React.FC<AlbumContentHeaderProps> = ({
     onEditAlbumDetails,
     onAddSaveGroup,
     onCollectionSlideshow,
+    onCollectionPrint,
     setFileListHeader,
     showBackToAlbums,
 }) => {
@@ -145,6 +147,7 @@ export const AlbumContentHeader: React.FC<AlbumContentHeaderProps> = ({
                                 onRemotePull,
                                 onAddSaveGroup,
                                 onCollectionSlideshow,
+                                onCollectionPrint,
                                 showBackToAlbums,
                             }}
                             collectionSummary={collectionSummary}
@@ -191,6 +194,7 @@ export const AlbumContentHeader: React.FC<AlbumContentHeaderProps> = ({
         onRemotePull,
         onAddSaveGroup,
         onCollectionSlideshow,
+        onCollectionPrint,
         showBackToAlbums,
         onEditAlbumDetails,
         albumDescription,

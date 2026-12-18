@@ -13,7 +13,7 @@ test.each(["A weekend", ""])(
     async (title) => {
         const binding = getPrintBinding(DEFAULT_PRINT_SELECTION);
         assert.ok(binding);
-        const destination = { countryCode: "US", postalCode: "10001" };
+        const destination = { countryCode: "US" };
         const pdf = new Blob(["%PDF-book"]);
         const checkout = "https://shop.example/checkout";
         const fetch = vi
@@ -33,7 +33,14 @@ test.each(["A weekend", ""])(
             { ...book, binding, title },
             vi.fn(),
         );
-        expect(await createCheckout(uploaded, destination)).toBe(checkout);
+        const checkedDestination = {
+            ...destination,
+            cover: binding,
+            pages: book.pages,
+        };
+        expect(await createCheckout(uploaded, checkedDestination)).toBe(
+            checkout,
+        );
         expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({
             cover: "layflat",
             pages: book.pages,
@@ -57,7 +64,7 @@ test.each(["A weekend", ""])(
 );
 
 test("checks delivery for the selected destination and book", async () => {
-    const destination = { countryCode: "US", postalCode: "10001" };
+    const destination = { countryCode: "US" };
     const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -90,7 +97,7 @@ test("allows a dismissed delivery check to cancel its request", async () => {
     const check = checkDelivery(
         "Layflat",
         24,
-        { countryCode: "US", postalCode: "10001" },
+        { countryCode: "US" },
         controller.signal,
     );
     const rejected = expect(check).rejects.toThrow();
@@ -148,6 +155,20 @@ test("uploads the exported bytes in order and retries only the failed part", asy
         ),
     ).toBe(true);
     expect(progress.at(-1)).toBe(100);
+});
+
+test("checkout offers a retry without showing session details", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi
+            .fn()
+            .mockResolvedValue(
+                new Response("Upload session expired.", { status: 403 }),
+            ),
+    );
+    await expect(createCheckout(upload, { countryCode: "US" })).rejects.toThrow(
+        "Couldn't upload your photobook. Click Checkout to try again.",
+    );
 });
 
 test("rejects a completed upload with the wrong byte count", async () => {

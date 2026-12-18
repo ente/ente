@@ -60,6 +60,14 @@ pub struct FaceBox {
     pub height: f64,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ImageFaceBoxes {
+    pub image_width: i64,
+    pub image_height: i64,
+    pub boxes: Vec<FaceBox>,
+    pub people: Vec<Option<String>>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Landmark {
     pub x: f64,
@@ -305,6 +313,58 @@ impl MlDb {
             }
         }
         Ok(faces)
+    }
+
+    pub fn get_face_boxes_for_file_ids(
+        &self,
+        file_ids: &[i64],
+        hidden_people: &HashSet<String>,
+    ) -> Result<HashMap<i64, ImageFaceBoxes>> {
+        let mut hidden_faces = HashSet::new();
+        let rows: Vec<_> = self.read_chunked_in(
+            r#"
+            SELECT faces.file_id, faces.detection, faces.score, faces.width, faces.height,
+                COALESCE(cluster_person.person_id, 'cluster:' || face_clusters.cluster_id), faces.rowid
+            FROM faces
+            LEFT JOIN face_clusters
+                ON face_clusters.face_id = faces.face_id
+            LEFT JOIN cluster_person
+                ON cluster_person.cluster_id = face_clusters.cluster_id
+            WHERE faces.file_id IN ({})
+            "#,
+            file_ids,
+            |row| {
+                let person: Option<String> = row.get(5)?;
+                let face_row: i64 = row.get(6)?;
+                if person.as_ref().is_some_and(|id| hidden_people.contains(id)) {
+                    hidden_faces.insert(face_row);
+                }
+                Ok((
+                    row.get(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, f64>(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    person,
+                    face_row,
+                ))
+            },
+        )?;
+        let mut images: HashMap<i64, ImageFaceBoxes> = HashMap::new();
+        for (file_id, detection, score, image_width, image_height, person, face_row) in rows {
+            let image = images.entry(file_id).or_default();
+            if image_width > 0 && image_height > 0 {
+                (image.image_width, image.image_height) = (image_width, image_height);
+            }
+            if score > 0.0
+                && !hidden_faces.contains(&face_row)
+                && let Ok(detection) = serde_json::from_str::<FaceDetection>(&detection)
+            {
+                image.boxes.push(detection.bounds);
+                image.people.push(person);
+            }
+        }
+        Ok(images)
     }
 
     pub(crate) fn get_face_ids_for_file_ids(&self, file_ids: &[i64]) -> Result<Vec<String>> {
@@ -788,12 +848,12 @@ fn read_face_without_embedding(row: &Row<'_>) -> db::Result<FaceWithoutEmbedding
 
 #[cfg(test)]
 pub(in crate::ml_db) mod tests {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::ops::RangeInclusive;
 
     use super::{CLIP_ML_VERSION, FaceRow, FaceWithoutEmbedding, MlDb};
     use crate::ml_db::queries::{clip, clusters, persons};
-    use crate::ml_db::tests::{cases, check, ids, open, strings};
+    use crate::ml_db::tests::{cases, check, ids, map, open, strings};
     use crate::ml_db::vector_encoding::{VectorPrecision, encode_vector};
     use crate::ml_db::{ClipEmbedding, Error};
     use tempfile::TempDir;
@@ -977,6 +1037,65 @@ pub(in crate::ml_db) mod tests {
         );
         assert!(db.get_faces_for_file_ids(&[1, 5], 0).unwrap().is_empty());
         assert!(db.get_faces_for_file_ids(&[], 1).unwrap().is_empty());
+    }
+
+    #[test]
+    fn face_boxes_for_file_ids_keep_the_image_size_and_each_face_with_its_person() {
+        let (_directory, db) = open();
+        let boxed = |file_id, index, score| FaceRow {
+            detection_json: format!(
+                r#"{{"box":{{"x":0.{index},"y":0.2,"width":0.3,"height":0.4}},"landmarks":[]}}"#
+            ),
+            image_width: 3000,
+            image_height: 4000,
+            ..face(file_id, index, score, 300.0, false)
+        };
+        let sizeless = |index| FaceRow {
+            image_width: 0,
+            image_height: 0,
+            ..boxed(1, index, -1.0)
+        };
+        db.bulk_insert_faces(&[
+            sizeless(0),
+            boxed(1, 1, 0.9),
+            boxed(1, 2, 0.6),
+            boxed(1, 3, 0.8),
+            boxed(1, 4, 0.9),
+            sizeless(9),
+            boxed(2, 3, -1.0),
+            boxed(3, 4, 0.0),
+            good_face(4, 0),
+            boxed(5, 5, 0.9),
+        ])
+        .unwrap();
+        db.update_face_id_to_cluster_id(&map([("1_1", "c1"), ("1_2", "c2"), ("1_4", "c3")]))
+            .unwrap();
+        db.assign_cluster_to_person("p1", "c1").unwrap();
+        db.assign_cluster_to_person("hidden", "c3").unwrap();
+        db.assign_cluster_to_person("p1", "c3").unwrap();
+
+        let images = db
+            .get_face_boxes_for_file_ids(&[1, 2, 3, 4, 6], &HashSet::from(["hidden".to_owned()]))
+            .unwrap();
+        assert_eq!(images.len(), 4);
+        let image = &images[&1];
+        let mut faces: Vec<(f64, Option<&str>)> = image
+            .boxes
+            .iter()
+            .zip(&image.people)
+            .map(|(bounds, person)| (bounds.x, person.as_deref()))
+            .collect();
+        faces.sort_by(|left, right| left.0.total_cmp(&right.0));
+        assert_eq!(
+            faces,
+            [(0.1, Some("p1")), (0.2, Some("cluster:c2")), (0.3, None)]
+        );
+        for file_id in [1, 2, 3] {
+            let image = &images[&file_id];
+            assert_eq!((image.image_width, image.image_height), (3000, 4000));
+            assert_eq!(image.boxes.is_empty(), file_id != 1);
+        }
+        assert!(images[&4].boxes.is_empty());
     }
 
     #[test]

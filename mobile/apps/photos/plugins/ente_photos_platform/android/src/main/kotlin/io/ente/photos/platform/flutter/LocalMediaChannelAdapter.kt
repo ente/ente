@@ -9,6 +9,7 @@ import io.ente.photos.platform.localmedia.LocalMediaMutationAction
 import io.ente.photos.platform.localmedia.LocalMediaMutationResult
 import io.ente.photos.platform.localmedia.LocalMediaMutationService
 import io.ente.photos.platform.localmedia.LocalMediaMutationStatus
+import io.ente.photos.platform.localmedia.LocalMediaOriginStager
 import io.ente.photos.platform.localmedia.LocalMediaQueryService
 import io.ente.photos.platform.localmedia.PreparedMediaMutation
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -30,7 +31,9 @@ internal class LocalMediaChannelAdapter :
     private lateinit var methodChannel: MethodChannel
     private lateinit var queryService: LocalMediaQueryService
     private lateinit var mutationService: LocalMediaMutationService
+    private lateinit var originStager: LocalMediaOriginStager
     private val executor = Executors.newSingleThreadExecutor()
+    private val stageExecutor = Executors.newFixedThreadPool(STAGE_EXECUTOR_THREADS)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activity: Activity? = null
     private var pendingMutation: PendingMutation? = null
@@ -43,6 +46,7 @@ internal class LocalMediaChannelAdapter :
         val appContext = binding.applicationContext
         queryService = LocalMediaQueryService(appContext)
         mutationService = LocalMediaMutationService(appContext.contentResolver)
+        originStager = LocalMediaOriginStager(appContext.contentResolver)
         methodChannel = MethodChannel(binding.binaryMessenger, METHOD_CHANNEL)
         methodChannel.setMethodCallHandler(this)
     }
@@ -67,6 +71,7 @@ internal class LocalMediaChannelAdapter :
     ) {
         when (call.method) {
             "localMedia.assetExists" -> handleAssetExists(call, result)
+            "localMedia.stageOriginFile" -> handleStageOriginFile(call, result)
             "localMedia.deleteAssets" ->
                 handleMutation(LocalMediaMutationAction.DELETE, call, result)
 
@@ -119,7 +124,46 @@ internal class LocalMediaChannelAdapter :
         )
         activity = null
         executor.shutdownNow()
+        stageExecutor.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
+    }
+
+    private fun handleStageOriginFile(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.success(null)
+            return
+        }
+        val localId = call.argument<String>("localID")
+        val targetPath = call.argument<String>("targetPath")
+        if (localId.isNullOrBlank() || targetPath.isNullOrBlank()) {
+            result.error(
+                "local_media_stage_failed",
+                "localID and targetPath must be non-empty strings",
+                null,
+            )
+            return
+        }
+        stageExecutor.execute {
+            try {
+                val stagedPath = originStager.stageOriginFile(localId, targetPath)
+                mainHandler.post {
+                    if (!isClosed) result.success(stagedPath)
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    if (!isClosed) {
+                        result.error(
+                            "local_media_stage_failed",
+                            "${error.javaClass.simpleName}: ${error.message}",
+                            null,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun handleAssetExists(
@@ -259,5 +303,6 @@ internal class LocalMediaChannelAdapter :
     private companion object {
         const val METHOD_CHANNEL = "io.ente.photos.platform/local_media"
         const val MEDIA_MUTATION_REQUEST_CODE = 40169
+        const val STAGE_EXECUTOR_THREADS = 4
     }
 }

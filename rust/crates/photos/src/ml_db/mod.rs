@@ -14,7 +14,7 @@ pub use queries::clusters::{ClusterCentroidRow, ClusterSummary};
 pub(crate) use queries::faces::try_file_id_from_face_id;
 pub use queries::faces::{
     FACE_EMBEDDING_DIMENSIONS, FACE_ML_VERSION, FaceBox, FaceDetection, FaceForClustering, FaceRow,
-    FaceWithoutEmbedding, Landmark,
+    FaceWithoutEmbedding, ImageFaceBoxes, Landmark,
 };
 pub use queries::filedata::{FdStatus, PreviewInfo};
 pub use queries::persons::PersonToClusterIdToFaceIds;
