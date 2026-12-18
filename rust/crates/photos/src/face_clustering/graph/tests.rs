@@ -643,9 +643,11 @@ fn clusters_well_below_the_bar_are_not_suggested() {
 #[test]
 fn clusters_closer_to_another_person_are_left_to_them() {
     let bob = person(&[&[(9, 40.0), (10, 42.0), (11, 44.0), (12, 46.0)]]);
+    let persons = [alice(), bob];
     let clusters = [unnamed(&[(20, 38.0), (21, 40.0)])];
 
-    assert_eq!(suggested(&[alice(), bob], &clusters, Some(0)), vec![]);
+    assert_eq!(suggested(&persons, &clusters, Some(0)), vec![]);
+    assert_eq!(suggested(&persons, &clusters, Some(1)), vec![(1, 0)]);
 }
 
 #[test]
