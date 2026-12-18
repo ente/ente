@@ -17,7 +17,6 @@ import {
     isSaveComplete,
 } from "ente-gallery/components/utils/save-groups";
 import { ItemVisibility } from "ente-media/file-metadata";
-import { FileType } from "ente-media/file-type";
 import {
     canAddFilesToCollection,
     renameCollection,
@@ -228,14 +227,18 @@ export const AlbumsSection = ({
         tempHiddenFileIDs,
     ]);
     const [photobookURL, setPhotobookURL] = useState<string>();
-    const hasPhotos = useMemo(
+    const [photobookAlbum, setPhotobookAlbum] =
+        useState<typeof import("ente-photobook/album")>();
+    useEffect(() => {
+        if (activeCollection && !photobookAlbum)
+            void import("ente-photobook/album").then(setPhotobookAlbum);
+    }, [activeCollection, photobookAlbum]);
+    const hasPhotobookPhotos = useMemo(
         () =>
-            filteredFiles.some(
-                ({ metadata: { fileType } }) =>
-                    fileType === FileType.image ||
-                    fileType === FileType.livePhoto,
-            ),
-        [filteredFiles],
+            activeCollection &&
+            photobookAlbum &&
+            filteredFiles.some((file) => photobookAlbum.albumPhoto(file)),
+        [activeCollection, filteredFiles, photobookAlbum],
     );
     const { slideshow, startSlideshow, closeSlideshow } = useGallerySlideshow({
         activeCollection,
@@ -437,7 +440,7 @@ export const AlbumsSection = ({
                             onEditAlbumDetails={showEditAlbumDetails}
                             onCollectionSlideshow={startSlideshow}
                             onCollectionPrint={
-                                hasPhotos ? setPhotobookURL : undefined
+                                hasPhotobookPhotos ? setPhotobookURL : undefined
                             }
                             emailByUserID={library.emailByUserID}
                             shareSuggestionEmails={
