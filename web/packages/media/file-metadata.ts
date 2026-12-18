@@ -135,10 +135,8 @@ export const fileCreationPhotoDate = (file: EnteFile) =>
     validPhotoDate(file.metadata.creationTime) ??
     new Date(0);
 
-// An invalid Date throws when formatted and can prevent the gallery from rendering.
 const validPhotoDate = (value: string | number | undefined) => {
     if (value === undefined) return undefined;
-    // Numeric timestamps are in microseconds.
     const date = new Date(typeof value === "number" ? value / 1000 : value);
     return Number.isFinite(date.getTime()) ? date : undefined;
 };
