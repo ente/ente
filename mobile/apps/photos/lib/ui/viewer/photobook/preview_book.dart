@@ -5,17 +5,17 @@ import "package:ente_strings/ente_strings.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/ui/viewer/photobook/book_binding.dart";
 
-class LayflatBook extends StatefulWidget {
-  const LayflatBook({required this.pageSize, required this.pages, super.key});
+class PreviewBook extends StatefulWidget {
+  const PreviewBook({required this.pageSize, required this.pages, super.key});
 
   final double pageSize;
   final List<Widget?> pages;
 
   @override
-  State<LayflatBook> createState() => _LayflatBookState();
+  State<PreviewBook> createState() => _PreviewBookState();
 }
 
-class _LayflatBookState extends State<LayflatBook>
+class _PreviewBookState extends State<PreviewBook>
     with TickerProviderStateMixin {
   late final _position = AnimationController.unbounded(vsync: this);
   late final _twinkle = AnimationController(

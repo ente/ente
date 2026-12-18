@@ -1,7 +1,7 @@
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
-import "package:photos/ui/viewer/photobook/layflat_book.dart";
+import "package:photos/ui/viewer/photobook/preview_book.dart";
 
 void main() {
   testWidgets("keeps a one-photo book on its cover until tapped", (
@@ -12,7 +12,7 @@ void main() {
         localizationsDelegates: StringsLocalizations.localizationsDelegates,
         supportedLocales: StringsLocalizations.supportedLocales,
         home: Scaffold(
-          body: LayflatBook(
+          body: PreviewBook(
             pageSize: 100,
             pages: [Text("Cover photo"), null, null, null, null, SizedBox()],
           ),
@@ -23,7 +23,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(find.text("Cover photo"), findsOneWidget);
 
-    await tester.tap(find.byType(LayflatBook));
+    await tester.tap(find.byType(PreviewBook));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text("Cover photo"), findsNothing);
@@ -42,7 +42,7 @@ void main() {
           home: Scaffold(),
         ),
       );
-      final book = find.byType(LayflatBook);
+      final book = find.byType(PreviewBook);
       final turn = find
           .descendant(of: book, matching: find.byType(AnimatedBuilder))
           .first;
@@ -56,7 +56,7 @@ void main() {
         builder: (_) => ValueListenableBuilder<bool>(
           valueListenable: ready,
           builder: (_, loaded, _) => loaded
-              ? const LayflatBook(
+              ? const PreviewBook(
                   pageSize: 100,
                   pages: [page, null, page, page, page, page],
                 )

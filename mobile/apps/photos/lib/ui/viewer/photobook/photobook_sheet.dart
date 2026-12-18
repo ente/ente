@@ -15,7 +15,7 @@ import "package:photos/services/collections_service.dart";
 import "package:photos/src/rust/api/photobook_api.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/photobook/book_binding.dart";
-import "package:photos/ui/viewer/photobook/layflat_book.dart";
+import "package:photos/ui/viewer/photobook/preview_book.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/image_util.dart";
 import "package:url_launcher/url_launcher.dart";
@@ -236,7 +236,7 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
                 SizedBox(
                   height: stageHeight,
                   child: hasBook
-                      ? LayflatBook(pageSize: pageSize, pages: pages)
+                      ? PreviewBook(pageSize: pageSize, pages: pages)
                       : empty
                       ? _EmptyBookCover(size: pageSize)
                       : loading
