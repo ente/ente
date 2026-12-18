@@ -16,7 +16,6 @@ final class SharePrepareProgress {
     required this.done,
     required this.total,
     this.progress,
-    this.itemPercent,
   });
 
   final SharePreparePhase phase;
@@ -25,9 +24,6 @@ final class SharePrepareProgress {
 
   /// Determinate 0.0..1.0 bar value, or null to hide the bar.
   final double? progress;
-
-  /// Determinate 0..100 percentage for the active item's current phase.
-  final int? itemPercent;
 }
 
 class SharePrepareDialog extends StatelessWidget {
@@ -87,8 +83,8 @@ class SharePrepareDialog extends StatelessWidget {
                   };
                   final String? subtitle;
                   if (state.total <= 1) {
-                    subtitle = state.itemPercent != null
-                        ? "${state.itemPercent}%"
+                    subtitle = state.progress != null
+                        ? "${(state.progress!.clamp(0.0, 1.0) * 100).round()}%"
                         : null;
                   } else {
                     final current = (state.done + 1).clamp(1, state.total);

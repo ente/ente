@@ -85,7 +85,6 @@ void main() {
       done: 0,
       total: 1,
       progress: 0.42,
-      itemPercent: 42,
     );
     await tester.pump();
     expect(find.text("42%"), findsOneWidget);
@@ -104,7 +103,6 @@ void main() {
         done: 0,
         total: 3,
         progress: 0.15,
-        itemPercent: 50,
       ),
     );
     addTearDown(notifier.dispose);
@@ -122,7 +120,6 @@ void main() {
       done: 1,
       total: 3,
       progress: 0.55,
-      itemPercent: 50,
     );
     await tester.pump();
     expect(find.text("2 of 3"), findsOneWidget);
