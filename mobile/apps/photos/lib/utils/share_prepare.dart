@@ -262,27 +262,34 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
   final fetchIosAsset = deps?.getIosAsset ?? _defaultGetIosAsset;
 
   Future<ResolvedOriginalFile?> resolveFromEnte() async {
-    if (isCancelled?.call() ?? false) return null;
-    final cached = await checkCached(file);
-    if (isCancelled?.call() ?? false) return null;
-    if (!cached) {
-      onDownloadProgress?.call(ShareDownloadSource.ente, null);
+    try {
+      if (isCancelled?.call() ?? false) return null;
+      final cached = await checkCached(file);
+      if (isCancelled?.call() ?? false) return null;
+      if (!cached) {
+        onDownloadProgress?.call(ShareDownloadSource.ente, null);
+      }
+      final remoteFile = await fetchFromServer(
+        file,
+        onDownloadProgress: (received, total) {
+          if (isCancelled?.call() ?? false) return;
+          final effectiveTotal = total > 0 ? total : (file.fileSize ?? 0);
+          if (received > 0 && effectiveTotal > 0) {
+            onDownloadProgress?.call(
+              ShareDownloadSource.ente,
+              (received / effectiveTotal).clamp(0.0, 1.0),
+            );
+          }
+        },
+      );
+      if (remoteFile == null) return null;
+      return ResolvedOriginalFile(path: remoteFile.path);
+    } catch (e, s) {
+      if (!(isCancelled?.call() ?? false)) {
+        _logger.warning("Failed to download file from Ente for sharing", e, s);
+      }
+      return null;
     }
-    final remoteFile = await fetchFromServer(
-      file,
-      onDownloadProgress: (received, total) {
-        if (isCancelled?.call() ?? false) return;
-        final effectiveTotal = total > 0 ? total : (file.fileSize ?? 0);
-        if (received > 0 && effectiveTotal > 0) {
-          onDownloadProgress?.call(
-            ShareDownloadSource.ente,
-            (received / effectiveTotal).clamp(0.0, 1.0),
-          );
-        }
-      },
-    );
-    if (remoteFile == null) return null;
-    return ResolvedOriginalFile(path: remoteFile.path);
   }
 
   if (file.isRemoteOnlyFile) {
@@ -326,16 +333,8 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
     }
 
     if (file.isUploaded) {
-      try {
-        final fromEnte = await resolveFromEnte();
-        if (fromEnte != null) return fromEnte;
-      } catch (e, s) {
-        _logger.warning(
-          "Failed to download iCloud-offloaded file from Ente, falling back to iCloud",
-          e,
-          s,
-        );
-      }
+      final fromEnte = await resolveFromEnte();
+      if (fromEnte != null) return fromEnte;
       if (isCancelled?.call() ?? false) return null;
     }
 
@@ -480,15 +479,29 @@ class _SharePrepareSession {
       for (var i = 0; i < files.length; i++) {
         if (_cancelled) break;
         _progressNotifier.value = _tracker.startItem(i);
-        final resolved = await resolveOriginalFile(
-          files[i],
-          onDownloadProgress: (source, fraction) {
-            if (!_cancelled) {
-              _progressNotifier.value = _tracker.downloading(source, fraction);
-            }
-          },
-          isCancelled: () => _cancelled,
-        );
+        ResolvedOriginalFile? resolved;
+        try {
+          resolved = await resolveOriginalFile(
+            files[i],
+            onDownloadProgress: (source, fraction) {
+              if (!_cancelled) {
+                _progressNotifier.value = _tracker.downloading(
+                  source,
+                  fraction,
+                );
+              }
+            },
+            isCancelled: () => _cancelled,
+          );
+        } catch (e, s) {
+          if (!_cancelled) {
+            _logger.warning(
+              "share failed to resolve file $i/${files.length}",
+              e,
+              s,
+            );
+          }
+        }
         if (_cancelled) {
           if (resolved != null && resolved.isTemporaryOriginCopy) {
             await _deleteFileQuietly(resolved.path);

@@ -91,12 +91,10 @@ class SharePrepareDialog extends StatelessWidget {
                         ? "${state.itemPercent}%"
                         : null;
                   } else {
-                    final countText = pendingTranslation("{done} of {total}")
-                        .replaceAll("{done}", "${state.done}")
+                    final current = (state.done + 1).clamp(1, state.total);
+                    subtitle = pendingTranslation("{done} of {total}")
+                        .replaceAll("{done}", "$current")
                         .replaceAll("{total}", "${state.total}");
-                    subtitle = state.itemPercent != null
-                        ? "$countText · ${state.itemPercent}%"
-                        : countText;
                   }
                   return Column(
                     mainAxisSize: MainAxisSize.min,

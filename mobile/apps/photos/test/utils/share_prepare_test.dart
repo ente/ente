@@ -495,5 +495,24 @@ void main() {
         expect(asset.loadFromICloudCalls, 1);
       },
     );
+
+    test(
+      "returns null without rethrowing when getFileFromServer throws for remote-only file",
+      () async {
+        final remoteOnly = EnteFile()..uploadedFileID = 19;
+
+        final resolved = await resolveOriginalFile(
+          remoteOnly,
+          deps: ShareOriginalFileDeps(
+            isIOS: true,
+            isFileCached: (_) async => false,
+            getFileFromServer: (f, {onDownloadProgress}) async =>
+                throw StateError("cache write failed"),
+          ),
+        );
+
+        expect(resolved, isNull);
+      },
+    );
   });
 }

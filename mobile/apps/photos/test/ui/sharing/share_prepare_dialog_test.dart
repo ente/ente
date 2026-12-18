@@ -95,25 +95,27 @@ void main() {
     expect(bar.value, closeTo(0.42, 0.001));
   });
 
-  testWidgets("multi-item shows count, optional item percent, and bar", (
+  testWidgets("multi-item shows 1-indexed active item count and overall bar", (
     tester,
   ) async {
     final notifier = ValueNotifier(
       const SharePrepareProgress(
         phase: SharePreparePhase.downloading,
-        done: 1,
+        done: 0,
         total: 3,
-        progress: 0.35,
+        progress: 0.15,
+        itemPercent: 50,
       ),
     );
     addTearDown(notifier.dispose);
 
     await _pumpDialog(tester, progressNotifier: notifier, onCancel: () {});
     expect(find.text("1 of 3"), findsOneWidget);
+    expect(find.textContaining("%"), findsNothing);
     var bar = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
-    expect(bar.value, closeTo(0.35, 0.001));
+    expect(bar.value, closeTo(0.15, 0.001));
 
     notifier.value = const SharePrepareProgress(
       phase: SharePreparePhase.downloading,
@@ -123,11 +125,25 @@ void main() {
       itemPercent: 50,
     );
     await tester.pump();
-    expect(find.text("1 of 3 · 50%"), findsOneWidget);
+    expect(find.text("2 of 3"), findsOneWidget);
+    expect(find.textContaining("%"), findsNothing);
     bar = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
     expect(bar.value, closeTo(0.55, 0.001));
+
+    notifier.value = const SharePrepareProgress(
+      phase: SharePreparePhase.removingMetadata,
+      done: 3,
+      total: 3,
+      progress: 1.0,
+    );
+    await tester.pump();
+    expect(find.text("3 of 3"), findsOneWidget);
+    bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, closeTo(1.0, 0.001));
   });
 
   testWidgets("tapping Cancel invokes onCancel", (tester) async {
