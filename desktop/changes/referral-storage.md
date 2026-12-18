@@ -1,0 +1,1 @@
+- Referral details now show usable storage only when a referral storage limit applies.

@@ -1,0 +1,1 @@
+- Click the Ente logo to return Home. Date headings stay visible as you scroll, and the Upload button now floats in the bottom-right corner.
