@@ -1,10 +1,14 @@
+import { logoutClearStateAgain } from "ente-accounts/services/logout";
 import { clearSessionStorage } from "ente-base/session-storage";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
     finishExtensionSignIn,
     type PopupSession,
 } from "../src/services/extension";
-import { popupCodes } from "../src/services/extension-cache";
+import {
+    expireExtensionSession,
+    popupCodes,
+} from "../src/services/extension-cache";
 
 vi.mock("ente-base/app", () => ({
     isExtension: true,
@@ -18,6 +22,9 @@ vi.mock("ente-base/session-storage", () => ({ clearSessionStorage: vi.fn() }));
 vi.mock("ente-base/token", () => ({
     savedAuthToken: () => "token",
     ensureAuthToken: () => "token",
+}));
+vi.mock("ente-accounts/services/logout", () => ({
+    logoutClearStateAgain: vi.fn(),
 }));
 vi.mock("ente-accounts/services/accounts-db", () => ({
     savedLocalUser: () => ({ id: 1, token: "token" }),
@@ -46,9 +53,11 @@ const storage = (values: Record<string, unknown>) => ({
     get: () => structuredClone(values),
     set: vi.fn((items: Record<string, unknown>) => {
         Object.assign(values, structuredClone(items));
+        return Promise.resolve();
     }),
     remove: (keys: string | string[]) => {
         for (const key of [keys].flat()) Reflect.deleteProperty(values, key);
+        return Promise.resolve();
     },
 });
 
@@ -167,7 +176,7 @@ test("an account with a newly created Auth key needs password unlock", async () 
 
 test("a response after lock cannot restore a session or replace the cache", async () => {
     request.mockImplementationOnce(() => {
-        memory.remove("authSession");
+        void memory.remove("authSession");
         return Promise.resolve(
             Response.json({
                 diff: [{ ...entry, updatedAt: 8, isDeleted: true }],
@@ -188,6 +197,14 @@ test("401 invalidates access and records pending logout even with cached codes",
     await expect(popupCodes(vi.fn())).rejects.toThrow("HTTP 401");
     expect(local.get().logoutPending).toBe(true);
     expect(memory.get().authSession).toBeUndefined();
+});
+
+test("session expiry clears access even if the pending logout write fails", async () => {
+    local.set.mockRejectedValueOnce(new Error("storage full"));
+    await expireExtensionSession();
+    expect(memory.get().authSession).toBeUndefined();
+    expect(local.get().authCache).toBeUndefined();
+    expect(logoutClearStateAgain).toHaveBeenCalledOnce();
 });
 
 test("an expired sign-in tab clears key material before making any request", async () => {

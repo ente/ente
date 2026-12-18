@@ -1,11 +1,14 @@
 import { AuthShell } from "@/components/AuthShell";
 import {
     accountOwner,
-    expireExtensionSession,
     unlockExtensionPopup,
     unwrapPopupKey,
 } from "@/services/extension";
-import { clearAuthCache, readAuthCache } from "@/services/extension-cache";
+import {
+    clearAuthCache,
+    expireExtensionSession,
+    readAuthCache,
+} from "@/services/extension-cache";
 import {
     getAuthenticatorEntityKey,
     type AuthenticatorEntityKey,
@@ -20,6 +23,8 @@ import {
     savedIsFirstLogin,
     savedKeyAttributes,
     savedLocalUser,
+    saveIsFirstLogin,
+    saveKeyAttributes,
     saveOriginalKeyAttributes,
     saveSRPAttributes,
 } from "ente-accounts/services/accounts-db";
@@ -150,8 +155,15 @@ const unlockWithPassword = async (
         wrappedKey = cached.wrappedKey;
         offline = true;
     }
-    if (changed) await clearAuthCache();
-    const keyAttributes = changed?.updatedKeyAttributes ?? savedKeyAttributes();
+    if (changed) {
+        await ensureSameSession();
+        await clearAuthCache();
+        saveKeyAttributes(changed.updatedKeyAttributes);
+        saveOriginalKeyAttributes(changed.updatedKeyAttributes);
+        saveIsFirstLogin();
+        saveSRPAttributes(changed.updatedSRPAttributes);
+    }
+    const keyAttributes = savedKeyAttributes();
     if (!keyAttributes)
         throw namedError("session_expired", "Missing key attributes");
 
@@ -160,17 +172,13 @@ const unlockWithPassword = async (
         if (!offline) await completePendingSignup(email, token);
         const authenticatorKey = await unwrapPopupKey(masterKey, wrappedKey);
         await ensureSameSession();
-        if (changed || savedIsFirstLogin()) {
+        if (savedIsFirstLogin()) {
             await generateAndSaveInteractiveKeyAttributes(
                 password,
                 keyAttributes,
                 masterKey,
             );
             getAndClearIsFirstLogin();
-        }
-        if (changed) {
-            saveOriginalKeyAttributes(changed.updatedKeyAttributes);
-            saveSRPAttributes(changed.updatedSRPAttributes);
         }
         await unlockExtensionPopup(authenticatorKey);
         onUnlock();
