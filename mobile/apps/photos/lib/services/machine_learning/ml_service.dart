@@ -94,6 +94,8 @@ class MLService {
   bool get isRunningML =>
       MlProcessLock.instance.activeOperation == MlOperation.fullRun;
 
+  bool get _canRegroupFaces => !isProcessBg || _faceRegroupAllowedInBackground;
+
   static const _kForceClusteringFaceCount = 8000;
   static const _kForceClusteringFaceCountLocalGallery = 100;
   static const _rewindCheckInterval = Duration(minutes: 5);
@@ -831,6 +833,7 @@ class MLService {
       var nextClusteringCheck = DateTime.now().add(_clusteringCheckInterval);
       Future<void> checkClustering() async {
         if (!flagService.clusteringV2 ||
+            !_canRegroupFaces ||
             DateTime.now().isBefore(nextClusteringCheck)) {
           return;
         }
@@ -1136,7 +1139,7 @@ class MLService {
   }) async {
     final regroup = regroupNow
         ? RegroupPolicy.now
-        : !isProcessBg || _faceRegroupAllowedInBackground
+        : _canRegroupFaces
         ? RegroupPolicy.whenDue
         : RegroupPolicy.never;
     final mlDataDB = _dbForMode(
