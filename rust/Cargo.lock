@@ -2714,6 +2714,7 @@ dependencies = [
  "hex",
  "log",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -3019,6 +3020,7 @@ dependencies = [
  "flutter_rust_bridge",
  "log",
  "tempfile",
+ "tokio",
  "zip",
 ]
 

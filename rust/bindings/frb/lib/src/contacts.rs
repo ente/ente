@@ -10,13 +10,18 @@ pub use types::{
 
 #[frb(non_opaque)]
 pub enum ContactsError {
+    Network { message: String },
     Other { message: String },
 }
 
 impl From<ente_contacts::Error> for ContactsError {
     fn from(error: ente_contacts::Error) -> Self {
-        Self::Other {
-            message: ente_core::error::chain(&error),
+        let message = ente_core::error::chain(&error);
+        match error {
+            ente_contacts::Error::Http(ente_core::http::Error::Network(_)) => {
+                Self::Network { message }
+            }
+            _ => Self::Other { message },
         }
     }
 }
@@ -125,4 +130,48 @@ pub async fn get_profile_picture(
         bytes: output.value,
         wrapped_root_contact_key: output.wrapped_root_contact_key.map(Into::into),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    use ente_core::http::{Api, ApiConfig, Error as HttpError, Http};
+
+    use super::ContactsError;
+
+    fn closed_port_network_error() -> HttpError {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let api = Api::new(
+            Http::new().unwrap(),
+            ApiConfig::new(format!("http://127.0.0.1:{port}")),
+        );
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = rt.block_on(api.ping()).unwrap_err();
+        assert!(matches!(error, HttpError::Network(_)), "unexpected {error}");
+        error
+    }
+
+    #[test]
+    fn http_network_errors_map_to_the_network_variant() {
+        let error = ContactsError::from(ente_contacts::Error::Http(closed_port_network_error()));
+        assert!(matches!(error, ContactsError::Network { .. }));
+    }
+
+    #[test]
+    fn http_status_errors_stay_on_the_other_variant() {
+        let error = ContactsError::from(ente_contacts::Error::Http(HttpError::Http {
+            status: 500,
+            path: "/contacts/diff".into(),
+        }));
+        assert!(matches!(
+            error,
+            ContactsError::Other { message } if message == "HTTP 500 at /contacts/diff"
+        ));
+    }
 }
