@@ -63,8 +63,11 @@ class SwipeToSelectHelper {
     final lastToIndex = _lastToIndex!;
     final selecting = _selecting!;
 
-    Set<EnteFile> getRange(int start, int end) {
+    Set<EnteFile> getRange(int start, int end, {bool reverse = false}) {
       if (start < end && start >= 0 && end <= allFiles.length) {
+        if (reverse) {
+          return {for (var i = end - 1; i >= start; i--) allFiles[i]};
+        }
         return allFiles.getRange(start, end).toSet();
       }
       return {};
@@ -73,7 +76,11 @@ class SwipeToSelectHelper {
     if (selecting) {
       if (toIndex <= fromIndex) {
         if (toIndex < lastToIndex) {
-          final itemsToAdd = getRange(toIndex, min(fromIndex, lastToIndex));
+          final itemsToAdd = getRange(
+            toIndex,
+            min(fromIndex, lastToIndex),
+            reverse: true,
+          );
           if (itemsToAdd.isNotEmpty) {
             selectedFiles.selectAll(itemsToAdd);
             HapticFeedback.selectionClick();
