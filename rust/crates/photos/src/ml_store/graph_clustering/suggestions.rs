@@ -55,22 +55,22 @@ impl MlStore {
             None => None,
         };
         let targets = self.suggestion_targets(&persons)?;
-        let mut not_person: HashMap<String, HashSet<usize>> = HashMap::new();
+        let mut blocked: HashMap<String, HashSet<usize>> = HashMap::new();
         for (person_id, cluster_ids) in self.db.get_person_to_rejected_suggestions()? {
             let Some(&person) = person_index.get(person_id.as_str()) else {
                 continue;
             };
             for cluster_id in cluster_ids {
-                not_person.entry(cluster_id).or_default().insert(person);
+                blocked.entry(cluster_id).or_default().insert(person);
             }
         }
-        let mut rejected_for: HashMap<&str, Vec<usize>> = HashMap::new();
         for (person_id, face_ids) in &request.rejected_faces {
             let Some(&person) = person_index.get(person_id.as_str()) else {
                 continue;
             };
-            for face_id in face_ids {
-                rejected_for.entry(face_id).or_default().push(person);
+            let cluster_ids = self.db.get_face_ids_to_cluster_ids(face_ids)?;
+            for cluster_id in cluster_ids.into_values().flatten() {
+                blocked.entry(cluster_id).or_default().insert(person);
             }
         }
         let excluded = self
@@ -82,13 +82,7 @@ impl MlStore {
             if excluded.contains(&cluster_id) {
                 return;
             }
-            let mut blocked_for = not_person.remove(&cluster_id).unwrap_or_default();
-            blocked_for.extend(
-                faces
-                    .iter()
-                    .filter_map(|face| rejected_for.get(face.face_id.as_str()))
-                    .flatten(),
-            );
+            let blocked_for = blocked.remove(&cluster_id).unwrap_or_default();
             let graph_faces: Vec<GraphFace<'_>> = faces.iter().map(graph_face).collect();
             let photos: Vec<i64> = faces.iter().map(|face| face.file_id).collect();
             let candidate = SuggestionCandidate {
@@ -177,8 +171,9 @@ mod tests {
     use std::collections::HashMap;
 
     use super::GraphSuggestionRequest;
+    use crate::ml_db::FaceRow;
     use crate::ml_store::MlStore;
-    use crate::ml_store::tests::{assign, open, seed};
+    use crate::ml_store::tests::{assign, face, open, seed};
 
     fn cluster(store: &MlStore, cluster_id: &str, faces: &[(i64, f64)]) {
         seed(store, faces);
@@ -251,5 +246,21 @@ mod tests {
             suggested(&store, Some("alice"), &[]),
             [("alice".to_owned(), "regrouped".to_owned())]
         );
+    }
+
+    #[test]
+    fn a_rejected_face_too_weak_to_cluster_still_keeps_its_cluster_out() {
+        let (_directory, store) = open();
+        alice_and_two_unnamed_clusters(&store);
+        let weak = FaceRow {
+            score: 0.1,
+            ..face(10, 52.0)
+        };
+        store.db().bulk_insert_faces(&[weak]).unwrap();
+        assign(&store, &[(10, "close")]);
+        let rejected = [("alice", "10_0")];
+
+        assert!(suggested(&store, Some("alice"), &rejected).is_empty());
+        assert!(suggested(&store, None, &rejected).is_empty());
     }
 }
