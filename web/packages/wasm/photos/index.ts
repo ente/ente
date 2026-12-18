@@ -146,6 +146,23 @@ export const lockCollectionKey = async (
     collectionKey: string,
 ) => (await wasm()).collectionsLockKey(session, collectionKey);
 
+export const createPhotobookImportLink = async (
+    session: Session,
+    collectionID: number,
+    collectionKey: string,
+    encryptedName: string | undefined,
+    nameDecryptionNonce: string | undefined,
+    editorOrigin: string,
+) =>
+    (await wasm()).createPhotobookImportLink(
+        session,
+        BigInt(collectionID),
+        collectionKey,
+        encryptedName,
+        nameDecryptionNonce,
+        editorOrigin,
+    );
+
 export const ensureCollectionKeyShareable = async (
     session: Session,
     collectionID: number,

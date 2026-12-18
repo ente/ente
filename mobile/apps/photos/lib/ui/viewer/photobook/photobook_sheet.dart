@@ -147,14 +147,7 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
                     padding: EdgeInsets.fromLTRB(24, 254.5 * scale, 24, 10),
                     content: Column(
                       children: [
-                        Image.asset(
-                          dark
-                              ? "assets/photobook-logo-dark.png"
-                              : "assets/photobook-logo-light.png",
-                          width: 237 * scale,
-                          height: 93 * scale,
-                          semanticLabel: "Ente Photobook",
-                        ),
+                        _PhotobookLogo(scale: scale),
                         const SizedBox(height: Spacing.md),
                         Text(
                           caption,
@@ -308,9 +301,53 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
       file,
       rawThumbnail: true,
       thumbnailSize: thumbnailLargeSize,
+      useRequestedThumbnailSizeForLocalCache: true,
+      useCachedThumbnailAsPlaceholder: true,
       onThumbnailLoaded: measure
           ? (provider) => _measureThumbnail(id, provider)
           : null,
+    );
+  }
+}
+
+class _PhotobookLogo extends StatelessWidget {
+  const _PhotobookLogo({required this.scale});
+
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.componentColors;
+    return Semantics(
+      image: true,
+      label: "Ente Photobook",
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 93 * scale,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SvgPicture.asset(
+              _wordmark,
+              width: 120 * scale,
+              height: 36 * scale,
+              colorFilter: ColorFilter.mode(colors.textBase, BlendMode.srcIn),
+            ),
+            Text(
+              "photobook",
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontFamily: "Gochi Hand",
+                package: TextStyles.fontPackage,
+                fontSize: 52 * scale,
+                height: 1,
+                letterSpacing: 0,
+                color: colors.green,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

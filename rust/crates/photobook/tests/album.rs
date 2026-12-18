@@ -1,4 +1,8 @@
-use ente_photobook::album::{AlbumEntry, AlbumFile};
+use ente_photobook::{
+    album::{self, AlbumEntry, AlbumFile},
+    format::MIN_PAGES,
+    variants::variant,
+};
 
 const IMAGE: AlbumFile<'static> = AlbumFile {
     id: 42,
@@ -51,4 +55,44 @@ fn unsupported_images_are_reported_but_other_files_are_ignored() {
         let file = AlbumFile { file_type, ..IMAGE };
         assert!(matches!(file.entry(), AlbumEntry::Ignored));
     }
+}
+
+#[test]
+fn preview_and_button_agree_on_printable_album_files() {
+    const RAW: AlbumFile = AlbumFile {
+        name: "raw.dng",
+        ..IMAGE
+    };
+    const VIDEO: AlbumFile = AlbumFile {
+        file_type: 1,
+        ..IMAGE
+    };
+    const LIVE: AlbumFile = AlbumFile {
+        id: 7,
+        file_type: 2,
+        name: "live.zip",
+        created_at_micros: 3_000,
+        ..IMAGE
+    };
+    assert!(!album::has_photos([RAW, VIDEO]));
+    assert_eq!(album::preview([RAW, VIDEO]).count(), 0);
+    assert!(album::has_photos([LIVE]));
+    let faces: Vec<_> = album::preview([LIVE, VIDEO, IMAGE, RAW]).collect();
+    assert_eq!(faces.len(), MIN_PAGES + 2);
+    let placed: Vec<_> = faces
+        .iter()
+        .enumerate()
+        .flat_map(|(face, slots)| {
+            slots
+                .iter()
+                .map(move |slot| (face, slot.file_id, slot.frame))
+        })
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            (0, 42, variant("1-full").unwrap().frames[0]),
+            (2, 7, variant("1-moderate").unwrap().frames[0]),
+        ]
+    );
 }
