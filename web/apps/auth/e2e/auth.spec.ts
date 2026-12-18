@@ -92,7 +92,10 @@ test("the extension reuses sign-in, retries loading, locks and logs out", async 
         ignoreDefaultArgs: ["--disable-extensions"],
     });
     try {
-        const cdp = await context.browser()!.newBrowserCDPSession();
+        const browser = context.browser();
+        if (!browser) throw new Error("Expected a Chromium browser");
+
+        const cdp = await browser.newBrowserCDPSession();
         const { id } = await cdp.send("Extensions.loadUnpacked", {
             path: resolve("apps/auth/dist/extension-e2e"),
         });
