@@ -642,6 +642,22 @@ test("expiry keeps the preview and blocks printing a missing original", async ({
 test.describe("mobile photobook preview", () => {
     test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
 
+    test("Edit points back to Ente Photos after reloading a book started from Photos", async ({
+        page,
+    }) => {
+        const { url } = await photosAlbum(page);
+        await page.goto(url);
+        const edit = page.getByRole("button", { name: "Edit", exact: true });
+        await expect(edit).toBeVisible();
+        await page.reload();
+        await edit.click();
+        await expect(
+            page.getByRole("dialog", { name: "Edit on desktop" }),
+        ).toHaveAccessibleDescription(
+            "Open Ente Photos on your computer, go to the album and make your photobook there to arrange photos, change layouts and edit page text.",
+        );
+    });
+
     test("one tap opens the cover to the first spread", async ({ page }) => {
         const { url } = await photosAlbum(page);
         await page.clock.install();

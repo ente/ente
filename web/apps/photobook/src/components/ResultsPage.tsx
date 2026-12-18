@@ -603,6 +603,7 @@ function ResultsPage({
 
             <DesktopEditingDialog
                 open={mobile && desktopEditingOpen}
+                fromPhotos={book.albumAccessExpiresAt !== undefined}
                 onClose={() => setDesktopEditingOpen(false)}
             />
 
