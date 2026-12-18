@@ -480,6 +480,29 @@ fn a_candidate_close_to_a_person_joins_their_nearest_cluster() {
 }
 
 #[test]
+fn persons_take_joins_a_little_below_the_merge_bar() {
+    let spread_over = |degrees: f64| {
+        person(&[&[
+            (1, 0.0),
+            (2, 2.0),
+            (3, 4.0),
+            (4, degrees),
+            (5, degrees + 2.0),
+            (6, degrees + 4.0),
+        ]])
+    };
+
+    assert_eq!(
+        joined(&[spread_over(66.0)], &[], &[good(20, 2.0)]),
+        Some(Join {
+            person: 0,
+            cluster: 0
+        })
+    );
+    assert_eq!(joined(&[spread_over(75.0)], &[], &[good(20, 2.0)]), None);
+}
+
+#[test]
 fn a_candidate_far_from_every_person_stays_unnamed() {
     assert_eq!(
         joined(&[alice()], &[], &[good(20, 120.0), good(21, 122.0)]),
