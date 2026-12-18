@@ -390,7 +390,12 @@ export const upload = async (
 
         abortIfCancelled();
 
-        const { metadata, publicMagicMetadata } = await extractAssetMetadata(
+        const {
+            metadata,
+            publicMagicMetadata,
+            observedSize,
+            observedLivePhotoSizes,
+        } = await extractAssetMetadata(
             uploadAsset,
             fileTypeInfo.fileType,
             lastModifiedMs,
@@ -398,6 +403,9 @@ export const upload = async (
             parsedMetadataJSONMap,
             worker,
         );
+
+        if (observedSize === 0) return { type: "zeroSize" };
+        if (observedSize >= maxFileSize) return { type: "tooLarge" };
 
         const matches = existingFiles.filter((file) =>
             areFilesSame(file, metadata),
@@ -418,7 +426,10 @@ export const upload = async (
         abortIfCancelled();
 
         const { fileStreamOrData, thumbnail, hasStaticThumbnail } =
-            await readAsset(fileTypeInfo, uploadAsset);
+            await readAsset(fileTypeInfo, uploadAsset, {
+                fileSize: observedSize,
+                livePhotoSizes: observedLivePhotoSizes,
+            });
 
         if (hasStaticThumbnail) metadata.hasStaticThumbnail = true;
 
@@ -504,10 +515,13 @@ const translateURLFetchErrorIfNeeded = (e: unknown) => {
     return e;
 };
 
-const readUploadItem = (uploadItem: UploadItem): FileStream => {
+const readUploadItem = (
+    uploadItem: UploadItem,
+    knownFileSize?: number,
+): FileStream => {
     const file = uploadItem;
     const underlyingStream = file.stream();
-    const fileSize = file.size;
+    const fileSize = knownFileSize ?? file.size;
     const lastModifiedMs = file.lastModified;
 
     const N = streamEncryptionChunkSize;
@@ -597,6 +611,8 @@ const readEntireStream = async (
 interface ExtractAssetMetadataResult {
     metadata: FileMetadata;
     publicMagicMetadata: FilePublicMagicMetadataData;
+    observedSize: number;
+    observedLivePhotoSizes?: { image: number; video: number };
 }
 
 const extractAssetMetadata = async (
@@ -640,21 +656,27 @@ const extractLivePhotoMetadata = async (
     collectionID: number,
     parsedMetadataJSONMap: Map<string, ParsedMetadataJSON>,
     worker: CryptoWorker,
-) => {
-    const { metadata: imageMetadata, publicMagicMetadata } =
-        await extractImageOrVideoMetadata(
-            livePhotoAssets.image,
-            pathPrefix,
-            undefined,
-            FileType.image,
-            lastModifiedMs,
-            collectionID,
-            parsedMetadataJSONMap,
-            worker,
-        );
+): Promise<ExtractAssetMetadataResult> => {
+    const {
+        metadata: imageMetadata,
+        publicMagicMetadata,
+        observedSize: imageSize,
+    } = await extractImageOrVideoMetadata(
+        livePhotoAssets.image,
+        pathPrefix,
+        undefined,
+        FileType.image,
+        lastModifiedMs,
+        collectionID,
+        parsedMetadataJSONMap,
+        worker,
+    );
 
     const imageHash = imageMetadata.hash;
-    const videoHash = await computeHash(livePhotoAssets.video, worker);
+    const { hash: videoHash, byteLength: videoSize } = await computeHash(
+        livePhotoAssets.video,
+        worker,
+    );
 
     const hash = `${imageHash}:${videoHash}`;
 
@@ -666,6 +688,8 @@ const extractLivePhotoMetadata = async (
             hash,
         },
         publicMagicMetadata,
+        observedSize: imageSize + videoSize,
+        observedLivePhotoSizes: { image: imageSize, video: videoSize },
     };
 };
 
@@ -696,7 +720,10 @@ const extractImageOrVideoMetadata = async (
         parsedMetadata = { ...externalParsedMetadata, ...parsedMetadata };
     }
 
-    const hash = await computeHash(uploadItem, worker);
+    const { hash, byteLength: observedSize } = await computeHash(
+        uploadItem,
+        worker,
+    );
 
     const parsedMetadataJSON = matchJSONMetadata(
         pathPrefix,
@@ -773,7 +800,7 @@ const extractImageOrVideoMetadata = async (
         publicMagicMetadata.cameraModel = parsedMetadata.cameraModel;
     }
 
-    return { metadata, publicMagicMetadata };
+    return { metadata, publicMagicMetadata, observedSize };
 };
 
 const tryExtractImageMetadata = async (
@@ -812,14 +839,16 @@ const computeHash = async (uploadItem: UploadItem, worker: CryptoWorker) => {
     const { stream } = readUploadItem(uploadItem);
     const hashState = await worker.chunkHashInit();
 
+    let byteLength = 0;
     const streamReader = stream.getReader();
     while (true) {
         const { done, value: chunk } = await streamReader.read();
         if (done) break;
+        byteLength += chunk.byteLength;
         await worker.chunkHashUpdate(hashState, Uint8Array.from(chunk));
     }
 
-    return await worker.chunkHashFinal(hashState);
+    return { hash: await worker.chunkHashFinal(hashState), byteLength };
 };
 
 const areFilesSame = (fFile: EnteFile, gm: FileMetadata) => {
@@ -837,14 +866,27 @@ const areFilesSame = (fFile: EnteFile, gm: FileMetadata) => {
 const readAsset = async (
     fileTypeInfo: FileTypeInfo,
     { isLivePhoto, uploadItem, livePhotoAssets }: UploadAsset,
+    reconciledSizes?: {
+        fileSize?: number;
+        livePhotoSizes?: { image: number; video: number };
+    },
 ): Promise<ThumbnailedFile> =>
     isLivePhoto
-        ? await readLivePhoto(livePhotoAssets!, fileTypeInfo)
-        : await readImageOrVideo(uploadItem!, fileTypeInfo);
+        ? await readLivePhoto(
+              livePhotoAssets!,
+              fileTypeInfo,
+              reconciledSizes?.livePhotoSizes,
+          )
+        : await readImageOrVideo(
+              uploadItem!,
+              fileTypeInfo,
+              reconciledSizes?.fileSize,
+          );
 
 const readLivePhoto = async (
     livePhotoAssets: LivePhotoAssets,
     fileTypeInfo: FileTypeInfo,
+    livePhotoSizes?: { image: number; video: number },
 ) => {
     const {
         fileStreamOrData: imageFileStreamOrData,
@@ -853,9 +895,12 @@ const readLivePhoto = async (
     } = await augmentWithThumbnail(
         livePhotoAssets.image,
         { fileType: FileType.image, extension: fileTypeInfo.extension },
-        readUploadItem(livePhotoAssets.image),
+        readUploadItem(livePhotoAssets.image, livePhotoSizes?.image),
     );
-    const videoFileStreamOrData = readUploadItem(livePhotoAssets.video);
+    const videoFileStreamOrData = readUploadItem(
+        livePhotoAssets.video,
+        livePhotoSizes?.video,
+    );
 
     const fileOrData = async (sd: FileStream | Uint8Array<ArrayBuffer>) => {
         const fos = async ({ file, stream }: FileStream) =>
@@ -878,8 +923,9 @@ const readLivePhoto = async (
 const readImageOrVideo = async (
     uploadItem: UploadItem,
     fileTypeInfo: FileTypeInfo,
+    knownFileSize?: number,
 ) => {
-    const fileStream = readUploadItem(uploadItem);
+    const fileStream = readUploadItem(uploadItem, knownFileSize);
     return augmentWithThumbnail(uploadItem, fileTypeInfo, fileStream);
 };
 
@@ -1018,10 +1064,25 @@ const encryptFileStream = async (
         async pull(controller) {
             const { value, done } = await fileStreamReader.read();
             if (done) {
-                controller.close();
-                throw new Error("Unexpected stream state");
+                controller.error(
+                    new Error(
+                        "Unexpected stream state: fewer chunks than expected",
+                    ),
+                );
+                return;
             }
             const isFinalChunk = ref.pullCount === chunkCount;
+            if (isFinalChunk) {
+                const trailing = await fileStreamReader.read();
+                if (!trailing.done) {
+                    controller.error(
+                        new Error(
+                            "Unexpected stream state: more chunks than expected",
+                        ),
+                    );
+                    return;
+                }
+            }
             const encryptedFileChunk = await worker.encryptStreamChunk(
                 value,
                 pushState,
