@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ente/museum/pkg/controller/access"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -26,7 +27,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/repo"
@@ -656,9 +656,7 @@ func (c *FileController) GetFileInfo(ctx *gin.Context, userID int64, fileIDs []i
 			return nil, stacktrace.Propagate(err, "Failed to update the size info in files")
 		}
 
-		for id, fileInfo := range fileInfoResponseFromObjectKeys {
-			fileInfoResponse[id] = fileInfo
-		}
+		maps.Copy(fileInfoResponse, fileInfoResponseFromObjectKeys)
 	}
 	missedFileIDs := make([]int64, 0)
 	for _, fileID := range fileIDs {
@@ -908,9 +906,9 @@ func (c *FileController) getPreSignedURLForDC(objectKey string, dc string, objTy
 		Bucket: c.S3Config.GetBucket(dc),
 		Key:    &objectKey,
 	}
-	input.ResponseContentDisposition = aws.String("attachment")
+	input.ResponseContentDisposition = new("attachment")
 	if objType == ente.FILE || objType == ente.THUMBNAIL {
-		input.ResponseContentType = aws.String("application/octet-stream")
+		input.ResponseContentType = new("application/octet-stream")
 	}
 	r, _ := s3Client.GetObjectRequest(input)
 	return r.Presign(PreSignedRequestValidityDuration)
@@ -943,7 +941,7 @@ func (c *FileController) getUploadedObjectForCollection(ctx context.Context, obj
 	s3Client := c.S3Config.GetS3Client(bucketID)
 	bucket := c.S3Config.GetBucket(bucketID)
 	var head *s3.HeadObjectOutput
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		head, err = s3Client.HeadObjectWithContext(ctx, &s3.HeadObjectInput{
 			Key:    &objectKey,
 			Bucket: bucket,
@@ -1180,7 +1178,7 @@ func (c *FileController) GetMultipartUploadURLs(ctx context.Context, userID int6
 	multipartUploadURLs := ente.MultipartUploadURLs{ObjectKey: objectKey}
 	validity := ente.MultipartUploadURLValidity
 	urls := make([]string, 0)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		url, err := c.getPartURL(s3Client, bucket, objectKey, int64(i+1), r.UploadId, nil, nil, validity)
 		if err != nil {
 			return multipartUploadURLs, stacktrace.Propagate(err, "")
@@ -1274,7 +1272,7 @@ func (c *FileController) GetMultipartUploadURLWithMetadata(ctx context.Context, 
 	multipartUploadURLs := ente.MultipartUploadURLs{ObjectKey: objectKey}
 	validity := ente.MultipartUploadURLValidity
 	urls := make([]string, 0, partCount)
-	for i := 0; i < partCount; i++ {
+	for i := range partCount {
 		partNumber := int64(i + 1)
 		length := partLengths[i]
 		var checksum *string
@@ -1340,7 +1338,7 @@ func calculateMultipartPartCount(contentLength int64, partLength int64) int {
 func computePartLengths(contentLength int64, partLength int64, partCount int) []int64 {
 	lengths := make([]int64, partCount)
 	remaining := contentLength
-	for i := 0; i < partCount; i++ {
+	for i := range partCount {
 		length := partLength
 		if remaining < partLength || i == partCount-1 {
 			length = remaining

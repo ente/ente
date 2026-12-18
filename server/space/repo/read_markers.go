@@ -19,10 +19,7 @@ type SpaceUnreadActivityRecord struct {
 }
 
 func (r *ReadMarkersRepository) ListUnreadActivities(ctx context.Context, viewerSpaceID, cursor string, limit int) ([]SpaceUnreadActivityRecord, string, error) {
-	limit = optionalInt(limit, 50)
-	if limit > 100 {
-		limit = 100
-	}
+	limit = min(optionalInt(limit, 50), 100)
 	query := `WITH unread AS (
 		SELECT m.message_id, m.kind, m.message_cipher,
 			CASE WHEN m.sender_space_id = $1 THEN m.sender_encrypted_message_key ELSE m.recipient_encrypted_message_key END AS encrypted_message_key,

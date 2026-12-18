@@ -752,7 +752,7 @@ func TestProcessStorageWarningSnapshotScheduledDeletionSkipsResetWhenEmailFails(
 		persistStorageWarningHistory = originalPersistStorageWarningHistory
 	}()
 
-	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]any, _ []map[string]any) error {
 		return errors.New("boom")
 	}
 	persistStorageWarningHistory = func(_ *repo.NotificationHistoryRepository, _ storageWarningSnapshot, _ string) error {
@@ -796,7 +796,7 @@ func TestProcessStorageWarningSnapshotScheduledDeletionResetsAccessAfterEmail(t 
 	}()
 
 	callOrder := []string{}
-	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]any, _ []map[string]any) error {
 		callOrder = append(callOrder, "send")
 		return nil
 	}
@@ -843,7 +843,7 @@ func TestProcessStorageWarningSnapshotScheduledDeletionSkipsDuringActiveLoginGra
 		persistStorageWarningHistory = originalPersistStorageWarningHistory
 	}()
 
-	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]any, _ []map[string]any) error {
 		t.Fatal("did not expect email send during active login grace")
 		return nil
 	}
@@ -892,7 +892,7 @@ func TestProcessStorageWarningSnapshotSkipsActiveOverageRestartDuringActiveLogin
 		persistStorageWarningHistory = originalPersistStorageWarningHistory
 	}()
 
-	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]any, _ []map[string]any) error {
 		t.Fatal("did not expect warning email during active login grace")
 		return nil
 	}
@@ -938,7 +938,7 @@ func TestProcessStorageWarningSnapshotScheduledDeletionAllowsExpiredLoginGraceDe
 	}()
 
 	callOrder := []string{}
-	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]any, _ []map[string]any) error {
 		callOrder = append(callOrder, "send")
 		return nil
 	}
@@ -991,7 +991,7 @@ func TestProcessStorageWarningSnapshotExpiredLoginGraceReblocksActiveOverageRest
 	}()
 
 	callOrder := []string{}
-	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, templateName string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, templateName string, _ map[string]any, _ []map[string]any) error {
 		callOrder = append(callOrder, "send")
 		if templateName != storageWarningActiveOverageScheduledDeletionTemplate {
 			t.Fatalf("unexpected template: got %q want %q", templateName, storageWarningActiveOverageScheduledDeletionTemplate)

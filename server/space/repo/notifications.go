@@ -64,10 +64,7 @@ func notificationVisibleSQL(commentVisibilitySQL string) string {
 }
 
 func (r *NotificationsRepository) List(ctx context.Context, recipientSpaceID, cursor string, limit int) ([]SpaceNotificationRecord, string, error) {
-	limit = optionalInt(limit, 50)
-	if limit > 100 {
-		limit = 100
-	}
+	limit = min(optionalInt(limit, 50), 100)
 	const filter = `n.recipient_space_id = $1`
 	query := `WITH RECURSIVE ` + notificationHiddenCommentsCTE(filter) + `, visible AS (
 		SELECT n.*, p.post_id, p.space_id AS post_space_id, c.reply_to_id, CASE

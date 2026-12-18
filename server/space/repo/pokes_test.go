@@ -91,13 +91,11 @@ func TestPokesKeepLatestNotificationAndReadState(t *testing.T) {
 	failures := make(chan error, 8)
 	var workers sync.WaitGroup
 	for range 8 {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			created, err := module.Pokes.Create(ctx, bob.SpaceID, alice.SpaceID, "first")
 			results <- created
 			failures <- err
-		}()
+		})
 	}
 	workers.Wait()
 	close(results)
@@ -203,9 +201,7 @@ func TestPokesConcurrentRequestsKeepOneNotificationPerDirection(t *testing.T) {
 	failures := make(chan error, 32)
 	var workers sync.WaitGroup
 	for i := range 32 {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			sender, recipient := alice.SpaceID, bob.SpaceID
 			if i%2 == 0 {
 				sender, recipient = recipient, sender
@@ -213,7 +209,7 @@ func TestPokesConcurrentRequestsKeepOneNotificationPerDirection(t *testing.T) {
 			created, err := module.Pokes.Create(ctx, sender, recipient, strconv.Itoa(i))
 			results <- created
 			failures <- err
-		}()
+		})
 	}
 	workers.Wait()
 	close(results)

@@ -49,7 +49,7 @@ func TestCleanupDeletedFileOptionalScaleway(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
-				provider := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+				provider, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 				requests = append(requests, r.Method+" "+provider)
 				if provider == "scw" && !tc.scalewayConfigured {
 					t.Errorf("unexpected Scaleway request %s %s", r.Method, r.URL.Path)
@@ -144,7 +144,7 @@ func TestOutdatedObjectCleanupDataCentersOptionalScaleway(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
-				provider := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+				provider, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 				requests = append(requests, r.Method+" "+provider)
 				if provider == "scw" && !tc.scalewayConfigured {
 					t.Errorf("unexpected Scaleway request %s %s", r.Method, r.URL.Path)

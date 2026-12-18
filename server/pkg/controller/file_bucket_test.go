@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -219,9 +220,7 @@ func TestFileRegistrationConflictResetsMixedBucketReplicas(t *testing.T) {
 			}, 2*time.Second, 10*time.Millisecond)
 			test.storageMutex.Lock()
 			versionLists := make(map[string]int, len(test.versionLists))
-			for key, count := range test.versionLists {
-				versionLists[key] = count
-			}
+			maps.Copy(versionLists, test.versionLists)
 			test.storageMutex.Unlock()
 			require.Equal(t, map[string]int{
 				"/" + fileBucketB2 + "/" + file.File.ObjectKey:          1,
@@ -253,9 +252,7 @@ func TestFileRegistrationConflictPreservesStagedPartner(t *testing.T) {
 	require.True(t, reset)
 	test.storageMutex.Lock()
 	versionLists := make(map[string]int, len(test.versionLists))
-	for key, count := range test.versionLists {
-		versionLists[key] = count
-	}
+	maps.Copy(versionLists, test.versionLists)
 	test.storageMutex.Unlock()
 	require.Equal(t, map[string]int{"/" + fileBucketWasabi + "/" + file.File.ObjectKey: 1}, versionLists)
 	var unchangedThumbnailReplicas string

@@ -238,7 +238,7 @@ func (repo *UserAuthRepository) AddTokenForPendingLogin(ctx context.Context, use
 	}
 	now := time.Microseconds()
 	sessionQuery := `DELETE FROM two_factor_sessions WHERE session_id = $1 AND user_id = $2 AND expiration_time > $3 RETURNING user_id`
-	sessionArgs := []interface{}{sessionID, userID, now}
+	sessionArgs := []any{sessionID, userID, now}
 	if session == PasskeyPendingLogin {
 		sessionQuery = `DELETE FROM passkey_login_sessions WHERE session_id = $1 AND user_id = $2 AND expiration_time > $3 AND verified_at IS NULL RETURNING user_id`
 		if len(tokenData) != 0 {
@@ -367,7 +367,7 @@ func (repo *UserAuthRepository) RemoveTokensForApps(userID int64, apps []ente.Ap
 	)
 }
 
-func (repo *UserAuthRepository) markTokensDeleted(query string, args ...interface{}) ([]RevokedToken, error) {
+func (repo *UserAuthRepository) markTokensDeleted(query string, args ...any) ([]RevokedToken, error) {
 	tx, err := repo.DB.Begin()
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
@@ -383,7 +383,7 @@ func (repo *UserAuthRepository) markTokensDeleted(query string, args ...interfac
 	return tokens, nil
 }
 
-func markTokensDeleted(tx *sql.Tx, query string, args ...interface{}) ([]RevokedToken, error) {
+func markTokensDeleted(tx *sql.Tx, query string, args ...any) ([]RevokedToken, error) {
 	rows, err := tx.Query(query, args...)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")

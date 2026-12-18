@@ -175,7 +175,7 @@ func newTestStripeClient(t *testing.T, handler http.HandlerFunc) *client.API {
 	t.Cleanup(server.Close)
 
 	backend := stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{
-		URL:               stripe.String(server.URL),
+		URL:               new(server.URL),
 		HTTPClient:        server.Client(),
 		MaxNetworkRetries: stripe.Int64(0),
 	})

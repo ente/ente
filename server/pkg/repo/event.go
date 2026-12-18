@@ -12,7 +12,7 @@ type EventRepository struct {
 	DB *sql.DB
 }
 
-func (r *EventRepository) Insert(ctx context.Context, id string, event string, app string, platform string, data map[string]interface{}, userID *int64) error {
+func (r *EventRepository) Insert(ctx context.Context, id string, event string, app string, platform string, data map[string]any, userID *int64) error {
 	payload, err := json.Marshal(data)
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to marshal event data")
@@ -23,7 +23,7 @@ func (r *EventRepository) Insert(ctx context.Context, id string, event string, a
 	return stacktrace.Propagate(err, "failed to insert event")
 }
 
-func (r *EventRepository) GetData(ctx context.Context, id string, event string) (map[string]interface{}, bool, error) {
+func (r *EventRepository) GetData(ctx context.Context, id string, event string) (map[string]any, bool, error) {
 	var raw []byte
 	err := r.DB.QueryRowContext(ctx, `SELECT data FROM events WHERE id = $1 AND event = $2`, id, event).Scan(&raw)
 	if err == sql.ErrNoRows {
@@ -32,14 +32,14 @@ func (r *EventRepository) GetData(ctx context.Context, id string, event string) 
 	if err != nil {
 		return nil, false, stacktrace.Propagate(err, "failed to fetch event data")
 	}
-	var data map[string]interface{}
+	var data map[string]any
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, false, stacktrace.Propagate(err, "failed to unmarshal event data")
 		}
 	}
 	if data == nil {
-		data = map[string]interface{}{}
+		data = map[string]any{}
 	}
 	return data, true, nil
 }

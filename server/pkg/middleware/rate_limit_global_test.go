@@ -112,13 +112,11 @@ func TestGlobalRateLimitConcurrentRequests(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, path := range []string{"/collections", "/files/thumbnail/v3/1"} {
 		for range 50 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				if globalRateLimitTestRequest(router, http.MethodGet, path) == http.StatusNoContent {
 					atomic.AddInt64(&accepted[i], 1)
 				}
-			}()
+			})
 		}
 	}
 	wg.Wait()

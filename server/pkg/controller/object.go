@@ -2,7 +2,6 @@ package controller
 
 import (
 	"fmt"
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/ente/museum/pkg/controller/lock"
 	"github.com/ente/museum/pkg/external/wasabi"
@@ -111,10 +110,10 @@ func (c *ObjectController) removeComplianceHold(qItem repo.QueueItem) {
 
 func (c *ObjectController) DisableObjectConditionalHold(s3Client *s3.S3, bucket string, objectKey string) error {
 	_, err := wasabi.PutObjectCompliance(s3Client, &wasabi.PutObjectComplianceInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(objectKey),
+		Bucket: new(bucket),
+		Key:    new(objectKey),
 		ObjectComplianceConfiguration: &wasabi.ObjectComplianceConfiguration{
-			ConditionalHold: aws.Bool(false),
+			ConditionalHold: new(false),
 		},
 	})
 	return stacktrace.Propagate(err, "Failed to update ObjectCompliance for %s/%s", bucket, objectKey)

@@ -171,7 +171,7 @@ pct.access_token, pct.valid_till, pct.device_limit, pct.created_at, pct.updated_
     LEFT JOIN public_collection_tokens pct
     ON (pct.collection_id = c.collection_id and pct.is_disabled=FALSE)
     WHERE c.owner_id = $1 AND c.updation_time > $2 and c.app = $3`
-	args := []interface{}{userID, updationTime, string(app)}
+	args := []any{userID, updationTime, string(app)}
 
 	if limit != nil {
 		query += " ORDER BY c.updation_time ASC LIMIT $4"
@@ -291,7 +291,7 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 				(collection_shares.is_deleted = FALSE AND (collection_shares.updation_time > $2 OR collections.updation_time > $2))
 				OR (collection_shares.is_deleted = TRUE AND collection_shares.updation_time > $2)
 			)`
-	args := []interface{}{userID, updationTime, string(app)}
+	args := []any{userID, updationTime, string(app)}
 	if limit != nil {
 		query += " ORDER BY effective_updation_time ASC LIMIT $4"
 		args = append(args, *limit)

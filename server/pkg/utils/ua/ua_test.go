@@ -11,10 +11,8 @@ func TestGetDeviceTypeConcurrent(t *testing.T) {
 
 	var wg sync.WaitGroup
 	errs := make(chan string, workers)
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range workers {
+		wg.Go(func() {
 			deviceType, err := GetDeviceType(userAgent)
 			if err != nil {
 				errs <- err.Error()
@@ -23,7 +21,7 @@ func TestGetDeviceTypeConcurrent(t *testing.T) {
 			if deviceType != "Smartphone" {
 				errs <- "unexpected device type"
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)

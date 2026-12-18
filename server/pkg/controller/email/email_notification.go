@@ -264,7 +264,7 @@ func (c *EmailNotificationController) OnLinkJoined(ownerID int64, otherUserID in
 	if err != nil {
 		return
 	}
-	data := map[string]interface{}{
+	data := map[string]any{
 		"OtherUserEmail": otherUser.Email,
 		"Role":           role,
 	}

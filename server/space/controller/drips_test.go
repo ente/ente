@@ -69,7 +69,7 @@ func TestSpaceDripsSendMatureProfileNudgeOnly(t *testing.T) {
 	})
 	var subjects []string
 	var fromName, fromEmail string
-	sendSpaceDripEmail = func(_ []string, name string, email string, subject string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendSpaceDripEmail = func(_ []string, name string, email string, subject string, _ string, _ map[string]any, _ []map[string]any) error {
 		fromName = name
 		fromEmail = email
 		subjects = append(subjects, subject)
@@ -132,7 +132,7 @@ func TestSpaceDripsDoNotFallBackToEarlierStageAfterSendFailure(t *testing.T) {
 		sendSpaceDripEmail = originalSend
 	})
 	var subjects []string
-	sendSpaceDripEmail = func(_ []string, _ string, _ string, subject string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+	sendSpaceDripEmail = func(_ []string, _ string, _ string, subject string, _ string, _ map[string]any, _ []map[string]any) error {
 		subjects = append(subjects, subject)
 		return errors.New("send failed")
 	}

@@ -62,7 +62,7 @@ func TestAuthenticatedUploadRateLimitIs800(t *testing.T) {
 	router.Use(rateLimiter.APIRateLimitForUserMiddleware(func(c *gin.Context) string { return c.FullPath() }))
 	for _, path := range []string{"/files/upload-url", "/files/upload-urls", "/files/multipart-upload-url", "/files/multipart-upload-urls"} {
 		router.POST(path, func(c *gin.Context) { c.Status(http.StatusNoContent) })
-		for i := 0; i < 801; i++ {
+		for i := range 801 {
 			req := httptest.NewRequest(http.MethodPost, path, nil)
 			req.Header.Set("X-Auth-User-ID", "1")
 			response := httptest.NewRecorder()

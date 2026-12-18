@@ -560,7 +560,7 @@ func (c *EmailNotificationController) processStorageWarningSnapshot(ctx context.
 		}
 	}
 
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"TotalUsage":       snapshot.TotalUsage,
 		"AllottedStorage":  snapshot.AllottedStorage,
 		"AvailableStorage": snapshot.AvailableStorage,
