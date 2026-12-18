@@ -105,7 +105,14 @@ impl MlDb {
     pub(crate) fn vacuum(&self) -> Result<()> {
         self.db.write(|connection| {
             connection.execute_batch("VACUUM")?;
-            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+
+            let timeout: i64 =
+                connection.pragma_query_value("busy_timeout", |row| Ok(row.get(0)?))?;
+            connection.pragma_update("busy_timeout", 0)?;
+            let checkpoint =
+                connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+            connection.pragma_update("busy_timeout", timeout)?;
+            checkpoint
         })?;
         Ok(())
     }
@@ -113,17 +120,43 @@ impl MlDb {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use crate::db::Connection;
+    use crate::ml_db::MlDb;
     use crate::ml_db::tests::open;
 
+    fn writer_timeout(db: &MlDb) -> i64 {
+        db.db
+            .write(|connection| {
+                connection.pragma_query_value("busy_timeout", |row| Ok(row.get(0)?))
+            })
+            .unwrap()
+    }
+
     #[test]
-    fn vacuum_shrinks_the_file_once_a_blocking_reader_is_done() {
+    fn vacuum_truncates_the_wal_when_idle() {
+        let (directory, db) = open();
+        let wal = directory.path().join("ente.ml.db-wal");
+        db.db
+            .write(|connection| connection.pragma_update("busy_timeout", 1234))
+            .unwrap();
+        db.set_meta("before_vacuum", "1").unwrap();
+        assert!(wal.metadata().unwrap().len() > 0);
+
+        db.vacuum().unwrap();
+
+        assert_eq!(wal.metadata().unwrap().len(), 0);
+        assert_eq!(writer_timeout(&db), 1234);
+    }
+
+    #[test]
+    fn vacuum_returns_without_waiting_for_a_reader_and_shrinks_the_file_later() {
         let (directory, db) = open();
         let path = directory.path().join("ente.ml.db");
         let file_size = || std::fs::metadata(&path).unwrap().len();
         db.db
             .write(|connection| {
-                connection.pragma_update("busy_timeout", 0)?;
                 connection.execute_batch(
                     "CREATE TABLE kept (value BLOB);
                      CREATE TABLE dropped (value BLOB);
@@ -144,7 +177,12 @@ mod tests {
             .execute_batch("BEGIN; SELECT count(*) FROM faces;")
             .unwrap();
 
+        let timeout = writer_timeout(&db);
+        let started = Instant::now();
         db.vacuum().unwrap();
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(10), "vacuum took {elapsed:?}");
+        assert_eq!(writer_timeout(&db), timeout);
         assert_eq!(file_size(), full_size);
 
         reader.execute_batch("COMMIT;").unwrap();
