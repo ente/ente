@@ -88,11 +88,12 @@ impl MappedModel {
         unsafe_code,
         reason = "Overlays the validated read-only file within a dedicated mapping after its stage headers"
     )]
-    fn new(source: &File, plan: &mut Plan) -> MlResult<(Self, Vec<usize>)> {
-        if plan.model_size == 0
-            || source.metadata().map_err(runtime)?.len() != plan.model_size as u64
-        {
-            return Err(runtime("original model file size mismatch"));
+    fn new(source: &File, model_path: &str, plan: &mut Plan) -> MlResult<(Self, Vec<usize>)> {
+        if plan.model_size == 0 {
+            return Err(runtime("invalid original model size in chunk plan"));
+        }
+        if source.metadata().map_err(runtime)?.len() != plan.model_size as u64 {
+            return Err(MlError::CorruptModel(model_path.to_owned()));
         }
         let mut headers_end = 0usize;
         let mut offsets = Vec::with_capacity(plan.stages.len());
@@ -152,7 +153,7 @@ impl MappedModel {
         let bytes =
             unsafe { std::slice::from_raw_parts(source_addr.cast::<u8>(), plan.model_size) };
         if sha256(bytes) != plan.model_sha256 {
-            return Err(runtime("original model checksum mismatch"));
+            return Err(MlError::CorruptModel(model_path.to_owned()));
         }
         for (stage, &start) in plan.stages.iter_mut().zip(&offsets) {
             stage.relocate_weights(source_start - start, plan.model_size)?;
@@ -218,7 +219,7 @@ impl Chain {
             let mut outputs: Vec<_> = free[..stage.output_count].iter_mut().collect();
             stage
                 .compiled
-                .run_and_wait(LITERT_SIGNATURE_INDEX, &inputs, &mut outputs)?;
+                .run_shared(LITERT_SIGNATURE_INDEX, &inputs, &mut outputs)?;
             produced += stage.output_count;
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
@@ -256,7 +257,7 @@ pub(super) fn build(
 ) -> MlResult<LiteRtSession> {
     let mut plan: Plan = serde_json::from_reader(GzDecoder::new(plan)).map_err(runtime)?;
     let source = File::open(request.model_path).map_err(runtime)?;
-    let (mapping, offsets) = MappedModel::new(&source, &mut plan)?;
+    let (mapping, offsets) = MappedModel::new(&source, request.model_path, &mut plan)?;
     let mapping = Arc::new(mapping);
     let env = shared_environment().map_err(runtime)?;
     let mut chain = Chain::default();
@@ -344,7 +345,30 @@ mod tests {
     use flate2::read::GzDecoder;
     use std::{fs::File, io::Write};
 
-    use super::{MappedModel, Plan, Recipe, plan, sha256};
+    use super::{MappedModel, MlError, Plan, Recipe, plan, sha256};
+
+    #[test]
+    fn mismatched_chunk_source_is_corrupt() {
+        let contents = b"original weights";
+        let mut source = tempfile::NamedTempFile::new().unwrap();
+        source.write_all(contents).unwrap();
+        let file = File::open(source.path()).unwrap();
+        let model_path = source.path().to_str().unwrap();
+        let mut plan = Plan {
+            model_sha256: sha256(b"modified weights"),
+            model_size: contents.len() + 1,
+            stages: Vec::new(),
+        };
+        assert!(matches!(
+            MappedModel::new(&file, model_path, &mut plan),
+            Err(MlError::CorruptModel(path)) if path == model_path
+        ));
+        plan.model_size = contents.len();
+        assert!(matches!(
+            MappedModel::new(&file, model_path, &mut plan),
+            Err(MlError::CorruptModel(path)) if path == model_path
+        ));
+    }
 
     #[test]
     fn only_profiled_catalog_models_have_plans() {
@@ -398,9 +422,9 @@ mod tests {
             model_size: contents.len(),
             stages,
         };
-        assert!(MappedModel::new(&file, &mut plan).is_err());
+        let model_path = source.path().to_str().unwrap();
         plan.model_sha256 = sha256(contents);
-        let (mapping, offsets) = MappedModel::new(&file, &mut plan).unwrap();
+        let (mapping, offsets) = MappedModel::new(&file, model_path, &mut plan).unwrap();
         drop(file);
         drop(source);
         let addresses = offsets

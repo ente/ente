@@ -34,6 +34,7 @@ const ENV_OPTION_MIN_LOGGER_SEVERITY: i32 = 25;
 const PRECISION_FP16: i64 = 1;
 const PRECISION_FP32: i64 = 2;
 const GPU_PRIORITY_LOW: i64 = 1;
+const GPU_WAIT_TYPE_PASSIVE: i64 = 1;
 const LITERT_SIGNATURE_INDEX: usize = 0;
 
 pub(super) const LITERT_GPU_CANARY: CrashCanaryConfig = CrashCanaryConfig {
@@ -291,6 +292,7 @@ fn build_cpu_options_toml(num_threads: i64) -> Result<String, String> {
 fn build_gpu_options_toml(
     precision: GpuPrecision,
     cache: Option<&GpuProgramCache>,
+    chunked: bool,
 ) -> Result<String, String> {
     let mut toml = String::new();
     push_toml_int(&mut toml, "backend", 0)?;
@@ -302,7 +304,11 @@ fn build_gpu_options_toml(
             GpuPrecision::Fp32 => PRECISION_FP32,
         },
     )?;
-    push_toml_bool(&mut toml, "hint_waiting_for_completion", true)?;
+    if chunked {
+        push_toml_int(&mut toml, "wait_type", GPU_WAIT_TYPE_PASSIVE)?;
+    } else {
+        push_toml_bool(&mut toml, "hint_waiting_for_completion", true)?;
+    }
     push_toml_int(&mut toml, "priority", GPU_PRIORITY_LOW)?;
     if let Some(cache) = cache {
         push_toml_string(&mut toml, "serialization_dir", &cache.dir)?;
@@ -322,17 +328,14 @@ fn build_session(request: &SessionBuildRequest<'_, LiteRtProvider>) -> MlResult<
     let env = shared_environment().map_err(|error| map_build_error(request.model_path, error))?;
     let model = Model::from_file(env, request.model_path)
         .map_err(|error| map_build_error(request.model_path, error))?;
-    let stem = Path::new(request.model_path)
-        .file_stem()
-        .and_then(|stem| stem.to_str());
-    let (compiled, inputs, outputs) = compile(request, model, stem)?;
+    let (compiled, inputs, outputs) = compile(request, model, None)?;
     LiteRtSession::from_compiled(compiled, inputs, outputs)
 }
 
 fn compile(
     request: &SessionBuildRequest<'_, LiteRtProvider>,
     model: Model,
-    cache_stem: Option<&str>,
+    stage_key: Option<&str>,
 ) -> MlResult<(CompiledModel, Vec<TensorSpec>, Vec<TensorSpec>)> {
     let library = LiteRtLibrary::load_default().map_err(|e| MlError::Runtime(e.to_string()))?;
     let (inputs, outputs) = model
@@ -362,9 +365,11 @@ fn compile(
                 .gpu_options
                 .map(|options| options.precision)
                 .unwrap_or_default();
+            let cache_stem =
+                stage_key.or_else(|| Path::new(request.model_path).file_stem()?.to_str());
             let cache = cache_stem.and_then(|stem| gpu_program_cache(stem, precision));
-            let gpu_toml =
-                build_gpu_options_toml(precision, cache.as_ref()).map_err(MlError::Runtime)?;
+            let gpu_toml = build_gpu_options_toml(precision, cache.as_ref(), stage_key.is_some())
+                .map_err(MlError::Runtime)?;
             options
                 .add_opaque_toml("gpu_options", &gpu_toml)
                 .map_err(|e| MlError::Runtime(e.to_string()))?;
@@ -531,13 +536,14 @@ impl LiteRtSession {
             ))));
         }
 
+        let compiled = self.execution.single().map_err(map_run_error)?;
+
         // A resize or reallocation that fails partway leaves the compiled model
         // and the buffers out of step. Forget the cached dims until this call
         // succeeds, so a later run for the old dims resizes again instead of
         // running with stale buffers.
         let previously_allocated = self.active_input_dims.take().is_some();
 
-        let compiled = self.execution.single().map_err(map_run_error)?;
         let current_dims = (0..self.inputs.len())
             .map(|index| {
                 compiled
@@ -1048,6 +1054,26 @@ mod tests {
     };
     use crate::inference::{ExecutionMode, GpuPrecision, InferenceBackend};
 
+    #[cfg(unix)]
+    #[test]
+    fn rejected_chunk_resize_preserves_the_original_shape() {
+        let mut session = super::LiteRtSession {
+            execution: super::Execution::Chunks(super::chunks::Chain::default()),
+            inputs: vec![super::TensorSpec {
+                name: "image".into(),
+                element_type: super::ElementType::Float32,
+                dims: vec![1, 224, 224, 3],
+            }],
+            active_input_dims: Some(vec![vec![1, 224, 224, 3]]),
+            outputs: Vec::new(),
+            input_buffers: Vec::new(),
+            output_buffers: Vec::new(),
+            output_dims: Vec::new(),
+        };
+        assert!(session.ensure_input_dims(&[vec![1, 225, 224, 3]]).is_err());
+        session.ensure_input_dims(&[vec![1, 224, 224, 3]]).unwrap();
+    }
+
     #[test]
     fn legacy_cache_cleanup_preserves_current_programs_and_downloads() {
         let root = tempfile::tempdir().unwrap();
@@ -1083,7 +1109,7 @@ mod tests {
             "kernel_mode = \"delegate\"\nnum_threads = 2\n"
         );
         assert_eq!(
-            build_gpu_options_toml(GpuPrecision::Fp16, None).unwrap(),
+            build_gpu_options_toml(GpuPrecision::Fp16, None, false).unwrap(),
             "backend = 0\nprecision = 1\nhint_waiting_for_completion = true\npriority = 1\n"
         );
         let cache = GpuProgramCache {
@@ -1091,8 +1117,18 @@ mod tests {
             key: "detector-fp32".to_string(),
         };
         assert_eq!(
-            build_gpu_options_toml(GpuPrecision::Fp32, Some(&cache)).unwrap(),
+            build_gpu_options_toml(GpuPrecision::Fp32, Some(&cache), false).unwrap(),
             "backend = 0\nprecision = 2\nhint_waiting_for_completion = true\npriority = 1\n\
+             serialization_dir = \"/cache/litert\"\nmodel_cache_key = \"detector-fp32\"\n\
+             serialize_program_cache = true\n"
+        );
+        assert_eq!(
+            build_gpu_options_toml(GpuPrecision::Fp16, None, true).unwrap(),
+            "backend = 0\nprecision = 1\nwait_type = 1\npriority = 1\n"
+        );
+        assert_eq!(
+            build_gpu_options_toml(GpuPrecision::Fp32, Some(&cache), true).unwrap(),
+            "backend = 0\nprecision = 2\nwait_type = 1\npriority = 1\n\
              serialization_dir = \"/cache/litert\"\nmodel_cache_key = \"detector-fp32\"\n\
              serialize_program_cache = true\n"
         );

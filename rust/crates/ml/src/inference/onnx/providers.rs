@@ -314,14 +314,18 @@ mod tests {
     fn gpu_preferred_falls_back_directly_to_cpu() {
         let mut plan = ProviderPlan::from_providers(plan_providers(ExecutionMode::GpuPreferred));
         let mut attempted = Vec::new();
-        let selected = run_provider_plan(&mut plan, |provider| {
-            attempted.push(provider);
-            if provider == ExecutionProvider::Cpu {
-                Ok(provider)
-            } else {
-                Err(())
-            }
-        })
+        let selected = run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                attempted.push(provider);
+                if provider == ExecutionProvider::Cpu {
+                    Ok(provider)
+                } else {
+                    Err(())
+                }
+            },
+        )
         .unwrap();
         assert_eq!(selected, (ExecutionProvider::Cpu, ExecutionProvider::Cpu));
         assert!(!attempted.contains(&ExecutionProvider::Xnnpack));

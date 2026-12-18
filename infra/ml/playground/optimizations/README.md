@@ -99,9 +99,14 @@ those comparisons. The script reproduces the published models byte for byte.
 
 ### Android GPU chunks
 
-The detector runs in 16 stages and the image encoder in 8. Each stage waits
-for the preceding GPU work to finish. There is no timed pause. MobileFaceNet
-runs in one pass. The CPU fallback uses the original downloaded files.
+The detector runs in 16 stages and the image encoder in 8. Both use
+synchronous LiteRT calls with passive GPU waits. After each intermediate
+stage completes, the worker sleeps for 1 ms to give the UI time to render.
+That means 15 pauses for the detector and 7 for the image encoder, even
+when idle. MobileFaceNet runs in one pass. If a stage fails to compile,
+the CPU can still run the original model. If the downloaded file fails
+the size or SHA-256 check, loading stops before CPU fallback. The next
+request checks the file again, so a replacement at the same path can load.
 
 Regenerate the plans from the three pinned LiteRT models when a graph changes.
 

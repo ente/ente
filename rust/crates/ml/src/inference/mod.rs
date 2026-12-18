@@ -511,7 +511,8 @@ fn build_next_session<B: InferenceBackend>(
     validation: AccelerationValidation,
     gpu_options: Option<&GpuOptions>,
 ) -> MlResult<(LoadedSession<B::Session>, B::Provider)> {
-    let result = backend::run_provider_plan(plan, |execution_provider| {
+    let stop_on_error = |error: &MlError| matches!(error, MlError::CorruptModel(_));
+    let result = backend::run_provider_plan(plan, stop_on_error, |execution_provider| {
         // Keep the canary armed across preflight and golden self-testing so
         // native crashes or soft validation failures count toward quarantine.
         let canary = if let Some(config) = B::crash_canary(execution_provider) {
@@ -571,6 +572,12 @@ fn build_next_session<B: InferenceBackend>(
                 if let Some(cache) = cache {
                     B::invalidate_cache(cache, model_path);
                 }
+                if stop_on_error(&error) {
+                    if let Some(canary) = canary {
+                        canary.defer();
+                    }
+                    return Err(error);
+                }
                 record_provider_attempt_failure::<B>(
                     execution_provider,
                     model_path,
@@ -623,10 +630,7 @@ fn build_next_session<B: InferenceBackend>(
         Err(errors) => errors,
     };
 
-    if errors
-        .iter()
-        .any(|error| matches!(error, MlError::CorruptModel(_)))
-    {
+    if errors.last().is_some_and(stop_on_error) {
         return Err(MlError::CorruptModel(model_path.to_string()));
     }
 
@@ -1637,19 +1641,28 @@ mod tests {
                 [FakeProvider::WebGpu, FakeProvider::Cpu]
             );
         });
+    }
+
+    #[test]
+    fn fake_backend_rechecks_corrupt_source_before_inference_and_recovers() {
+        let temp = tempfile::tempdir().unwrap();
+        let model = model_in(&temp);
+        let model_str = model.to_string_lossy().into_owned();
+        let corrupt_model = || Err(MlError::CorruptModel(model_str.clone()));
+        for _ in 0..2 {
+            drop(canary::arm_canary(&model_str, "test", FAKE_CANARY).unwrap());
+        }
+        let canary_path = temp.path().join(format!("{}test", FAKE_CANARY.file_prefix));
 
         reset_fake_state(FakeBackendState {
             providers: vec![FakeProvider::WebGpu, FakeProvider::Cpu],
             build_results: vec![
-                (
-                    FakeProvider::WebGpu,
-                    Err(MlError::CorruptModel(model_str.clone())),
-                ),
-                (
-                    FakeProvider::Cpu,
-                    Err(MlError::Ort("cpu failed".to_string())),
-                ),
+                (FakeProvider::WebGpu, corrupt_model()),
+                (FakeProvider::WebGpu, corrupt_model()),
+                (FakeProvider::WebGpu, Ok(())),
+                (FakeProvider::Cpu, Ok(())),
             ],
+            run_results: vec![(FakeProvider::WebGpu, Ok(vec![8.0]))],
             ..FakeBackendState::default()
         });
 
@@ -1658,11 +1671,23 @@ mod tests {
                 .with_unvalidated_acceleration();
         let error = session.load().unwrap_err();
         assert!(matches!(error, MlError::CorruptModel(path) if path == model_str));
+        assert_eq!(std::fs::read_to_string(&canary_path).unwrap().trim(), "2");
+
+        let input = PreparedF32Input::new(vec![1.0]);
+        let error = session
+            .run(|backend| backend.run_f32(&input, &[1, 1]))
+            .unwrap_err();
+        assert!(matches!(error, MlError::CorruptModel(path) if path == model_str));
+        assert_eq!(std::fs::read_to_string(&canary_path).unwrap().trim(), "2");
+
+        let ((_, values), usage) = session
+            .run(|backend| backend.run_f32(&input, &[1, 1]))
+            .unwrap();
+        assert_eq!(values, [8.0]);
+        assert!(usage.webgpu);
+        assert!(!has_canary(&temp));
         with_fake_state(|state| {
-            assert_eq!(
-                state.built_providers,
-                [FakeProvider::WebGpu, FakeProvider::Cpu]
-            );
+            assert_eq!(state.built_providers, [FakeProvider::WebGpu; 3]);
         });
     }
 
@@ -1745,10 +1770,14 @@ mod tests {
             AccelerationValidation::GoldenRequired,
         );
         let mut selected = Vec::new();
-        super::backend::run_provider_plan(&mut plan, |provider| {
-            selected.push(provider);
-            Err::<(), ()>(())
-        })
+        super::backend::run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                selected.push(provider);
+                Err::<(), ()>(())
+            },
+        )
         .unwrap_err();
         assert_eq!(selected, [FakeProvider::WebGpu, FakeProvider::Cpu]);
 
@@ -1761,10 +1790,14 @@ mod tests {
             AccelerationValidation::GoldenRequired,
         );
         selected.clear();
-        super::backend::run_provider_plan(&mut plan, |provider| {
-            selected.push(provider);
-            Err::<(), ()>(())
-        })
+        super::backend::run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                selected.push(provider);
+                Err::<(), ()>(())
+            },
+        )
         .unwrap_err();
         assert_eq!(selected, [FakeProvider::Cpu]);
     }
@@ -1793,10 +1826,14 @@ mod tests {
             AccelerationValidation::GoldenRequired,
         );
         let mut selected = Vec::new();
-        super::backend::run_provider_plan(&mut plan, |provider| {
-            selected.push(provider);
-            Err::<(), ()>(())
-        })
+        super::backend::run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                selected.push(provider);
+                Err::<(), ()>(())
+            },
+        )
         .unwrap_err();
 
         assert_eq!(selected, [FakeProvider::Cpu]);
@@ -1816,10 +1853,14 @@ mod tests {
             AccelerationValidation::GoldenRequired,
         );
         let mut gated_selected = Vec::new();
-        super::backend::run_provider_plan(&mut gated, |provider| {
-            gated_selected.push(provider);
-            Err::<(), ()>(())
-        })
+        super::backend::run_provider_plan(
+            &mut gated,
+            |_| false,
+            |provider| {
+                gated_selected.push(provider);
+                Err::<(), ()>(())
+            },
+        )
         .unwrap_err();
         assert_eq!(gated_selected, [FakeProvider::Cpu]);
 
@@ -1829,10 +1870,14 @@ mod tests {
             AccelerationValidation::Unvalidated,
         );
         let mut unvalidated_selected = Vec::new();
-        super::backend::run_provider_plan(&mut unvalidated, |provider| {
-            unvalidated_selected.push(provider);
-            Err::<(), ()>(())
-        })
+        super::backend::run_provider_plan(
+            &mut unvalidated,
+            |_| false,
+            |provider| {
+                unvalidated_selected.push(provider);
+                Err::<(), ()>(())
+            },
+        )
         .unwrap_err();
         assert_eq!(
             unvalidated_selected,

@@ -69,8 +69,6 @@ type RawOpaqueOptions = *mut OpaqueHandle;
 type RawCompiledModel = *mut OpaqueHandle;
 type RawTensorBuffer = *mut OpaqueHandle;
 type RawTensorBufferRequirements = *mut OpaqueHandle;
-#[cfg(any(target_os = "android", all(test, unix)))]
-type RawEvent = *mut OpaqueHandle;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -461,23 +459,6 @@ struct Symbols {
 }
 
 #[cfg(any(target_os = "android", all(test, unix)))]
-struct AsyncSymbols {
-    run_compiled_model_async: unsafe extern "C" fn(
-        RawCompiledModel,
-        usize,
-        usize,
-        *mut RawTensorBuffer,
-        usize,
-        *mut RawTensorBuffer,
-        *mut bool,
-    ) -> i32,
-    has_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer, *mut bool) -> i32,
-    get_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer, *mut RawEvent) -> i32,
-    wait_event: unsafe extern "C" fn(RawEvent, i64) -> i32,
-    clear_tensor_buffer_event: unsafe extern "C" fn(RawTensorBuffer) -> i32,
-}
-
-#[cfg(any(target_os = "android", all(test, unix)))]
 struct SharedBufferSymbols {
     get_tensor_buffer_type: unsafe extern "C" fn(RawTensorBuffer, *mut c_int) -> i32,
     get_tensor_buffer_size: unsafe extern "C" fn(RawTensorBuffer, *mut usize) -> i32,
@@ -608,25 +589,6 @@ impl Symbols {
 }
 
 #[cfg(any(target_os = "android", all(test, unix)))]
-impl AsyncSymbols {
-    #[expect(
-        unsafe_code,
-        reason = "Resolves the optional LiteRT asynchronous execution APIs"
-    )]
-    fn load(library: &Library) -> Result<Self, LiteRtError> {
-        unsafe {
-            Ok(Self {
-                run_compiled_model_async: load_symbol(library, b"LiteRtRunCompiledModelAsync\0")?,
-                has_tensor_buffer_event: load_symbol(library, b"LiteRtHasTensorBufferEvent\0")?,
-                get_tensor_buffer_event: load_symbol(library, b"LiteRtGetTensorBufferEvent\0")?,
-                wait_event: load_symbol(library, b"LiteRtWaitEvent\0")?,
-                clear_tensor_buffer_event: load_symbol(library, b"LiteRtClearTensorBufferEvent\0")?,
-            })
-        }
-    }
-}
-
-#[cfg(any(target_os = "android", all(test, unix)))]
 impl SharedBufferSymbols {
     #[expect(
         unsafe_code,
@@ -690,8 +652,6 @@ impl SharedBufferSymbols {
 
 pub(super) struct LiteRtLibrary {
     symbols: Symbols,
-    #[cfg(any(target_os = "android", all(test, unix)))]
-    async_symbols: OnceLock<Result<AsyncSymbols, LiteRtError>>,
     #[cfg(any(target_os = "android", all(test, unix)))]
     shared_buffer_symbols: OnceLock<Result<SharedBufferSymbols, LiteRtError>>,
     #[cfg(any(target_os = "android", all(test, unix)))]
@@ -769,8 +729,6 @@ impl LiteRtLibrary {
         let symbols = Symbols::load(&library)?;
         Ok(Self {
             symbols,
-            #[cfg(any(target_os = "android", all(test, unix)))]
-            async_symbols: OnceLock::new(),
             #[cfg(any(target_os = "android", all(test, unix)))]
             shared_buffer_symbols: OnceLock::new(),
             #[cfg(any(target_os = "android", all(test, unix)))]
@@ -1695,128 +1653,6 @@ impl CompiledModel {
         };
         check_status("LiteRtRunCompiledModel", status)
     }
-
-    #[cfg(any(target_os = "android", all(test, unix)))]
-    #[expect(
-        unsafe_code,
-        reason = "Submits asynchronous LiteRT inference with borrowed buffers"
-    )]
-    pub(super) fn run_and_wait(
-        &mut self,
-        signature_index: usize,
-        input_buffers: &[&TensorBuffer],
-        output_buffers: &mut [&mut TensorBuffer],
-    ) -> Result<(), LiteRtError> {
-        if output_buffers.is_empty() {
-            return Err(LiteRtError::InvalidInput(
-                "LiteRT async execution requires an output buffer".into(),
-            ));
-        }
-
-        let library = &self.model.env.library;
-        let symbols = library
-            .async_symbols
-            .get_or_init(|| AsyncSymbols::load(&library.library))
-            .as_ref()
-            .map_err(Clone::clone)?;
-        let mut raw_inputs: Vec<_> = input_buffers.iter().map(|buffer| buffer.raw).collect();
-        let mut raw_outputs: Vec<_> = output_buffers.iter().map(|buffer| buffer.raw).collect();
-        let mut events = OutputEvents {
-            symbols,
-            buffers: output_buffers,
-        };
-        let mut ran_async = false;
-        let status = unsafe {
-            (symbols.run_compiled_model_async)(
-                self.raw,
-                signature_index,
-                raw_inputs.len(),
-                raw_inputs.as_mut_ptr(),
-                raw_outputs.len(),
-                raw_outputs.as_mut_ptr(),
-                &mut ran_async,
-            )
-        };
-        let completion = events.finish();
-        check_status("LiteRtRunCompiledModelAsync", status)?;
-        let had_event = completion?;
-        if ran_async && !had_event {
-            return Err(LiteRtError::Unsupported(
-                "LiteRT did not provide asynchronous output completion events".into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
-#[cfg(any(target_os = "android", all(test, unix)))]
-struct OutputEvents<'borrow, 'buffer> {
-    symbols: &'borrow AsyncSymbols,
-    buffers: &'borrow mut [&'buffer mut TensorBuffer],
-}
-
-#[cfg(any(target_os = "android", all(test, unix)))]
-impl OutputEvents<'_, '_> {
-    fn finish(&mut self) -> Result<bool, LiteRtError> {
-        let mut completed = false;
-        let mut failure = None;
-        for buffer in std::mem::take(&mut self.buffers) {
-            match self.symbols.wait_and_clear_event(buffer) {
-                Ok(had_event) => completed |= had_event,
-                Err(error) => {
-                    failure.get_or_insert(error);
-                }
-            }
-        }
-        failure.map_or(Ok(completed), Err)
-    }
-}
-
-#[cfg(any(target_os = "android", all(test, unix)))]
-impl Drop for OutputEvents<'_, '_> {
-    fn drop(&mut self) {
-        let _ = self.finish();
-    }
-}
-
-#[cfg(any(target_os = "android", all(test, unix)))]
-impl AsyncSymbols {
-    #[expect(
-        unsafe_code,
-        reason = "Waits for and clears the output event owned by a LiteRT buffer"
-    )]
-    fn wait_and_clear_event(&self, buffer: &mut TensorBuffer) -> Result<bool, LiteRtError> {
-        let mut has_event = false;
-        let status = unsafe { (self.has_tensor_buffer_event)(buffer.raw, &mut has_event) };
-        check_status("LiteRtHasTensorBufferEvent", status)?;
-        if !has_event {
-            return Ok(false);
-        }
-
-        let mut event = ptr::null_mut();
-        let status = unsafe { (self.get_tensor_buffer_event)(buffer.raw, &mut event) };
-        check_status("LiteRtGetTensorBufferEvent", status)?;
-        if event.is_null() {
-            return Err(LiteRtError::Status {
-                operation: "LiteRtGetTensorBufferEvent",
-                code: STATUS_UNKNOWN,
-            });
-        }
-        wait_for_completion(|timeout| unsafe { (self.wait_event)(event, timeout) })?;
-        let status = unsafe { (self.clear_tensor_buffer_event)(buffer.raw) };
-        check_status("LiteRtClearTensorBufferEvent", status)?;
-        Ok(true)
-    }
-}
-
-#[cfg(any(target_os = "android", test))]
-fn wait_for_completion(mut wait: impl FnMut(i64) -> i32) -> Result<(), LiteRtError> {
-    loop {
-        let status = wait(-1);
-        if status != STATUS_TIMEOUT_EXPIRED {
-            return check_status("LiteRtWaitEvent", status);
-        }
-    }
 }
 
 #[cfg(any(target_os = "android", test))]
@@ -2073,18 +1909,6 @@ mod tests {
     };
 
     #[test]
-    fn event_timeout_keeps_waiting_for_completion() {
-        let mut results = [super::STATUS_TIMEOUT_EXPIRED, super::STATUS_OK].into_iter();
-        super::wait_for_completion(|timeout| {
-            assert_eq!(timeout, -1);
-            results.next().unwrap()
-        })
-        .unwrap();
-        assert_eq!(results.len(), 0);
-        assert!(super::wait_for_completion(|_| STATUS_RUNTIME_FAILURE).is_err());
-    }
-
-    #[test]
     fn implicit_zero_strides_are_compatible_across_different_ranks() {
         assert!(super::compatible_strides(&[0; 4], &[0; 2]));
         assert!(super::compatible_strides(&[], &[0; 2]));
@@ -2245,7 +2069,7 @@ mod tests {
         {
             let inputs = input_buffers.iter().collect::<Vec<_>>();
             let mut outputs = output_buffers.iter_mut().collect::<Vec<_>>();
-            compiled.run_and_wait(0, &inputs, &mut outputs).unwrap();
+            compiled.run_shared(0, &inputs, &mut outputs).unwrap();
         }
         for buffer in &output_buffers {
             let expected_size = buffer.packed_size().unwrap();

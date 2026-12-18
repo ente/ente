@@ -246,12 +246,17 @@ impl<P: Copy> ProviderPlan<P> {
 
 pub(crate) fn run_provider_plan<P: Copy, T, E>(
     plan: &mut ProviderPlan<P>,
+    stop_on_error: impl Fn(&E) -> bool,
     mut attempt: impl FnMut(P) -> Result<T, E>,
 ) -> Result<(T, P), Vec<E>> {
     let mut errors = Vec::new();
     while let Some(provider) = plan.next_provider() {
         match attempt(provider) {
             Ok(value) => return Ok((value, provider)),
+            Err(error) if stop_on_error(&error) => {
+                plan.next -= 1;
+                return Err(vec![error]);
+            }
             Err(error) => errors.push(error),
         }
     }
@@ -276,13 +281,17 @@ mod tests {
         let mut plan = accelerated_provider_plan();
         let mut attempted = Vec::new();
 
-        let result = run_provider_plan(&mut plan, |provider| {
-            attempted.push(provider);
-            match provider {
-                TestProvider::Secondary => Ok("session"),
-                _ => Err(provider),
-            }
-        });
+        let result = run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                attempted.push(provider);
+                match provider {
+                    TestProvider::Secondary => Ok("session"),
+                    _ => Err(provider),
+                }
+            },
+        );
 
         assert_eq!(result, Ok(("session", TestProvider::Secondary)));
         assert_eq!(attempted, [TestProvider::Primary, TestProvider::Secondary]);
@@ -292,17 +301,25 @@ mod tests {
     #[test]
     fn retry_resumes_strictly_after_the_provider_that_was_selected() {
         let mut plan = accelerated_provider_plan();
-        run_provider_plan(&mut plan, |provider| match provider {
-            TestProvider::Secondary => Ok(()),
-            _ => Err(()),
-        })
+        run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| match provider {
+                TestProvider::Secondary => Ok(()),
+                _ => Err(()),
+            },
+        )
         .unwrap();
 
         let mut attempted = Vec::new();
-        let result = run_provider_plan(&mut plan, |provider| {
-            attempted.push(provider);
-            Ok::<_, ()>("fallback session")
-        });
+        let result = run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                attempted.push(provider);
+                Ok::<_, ()>("fallback session")
+            },
+        );
 
         assert_eq!(result, Ok(("fallback session", TestProvider::Fallback)));
         assert_eq!(attempted, [TestProvider::Fallback]);
@@ -314,10 +331,14 @@ mod tests {
         let mut plan = accelerated_provider_plan();
         let mut attempted = Vec::new();
 
-        let errors = run_provider_plan::<_, (), _>(&mut plan, |provider| {
-            attempted.push(provider);
-            Err(provider)
-        })
+        let errors = run_provider_plan::<_, (), _>(
+            &mut plan,
+            |_| false,
+            |provider| {
+                attempted.push(provider);
+                Err(provider)
+            },
+        )
         .unwrap_err();
 
         assert_eq!(
@@ -336,19 +357,27 @@ mod tests {
         let mut plan = ProviderPlan::from_providers(vec![TestProvider::Fallback]);
         let mut attempts = 0;
 
-        let first = run_provider_plan::<_, (), _>(&mut plan, |provider| {
-            attempts += 1;
-            Err(provider)
-        });
+        let first = run_provider_plan::<_, (), _>(
+            &mut plan,
+            |_| false,
+            |provider| {
+                attempts += 1;
+                Err(provider)
+            },
+        );
 
         assert_eq!(first, Err(vec![TestProvider::Fallback]));
         assert_eq!(attempts, 1);
         assert!(plan.has_fallback());
 
-        let retry = run_provider_plan(&mut plan, |provider| {
-            attempts += 1;
-            Ok::<_, TestProvider>(provider)
-        });
+        let retry = run_provider_plan(
+            &mut plan,
+            |_| false,
+            |provider| {
+                attempts += 1;
+                Ok::<_, TestProvider>(provider)
+            },
+        );
 
         assert_eq!(retry, Ok((TestProvider::Fallback, TestProvider::Fallback)));
         assert_eq!(attempts, 2);
