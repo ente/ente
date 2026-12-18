@@ -139,6 +139,7 @@ Future<List<AssetPathEntity>> _getGalleryList({
     AssetType.video,
     FilterOption(needTitle: needsTitle, sizeConstraint: ignoreSizeConstraint),
   );
+  filterOptionGroup.createTimeCond = DateTimeCond.def().copyWith(ignore: true);
 
   if (orderOption != null) {
     filterOptionGroup.addOrderOption(orderOption);
