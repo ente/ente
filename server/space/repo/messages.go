@@ -248,10 +248,7 @@ func (r *MessagesRepository) GetMessage(ctx context.Context, messageID string, v
 }
 
 func (r *MessagesRepository) ListThread(ctx context.Context, viewerSpaceID string, otherSpaceID string, cursor string, limit int) ([]SpaceMessageRecord, string, error) {
-	limit = optionalInt(limit, 50)
-	if limit > 100 {
-		limit = 100
-	}
+	limit = min(optionalInt(limit, 50), 100)
 	args := []any{viewerSpaceID, otherSpaceID}
 	query := `
 		SELECT ` + spaceMessageSelectColumns("$1") + `

@@ -125,7 +125,7 @@ func TestReplicationHotCopies(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
-				provider := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+				provider, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 				request := r.Method + " " + provider
 				requests = append(requests, request)
 				if request == failure || (tc.extraFailure != "" && request == tc.extraFailure) || tc.compliance && request == "PUT wasabi" {
@@ -531,7 +531,7 @@ func TestReplicationWithoutScaleway(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
-				provider := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[0]
+				provider, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 				request := r.Method + " " + provider
 				requests = append(requests, request)
 				if provider == "scw" {

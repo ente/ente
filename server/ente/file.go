@@ -61,7 +61,7 @@ func (fi FileInfo) Value() (driver.Value, error) {
 	return json.Marshal(fi)
 }
 
-func (fi *FileInfo) Scan(value interface{}) error {
+func (fi *FileInfo) Scan(value any) error {
 	if value == nil {
 		return nil
 	}
@@ -123,7 +123,7 @@ func (mmd MagicMetadata) Value() (driver.Value, error) {
 	return json.Marshal(mmd)
 }
 
-func (mmd *MagicMetadata) Scan(value interface{}) error {
+func (mmd *MagicMetadata) Scan(value any) error {
 	if value == nil {
 		return nil
 	}

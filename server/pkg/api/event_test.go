@@ -62,7 +62,7 @@ func TestCreateUserEventCopiesInstallData(t *testing.T) {
 			"utm_source": "newsletter",
 		},
 	})
-	recorder := performEventRequest(t, "/events/user", handler.CreateForUser, int64Ptr(101), map[string]any{
+	recorder := performEventRequest(t, "/events/user", handler.CreateForUser, new(int64(101)), map[string]any{
 		"id":    id,
 		"event": "sign_up",
 		"data":  map[string]any{},
@@ -182,8 +182,4 @@ func fetchEvent(t *testing.T, db *sql.DB, id string, event string) storedEvent {
 		t.Fatalf("failed to unmarshal data: %v", err)
 	}
 	return row
-}
-
-func int64Ptr(v int64) *int64 {
-	return &v
 }

@@ -109,11 +109,11 @@ func TestFCMSendNon200ReturnsError(t *testing.T) {
 
 func TestSendFCMPushesCountsResults(t *testing.T) {
 	hook := captureLogs(t)
-	var requests int64
+	var requests atomic.Int64
 	pc := &PushController{fcm: &fcmClient{
 		projectID: "p",
 		httpClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			atomic.AddInt64(&requests, 1)
+			requests.Add(1)
 			b, _ := io.ReadAll(r.Body)
 			var m wireMsg
 			_ = json.Unmarshal(b, &m)
@@ -127,7 +127,7 @@ func TestSendFCMPushesCountsResults(t *testing.T) {
 	tokens := []ente.PushToken{{FCMToken: "good-1"}, {FCMToken: "good-2"}, {FCMToken: "bad-3"}}
 	require.NoError(t, pc.sendFCMPushes(tokens, map[string]string{"action": "sync"}))
 
-	require.Equal(t, int64(3), atomic.LoadInt64(&requests))
+	require.Equal(t, int64(3), requests.Load())
 	require.True(t, hasLog(hook, log.InfoLevel, "success count: 2, failure count: 1"))
 	require.False(t, hasLog(hook, log.ErrorLevel, "Failed to send any pushes"))
 }

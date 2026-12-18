@@ -63,7 +63,7 @@ func (c *Controller) createTemporaryStorage() error {
 func (c *Controller) startWorkers(n int) {
 	log.Infof("Starting %d workers for replication v3", n)
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		go c.replicate(i)
 		time.Sleep(time.Duration(2*i+1) * time.Second)
 	}

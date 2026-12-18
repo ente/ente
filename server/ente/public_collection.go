@@ -216,7 +216,7 @@ func (ca AbuseReportDetails) Value() (driver.Value, error) {
 	return json.Marshal(ca)
 }
 
-func (ca *AbuseReportDetails) Scan(value interface{}) error {
+func (ca *AbuseReportDetails) Scan(value any) error {
 	b, ok := value.([]byte)
 	if !ok {
 		return stacktrace.NewError("type assertion to []byte failed")
@@ -229,7 +229,7 @@ func (ca ReporterAddress) Value() (driver.Value, error) {
 	return json.Marshal(ca)
 }
 
-func (ca *ReporterAddress) Scan(value interface{}) error {
+func (ca *ReporterAddress) Scan(value any) error {
 	b, ok := value.([]byte)
 	if !ok {
 		return stacktrace.NewError("type assertion to []byte failed")

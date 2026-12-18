@@ -442,8 +442,7 @@ func (r *Repository) FinishRegistration(user *ente.User, friendlyName string, re
 
 	credential, err := webAuthnInstance.FinishRegistration(passkeyUser, *sessionData, req)
 	if err != nil {
-		var protocolErr *protocol.Error
-		if errors.As(err, &protocolErr) {
+		if protocolErr, ok := errors.AsType[*protocol.Error](err); ok {
 			if protocolErr.DevInfo != "" &&
 				protocolErr.Details != "Error validating challenge" &&
 				protocolErr.Type != protocol.ErrChallengeMismatch.Type {
@@ -613,7 +612,7 @@ func (r *Repository) marshalCredentialToPasskeyCredential(cred *webauthn.Credent
 		return nil, err
 	}
 
-	authenticatorMap := map[string]interface{}{
+	authenticatorMap := map[string]any{
 		"AAGUID":       base64.StdEncoding.EncodeToString(cred.Authenticator.AAGUID),
 		"SignCount":    cred.Authenticator.SignCount,
 		"CloneWarning": cred.Authenticator.CloneWarning,

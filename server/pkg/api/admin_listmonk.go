@@ -116,11 +116,11 @@ func (h *AdminHandler) GetListmonkMissingSubscribersCount(c *gin.Context) {
 		unsubscribeMissing = parsed
 	}
 
-	upperLimitLogValue := interface{}("none")
+	upperLimitLogValue := any("none")
 	if hasUpperLimit {
 		upperLimitLogValue = upperLimit
 	}
-	upperLimitResponseValue := interface{}(nil)
+	upperLimitResponseValue := any(nil)
 	if hasUpperLimit {
 		upperLimitResponseValue = upperLimit
 	}
@@ -439,7 +439,7 @@ func listmonkUnsubscribeByEmail(endpoint string, username string, password strin
 		listmonk.SendRequest(
 			http.MethodDelete,
 			fmt.Sprintf("%s/%d", endpoint, subscriberID),
-			map[string]interface{}{},
+			map[string]any{},
 			username,
 			password,
 		),

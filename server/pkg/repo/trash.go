@@ -50,7 +50,7 @@ func (t *TrashRepository) InsertItems(ctx context.Context, tx *sql.Tx, userID in
 		slicedList := items[lb:ub]
 
 		var inserts []string
-		var params []interface{}
+		var params []any
 		updatedAt := time.Microseconds()
 		query := "INSERT INTO trash(file_id, collection_id, user_id, delete_by, updated_at) VALUES "
 		for i, v := range slicedList {

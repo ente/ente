@@ -217,7 +217,7 @@ func TestStaleCleanupInvalidatesOnlyRemovedOwnedMemberships(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			for attempt := 0; attempt < 2; attempt++ {
+			for attempt := range 2 {
 				if err := repository.TrashRepo.CleanUpDeletedFilesFromCollection(t.Context(), []int64{fileID}, userID); err != nil {
 					t.Fatal(err)
 				}

@@ -17,7 +17,7 @@ type CollectionActionsRepository struct {
 	DB *sql.DB
 }
 
-func (r *CollectionActionsRepository) Create(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileID *int64, data map[string]interface{}, action string, isPending bool, now int64) (string, error) {
+func (r *CollectionActionsRepository) Create(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileID *int64, data map[string]any, action string, isPending bool, now int64) (string, error) {
 	id := base.MustNewID("cact")
 	payload, err := marshalCollectionActionData(data)
 	if err != nil {
@@ -28,7 +28,7 @@ func (r *CollectionActionsRepository) Create(ctx context.Context, userID int64, 
 	return id, stacktrace.Propagate(err, "")
 }
 
-func (r *CollectionActionsRepository) CreateBulk(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileIDs []int64, data map[string]interface{}, action string, isPending bool) error {
+func (r *CollectionActionsRepository) CreateBulk(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileIDs []int64, data map[string]any, action string, isPending bool) error {
 	if len(fileIDs) == 0 {
 		return nil
 	}
@@ -40,7 +40,7 @@ func (r *CollectionActionsRepository) CreateBulk(ctx context.Context, userID int
 		return err
 	}
 	valueStrings := make([]string, 0, len(fileIDs))
-	args := make([]interface{}, 0, len(fileIDs)*9)
+	args := make([]any, 0, len(fileIDs)*9)
 	for i := range fileIDs {
 		id := base.MustNewID("cact")
 		fileID := fileIDs[i]
@@ -91,7 +91,7 @@ func (r *CollectionActionsRepository) ListPendingRemoveActions(ctx context.Conte
 			ca.FileID = &v
 		}
 		if len(data) > 0 {
-			var m map[string]interface{}
+			var m map[string]any
 			if err := json.Unmarshal(data, &m); err != nil {
 				return result, stacktrace.Propagate(err, "failed to unmarshal data")
 			}
@@ -166,7 +166,7 @@ func (r *CollectionActionsRepository) ListPendingDeleteSuggestions(ctx context.C
 			continue
 		}
 		if len(data) > 0 {
-			var m map[string]interface{}
+			var m map[string]any
 			if err := json.Unmarshal(data, &m); err != nil {
 				return result, stacktrace.Propagate(err, "failed to unmarshal data")
 			}
@@ -208,7 +208,7 @@ func (r *CollectionActionsRepository) RejectDeleteSuggestions(ctx context.Contex
 	return rowsAffected, stacktrace.Propagate(err, "")
 }
 
-func marshalCollectionActionData(data map[string]interface{}) (interface{}, error) {
+func marshalCollectionActionData(data map[string]any) (any, error) {
 	if data == nil {
 		return nil, nil
 	}

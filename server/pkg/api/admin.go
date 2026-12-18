@@ -624,7 +624,7 @@ type adminAlertContext struct {
 	HasTOTP     bool
 }
 
-func (h *AdminHandler) notifyAdminAction(adminID int64, format string, args ...interface{}) {
+func (h *AdminHandler) notifyAdminAction(adminID int64, format string, args ...any) {
 	adminCtx, err := h.getAdminAlertContext(adminID)
 	adminIdentifier := fmt.Sprintf("%d", adminID)
 	if err != nil {
