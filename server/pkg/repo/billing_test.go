@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -44,4 +45,58 @@ func TestUpdateTransactionIDOnDeletionDoesNotLeakConnections(t *testing.T) {
 		userID,
 	).Scan(&transactionID))
 	require.Equal(t, "1:txn-1", transactionID)
+}
+
+func TestUpdateSubscriptionCancellationStatusForTransactionScoping(t *testing.T) {
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+
+	stripeUserID := testutil.InsertUser(t, db, testutil.UserFixture{
+		Email:        "stripe-scoping@example.com",
+		CreationTime: 1,
+	})
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{
+		UserID:                stripeUserID,
+		Storage:               100,
+		OriginalTransactionID: "sub_replacement",
+		PaymentProvider:       ente.Stripe,
+		Attributes:            `{"customerID":"cus_1","stripeAccountCountry":"US","isCancelled":false}`,
+	})
+
+	otherProviderUserID := testutil.InsertUser(t, db, testutil.UserFixture{
+		Email:        "appstore-scoping@example.com",
+		CreationTime: 1,
+	})
+	testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{
+		UserID:                otherProviderUserID,
+		Storage:               100,
+		OriginalTransactionID: "sub_shared_txn",
+		PaymentProvider:       ente.AppStore,
+		Attributes:            `{"isCancelled":false}`,
+	})
+
+	billingRepo := &BillingRepository{DB: db}
+
+	require.NoError(t, billingRepo.UpdateSubscriptionCancellationStatusForTransaction("sub_old_canceled", ente.Stripe, true))
+	stripeSub, err := billingRepo.GetUserSubscription(stripeUserID)
+	require.NoError(t, err)
+	require.False(t, stripeSub.Attributes.IsCancelled)
+	require.Equal(t, "cus_1", stripeSub.Attributes.CustomerID)
+
+	require.NoError(t, billingRepo.UpdateSubscriptionCancellationStatusForTransaction("sub_shared_txn", ente.Stripe, true))
+	otherSub, err := billingRepo.GetUserSubscription(otherProviderUserID)
+	require.NoError(t, err)
+	require.False(t, otherSub.Attributes.IsCancelled)
+
+	require.NoError(t, billingRepo.UpdateSubscriptionCancellationStatusForTransaction("sub_replacement", ente.Stripe, true))
+	stripeSub, err = billingRepo.GetUserSubscription(stripeUserID)
+	require.NoError(t, err)
+	require.True(t, stripeSub.Attributes.IsCancelled)
+	require.Equal(t, "cus_1", stripeSub.Attributes.CustomerID)
+	require.Equal(t, ente.StripeUS, stripeSub.Attributes.StripeAccountCountry)
+
+	otherSub, err = billingRepo.GetUserSubscription(otherProviderUserID)
+	require.NoError(t, err)
+	require.False(t, otherSub.Attributes.IsCancelled)
 }
