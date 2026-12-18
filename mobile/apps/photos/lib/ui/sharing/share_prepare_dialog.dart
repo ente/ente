@@ -21,8 +21,6 @@ final class SharePrepareProgress {
   final SharePreparePhase phase;
   final int done;
   final int total;
-
-  /// Determinate 0.0..1.0 bar value, or null to hide the bar.
   final double? progress;
 }
 

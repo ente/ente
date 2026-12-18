@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
+import "dart:math" show min;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -27,6 +28,7 @@ final _logger = Logger("SharePrepare");
 const _shareCleanDirName = "share_clean";
 const _shareCleanMaxAge = Duration(hours: 1);
 const _dialogShowDelay = Duration(milliseconds: 150);
+const _originalShareConcurrency = 4;
 
 enum ShareDownloadSource { ente, iCloud }
 
@@ -113,10 +115,12 @@ class ShareProgressTracker {
   final bool hasMetadataStep;
   double _maxBatchProgress = 0.0;
   bool _currentItemDownloaded = false;
+  ShareDownloadSource? _activeDownloadSource;
   int _done = 0;
 
   SharePrepareProgress startItem(int done) {
     _currentItemDownloaded = false;
+    _activeDownloadSource = null;
     _done = done;
     return _emit(SharePreparePhase.preparing);
   }
@@ -125,6 +129,10 @@ class ShareProgressTracker {
     ShareDownloadSource source,
     double? fraction,
   ) {
+    if (_activeDownloadSource != null && _activeDownloadSource != source) {
+      _maxBatchProgress = total > 1 ? (_done / total).clamp(0.0, 1.0) : 0.0;
+    }
+    _activeDownloadSource = source;
     _currentItemDownloaded = true;
     final phase = source == ShareDownloadSource.iCloud
         ? SharePreparePhase.downloadingFromICloud
@@ -139,6 +147,7 @@ class ShareProgressTracker {
   }
 
   SharePrepareProgress removingMetadata({double? fraction}) {
+    _activeDownloadSource = null;
     final clamped = fraction?.clamp(0.0, 1.0);
     final slice = _currentItemDownloaded
         ? 0.8 + (clamped ?? 0.0) * 0.2
@@ -153,6 +162,7 @@ class ShareProgressTracker {
   SharePrepareProgress finishItem(int done) {
     _done = done;
     _currentItemDownloaded = false;
+    _activeDownloadSource = null;
     return _emit(
       hasMetadataStep
           ? SharePreparePhase.removingMetadata
@@ -311,7 +321,10 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
       } catch (e, s) {
         _logger.warning("Failed to read local origin for iOS asset", e, s);
       }
-      if (cancelled()) return null;
+      if (cancelled()) {
+        if (path != null) await _deleteFileQuietly(path);
+        return null;
+      }
       if (path != null) {
         return ResolvedOriginalFile(path: path, isTemporaryOriginCopy: true);
       }
@@ -338,6 +351,10 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
     } catch (e, s) {
       _logger.warning("Failed to download iOS asset from iCloud", e, s);
     }
+    if (cancelled()) {
+      if (iCloudPath != null) await _deleteFileQuietly(iCloudPath);
+      return null;
+    }
     if (iCloudPath != null) {
       return ResolvedOriginalFile(
         path: iCloudPath,
@@ -357,6 +374,157 @@ Future<ResolvedOriginalFile?> resolveOriginalFile(
     return resolveFromEnte();
   }
   return path != null ? ResolvedOriginalFile(path: path) : null;
+}
+
+@visibleForTesting
+Future<({List<String> paths, bool cancelled})> resolveOriginalFilesBatch(
+  List<EnteFile> files, {
+  required void Function(SharePrepareProgress progress) onProgress,
+  required bool Function() isCancelled,
+  Future<ResolvedOriginalFile?> Function(
+    EnteFile file, {
+    void Function(ShareDownloadSource source, double? progress)?
+    onDownloadProgress,
+    bool Function()? isCancelled,
+  })?
+  resolveFile,
+  int concurrency = _originalShareConcurrency,
+}) async {
+  if (files.isEmpty) {
+    return (paths: const <String>[], cancelled: false);
+  }
+  final resolver = resolveFile ?? resolveOriginalFile;
+
+  if (files.length == 1) {
+    final tracker = ShareProgressTracker(total: 1, hasMetadataStep: false);
+    onProgress(tracker.startItem(0));
+    ResolvedOriginalFile? resolved;
+    try {
+      resolved = await resolver(
+        files.first,
+        onDownloadProgress: (source, fraction) {
+          if (!isCancelled()) {
+            onProgress(tracker.downloading(source, fraction));
+          }
+        },
+        isCancelled: isCancelled,
+      );
+    } catch (e, s) {
+      if (!isCancelled()) {
+        _logger.warning("share failed to resolve file 0/1", e, s);
+      }
+    }
+    if (isCancelled()) {
+      if (resolved != null && resolved.isTemporaryOriginCopy) {
+        await _deleteFileQuietly(resolved.path);
+      }
+      return (paths: const <String>[], cancelled: true);
+    }
+    if (resolved == null) {
+      _logger.warning(
+        "share missing local path for file 0/1 "
+        "(remoteOnly: ${files.first.isRemoteOnlyFile})",
+      );
+      return (paths: const <String>[], cancelled: false);
+    }
+    return (paths: [resolved.path], cancelled: false);
+  }
+
+  final results = List<ResolvedOriginalFile?>.filled(files.length, null);
+  final itemProgress = List<double>.filled(files.length, 0.0);
+  final itemSource = List<ShareDownloadSource?>.filled(files.length, null);
+  var completed = 0;
+  var nextIndex = 0;
+
+  void emitProgress() {
+    if (isCancelled()) return;
+    final totalProgress =
+        (itemProgress.fold<double>(0.0, (a, b) => a + b) / files.length).clamp(
+          0.0,
+          1.0,
+        );
+    final phase = itemSource.contains(ShareDownloadSource.iCloud)
+        ? SharePreparePhase.downloadingFromICloud
+        : itemSource.contains(ShareDownloadSource.ente)
+        ? SharePreparePhase.downloading
+        : SharePreparePhase.preparing;
+    onProgress(
+      SharePrepareProgress(
+        phase: phase,
+        done: completed,
+        total: files.length,
+        progress: totalProgress,
+      ),
+    );
+  }
+
+  emitProgress();
+
+  Future<void> worker() async {
+    while (!isCancelled() && nextIndex < files.length) {
+      final index = nextIndex++;
+      final file = files[index];
+      ResolvedOriginalFile? resolved;
+      try {
+        resolved = await resolver(
+          file,
+          onDownloadProgress: (source, fraction) {
+            if (isCancelled()) return;
+            if (itemSource[index] != source) {
+              itemSource[index] = source;
+              itemProgress[index] = fraction?.clamp(0.0, 1.0) ?? 0.0;
+            } else if (fraction != null) {
+              itemProgress[index] = fraction.clamp(0.0, 1.0);
+            }
+            emitProgress();
+          },
+          isCancelled: isCancelled,
+        );
+      } catch (e, s) {
+        if (!isCancelled()) {
+          _logger.warning(
+            "share failed to resolve file $index/${files.length}",
+            e,
+            s,
+          );
+        }
+      }
+      if (isCancelled()) {
+        if (resolved != null && resolved.isTemporaryOriginCopy) {
+          await _deleteFileQuietly(resolved.path);
+        }
+        return;
+      }
+      if (resolved == null) {
+        _logger.warning(
+          "share missing local path for file $index/${files.length} "
+          "(remoteOnly: ${file.isRemoteOnlyFile})",
+        );
+      } else {
+        results[index] = resolved;
+      }
+      itemSource[index] = null;
+      itemProgress[index] = 1.0;
+      completed++;
+      emitProgress();
+    }
+  }
+
+  await Future.wait(
+    List.generate(min(concurrency, files.length), (_) => worker()),
+  );
+  if (isCancelled()) {
+    for (final item in results) {
+      if (item != null && item.isTemporaryOriginCopy) {
+        await _deleteFileQuietly(item.path);
+      }
+    }
+    return (paths: const <String>[], cancelled: true);
+  }
+  return (
+    paths: results.nonNulls.map((item) => item.path).toList(),
+    cancelled: false,
+  );
 }
 
 Future<({List<String> paths, bool cancelled})> prepareOriginalFilesForShare(
@@ -456,94 +624,48 @@ class _SharePrepareSession {
   Timer? _showTimer;
   DialogRoute<void>? _progressRoute;
 
-  Future<void> _runBatch(
+  Future<({List<String> paths, bool cancelled})> prepareOriginalFiles(
     List<EnteFile> files,
-    Future<void> Function(EnteFile file, int index) step,
   ) async {
     _scheduleProgressDialog();
     try {
-      for (var i = 0; i < files.length; i++) {
-        if (_cancelled) break;
-        _progressNotifier.value = _tracker.startItem(i);
-        await step(files[i], i);
-        if (_cancelled) break;
-        _progressNotifier.value = _tracker.finishItem(i + 1);
-      }
+      return await resolveOriginalFilesBatch(
+        files,
+        onProgress: (progress) {
+          if (!_cancelled) {
+            _progressNotifier.value = progress;
+          }
+        },
+        isCancelled: () => _cancelled,
+      );
     } finally {
       await _closeProgressDialog();
       _progressNotifier.dispose();
     }
   }
 
-  Future<ResolvedOriginalFile?> _resolve(EnteFile file) => resolveOriginalFile(
-    file,
-    onDownloadProgress: (source, fraction) {
-      if (!_cancelled) {
-        _progressNotifier.value = _tracker.downloading(source, fraction);
-      }
-    },
-    isCancelled: () => _cancelled,
-  );
-
-  Future<({List<String> paths, bool cancelled})> prepareOriginalFiles(
-    List<EnteFile> files,
-  ) async {
-    final collected = <ResolvedOriginalFile>[];
-    await _runBatch(files, (file, index) async {
-      ResolvedOriginalFile? resolved;
-      try {
-        resolved = await _resolve(file);
-      } catch (e, s) {
-        if (!_cancelled) {
-          _logger.warning(
-            "share failed to resolve file $index/${files.length}",
-            e,
-            s,
-          );
-        }
-      }
-      if (_cancelled) {
-        if (resolved != null && resolved.isTemporaryOriginCopy) {
-          await _deleteFileQuietly(resolved.path);
-        }
-        return;
-      }
-      if (resolved == null) {
-        _logger.warning(
-          "share missing local path for file $index/${files.length} "
-          "(remoteOnly: ${file.isRemoteOnlyFile})",
-        );
-      } else {
-        collected.add(resolved);
-      }
-    });
-    if (_cancelled) {
-      for (final item in collected) {
-        if (item.isTemporaryOriginCopy) {
-          await _deleteFileQuietly(item.path);
-        }
-      }
-      return (paths: const <String>[], cancelled: true);
-    }
-    return (
-      paths: collected.map((item) => item.path).toList(),
-      cancelled: false,
-    );
-  }
-
   Future<({List<String> preparedPaths, int failedCount, bool cancelled})>
   prepareWithoutMetadata(List<EnteFile> files) async {
+    _scheduleProgressDialog();
     final preparedPaths = <String>[];
     var failedCount = 0;
-    await _runBatch(files, (file, index) async {
-      final outputPath = await _prepareFile(file, index);
-      if (_cancelled) return;
-      if (outputPath != null) {
-        preparedPaths.add(outputPath);
-      } else {
-        failedCount++;
+    try {
+      for (var i = 0; i < files.length; i++) {
+        if (_cancelled) break;
+        _progressNotifier.value = _tracker.startItem(i);
+        final outputPath = await _prepareFile(files[i], i);
+        if (_cancelled) break;
+        if (outputPath != null) {
+          preparedPaths.add(outputPath);
+        } else {
+          failedCount++;
+        }
+        _progressNotifier.value = _tracker.finishItem(i + 1);
       }
-    });
+    } finally {
+      await _closeProgressDialog();
+      _progressNotifier.dispose();
+    }
     return (
       preparedPaths: preparedPaths,
       failedCount: failedCount,
@@ -595,7 +717,15 @@ class _SharePrepareSession {
 
   Future<String?> _prepareFile(EnteFile file, int index) async {
     try {
-      final resolved = await _resolve(file);
+      final resolved = await resolveOriginalFile(
+        file,
+        onDownloadProgress: (source, fraction) {
+          if (!_cancelled) {
+            _progressNotifier.value = _tracker.downloading(source, fraction);
+          }
+        },
+        isCancelled: () => _cancelled,
+      );
       if (_cancelled || resolved == null) {
         if (resolved != null && resolved.isTemporaryOriginCopy) {
           await _deleteFileQuietly(resolved.path);

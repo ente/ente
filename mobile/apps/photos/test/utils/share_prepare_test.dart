@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
@@ -14,6 +15,7 @@ class _FakeIosAssetHandle implements ShareIosAssetHandle {
     this.throwOnAvailability = false,
     this.throwOnLocalOrigin = false,
     this.throwOnICloud = false,
+    this.onGetLocalOrigin,
   });
 
   final bool locallyAvailable;
@@ -23,6 +25,7 @@ class _FakeIosAssetHandle implements ShareIosAssetHandle {
   final bool throwOnAvailability;
   final bool throwOnLocalOrigin;
   final bool throwOnICloud;
+  final Future<String?> Function()? onGetLocalOrigin;
 
   var getLocalOriginCalls = 0;
   var loadFromICloudCalls = 0;
@@ -37,6 +40,7 @@ class _FakeIosAssetHandle implements ShareIosAssetHandle {
   Future<String?> getLocalOriginPath() async {
     getLocalOriginCalls++;
     if (throwOnLocalOrigin) throw StateError("origin read failed");
+    if (onGetLocalOrigin != null) return onGetLocalOrigin!();
     return localOriginPath;
   }
 
@@ -153,6 +157,23 @@ void main() {
       final doneOne = tracker.finishItem(1);
       expect(doneOne.phase, SharePreparePhase.preparing);
       expect(doneOne.progress, closeTo(0.5, 0.001));
+    });
+
+    test("resets item progress when falling back from Ente to iCloud", () {
+      final tracker = ShareProgressTracker(total: 2, hasMetadataStep: true);
+
+      expect(tracker.startItem(0).progress, 0.0);
+      expect(
+        tracker.downloading(ShareDownloadSource.ente, 0.7).progress,
+        closeTo(0.28, 0.001),
+      );
+
+      final fallbackStart = tracker.downloading(
+        ShareDownloadSource.iCloud,
+        0.25,
+      );
+      expect(fallbackStart.phase, SharePreparePhase.downloadingFromICloud);
+      expect(fallbackStart.progress, closeTo(0.1, 0.001));
     });
   });
 
@@ -440,6 +461,135 @@ void main() {
         );
 
         expect(resolved, isNull);
+      },
+    );
+
+    test(
+      "deletes temporary iOS origin copy if cancelled during getLocalOriginPath",
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          "share_prepare_cancel_",
+        );
+        addTearDown(() async {
+          if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+        });
+        final tempFile = File("${tempDir.path}/origin.mov")
+          ..writeAsBytesSync(const [1, 2, 3]);
+        var cancelled = false;
+        final asset = _FakeIosAssetHandle(
+          locallyAvailable: true,
+          onGetLocalOrigin: () async {
+            cancelled = true;
+            return tempFile.path;
+          },
+        );
+
+        final (resolved, _) = await _resolve(
+          EnteFile()..localID = "asset-12",
+          asset: asset,
+          isCancelled: () => cancelled,
+        );
+
+        expect(resolved, isNull);
+        expect(tempFile.existsSync(), isFalse);
+      },
+    );
+  });
+
+  group("resolveOriginalFilesBatch", () {
+    test(
+      "resolves multiple files concurrently while preserving order and progress",
+      () async {
+        final files = List.generate(5, (i) => EnteFile()..uploadedFileID = i);
+        final completers = List.generate(5, (_) => Completer<void>());
+        var active = 0;
+        var peakActive = 0;
+        final updates = <SharePrepareProgress>[];
+
+        final future = resolveOriginalFilesBatch(
+          files,
+          concurrency: 3,
+          onProgress: updates.add,
+          isCancelled: () => false,
+          resolveFile: (file, {onDownloadProgress, isCancelled}) async {
+            final idx = file.uploadedFileID!;
+            active++;
+            if (active > peakActive) peakActive = active;
+            onDownloadProgress?.call(ShareDownloadSource.ente, 0.5);
+            await completers[idx].future;
+            active--;
+            return ResolvedOriginalFile(path: "/tmp/file_$idx.mov");
+          },
+        );
+
+        await Future<void>.delayed(Duration.zero);
+        expect(peakActive, 3);
+        // Complete in reverse order for the first 3 workers.
+        completers[2].complete();
+        completers[1].complete();
+        completers[0].complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(peakActive, 3);
+        completers[4].complete();
+        completers[3].complete();
+
+        final result = await future;
+        expect(result.cancelled, isFalse);
+        expect(result.paths, [
+          "/tmp/file_0.mov",
+          "/tmp/file_1.mov",
+          "/tmp/file_2.mov",
+          "/tmp/file_3.mov",
+          "/tmp/file_4.mov",
+        ]);
+        expect(updates.last.done, 5);
+        expect(updates.last.progress, 1.0);
+      },
+    );
+
+    test(
+      "cancelling mid-batch skips remaining items and deletes temporary copies",
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          "share_batch_cancel_",
+        );
+        addTearDown(() async {
+          if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+        });
+        final files = List.generate(4, (i) => EnteFile()..uploadedFileID = i);
+        final inFlightGate = Completer<void>();
+        var cancelled = false;
+        var started = 0;
+
+        final future = resolveOriginalFilesBatch(
+          files,
+          concurrency: 2,
+          onProgress: (_) {},
+          isCancelled: () => cancelled,
+          resolveFile: (file, {onDownloadProgress, isCancelled}) async {
+            final idx = file.uploadedFileID!;
+            started++;
+            final tempFile = File("${tempDir.path}/item_$idx.mov")
+              ..writeAsBytesSync(const [1, 2, 3]);
+            if (idx < 2) {
+              await inFlightGate.future;
+            }
+            return ResolvedOriginalFile(
+              path: tempFile.path,
+              isTemporaryOriginCopy: true,
+            );
+          },
+        );
+
+        await Future<void>.delayed(Duration.zero);
+        cancelled = true;
+        inFlightGate.complete();
+
+        final result = await future;
+        expect(result.cancelled, isTrue);
+        expect(result.paths, isEmpty);
+        expect(started, lessThan(4));
+        expect(tempDir.listSync(), isEmpty);
       },
     );
   });
