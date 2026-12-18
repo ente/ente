@@ -46,13 +46,18 @@ void main() {
       }
       final position =
           tester.widget<AnimatedBuilder>(turn).animation as AnimationController;
+      final sheet = ModalRoute.of(tester.element(book))!.animation!;
+      if (loadMs < 610) {
+        await tester.pump(Duration(milliseconds: 609 - loadMs));
+        expect(sheet.status, AnimationStatus.forward);
+        expect(position.isAnimating, isFalse);
+        expect(position.value, 0);
+        await tester.pump(const Duration(milliseconds: 2));
+      }
+      expect(sheet.status, AnimationStatus.completed);
       expect(position.isAnimating, isTrue);
       await tester.pump(const Duration(milliseconds: 16));
       expect(position.value, inExclusiveRange(0, 1));
-      if (loadMs < 610) {
-        final route = ModalRoute.of(tester.element(book))!;
-        expect(route.animation!.status, AnimationStatus.forward);
-      }
       await tester.pump(const Duration(milliseconds: 980));
       await tester.pump(const Duration(milliseconds: 990));
       expect(position.value, 1);
