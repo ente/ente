@@ -673,8 +673,8 @@ mod tests {
         };
 
         match analyze_image(req) {
-            Err(MlError::UnsupportedImage(_)) => {}
-            other => panic!("expected an unsupported image error, got {other:?}"),
+            Err(MlError::Decode(_)) => {}
+            other => panic!("expected a decode error, got {other:?}"),
         }
     }
 

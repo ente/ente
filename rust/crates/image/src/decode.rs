@@ -1270,5 +1270,11 @@ mod tests {
             decode_image_from_bytes(&CORRUPT_JPEG),
             Err(ImageError::Decode(_))
         ));
+
+        let empty = tempfile::NamedTempFile::new().unwrap();
+        assert!(matches!(
+            decode_image_from_path(empty.path().to_str().unwrap()),
+            Err(ImageError::Decode(_))
+        ));
     }
 }

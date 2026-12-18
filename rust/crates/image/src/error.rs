@@ -26,7 +26,16 @@ impl From<image::ImageError> for ImageError {
             {
                 Self::TooLarge(value)
             }
-            image::ImageError::Unsupported(_) => Self::Unsupported(value.to_string()),
+            image::ImageError::Unsupported(error)
+                if !matches!(
+                    error.kind(),
+                    image::error::UnsupportedErrorKind::Format(
+                        image::error::ImageFormatHint::Unknown,
+                    )
+                ) =>
+            {
+                Self::Unsupported(value.to_string())
+            }
             _ => Self::Decode(value.to_string()),
         }
     }
