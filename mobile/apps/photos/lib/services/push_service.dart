@@ -134,17 +134,11 @@ class PushService {
     return null;
   }
 
-  @visibleForTesting
-  static bool shouldSkipSentryForPushError(Object error) {
-    if (error is! FirebaseException) return false;
-    final message = error.message ?? "";
-    return message.contains("MISSING_INSTANCEID_SERVICE") ||
-        message.contains("SERVICE_NOT_AVAILABLE") ||
-        message.contains("The request timed out");
-  }
-
   void _logPushError(String message, Object error, StackTrace stack) {
-    if (shouldSkipSentryForPushError(error)) {
+    if (error is FirebaseException &&
+        (error.message?.contains("MISSING_INSTANCEID_SERVICE") == true ||
+            error.message?.contains("SERVICE_NOT_AVAILABLE") == true ||
+            error.message?.contains("The request timed out") == true)) {
       _logger.warning("$message: $error");
     } else {
       _logger.warning(message, error, stack);
