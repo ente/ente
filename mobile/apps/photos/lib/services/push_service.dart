@@ -137,7 +137,8 @@ class PushService {
   void _logPushError(String message, Object error, StackTrace stack) {
     if (error is FirebaseException &&
         (error.message?.contains("MISSING_INSTANCEID_SERVICE") == true ||
-            error.message?.contains("SERVICE_NOT_AVAILABLE") == true)) {
+            error.message?.contains("SERVICE_NOT_AVAILABLE") == true ||
+            error.message?.contains("The request timed out") == true)) {
       _logger.warning("$message: $error");
     } else {
       _logger.warning(message, error, stack);
