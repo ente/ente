@@ -1018,7 +1018,6 @@ func (repo *CollectionRepository) RestoreFiles(ctx context.Context, userID int64
 }
 
 func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collectionID int64, collectionOwnerID int64, fileIDs []int64) error {
-	updationTime := time.Microseconds()
 	ownerToFileIDs, err := repo.FileRepo.GetOwnerToFileIDsMap(context, fileIDs)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -1032,43 +1031,23 @@ func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collect
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(context, `UPDATE collection_files 
-		SET is_deleted = $1, updation_time = $2 WHERE collection_id = $3 AND file_id = ANY($4)`,
-		true, updationTime, collectionID, pq.Array(fileIDs))
-	if err != nil {
-		return stacktrace.Propagate(err, "")
+	if err := removeCollectionFiles(context, tx, collectionID, fileIDs, time.Microseconds()); err != nil {
+		return err
 	}
-	_, err = tx.ExecContext(context, `UPDATE collections SET updation_time = $1
-		WHERE collection_id = $2`, updationTime, collectionID)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	err = tx.Commit()
-	return stacktrace.Propagate(err, "")
+	return stacktrace.Propagate(tx.Commit(), "")
 }
 
-func (repo *CollectionRepository) SuggestAction(ctx context.Context, collectionID int64, actorUserID int64, fileIDs []int64, action string) error {
-	if len(fileIDs) == 0 {
-		return nil
+func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, updationTime int64) error {
+	if len(fileIDs) > 0 {
+		_, err := tx.ExecContext(ctx, `UPDATE collection_files
+            SET is_deleted = true, updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)`,
+			updationTime, collectionID, pq.Array(fileIDs))
+		if err != nil {
+			return stacktrace.Propagate(err, "")
+		}
 	}
-	updationTime := time.Microseconds()
-	tx, err := repo.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files
-            SET action_user = $1, action = $2, updation_time = $3
-            WHERE collection_id = $4 AND file_id = ANY($5)`,
-		actorUserID, action, updationTime, collectionID, pq.Array(fileIDs))
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, updationTime, collectionID)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	return tx.Commit()
+	_, err := tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, updationTime, collectionID)
+	return stacktrace.Propagate(err, "")
 }
 
 func (repo *CollectionRepository) MoveFiles(ctx context.Context,
