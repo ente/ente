@@ -1,1 +1,1 @@
-- Added a 30-second countdown before you can resend a verification email. Resending keeps the digits you already entered.
+- You can resend email codes after a 30-second countdown without losing entered digits.

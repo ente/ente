@@ -1,1 +1,1 @@
-- Settings now shows how much storage you can use based on both your personal limit and the space left in your family plan.
+- Fixed available storage in Settings for family plan members.

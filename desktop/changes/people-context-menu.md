@@ -1,1 +1,1 @@
-- Right-click a person in the People tab to see available actions, including Ignore for named people.
+- Right-click people for quick actions, including Ignore.

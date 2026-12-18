@@ -1,1 +1,1 @@
-- Click the Ente logo to return Home. Date headings stay visible as you scroll, and the Upload button now floats in the bottom-right corner.
+- Added sticky dates, a floating Upload button and a Home shortcut on the Ente logo.

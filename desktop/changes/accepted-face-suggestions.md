@@ -1,1 +1,1 @@
-- Fixed previously rejected faces staying hidden after you accepted a suggestion for that person.
+- Accepting a person suggestion now restores previously rejected faces.
