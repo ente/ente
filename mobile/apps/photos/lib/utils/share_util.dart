@@ -41,42 +41,19 @@ Future<void> share(
   final remoteOnlyFileCount = files
       .where((element) => element.isRemoteOnlyFile)
       .length;
-  final dialog = createProgressDialog(
-    context,
-    "Preparing...",
-    isDismissible: remoteOnlyFileCount > 2,
-  );
-  await dialog.show();
   try {
-    final List<Future<String?>> pathFutures = [];
-    for (EnteFile file in files) {
-      // iOS origin files are faster to share but remain cached until restart;
-      // the share API has no completion callback for cleanup.
-      pathFutures.add(resolveOriginalFilePath(file));
-    }
-    final paths = await Future.wait(pathFutures);
-    await dialog.hide();
-    final resolvedPaths = <String>[];
-    for (var i = 0; i < paths.length; i++) {
-      final path = paths[i];
-      if (path == null) {
-        _logger.warning(
-          "share missing local path for file $i/${files.length} "
-          "(remoteOnly: ${files[i].isRemoteOnlyFile})",
-        );
-        continue;
-      }
-      resolvedPaths.add(path);
-    }
-    if (resolvedPaths.isEmpty) {
+    // iOS origin files are faster to share but remain cached until restart;
+    // the share API has no completion callback for cleanup.
+    final prepared = await prepareOriginalFilesForShare(context, files);
+    if (prepared.cancelled || !context.mounted) return;
+    if (prepared.paths.isEmpty) {
       _logger.severe(
         "share aborted: unable to resolve any files "
         "(requested: ${files.length}, remoteOnly: $remoteOnlyFileCount)",
       );
       throw ArgumentError("No files resolved for system share");
     }
-    final xFiles = resolvedPaths.map((path) => XFile(path)).toList();
-    if (!context.mounted) return;
+    final xFiles = prepared.paths.map((path) => XFile(path)).toList();
     await SharePlus.instance.share(
       ShareParams(
         files: xFiles,
@@ -91,7 +68,6 @@ Future<void> share(
       e,
       s,
     );
-    await dialog.hide();
     if (!context.mounted) return;
     await showGenericErrorDialog(context: context, error: e);
   }
