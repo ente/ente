@@ -77,7 +77,12 @@ Future<String> getFileContentIdentity(EnteFile file) async {
           sourceFile.path,
           tempDirectory: Configuration.instance.getTempDirectory(),
         )) {
-      await deleteFileSystemEntityIfPresent(sourceFile);
+      final deleted = await deleteFileSystemEntityIfPresent(sourceFile);
+      if (!deleted) {
+        _logger.info(
+          "Origin file was already removed after content identity check: ${sourceFile.path}",
+        );
+      }
     }
   }
 }
@@ -170,7 +175,12 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
           sourceFile!.path,
           tempDirectory: Configuration.instance.getTempDirectory(),
         )) {
-      await deleteFileSystemEntityIfPresent(sourceFile!);
+      final deleted = await deleteFileSystemEntityIfPresent(sourceFile!);
+      if (!deleted) {
+        _logger.info(
+          "Origin file was already removed after upload prep failure: ${sourceFile.path}",
+        );
+      }
     }
     rethrow;
   }

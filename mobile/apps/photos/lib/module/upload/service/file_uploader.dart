@@ -893,9 +893,17 @@ class FileUploader {
     }
   }
 
-  Future<void> _deleteArtifact(FileSystemEntity entity) async {
+  Future<void> _deleteArtifact(
+    FileSystemEntity entity, {
+    bool logIfMissing = false,
+  }) async {
     try {
-      await deleteFileSystemEntityIfPresent(entity);
+      final deleted = await deleteFileSystemEntityIfPresent(entity);
+      if (!deleted && logIfMissing) {
+        _logger.info(
+          "Upload source file was already removed before cleanup: ${entity.path}",
+        );
+      }
     } catch (e, s) {
       _logger.warning("Failed to delete upload artifact ${entity.path}", e, s);
     }
@@ -929,7 +937,7 @@ class FileUploader {
                         uploadCompleted ||
                         uploadHardFailure));
       if (shouldDeleteSource) {
-        await _deleteArtifact(mediaUploadData.sourceFile);
+        await _deleteArtifact(mediaUploadData.sourceFile, logIfMissing: true);
       }
     }
     if (encryptedFilePath != null) {
