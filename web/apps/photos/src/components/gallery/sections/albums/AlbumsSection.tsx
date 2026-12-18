@@ -17,6 +17,7 @@ import {
     isSaveComplete,
 } from "ente-gallery/components/utils/save-groups";
 import { ItemVisibility } from "ente-media/file-metadata";
+import { FileType } from "ente-media/file-type";
 import {
     canAddFilesToCollection,
     renameCollection,
@@ -227,6 +228,15 @@ export const AlbumsSection = ({
         tempHiddenFileIDs,
     ]);
     const [photobookURL, setPhotobookURL] = useState<string>();
+    const hasPhotos = useMemo(
+        () =>
+            filteredFiles.some(
+                ({ metadata: { fileType } }) =>
+                    fileType === FileType.image ||
+                    fileType === FileType.livePhoto,
+            ),
+        [filteredFiles],
+    );
     const { slideshow, startSlideshow, closeSlideshow } = useGallerySlideshow({
         activeCollection,
         activeCollectionFiles,
@@ -426,7 +436,9 @@ export const AlbumsSection = ({
                             }
                             onEditAlbumDetails={showEditAlbumDetails}
                             onCollectionSlideshow={startSlideshow}
-                            onCollectionPrint={setPhotobookURL}
+                            onCollectionPrint={
+                                hasPhotos ? setPhotobookURL : undefined
+                            }
                             emailByUserID={library.emailByUserID}
                             shareSuggestionEmails={
                                 library.shareSuggestionEmails

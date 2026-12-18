@@ -2,6 +2,7 @@ import { AlbumContentHeader } from "@/components/collections/AlbumContentHeader"
 import { CollectionSubType, type Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { ItemVisibility } from "ente-media/file-metadata";
+import { FileType } from "ente-media/file-type";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -207,6 +208,25 @@ const headerSummary = (
     renderToStaticMarkup(<AlbumsSection {...props} />);
     return vi.mocked(AlbumContentHeader).mock.lastCall![0].collectionSummary;
 };
+
+test.each([
+    { fileTypes: [], canPrint: false },
+    { fileTypes: [FileType.video], canPrint: false },
+    { fileTypes: [FileType.livePhoto], canPrint: true },
+    { fileTypes: [FileType.video, FileType.image], canPrint: true },
+])(
+    "sets photobook availability to $canPrint for $fileTypes",
+    ({ fileTypes, canPrint }) => {
+        const albumFiles = fileTypes.map((fileType, i) => ({
+            ...files[i]!,
+            metadata: { ...files[i]!.metadata, fileType },
+        }));
+        headerSummary(openAlbum(ItemVisibility.visible, albumFiles));
+        expect(
+            !!vi.mocked(AlbumContentHeader).mock.lastCall![0].onCollectionPrint,
+        ).toBe(canPrint);
+    },
+);
 
 test("enables the date scrubber only for the normal All grid", () => {
     const state = openAlbum(ItemVisibility.visible, files);
