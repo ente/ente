@@ -16,6 +16,7 @@ use ente_accounts::{
         EmailMfaStatus, change_email, disable_two_factor, enable_two_factor, get_email_mfa_status,
         passkey_management_url, set_email_mfa, setup_srp, setup_two_factor,
     },
+    sessions::{self, SessionKeyAttributes},
 };
 use ente_core::{b64, crypto::SecretVec};
 use ente_test_support::account_fixture::{
@@ -312,9 +313,7 @@ fn account_session(
     account: &AuthenticatedAccount,
     pq_key: Option<&ente_core::pq::KeyAttributes>,
 ) -> TestResult<ente_core::Session> {
-    let master_key = ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?;
-    let pq_secret_key = pq_key.map(|key| key.unlock(&master_key)).transpose()?;
-    Ok(ente_core::Session::new(
+    Ok(sessions::open(
         ente_core::http::ApiConfig {
             auth: Some(ente_core::http::Auth::User(b64::encode_url_safe(
                 &account.secrets.token,
@@ -323,10 +322,11 @@ fn account_session(
             ..ente_core::http::ApiConfig::new(endpoint.to_string())
         },
         account.user_id,
-        master_key,
-        ente_core::crypto::Key::try_from_slice(&hex::decode(&account.recovery_key)?)?,
-        ente_core::crypto::SecretKey::try_from_slice(&account.secrets.secret_key)?,
-        pq_secret_key,
+        ente_core::crypto::Key::try_from_slice(&account.secrets.master_key)?,
+        &SessionKeyAttributes {
+            pq_key_attributes: pq_key.cloned(),
+            ..account.key_attributes.clone().try_into()?
+        },
     )?)
 }
 
