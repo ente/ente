@@ -1,16 +1,10 @@
 #![cfg(test)]
 #![cfg(feature = "museum")]
 
+mod support;
+
 use ente_accounts::{AccountsClient, AccountsClientConfig, Error, login, sessions};
-use ente_core::{
-    Session, b64,
-    crypto::{Key, SecretKey},
-    http::{ApiConfig, Auth},
-};
-use ente_test_support::{
-    Museum, TestResult,
-    account_fixture::{TestAccount, create_account},
-};
+use ente_test_support::{Museum, TestResult, account_fixture::create_account};
 
 const SECOND_DEVICE: &str = "ente-sessions-second-device";
 
@@ -18,12 +12,7 @@ const SECOND_DEVICE: &str = "ente-sessions-second-device";
 fn sessions() -> TestResult {
     Museum::run_async(|endpoint| async move {
         let account = create_account(&endpoint, "sessions").await?;
-        let first = open_session(
-            &endpoint,
-            &account,
-            account.auth_token.clone(),
-            "ente-tests",
-        )?;
+        let first = account.session(&endpoint, "ente-tests")?;
 
         let listed = sessions::list(&first).await?;
         assert_eq!(listed.len(), 1);
@@ -42,8 +31,10 @@ fn sessions() -> TestResult {
         let (response, kek) = client
             .login_with_srp(&account.password, &attributes)
             .await?;
-        let token = b64::encode_url_safe(&login::unlock(&response, &kek)?.secrets.token);
-        let second = open_session(&endpoint, &account, token, SECOND_DEVICE)?;
+        let login = login::unlock(&response, &kek)?;
+        let second = support::open_session(&endpoint, &login, Some(SECOND_DEVICE))?;
+        assert!(second.recovery_key.as_bytes() == account.recovery_key.as_slice());
+        assert!(second.secret_key.as_bytes() == account.secret_key.as_slice());
 
         let listed = sessions::list(&first).await?;
         assert_eq!(listed.len(), 2);
@@ -86,25 +77,4 @@ fn status<T>(result: ente_accounts::Result<T>) -> Option<u16> {
         Err(error) => panic!("unexpected error: {error}"),
         Ok(_) => None,
     }
-}
-
-fn open_session(
-    endpoint: &str,
-    account: &TestAccount,
-    token: String,
-    user_agent: &str,
-) -> TestResult<Session> {
-    Ok(Session::new(
-        ApiConfig {
-            client_package: Some("io.ente.photos".into()),
-            user_agent: Some(user_agent.into()),
-            auth: Some(Auth::User(token)),
-            ..ApiConfig::new(endpoint.into())
-        },
-        account.user_id,
-        Key::try_from_slice(&account.master_key)?,
-        Key::try_from_slice(&account.recovery_key)?,
-        SecretKey::try_from_slice(&account.secret_key)?,
-        None,
-    )?)
 }
