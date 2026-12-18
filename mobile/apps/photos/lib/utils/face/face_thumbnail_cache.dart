@@ -267,13 +267,13 @@ Future<Map<String, Uint8List>?> getCachedFaceCrops(
         );
       }
       _logger.warning(
-        "Error getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()}",
+        "Error getting face crops for ${enteFile.tag}, faceIDs: ${faces.map((face) => face.faceID).toList()}",
         e,
         s,
       );
     } else {
       _logger.info(
-        "Stopped getting face crops for faceIDs: ${faces.map((face) => face.faceID).toList()} due to $e",
+        "Stopped getting face crops for ${enteFile.tag}, faceIDs: ${faces.map((face) => face.faceID).toList()} due to $e",
       );
     }
     return null;
@@ -453,6 +453,7 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
     faceCrop = await FaceThumbnailGenerator.instance.generateFaceThumbnails(
       imagePath,
       faceBoxes,
+      fileTag: file.tag,
     );
   } on UnsupportedFaceThumbnailException {
     if (useFullFile && file.fileType != FileType.video && file.isUploaded) {

@@ -26,8 +26,9 @@ class FaceThumbnailGenerator {
 
   Future<List<Uint8List>> generateFaceThumbnails(
     String imagePath,
-    List<FaceBox> faceBoxes,
-  ) async {
+    List<FaceBox> faceBoxes, {
+    String? fileTag,
+  }) async {
     try {
       _logger.info(
         "Generating face thumbnails for ${faceBoxes.length} face boxes in $imagePath",
@@ -49,6 +50,7 @@ class FaceThumbnailGenerator {
       _logger.info("Generated face thumbnails");
       return faces;
     } catch (e, s) {
+      final fileContext = fileTag == null ? "" : " for $fileTag";
       if (e
           case rust_image_processing.FaceThumbnailError_Unsupported(
                 :final message,
@@ -57,11 +59,11 @@ class FaceThumbnailGenerator {
                 :final message,
               )) {
         _logger.info(
-          "Skipping face thumbnails for unsupported or oversized image: $message",
+          "Skipping face thumbnails for unsupported or oversized image$fileContext: $message",
         );
         Error.throwWithStackTrace(UnsupportedFaceThumbnailException(e), s);
       }
-      _logger.severe("Failed to generate face thumbnails", e, s);
+      _logger.severe("Failed to generate face thumbnails$fileContext", e, s);
       rethrow;
     }
   }

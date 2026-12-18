@@ -98,13 +98,15 @@ void main() {
         FaceThumbnailGenerator.instance.generateFaceThumbnails(
           corruptJpeg.path,
           box,
+          fileTag: 'remote_42',
         ),
         throwsA(isA<FaceThumbnailError_Other>()),
       );
-      expect(
-        records.where((r) => r.level == Level.SEVERE && r.error != null),
-        hasLength(1),
-      );
+      final severeRecords = records
+          .where((r) => r.level == Level.SEVERE && r.error != null)
+          .toList();
+      expect(severeRecords, hasLength(1));
+      expect(severeRecords.single.message, contains('remote_42'));
     },
     skip: library.isEmpty
         ? 'Set ENTE_PHOTOS_FRB_LIBRARY to run against Rust'
