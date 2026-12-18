@@ -1,6 +1,7 @@
 mod averages;
 mod joins;
 mod strong_links;
+mod suggestions;
 #[cfg(test)]
 mod tests;
 mod unreadable;
@@ -9,6 +10,9 @@ mod weak_faces;
 use std::collections::{HashMap, HashSet};
 
 pub use joins::{Join, JoinCandidate, JoinProposal, JoinTargets, KnownFace};
+pub use suggestions::{
+    Suggestion, SuggestionCandidate, SuggestionTargets, rank_for_everyone, rank_for_person,
+};
 pub use unreadable::UNREADABLE_FACE_ML_VERSION;
 
 use averages::merge_by_averages;

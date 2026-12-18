@@ -204,6 +204,6 @@ impl Target {
     }
 }
 
-fn is_good(gate: &UnreadableGate, face: &GraphFace<'_>) -> bool {
+pub(super) fn is_good(gate: &UnreadableGate, face: &GraphFace<'_>) -> bool {
     face.quality == Quality::Good && !gate.blocks(face)
 }

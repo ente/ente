@@ -16,8 +16,9 @@ pub use ente_photos::ml_db::{
 };
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
-    ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, Index, MeanSuggestion,
-    MedianQuery, MedianSuggestion, PersonFaces, RegroupPolicy, RegroupReason, VectorStorage,
+    ClipQuery, ClipSimilarity, FaceDistance, FillOutcome, FillState, GraphSuggestion, Index,
+    MeanSuggestion, MedianQuery, MedianSuggestion, PersonFaces, RegroupPolicy, RegroupReason,
+    VectorStorage,
 };
 use ente_photos::similar_images;
 pub use ente_photos::similar_images::{Candidate, Extended, Group};
@@ -266,6 +267,13 @@ pub struct _MedianQuery {
 pub struct _MedianSuggestion {
     pub cluster_id: String,
     pub distance: f64,
+}
+
+#[frb(mirror(GraphSuggestion))]
+pub struct _GraphSuggestion {
+    pub person_id: String,
+    pub cluster_id: String,
+    pub margin: f64,
 }
 
 #[frb(mirror(PersonFaces))]
@@ -788,6 +796,18 @@ impl MlStore {
             rejected_faces,
         };
         Ok(self.inner.cluster_faces_by_graph(&request)?.into())
+    }
+
+    pub fn graph_suggestions(
+        &self,
+        person_id: Option<String>,
+        rejected_faces: HashMap<String, Vec<String>>,
+    ) -> Result<Vec<GraphSuggestion>, MlDbError> {
+        let request = ml_store::GraphSuggestionRequest {
+            person_id,
+            rejected_faces,
+        };
+        Ok(self.inner.graph_suggestions(&request)?)
     }
 
     pub fn preview_face_clustering(

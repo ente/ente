@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use super::unreadable::UNREADABLE_FACE;
 use super::{
     GraphFace, Join, JoinCandidate, JoinTargets, KnownFace, Membership, Neighbours, Placement,
-    Quality, UNREADABLE_FACE_ML_VERSION, UpdateFace, photo_rule_blocks, regroup, update,
+    Quality, SuggestionCandidate, SuggestionTargets, UNREADABLE_FACE_ML_VERSION, UpdateFace,
+    photo_rule_blocks, rank_for_everyone, rank_for_person, regroup, update,
 };
 
 struct Face {
@@ -546,4 +547,136 @@ fn faces_rejected_for_the_person_nearby_outweigh_thin_support() {
     );
     let thin = person(&[&[(1, 0.0), (2, 2.0), (3, 4.0)]]);
     assert_eq!(joined(&[thin], &rejected, &[good(20, 2.5)]), None);
+}
+
+struct Unnamed {
+    faces: Vec<Face>,
+    blocked_for: HashSet<usize>,
+}
+
+fn unnamed(faces: &[(i64, f64)]) -> Unnamed {
+    Unnamed {
+        faces: faces
+            .iter()
+            .map(|&(file_id, degrees)| good(file_id, degrees))
+            .collect(),
+        blocked_for: HashSet::new(),
+    }
+}
+
+fn suggested(
+    persons: &[Person],
+    unnamed: &[Unnamed],
+    person: Option<usize>,
+) -> Vec<(usize, usize)> {
+    let mut targets = SuggestionTargets::default();
+    for (person, faces) in persons.iter().enumerate() {
+        for faces in &faces.clusters {
+            let faces: Vec<GraphFace<'_>> = faces.iter().map(graph_face).collect();
+            targets.add_cluster(person, &faces);
+        }
+    }
+    let found = unnamed.iter().enumerate().flat_map(|(index, cluster)| {
+        let faces: Vec<GraphFace<'_>> = cluster.faces.iter().map(graph_face).collect();
+        let photos: Vec<i64> = cluster.faces.iter().map(|face| face.file_id).collect();
+        let candidate = SuggestionCandidate {
+            faces: &faces,
+            photos: &photos,
+            blocked_for: &cluster.blocked_for,
+        };
+        match person {
+            Some(person) => targets
+                .suggest_to(person, index, &candidate)
+                .into_iter()
+                .collect(),
+            None => targets.suggest_to_anyone(index, &candidate),
+        }
+    });
+    let found = found.collect();
+    let ranked = match person {
+        Some(_) => rank_for_person(found),
+        None => rank_for_everyone(found),
+    };
+    ranked
+        .into_iter()
+        .map(|suggestion| (suggestion.person, suggestion.candidate))
+        .collect()
+}
+
+#[test]
+fn close_unnamed_clusters_are_suggested_closest_first() {
+    let clusters = [
+        unnamed(&[(20, 30.0), (21, 32.0), (22, 34.0), (23, 36.0), (24, 38.0)]),
+        unnamed(&[
+            (25, 150.0),
+            (26, 152.0),
+            (27, 154.0),
+            (28, 156.0),
+            (29, 158.0),
+        ]),
+        unnamed(&[(30, 10.0), (31, 12.0), (32, 14.0), (33, 16.0), (34, 18.0)]),
+    ];
+
+    assert_eq!(
+        suggested(&[alice()], &clusters, Some(0)),
+        vec![(0, 2), (0, 0)]
+    );
+}
+
+#[test]
+fn clusters_well_below_the_bar_are_not_suggested() {
+    let clusters = [
+        unnamed(&[(20, -44.0), (21, -46.0)]),
+        unnamed(&[(22, -51.0), (23, -53.0)]),
+    ];
+
+    assert_eq!(suggested(&[alice()], &clusters, Some(0)), vec![(0, 0)]);
+}
+
+#[test]
+fn clusters_closer_to_another_person_are_left_to_them() {
+    let bob = person(&[&[(9, 40.0), (10, 42.0), (11, 44.0), (12, 46.0)]]);
+    let clusters = [unnamed(&[(20, 38.0), (21, 40.0)])];
+
+    assert_eq!(suggested(&[alice(), bob], &clusters, Some(0)), vec![]);
+}
+
+#[test]
+fn clusters_rejected_for_a_person_are_never_suggested_to_them() {
+    let mut cluster = unnamed(&[(20, 10.0), (21, 12.0)]);
+    cluster.blocked_for.insert(0);
+
+    assert_eq!(suggested(&[alice()], &[cluster], Some(0)), vec![]);
+}
+
+#[test]
+fn clusters_sharing_photos_with_the_person_are_not_suggested() {
+    let clusters = [unnamed(&[(1, 10.0), (21, 12.0)])];
+
+    assert_eq!(suggested(&[alice()], &clusters, Some(0)), vec![]);
+}
+
+#[test]
+fn bigger_clusters_come_before_closer_single_faces() {
+    let clusters = [
+        unnamed(&[(20, 3.0)]),
+        unnamed(&[(21, 20.0), (22, 22.0), (23, 24.0), (24, 26.0), (25, 28.0)]),
+    ];
+
+    assert_eq!(suggested(&[alice()], &clusters, Some(0)), vec![(0, 1)]);
+}
+
+#[test]
+fn everyone_gets_their_closest_cluster() {
+    let bob = person(&[&[(9, 120.0), (10, 122.0), (11, 124.0), (12, 126.0)]]);
+    let clusters = [
+        unnamed(&[(20, 20.0), (21, 22.0)]),
+        unnamed(&[(22, 123.0), (23, 125.0)]),
+        unnamed(&[(24, 5.0), (25, 7.0)]),
+    ];
+
+    assert_eq!(
+        suggested(&[alice(), bob], &clusters, None),
+        vec![(1, 1), (0, 2)]
+    );
 }

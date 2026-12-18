@@ -340,6 +340,9 @@ class ClusterFeedbackService<T> {
   Future<List<ClusterSuggestion>> getAllLargePersonSuggestions() async {
     final personsMap = await PersonService.instance.getPersonsMap();
     if (personsMap.isEmpty) return [];
+    if (flagService.clusteringV2) {
+      return _getAllGraphSuggestions(personsMap);
+    }
     try {
       final allClusterIdsToCountMapFuture = mlDataDB.clusterIdToFaceCount();
       final personToClusterIDsFuture = mlDataDB.getPersonToClusterIDs();
@@ -882,6 +885,60 @@ class ClusterFeedbackService<T> {
     }
   }
 
+  Future<List<ClusterSuggestion>> _getAllGraphSuggestions(
+    Map<String, PersonEntity> personsMap,
+  ) async {
+    final graphSuggestions = await (await mlDataDB.store).graphSuggestions(
+      rejectedFaces: await PersonService.instance.getRejectedFaceIDsByPerson(),
+    );
+    final suggestionClusterIDs = graphSuggestions
+        .map((suggestion) => suggestion.clusterId)
+        .toSet();
+    final fileIdToClusterID = await mlDataDB.getFileIdToClusterIDSetForCluster(
+      suggestionClusterIDs,
+    );
+    final clusterIdToFaceIDs = await mlDataDB.getClusterToFaceIDs(
+      suggestionClusterIDs,
+    );
+    final clusterIDToFiles = <String, List<EnteFile>>{};
+    final allFiles = await SearchService.instance.getAllFilesForSearch();
+    for (final file in allFiles) {
+      final clusterIds = fileIdToClusterID[file.uploadedFileID];
+      for (final cluster in clusterIds ?? const <String>{}) {
+        clusterIDToFiles.putIfAbsent(cluster, () => []).add(file);
+      }
+    }
+
+    final finalSuggestions = <ClusterSuggestion>[];
+    for (final suggestion in graphSuggestions) {
+      final person = personsMap[suggestion.personId];
+      final files = clusterIDToFiles[suggestion.clusterId];
+      final faceIDs = clusterIdToFaceIDs[suggestion.clusterId];
+      if (person == null ||
+          person.data.isIgnored ||
+          files == null ||
+          faceIDs == null) {
+        continue;
+      }
+      finalSuggestions.add(
+        ClusterSuggestion(
+          person,
+          suggestion.clusterId,
+          -suggestion.margin,
+          true,
+          files,
+          faceIDs.toList(growable: false),
+        ),
+      );
+    }
+    try {
+      await _sortSuggestionsOnDistanceToPerson(finalSuggestions);
+    } catch (e, s) {
+      _logger.severe("Error in sorting graph suggestions", e, s);
+    }
+    return finalSuggestions;
+  }
+
   Set<String> _selectPersonIDsForAllPeopleSuggestions(
     Map<String, PersonEntity> personsMap,
     Map<String, Set<String>> personToClusterIDs,
@@ -1270,6 +1327,16 @@ class ClusterFeedbackService<T> {
     double maxMeanDistance = 0.65,
     double goodMeanDistance = 0.45,
   }) async {
+    if (flagService.clusteringV2) {
+      final graphSuggestions = await (await mlDataDB.store).graphSuggestions(
+        personId: p.remoteID,
+        rejectedFaces: {p.remoteID: p.data.rejectedFaceIDs},
+      );
+      return [
+        for (final suggestion in graphSuggestions)
+          (suggestion.clusterId, -suggestion.margin, true),
+      ];
+    }
     final w = (kDebugMode ? EnteWatch('getSuggestions') : null)?..start();
     final allClusterIdsToCountMap = await mlDataDB.clusterIdToFaceCount();
     final ignoredClusters = await mlDataDB.getPersonIgnoredClusters(p.remoteID);
