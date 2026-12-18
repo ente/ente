@@ -2629,6 +2629,8 @@
   "@magic": {
     "description": "Section header for magic search results"
   },
+  "makeAPhotobook": "Make a photobook",
+  "makeYourBook": "Make your book",
   "manageDeviceStorage": "Manage device cache",
   "manageDeviceStorageDesc": "Review and clear local storage",
   "manageFamily": "Manage family",
@@ -3197,6 +3199,7 @@
     }
   },
   "pets": "Furry companions",
+  "photobookPreviewCaption": "Your favorite moments, in a book",
   "photoGridSize": "Photo grid size",
   "photoLibraryAddPermissionRequired": "Ente needs permission to save photos and videos to Apple Photos. You can allow access in Settings.",
   "photoLibraryAddPermissionRestricted": "Photo Library access is restricted on this device.",

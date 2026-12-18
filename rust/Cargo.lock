@@ -3014,6 +3014,7 @@ dependencies = [
  "ente-live-photo",
  "ente-location",
  "ente-ml",
+ "ente-photobook",
  "ente-photos",
  "ente-vecdb",
  "flutter_rust_bridge",

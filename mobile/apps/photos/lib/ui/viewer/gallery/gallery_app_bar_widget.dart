@@ -55,9 +55,11 @@ import "package:photos/ui/viewer/gallery/gallery_app_bar_config.dart";
 import "package:photos/ui/viewer/gallery/hooks/add_photos_sheet.dart";
 import "package:photos/ui/viewer/gallery/hooks/album_sort_sheet.dart";
 import "package:photos/ui/viewer/gallery/hooks/edit_album_details_sheet.dart";
+import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart";
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/location/edit_location_sheet.dart";
+import "package:photos/ui/viewer/photobook/photobook_sheet.dart";
 import 'package:photos/utils/dialog_util.dart';
 import "package:photos/utils/file_sort_util.dart";
 import 'package:photos/utils/magic_util.dart';
@@ -392,6 +394,10 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
   Widget _albumCoverAppBar({PreferredSizeWidget? bottom}) {
     final strings = context.strings;
+    final collection = widget.collection;
+    final photobookOrigin = collection != null && flagService.internalUser
+        ? endpointConfig.photobookOrigin
+        : null;
     return AlbumCoverAppBar(
       key: widget.coverAppBarKey,
       collection: widget.collection,
@@ -420,6 +426,22 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
               icon: HugeIcons.strokeRoundedMapsLocation02,
               tooltip: strings.map,
               onTap: showOnMap,
+            ),
+          if (collection != null &&
+              widget.cover != null &&
+              (galleryType == GalleryType.ownedCollection ||
+                  galleryType == GalleryType.sharedCollection) &&
+              photobookOrigin != null &&
+              !collection.isHidden() &&
+              !collection.isArchived() &&
+              hasPhotobookPhotos(
+                GalleryFilesState.maybeOf(context)?.galleryFilesOrNull,
+              ))
+            AlbumCoverActionButton(
+              icon: HugeIcons.strokeRoundedBookOpen01,
+              tooltip: strings.makeAPhotobook,
+              onTap: () =>
+                  showPhotobookSheet(context, collection, photobookOrigin),
             ),
         ],
       ],
