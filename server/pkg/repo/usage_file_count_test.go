@@ -44,6 +44,9 @@ func TestTrashAndRestoreMaintainReadyLockerCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	fileID := insertObjectTestFile(t, db, userID)
+	if _, err := db.Exec(`UPDATE files SET app = 'locker' WHERE file_id = $1`, fileID); err != nil {
+		t.Fatal(err)
+	}
 	linkObjectTestFileToCollection(t, db, firstCollectionID, fileID, userID)
 	linkObjectTestFileToCollection(t, db, secondCollectionID, fileID, userID)
 	repository.TrashRepo.FileLinkRepo = public.NewFileLinkRepo(db)

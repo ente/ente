@@ -1,1 +1,0 @@
-- Added search for note text, usernames, locations, and contact details.

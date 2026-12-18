@@ -27,7 +27,7 @@ export default function MobileTextDialog({
     maxLength,
     multiline = false,
     actionLabel = "Save",
-    isValid,
+    getError,
     onSave,
     onClose,
 }: {
@@ -38,14 +38,15 @@ export default function MobileTextDialog({
     maxLength?: number;
     multiline?: boolean;
     actionLabel?: string;
-    isValid?: (value: string) => boolean;
+    getError?: (value: string) => string | undefined;
     onSave: (value: string) => void;
     onClose: () => void;
 }) {
     const [draft, setDraft] = useState(value);
     const characterCount = Array.from(draft).length;
     const tooLong = maxLength !== undefined && characterCount > maxLength;
-    const canSave = !tooLong && (!isValid || isValid(draft));
+    const error = getError?.(draft);
+    const canSave = !tooLong && !error;
     const [viewport, setViewport] = useState<{ height: number; top: number }>();
     useEffect(() => {
         const visualViewport = window.visualViewport;
@@ -144,14 +145,14 @@ export default function MobileTextDialog({
                         autoFocus
                         fullWidth
                         placeholder={placeholder}
-                        required={isValid && !isValid("")}
                         multiline={multiline}
                         minRows={multiline ? 3 : undefined}
                         maxRows={6}
                         variant="standard"
                         slotProps={{ htmlInput: { "aria-label": title } }}
                         value={draft}
-                        error={tooLong}
+                        error={!canSave}
+                        helperText={error}
                         onChange={(event) =>
                             setDraft(
                                 maxLength === undefined
@@ -172,6 +173,15 @@ export default function MobileTextDialog({
                             }
                         }}
                         sx={{
+                            "& .MuiFormHelperText-root.Mui-error": {
+                                alignSelf: "flex-start",
+                                bgcolor: "#B71C1C",
+                                color: "#FFFFFF",
+                                borderRadius: "8px",
+                                mt: 1,
+                                px: "10px",
+                                py: "4px",
+                            },
                             "& .MuiInput-root": {
                                 minHeight: 54,
                                 bgcolor: "rgba(255,255,255,0.08)",

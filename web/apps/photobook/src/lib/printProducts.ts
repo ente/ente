@@ -1,9 +1,12 @@
-import { BOOK_SIZE_MM } from "./bookFormats";
+import { BOOK_SIZE_MM, MAX_PRINT_PAGES, MIN_PRINT_PAGES } from "./bookFormats";
 import { normalizeBookPages } from "./bookPages";
 import type { BookPage } from "./types";
 
-export const MAX_PRINT_PAGES = 100;
-export const MIN_PRINT_PAGES = 24;
+export {
+    MAX_PRINT_PAGES,
+    MIN_PRINT_PAGES,
+    PRINT_BINDING_PRICES,
+} from "./bookFormats";
 export const MAX_SPINE_TITLE_LENGTH = 150;
 export const NO_PHOTOS_ERROR =
     "Place at least one photo on a page of your book.";
@@ -49,11 +52,6 @@ export const PRINT_BINDINGS: readonly [PrintBinding, ...PrintBinding[]] = [
     "Layflat",
 ];
 
-export const PRINT_BINDING_PRICES: Record<PrintBinding, number> = {
-    Layflat: 99,
-    Softcover: 49,
-};
-
 export function getPrintBindingLabel(binding: PrintBinding) {
     const inches = (BOOK_SIZE_MM / 25.4).toFixed(1);
     return `${binding} (${inches} x ${inches}")`;
@@ -62,6 +60,12 @@ export function getPrintBindingLabel(binding: PrintBinding) {
 export function getSpineTitle(title?: string) {
     const text = title?.trim() ?? "";
     return text === "Untitled photobook (for spine)" ? "" : text;
+}
+
+export function getSpineTitleError(title: string) {
+    return /[0-9#*]\uFE0F?\u20E3|(?![0-9#*])\p{Emoji}/u.test(title)
+        ? "Emojis are not supported"
+        : undefined;
 }
 
 export interface PrintSelection {

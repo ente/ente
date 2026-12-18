@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:collection/collection.dart';
+import 'package:ente_accounts/pages/recovery_key_page.dart';
 import 'package:ente_accounts/services/user_service.dart';
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/codes_updated_event.dart';
@@ -138,6 +139,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   @override
   void initState() {
     super.initState();
+    RecoveryKeyPage.resumeSignup(context, Configuration.instance);
     _codeSortKey = PreferenceService.instance.codeSortKey();
     final savedTag = PreferenceService.instance.lastSelectedTag;
     _filter = savedTag.isEmpty ? CodeFilter.all : CodeFilter.tag(savedTag);

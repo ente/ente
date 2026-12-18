@@ -1085,22 +1085,20 @@ mod tests {
             let onnx = model_asset_spec(model, ModelFormat::Onnx);
             let litert = model_asset_spec(model, ModelFormat::LiteRt);
             assert_eq!(onnx.host, PRODUCTION_MODEL_HOST);
-            match model {
-                Model::FaceDetection | Model::FaceEmbedding | Model::ClipImage => {
-                    assert_eq!(litert.host, INTERNAL_MODEL_HOST);
-                    assert_ne!(litert.key, onnx.key);
-                    assert!(
-                        litert
-                            .files
-                            .iter()
-                            .all(|file| file.name.ends_with(".tflite"))
-                    );
-                }
+            let litert_key = match model {
+                Model::FaceDetection => "yolov5s_face_640_640_rawhead",
+                Model::FaceEmbedding => "mobilefacenet_prelu_fp16w",
+                Model::ClipImage => "mobileclip_s2_image_static_fp16w",
                 _ => {
                     assert_eq!(litert.host, PRODUCTION_MODEL_HOST);
                     assert_eq!(litert.key, onnx.key);
+                    continue;
                 }
-            }
+            };
+            assert_eq!(litert.host, INTERNAL_MODEL_HOST);
+            assert_eq!(litert.key, litert_key);
+            assert_eq!(litert.files.len(), 1);
+            assert_eq!(litert.files[0].name, format!("{litert_key}.tflite"));
         }
     }
 

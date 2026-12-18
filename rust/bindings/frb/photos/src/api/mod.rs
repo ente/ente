@@ -17,4 +17,5 @@ pub mod motion_photo_api;
 pub mod notification_api;
 #[cfg(any(feature = "flutter", frb_expand))]
 pub mod rewind_api;
+pub mod share_api;
 pub mod vecdb_api;

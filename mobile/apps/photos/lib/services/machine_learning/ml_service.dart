@@ -3,6 +3,8 @@ import "dart:io" show File, Platform;
 
 import "package:connectivity_plus/connectivity_plus.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
+import "package:ente_pure_utils/ente_pure_utils.dart"
+    show deleteFileSystemEntityIfPresent;
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:flutter/widgets.dart" show AppLifecycleState, WidgetsBinding;
 import "package:logging/logging.dart";
@@ -1113,6 +1115,9 @@ class MLService {
         caughtUp: caughtUp,
         control: control,
         loadFileIDs: () async => (await _loadFileCreationTimes()).keys,
+        loadRejectedFaces: () async => isLocalGalleryMode
+            ? const {}
+            : await PersonService.instance.getRejectedFaceIDsByPerson(),
       );
     } finally {
       if (isProcessBg) await MLDataDB.releaseVectorIndexes();
@@ -1223,7 +1228,14 @@ class MLService {
       if (indexedOrSkipped) {
         if (pathToDeleteAfterMLProcessing != null) {
           try {
-            await File(pathToDeleteAfterMLProcessing).delete();
+            final deleted = await deleteFileSystemEntityIfPresent(
+              File(pathToDeleteAfterMLProcessing),
+            );
+            if (!deleted) {
+              _logger.info(
+                "Origin file exported for ML was already removed: $pathToDeleteAfterMLProcessing",
+              );
+            }
           } catch (e, s) {
             _logger.warning(
               "Failed to delete origin file exported for ML at $pathToDeleteAfterMLProcessing",

@@ -1,5 +1,9 @@
 import { useBook } from "@/context/book";
-import { getSpineTitle, MAX_SPINE_TITLE_LENGTH } from "@/lib/printProducts";
+import {
+    getSpineTitle,
+    getSpineTitleError,
+    MAX_SPINE_TITLE_LENGTH,
+} from "@/lib/printProducts";
 import { headerButtonSx } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
 import { Box, Tooltip, useMediaQuery } from "@mui/material";
@@ -18,6 +22,7 @@ export default function BookTitleInput({
     const { book, setBook } = useBook("book", "setBook");
     const bookTitle = getSpineTitle(book.title);
     const [title, setTitle] = useState(bookTitle);
+    const titleError = getSpineTitleError(title);
     const editingInline = useRef(false);
 
     useEffect(() => {
@@ -27,9 +32,9 @@ export default function BookTitleInput({
     return (
         <>
             <Tooltip
-                title="Printed on the book's spine"
+                title={titleError ?? "Printed on the book's spine"}
                 describeChild
-                open={focused && !compact && !title.trim()}
+                open={focused && !compact && (!!titleError || !title.trim())}
                 disableFocusListener
                 disableHoverListener
                 disableTouchListener
@@ -38,8 +43,8 @@ export default function BookTitleInput({
                 slotProps={{
                     tooltip: {
                         sx: {
-                            bgcolor: uiColors.surface,
-                            color: uiColors.muted,
+                            bgcolor: titleError ? "#B71C1C" : uiColors.surface,
+                            color: titleError ? "#FFFFFF" : uiColors.muted,
                             fontSize: 14,
                             fontWeight: 400,
                             borderRadius: "8px",
@@ -53,6 +58,7 @@ export default function BookTitleInput({
                 <Box
                     component="input"
                     aria-label="Photobook title"
+                    aria-invalid={!!titleError}
                     value={title}
                     placeholder="Book spine title (optional)"
                     autoComplete="off"
@@ -103,11 +109,14 @@ export default function BookTitleInput({
                         textAlign: "left",
                         bgcolor: "transparent",
                         border: "1px solid #484848",
+                        borderColor: titleError ? uiColors.danger : undefined,
                         borderRadius: headerButtonSx.borderRadius,
                         outline: "none",
                         transition: "border-color 120ms ease",
                         "&:enabled:focus, &:enabled:active": {
-                            borderColor: "#707070",
+                            borderColor: titleError
+                                ? uiColors.danger
+                                : "#707070",
                         },
                         "&:disabled": { opacity: 0.45 },
                     }}
@@ -120,6 +129,7 @@ export default function BookTitleInput({
                     placeholder="Spine title (optional)"
                     value={bookTitle}
                     maxLength={MAX_SPINE_TITLE_LENGTH}
+                    getError={getSpineTitleError}
                     onSave={(value) =>
                         setBook((previous) => ({
                             ...previous,

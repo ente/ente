@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import Foundation
   import Security
 
@@ -8,6 +8,7 @@
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "io.ente.auth.autofill",
         kSecAttrAccount as String: "snapshot",
+        kSecUseDataProtectionKeychain as String: true,
         kSecAttrSynchronizable as String: false,
         kSecAttrAccessGroup as String: Bundle.main.object(
           forInfoDictionaryKey: "EnteAutoFillKeychainGroup") as! String,

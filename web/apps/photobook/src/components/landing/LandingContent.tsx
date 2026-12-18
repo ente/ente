@@ -7,6 +7,7 @@ import {
 import { currencySymbol } from "@/lib/pricing";
 import { PRINT_BINDING_PRICES } from "@/lib/printProducts";
 import { EnteLogo } from "ente-base/components/EnteLogo";
+import { PhotobookLogo } from "ente-photobook/PhotobookLogo";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import LandingImportControls from "./LandingImportControls";
 import { bookScenes } from "./bookScenes";
@@ -114,8 +115,7 @@ export default function LandingContent() {
             <nav className="on-green">
                 <div className="wrap">
                     <a className="brand" href="#">
-                        <img src="/ente-branding.svg" alt="ente" />
-                        <span className="green-bg">photobook</span>
+                        <PhotobookLogo />
                     </a>
                 </div>
             </nav>

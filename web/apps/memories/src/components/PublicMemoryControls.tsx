@@ -303,17 +303,19 @@ export const LaneProgressSlider: React.FC<LaneProgressSliderProps> = ({
 };
 
 interface ProgressIndicatorProps {
+    fills?: number[];
     total: number;
     current: number;
     paused: boolean;
     duration: number;
-    onComplete: () => void;
+    onComplete?: () => void;
     isVideo?: boolean;
     compact?: boolean;
     minimal?: boolean;
 }
 
 export const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
+    fills,
     total,
     current,
     paused,
@@ -359,6 +361,7 @@ export const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
         >
             {segments.map((i) => (
                 <ProgressBar
+                    fill={fills?.[i]}
                     key={
                         i === current
                             ? `active-${current}-${duration}`
@@ -387,6 +390,7 @@ export const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
 };
 
 interface ProgressBarProps {
+    fill?: number;
     state: "past" | "active" | "future";
     paused: boolean;
     duration: number;
@@ -398,6 +402,7 @@ interface ProgressBarProps {
 }
 
 const ProgressBar: React.FC<ProgressBarProps> = ({
+    fill,
     state,
     paused,
     duration,
@@ -426,9 +431,15 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             <Box
                 onAnimationEnd={state === "active" ? onComplete : undefined}
                 style={
-                    state === "active"
-                        ? { animationPlayState: paused ? "paused" : "running" }
-                        : undefined
+                    fill !== undefined
+                        ? { width: `${fill * 100}%`, animation: "none" }
+                        : state === "active"
+                          ? {
+                                animationPlayState: paused
+                                    ? "paused"
+                                    : "running",
+                            }
+                          : undefined
                 }
                 sx={{
                     position: "absolute",

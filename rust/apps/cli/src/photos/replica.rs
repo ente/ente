@@ -1,14 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result};
-use ente_core::{
-    Session, b64,
-    crypto::{Key, hash},
-};
+use ente_core::{Session, b64, crypto::Key};
 use ente_photos::{
     collections::{self, Collection, RemoteCollection},
     files::{self, File, RemoteFile},
     source::Documents,
+    sync::{self, Metadata},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -48,70 +46,39 @@ pub struct Record<R> {
 pub type AlbumRecord = Record<RemoteCollection>;
 pub type FileRecord = Record<RemoteFile>;
 
-impl<R: Serialize> Record<R> {
-    fn receive<E: RecordError>(
+impl<R> Record<R> {
+    fn receive(
         remote: R,
         previous: Option<Self>,
-        parent_key: &[u8],
         failed_inputs: &mut HashSet<String>,
-        decrypt: impl FnOnce(&R) -> std::result::Result<(Key, Documents), E>,
+        decode: impl FnOnce(&R, Option<&str>) -> Result<Metadata, sync::Error>,
     ) -> Result<Self> {
-        let mut input = serde_json::to_value(&remote)?;
-        if let Some(object) = input.as_object_mut() {
-            object.retain(|name, _| {
-                [
-                    "encryptedKey",
-                    "keyDecryptionNonce",
-                    "kekEncryptedKey",
-                    "kekKeyDecryptionNonce",
-                    "pqEncryptedKey",
-                    "pqWrappedEncryptedKey",
-                    "name",
-                    "encryptedName",
-                    "nameDecryptionNonce",
-                    "metadata",
-                    "magicMetadata",
-                    "pubMagicMetadata",
-                    "sharedMagicMetadata",
-                ]
-                .contains(&name.as_str())
-            });
-            for name in [
-                "metadata",
-                "magicMetadata",
-                "pubMagicMetadata",
-                "sharedMagicMetadata",
-            ] {
-                if let Some(object) = object
-                    .get_mut(name)
-                    .and_then(serde_json::Value::as_object_mut)
-                {
-                    object.retain(|name, _| {
-                        ["encryptedData", "decryptionHeader", "data", "header"]
-                            .contains(&name.as_str())
-                    });
-                }
+        let cached = previous
+            .as_ref()
+            .filter(|record| {
+                record.documents.is_some() || failed_inputs.contains(&record.input_hash)
+            })
+            .map(|record| record.input_hash.as_str());
+        let (key, documents, input_hash, failure) = match decode(&remote, cached)? {
+            Metadata::Cached => {
+                let mut previous = previous.context("missing cached record")?;
+                previous.remote = remote;
+                return Ok(previous);
             }
-        }
-        let input_hash = b64::encode(&hash::hash(
-            &serde_json::to_vec(&input)?,
-            Some(32),
-            Some(parent_key),
-        )?);
-        if let Some(mut previous) = previous
-            && previous.input_hash == input_hash
-            && (previous.documents.is_some() || failed_inputs.contains(&input_hash))
-        {
-            previous.remote = remote;
-            return Ok(previous);
-        }
-        let (key, documents, failure) = match decrypt(&remote) {
-            Ok((key, documents)) => (Some(b64::encode(key.as_bytes())), Some(documents), None),
-            Err(error) if error.is_record_failure() => {
+            Metadata::Opened {
+                key,
+                documents,
+                input_hash,
+            } => (
+                Some(b64::encode(key.as_bytes())),
+                Some(documents),
+                input_hash,
+                None,
+            ),
+            Metadata::Unreadable { error, input_hash } => {
                 failed_inputs.insert(input_hash.clone());
-                (None, None, Some(error.to_string()))
+                (None, None, input_hash, Some(error.to_string()))
             }
-            Err(error) => return Err(error.into()),
         };
         Ok(Self {
             remote,
@@ -132,51 +99,6 @@ impl<R: Serialize> Record<R> {
             self.key.as_deref().context("decrypted record has no key")?,
         )?)?;
         Ok((key, documents))
-    }
-}
-
-trait RecordError: std::error::Error + Send + Sync + 'static {
-    fn is_record_failure(&self) -> bool;
-}
-
-fn decryption_failure(error: &ente_core::crypto::Error) -> bool {
-    use ente_core::crypto::Error::*;
-    matches!(
-        error,
-        InvalidKeyLength { .. }
-            | InvalidNonceLength { .. }
-            | InvalidHeaderLength { .. }
-            | CiphertextTooShort { .. }
-            | DecryptionFailed
-            | StreamPullFailed
-            | StreamTruncated
-            | StreamTrailingData
-            | SealedBoxOpenFailed
-    )
-}
-
-impl RecordError for ente_collections::Error {
-    fn is_record_failure(&self) -> bool {
-        use ente_collections::Error::*;
-        match self {
-            Decode(_)
-            | MissingEncryptedKey
-            | MissingKeyDecryptionNonce
-            | InvalidCollection { .. } => true,
-            Crypto(error) => decryption_failure(error),
-            _ => false,
-        }
-    }
-}
-
-impl RecordError for files::Error {
-    fn is_record_failure(&self) -> bool {
-        match self {
-            Self::Base64(_) => true,
-            Self::Crypto(error) => decryption_failure(error),
-            Self::Collections(error) => error.is_record_failure(),
-            _ => false,
-        }
     }
 }
 
@@ -239,14 +161,9 @@ impl<'a> Replica<'a> {
                 continue;
             }
             let previous = self.album_record(id)?;
-            let parent_key = if remote.owner.id == session.user_id {
-                session.master_key.as_bytes().as_slice()
-            } else {
-                session.secret_key.as_bytes().as_slice()
-            };
             let record =
-                Record::receive(remote, previous, parent_key, &mut self.failed_inputs, |r| {
-                    collections::decrypt(r, session)
+                Record::receive(remote, previous, &mut self.failed_inputs, |r, cached| {
+                    sync::collection(session, r, cached)
                 })?;
             changes.push((id, Some(record)));
         }
@@ -291,17 +208,11 @@ impl<'a> Replica<'a> {
         if previous.documents.is_some() && previous.failure.is_none() {
             return Ok(());
         }
-        let parent_key = if previous.remote.owner.id == session.user_id {
-            session.master_key.as_bytes().as_slice()
-        } else {
-            session.secret_key.as_bytes().as_slice()
-        };
         let record = Record::receive(
             previous.remote.clone(),
             Some(previous),
-            parent_key,
             &mut self.failed_inputs,
-            |r| collections::decrypt(r, session),
+            |r, cached| sync::collection(session, r, cached),
         )?;
         self.db.write(|tx| save_album(tx, record, self.user_id))?;
         Ok(())
@@ -337,13 +248,10 @@ impl<'a> Replica<'a> {
                         continue;
                     }
                     let previous = self.file_record(album.id, id)?;
-                    let record = Record::receive(
-                        remote,
-                        previous,
-                        album.key.as_bytes(),
-                        &mut self.failed_inputs,
-                        |r| files::decrypt(r, &album.key),
-                    )?;
+                    let record =
+                        Record::receive(remote, previous, &mut self.failed_inputs, |r, cached| {
+                            sync::file(&album.key, r, cached)
+                        })?;
                     changes.push((id, Some(record)));
                 }
                 self.db.write(|tx| {
@@ -379,9 +287,8 @@ impl<'a> Replica<'a> {
                 let record = Record::receive(
                     previous.remote.clone(),
                     Some(previous),
-                    album.key.as_bytes(),
                     &mut self.failed_inputs,
-                    |r| files::decrypt(r, &album.key),
+                    |r, cached| sync::file(&album.key, r, cached),
                 )?;
                 self.db
                     .write(|tx| save_file(tx, album.id, record, self.user_id))?;
@@ -393,11 +300,8 @@ impl<'a> Replica<'a> {
     pub fn album_record(&self, id: i64) -> Result<Option<AlbumRecord>> {
         Ok(self.db.read(|db| {
             Ok(db
-                .query_row(
-                    "SELECT record FROM photos_collections WHERE id=?1",
-                    [id],
-                    |r| read_json(r, 0),
-                )
+                .prepare_cached("SELECT record FROM photos_collections WHERE id=?1")?
+                .query_row([id], |r| read_json(r, 0))
                 .optional()?)
         })?)
     }
@@ -405,11 +309,8 @@ impl<'a> Replica<'a> {
     pub fn file_record(&self, album: i64, id: i64) -> Result<Option<FileRecord>> {
         Ok(self.db.read(|db| {
             Ok(db
-                .query_row(
-                    "SELECT record FROM photos_files WHERE collection_id=?1 AND id=?2",
-                    params![album, id],
-                    |r| read_json(r, 0),
-                )
+                .prepare_cached("SELECT record FROM photos_files WHERE collection_id=?1 AND id=?2")?
+                .query_row(params![album, id], |r| read_json(r, 0))
                 .optional()?)
         })?)
     }
@@ -586,10 +487,15 @@ fn save_album(
         }
     };
     let json = encode(&record)?;
-    tx.execute(
+    let mut upsert = tx.prepare_cached(
         "INSERT INTO photos_collections(id,name,updated_at,record) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET name=coalesce(excluded.name,photos_collections.name),updated_at=excluded.updated_at,record=excluded.record WHERE excluded.record!=photos_collections.record OR coalesce(excluded.name,photos_collections.name) IS NOT photos_collections.name",
-        params![record.remote.id, name, record.remote.updation_time, json],
     )?;
+    upsert.execute(params![
+        record.remote.id,
+        name,
+        record.remote.updation_time,
+        json
+    ])?;
     Ok(())
 }
 
@@ -610,17 +516,17 @@ fn save_file(
         }
     };
     let json = encode(&record)?;
-    tx.execute(
+    let mut upsert = tx.prepare_cached(
         "INSERT INTO photos_files VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(collection_id,id) DO UPDATE SET name=coalesce(excluded.name,photos_files.name),updated_at=excluded.updated_at,record=excluded.record,failed=excluded.failed WHERE excluded.updated_at>=photos_files.updated_at AND (excluded.record!=photos_files.record OR coalesce(excluded.name,photos_files.name) IS NOT photos_files.name OR excluded.failed!=photos_files.failed)",
-        params![
-            album,
-            record.remote.id,
-            name,
-            record.remote.updation_time,
-            json,
-            record.failure.is_some()
-        ],
     )?;
+    upsert.execute(params![
+        album,
+        record.remote.id,
+        name,
+        record.remote.updation_time,
+        json,
+        record.failure.is_some()
+    ])?;
     Ok(())
 }
 

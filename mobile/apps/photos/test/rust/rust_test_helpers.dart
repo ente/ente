@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:ente_frb/session.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts/types.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 

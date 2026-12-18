@@ -3,15 +3,15 @@ use ente_photos::memories;
 use ente_photos::memories::CityLookup;
 pub use ente_photos::memories::{
     BaseLocation, BaseMemory, Birthday, CachedTrip, ClipMemoryType, LocalDate, MemoriesRequest,
-    Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, OneDay, PeopleActivity,
-    PeopleMemory, PeopleMemoryType, Period, ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip,
-    SmartMemories, Special, SpecialFormat, ThenAndNow, TimeMemory, TripDetection, TripMemory,
-    TripName,
+    Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, MemoryPhotoFraming,
+    MemoryPhotoPose, OneDay, PeopleActivity, PeopleMemory, PeopleMemoryType, Period,
+    ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip, SmartMemories, Special, SpecialFormat,
+    ThenAndNow, TimeMemory, TripDetection, TripMemory, TripName,
 };
 use flutter_rust_bridge::frb;
 
 use super::location_api::LocationIndex;
-use super::ml_db_api::{MlDbError, MlStore};
+use super::ml_db_api::{ImageFaceBoxes, MlDbError, MlStore};
 use crate::frb_generated::RustAutoOpaque;
 
 pub fn select_memory_video_end_card_photos(photo_slots: Vec<bool>) -> Option<Vec<u32>> {
@@ -26,6 +26,51 @@ pub fn is_junk_album_name(name: String) -> bool {
 #[frb(sync)]
 pub fn is_screenshot_name(name: String) -> bool {
     memories::is_screenshot_name(&name)
+}
+
+#[frb(mirror(MemoryPhotoPose))]
+pub struct _MemoryPhotoPose {
+    pub scale: f64,
+    pub dx: f64,
+    pub dy: f64,
+}
+
+#[frb(mirror(MemoryPhotoFraming))]
+pub struct _MemoryPhotoFraming {
+    pub start: MemoryPhotoPose,
+    pub end: MemoryPhotoPose,
+    pub decode_scale: f64,
+    pub fills: bool,
+}
+
+#[frb(sync)]
+pub fn plan_memory_photo_framing(
+    metadata_aspect: f64,
+    viewport_aspect: f64,
+    faces: Option<ImageFaceBoxes>,
+    person: Option<String>,
+    safe_top: f64,
+    safe_bottom: f64,
+    reverse: bool,
+) -> MemoryPhotoFraming {
+    memories::plan_memory_photo_framing(
+        metadata_aspect,
+        viewport_aspect,
+        faces.as_ref(),
+        person.as_deref(),
+        safe_top,
+        safe_bottom,
+        reverse,
+    )
+}
+
+#[frb(sync)]
+pub fn memory_video_scale(
+    video_aspect: f64,
+    poster_aspect: Option<f64>,
+    viewport_aspect: f64,
+) -> f64 {
+    memories::memory_video_scale(video_aspect, poster_aspect, viewport_aspect)
 }
 
 #[frb(mirror(Coordinate))]

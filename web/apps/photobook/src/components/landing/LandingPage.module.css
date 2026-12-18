@@ -114,23 +114,6 @@
     justify-content: space-between;
     height: var(--nav);
 }
-.landing :global(:is(.brand)) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.landing :global(:is(.brand img)) {
-    height: 22px;
-}
-.landing :global(:is(.brand span)) {
-    font:
-        400 30px/1 "Gochi Hand",
-        cursive;
-    color: var(--green);
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    transform: translateY(2px);
-}
 .landing :global(:is(.btn)) {
     display: inline-flex;
     align-items: center;
@@ -282,19 +265,6 @@
     height: var(--pg);
 }
 
-.landing :global(:is(.pg)::after) {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    pointer-events: none;
-}
-.landing :global(:is(.pg.l)::after) {
-    right: 0;
-}
-.landing :global(:is(.pg.r)::after) {
-    left: 0;
-}
 .landing :global(:is(.print)) {
     position: absolute;
     z-index: 3;
@@ -459,6 +429,7 @@
     --ns: 12;
     --edge: clamp(10px, calc(var(--pg) * 0.045), 22px);
     --hinge: clamp(14px, calc(var(--pg) * 0.045), 30px);
+    --hinge-overlap: 0.75px;
     --cover: clamp(3px, calc(var(--pg) * 0.008), 5px);
     --cover-overhang: 4px;
     --cover-shadow:
@@ -491,9 +462,10 @@
     position: absolute;
     top: calc(-1 * var(--cover-overhang));
     bottom: calc(-1 * var(--cover-overhang));
-    background: linear-gradient(180deg, #fbf6ea, #e3dac6);
+    background: var(--book-cover-board);
     box-shadow:
         inset 0 1px 0 #fff,
+        0 1px #e3dac6,
         var(--cover-shadow);
 }
 .landing :global(:is(.opener .cover-board)) {
@@ -530,28 +502,29 @@
 }
 .landing :global(:is(.opener .cover-board.l)) {
     left: calc(-1 * var(--cover-overhang));
-    right: calc(50% + var(--hinge) / 2);
+    right: calc(50% + var(--hinge) / 2 - var(--hinge-overlap));
 }
 .landing :global(:is(.opener .cover-board.r)) {
-    left: calc(50% + var(--hinge) / 2);
+    left: calc(50% + var(--hinge) / 2 - var(--hinge-overlap));
     right: calc(-1 * var(--cover-overhang));
 }
 .landing :global(:is(.opener .cover-curve)) {
     position: absolute;
-    left: 50%;
+    left: calc(50% - var(--hinge-overlap));
     top: calc(-1 * var(--cover-overhang));
     height: calc(100% + var(--cover-overhang) * 2);
-    width: calc(var(--hinge) * var(--hw) + 0.15px);
-    transform-origin: 0 0;
+    width: calc(var(--hinge) * var(--hw) + 2 * var(--hinge-overlap));
+    transform-origin: var(--hinge-overlap) 0;
     transform-style: preserve-3d;
     transform: translateX(calc(var(--hinge) * var(--hx)))
         translateZ(calc(-1 * var(--edge) - var(--hinge) * var(--hz)))
         rotateY(var(--ha));
     background: linear-gradient(
         180deg,
-        #bdb6aa calc(100% - var(--hinge) * 0.3),
+        var(--book-spine-color) calc(100% - var(--hinge) * 0.3),
         var(--hc)
     );
+    box-shadow: 0 1px var(--hc);
 }
 .landing :global(:is(.opener .cover-curve))::after {
     content: "";
@@ -566,8 +539,9 @@
     clip-path: polygon(
         calc(2 * var(--cover)) 0,
         calc(100% - 2 * var(--cover)) 0,
-        calc(100% - var(--cover) * (2 - var(--he))) 100%,
-        calc(var(--cover) * (2 + var(--hs))) 100%
+        calc(100% - var(--cover) * (2 - var(--he)) - var(--hinge-overlap) / 2)
+            100%,
+        calc(var(--cover) * (2 + var(--hs)) + var(--hinge-overlap) / 2) 100%
     );
     box-shadow: inset 0 -0.5px 0 rgba(60, 45, 24, 0.2);
 }
@@ -599,30 +573,6 @@
 .landing :global(:is(.opener .pg.r)::before) {
     border-left: 1px solid rgba(255, 255, 255, 0.65);
 }
-.landing :global(:is(.opener .pg.l)::after) {
-    width: 6%;
-    z-index: 2;
-    background: linear-gradient(
-        90deg,
-        rgba(30, 24, 16, 0),
-        rgba(30, 24, 16, 0.01) 55%,
-        rgba(30, 24, 16, 0.025) 88%,
-        rgba(30, 24, 16, 0.06)
-    );
-    box-shadow: inset -1px 0 0 rgba(30, 24, 16, 0.05);
-}
-.landing :global(:is(.opener .pg.r)::after) {
-    width: 6%;
-    z-index: 2;
-    background: linear-gradient(
-        270deg,
-        rgba(30, 24, 16, 0),
-        rgba(30, 24, 16, 0.01) 55%,
-        rgba(30, 24, 16, 0.025) 88%,
-        rgba(30, 24, 16, 0.06)
-    );
-    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
-}
 
 .landing :global(:is(.opener .bookstage)) {
     margin-top: 0;
@@ -649,13 +599,6 @@
 .landing :global(:is(nav.on-white)) {
     background: #fff;
 }
-.landing :global(:is(nav.on-green .brand img)) {
-    filter: brightness(0) invert(1);
-}
-.landing :global(:is(nav.on-green .brand span)) {
-    color: var(--yellow);
-}
-
 .landing :global(:is(section)) {
     padding: 128px 0;
 }
@@ -1382,7 +1325,7 @@
     content: "";
     position: absolute;
     inset: calc(-1 * var(--cover));
-    background: linear-gradient(180deg, #fbf6ea, #e3dac6);
+    background: var(--book-cover-board);
     box-shadow:
         inset 0 0.5px 0 #fff,
         inset 0 -0.5px 0 rgba(60, 45, 24, 0.12),
@@ -1892,12 +1835,6 @@
 }
 
 @media (max-width: 900px) {
-    .landing :global(:is(.brand img)) {
-        height: 18px;
-    }
-    .landing :global(:is(.brand span)) {
-        font-size: 24px;
-    }
     .landing :global(:is(.opener)) {
         display: flex;
         flex-direction: column;
@@ -1937,7 +1874,7 @@
         color: #17130f;
         text-decoration-color: rgba(23, 19, 15, 0.35);
     }
-    .landing :global(:is(nav.on-green .brand img)) {
+    .landing :global(:is(nav.on-green .brand svg)) {
         filter: none;
     }
     .landing :global(:is(.mobile-hero-book)) {
@@ -2051,11 +1988,9 @@
 .landing :global(:is(nav.on-green)) {
     background: transparent;
 }
-.landing :global(:is(nav .brand img)) {
+.landing :global(:is(nav .brand svg)) {
+    color: black;
     filter: brightness(0) invert(1);
-}
-.landing :global(:is(nav .brand span)) {
-    color: var(--yellow);
 }
 .landing :global(:is(.looks > .wrap > h2)),
 .landing :global(:is(.steps > .wrap > h2)),
@@ -2067,8 +2002,7 @@
 .landing :global(:is(.opener .hero h1)),
 .landing :global(:is(.bookw)),
 .landing :global(:is(.linkbtn)),
-.landing :global(:is(nav .brand img)),
-.landing :global(:is(nav .brand span)),
+.landing :global(:is(nav .brand svg)),
 .landing :global(:is(.album)) {
     transition:
         color 0.45s ease-in-out,
@@ -2091,27 +2025,8 @@
 .landing :global(:is(.anim body:not(.splashed) nav.on-white)) {
     background: transparent;
 }
-.landing :global(:is(.anim body:not(.splashed) nav .brand img)) {
+.landing :global(:is(.anim body:not(.splashed) nav .brand svg)) {
     filter: none;
-}
-.landing :global(:is(.anim body:not(.splashed) nav .brand span)) {
-    color: #17b02f;
-}
-.landing :global(:is(.brand)) {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-}
-.landing :global(:is(.brand span)) {
-    transform: none;
-    margin: -1px 0 0 3px;
-}
-.landing :global(:is(nav .brand span)),
-.landing :global(:is(nav.on-green .brand span)) {
-    color: #e6ff79;
-}
-.landing :global(:is(.anim body:not(.splashed) nav .brand span)) {
-    color: #17b02f;
 }
 .landing :global(:is(nav .wrap)) {
     align-items: flex-start;
@@ -2294,14 +2209,7 @@
     border-radius: inherit;
     box-shadow: inset 0 0 0 1px rgba(60, 45, 24, 0.08);
     background:
-        linear-gradient(
-            90deg,
-            rgba(255, 255, 255, 0.06),
-            transparent 2.8%,
-            rgba(0, 0, 0, 0.05) 3.6%,
-            rgba(255, 255, 255, 0.07) 4.2%,
-            transparent 5%
-        ),
+        var(--book-cover-bevel), var(--book-cover-crease),
         linear-gradient(145deg, rgba(255, 255, 255, 0.06), transparent 50%);
 }
 .landing :global(:is(.pricing .odet)) {
@@ -2715,14 +2623,6 @@
         justify-content: center;
         padding-top: 32px;
     }
-    .landing :global(:is(nav .brand)) {
-        align-items: center;
-    }
-    .landing :global(:is(nav .brand span)) {
-        margin-top: 3px;
-        margin-left: 0;
-        line-height: 1;
-    }
     .landing :global(:is(nav.on-foot .brand)) {
         transform: none;
     }
@@ -2929,12 +2829,6 @@
 @media (min-width: 901px) {
     .landing :global(:is(nav.on-green .wrap)) {
         justify-content: center;
-    }
-    .landing :global(:is(nav.on-green .brand)) {
-        align-items: center;
-    }
-    .landing :global(:is(nav.on-green .brand span)) {
-        margin-left: 0;
     }
     .landing :global(:is(nav.on-green .brand)) {
         translate: 0 36px;

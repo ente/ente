@@ -410,15 +410,14 @@ class _SettingsBody extends StatelessWidget {
             await routeToPage(context, const VideoStreamingSettingsPage());
           },
         ),
-        if (flagService.enableMultiCast)
-          _buildMenuItem(
-            title: context.strings.castSessions,
-            icon: HugeIcons.strokeRoundedTvSmart,
-            showOnlyLoadingState: true,
-            onTap: () async {
-              await openCastSettingsPage(context);
-            },
-          ),
+        _buildMenuItem(
+          title: context.strings.castSessions,
+          icon: HugeIcons.strokeRoundedTvSmart,
+          showOnlyLoadingState: true,
+          onTap: () async {
+            await openCastSettingsPage(context);
+          },
+        ),
         _buildMapsMenuItem(context),
       ],
     );

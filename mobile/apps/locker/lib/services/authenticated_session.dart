@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ente_base/models/accounts.dart';
+import 'package:ente_frb/session.dart';
 import 'package:locker/service_locator.dart';
 import 'package:locker/services/configuration.dart';
 import 'package:locker/src/rust/third_party/ente_frb_lib/accounts.dart';

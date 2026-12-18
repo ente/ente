@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:ente_account_settings/account_settings.dart";
 import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -19,16 +20,17 @@ import "../../account/accounts_test_support.dart";
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final client = _SecurityClient();
-  final requests = client.detailsRequests;
+  final host = _SecurityHost();
+  final requests = host.detailsRequests;
 
   setUpAll(() async {
     FlutterSecureStorage.setMockInitialValues({
       Configuration.tokenKey: "token",
       Configuration.keyKey: "a2V5",
     });
+    AccountSettings.instance.init(host: host);
     await initializeAccountsTest(
-      client,
+      FakeAccountsClient(),
       initialPreferences: {
         Configuration.userIDKey: 1,
         Configuration.hasSecureTokenKey: true,
@@ -173,12 +175,14 @@ void main() {
   });
 }
 
-class _SecurityClient extends FakeAccountsClient {
+class _SecurityHost extends Fake implements AccountSettingsHost, Session {
   final detailsRequests = <Completer<String>>[];
 
   @override
-  Future<String> accountDetailsJson({required String token}) {
-    expect(token, "token");
+  Session session() => this;
+
+  @override
+  Future<String> accountDetailsJson() {
     final request = Completer<String>();
     detailsRequests.add(request);
     return request.future;

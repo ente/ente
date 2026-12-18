@@ -10,13 +10,18 @@ pub use types::{
 
 #[frb(non_opaque)]
 pub enum ContactsError {
+    Network { message: String },
     Other { message: String },
 }
 
 impl From<ente_contacts::Error> for ContactsError {
     fn from(error: ente_contacts::Error) -> Self {
-        Self::Other {
-            message: ente_core::error::chain(&error),
+        let message = ente_core::error::chain(&error);
+        match error {
+            ente_contacts::Error::Http(ente_core::http::Error::Network(_)) => {
+                Self::Network { message }
+            }
+            _ => Self::Other { message },
         }
     }
 }

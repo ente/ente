@@ -40,6 +40,26 @@
       }
     }
   },
+  "litert_runtime": {
+    "version": "2.4.1",
+    "libraries": {
+      "aarch64-apple-darwin": {
+        "url": "https://storage.googleapis.com/litert/binaries/2.4.1/macos_arm64/libLiteRt.dylib",
+        "size": 8459760,
+        "sha256": "ec90ef9bce0d1b469613d89b5f1553a0fde4cd01caf47ea137d387ac99300e91"
+      },
+      "x86_64-unknown-linux-gnu": {
+        "url": "https://storage.googleapis.com/litert/binaries/2.4.1/linux_x86_64/libLiteRt.so",
+        "size": 9486440,
+        "sha256": "4c7e2a4d63b9c83d43bd89eeea5826cec38947763031881658a442a96fdc5e15"
+      },
+      "aarch64-unknown-linux-gnu": {
+        "url": "https://storage.googleapis.com/litert/binaries/2.4.1/linux_arm64/libLiteRt.so",
+        "size": 7452104,
+        "sha256": "4b118879f95f6abe71032d07ff30ca74563e470c286df571d6337c102632a90c"
+      }
+    }
+  },
   "models": {
     "face_detection": {
       "file_name": "yolov5s_face_640_640_static_b1.onnx",

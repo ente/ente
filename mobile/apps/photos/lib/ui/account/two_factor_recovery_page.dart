@@ -7,14 +7,14 @@ import "package:photos/ui/components/alert_bottom_sheet.dart";
 
 class TwoFactorRecoveryPage extends StatefulWidget {
   final AccountsClient client;
-  final String sessionID;
+  final LoginChallenge challenge;
   final TwoFactorRecoveryResponse recoveryResponse;
   final TwoFactorType type;
 
   const TwoFactorRecoveryPage(
     this.client,
     this.type,
-    this.sessionID,
+    this.challenge,
     this.recoveryResponse, {
     super.key,
   });
@@ -72,7 +72,7 @@ class _TwoFactorRecoveryPageState extends State<TwoFactorRecoveryPage> {
                     context,
                     widget.client,
                     widget.type,
-                    widget.sessionID,
+                    widget.challenge,
                     _recoveryKeyController.text,
                     widget.recoveryResponse,
                   );

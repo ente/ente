@@ -1,1 +1,0 @@
-- See a photo's resolution in megapixels with `photos file view`.

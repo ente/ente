@@ -1,0 +1,163 @@
+:root {
+    --book-spine-dip: 2px;
+    --book-cover-board: linear-gradient(180deg, #fbf6ea, #e3dac6);
+    --book-spine-color: #d2ccbf;
+    --book-cover-crease: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.06),
+        transparent 2.8%,
+        rgba(0, 0, 0, 0.05) 3.6%,
+        rgba(255, 255, 255, 0.07) 4.2%,
+        transparent 5%
+    );
+    --book-cover-top: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.19),
+        rgba(255, 255, 255, 0.1) 0.23%,
+        rgba(255, 255, 255, 0.035) 0.47%,
+        transparent 0.91%
+    );
+    --book-cover-shadow:
+        rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.24) 0.2%,
+        rgba(0, 0, 0, 0.1) 0.47%, transparent 0.9%;
+    --book-cover-bevel:
+        var(--book-cover-top),
+        linear-gradient(
+            to top,
+            rgba(255, 255, 255, 0.08),
+            rgba(0, 0, 0, 0.38) 0.24%,
+            rgba(0, 0, 0, 0.16) 0.52%,
+            transparent 1.05%
+        ),
+        linear-gradient(to left, var(--book-cover-shadow));
+}
+
+[data-preview-cover] {
+    background: var(--book-cover-board);
+    border-radius: 0.46%;
+    overflow: hidden;
+}
+
+[data-preview-cover]::before,
+[data-preview-cover]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+
+[data-preview-cover]::before {
+    background: var(--book-cover-bevel);
+}
+
+[data-preview-cover]::after {
+    background: var(--book-cover-crease);
+    opacity: 0.9;
+}
+
+[data-preview-cover="back"] {
+    background: #f5f5f5;
+}
+
+[data-preview-cover="back"]::before {
+    background:
+        var(--book-cover-top),
+        linear-gradient(
+            to right,
+            rgba(0, 0, 0, 0.19),
+            rgba(255, 255, 255, 0.34) 0.23%,
+            rgba(255, 255, 255, 0.12) 0.47%,
+            transparent 0.91%
+        ),
+        linear-gradient(to top, var(--book-cover-shadow));
+}
+
+[data-preview-cover="back"]::after {
+    transform: scaleX(-1);
+}
+
+[data-preview-board] {
+    isolation: isolate;
+    --hinge-shading: #b5ac9c 1.5%, #e5dcc9 2.4%;
+}
+
+[data-preview-board="right"] {
+    --hinge-shading: #e9e0cd 1.5%, #f6efdf 2.4%;
+}
+
+[data-preview-board]::before,
+[data-preview-board]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 2px 0 0 2px;
+    clip-path: polygon(
+        0 0,
+        97.3% 0,
+        97.9% calc(0.15 * var(--book-spine-dip)),
+        98.6% calc(0.85 * var(--book-spine-dip)),
+        99.1% var(--book-spine-dip),
+        100% var(--book-spine-dip),
+        100% calc(100% - var(--book-spine-dip)),
+        99.1% calc(100% - var(--book-spine-dip)),
+        98.6% calc(100% - 0.85 * var(--book-spine-dip)),
+        97.9% calc(100% - 0.15 * var(--book-spine-dip)),
+        97.3% 100%,
+        0 100%
+    );
+}
+
+[data-preview-board="right"]::before,
+[data-preview-board="right"]::after {
+    transform: scaleX(-1);
+}
+
+[data-preview-board]::before {
+    background: linear-gradient(#ece7dc, #b3ac9c);
+}
+
+[data-preview-board]::after {
+    top: 1px;
+    bottom: 1px;
+    background:
+        linear-gradient(
+            to left,
+            var(--book-spine-color),
+            #cbc3b3 0.9%,
+            var(--hinge-shading),
+            transparent 3.4%
+        ),
+        var(--book-cover-board);
+    box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.06);
+}
+
+[data-spine-edge]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 6%;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+        var(--spine-direction),
+        rgba(30, 24, 16, 0),
+        rgba(30, 24, 16, 0.01) 55%,
+        rgba(30, 24, 16, 0.025) 88%,
+        rgba(30, 24, 16, 0.06)
+    );
+}
+
+[data-spine-edge="right"]::after {
+    --spine-direction: 90deg;
+    right: 0;
+    box-shadow: inset -1px 0 0 rgba(30, 24, 16, 0.05);
+}
+
+[data-spine-edge="left"]::after {
+    --spine-direction: 270deg;
+    left: 0;
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
+}

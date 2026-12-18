@@ -3,8 +3,6 @@ import {
     AlertCircleIcon,
     ArrowAllDirectionIcon,
     ArrowDown01Icon,
-    ArrowLeft01Icon,
-    ArrowRight01Icon,
     ArrowRight02Icon,
     BookOpen01Icon,
     Cancel01Icon,
@@ -82,12 +80,6 @@ export const CloseSidebarIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 );
 export const OpenSidebarIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={PanelLeftOpenIcon} />,
-);
-export const ChevronLeftIcon = forwardRef<SVGSVGElement, SvgIconProps>(
-    (props, ref) => <AppIcon {...props} ref={ref} icon={ArrowLeft01Icon} />,
-);
-export const ChevronRightIcon = forwardRef<SVGSVGElement, SvgIconProps>(
-    (props, ref) => <AppIcon {...props} ref={ref} icon={ArrowRight01Icon} />,
 );
 export const ChevronDownIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={ArrowDown01Icon} />,

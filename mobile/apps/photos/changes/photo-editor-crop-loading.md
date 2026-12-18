@@ -1,0 +1,1 @@
+- Fixed crop and rotate in the photo editor taking several seconds to open on some phones.

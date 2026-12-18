@@ -2,7 +2,9 @@ use super::*;
 use mockito::{Matcher, Server};
 use serde::Deserialize;
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 
+use crate::models::UpdatedKeyAttr;
 use crate::test_support::{SetupSrpPayload, SrpState, make_client, parse_request_body, srp_proofs};
 
 const TOTP_SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -151,44 +153,6 @@ fn enrollment_verifies_the_supplied_secret_and_window() {
         verify_totp("MY", "287082", 59),
         Err(Error::IncorrectTotp)
     ));
-}
-
-#[tokio::test]
-async fn configure_passkey_recovery_accepts_raw_recovery_key() {
-    let key_gen =
-        auth::generate_keys_with_strength("pw", auth::KeyDerivationStrength::Interactive).unwrap();
-    let recovery_key = hex::decode(&*key_gen.private_key_attributes.recovery_key).unwrap();
-    let expected_recovery_key = recovery_key.clone();
-
-    let mut server = Server::new_async().await;
-    let configure = server
-        .mock("POST", "/users/two-factor/passkeys/configure-recovery")
-        .match_header("x-auth-token", "session-token")
-        .match_header("x-client-package", "io.ente.photos")
-        .with_status(200)
-        .match_request(move |request| {
-            let payload: ConfigurePasskeyRecoveryPayload = parse_request_body(request);
-            let cipher = b64::decode(&payload.user_secret_cipher).unwrap();
-            let nonce = b64::decode(&payload.user_secret_nonce).unwrap();
-            let decrypted = secretbox::decrypt(
-                &cipher,
-                &crypto::Nonce::try_from_slice(&nonce).unwrap(),
-                &crypto::Key::try_from_slice(&expected_recovery_key).unwrap(),
-            )
-            .unwrap();
-            payload.secret == PASSKEY_SECRET && b64::encode(&decrypted) == PASSKEY_SECRET
-        })
-        .create_async()
-        .await;
-
-    let client = make_client(server.url());
-    client.set_auth_token(Some("session-token".into()));
-
-    configure_passkey_recovery(&client, PASSKEY_SECRET, &recovery_key)
-        .await
-        .unwrap();
-
-    configure.assert_async().await;
 }
 
 #[tokio::test]
@@ -351,15 +315,13 @@ async fn change_password_updates_srp_and_keys() {
     let client = make_client(server.url());
     client.set_auth_token(Some("session-token".into()));
 
-    let result = change_password_with_strength(
-        &client,
-        ChangePasswordParams {
-            password: Zeroizing::new("new-password".into()),
-            master_key: SecretVec::new(master_key),
-            key_attributes,
-            log_out_other_devices: true,
-        },
-        KeyDerivationStrength::Interactive,
+    let result = security::change_password_with_strength(
+        &client.api,
+        &crypto::Key::try_from_slice(&master_key).unwrap(),
+        "new-password",
+        &key_attributes,
+        true,
+        auth::KeyDerivationStrength::Interactive,
     )
     .await
     .unwrap();
@@ -443,6 +405,8 @@ async fn passkey_management_only_configures_recovery_when_needed() {
             .await;
         let configure = server
             .mock("POST", "/users/two-factor/passkeys/configure-recovery")
+            .match_header("x-auth-token", "session-token")
+            .match_header("x-client-package", "io.ente.photos")
             .expect(usize::from(!enabled))
             .match_request(move |request| {
                 let payload: ConfigurePasskeyRecoveryPayload = parse_request_body(request);
@@ -464,8 +428,10 @@ async fn passkey_management_only_configures_recovery_when_needed() {
             .with_body(r#"{"accountsUrl":"https://accounts.ente.io","accountsToken":"a+b/="}"#)
             .create_async()
             .await;
+        let client = make_client(server.url());
+        client.set_auth_token(Some("session-token".into()));
         assert_eq!(
-            passkey_management_url(&make_client(server.url()), &recovery_key)
+            passkey_management_url(&client, &recovery_key)
                 .await
                 .unwrap(),
             "https://accounts.ente.io/passkeys?token=a%2Bb%2F%3D"
@@ -484,9 +450,6 @@ async fn rejects_malformed_recovery_key_bytes() {
             .err()
             .unwrap(),
         enable_two_factor(&client, TOTP_SECRET, &[0; 16], "123456")
-            .await
-            .unwrap_err(),
-        configure_passkey_recovery(&client, PASSKEY_SECRET, &[0; 16])
             .await
             .unwrap_err(),
         passkey_management_url(&client, &[0; 16]).await.unwrap_err(),

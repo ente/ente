@@ -3,7 +3,7 @@ import {
     albumImportIssue,
     type AlbumImportIssue,
 } from "@/lib/ente/import-error";
-import { splitImageFiles } from "@/lib/imageFormats";
+import type { AlbumSource, PhotosHandoff } from "@/lib/ente/types";
 import { useRouter } from "next/router";
 import {
     createContext,
@@ -17,11 +17,7 @@ import {
 } from "react";
 
 type EnteDialogStage = "closed" | "url" | "password" | "replace";
-
-interface AlbumImportOptions {
-    linkDeviceToken?: string;
-    confirmReplacement?: boolean;
-}
+type ImportSource = "photos" | "link" | "files";
 
 function usePhotoImportSession() {
     const router = useRouter();
@@ -33,7 +29,6 @@ function usePhotoImportSession() {
         processingProgress,
         skippedOnRestore,
         clearSkippedOnRestore,
-        setAppView,
         setDeliveryDestination,
         loading,
     } = useBook(
@@ -43,7 +38,6 @@ function usePhotoImportSession() {
         "processingProgress",
         "skippedOnRestore",
         "clearSkippedOnRestore",
-        "setAppView",
         "setDeliveryDestination",
         "loading",
     );
@@ -53,12 +47,14 @@ function usePhotoImportSession() {
     const [skipped, setSkippedPhotos] = useState<{
         unsupported: string[];
         failed?: string[];
+        unreadableCount?: number;
     }>();
     const clearSkippedPhotos = useCallback(() => {
         setSkippedPhotos(undefined);
         if (router.pathname === "/app") clearSkippedOnRestore();
     }, [router.pathname, clearSkippedOnRestore]);
-    const [importActive, setImportActive] = useState(false);
+    const [importSource, setImportSource] = useState<ImportSource>();
+    const importActive = !!importSource;
     const [importCompleted, setImportCompleted] = useState(false);
     const [deliveryCheckPending, setDeliveryCheckPending] = useState(false);
     const dismissDeliveryCheck = useCallback(
@@ -67,7 +63,7 @@ function usePhotoImportSession() {
     );
     useEffect(() => {
         if (importCompleted && hasBook && router.pathname === "/app")
-            setImportActive(false);
+            setImportSource(undefined);
     }, [importCompleted, hasBook, router.pathname]);
     const clearImportCompleted = useCallback(
         () => setImportCompleted(false),
@@ -89,31 +85,51 @@ function usePhotoImportSession() {
     const replacementResolverRef = useRef<((replace: boolean) => void) | null>(
         null,
     );
-    const handoffRef = useRef<{
-        url: string;
-        options: AlbumImportOptions;
-    } | null>(null);
+    const handoffRef = useRef<AlbumSource | null>(null);
+    const [launch, setLaunch] = useState<string | PhotosHandoff>();
 
-    const beginImport = useCallback(() => {
-        if (loading || importingRef.current) return false;
-        importingRef.current = true;
-        setImportActive(true);
-        setImportCompleted(false);
-        setDeliveryCheckPending(false);
-        setImporting(true);
-        setImportError(null);
-        setSkippedPhotos(undefined);
-        setEnteError(null);
-        setEnteStage("closed");
-        setAppView("edit");
-        void router.push("/app");
-        return true;
-    }, [loading, router, setAppView]);
+    useEffect(() => {
+        const readLaunch = () => {
+            if (window.location.pathname !== "/app") return;
+            const params = new URLSearchParams(window.location.hash.slice(1));
+            const code = params.get("code");
+            const key = params.get("key");
+            const source = code && key ? { code, key } : params.get("album");
+            if (!source) return;
+            window.history.replaceState(
+                { ...window.history.state, as: "/app" },
+                "",
+                "/app",
+            );
+            setLaunch(source);
+        };
+        readLaunch();
+        window.addEventListener("hashchange", readLaunch);
+        return () => window.removeEventListener("hashchange", readLaunch);
+    }, [router.pathname]);
+
+    const beginImport = useCallback(
+        (source: ImportSource) => {
+            if (loading || importingRef.current) return false;
+            importingRef.current = true;
+            setImportSource(source);
+            setImportCompleted(false);
+            setDeliveryCheckPending(false);
+            setImporting(true);
+            setImportError(null);
+            setSkippedPhotos(undefined);
+            setEnteError(null);
+            setEnteStage("closed");
+            if (router.pathname !== "/app") void router.push("/app");
+            return true;
+        },
+        [loading, router],
+    );
 
     const dismissImport = useCallback(() => {
         if (importingRef.current) return;
         setSkippedPhotos(undefined);
-        setImportActive(false);
+        setImportSource(undefined);
         setImportError(null);
         setEnteError(null);
         retryFilesRef.current = [];
@@ -126,7 +142,9 @@ function usePhotoImportSession() {
     }, []);
 
     const closeEnteDialog = useCallback(() => {
-        setEnteUrl(handoffRef.current?.url ?? "");
+        setEnteUrl(
+            typeof handoffRef.current === "string" ? handoffRef.current : "",
+        );
         setEnteStage("closed");
     }, []);
 
@@ -144,34 +162,45 @@ function usePhotoImportSession() {
         [],
     );
 
+    const confirmReplacement = useCallback(
+        () =>
+            new Promise<boolean>((resolve) => {
+                replacementResolverRef.current = resolve;
+                setEnteStage("replace");
+            }),
+        [],
+    );
+
     const importEnteAlbum = useCallback(
-        async (albumUrl: string, options: AlbumImportOptions = {}) => {
-            const url = albumUrl.trim();
-            if (!url) {
+        async (source: AlbumSource) => {
+            if (!source) {
                 setEnteError({
                     message: "Paste the album link first.",
                     canRetry: false,
                 });
                 return;
             }
-            if (!beginImport()) return;
-            setEnteUrl(url);
-            handoffRef.current = { url, options };
+            const fromPhotos = typeof source !== "string";
+            if (!beginImport(fromPhotos ? "photos" : "link")) return;
+            handoffRef.current = source;
             retryFilesRef.current = [];
 
             try {
-                const { prepareEnteAlbum } = await import("@/lib/ente/import");
-                const { credentials, files, skippedPhotos } =
-                    await prepareEnteAlbum(
-                        url,
-                        requestPassword,
-                        options.linkDeviceToken,
-                    );
+                const { openEnteAlbum, listAlbumPhotos } =
+                    await import("@/lib/ente/import");
+                const album = await openEnteAlbum(source, requestPassword);
+                if (fromPhotos) handoffRef.current = album;
+                const { files, skippedPhotos, unreadableCount } =
+                    await listAlbumPhotos(album);
                 setEnteStage("closed");
                 setVerifyingPassword(false);
-                if (!files.length && skippedPhotos.length > 0) {
-                    setSkippedPhotos({ unsupported: skippedPhotos });
-                    setImportActive(false);
+                const skipped = { unsupported: skippedPhotos, unreadableCount };
+                if (
+                    !files.length &&
+                    (skippedPhotos.length || unreadableCount)
+                ) {
+                    setSkippedPhotos(skipped);
+                    setImportSource(undefined);
                     handoffRef.current = null;
                     return;
                 }
@@ -179,19 +208,13 @@ function usePhotoImportSession() {
                     throw new Error(
                         "This album has no photos we can import. Add photos to the album, then try again.",
                     );
-                if (hasBook && options.confirmReplacement) {
-                    const replace = await new Promise<boolean>((resolve) => {
-                        replacementResolverRef.current = resolve;
-                        setEnteStage("replace");
-                    });
-                    if (!replace) {
-                        setImportActive(false);
-                        handoffRef.current = null;
-                        return;
-                    }
+                if (hasBook && !(await confirmReplacement())) {
+                    setImportSource(undefined);
+                    handoffRef.current = null;
+                    return;
                 }
-                const failed = await addEntePhotos(credentials, files);
-                setSkippedPhotos({ unsupported: skippedPhotos, failed });
+                const failed = await addEntePhotos(album.credentials, files);
+                setSkippedPhotos({ ...skipped, failed });
                 if (failed.length === files.length)
                     throw new Error(
                         "We couldn't prepare any photos from this album.",
@@ -205,11 +228,11 @@ function usePhotoImportSession() {
                 const cancelled =
                     (e as { cancelled?: boolean } | null)?.cancelled === true;
                 if (cancelled) {
-                    setImportActive(false);
+                    setImportSource(undefined);
                     return;
                 }
                 setEnteStage("closed");
-                setEnteError(await albumImportIssue(e));
+                setEnteError(await albumImportIssue(e, fromPhotos));
             } finally {
                 setVerifyingPassword(false);
                 importingRef.current = false;
@@ -218,6 +241,7 @@ function usePhotoImportSession() {
         },
         [
             hasBook,
+            confirmReplacement,
             addEntePhotos,
             requestPassword,
             beginImport,
@@ -225,22 +249,21 @@ function usePhotoImportSession() {
         ],
     );
 
-    const handleImportEnte = useCallback(
-        () =>
-            importEnteAlbum(
-                enteUrl,
-                handoffRef.current
-                    ? {
-                          ...handoffRef.current.options,
-                          linkDeviceToken:
-                              handoffRef.current.url === enteUrl.trim()
-                                  ? handoffRef.current.options.linkDeviceToken
-                                  : undefined,
-                      }
-                    : { confirmReplacement: true },
-            ),
-        [enteUrl, importEnteAlbum],
-    );
+    useEffect(() => {
+        if (router.pathname !== "/app" || loading || importing || !launch)
+            return;
+        setLaunch(undefined);
+        void importEnteAlbum(launch);
+    }, [router.pathname, loading, importing, launch, importEnteAlbum]);
+
+    const handleImportEnte = useCallback(async () => {
+        const album = enteUrl.trim();
+        if (!album || router.pathname === "/app") return importEnteAlbum(album);
+        setLaunch(album);
+        const fragment = new URLSearchParams({ album });
+        if (!(await router.push("/app", `/app#${fragment}`)))
+            setLaunch(undefined);
+    }, [enteUrl, importEnteAlbum, router]);
 
     const handleReplaceBook = useCallback((replace: boolean) => {
         const resolve = replacementResolverRef.current;
@@ -270,6 +293,7 @@ function usePhotoImportSession() {
             if (loading || importingRef.current) return;
             const selected = Array.from(files);
             if (selected.length === 0) return;
+            const { splitImageFiles } = await import("@/lib/imageFormats");
             const { supported, unsupported } = splitImageFiles(selected);
             if (supported.length === 0) {
                 dismissImport();
@@ -277,9 +301,14 @@ function usePhotoImportSession() {
                 return;
             }
 
-            if (!beginImport()) return;
+            if (!beginImport("files")) return;
             retryFilesRef.current = selected;
             try {
+                if (hasBook && !(await confirmReplacement())) {
+                    setImportSource(undefined);
+                    retryFilesRef.current = [];
+                    return;
+                }
                 const failed = await addPhotos(supported, { replace: true });
                 setSkippedPhotos({ unsupported, failed });
                 if (failed.length === supported.length)
@@ -303,6 +332,8 @@ function usePhotoImportSession() {
         },
         [
             loading,
+            hasBook,
+            confirmReplacement,
             addPhotos,
             beginImport,
             dismissImport,
@@ -313,8 +344,10 @@ function usePhotoImportSession() {
     const retryImport = useCallback(() => {
         if (retryFilesRef.current.length > 0)
             return handleFiles(retryFilesRef.current);
-        return handleImportEnte();
-    }, [handleFiles, handleImportEnte]);
+        return handoffRef.current
+            ? importEnteAlbum(handoffRef.current)
+            : undefined;
+    }, [handleFiles, importEnteAlbum]);
 
     const handleDrop = useCallback(
         (e: React.DragEvent) => {
@@ -355,6 +388,7 @@ function usePhotoImportSession() {
         skipped?.unsupported ??
         (router.pathname === "/app" && !importActive ? skippedOnRestore : []);
     const failed = skipped?.failed ?? [];
+    const unreadableCount = skipped?.unreadableCount ?? 0;
     const skippedPhotoNames = [...unsupported, ...failed];
 
     return {
@@ -370,8 +404,8 @@ function usePhotoImportSession() {
         enteError,
         importError,
         skippedPhotoNames,
-        skippedPhotoCount: skippedPhotoNames.length,
-        hasFailedImports: failed.length > 0,
+        skippedPhotoCount: skippedPhotoNames.length + unreadableCount,
+        hasFailedImports: failed.length > 0 || unreadableCount > 0,
         setSkippedPhotos,
         clearSkippedPhotos,
         processingPhotos,
@@ -389,12 +423,14 @@ function usePhotoImportSession() {
         handleDrop,
         handleDragOver,
         handleDragLeave,
-        importActive,
+        importActive: importActive || !!launch,
+        fromFiles: importSource === "files",
+        fromPhotos: typeof launch === "object" || importSource === "photos",
         importCompleted,
         clearImportCompleted,
         deliveryCheckPending,
         dismissDeliveryCheck,
-        importing: importing || (importActive && importCompleted),
+        importing: !!launch || importing || (importActive && importCompleted),
         dismissImport,
         chooseAnotherAlbum,
         retryImport,

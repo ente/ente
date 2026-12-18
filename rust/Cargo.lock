@@ -2477,8 +2477,10 @@ dependencies = [
 name = "ente-cast"
 version = "0.0.0"
 dependencies = [
+ "ente-collections",
  "ente-core",
  "ente-live-photo",
+ "ente-test-support",
  "futures-util",
  "mockito",
  "serde",
@@ -2486,6 +2488,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "uuid",
  "zip",
 ]
 
@@ -2515,7 +2518,7 @@ dependencies = [
 
 [[package]]
 name = "ente-cli"
-version = "0.4.9"
+version = "0.4.10"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2691,6 +2694,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "quick-xml 0.42.0",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2724,6 +2728,7 @@ dependencies = [
 name = "ente-image"
 version = "0.0.0"
 dependencies = [
+ "ente-exif",
  "fast_image_resize",
  "heic_decoder",
  "image",
@@ -2928,6 +2933,16 @@ version = "0.0.0"
 dependencies = [
  "jpeg-encoder",
  "moxcms 0.9.2",
+]
+
+[[package]]
+name = "ente-photobook-layout-wasm"
+version = "0.0.0"
+dependencies = [
+ "ente-photobook",
+ "serde",
+ "tsify",
+ "wasm-bindgen",
 ]
 
 [[package]]

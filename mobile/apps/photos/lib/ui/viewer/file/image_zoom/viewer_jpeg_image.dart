@@ -20,8 +20,9 @@ class ViewerJpegImage extends ImageProvider<ViewerJpegImage> {
   final File file;
   final int width;
   final int height;
+  final int? maxSide;
 
-  ViewerJpegImage.fit(this.file, Size physicalViewport)
+  ViewerJpegImage.fit(this.file, Size physicalViewport, {this.maxSide})
     : width = physicalViewport.width.ceil(),
       height = physicalViewport.height.ceil();
 
@@ -63,8 +64,10 @@ class ViewerJpegImage extends ImageProvider<ViewerJpegImage> {
       source,
       Size(width.toDouble(), height.toDouble()),
     ).destination;
+    final longest = source.longestSide;
+    final limit = (maxSide ?? longest).clamp(1, longest);
     // Skia decodes JPEGs in eighths. Rounding down can soften the fitted image.
-    for (var eighths = 1; eighths < 8; eighths++) {
+    for (var eighths = 1; eighths * longest < 8 * limit; eighths++) {
       final decodeWidth = (source.width * eighths / 8).ceil();
       final decodeHeight = (source.height * eighths / 8).ceil();
       if (decodeWidth >= fitted.width && decodeHeight >= fitted.height) {
@@ -72,8 +75,8 @@ class ViewerJpegImage extends ImageProvider<ViewerJpegImage> {
       }
     }
     return ui.TargetImageSize(
-      width: source.width.toInt(),
-      height: source.height.toInt(),
+      width: (source.width * limit / longest).ceil(),
+      height: (source.height * limit / longest).ceil(),
     );
   }
 
@@ -108,10 +111,11 @@ class ViewerJpegImage extends ImageProvider<ViewerJpegImage> {
       other is ViewerJpegImage &&
       file.path == other.file.path &&
       width == other.width &&
-      height == other.height;
+      height == other.height &&
+      maxSide == other.maxSide;
 
   @override
-  int get hashCode => Object.hash(file.path, width, height);
+  int get hashCode => Object.hash(file.path, width, height, maxSide);
 }
 
 class _ViewerJpegStream extends MultiFrameImageStreamCompleter {

@@ -1,6 +1,5 @@
 plugins {
     id "com.android.library"
-    id "org.jetbrains.kotlin.android"
 }
 
 group = "io.ente.photos.media_extension"
@@ -12,10 +11,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11
     }
 
     defaultConfig {
@@ -37,5 +32,11 @@ android {
                showStandardStreams = true
             }
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
     }
 }

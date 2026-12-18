@@ -1,0 +1,27 @@
+{
+    "manifest_version": 3,
+    "name": "Ente Auth",
+    "version": "0.1.0",
+    "description": "View and copy your Ente Auth codes.",
+    "minimum_chrome_version": "127",
+    "incognito": "not_allowed",
+    "permissions": ["storage"],
+    "action": {
+        "default_popup": "auth.html?popup=1",
+        "default_icon": {
+            "16": "icons/icon-16.png",
+            "32": "icons/icon-32.png",
+            "48": "icons/icon-48.png",
+            "128": "icons/icon-128.png"
+        }
+    },
+    "icons": {
+        "16": "icons/icon-16.png",
+        "32": "icons/icon-32.png",
+        "48": "icons/icon-48.png",
+        "128": "icons/icon-128.png"
+    },
+    "content_security_policy": {
+        "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+    }
+}

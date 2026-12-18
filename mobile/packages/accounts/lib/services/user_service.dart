@@ -28,11 +28,9 @@ import 'package:ente_ui/components/progress_dialog.dart';
 import 'package:ente_ui/pages/base_home_page.dart';
 import 'package:ente_ui/utils/dialog_util.dart';
 import 'package:ente_ui/utils/toast_util.dart';
-import "package:flutter/foundation.dart";
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import "package:uuid/uuid.dart";
 
 typedef PublicKeys = ({String publicKey, String? pqPublicKey});
 
@@ -180,13 +178,17 @@ class UserService {
   }
 
   Future<UserDetails> getUserDetails() async {
+    final email = _config.getEmail();
     final String json;
     try {
-      json = await _withAccountsClient(
-        (client) => client.accountDetailsJson(token: _config.getToken()!),
+      json = await _withCurrentAccount(
+        AccountSettings.instance.host.session().accountDetailsJson,
       );
     } on AccountsError_SessionInvalid {
       throw UnauthorizedError();
+    }
+    if (_config.getEmail() != email) {
+      throw const AccountsError.sessionExpired();
     }
     final userDetails = UserDetails.fromJson(json);
     await _preferences.setString(keyUserDetails, userDetails.toJson());
@@ -236,71 +238,25 @@ class UserService {
     }
   }
 
-  Future<Map<String, dynamic>?> getTokenForPasskeySession(
-    String sessionID,
-  ) async {
-    final response = await _withAccountsClient(
-      (client) => client.pollPasskey(sessionId: sessionID),
+  Future<LoginResult?> pollPasskey(LoginChallenge challenge) {
+    return _withAccountsClient(
+      (client) => client.pollPasskey(challenge: challenge),
     );
-    return response?.toMap();
   }
 
   Future<void> onPassKeyVerified(
     BuildContext? context,
-    Map response, {
-    Uint8List? keyEncryptionKey,
-  }) async {
+    LoginResult result,
+  ) async {
     final ProgressDialog? dialog = context != null && context.mounted
         ? createProgressDialog(context, context.strings.pleaseWait)
         : null;
     await dialog?.show();
     try {
-      final userPassword = _config.getVolatilePassword();
-      await _saveConfiguration(response);
-      if (userPassword == null) {
-        await dialog?.hide();
-        if (context == null || !context.mounted) {
-          return;
-        }
-        // ignore: unawaited_futures
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (BuildContext _) {
-              return PasswordReentryPage(_config, _homePage);
-            },
-          ),
-          (route) => false,
-        );
-        return;
-      } else {
-        Widget page;
-        if (_config.hasEncryptedToken()) {
-          await unlockAccount(
-            userPassword,
-            _config.getKeyAttributes()!,
-            keyEncryptionKey: keyEncryptionKey,
-          );
-          unawaited(autoAttributePendingSource());
-          _config.resetVolatilePassword();
-          page = _homePage;
-        } else {
-          throw Exception("unexpected response during passkey verification");
-        }
-        await dialog?.hide();
-        if (context == null || !context.mounted) {
-          return;
-        }
-
-        // ignore: unawaited_futures
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (BuildContext _) {
-              return page;
-            },
-          ),
-          (route) => false,
-        );
-        return;
+      final page = await _loginPage(result);
+      await dialog?.hide();
+      if (context != null && context.mounted) {
+        _showLoginPage(context, page);
       }
     } catch (e) {
       _logger.severe(e);
@@ -317,7 +273,7 @@ class UserService {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      final response = await _withAccountsClient(
+      final result = await _withAccountsClient(
         (client) => client.verifyEmail(
           email: _config.getEmail()!,
           code: ott,
@@ -327,48 +283,11 @@ class UserService {
         ),
       );
       await dialog.hide();
-      Widget page;
-      final String passkeySessionID = response.passkeySessionId ?? "";
-      String twoFASessionID = response.twoFactorSessionId ?? "";
-      if (twoFASessionID.isEmpty) {
-        twoFASessionID = response.twoFactorSessionIdV2 ?? "";
-      }
-      if (passkeySessionID.isNotEmpty) {
-        final accountsUrl = response.accountsUrl!;
-        page = PasskeyPage(
-          _config,
-          passkeySessionID,
-          totp2FASessionID: twoFASessionID,
-          accountsUrl: accountsUrl,
-          redirectUrl: _config.appIdentity.passkeyRedirectUrl,
-          clientPackage: _config.appIdentity.clientPackageName,
-        );
-      } else if (twoFASessionID.isNotEmpty) {
-        page = TwoFactorAuthenticationPage(twoFASessionID);
-      } else {
-        await _saveConfiguration(response.toMap());
-        if (_config.hasEncryptedToken()) {
-          if (isResettingPasswordScreen) {
-            page = RecoveryPage(_config, _homePage);
-          } else {
-            page = PasswordReentryPage(_config, _homePage);
-          }
-        } else {
-          page = PasswordEntryPage(_config, PasswordEntryMode.set, _homePage);
-        }
-      }
-      if (!context.mounted) {
-        return;
-      }
-      // ignore: unawaited_futures
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (BuildContext context) {
-            return page;
-          },
-        ),
-        (route) => route.isFirst,
+      final page = await _loginPage(
+        result,
+        isResettingPasswordScreen: isResettingPasswordScreen,
       );
+      if (context.mounted) _showLoginPage(context, page);
     } catch (e) {
       await dialog.hide();
       _logger.severe(e);
@@ -416,7 +335,10 @@ class UserService {
     await dialog.show();
     try {
       final userID = _config.getUserID();
-      await AccountSettings.instance.host.changeEmail(email, ott);
+      await AccountSettings.instance.host.session().changeEmail(
+        email: email,
+        ott: ott,
+      );
       if (_config.getUserID() != userID || _config.getToken() == null) {
         await dialog.hide();
         return;
@@ -440,151 +362,115 @@ class UserService {
     }
   }
 
-  Future<SignupKeys> generateKey(String password) {
-    return _withAccountsClient(
-      (client) => client.generateSignupKeys(
-        password: password,
-        srpUserId: const Uuid().v4(),
-      ),
-    );
+  Future<SignupResult> finishSignup(Signup signup) {
+    return _withAccountsClient((client) => client.finishSignup(signup: signup));
   }
 
-  Future<void> setAttributes(SignupKeys result) async {
-    final keyAttributes = await _withAccountsClient(
-      (client) => client.completeSignup(
-        email: _config.getEmail()!,
-        token: _config.getToken()!,
-        keyAttributes: result.keyAttributes,
-        srp: result.srp,
-      ),
-    );
-    await _config.setKey(result.masterKey);
-    await _config.setSecretKey(result.secretKey);
+  Future<void> saveSignup(SignupResult result) async {
+    await _config.setUserID(result.userId.toInt());
     await _config.setKeyAttributes(
-      KeyAttributes.fromMap(keyAttributes.toMap()),
+      KeyAttributes.fromMap(result.keyAttributes.toMap()),
     );
-    Bus.instance.fire(SignedInEvent());
+    await _saveUnlockedAccount(result.account);
+    unawaited(autoAttributeSource(isSignUp: true));
   }
 
-  Future<SrpAttributes> getSrpAttributes(String email) {
-    return _withAccountsClient(
-      (client) => client.getSrpAttributes(email: email),
-    );
+  Future<PasswordLogin?> prepareLogin(String email) {
+    return _withAccountsClient((client) => client.prepareLogin(email: email));
   }
 
-  Future<Uint8List> unlockAccount(
+  Future<void> unlockAccount(
     String password,
     KeyAttributes attributes, {
-    Uint8List? keyEncryptionKey,
+    String? srpEmail,
   }) async {
+    final response = AuthResponse(
+      id: _config.getUserID()!,
+      keyAttributes: accountsKeyAttributes(attributes.toMap()),
+      encryptedToken: _config.getEncryptedToken(),
+      pqEncryptedToken: _config.getPqEncryptedToken(),
+      token: _config.hasEncryptedToken() ? null : _config.getToken(),
+    );
     final result = await _withAccountsClient(
-      (client) => client.unlock(
-        response: AuthResponse(
-          id: _config.getUserID()!,
-          keyAttributes: accountsKeyAttributes(attributes.toMap()),
-          encryptedToken: _config.getEncryptedToken(),
-          pqEncryptedToken: _config.getPqEncryptedToken(),
-          token: _config.hasEncryptedToken() ? null : _config.getToken(),
-        ),
+      (client) => client.unlockWithPassword(
+        response: response,
         password: password,
-        keyEncryptionKey: keyEncryptionKey,
+        srpEmail: srpEmail,
       ),
     );
+    await _saveUnlockedAccount(result);
+  }
+
+  Future<Widget> _loginPage(
+    LoginResult result, {
+    bool isResettingPasswordScreen = false,
+  }) async {
+    switch (result) {
+      case LoginResult_Signup():
+        return PasswordEntryPage.signup(_config, result, _homePage);
+      case LoginResult_SecondFactor():
+        if (result.passkeySessionId != null) {
+          return PasskeyPage(_config, result);
+        }
+        return TwoFactorAuthenticationPage(result.challenge);
+      case LoginResult_PasswordRequired(:final response):
+        await _saveLogin(response);
+        if (isResettingPasswordScreen) {
+          return RecoveryPage(_config, _homePage);
+        }
+        return PasswordReentryPage(_config, _homePage);
+      case LoginResult_Unlocked(:final response, :final account):
+        await _saveLogin(response);
+        await _saveUnlockedAccount(account);
+        unawaited(autoAttributePendingSource());
+        return _homePage;
+    }
+  }
+
+  Future<void> _saveUnlockedAccount(UnlockedAccount result) async {
     await _config.setKey(result.masterKey);
     await _config.setSecretKey(result.secretKey);
     await _config.setToken(result.token);
     Bus.instance.fire(SignedInEvent());
-    return result.loginKey;
   }
 
-  Future<void> setupSrp(Uint8List loginKey) => _withAccountsClient(
-    (client) => client.setupSrp(
-      token: _config.getToken()!,
-      srpUserId: const Uuid().v4(),
-      loginKey: loginKey,
-    ),
-  );
-
-  Future<void> verifyEmailViaPassword(
+  Future<void> loginWithPassword(
     BuildContext? context,
-    SrpAttributes srpAttributes,
+    PasswordLogin login,
     String userPassword,
     ProgressDialog dialog,
   ) async {
     final result = await _withAccountsClient(
-      (client) => client.loginWithPassword(
-        attributes: srpAttributes,
-        password: userPassword,
-      ),
+      (client) =>
+          client.loginWithPassword(login: login, password: userPassword),
     );
-    final keyEncryptionKey = result.keyEncryptionKey;
-    Widget page;
-    final response = result.response;
-    final String passkeySessionID = response.passkeySessionId ?? "";
-    String twoFASessionID = response.twoFactorSessionId ?? "";
-    if (twoFASessionID.isEmpty) {
-      twoFASessionID = response.twoFactorSessionIdV2 ?? "";
-    }
-    _config.setVolatilePassword(userPassword);
-    if (passkeySessionID.isNotEmpty) {
-      final accountsUrl = response.accountsUrl!;
-      page = PasskeyPage(
-        _config,
-        passkeySessionID,
-        totp2FASessionID: twoFASessionID,
-        accountsUrl: accountsUrl,
-        keyEncryptionKey: keyEncryptionKey,
-        redirectUrl: _config.appIdentity.passkeyRedirectUrl,
-        clientPackage: _config.appIdentity.clientPackageName,
-      );
-    } else if (twoFASessionID.isNotEmpty) {
-      page = TwoFactorAuthenticationPage(
-        twoFASessionID,
-        keyEncryptionKey: keyEncryptionKey,
-      );
-    } else {
-      await _saveConfiguration(response.toMap());
-      if (_config.hasEncryptedToken()) {
-        await unlockAccount(
-          userPassword,
-          _config.getKeyAttributes()!,
-          keyEncryptionKey: keyEncryptionKey,
-        );
-        unawaited(autoAttributePendingSource());
-        _config.resetVolatilePassword();
-        page = _homePage;
-      } else {
-        throw Exception("unexpected response during email verification");
-      }
-    }
+    final page = await _loginPage(result);
     await dialog.hide();
     if (context != null && context.mounted) {
-      // ignore: unawaited_futures
+      _showLoginPage(context, page);
+    }
+  }
+
+  void _showLoginPage(BuildContext context, Widget page) {
+    unawaited(
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (BuildContext context) {
-            return page;
-          },
-        ),
+        MaterialPageRoute(builder: (_) => page),
         identical(page, _homePage)
             ? (route) => false
             : (route) => route.isFirst,
-      );
-    }
+      ),
+    );
   }
 
   Future<void> changePassword(
     String password, {
     required bool logoutOtherDevices,
   }) async {
-    final attributes = await _withAccountsClient(
-      (client) => client.changePassword(
-        token: _config.getToken()!,
+    final host = AccountSettings.instance.host;
+    final attributes = await _withCurrentAccount(
+      () => host.session().changePassword(
         password: password,
-        masterKey: _config.getKey()!,
-        keyAttributes: accountsKeyAttributes(
-          _config.getKeyAttributes()!.toMap(),
-        ),
+        keyAttributes: host.keyAttributes,
         logOutOtherDevices: logoutOtherDevices,
       ),
     );
@@ -606,48 +492,42 @@ class UserService {
         recoveryKey: recoveryKey,
       ),
     );
-    await _config.setKey(result.masterKey);
-    await _config.setSecretKey(result.secretKey);
-    await _config.setToken(result.token);
-    Bus.instance.fire(SignedInEvent());
+    await _saveUnlockedAccount(result);
   }
 
-  Future<String> passkeyManagementUrl() => _withAccountsClient(
-    (client) => client.passkeyManagementUrl(
-      token: _config.getToken()!,
-      recoveryKey: _config.getRecoveryKey(),
-    ),
+  Future<String> passkeyManagementUrl() => _withCurrentAccount(
+    AccountSettings.instance.host.session().passkeyManagementUrl,
   );
+
+  Future<T> _withCurrentAccount<T>(Future<T> Function() request) async {
+    final userID = _config.getUserID();
+    final token = _config.getToken();
+    final origin = _config.getHttpEndpoint();
+    final result = await request();
+    if (_config.getUserID() != userID ||
+        _config.getHttpEndpoint() != origin ||
+        _config.getToken() != token) {
+      throw const AccountsError.sessionExpired();
+    }
+    return result;
+  }
 
   Future<void> verifyTwoFactor(
     BuildContext context,
-    String sessionID,
-    String code, {
-    Uint8List? keyEncryptionKey,
-  }) async {
+    LoginChallenge challenge,
+    String code,
+  ) async {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
-      final response = await _withAccountsClient(
-        (client) => client.verifyTotp(sessionId: sessionID, code: code),
+      final result = await _withAccountsClient(
+        (client) => client.verifyTotp(challenge: challenge, code: code),
       );
+      final page = await _loginPage(result);
       await dialog.hide();
-      await _saveConfiguration(response.toMap());
       if (context.mounted) {
         showShortToast(context, context.strings.authenticationSuccessful);
-        // ignore: unawaited_futures
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (BuildContext context) {
-              return PasswordReentryPage(
-                _config,
-                _homePage,
-                keyEncryptionKey: keyEncryptionKey,
-              );
-            },
-          ),
-          (route) => route.isFirst,
-        );
+        _showLoginPage(context, page);
       }
     } catch (e) {
       await dialog.hide();
@@ -715,7 +595,7 @@ class UserService {
 
   Future<void> recoverTwoFactor(
     BuildContext context,
-    String sessionID,
+    LoginChallenge challenge,
     TwoFactorType type,
   ) async {
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
@@ -723,7 +603,7 @@ class UserService {
     try {
       final client = _getAccountsClient();
       final response = await client.getTwoFactorRecovery(
-        sessionId: sessionID,
+        challenge: challenge,
         twoFactorType: type,
       );
       await dialog.hide();
@@ -732,7 +612,7 @@ class UserService {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (BuildContext context) {
-              return TwoFactorRecoveryPage(client, type, sessionID, response);
+              return TwoFactorRecoveryPage(client, type, challenge, response);
             },
           ),
           (route) => route.isFirst,
@@ -781,7 +661,7 @@ class UserService {
     BuildContext context,
     AccountsClient client,
     TwoFactorType type,
-    String sessionID,
+    LoginChallenge challenge,
     String recoveryKey,
     TwoFactorRecoveryResponse recoveryResponse,
   ) async {
@@ -791,31 +671,23 @@ class UserService {
       if (client != _getAccountsClient()) {
         throw const AccountsError.sessionExpired();
       }
-      final response = await client.recoverTwoFactor(
+      final result = await client.recoverTwoFactor(
         twoFactorType: type,
-        sessionId: sessionID,
+        challenge: challenge,
         recoveryResponse: recoveryResponse,
         recoveryKey: recoveryKey,
       );
       if (client != _getAccountsClient()) {
         throw const AccountsError.sessionExpired();
       }
-      await _saveConfiguration(response.toMap());
+      final page = await _loginPage(result);
       await dialog.hide();
       if (context.mounted) {
         showShortToast(
           context,
           context.strings.twofactorAuthenticationSuccessfullyReset,
         );
-        // ignore: unawaited_futures
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (BuildContext context) {
-              return PasswordReentryPage(_config, _homePage);
-            },
-          ),
-          (route) => route.isFirst,
-        );
+        _showLoginPage(context, page);
       }
     } catch (e) {
       await dialog.hide();
@@ -858,23 +730,16 @@ class UserService {
     }
   }
 
-  Future<void> _saveConfiguration(Map responseData) async {
-    await _config.setUserID(responseData["id"]);
-    final isSignUp =
-        responseData["encryptedToken"] == null &&
-        responseData["pqEncryptedToken"] == null;
-    if (isSignUp) {
-      await _config.setToken(responseData["token"]);
-    } else {
-      await _config.setEncryptedToken(
-        responseData["encryptedToken"],
-        responseData["pqEncryptedToken"],
-      );
-      await _config.setKeyAttributes(
-        KeyAttributes.fromMap(responseData["keyAttributes"]),
-      );
-    }
-    unawaited(autoAttributeSource(isSignUp: isSignUp));
+  Future<void> _saveLogin(AuthResponse response) async {
+    await _config.setUserID(response.id.toInt());
+    await _config.setEncryptedToken(
+      response.encryptedToken,
+      response.pqEncryptedToken,
+    );
+    await _config.setKeyAttributes(
+      KeyAttributes.fromMap(response.keyAttributes!.toMap()),
+    );
+    unawaited(autoAttributeSource(isSignUp: false));
   }
 
   Future<bool> hasInstallSource() async {

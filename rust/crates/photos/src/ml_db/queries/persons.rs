@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::helpers::pair;
+use crate::db;
 
 use super::clusters::{UPSERT_FACE_CLUSTER, file_id_to_cluster_ids};
 use crate::ml_db::schema::{
@@ -15,6 +16,11 @@ const INSERT_CLUSTER_PERSON: &str = r#"
     INSERT INTO cluster_person (person_id, cluster_id)
     VALUES (?, ?)
     ON CONFLICT (person_id, cluster_id) DO NOTHING
+"#;
+const ONLY_PERSON_CLUSTERS: &str = r#"
+    SELECT cluster_id FROM cluster_person WHERE person_id = ?1
+    EXCEPT
+    SELECT cluster_id FROM cluster_person WHERE person_id != ?1
 "#;
 const INSERT_NOT_PERSON_FEEDBACK: &str = r#"
     INSERT INTO not_person_feedback (person_id, cluster_id)
@@ -166,6 +172,38 @@ impl MlDb {
                 Ok(())
             })
             .map_err(Into::into)
+    }
+
+    pub(crate) fn ungroup_person(&self, person_id: &str) -> Result<Vec<String>> {
+        self.write_transaction(|transaction| {
+            let cluster_ids = transaction
+                .prepare_cached(ONLY_PERSON_CLUSTERS)?
+                .query_map([person_id], |row| Ok(row.get(0)?))?
+                .collect::<db::Result<Vec<String>>>()?;
+            for table in [
+                "face_clusters WHERE cluster_id",
+                "cluster_summary WHERE cluster_id",
+                "face_cache WHERE person_or_cluster_id",
+            ] {
+                transaction.execute(
+                    &format!("DELETE FROM {table} IN ({ONLY_PERSON_CLUSTERS})"),
+                    [person_id],
+                )?;
+            }
+            transaction.execute(
+                "DELETE FROM face_cache WHERE person_or_cluster_id = ?",
+                [person_id],
+            )?;
+            transaction.execute(
+                "DELETE FROM cluster_person WHERE person_id = ?",
+                [person_id],
+            )?;
+            transaction.execute(
+                "DELETE FROM not_person_feedback WHERE person_id = ?",
+                [person_id],
+            )?;
+            Ok(cluster_ids)
+        })
     }
 
     pub fn assign_cluster_to_person(&self, person_id: &str, cluster_id: &str) -> Result<()> {

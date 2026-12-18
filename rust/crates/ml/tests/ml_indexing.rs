@@ -6,10 +6,11 @@
 )]
 mod support;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use ente_ml::indexing::{RunClipTextRequest, release_clip_text_model, run_clip_text};
 use support::ml_indexing::{
-    ComparisonStats, GoldenTestAssets, MlIndexingTestContext, fail_if_any, run_with_large_stack,
+    ComparisonStats, GoldenTestAssets, InferenceEngine, MlIndexingTestContext, fail_if_any,
+    run_with_large_stack,
 };
 
 #[tokio::test]
@@ -21,18 +22,28 @@ async fn rust_ml_matches_python_goldens() -> Result<()> {
 }
 
 fn run_ml_indexing_test(context: MlIndexingTestContext) -> Result<()> {
-    let runtime = context.prepare_runtime();
+    for engine in [InferenceEngine::Onnx, InferenceEngine::LiteRt] {
+        compare_engine_with_python_goldens(&context, engine)
+            .with_context(|| format!("{engine:?} indexing"))?;
+    }
+    context.verify_corrupt_model()
+}
+
+fn compare_engine_with_python_goldens(
+    context: &MlIndexingTestContext,
+    engine: InferenceEngine,
+) -> Result<()> {
+    let runtime = context.prepare_runtime(engine);
 
     let mut failures = context.validate_manifest_expectations()?;
     let mut stats = ComparisonStats::default();
     let rust_results = context.run_rust_indexing(&runtime, &mut failures)?;
     context.compare_with_python_goldens(&rust_results, &mut failures, &mut stats)?;
     if failures.is_empty() {
-        stats.print_if_requested();
+        stats.print_if_requested(engine);
     }
 
-    fail_if_any(failures, &stats)?;
-    context.verify_corrupt_model()
+    fail_if_any(failures, &stats)
 }
 
 #[tokio::test]

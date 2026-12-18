@@ -2,7 +2,6 @@ import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/rendering.dart";
-import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
@@ -33,6 +32,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  PasswordEntryPage signupPage() => PasswordEntryPage.signup(
+    LoginResult_Signup(userId: 1, signup: FakeSignup(client)),
+  );
 
   Widget app(Widget home, {Locale? locale}) {
     return MaterialApp(
@@ -167,9 +170,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 20);
     addTearDown(tester.view.reset);
     client.requests.clear();
-    await tester.pumpWidget(
-      app(const PasswordEntryPage(mode: PasswordEntryMode.set)),
-    );
+    await tester.pumpWidget(app(signupPage()));
     await settle(tester);
     final context = tester.element(find.byType(PasswordEntryPage));
     final fields = find.byType(TextField);
@@ -233,12 +234,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    "signup retries the same keys without asking for the password again",
+    (tester) async {
+      client.requests.clear();
+      await tester.pumpWidget(app(signupPage()));
+      await settle(tester);
+      final context = tester.element(find.byType(PasswordEntryPage));
+      final fields = find.byType(TextField);
+      for (final field in [fields.first, fields.last]) {
+        await tester.enterText(field, "correct horse battery staple");
+      }
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey("setPasswordButton")));
+      await settle(tester);
+      expect(fields, findsNothing);
+      final signup = client.requests.last["signup"];
+      expect(signup, isA<Signup>());
+      await tester.tap(find.text(context.strings.retry));
+      await settle(tester);
+      expect(client.requests, [
+        {"password": "correct horse battery staple"},
+        {"signup": signup},
+        {"signup": signup},
+      ]);
+    },
+  );
+
   testWidgets("set password pairs the new password with the account email", (
     tester,
   ) async {
-    await tester.pumpWidget(
-      app(const PasswordEntryPage(mode: PasswordEntryMode.set)),
-    );
+    await tester.pumpWidget(app(signupPage()));
     await settle(tester);
     final group = tester.state<AutofillGroupState>(find.byType(AutofillGroup));
     final hints = group.autofillClients.expand(
@@ -258,12 +284,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(
-      app(
-        const PasswordEntryPage(mode: PasswordEntryMode.set),
-        locale: const Locale("fr"),
-      ),
-    );
+    await tester.pumpWidget(app(signupPage(), locale: const Locale("fr")));
     await settle(tester);
 
     final context = tester.element(find.byType(PasswordEntryPage));

@@ -11,6 +11,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
+import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/details_sheet_event.dart";
@@ -27,8 +28,12 @@ import "package:photos/models/selected_files.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/memories/memory_faces.dart";
 import "package:photos/services/memories/smart_memories_service.dart";
 import "package:photos/services/memory_share_service.dart";
+import "package:photos/src/rust/api/memories_api.dart"
+    show MemoryPhotoFraming, planMemoryPhotoFraming;
+import "package:photos/src/rust/api/ml_db_api.dart" show ImageFaceBoxes;
 import "package:photos/ui/actions/file/file_actions.dart";
 import "package:photos/ui/collections/collection_action_sheet.dart";
 import "package:photos/ui/home/memories/custom_listener.dart";
@@ -39,6 +44,7 @@ import "package:photos/ui/home/memories/memory_video_export_sheet.dart";
 import "package:photos/ui/home/memories/memory_video_prefetcher.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/ui/social/widgets/file_social_overlay.dart";
+import "package:photos/ui/viewer/file/file_viewer_image_page_readiness.dart";
 import "package:photos/ui/viewer/file/file_widget.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/file_details/favorite_widget.dart";
@@ -51,6 +57,9 @@ const _memoryCaptionHorizontalInset = 16.0;
 const _memoryCaptionActionBarGap = 4.0;
 const _memoryCaptionLineHeight = 16.0;
 const _memoryCaptionScrimTopPadding = 12.0;
+const _memoryMinTopInset = 40.0;
+const _memoryTitleGap = 12.0;
+const _memoryTitleHeight = 52.0;
 
 //TODO: Use better naming convention. "Memory" should be a whole memory and
 //parts of the memory should be called "items".
@@ -201,7 +210,8 @@ class _FullScreenMemoryDataUpdaterState
       return;
     }
     if (_ownedThumbnailRefs.containsKey(uploadedFileID) ||
-        _pendingThumbnailRefIDs.contains(uploadedFileID)) {
+        _pendingThumbnailRefIDs.contains(uploadedFileID) ||
+        ThumbnailInMemoryLruCache.get(file) != null) {
       return;
     }
     _pendingThumbnailRefIDs.add(uploadedFileID);
@@ -316,6 +326,7 @@ class FullScreenMemory extends StatefulWidget {
   final String title;
   final int initialIndex;
   final String memoryID;
+  final String? personID;
   final bool isActive;
   final VoidCallback? onNextMemory;
   final VoidCallback? onPreviousMemory;
@@ -325,6 +336,7 @@ class FullScreenMemory extends StatefulWidget {
     this.title,
     this.initialIndex, {
     required this.memoryID,
+    this.personID,
     required this.isActive,
     this.onNextMemory,
     this.onPreviousMemory,
@@ -347,6 +359,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
   // AnimatedSwitcher doesn't animate its initial child, so we wrap it
   // in an AnimatedOpacity that ramps 0→1 after the first frame.
   double _firstPhotoOpacity = 0;
+  bool _firstPhotoShown = false;
   static const _autoCrossfadeDuration = Duration(milliseconds: 600);
   static const _manualCrossfadeDuration = Duration(milliseconds: 200);
   // How long to hold the incoming photo's Ken Burns still. Intentionally
@@ -356,6 +369,10 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
   // Tokenises a pending zoom-start so a newer onFinalFileLoad cleanly
   // invalidates the prior delayed forward.
   Object? _kenBurnsStartToken;
+  final _visitKeys = Map<EnteFile, Key>.identity();
+  EnteFile? _framedFile;
+  ImageFaceBoxes? _framedFaces;
+  bool _framedInReverse = false;
   bool _isRouteCurrent = true;
   bool _isViewerPaused = false;
   bool _isViewerActionPaused = false;
@@ -525,14 +542,13 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     }
   }
 
-  void _resetAnimation() {
+  void _resetAnimation({bool keepPhotoPose = false}) {
     if (!mounted) return;
     _progressAnimationController
       ?..stop()
       ..reset();
-    _zoomAnimationController
-      ?..stop()
-      ..reset();
+    _zoomAnimationController?.stop();
+    if (!keepPhotoPose) _zoomAnimationController?.reset();
   }
 
   void _setProgressAnimationController(AnimationController controller) {
@@ -611,7 +627,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     if (currentIndex < inheritedData.memories.length - 1) {
       _onPageChange(inheritedData, currentIndex + 1);
     } else if (widget.onNextMemory != null) {
-      _resetAnimation();
+      _resetAnimation(keepPhotoPose: true);
       _setSocialControlsVisible(false);
       widget.onNextMemory!();
     } else {
@@ -633,7 +649,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     if (currentIndex > 0) {
       _onPageChange(inheritedData, currentIndex - 1);
     } else if (widget.onPreviousMemory != null) {
-      _resetAnimation();
+      _resetAnimation(keepPhotoPose: true);
       _setSocialControlsVisible(false);
       widget.onPreviousMemory!();
     } else {
@@ -662,7 +678,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       ),
     );
     inheritedData.indexNotifier.value = index;
-    _resetAnimation();
+    _resetAnimation(keepPhotoPose: true);
   }
 
   void _setSocialControlsVisible(bool visible) {
@@ -705,6 +721,32 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     )?.setMusicViewerActionPaused(!_isRouteCurrent);
   }
 
+  MemoryPhotoFraming _framing(EnteFile file, int index) {
+    if (!identical(file, _framedFile)) {
+      final faces = memoryFaces;
+      _visitKeys[file] = UniqueKey();
+      _framedFile = file;
+      _framedFaces = faces[file.uploadedFileID] ?? faces[file.localID];
+      _framedInReverse = index.isOdd;
+    }
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.viewPaddingOf(context);
+    return planMemoryPhotoFraming(
+      metadataAspect: file.hasDims ? file.width / file.height : 0,
+      viewportAspect: size.aspectRatio,
+      faces: _framedFaces,
+      person: widget.personID,
+      safeTop:
+          (max(padding.top, _memoryMinTopInset) +
+              kMemoryProgressHeight +
+              _memoryTitleGap +
+              _memoryTitleHeight) /
+          size.height,
+      safeBottom: (padding.bottom + kMemoryBottomActionBarHeight) / size.height,
+      reverse: _framedInReverse,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final inheritedData = FullScreenMemoryData.of(context);
@@ -719,7 +761,6 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const _MemoryBlur(),
             ValueListenableBuilder<int>(
               valueListenable: inheritedData.indexNotifier,
               builder: (context, index, _) {
@@ -749,9 +790,23 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                   preloadFile(inheritedData.memories[j].file);
                 }
                 inheritedData.preloadVideos(safeIndex + 1);
-                final currentMemory = inheritedData.memories[safeIndex];
-                final isVideo = currentMemory.file.fileType == FileType.video;
-                final currentFile = currentMemory.file;
+                final currentFile = inheritedData.memories[safeIndex].file;
+                final framing = _framing(currentFile, safeIndex);
+                final visit = _visitKeys[currentFile];
+
+                bool isCurrent() {
+                  final active = _clampedMemoryIndex(
+                    inheritedData.indexNotifier.value,
+                    inheritedData.memories.length,
+                  );
+                  return mounted &&
+                      visit == _visitKeys[currentFile] &&
+                      active != null &&
+                      identical(
+                        inheritedData.memories[active].file,
+                        currentFile,
+                      );
+                }
 
                 return MemoriesPointerGestureListener(
                   onTap: (PointerEvent event) {
@@ -773,14 +828,23 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                   hasPointerNotifier: hasPointerOnScreenNotifier,
                   child: AnimatedOpacity(
                     opacity: _firstPhotoOpacity,
-                    duration: const Duration(milliseconds: 400),
+                    duration: _manualCrossfadeDuration,
                     curve: Curves.easeOut,
+                    onEnd: () => setState(() => _firstPhotoShown = true),
                     child: AnimatedSwitcher(
                       duration: _autoAdvanceTransition
                           ? _autoCrossfadeDuration
                           : _manualCrossfadeDuration,
+                      reverseDuration: _autoCrossfadeDuration,
                       switchInCurve: Curves.easeOut,
-                      switchOutCurve: Curves.easeIn,
+                      switchOutCurve: const Interval(0, 0.5),
+                      transitionBuilder: (child, animation) {
+                        final slide = child as MemoriesZoomWidget;
+                        if (slide.key != _visitKeys[slide.file]) {
+                          return const SizedBox.shrink();
+                        }
+                        return FadeTransition(opacity: animation, child: slide);
+                      },
                       layoutBuilder: (currentChild, previousChildren) {
                         return Stack(
                           fit: StackFit.expand,
@@ -788,19 +852,19 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                         );
                       },
                       child: MemoriesZoomWidget(
-                        key: ValueKey(
-                          currentFile.uploadedFileID ?? currentFile.localID,
-                        ),
+                        key: visit,
                         scaleController: _setZoomAnimationController,
                         onScaleControllerDisposed:
                             _clearZoomAnimationController,
-                        zoomIn: safeIndex % 2 == 0,
-                        isVideo: isVideo,
-                        child: FileWidget(
+                        showBlur: !_firstPhotoShown || !framing.fills,
+                        framing: framing,
+                        file: currentFile,
+                        builder: (register) => FileWidget(
                           currentFile,
+                          onImagePageReadinessRegistration: register,
                           isActive: _isMediaPlaybackActive,
                           isSelectedViewerPage: widget.isActive,
-                          jpegPreviewScale: MemoriesZoomWidget.maxScale,
+                          jpegPreviewScale: framing.decodeScale,
                           itemIndex: safeIndex,
                           activeItemIndexListenable:
                               inheritedData.indexNotifier,
@@ -818,28 +882,12 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                             );
                           },
                           playbackCallback: (shouldEnable, _) {
-                            final activeIndex = _clampedMemoryIndex(
-                              inheritedData.indexNotifier.value,
-                              inheritedData.memories.length,
-                            );
-                            if (activeIndex == null ||
-                                inheritedData.memories[activeIndex].file !=
-                                    currentFile) {
-                              return;
+                            if (isCurrent()) {
+                              _togglePlaybackAnimation(pause: !shouldEnable);
                             }
-                            _togglePlaybackAnimation(pause: !shouldEnable);
                           },
                           onFinalFileLoad: ({required int memoryDuration}) {
-                            final activeIndex = _clampedMemoryIndex(
-                              inheritedData.indexNotifier.value,
-                              inheritedData.memories.length,
-                            );
-                            if (activeIndex == null ||
-                                inheritedData.memories[activeIndex].file !=
-                                    currentFile) {
-                              return;
-                            }
-                            onFinalFileLoad(memoryDuration);
+                            if (isCurrent()) onFinalFileLoad(memoryDuration);
                           },
                         ),
                       ),
@@ -1129,7 +1177,9 @@ class _MemoryTopOverlay extends StatelessWidget {
           final currentFile = inheritedData.memories[safeIndex].file;
           final showFavorite = currentFile.isUploaded && !isLocalGalleryMode;
           return Padding(
-            padding: EdgeInsets.only(top: max(safePadding.top, 40)),
+            padding: EdgeInsets.only(
+              top: max(safePadding.top, _memoryMinTopInset),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1151,7 +1201,7 @@ class _MemoryTopOverlay extends StatelessWidget {
                     onComplete: onComplete,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: _memoryTitleGap),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     safePadding.left + 16,
@@ -1160,7 +1210,7 @@ class _MemoryTopOverlay extends StatelessWidget {
                     0,
                   ),
                   child: SizedBox(
-                    height: 52,
+                    height: _memoryTitleHeight,
                     child: Row(
                       children: [
                         SizedBox.square(
@@ -1394,70 +1444,20 @@ class _MemoryViewerScrimsAndCaption extends StatelessWidget {
   }
 }
 
-class _MemoryBlur extends StatelessWidget {
-  const _MemoryBlur();
-
-  @override
-  Widget build(BuildContext context) {
-    final inheritedData = FullScreenMemoryData.of(context);
-    if (inheritedData == null || inheritedData.memories.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return ValueListenableBuilder<int>(
-      valueListenable: inheritedData.indexNotifier,
-      builder: (context, index, _) {
-        final safeIndex = _clampedMemoryIndex(
-          index,
-          inheritedData.memories.length,
-        );
-        if (safeIndex == null) return const SizedBox.shrink();
-        final currentFile = inheritedData.memories[safeIndex].file;
-        if (currentFile.fileType == FileType.video) {
-          return const SizedBox.shrink();
-        }
-        return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 750),
-          switchInCurve: Curves.easeOutExpo,
-          switchOutCurve: Curves.easeInExpo,
-          layoutBuilder: (currentChild, previousChildren) {
-            return Stack(
-              fit: StackFit.expand,
-              children: [...previousChildren, ?currentChild],
-            );
-          },
-          child: ImageFiltered(
-            key: ValueKey(
-              "memory-blur-${currentFile.uploadedFileID ?? currentFile.localID ?? safeIndex}",
-            ),
-            imageFilter: ImageFilter.blur(sigmaX: 100, sigmaY: 100),
-            child: ThumbnailWidget(
-              currentFile,
-              placeholderColor: Colors.black,
-              shouldShowSyncStatus: false,
-              shouldShowFavoriteIcon: false,
-              shouldShowVideoOverlayIcon: false,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class MemoriesZoomWidget extends StatefulWidget {
-  static const maxScale = 1.15;
-
-  final Widget child;
-  final bool isVideo;
+  final EnteFile file;
+  final Widget Function(FileViewerImagePageReadinessRegistration) builder;
+  final bool showBlur;
+  final MemoryPhotoFraming framing;
   final void Function(AnimationController)? scaleController;
   final void Function(AnimationController)? onScaleControllerDisposed;
-  final bool zoomIn;
 
   const MemoriesZoomWidget({
     super.key,
-    required this.child,
-    required this.isVideo,
-    required this.zoomIn,
+    required this.file,
+    required this.builder,
+    required this.showBlur,
+    required this.framing,
     this.scaleController,
     this.onScaleControllerDisposed,
   });
@@ -1469,44 +1469,36 @@ class MemoriesZoomWidget extends StatefulWidget {
 class _MemoriesZoomWidgetState extends State<MemoriesZoomWidget>
     with TickerProviderStateMixin {
   late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<Offset> _panAnimation;
-  Random random = Random();
+  bool _frameReady = false;
+
+  void _registerFrame(
+    Object _,
+    ValueListenable<bool> ready, {
+    required bool isAttached,
+  }) {
+    if (isAttached) {
+      ready.addListener(_onFrameReady);
+    } else {
+      ready.removeListener(_onFrameReady);
+    }
+  }
+
+  void _onFrameReady() {
+    scheduleMicrotask(() {
+      if (mounted) setState(() => _frameReady = true);
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _initAnimation();
-  }
-
-  void _initAnimation() {
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 5),
       animationBehavior: AnimationBehavior.preserve,
     );
 
-    final startScale = widget.zoomIn ? 1.05 : MemoriesZoomWidget.maxScale;
-    final endScale = widget.zoomIn ? MemoriesZoomWidget.maxScale : 1.05;
-
-    final startX = (random.nextDouble() - 0.5) * 0.1;
-    final startY = (random.nextDouble() - 0.5) * 0.1;
-    final endX = (random.nextDouble() - 0.5) * 0.1;
-    final endY = (random.nextDouble() - 0.5) * 0.1;
-
-    _scaleAnimation = Tween<double>(
-      begin: startScale,
-      end: endScale,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-
-    _panAnimation = Tween<Offset>(
-      begin: Offset(startX, startY),
-      end: Offset(endX, endY),
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-
-    if (widget.scaleController != null) {
-      widget.scaleController!(_controller);
-    }
+    widget.scaleController?.call(_controller);
   }
 
   @override
@@ -1518,26 +1510,50 @@ class _MemoriesZoomWidgetState extends State<MemoriesZoomWidget>
 
   @override
   Widget build(BuildContext context) {
-    return widget.isVideo
-        ? widget.child
-        : ClipRect(
-            child: AnimatedBuilder(
-              animation: _controller,
-              child: widget.child,
-              builder: (context, child) {
-                return Transform.scale(
-                  scale: _scaleAnimation.value,
-                  child: Transform.translate(
-                    offset: Offset(
-                      _panAnimation.value.dx * 100,
-                      _panAnimation.value.dy * 100,
-                    ),
-                    child: child,
-                  ),
-                );
-              },
+    final MemoryPhotoFraming(:start, :end) = widget.framing;
+    final file = widget.file;
+    final child = widget.builder(_registerFrame);
+    if (file.fileType == FileType.video) {
+      return ColoredBox(color: Colors.black, child: child);
+    }
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (widget.showBlur || !_frameReady)
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 100,
+                sigmaY: 100,
+                tileMode: TileMode.clamp,
+              ),
+              child: ThumbnailWidget(
+                file,
+                rawThumbnail: true,
+                placeholderColor: Colors.transparent,
+              ),
             ),
-          );
+          AnimatedBuilder(
+            animation: _controller,
+            child: child,
+            builder: (context, child) {
+              final t = Curves.easeInOut.transform(_controller.value);
+              final scale = lerpDouble(start.scale, end.scale, t)!;
+              return Transform.scale(
+                scale: scale,
+                child: FractionalTranslation(
+                  translation: Offset(
+                    lerpDouble(start.dx, end.dx, t)! / scale,
+                    lerpDouble(start.dy, end.dy, t)! / scale,
+                  ),
+                  child: child,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
   }
 }
 

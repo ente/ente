@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:locker/models/file_type.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/collections/models/public_url.dart';
+import 'package:locker/services/configuration.dart';
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/utils/crypto_helper.dart';
 import 'package:path/path.dart';
@@ -21,6 +22,7 @@ class LockerDB extends EnteBaseDatabase {
 
   Database? _database;
   int _collectionSyncTime = 0;
+  final _collectionKeys = <int, Uint8List>{};
   final Map<int, int> _collectionSyncTimesCache = {};
   final Set<int> _offlineMarkedFileIDsCache = {};
 
@@ -327,6 +329,19 @@ class LockerDB extends EnteBaseDatabase {
     return _mapToCollection(result.first);
   }
 
+  Future<Uint8List> getCollectionKey(int id) async {
+    if (!Configuration.instance.hasConfiguredAccount()) {
+      throw StateError('Authenticated session is not available');
+    }
+    final cached = _collectionKeys[id];
+    if (cached != null) return cached;
+
+    final collection = await getCollection(id);
+    return _collectionKeys[id] ??= CryptoHelper.instance.getCollectionKey(
+      collection,
+    );
+  }
+
   Future<void> updateCollections(List<Collection> collections) async {
     final batch = _db.batch();
 
@@ -341,6 +356,9 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     await batch.commit();
+    for (final collection in collections) {
+      _collectionKeys.remove(collection.id);
+    }
   }
 
   Future<void> deleteCollection(Collection collection) async {
@@ -388,6 +406,7 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     await batch.commit();
+    _collectionKeys.remove(collection.id);
     _collectionSyncTimesCache.remove(collection.id);
   }
 
@@ -509,6 +528,19 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     return uniqueFiles;
+  }
+
+  Future<Map<int, Set<int>>> getCollectionIDsByFileID() async {
+    final rows = await _db.query(
+      _collectionFilesTable,
+      columns: ['uploaded_file_id', 'collection_id'],
+    );
+    final collectionIDs = <int, Set<int>>{};
+    for (final row in rows) {
+      final fileID = row['uploaded_file_id'] as int;
+      (collectionIDs[fileID] ??= {}).add(row['collection_id'] as int);
+    }
+    return collectionIDs;
   }
 
   Future<List<Collection>> getCollectionsForFile(EnteFile file) async {
@@ -785,7 +817,10 @@ class LockerDB extends EnteBaseDatabase {
       collectionKey,
       CryptoUtil.base642bin(payloadDecryptionNonce),
     );
-    return jsonDecode(utf8.decode(decryptedPayload)) as Map<String, dynamic>;
+    final payload =
+        jsonDecode(utf8.decode(decryptedPayload)) as Map<String, dynamic>;
+    _collectionKeys[map['id'] as int] = collectionKey;
+    return payload;
   }
 
   Map<String, dynamic> _legacyCollectionPayloadFromRow(
@@ -941,8 +976,7 @@ class LockerDB extends EnteBaseDatabase {
       throw Exception('Missing file key data for file ${file.uploadedFileID}');
     }
 
-    final collection = await getCollection(file.collectionID!);
-    final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+    final collectionKey = await getCollectionKey(file.collectionID!);
     return CryptoHelper.instance.getFileKey(
       file.encryptedKey!,
       file.keyDecryptionNonce!,
@@ -963,8 +997,7 @@ class LockerDB extends EnteBaseDatabase {
       );
     }
 
-    final collection = await getCollection(collectionID);
-    final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+    final collectionKey = await getCollectionKey(collectionID);
     return CryptoHelper.instance.getFileKey(
       encryptedKey,
       keyDecryptionNonce,
@@ -975,11 +1008,16 @@ class LockerDB extends EnteBaseDatabase {
   Future<void> close() async {
     await _database?.close();
     _database = null;
+    _collectionKeys.clear();
   }
 
   @override
   Future<void> clearTable() async {
-    await _database?.delete(_collectionsTable);
+    try {
+      await _database?.delete(_collectionsTable);
+    } finally {
+      _collectionKeys.clear();
+    }
     await _database?.delete(_filesTable);
     await _database?.delete(LockerDB.trashTable);
     await _database?.delete(_collectionFilesTable);

@@ -1,6 +1,7 @@
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { CircularProgress, styled, type ModalProps } from "@mui/material";
+import { isExtension } from "ente-base/app";
 import { ensureOk } from "ente-base/http";
 import { getKVS, removeKV, setKV } from "ente-base/kv";
 import log from "ente-base/log";
@@ -136,7 +137,11 @@ const Form: React.FC<FormProps> = ({ initialAPIOrigin, onClose }) => {
                 error={Boolean(error)}
                 helperText={
                     error == "Invalid endpoint"
-                        ? t("auth_endpoint_invalid_url")
+                        ? t(
+                              isExtension
+                                  ? "auth_extension_endpoint_invalid_url"
+                                  : "auth_endpoint_invalid_url",
+                          )
                         : error
                           ? t("auth_endpoint_unreachable")
                           : undefined
@@ -185,7 +190,9 @@ const Form: React.FC<FormProps> = ({ initialAPIOrigin, onClose }) => {
 
 const isValidEndpoint = (origin: string) => {
     try {
-        const { protocol } = new URL(origin);
+        const { protocol, hostname } = new URL(origin);
+        if (isExtension && protocol == "http:")
+            return hostname == "localhost" || hostname == "127.0.0.1";
         return protocol == "http:" || protocol == "https:";
     } catch {
         return false;

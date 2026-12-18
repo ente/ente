@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:ente_accounts/ente_accounts.dart';
 import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_configuration/base_configuration.dart';
-import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
 import "package:ente_ui/components/alert_bottom_sheet.dart";
 import "package:ente_ui/components/base_bottom_sheet.dart";
@@ -24,8 +25,18 @@ class PasswordEntryPage extends StatefulWidget {
   final BaseConfiguration config;
   final PasswordEntryMode mode;
   final BaseHomePage homePage;
+  final LoginResult_Signup? registration;
 
-  const PasswordEntryPage(this.config, this.mode, this.homePage, {super.key});
+  const PasswordEntryPage(this.config, this.mode, this.homePage, {super.key})
+    : assert(mode != PasswordEntryMode.set),
+      registration = null;
+
+  const PasswordEntryPage.signup(
+    this.config,
+    LoginResult_Signup this.registration,
+    this.homePage, {
+    super.key,
+  }) : mode = PasswordEntryMode.set;
 
   @override
   State<PasswordEntryPage> createState() => _PasswordEntryPageState();
@@ -39,7 +50,9 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   final _passwordController1 = TextEditingController(),
       _passwordController2 = TextEditingController();
   Color? _validFieldValueColor;
-  String? _volatilePassword;
+  bool _autoSubmitting = false;
+  bool _isSettingPassword = false;
+  Signup? _retrySignup;
   String _passwordInInputBox = '';
   String _passwordInInputConfirmationBox = '';
   double _passwordStrength = 0.0;
@@ -62,15 +75,15 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
   @override
   void initState() {
     super.initState();
-    _volatilePassword = widget.config.getVolatilePassword();
-    if (_volatilePassword != null) {
-      Future.delayed(
-        Duration.zero,
-        () => _showRecoveryCodeDialog(
-          _volatilePassword!,
-          usingVolatilePassword: true,
-        ),
-      );
+    if (widget.mode == PasswordEntryMode.set) {
+      final password = widget.config.getVolatilePassword();
+      widget.config.resetVolatilePassword();
+      if (password != null) {
+        _autoSubmitting = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_finishSignup(password));
+        });
+      }
     }
     _password1FocusNode.addListener(() {
       setState(() {
@@ -82,6 +95,13 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
         _password2InFocus = _password2FocusNode.hasFocus;
       });
     });
+  }
+
+  @override
+  void dispose() {
+    _retrySignup?.dispose();
+    widget.registration?.signup.dispose();
+    super.dispose();
   }
 
   @override
@@ -104,9 +124,10 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       title = context.strings.changePasswordTitle;
     } else if (widget.mode == PasswordEntryMode.reset) {
       title = context.strings.resetPasswordTitle;
-    } else if (_volatilePassword != null) {
+    } else if (_autoSubmitting) {
       title = context.strings.encryptionKeys;
     }
+    final retry = _retrySignup != null;
     return Scaffold(
       resizeToAvoidBottomInset: isKeypadOpen,
       backgroundColor: colorScheme.backgroundBase,
@@ -126,14 +147,16 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
                 },
               ),
       ),
-      body: _getBody(title),
+      body: retry
+          ? Center(child: Text(context.strings.somethingWentWrong))
+          : _getBody(title),
       floatingActionButton: DynamicFAB(
         isKeypadOpen: isKeypadOpen,
-        isFormValid: _passwordsMatch && _isPasswordValid,
-        buttonText: title,
+        isFormValid: retry || (_passwordsMatch && _isPasswordValid),
+        buttonText: retry ? context.strings.retry : title,
         onPressedFunction: () {
           if (widget.mode == PasswordEntryMode.set) {
-            _showRecoveryCodeDialog(_passwordController1.text);
+            _finishSignup(_passwordController1.text);
           } else {
             _updatePassword();
           }
@@ -160,7 +183,7 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       passwordStrengthColor = Colors.orangeAccent;
     }
 
-    if (_volatilePassword != null) {
+    if (_autoSubmitting) {
       return Container();
     }
     return Column(
@@ -506,67 +529,35 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
     return logOutFromOther;
   }
 
-  Future<void> _showRecoveryCodeDialog(
-    String password, {
-    bool usingVolatilePassword = false,
-  }) async {
+  Future<void> _finishSignup(String password) async {
+    if (_isSettingPassword) return;
+    _isSettingPassword = true;
     final dialog = createProgressDialog(
       context,
-      context.strings.generatingEncryptionKeysTitle,
+      _retrySignup == null
+          ? context.strings.generatingEncryptionKeysTitle
+          : context.strings.pleaseWait,
     );
     await dialog.show();
+    var signup = _retrySignup;
     try {
-      if (usingVolatilePassword) {
-        _logger.info('Using volatile password');
+      if (signup == null) {
+        final registration = widget.registration!;
+        signup = await registration.signup.prepare(password: password);
+        if (!mounted) return;
+        await widget.config.markRecoveryKeyPending(registration.userId.toInt());
       }
-      final result = await UserService.instance.generateKey(password);
-      widget.config.resetVolatilePassword();
+      if (!mounted) return;
+      final result = await UserService.instance.finishSignup(signup);
+      if (!mounted) return;
+      await UserService.instance.saveSignup(result);
       await dialog.hide();
-      if (!mounted) {
-        return;
-      }
-      onDone() async {
-        final dialog = mounted
-            ? createProgressDialog(context, context.strings.pleaseWait)
-            : null;
-        await dialog?.show();
-        try {
-          await UserService.instance.setAttributes(result);
-          await dialog?.hide();
-          widget.config.resetVolatilePassword();
-          if (mounted) {
-            // ignore: unawaited_futures
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(
-                builder: (BuildContext context) {
-                  return widget.homePage;
-                },
-              ),
-              (route) => false,
-            );
-          }
-        } catch (e, s) {
-          _logger.severe("Failed to configure account", e, s);
-          await dialog?.hide();
-          if (mounted) {
-            // ignore: unawaited_futures
-            showGenericErrorDialog(context: context, error: e);
-          }
-        }
-      }
-
-      // ignore: unawaited_futures
-      routeToPage(
+      if (!mounted) return;
+      RecoveryKeyPage.showForSignup(
         context,
-        RecoveryKeyPage(
-          widget.config,
-          result.recoveryKey,
-          context.strings.continueLabel,
-          showAppBar: false,
-          isDismissible: false,
-          onDone: onDone,
-          showProgressBar: true,
-        ),
+        widget.config,
+        result.recoveryKey,
+        homePage: widget.homePage,
       );
     } catch (e) {
       _logger.severe(e);
@@ -574,7 +565,22 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
       if (!mounted) {
         return;
       }
-      if (e == const AccountsError.keyDerivation()) {
+      if (_autoSubmitting) setState(() => _autoSubmitting = false);
+      if (e == const AccountsError.alreadyRegistered() ||
+          e == const AccountsError.sessionInvalid() ||
+          e == const AccountsError.sessionExpired()) {
+        await showAlertBottomSheet(
+          context,
+          title: e == const AccountsError.alreadyRegistered()
+              ? context.strings.emailAlreadyRegistered
+              : context.strings.sessionExpired,
+          message: context.strings.pleaseTryAgain,
+          assetPath: 'assets/warning-grey.png',
+        );
+        if (mounted) Navigator.of(context).pop();
+      } else if (signup != null) {
+        setState(() => _retrySignup = signup);
+      } else if (e == const AccountsError.keyDerivation()) {
         // ignore: unawaited_futures
         showAlertBottomSheet(
           context,
@@ -588,6 +594,9 @@ class _PasswordEntryPageState extends State<PasswordEntryPage> {
         // ignore: unawaited_futures
         showGenericErrorDialog(context: context, error: e);
       }
+    } finally {
+      _isSettingPassword = false;
+      if (_retrySignup == null) signup?.dispose();
     }
   }
 }

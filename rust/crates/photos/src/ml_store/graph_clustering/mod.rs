@@ -1,11 +1,13 @@
 mod cluster_ids;
+mod joins;
 mod schedule;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use joins::JoinGroup;
 pub use schedule::RegroupReason;
 
 use super::clustering::{clusterable_embedding, is_clusterable, summaries};
@@ -32,6 +34,7 @@ pub struct GraphClusteringRequest {
     pub regroup: RegroupPolicy,
     pub caught_up: Option<bool>,
     pub expected_epoch: Option<u64>,
+    pub rejected_faces: HashMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +51,8 @@ pub struct GraphUpdate {
     pub joined_existing: usize,
     pub new_groups: usize,
     pub lone_faces: usize,
+    pub person_joins: usize,
+    pub person_join_faces: usize,
     pub elapsed: Duration,
 }
 
@@ -59,6 +64,8 @@ pub struct GraphRegroup {
     pub lone_faces: usize,
     pub kept_ids: usize,
     pub moved_faces: usize,
+    pub person_joins: usize,
+    pub person_join_faces: usize,
     pub graph_build: Duration,
     pub elapsed: Duration,
 }
@@ -174,7 +181,23 @@ impl MlStore {
         let labels = regroup(&graph_faces(&faces), &graph);
         drop(graph);
 
-        let groups = groups_of(&labels);
+        let mut groups = Vec::new();
+        let mut joined = Vec::new();
+        let candidates: Vec<Vec<usize>> = groups_of(&labels);
+        let join_groups: Vec<JoinGroup<'_>> = candidates
+            .iter()
+            .map(|faces| JoinGroup {
+                faces,
+                moves_cluster: None,
+            })
+            .collect();
+        let targets = self.person_targets(request, &faces, &join_groups)?;
+        for (group, target) in candidates.into_iter().zip(targets) {
+            match target {
+                Some(cluster_id) => joined.push((group, cluster_id)),
+                None => groups.push(group),
+            }
+        }
         let old_ids: Vec<Option<&str>> = faces
             .iter()
             .map(|face| face.cluster_id.as_deref())
@@ -187,6 +210,7 @@ impl MlStore {
         let ids = group_ids(&groups, &old_ids, &stored_sizes, carryover);
         let residuals = self.residual_members(&faces, &stored_sizes)?;
         let mut write = regroup_write(&faces, &groups, &ids, &stored_sizes, &residuals);
+        self.fold_into_persons(&mut write, &faces, &joined)?;
         let moved_faces = write.assignments.len();
         write.meta = after_regroup(faces.len(), now_ms, caught_up);
         self.write_clustering_if_epoch_matches(epoch, write)?;
@@ -197,6 +221,8 @@ impl MlStore {
             lone_faces: groups.iter().filter(|faces| faces.len() == 1).count(),
             kept_ids: ids.iter().filter(|id| id.kept).count(),
             moved_faces,
+            person_joins: joined.len(),
+            person_join_faces: joined.iter().map(|(group, _)| group.len()).sum(),
             graph_build,
             elapsed: started.elapsed(),
         })
@@ -327,13 +353,38 @@ impl MlStore {
         }
         let new_groups = new_group_sizes.values().filter(|&&size| size > 1).count();
         let lone_faces = new_group_sizes.len() - new_groups;
-        let joined: BTreeSet<String> = placed
-            .values()
-            .filter(|cluster_id| keys.contains_key(cluster_id.as_str()))
-            .cloned()
+        let gained: BTreeSet<&str> = placed.values().map(String::as_str).collect();
+        let mut members: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (position, face) in faces.iter().enumerate() {
+            let cluster_id = face
+                .cluster_id
+                .as_deref()
+                .or_else(|| placed.get(&face.face_id).map(String::as_str))
+                .filter(|cluster_id| gained.contains(cluster_id));
+            if let Some(cluster_id) = cluster_id {
+                members.entry(cluster_id).or_default().push(position);
+            }
+        }
+        let groups: Vec<JoinGroup<'_>> = members
+            .iter()
+            .map(|(cluster_id, positions)| JoinGroup {
+                faces: positions,
+                moves_cluster: keys.contains_key(cluster_id).then_some(*cluster_id),
+            })
             .collect();
-        let joined: Vec<String> = joined.into_iter().collect();
-        let mut sums = self.stored_members(&joined, &HashSet::new())?;
+        let targets = self.person_targets(request, &faces, &groups)?;
+        let folded: BTreeMap<String, String> = members
+            .keys()
+            .zip(targets)
+            .filter_map(|(cluster_id, target)| Some(((*cluster_id).to_owned(), target?)))
+            .collect();
+        let stored: Vec<String> = gained
+            .iter()
+            .filter(|cluster_id| keys.contains_key(*cluster_id))
+            .map(|cluster_id| (*cluster_id).to_owned())
+            .chain(folded.values().cloned())
+            .collect();
+        let mut sums = self.stored_members(&stored, &HashSet::new())?;
         for face in faces.iter().filter(|face| face.cluster_id.is_none()) {
             if let Some(cluster_id) = placed.get(&face.face_id) {
                 sums.entry(cluster_id.clone())
@@ -341,13 +392,36 @@ impl MlStore {
                     .add(face.embedding.as_deref().unwrap_or_default());
             }
         }
-        let summaries = summaries(&means(sums));
         let new_faces = placed.len();
+        let mut assignments = placed;
+        let mut emptied = Vec::new();
+        for (source, target) in &folded {
+            if let Some(sum) = sums.remove(source) {
+                sums.entry(target.clone()).or_default().absorb(sum);
+            }
+            if keys.contains_key(source.as_str()) {
+                for face_id in self.db.get_face_ids_for_cluster(source)? {
+                    assignments.insert(face_id, target.clone());
+                }
+                emptied.push(source.clone());
+            }
+        }
+        for cluster_id in assignments.values_mut() {
+            if let Some(target) = folded.get(cluster_id) {
+                cluster_id.clone_from(target);
+            }
+        }
+        let person_clusters: HashSet<&String> = folded.values().collect();
+        let person_join_faces = assignments
+            .values()
+            .filter(|cluster_id| person_clusters.contains(cluster_id))
+            .count();
         let write = ClusteringWrite {
-            assignments: placed,
-            summaries,
+            assignments,
+            summaries: summaries(&means(sums)),
+            removed_summaries: emptied.clone(),
+            stale_covers: emptied,
             meta: schedule.after_update(new_faces),
-            ..ClusteringWrite::default()
         };
         self.write_clustering_if_epoch_matches(epoch, write)?;
         Ok(GraphClustering::Updated(GraphUpdate {
@@ -355,6 +429,8 @@ impl MlStore {
             joined_existing,
             new_groups,
             lone_faces,
+            person_joins: folded.len(),
+            person_join_faces,
             elapsed: started.elapsed(),
         }))
     }
@@ -474,19 +550,20 @@ fn means(sums: HashMap<String, ClusterSum>) -> HashMap<String, ClusterMean> {
 }
 
 fn graph_faces(faces: &[FaceForClustering]) -> Vec<GraphFace<'_>> {
-    faces
-        .iter()
-        .map(|face| GraphFace {
-            file_id: face.file_id,
-            embedding: face.embedding.as_deref().unwrap_or_default(),
-            quality: if face.bad {
-                Quality::Weak
-            } else {
-                Quality::Good
-            },
-            ml_version: face.ml_version,
-        })
-        .collect()
+    faces.iter().map(graph_face).collect()
+}
+
+fn graph_face(face: &FaceForClustering) -> GraphFace<'_> {
+    GraphFace {
+        file_id: face.file_id,
+        embedding: face.embedding.as_deref().unwrap_or_default(),
+        quality: if face.bad {
+            Quality::Weak
+        } else {
+            Quality::Good
+        },
+        ml_version: face.ml_version,
+    }
 }
 
 fn groups_of(labels: &[Option<usize>]) -> Vec<Vec<usize>> {

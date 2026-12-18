@@ -93,4 +93,6 @@ class FfmpegService {
 
   Future<Map> getVideoInfo(String path) async =>
       FFProbeUtil.getMetadata(await ffmpeg.probeMedia(path));
+
+  Future<Map<String, dynamic>> probeRaw(String path) => ffmpeg.probeMedia(path);
 }

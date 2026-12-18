@@ -68,6 +68,10 @@ fn is_gpu_enabled() -> bool {
 
 static GPU_PROGRAM_CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
+pub(crate) fn set_library_path(path: PathBuf) {
+    ffi::set_library_path(path);
+}
+
 pub(crate) fn set_gpu_program_cache_dir(dir: PathBuf) {
     *GPU_PROGRAM_CACHE_DIR
         .lock()

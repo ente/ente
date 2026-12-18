@@ -1,6 +1,7 @@
 mod calendar;
 mod clip;
 mod filler;
+mod framing;
 mod geo;
 mod input;
 mod on_this_day;
@@ -25,6 +26,9 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 pub use calendar::LocalDate;
+pub use framing::{
+    MemoryPhotoFraming, MemoryPhotoPose, memory_video_scale, plan_memory_photo_framing,
+};
 pub use input::{
     CachedTrip, CityLookup, ClipVectors, MemoriesRequest, MemoryFile, MemoryPerson, MlInputs,
     PeopleInputs, Period, ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip, TripDetection,

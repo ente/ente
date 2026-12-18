@@ -262,7 +262,10 @@ async function setSavedEnteCover(
                 const request = indexedDB.open("photobook", 1);
                 request.onsuccess = () => {
                     const db = request.result;
-                    const tx = db.transaction("metadata", "readwrite");
+                    const tx = db.transaction(
+                        ["metadata", "photo_blobs"],
+                        "readwrite",
+                    );
                     const store = tx.objectStore("metadata");
                     const read = store.get("photos") as IDBRequest<Photo[]>;
                     read.onsuccess = () => {
@@ -282,6 +285,7 @@ async function setSavedEnteCover(
                                 fileDecryptionHeader: "test",
                             },
                         };
+                        tx.objectStore("photo_blobs").delete(photos[0].id);
                         store.put(photos, "photos");
                     };
                     tx.oncomplete = () => {
@@ -418,6 +422,103 @@ test("removing a failed original from the book can be undone", async ({
     await expect(warning).toHaveCount(0);
 });
 
+test("checkout waits for a spine title with no emojis", async ({ page }) => {
+    await importTestPhotos(page);
+    const title = page.getByRole("textbox", { name: "Photobook title" });
+    const message = "Emojis are not supported";
+    await title.fill("Camp Journal 🏕️");
+    await expect(title).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByRole("tooltip")).toHaveText(message);
+    await expect(page.getByText(message, { exact: true })).toHaveCSS(
+        "background-color",
+        "rgb(183, 28, 28)",
+    );
+    await title.press("Enter");
+    await expect(
+        page.locator('header [role="status"] > span[aria-hidden="false"]'),
+    ).toHaveText("Saved in this browser");
+    await page.reload();
+    await expect(title).toHaveValue("Camp Journal 🏕️");
+    const orderRequests: string[] = [];
+    await page.route(/\/uploads(?:$|[/?])/, (route) => {
+        orderRequests.push(route.request().url());
+        return route.abort();
+    });
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    const alert = page.getByRole("alert").filter({ hasText: message });
+    const checkoutMessage = "Emojis are not supported in the spine title";
+    await expect(alert).toHaveText(checkoutMessage);
+    const visibleMessages = await alert.evaluate(async (element) => {
+        const messages = new Set<string>();
+        while (element.isConnected) {
+            messages.add(element.textContent);
+            await new Promise(requestAnimationFrame);
+        }
+        return [...messages];
+    });
+    expect(visibleMessages).toEqual([checkoutMessage]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await title.click();
+    const dialog = page.getByRole("dialog", { name: "Add a spine title" });
+    await expect(dialog.getByText(message, { exact: true })).toHaveCSS(
+        "background-color",
+        "rgb(183, 28, 28)",
+    );
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(orderRequests).toEqual([]);
+    await dialog.getByRole("textbox").fill("Camp Journal");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(title).toHaveValue("Camp Journal");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(
+        page.getByRole("dialog", { name: "Choose a destination" }),
+    ).toBeVisible();
+});
+
+test("delivery is checked by country again when the book’s page count changes", async ({
+    page,
+}) => {
+    const quotes: unknown[] = [];
+    await page.route("**/checkout", (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        quotes.push(route.request().postDataJSON());
+        return route.fulfill({ status: quotes.length === 1 ? 204 : 422 });
+    });
+    await importTestPhotos(page);
+    const check = page.getByRole("dialog", { name: "Check delivery" });
+    await check.getByRole("combobox").fill("Canada");
+    await page.getByRole("option", { name: "Canada" }).click();
+    await check.getByRole("button", { name: "Check delivery" }).click();
+    await check.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Checkout" })).toBeVisible();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+
+    await page.getByRole("button", { name: "Add pages", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add pages" });
+    await add.getByRole("combobox", { name: "Number of pages" }).click();
+    await page.getByRole("option", { name: "2 pages", exact: true }).click();
+    await add.getByRole("button", { name: "Add 2 pages" }).click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    const checkout = page.getByRole("dialog", { name: "Choose a destination" });
+    await checkout.getByRole("combobox").fill("Canada");
+    await page.getByRole("option", { name: "Canada" }).click();
+    await checkout.getByRole("button", { name: "Check delivery" }).click();
+    await expect(checkout.getByRole("status")).toHaveText(
+        /can’t ship this book/,
+    );
+    expect(quotes).toEqual(
+        [24, 26].map((pages) => ({
+            cover: "layflat",
+            pages,
+            destination: { countryCode: "CA" },
+        })),
+    );
+});
+
 test("download and checkout reopen the photo dialog when a retry fails", async ({
     page,
 }) => {
@@ -451,8 +552,8 @@ test("download and checkout reopen the photo dialog when a retry fails", async (
     await page.getByRole("button", { name: "Continue" }).click();
     await page
         .getByRole("combobox", { name: "Country or region" })
-        .fill("Hong Kong");
-    await page.getByRole("option", { name: "Hong Kong" }).click();
+        .fill("United States");
+    await page.getByRole("option", { name: "United States" }).click();
     await page.getByRole("button", { name: "Check delivery" }).click();
     const checkout = page.waitForRequest(original);
     await page.getByRole("button", { name: "Checkout" }).click();

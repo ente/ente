@@ -128,6 +128,7 @@ func isThumbnailReadURLPath(reqPath string) bool {
 		"/public-collection/files/preview/:fileID", "/public-collection/files/thumbnail/v3/:fileID",
 		"/public-memory/files/preview/:fileID", "/public-memory/files/thumbnail/v3/:fileID",
 		"/cast/files/preview/:fileID", "/cast/files/thumbnail/v3/:fileID",
+		"/photobook/files/thumbnail/v3/:fileID",
 		"/file-link/thumbnail", "/file-link/thumbnail/v3":
 		return true
 	default:
@@ -348,6 +349,8 @@ func (r *RateLimitMiddleware) getLimiter(reqPath string, reqMethod string) *limi
 		reqPath == "/users/verify-email" ||
 		reqPath == "/users/change-email" ||
 		reqPath == "/paste/create" ||
+		(reqPath == "/photobook/import" && reqMethod == http.MethodPost) ||
+		(reqPath == "/photobook/redeem" && reqMethod == http.MethodPost) ||
 		reqPath == "/discount/claim" ||
 		reqPath == "/public-collection/verify-password" ||
 		reqPath == "/file-link/verify-password" ||

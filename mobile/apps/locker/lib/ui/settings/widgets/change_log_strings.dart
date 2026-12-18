@@ -19,8 +19,17 @@ class ChangeLogStrings {
     "en": ChangeLogStrings(
       entries: [
         ChangeLogEntryStrings(
-          title: "PDF viewer",
-          description: "Open PDFs right in Locker.",
+          title: "Copy text from images and PDFs",
+          description: "Press and hold a word to select and copy text.",
+        ),
+        ChangeLogEntryStrings(
+          title: "Find items more easily",
+          description:
+              "Search now looks through your notes, usernames, locations, and contact details.",
+        ),
+        ChangeLogEntryStrings(
+          title: "Now in Catalan",
+          description: "You can now use Locker in Catalan.",
         ),
       ],
     ),

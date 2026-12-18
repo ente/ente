@@ -2,9 +2,13 @@
 name = "ente-photobook"
 edition.workspace = true
 
+[features]
+default = ["pdf"]
+pdf = ["dep:jpeg-encoder", "dep:moxcms"]
+
 [dependencies]
-jpeg-encoder.workspace = true
-moxcms.workspace = true
+jpeg-encoder = { workspace = true, optional = true }
+moxcms = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -416,6 +416,8 @@ jobs:
             RELEASE_TAG: ${{ needs.build-metadata.outputs.release_tag }}
             RELEASE_BODY: ${{ needs.build-metadata.outputs.release_body }}
             ARTIFACT_STEM: ${{ needs.build-metadata.outputs.artifact_stem }}
+            # Dart cannot list the flutter/packages checkout past MAX_PATH.
+            PUB_CACHE: C:\pub
 
         defaults:
             run:
@@ -645,11 +647,14 @@ jobs:
 
             - name: Add provisioning profiles
               run: |
+                  set -euo pipefail
                   PROFILES_HOME="$HOME/Library/MobileDevice/Provisioning Profiles"
                   mkdir -p "$PROFILES_HOME"
-                  printf '%s' "${CM_PROVISIONING_PROFILE}" | base64 --decode > "$PROFILES_HOME/$(uuidgen).provisionprofile"
+                  printf '%s' "${APP_PROFILE:?Missing Auth profile}" | base64 --decode > "$PROFILES_HOME/$(uuidgen).provisionprofile"
+                  printf '%s' "${AUTOFILL_PROFILE:?Missing AutoFill profile}" | base64 --decode > "$PROFILES_HOME/$(uuidgen).provisionprofile"
               env:
-                  CM_PROVISIONING_PROFILE: ${{ secrets.AUTH_MACOS_DEVELOPER_ID_PROVISION_PROFILE_BASE64 }}
+                  APP_PROFILE: ${{ secrets.AUTH_MACOS_DEVELOPER_ID_PROVISION_PROFILE_BASE64 }}
+                  AUTOFILL_PROFILE: ${{ secrets.AUTH_MACOS_AUTOFILL_DEVELOPER_ID_PROVISION_PROFILE_BASE64 }}
 
             - name: Add certificates
               run: |

@@ -1,0 +1,1 @@
+- Fixed an issue where Photos tried to show notifications after you turned them off.

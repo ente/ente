@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dots_indicator/dots_indicator.dart';
 import 'package:ente_accounts/ente_accounts.dart';
 import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
@@ -167,7 +169,9 @@ class _OTTVerificationPageState extends State<OTTVerificationPage> {
                 length: 6,
                 controller: _pinController,
                 autofocus: true,
-                autofillHints: const [AutofillHints.oneTimeCode],
+                autofillHints: Platform.isAndroid
+                    ? const [AutofillHints.emailOTPCode]
+                    : const [AutofillHints.oneTimeCode],
                 onCompleted: (value) {
                   if (value.length == 6) {
                     onPressed();

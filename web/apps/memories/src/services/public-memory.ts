@@ -80,7 +80,22 @@ export interface PublicMemoryShareFrame {
     year?: number;
 }
 
+const specialDetails = z.discriminatedUnion("format", [
+    z.object({
+        format: z.literal("thenAndNow"),
+        locationName: z.string().nullish(),
+        thenYear: z.int(),
+        nowYear: z.int(),
+        yearsApart: z.int(),
+    }),
+    z.object({
+        format: z.literal("yearInAFlash"),
+        year: z.int().min(1).max(9999),
+    }),
+]);
+
 export interface PublicMemoryShareMetadata {
+    special?: z.infer<typeof specialDetails>;
     name: string;
     kind?: "share" | "lane";
     captionType?: "age" | "yearsAgo";
@@ -183,6 +198,7 @@ export const decryptMemoryShareMetadata = async (
 
     return {
         name: metadata.name ?? "",
+        special: specialDetails.safeParse(metadata).data,
         kind: metadata.kind,
         captionType: metadata.captionType,
         personID: metadata.personID,

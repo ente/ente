@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 
 use ente_core::crypto::Key;
+use ente_core::http;
 use ente_frb_lib::session::Session;
 use ente_photos::discover;
 pub use ente_photos::discover::DiscoverQuery;
@@ -10,7 +11,8 @@ use ente_photos::ml_commit;
 use ente_photos::ml_data;
 use ente_photos::ml_db;
 pub use ente_photos::ml_db::{
-    ClipEmbedding, FaceRow, FaceWithoutEmbedding, FdStatus, PreviewInfo, VectorPrecision,
+    ClipEmbedding, FaceBox, FaceRow, FaceWithoutEmbedding, FdStatus, ImageFaceBoxes, PreviewInfo,
+    VectorPrecision,
 };
 use ente_photos::ml_store;
 pub use ente_photos::ml_store::{
@@ -32,6 +34,7 @@ pub enum MlDbError {
     Index { message: String },
     StaleClusteringRun { message: String },
     Forbidden { message: String },
+    Network { message: String },
     Other { message: String },
 }
 
@@ -62,20 +65,29 @@ impl From<ml_store::Error> for MlDbError {
     }
 }
 
-impl From<ml_data::HydrateError> for MlDbError {
-    fn from(error: ml_data::HydrateError) -> Self {
+impl MlDbError {
+    fn from_ml_data(error: ml_data::Error, map_forbidden: bool) -> Self {
         match error {
-            ml_data::HydrateError::Store(error) => Self::from(error),
-            ml_data::HydrateError::Download(ml_data::Error::Http(error))
-                if error.status_code() == Some(403) =>
-            {
+            ml_data::Error::Http(error @ http::Error::Network(_)) => Self::Network {
+                message: ente_core::error::chain(&error),
+            },
+            ml_data::Error::Http(error) if map_forbidden && error.status_code() == Some(403) => {
                 Self::Forbidden {
                     message: ente_core::error::chain(&error),
                 }
             }
-            ml_data::HydrateError::Download(error) => Self::Other {
-                message: ente_core::error::chain(&error),
+            other => Self::Other {
+                message: ente_core::error::chain(&other),
             },
+        }
+    }
+}
+
+impl From<ml_data::HydrateError> for MlDbError {
+    fn from(error: ml_data::HydrateError) -> Self {
+        match error {
+            ml_data::HydrateError::Store(error) => Self::from(error),
+            ml_data::HydrateError::Download(error) => Self::from_ml_data(error, true),
         }
     }
 }
@@ -84,6 +96,7 @@ impl From<ml_commit::Error> for MlDbError {
     fn from(error: ml_commit::Error) -> Self {
         match error {
             ml_commit::Error::Store(error) => Self::from(error),
+            ml_commit::Error::Data(error) => Self::from_ml_data(error, false),
             other => Self::Other {
                 message: ente_core::error::chain(&other),
             },
@@ -200,6 +213,22 @@ pub struct _FaceRow {
     pub image_height: i64,
     pub image_width: i64,
     pub ml_version: i64,
+}
+
+#[frb(mirror(FaceBox))]
+pub struct _FaceBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[frb(mirror(ImageFaceBoxes))]
+pub struct _ImageFaceBoxes {
+    pub image_width: i64,
+    pub image_height: i64,
+    pub boxes: Vec<FaceBox>,
+    pub people: Vec<Option<String>>,
 }
 
 #[frb(mirror(FaceWithoutEmbedding))]
@@ -463,6 +492,8 @@ pub enum GraphClustering {
         joined_existing: u32,
         new_groups: u32,
         lone_faces: u32,
+        person_joins: u32,
+        person_join_faces: u32,
         elapsed_ms: u32,
     },
     Regrouped {
@@ -472,6 +503,8 @@ pub enum GraphClustering {
         lone_faces: u32,
         kept_ids: u32,
         moved_faces: u32,
+        person_joins: u32,
+        person_join_faces: u32,
         graph_build_ms: u32,
         elapsed_ms: u32,
     },
@@ -487,6 +520,8 @@ impl From<ml_store::GraphClustering> for GraphClustering {
                 joined_existing: update.joined_existing as u32,
                 new_groups: update.new_groups as u32,
                 lone_faces: update.lone_faces as u32,
+                person_joins: update.person_joins as u32,
+                person_join_faces: update.person_join_faces as u32,
                 elapsed_ms: update.elapsed.as_millis() as u32,
             },
             ml_store::GraphClustering::Regrouped(regroup) => Self::Regrouped {
@@ -496,6 +531,8 @@ impl From<ml_store::GraphClustering> for GraphClustering {
                 lone_faces: regroup.lone_faces as u32,
                 kept_ids: regroup.kept_ids as u32,
                 moved_faces: regroup.moved_faces as u32,
+                person_joins: regroup.person_joins as u32,
+                person_join_faces: regroup.person_join_faces as u32,
                 graph_build_ms: regroup.graph_build.as_millis() as u32,
                 elapsed_ms: regroup.elapsed.as_millis() as u32,
             },
@@ -741,12 +778,14 @@ impl MlStore {
         regroup: RegroupPolicy,
         caught_up: Option<bool>,
         expected_epoch: Option<u64>,
+        rejected_faces: HashMap<String, Vec<String>>,
     ) -> Result<GraphClustering, MlDbError> {
         let request = ml_store::GraphClusteringRequest {
             file_ids: file_ids.into_iter().collect(),
             regroup,
             caught_up,
             expected_epoch,
+            rejected_faces,
         };
         Ok(self.inner.cluster_faces_by_graph(&request)?.into())
     }
@@ -990,6 +1029,17 @@ impl MlStore {
             .get_faces_for_given_file_id(file_upload_id)?)
     }
 
+    pub fn get_face_boxes_for_file_ids(
+        &self,
+        file_ids: Vec<i64>,
+        hidden_people: HashSet<String>,
+    ) -> Result<HashMap<i64, ImageFaceBoxes>, MlDbError> {
+        Ok(self
+            .inner
+            .db()
+            .get_face_boxes_for_file_ids(&file_ids, &hidden_people)?)
+    }
+
     pub fn get_errored_file_ids(&self) -> Result<Vec<i64>, MlDbError> {
         Ok(self
             .inner
@@ -1208,6 +1258,10 @@ impl MlStore {
         Ok(self.inner.remove_person(&person_id)?)
     }
 
+    pub fn ungroup_person(&self, person_id: String) -> Result<(), MlDbError> {
+        Ok(self.inner.ungroup_person(&person_id)?)
+    }
+
     pub fn assign_cluster_to_person(
         &self,
         person_id: String,
@@ -1355,9 +1409,8 @@ impl MlStore {
 
 #[cfg(test)]
 mod tests {
-    use ente_vecdb::VecDbError;
-
     use ente_core::http;
+    use ente_vecdb::VecDbError;
 
     use super::{FillOutcome, FillReport, MlDbError, ml_data, ml_db, ml_store};
 
@@ -1481,6 +1534,7 @@ mod tests {
                         | MlDbError::Index { message }
                         | MlDbError::StaleClusteringRun { message }
                         | MlDbError::Forbidden { message }
+                        | MlDbError::Network { message }
                         | MlDbError::Other { message } => message,
                     };
                     panic!("unexpected MlDbError: {message}");

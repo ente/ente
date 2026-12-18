@@ -12,7 +12,7 @@ const server = await preview({
     configFile: false,
     envDir: false,
     root: fileURLToPath(new URL(`../apps/${name}/`, import.meta.url)),
-    appType: name === "share" ? "spa" : "mpa",
+    appType: name === "share" || name === "memories" ? "spa" : "mpa",
     build: { outDir: "out" },
     preview: { host: "localhost", port, strictPort: true },
 });
