@@ -151,17 +151,40 @@ for (const { contents, names, canPrint, livePhoto } of [
 
         const name = "Make a photobook";
         const more = page.locator("#collection-options-trigger");
+        const photobookButton = page.getByRole("button", { name });
+        const menu = page.getByRole("menu");
+        const photobookMenuItem = menu.getByRole("menuitem", { name });
         await expect(more).toBeVisible();
-        await expect(page.getByRole("button", { name })).toHaveCount(
-            canPrint ? 1 : 0,
-        );
+        await expect(photobookButton).toHaveCount(canPrint ? 1 : 0);
         await page.setViewportSize(mobile);
         await more.click();
-        const menu = page.getByRole("menu");
         await expect(menu).toBeVisible();
-        await expect(menu.getByRole("menuitem", { name })).toHaveCount(
-            canPrint ? 1 : 0,
-        );
+        await expect(photobookMenuItem).toHaveCount(canPrint ? 1 : 0);
+
+        if (contents === "empty") {
+            await test.step("Show both actions after the first photo is added", async () => {
+                await page.keyboard.press("Escape");
+                await page.setViewportSize(desktop);
+                await page
+                    .getByRole("button", { name: "Add photos", exact: true })
+                    .click();
+                const chooser = page.waitForEvent("filechooser");
+                await page
+                    .getByRole("button", { name: "Files", exact: true })
+                    .click();
+                await (await chooser).setFiles(photo!);
+                await page
+                    .getByText("Upload complete", { exact: true })
+                    .locator("../..")
+                    .getByRole("button", { name: "Close", exact: true })
+                    .click();
+                await expectAlbumSize(page, 1);
+                await expect(photobookButton).toBeVisible();
+                await page.setViewportSize(mobile);
+                await more.click();
+                await expect(photobookMenuItem).toBeVisible();
+            });
+        }
     });
 }
 
