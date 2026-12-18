@@ -2671,6 +2671,7 @@
   "memoriesReadyNotificationTitle": "Rediscover your memories ✨",
   "memoriesReadyNotificationBody": "Curated for you, on your phone",
   "memoriesWidgetDesc": "Select the kinds of memories you want to see on your home screen.",
+  "memoryCollage": "Memory collage",
   "memoryCount": "{count, plural, =0{no memories} one{{formattedCount} memory} other{{formattedCount} memories}}",
   "@memoryCount": {
     "description": "The text to display the number of memories",
