@@ -1,1 +1,1 @@
-- Reduced memory use when grouping faces to help prevent crashes in large libraries. - @Sabari-Vasan-SM (fix), @JoPasst (report)
+- Reduced memory use when grouping faces to help prevent crashes in large libraries. - @Sabari-Vasan-SM
