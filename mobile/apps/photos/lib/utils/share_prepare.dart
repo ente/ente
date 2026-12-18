@@ -8,6 +8,8 @@ import "package:logging/logging.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
+import "package:photo_manager/photo_manager.dart";
+import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/module/download/file.dart";
@@ -24,6 +26,174 @@ final _logger = Logger("SharePrepare");
 
 const _shareCleanDirName = "share_clean";
 const _shareCleanMaxAge = Duration(hours: 1);
+const _dialogShowDelay = Duration(milliseconds: 150);
+
+enum ShareDownloadSource { ente, iCloud }
+
+final class ResolvedOriginalFile {
+  const ResolvedOriginalFile({
+    required this.path,
+    this.isTemporaryOriginCopy = false,
+  });
+
+  final String path;
+  final bool isTemporaryOriginCopy;
+}
+
+abstract interface class ShareIosAssetHandle {
+  Future<bool> isLocallyAvailable();
+  Future<String?> getLocalOriginPath();
+  Future<String?> loadFromICloud({
+    required void Function(double progress) onProgress,
+    required bool Function() isCancelled,
+  });
+}
+
+final class _PhotoManagerIosAssetHandle implements ShareIosAssetHandle {
+  const _PhotoManagerIosAssetHandle(this._asset);
+
+  final AssetEntity _asset;
+
+  @override
+  Future<bool> isLocallyAvailable() =>
+      _asset.isLocallyAvailable(isOrigin: true);
+
+  @override
+  Future<String?> getLocalOriginPath() async => (await _asset.originFile)?.path;
+
+  @override
+  Future<String?> loadFromICloud({
+    required void Function(double progress) onProgress,
+    required bool Function() isCancelled,
+  }) async {
+    final progressHandler = PMProgressHandler();
+    StreamSubscription<PMProgressState>? subscription;
+    subscription = progressHandler.stream.listen((state) {
+      if (isCancelled()) return;
+      if (state.state == PMRequestState.loading) {
+        onProgress(state.progress.clamp(0.0, 1.0));
+      }
+    });
+    try {
+      final file = await _asset.loadFile(
+        isOrigin: true,
+        progressHandler: progressHandler,
+      );
+      return file?.path;
+    } finally {
+      await subscription.cancel();
+    }
+  }
+}
+
+final class ShareOriginalFileDeps {
+  const ShareOriginalFileDeps({
+    this.isIOS,
+    this.isFileCached,
+    this.getFileFromServer,
+    this.getFile,
+    this.getIosAsset,
+  });
+
+  final bool? isIOS;
+  final Future<bool> Function(EnteFile file)? isFileCached;
+  final Future<File?> Function(
+    EnteFile file, {
+    void Function(int received, int total)? onDownloadProgress,
+  })?
+  getFileFromServer;
+  final Future<File?> Function(EnteFile file, {bool isOrigin})? getFile;
+  final Future<ShareIosAssetHandle?> Function(EnteFile file)? getIosAsset;
+}
+
+class ShareProgressTracker {
+  ShareProgressTracker({required this.total, required this.hasMetadataStep});
+
+  final int total;
+  final bool hasMetadataStep;
+  double _maxBatchProgress = 0.0;
+  bool _currentItemDownloaded = false;
+  int _done = 0;
+
+  SharePrepareProgress startItem(int done) {
+    _currentItemDownloaded = false;
+    _done = done;
+    return SharePrepareProgress(
+      phase: SharePreparePhase.preparing,
+      done: done,
+      total: total,
+      progress: total > 1 ? _maxBatchProgress : null,
+    );
+  }
+
+  SharePrepareProgress downloading(
+    ShareDownloadSource source,
+    double? fraction,
+  ) {
+    _currentItemDownloaded = true;
+    final phase = source == ShareDownloadSource.iCloud
+        ? SharePreparePhase.downloadingFromICloud
+        : SharePreparePhase.downloading;
+    final clamped = fraction?.clamp(0.0, 1.0);
+    final itemPercent = clamped != null ? (clamped * 100).round() : null;
+    final double? bar;
+    if (total <= 1) {
+      bar = clamped;
+    } else {
+      final weight = hasMetadataStep ? 0.8 : 1.0;
+      final raw = ((_done + (clamped ?? 0.0) * weight) / total).clamp(0.0, 1.0);
+      if (raw > _maxBatchProgress) _maxBatchProgress = raw;
+      bar = _maxBatchProgress;
+    }
+    return SharePrepareProgress(
+      phase: phase,
+      done: _done,
+      total: total,
+      progress: bar,
+      itemPercent: itemPercent,
+    );
+  }
+
+  SharePrepareProgress removingMetadata({double? fraction}) {
+    final clamped = fraction?.clamp(0.0, 1.0);
+    final itemPercent = clamped != null ? (clamped * 100).round() : null;
+    final double? bar;
+    if (total <= 1) {
+      bar = clamped;
+    } else {
+      final slice = _currentItemDownloaded
+          ? 0.8 + (clamped ?? 0.0) * 0.2
+          : (clamped ?? 0.0);
+      final raw = ((_done + slice) / total).clamp(0.0, 1.0);
+      if (raw > _maxBatchProgress) _maxBatchProgress = raw;
+      bar = _maxBatchProgress;
+    }
+    return SharePrepareProgress(
+      phase: SharePreparePhase.removingMetadata,
+      done: _done,
+      total: total,
+      progress: bar,
+      itemPercent: itemPercent,
+    );
+  }
+
+  SharePrepareProgress finishItem(int done) {
+    _done = done;
+    _currentItemDownloaded = false;
+    if (total > 1) {
+      final raw = (done / total).clamp(0.0, 1.0);
+      if (raw > _maxBatchProgress) _maxBatchProgress = raw;
+    }
+    return SharePrepareProgress(
+      phase: hasMetadataStep
+          ? SharePreparePhase.removingMetadata
+          : SharePreparePhase.preparing,
+      done: done,
+      total: total,
+      progress: total > 1 ? _maxBatchProgress : null,
+    );
+  }
+}
 
 Future<List<String>> videoMetadataViolationsForFile(String path) async {
   final probed = await FfmpegService.instance.probeRaw(path);
@@ -63,17 +233,140 @@ Future<void> cleanupStaleShareCleanBatches() async {
   }
 }
 
-Future<String?> resolveOriginalFilePath(EnteFile file) async {
-  final fetchedFile = await getFile(file, isOrigin: true);
+Future<ShareIosAssetHandle?> _defaultGetIosAsset(EnteFile file) async {
+  final asset = await file.getAsset;
+  if (asset == null || asset.isTrashed || !(await asset.exists)) {
+    return null;
+  }
+  return _PhotoManagerIosAssetHandle(asset);
+}
+
+Future<ResolvedOriginalFile?> resolveOriginalFile(
+  EnteFile file, {
+  void Function(ShareDownloadSource source, double? progress)?
+  onDownloadProgress,
+  bool Function()? isCancelled,
+  @visibleForTesting ShareOriginalFileDeps? deps,
+}) async {
+  final isIOS = deps?.isIOS ?? Platform.isIOS;
+  final checkCached = deps?.isFileCached ?? isFileCached;
+  final fetchFromServer =
+      deps?.getFileFromServer ??
+      (
+        EnteFile f, {
+        void Function(int received, int total)? onDownloadProgress,
+      }) => getFileFromServer(f, onDownloadProgress: onDownloadProgress);
+  final fetchLocalOrServer =
+      deps?.getFile ??
+      (EnteFile f, {bool isOrigin = false}) => getFile(f, isOrigin: isOrigin);
+  final fetchIosAsset = deps?.getIosAsset ?? _defaultGetIosAsset;
+
+  Future<ResolvedOriginalFile?> resolveFromEnte() async {
+    if (isCancelled?.call() ?? false) return null;
+    final cached = await checkCached(file);
+    if (isCancelled?.call() ?? false) return null;
+    if (!cached) {
+      onDownloadProgress?.call(ShareDownloadSource.ente, null);
+    }
+    final remoteFile = await fetchFromServer(
+      file,
+      onDownloadProgress: (received, total) {
+        if (isCancelled?.call() ?? false) return;
+        final effectiveTotal = total > 0 ? total : (file.fileSize ?? 0);
+        if (received > 0 && effectiveTotal > 0) {
+          onDownloadProgress?.call(
+            ShareDownloadSource.ente,
+            (received / effectiveTotal).clamp(0.0, 1.0),
+          );
+        }
+      },
+    );
+    if (remoteFile == null) return null;
+    return ResolvedOriginalFile(path: remoteFile.path);
+  }
+
+  if (file.isRemoteOnlyFile) {
+    return resolveFromEnte();
+  }
+
+  if (isIOS &&
+      file.localID != null &&
+      !file.isSharedMediaToAppSandbox &&
+      !file.isDeviceTrash) {
+    final asset = await fetchIosAsset(file);
+    if (isCancelled?.call() ?? false) return null;
+    if (asset == null) {
+      return file.isUploaded ? resolveFromEnte() : null;
+    }
+
+    final locallyAvailable = await asset.isLocallyAvailable();
+    if (isCancelled?.call() ?? false) return null;
+    if (locallyAvailable) {
+      final path = await asset.getLocalOriginPath();
+      if (path != null) {
+        return ResolvedOriginalFile(path: path, isTemporaryOriginCopy: true);
+      }
+      return file.isUploaded ? resolveFromEnte() : null;
+    }
+
+    if (file.isUploaded) {
+      try {
+        final fromEnte = await resolveFromEnte();
+        if (fromEnte != null) return fromEnte;
+      } catch (e, s) {
+        _logger.warning(
+          "Failed to download iCloud-offloaded file from Ente, falling back to iCloud",
+          e,
+          s,
+        );
+      }
+      if (isCancelled?.call() ?? false) return null;
+    }
+
+    onDownloadProgress?.call(ShareDownloadSource.iCloud, null);
+    final iCloudPath = await asset.loadFromICloud(
+      onProgress: (progress) {
+        if (!(isCancelled?.call() ?? false)) {
+          onDownloadProgress?.call(ShareDownloadSource.iCloud, progress);
+        }
+      },
+      isCancelled: isCancelled ?? () => false,
+    );
+    if (iCloudPath != null) {
+      return ResolvedOriginalFile(
+        path: iCloudPath,
+        isTemporaryOriginCopy: true,
+      );
+    }
+    return null;
+  }
+
+  final fetchedFile = await fetchLocalOrServer(file, isOrigin: true);
+  if (isCancelled?.call() ?? false) return null;
   final path = fetchedFile?.path;
   if (path == null && file.localID != null && file.isUploaded) {
     _logger.warning(
       "path was null for $file with localID: ${file.localID}. Getting file from server now",
     );
-    final remoteFile = await getFileFromServer(file);
-    return remoteFile?.path;
+    return resolveFromEnte();
   }
-  return path;
+  return path != null ? ResolvedOriginalFile(path: path) : null;
+}
+
+Future<({List<String> paths, bool cancelled})> prepareOriginalFilesForShare(
+  BuildContext context,
+  List<EnteFile> files,
+) async {
+  if (files.isEmpty) {
+    return (paths: const <String>[], cancelled: false);
+  }
+  final session = _SharePrepareSession(
+    context: context,
+    navigator: Navigator.of(context),
+    total: files.length,
+    hasMetadataStep: false,
+  );
+  return session.prepareOriginalFiles(files);
 }
 
 Future<void> shareWithoutMetadata(
@@ -103,8 +396,9 @@ Future<void> shareWithoutMetadata(
     navigator: navigator,
     batchDir: batchDir,
     total: files.length,
+    hasMetadataStep: true,
   );
-  final result = await session.prepareAll(files);
+  final result = await session.prepareWithoutMetadata(files);
   if (result.cancelled || !context.mounted) {
     await _deleteDirQuietly(batchDir);
     return;
@@ -123,34 +417,101 @@ class _SharePrepareSession {
   _SharePrepareSession({
     required BuildContext context,
     required NavigatorState navigator,
-    required Directory batchDir,
     required int total,
+    required bool hasMetadataStep,
+    Directory? batchDir,
   }) : _context = context,
        _navigator = navigator,
        _batchDir = batchDir,
-       _total = total;
+       _total = total,
+       _tracker = ShareProgressTracker(
+         total: total,
+         hasMetadataStep: hasMetadataStep,
+       ),
+       _progressNotifier = ValueNotifier(
+         SharePrepareProgress(
+           phase: SharePreparePhase.preparing,
+           done: 0,
+           total: total,
+           progress: total > 1 ? 0.0 : null,
+         ),
+       );
 
   final BuildContext _context;
   final NavigatorState _navigator;
-  final Directory _batchDir;
+  final Directory? _batchDir;
   final int _total;
-  final _progress = ValueNotifier<int>(0);
-  final _status = ValueNotifier<String?>(null);
+  final ShareProgressTracker _tracker;
+  final ValueNotifier<SharePrepareProgress> _progressNotifier;
   var _cancelled = false;
   FfmpegJob? _activeFfmpegJob;
   var _photoIndex = 0;
   var _videoIndex = 0;
+  Timer? _showTimer;
   DialogRoute<void>? _progressRoute;
 
+  Future<({List<String> paths, bool cancelled})> prepareOriginalFiles(
+    List<EnteFile> files,
+  ) async {
+    _scheduleProgressDialog();
+    final collected = <ResolvedOriginalFile>[];
+    try {
+      for (var i = 0; i < files.length; i++) {
+        if (_cancelled) break;
+        _progressNotifier.value = _tracker.startItem(i);
+        final resolved = await resolveOriginalFile(
+          files[i],
+          onDownloadProgress: (source, fraction) {
+            if (!_cancelled) {
+              _progressNotifier.value = _tracker.downloading(source, fraction);
+            }
+          },
+          isCancelled: () => _cancelled,
+        );
+        if (_cancelled) {
+          if (resolved != null && resolved.isTemporaryOriginCopy) {
+            await _deleteFileQuietly(resolved.path);
+          }
+          break;
+        }
+        if (resolved == null) {
+          _logger.warning(
+            "share missing local path for file $i/${files.length} "
+            "(remoteOnly: ${files[i].isRemoteOnlyFile})",
+          );
+        } else {
+          collected.add(resolved);
+        }
+        _progressNotifier.value = _tracker.finishItem(i + 1);
+      }
+      if (_cancelled) {
+        for (final item in collected) {
+          if (item.isTemporaryOriginCopy) {
+            await _deleteFileQuietly(item.path);
+          }
+        }
+        return (paths: const <String>[], cancelled: true);
+      }
+      return (
+        paths: collected.map((item) => item.path).toList(),
+        cancelled: false,
+      );
+    } finally {
+      await _closeProgressDialog();
+      _progressNotifier.dispose();
+    }
+  }
+
   Future<({List<String> preparedPaths, int failedCount, bool cancelled})>
-  prepareAll(List<EnteFile> files) async {
-    _showProgressDialog();
+  prepareWithoutMetadata(List<EnteFile> files) async {
+    _scheduleProgressDialog();
     final preparedPaths = <String>[];
     var failedCount = 0;
 
     try {
       for (var i = 0; i < files.length; i++) {
         if (_cancelled) break;
+        _progressNotifier.value = _tracker.startItem(i);
         final outputPath = await _prepareFile(files[i], i);
         if (_cancelled) break;
         if (outputPath != null) {
@@ -158,12 +519,11 @@ class _SharePrepareSession {
         } else {
           failedCount++;
         }
-        _progress.value = i + 1;
+        _progressNotifier.value = _tracker.finishItem(i + 1);
       }
     } finally {
       await _closeProgressDialog();
-      _progress.dispose();
-      _status.dispose();
+      _progressNotifier.dispose();
     }
 
     return (
@@ -173,16 +533,18 @@ class _SharePrepareSession {
     );
   }
 
-  void _showProgressDialog() {
+  void _scheduleProgressDialog() {
+    _showTimer = Timer(_dialogShowDelay, _pushProgressDialog);
+  }
+
+  void _pushProgressDialog() {
+    if (_cancelled || !_context.mounted || !_navigator.mounted) return;
     final route = DialogRoute<void>(
       context: _context,
       barrierDismissible: false,
       barrierColor: _context.componentColors.specialScrim,
       builder: (_) => SharePrepareDialog(
-        title: pendingTranslation("Removing metadata"),
-        doneListenable: _progress,
-        statusListenable: _status,
-        total: _total,
+        progressListenable: _progressNotifier,
         onCancel: _cancel,
       ),
     );
@@ -191,6 +553,8 @@ class _SharePrepareSession {
   }
 
   Future<void> _closeProgressDialog() async {
+    _showTimer?.cancel();
+    _showTimer = null;
     final route = _progressRoute;
     if (route == null) return;
     if (_navigator.mounted && route.isActive) {
@@ -202,6 +566,8 @@ class _SharePrepareSession {
   void _cancel() {
     if (_cancelled) return;
     _cancelled = true;
+    _showTimer?.cancel();
+    _showTimer = null;
     _activeFfmpegJob?.cancel().ignore();
     final route = _progressRoute;
     if (_navigator.mounted && route != null && route.isActive) {
@@ -211,14 +577,41 @@ class _SharePrepareSession {
 
   Future<String?> _prepareFile(EnteFile file, int index) async {
     try {
-      final inputPath = await _resolveInputPath(file, index);
-      if (_cancelled || inputPath == null) return null;
+      final resolved = await resolveOriginalFile(
+        file,
+        onDownloadProgress: (source, fraction) {
+          if (!_cancelled) {
+            _progressNotifier.value = _tracker.downloading(source, fraction);
+          }
+        },
+        isCancelled: () => _cancelled,
+      );
+      if (_cancelled || resolved == null) {
+        if (resolved != null && resolved.isTemporaryOriginCopy) {
+          await _deleteFileQuietly(resolved.path);
+        }
+        if (!_cancelled && resolved == null) {
+          _logger.warning(
+            "share(withoutMetadata): unable to resolve file $index/$_total",
+          );
+        }
+        return null;
+      }
 
-      return switch (file.fileType) {
-        FileType.image || FileType.livePhoto => await _preparePhoto(inputPath),
-        FileType.video => await _prepareVideo(file, inputPath),
-        FileType.other => _logUnsupportedFileType(file),
-      };
+      try {
+        if (_cancelled) return null;
+        _progressNotifier.value = _tracker.removingMetadata();
+        return switch (file.fileType) {
+          FileType.image ||
+          FileType.livePhoto => await _preparePhoto(resolved.path),
+          FileType.video => await _prepareVideo(file, resolved.path),
+          FileType.other => _logUnsupportedFileType(file),
+        };
+      } finally {
+        if (resolved.isTemporaryOriginCopy) {
+          await _deleteFileQuietly(resolved.path);
+        }
+      }
     } catch (e, s) {
       if (!_cancelled) {
         _logger.warning(
@@ -228,8 +621,6 @@ class _SharePrepareSession {
         );
       }
       return null;
-    } finally {
-      _status.value = null;
     }
   }
 
@@ -240,29 +631,11 @@ class _SharePrepareSession {
     return null;
   }
 
-  Future<String?> _resolveInputPath(EnteFile file, int index) async {
-    if (file.isRemoteOnlyFile) {
-      _status.value = pendingTranslation("Downloading original");
-    }
-    try {
-      final inputPath = await resolveOriginalFilePath(file);
-      if (_cancelled) return null;
-      if (inputPath == null) {
-        _logger.warning(
-          "share(withoutMetadata): unable to resolve file $index/$_total",
-        );
-      }
-      return inputPath;
-    } finally {
-      _status.value = null;
-    }
-  }
-
   Future<String?> _preparePhoto(String inputPath) async {
     _photoIndex++;
     final outputPath = await share_api.preparePhotoWithoutMetadata(
       inputPath: inputPath,
-      outputDir: _batchDir.path,
+      outputDir: _batchDir!.path,
       stem: "Photo $_photoIndex",
     );
     if (_cancelled) return null;
@@ -284,13 +657,17 @@ class _SharePrepareSession {
     }
     return _remuxAndVerifyVideo(
       inputPath: inputPath,
-      outputPath: join(_batchDir.path, "Video $_videoIndex$ext"),
+      outputPath: join(_batchDir!.path, "Video $_videoIndex$ext"),
+      duration: (file.duration ?? 0) > 0
+          ? Duration(seconds: file.duration!)
+          : null,
     );
   }
 
   Future<String?> _remuxAndVerifyVideo({
     required String inputPath,
     required String outputPath,
+    required Duration? duration,
   }) async {
     final command = await videoStripFfmpegCommand(
       inputPath: inputPath,
@@ -300,7 +677,20 @@ class _SharePrepareSession {
 
     var verified = false;
     try {
-      if (!await _runFfmpeg(command)) return null;
+      final ok = await _runFfmpeg(
+        command,
+        onProgress: duration == null
+            ? null
+            : (time) {
+                if (_cancelled) return;
+                final fraction = (time.inMicroseconds / duration.inMicroseconds)
+                    .clamp(0.0, 1.0);
+                _progressNotifier.value = _tracker.removingMetadata(
+                  fraction: fraction,
+                );
+              },
+      );
+      if (!ok) return null;
       if (!await _isNonEmptyFile(outputPath)) return null;
       if (!await _verifyVideoMetadata(outputPath)) return null;
       verified = true;
@@ -324,8 +714,11 @@ class _SharePrepareSession {
     return true;
   }
 
-  Future<bool> _runFfmpeg(List<String> command) async {
-    final job = FfmpegService.instance.start(command);
+  Future<bool> _runFfmpeg(
+    List<String> command, {
+    void Function(Duration)? onProgress,
+  }) async {
+    final job = FfmpegService.instance.start(command, onProgress: onProgress);
     _activeFfmpegJob = job;
     try {
       final result = await job.completed;

@@ -3,20 +3,41 @@ import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:material_ui/material_ui.dart";
 
+enum SharePreparePhase {
+  preparing,
+  downloading,
+  downloadingFromICloud,
+  removingMetadata,
+}
+
+final class SharePrepareProgress {
+  const SharePrepareProgress({
+    required this.phase,
+    required this.done,
+    required this.total,
+    this.progress,
+    this.itemPercent,
+  });
+
+  final SharePreparePhase phase;
+  final int done;
+  final int total;
+
+  /// Determinate 0.0..1.0 bar value, or null to hide the bar.
+  final double? progress;
+
+  /// Determinate 0..100 percentage for the active item's current phase.
+  final int? itemPercent;
+}
+
 class SharePrepareDialog extends StatelessWidget {
   const SharePrepareDialog({
-    required this.title,
-    required this.doneListenable,
-    required this.statusListenable,
-    required this.total,
+    required this.progressListenable,
     required this.onCancel,
     super.key,
   });
 
-  final String title;
-  final ValueListenable<int> doneListenable;
-  final ValueListenable<String?> statusListenable;
-  final int total;
+  final ValueListenable<SharePrepareProgress> progressListenable;
   final VoidCallback onCancel;
 
   @override
@@ -48,28 +69,43 @@ class SharePrepareDialog extends StatelessWidget {
             children: [
               const LoadingComponent(),
               const SizedBox(height: Spacing.lg),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyles.body.copyWith(color: colors.textBase),
-              ),
-              ListenableBuilder(
-                listenable: Listenable.merge([
-                  doneListenable,
-                  statusListenable,
-                ]),
-                builder: (context, _) {
-                  final done = doneListenable.value;
-                  final subtitle =
-                      statusListenable.value ??
-                      (total > 1
-                          ? pendingTranslation("{done} of {total}")
-                                .replaceAll("{done}", "$done")
-                                .replaceAll("{total}", "$total")
-                          : null);
+              ValueListenableBuilder<SharePrepareProgress>(
+                valueListenable: progressListenable,
+                builder: (context, state, _) {
+                  final title = switch (state.phase) {
+                    SharePreparePhase.preparing => pendingTranslation(
+                      "Preparing...",
+                    ),
+                    SharePreparePhase.downloading => pendingTranslation(
+                      "Downloading original",
+                    ),
+                    SharePreparePhase.downloadingFromICloud =>
+                      pendingTranslation("Downloading from iCloud"),
+                    SharePreparePhase.removingMetadata => pendingTranslation(
+                      "Removing metadata",
+                    ),
+                  };
+                  final String? subtitle;
+                  if (state.total <= 1) {
+                    subtitle = state.itemPercent != null
+                        ? "${state.itemPercent}%"
+                        : null;
+                  } else {
+                    final countText = pendingTranslation("{done} of {total}")
+                        .replaceAll("{done}", "${state.done}")
+                        .replaceAll("{total}", "${state.total}");
+                    subtitle = state.itemPercent != null
+                        ? "$countText · ${state.itemPercent}%"
+                        : countText;
+                  }
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: TextStyles.body.copyWith(color: colors.textBase),
+                      ),
                       if (subtitle != null) ...[
                         const SizedBox(height: Spacing.xs),
                         Text(
@@ -77,13 +113,14 @@ class SharePrepareDialog extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: TextStyles.mini.copyWith(
                             color: colors.textLight,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
-                      if (total > 1) ...[
+                      if (state.progress != null) ...[
                         const SizedBox(height: Spacing.md),
                         LinearProgressIndicator(
-                          value: done / total,
+                          value: state.progress!.clamp(0.0, 1.0),
                           color: colors.primary,
                           backgroundColor: colors.fillDark,
                           minHeight: 4,
