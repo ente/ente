@@ -28,7 +28,6 @@ workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt"] }
 zip.workspace = true
 
 [features]

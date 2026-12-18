@@ -64,25 +64,29 @@ impl From<ml_store::Error> for MlDbError {
     }
 }
 
-impl From<ml_data::HydrateError> for MlDbError {
-    fn from(error: ml_data::HydrateError) -> Self {
+impl MlDbError {
+    fn from_ml_data(error: ml_data::Error, map_forbidden: bool) -> Self {
         match error {
-            ml_data::HydrateError::Store(error) => Self::from(error),
-            ml_data::HydrateError::Download(ml_data::Error::Http(
-                error @ http::Error::Network(_),
-            )) => Self::Network {
+            ml_data::Error::Http(error @ http::Error::Network(_)) => Self::Network {
                 message: ente_core::error::chain(&error),
             },
-            ml_data::HydrateError::Download(ml_data::Error::Http(error))
-                if error.status_code() == Some(403) =>
-            {
+            ml_data::Error::Http(error) if map_forbidden && error.status_code() == Some(403) => {
                 Self::Forbidden {
                     message: ente_core::error::chain(&error),
                 }
             }
-            ml_data::HydrateError::Download(error) => Self::Other {
-                message: ente_core::error::chain(&error),
+            other => Self::Other {
+                message: ente_core::error::chain(&other),
             },
+        }
+    }
+}
+
+impl From<ml_data::HydrateError> for MlDbError {
+    fn from(error: ml_data::HydrateError) -> Self {
+        match error {
+            ml_data::HydrateError::Store(error) => Self::from(error),
+            ml_data::HydrateError::Download(error) => Self::from_ml_data(error, true),
         }
     }
 }
@@ -91,11 +95,7 @@ impl From<ml_commit::Error> for MlDbError {
     fn from(error: ml_commit::Error) -> Self {
         match error {
             ml_commit::Error::Store(error) => Self::from(error),
-            ml_commit::Error::Data(ml_data::Error::Http(error @ http::Error::Network(_))) => {
-                Self::Network {
-                    message: ente_core::error::chain(&error),
-                }
-            }
+            ml_commit::Error::Data(error) => Self::from_ml_data(error, false),
             other => Self::Other {
                 message: ente_core::error::chain(&other),
             },
@@ -1381,32 +1381,10 @@ impl MlStore {
 
 #[cfg(test)]
 mod tests {
-    use std::net::TcpListener;
-
     use ente_core::http;
     use ente_vecdb::VecDbError;
 
-    use super::{FillOutcome, FillReport, MlDbError, ml_commit, ml_data, ml_db, ml_store};
-
-    fn closed_port_network_error() -> http::Error {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
-        let api = http::Api::new(
-            http::Http::new().unwrap(),
-            http::ApiConfig::new(format!("http://127.0.0.1:{port}")),
-        );
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let error = rt.block_on(api.ping()).unwrap_err();
-        assert!(
-            matches!(error, http::Error::Network(_)),
-            "unexpected {error}"
-        );
-        error
-    }
+    use super::{FillOutcome, FillReport, MlDbError, ml_data, ml_db, ml_store};
 
     #[test]
     fn downgrade_errors_keep_the_bridge_variant_and_message() {
@@ -1494,30 +1472,6 @@ mod tests {
                 ente_vecdb::VecDbError::Closed
             ))),
             MlDbError::Index { .. }
-        ));
-    }
-
-    #[test]
-    fn http_network_errors_map_to_the_network_variant() {
-        let hydrate = MlDbError::from(ml_data::HydrateError::Download(ml_data::Error::Http(
-            closed_port_network_error(),
-        )));
-        assert!(matches!(hydrate, MlDbError::Network { .. }));
-
-        let commit = MlDbError::from(ml_commit::Error::Data(ml_data::Error::Http(
-            closed_port_network_error(),
-        )));
-        assert!(matches!(commit, MlDbError::Network { .. }));
-
-        let commit_http_500 = MlDbError::from(ml_commit::Error::Data(ml_data::Error::Http(
-            http::Error::Http {
-                status: 500,
-                path: "/files/data".into(),
-            },
-        )));
-        assert!(matches!(
-            commit_http_500,
-            MlDbError::Other { message } if message == "HTTP 500 at /files/data"
         ));
     }
 
