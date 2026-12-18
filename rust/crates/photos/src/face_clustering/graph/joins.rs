@@ -5,10 +5,23 @@ use super::unreadable::UnreadableGate;
 use super::{GraphFace, MAX_SHARED_PHOTO_FRACTION, Quality, unit_vector};
 
 const SMALLEST_TARGET: usize = 3;
-const SUPPORT_LINK: f32 = 0.8;
-const SMALLEST_SUPPORT: usize = 3;
 const OTHER_PERSON_SHARE: usize = 3;
 const JOIN_BAR_BELOW_MERGE_BAR: f64 = 0.05;
+const SUPPORT_RULES: [SupportRule; 2] = [
+    SupportRule {
+        link: 0.8,
+        faces: 3,
+    },
+    SupportRule {
+        link: 0.75,
+        faces: 4,
+    },
+];
+
+struct SupportRule {
+    link: f32,
+    faces: usize,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Join {
@@ -171,10 +184,20 @@ impl JoinTargets {
     }
 
     pub fn confirm(&self, join: Join, links: impl IntoIterator<Item = (usize, f32)>) -> bool {
+        let links: Vec<(usize, f32)> = links
+            .into_iter()
+            .filter(|&(anchor, _)| anchor < self.supports.len())
+            .collect();
+        SUPPORT_RULES
+            .iter()
+            .any(|rule| self.supported(join, &links, rule))
+    }
+
+    fn supported(&self, join: Join, links: &[(usize, f32)], rule: &SupportRule) -> bool {
         let mut support: HashMap<usize, HashSet<usize>> = HashMap::new();
         let mut against = HashSet::new();
-        for (anchor, similarity) in links {
-            if similarity < SUPPORT_LINK || anchor >= self.supports.len() {
+        for &(anchor, similarity) in links {
+            if similarity < rule.link {
                 continue;
             }
             if let Some(person) = self.supports[anchor] {
@@ -191,9 +214,7 @@ impl JoinTargets {
             .map(|(_, anchors)| anchors.len())
             .max()
             .unwrap_or(0);
-        own >= SMALLEST_SUPPORT
-            && strongest_other * OTHER_PERSON_SHARE <= own
-            && against.len() < own
+        own >= rule.faces && strongest_other * OTHER_PERSON_SHARE <= own && against.len() < own
     }
 }
 

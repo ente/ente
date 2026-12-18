@@ -504,6 +504,21 @@ fn persons_take_joins_a_little_below_the_merge_bar() {
 }
 
 #[test]
+fn four_near_matches_carry_a_join_that_three_do_not() {
+    let four = person(&[&[(1, 0.0), (2, 1.0), (3, 2.0), (4, 3.0)]]);
+    let three = person(&[&[(1, 0.0), (2, 1.0), (3, 2.0)]]);
+
+    assert_eq!(
+        joined(&[four], &[], &[good(20, 41.0)]),
+        Some(Join {
+            person: 0,
+            cluster: 0
+        })
+    );
+    assert_eq!(joined(&[three], &[], &[good(20, 40.0)]), None);
+}
+
+#[test]
 fn a_candidate_far_from_every_person_stays_unnamed() {
     assert_eq!(
         joined(&[alice()], &[], &[good(20, 120.0), good(21, 122.0)]),
