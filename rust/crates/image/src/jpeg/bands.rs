@@ -1585,7 +1585,13 @@ mod tests {
                 second_interval.len()
             );
         }
-        assert!(sequential(&nine_bit_dc_jpeg(&[0; 1]), 32, ColorSpace::Luma, None).is_err());
+        let budget = MemoryBudget::new(8 * 1024 * 1024);
+        let shortest = nine_bit_dc_jpeg(&[0; 1]);
+        let pixels = budget
+            .enter(|| sequential(&shortest, 32, ColorSpace::Luma, None))
+            .unwrap();
+        assert!(!budget.is_exceeded());
+        assert_eq!(pixels, vec![128; 32 * 32 * 3]);
     }
 
     #[test]

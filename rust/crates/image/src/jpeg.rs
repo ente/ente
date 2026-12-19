@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     fs::File,
-    io::Read,
+    io::{BufRead, Read, Seek},
     mem,
     sync::{
         LazyLock,
@@ -32,6 +32,8 @@ mod bands;
 mod prescan;
 
 pub(crate) const SIGNATURE: &[u8] = b"\xff\xd8\xff";
+pub(crate) const MULTIBAND_UNSUPPORTED: &str =
+    "JPEG MultiBand channels have no defined RGB mapping";
 const START_OF_IMAGE: &[u8] = b"\xff\xd8";
 const END_OF_IMAGE: &[u8] = b"\xff\xd9";
 const MAX_STRIPE_ROWS: usize = 36;
@@ -120,6 +122,16 @@ pub(crate) fn decode(
     }
 }
 
+pub(crate) fn repair_missing_end_marker(bytes: &mut Vec<u8>) -> bool {
+    if !bytes.starts_with(SIGNATURE)
+        || !read_scan(bytes).is_ok_and(|scan| scan.data_end == bytes.len())
+    {
+        return false;
+    }
+    bytes.extend_from_slice(END_OF_IMAGE);
+    true
+}
+
 fn input_bytes(file_bytes: u64) -> u64 {
     file_bytes
         .saturating_add(END_OF_IMAGE.len() as u64)
@@ -151,6 +163,12 @@ fn first_scan(bytes: &[u8]) -> ImageResult<ScanHeader> {
 
 fn read_scan(bytes: &[u8]) -> ImageResult<Scan> {
     scan_data(bytes, first_scan(bytes)?)
+}
+
+pub(crate) fn has_multiband_colorspace(input: impl BufRead + Seek) -> bool {
+    let mut decoder = JpegDecoder::new_with_options(input, decoder_options());
+    decoder.decode_headers().is_ok()
+        && matches!(decoder.input_colorspace(), Some(ColorSpace::MultiBand(_)))
 }
 
 fn scan_data(bytes: &[u8], header: ScanHeader) -> ImageResult<Scan> {
@@ -220,6 +238,12 @@ fn decode_bytes(
     let info = decoder
         .info()
         .ok_or_else(|| ImageError::Decode("JPEG headers were not decoded".into()))?;
+    let input_color = decoder
+        .input_colorspace()
+        .ok_or_else(|| ImageError::Decode("JPEG headers were not decoded".into()))?;
+    if matches!(input_color, ColorSpace::MultiBand(_)) {
+        return Err(ImageError::Unsupported(MULTIBAND_UNSUPPORTED.into()));
+    }
     if !info.sof.is_sequential_dct() {
         return Err(unsupported(&format!("{:?}", info.sof)));
     }
@@ -233,9 +257,6 @@ fn decode_bytes(
     if u64::from(source.width) * u64::from(source.height) > MAX_SOURCE_PIXELS {
         return Err(too_large());
     }
-    let input_color = decoder
-        .input_colorspace()
-        .ok_or_else(|| ImageError::Decode("JPEG headers were not decoded".into()))?;
     let color = match input_color {
         color @ (ColorSpace::RGB | ColorSpace::RGBA | ColorSpace::Luma | ColorSpace::LumaA) => {
             color
@@ -276,11 +297,7 @@ fn decode_bytes(
     ) {
         return Ok(placement.image(rgb, &source, &target));
     }
-    if color == ColorSpace::RGB
-        && target == source
-        && fills_rgb_rows(input_color)
-        && finishing_bytes(&source) <= spare_bytes
-    {
+    if color == ColorSpace::RGB && target == source && finishing_bytes(&source) <= spare_bytes {
         let rgb = decode_full_size(
             &mut decoder.scanline_output(),
             &source,
@@ -312,10 +329,6 @@ fn decode_bytes(
     let mut pixels = output.finish();
     output_converter.apply_to_rgb8(&mut pixels);
     oriented_output(pixels, source, target, orientation)
-}
-
-fn fills_rgb_rows(input_color: ColorSpace) -> bool {
-    !matches!(input_color, ColorSpace::MultiBand(_))
 }
 
 fn decode_full_size(
@@ -1038,25 +1051,38 @@ mod tests {
     }
 
     #[test]
-    fn missing_end_markers_decode_like_the_full_decoder() {
+    fn missing_end_markers_decode_like_the_intact_jpeg() {
         let bytes = encode_jpeg(&rgb(40, 70), 40, 70, ExtendedColorType::Rgb8, None, None);
+        let intact = decode_image_from_bytes(&bytes).unwrap();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("image.jpg");
         for length in [bytes.len() - 2, bytes.len() - 1] {
             let truncated = &bytes[..length];
             std::fs::write(&path, truncated).unwrap();
-            let full = decode_image_from_bytes(truncated).unwrap();
+            let from_bytes = decode_image_from_bytes(truncated).unwrap();
+            let from_path = crate::decode::decode_image_from_path(path.to_str().unwrap()).unwrap();
+            for full in [&from_bytes, &from_path] {
+                assert_eq!(full.dimensions, intact.dimensions);
+                assert!(full.rgb == intact.rgb, "full decode at length {length}");
+            }
             for input in [
                 ImageInput::Bytes(truncated),
                 ImageInput::Path(path.to_str().unwrap()),
             ] {
-                assert_eq!(
-                    decode_bounded(input, options(6000)).unwrap().image.rgb,
-                    full.rgb,
-                    "length {length}"
+                let bounded = decode_bounded(input, options(6000)).unwrap().image;
+                assert_eq!(bounded.dimensions, intact.dimensions);
+                assert!(
+                    bounded.rgb == intact.rgb,
+                    "bounded decode at length {length}"
                 );
             }
         }
+        let mut trailing = bytes;
+        trailing.extend_from_slice(b"trailing metadata");
+        assert!(decode_image_from_bytes(&trailing).unwrap().rgb == intact.rgb);
+        let before = trailing.clone();
+        assert!(!repair_missing_end_marker(&mut trailing));
+        assert_eq!(trailing, before);
     }
 
     #[test]
@@ -1796,49 +1822,30 @@ mod tests {
     }
 
     #[test]
-    fn two_component_jpegs_decode_like_the_row_stripes() {
-        let (width, height) = (32, 40);
+    fn two_component_jpegs_return_unsupported_with_or_without_icc() {
+        use std::io::Write as _;
+
+        use crate::decode::decode_image_from_path;
+
         let profile = lookup_table_profile();
-        let bytes = two_component_jpeg(width, height, Some(&profile));
-        let mut decoder =
-            JpegDecoder::new_with_options(ZCursor::new(&bytes[..]), decoder_options());
-        decoder.decode_headers().unwrap();
-        assert_eq!(
-            decoder.input_colorspace(),
-            Some(ColorSpace::MultiBand(2.try_into().unwrap()))
-        );
-        decoder.set_options(decoder.options().jpeg_set_out_colorspace(ColorSpace::RGB));
-        let mut converter = IccConverter::new(Some(&profile));
-        let mut stripes = Vec::new();
-        decode_rows(
-            &mut decoder.scanline_output(),
-            usize::from(width) * 3,
-            u32::from(height),
-            MAX_STRIPE_ROWS,
-            |_, rows| {
-                stripes.extend_from_slice(&rows_rgb(
-                    rows,
-                    u32::from(width),
-                    ColorSpace::RGB,
-                    &mut converter,
-                )?);
-                Ok(())
-            },
-        )
-        .unwrap();
-        let unconverted = decode_bounded(
-            ImageInput::Bytes(&two_component_jpeg(width, height, None)),
-            options(6000),
-        )
-        .unwrap();
-        assert_ne!(stripes, unconverted.image.rgb);
-        assert_eq!(
-            decode_bounded(ImageInput::Bytes(&bytes), options(6000))
-                .unwrap()
-                .image
-                .rgb,
-            stripes
-        );
+        for icc in [None, Some(profile.as_slice())] {
+            let bytes = two_component_jpeg(32, 40, icc);
+            let mut file = tempfile::Builder::new().suffix(".jpg").tempfile().unwrap();
+            file.write_all(&bytes).unwrap();
+            let path = file.path().to_str().unwrap();
+            let assert_unsupported = |error| {
+                assert!(
+                    matches!(error, ImageError::Unsupported(ref reason)
+                        if reason.contains(MULTIBAND_UNSUPPORTED)),
+                    "expected an unsupported JPEG color layout, got {error:?}"
+                );
+            };
+            assert_unsupported(decode_image_from_bytes(&bytes).unwrap_err());
+            assert_unsupported(decode_image_from_path(path).unwrap_err());
+            for input in [ImageInput::Bytes(&bytes), ImageInput::Path(path)] {
+                assert_unsupported(decode_bounded(input, options(6000)).unwrap_err());
+            }
+        }
     }
 
     #[test]

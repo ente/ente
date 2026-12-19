@@ -1,7 +1,7 @@
 use std::{
     ffi::OsStr,
     fs::File,
-    io::{BufRead, BufReader, Cursor, Read, Seek},
+    io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom},
     path::Path,
     sync::Once,
 };
@@ -220,9 +220,58 @@ fn decode_reader_with_image_crate<R>(
 where
     R: BufRead + Seek,
 {
+    if reader.format() == Some(ImageFormat::Jpeg) {
+        let mut input = reader.into_inner();
+        return match decode_jpeg(&mut input) {
+            Err(image::ImageError::Decoding(_))
+                if input.rewind().is_ok() && crate::jpeg::has_multiband_colorspace(&mut input) =>
+            {
+                Err(image::ImageError::Unsupported(
+                    image::error::UnsupportedError::from_format_and_kind(
+                        ImageFormat::Jpeg.into(),
+                        image::error::UnsupportedErrorKind::GenericFeature(
+                            crate::jpeg::MULTIBAND_UNSUPPORTED.into(),
+                        ),
+                    ),
+                ))
+            }
+            result => result,
+        };
+    }
+
+    decode_with_image_decoder(reader.into_decoder()?)
+}
+
+fn decode_jpeg(input: &mut (impl BufRead + Seek)) -> image::ImageResult<DecodedDynamicImage> {
+    const MAX_JPEG_REPAIR_BYTES: u64 = 32 * 1024 * 1024;
+    let length = input.seek(SeekFrom::End(0))?;
+    if (3..=MAX_JPEG_REPAIR_BYTES).contains(&length) && ends_with_marker_prefix(input)? {
+        input.rewind()?;
+        let mut bytes = Vec::new();
+        input.take(length).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 == length {
+            crate::jpeg::repair_missing_end_marker(&mut bytes);
+        }
+        return decode_with_image_decoder(
+            ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg).into_decoder()?,
+        );
+    }
+    input.rewind()?;
+    decode_with_image_decoder(ImageReader::with_format(input, ImageFormat::Jpeg).into_decoder()?)
+}
+
+fn ends_with_marker_prefix(input: &mut (impl Read + Seek)) -> std::io::Result<bool> {
+    input.seek(SeekFrom::End(-1))?;
+    let mut last = [0];
+    input.read_exact(&mut last)?;
+    Ok(last == [0xff])
+}
+
+fn decode_with_image_decoder(
+    mut decoder: impl ImageDecoder,
+) -> image::ImageResult<DecodedDynamicImage> {
     // ente_heic decodes lazily into DynamicImage's output buffer, so the
     // decoder must remain intact through `from_decoder`.
-    let mut decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
     ensure_within_decode_pixel_cap(width, height)?;
     ensure_within_decode_alloc_cap(decoder.total_bytes())?;
