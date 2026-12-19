@@ -36,13 +36,7 @@ export interface TimestampedFileSystemUploadItem {
 // This disambiguates sibling metadata; it is not necessarily a readable path.
 export type UploadPathPrefix = string;
 
-export const uploadPathPrefix = (pathOrName: string) => {
-    const folderPath = dirname(pathOrName);
-    if (basename(folderPath) == exportMetadataDirectoryName) {
-        return dirname(folderPath);
-    }
-    return folderPath;
-};
+export const uploadPathPrefix = dirname;
 
 export type UploadItemAndPath = [UploadItem, string];
 
