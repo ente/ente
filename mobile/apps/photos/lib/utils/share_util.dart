@@ -56,7 +56,7 @@ Future<void> share(
     // the share API has no completion callback for cleanup.
     final prepared = await prepareOriginalFilesForShare(context, files);
     if (prepared.cancelled || !context.mounted) return;
-    if (prepared.paths.isEmpty && (files.isNotEmpty || png == null)) {
+    if (prepared.paths.isEmpty && png == null) {
       _logger.severe(
         "share aborted: unable to resolve any files "
         "(requested: ${files.length}, remoteOnly: $remoteOnlyFileCount)",
