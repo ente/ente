@@ -94,6 +94,10 @@ void main() {
         expect(shortOpening.titleOpacity![36], 1);
         expect(shortOpening.titleOpacity![44], inExclusiveRange(0, 1));
         expect(shortOpening.titleOpacity!.last, 0);
+
+        final brief = await render(const Duration(milliseconds: 100));
+        expect(brief.subtitleOpacity![21], greaterThan(0.99));
+        expect(brief.subtitleOpacity!.last, 0);
       } finally {
         await directory.delete(recursive: true);
       }

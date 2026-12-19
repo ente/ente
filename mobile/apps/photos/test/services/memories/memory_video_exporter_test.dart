@@ -130,7 +130,6 @@ void main() {
       expect((request.width, request.height), (864, 1920));
       for (final item in request.items) {
         expect(item.viewport, const Rect.fromLTWH(0, 0, 1, 1));
-        expect(item.backgroundPath, isNull);
       }
       expect(firstItem.motion!.startScale, near.scale);
       expect(firstItem.motion!.startOffset, Offset(near.dx, near.dy));

@@ -77,13 +77,13 @@ class MemoryVideoOpening {
 
     final animate = !disableAnimations;
     final fade = animate ? memoryOpeningFade : const Duration(milliseconds: 1);
-    final hold =
-        firstVideoDuration != null &&
-            firstVideoDuration.inMilliseconds > 0 &&
-            firstVideoDuration < memoryOpeningHold
-        ? firstVideoDuration
-        : memoryOpeningHold;
-    final holdMs = hold.inMilliseconds;
+    final clipMs = firstVideoDuration?.inMilliseconds ?? 0;
+    final holdMs = clipMs > 0
+        ? clipMs.clamp(
+            animate ? memoryOpeningDateDelayMs + memoryCardArrivalMs : 1,
+            memoryOpeningHold.inMilliseconds,
+          )
+        : memoryOpeningHold.inMilliseconds;
     final fadeMs = fade.inMilliseconds;
     final lastFrame = ((holdMs + fadeMs) * frameRate / 1000).ceil();
     List<double> opacitySamples(int delayMs) {
@@ -92,10 +92,7 @@ class MemoryVideoOpening {
         final elapsedMs = frame * 1000 / frameRate;
         if (!animate) return elapsedMs < holdMs ? 1.0 : 0.0;
         final opacity = arrival.transform(
-          (elapsedMs.clamp(0, holdMs) / (delayMs + memoryCardArrivalMs)).clamp(
-            0.0,
-            1.0,
-          ),
+          (elapsedMs / (delayMs + memoryCardArrivalMs)).clamp(0.0, 1.0),
         );
         final remaining = (1 - (elapsedMs - holdMs) / fadeMs).clamp(0.0, 1.0);
         return opacity * memoryOpeningDissolve.transform(remaining);
@@ -104,7 +101,7 @@ class MemoryVideoOpening {
 
     return SlideshowOpening(
       path: titleFile.path,
-      hold: hold,
+      hold: Duration(milliseconds: holdMs),
       fade: fade,
       subtitlePath: dateFile.path,
       titleOpacity: opacitySamples(0),
