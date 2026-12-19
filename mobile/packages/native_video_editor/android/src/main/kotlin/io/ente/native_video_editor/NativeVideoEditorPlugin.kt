@@ -494,7 +494,8 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
                     isMuted = value["isMuted"] as? Boolean ?: false,
                     maxDurationMs = (value["maxDurationMs"] as? Number)?.toLong(),
                     useViewerFraming = value["useViewerFraming"] as? Boolean ?: false,
-                    scale = (value["scale"] as? Number)?.toFloat()
+                    scale = (value["scale"] as? Number)?.toFloat(),
+                    displayAspect = (value["displayAspect"] as? Number)?.toFloat()
                 )
 
                 else -> error("Invalid slideshow item type")

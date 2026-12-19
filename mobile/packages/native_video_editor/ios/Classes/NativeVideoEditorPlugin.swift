@@ -1,3 +1,4 @@
+import AVFoundation
 @preconcurrency import Flutter
 import Foundation
 
@@ -90,11 +91,23 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
         Task { [weak self] in
             guard let self else { return }
             do {
-                let info = try await metadataReader.read(
-                    from: URL(fileURLWithPath: videoPath)
-                )
+                let asset = AVURLAsset(url: URL(fileURLWithPath: videoPath))
+                let info = try await metadataReader.read(from: asset)
+                var value = info.channelValue
+                if args["includePresentationAspect"] as? Bool == true,
+                    let track = try? await asset.loadTracks(withMediaType: .video).first,
+                    let format = try? await track.load(.formatDescriptions).first
+                {
+                    let size = CMVideoFormatDescriptionGetPresentationDimensions(
+                        format, usePixelAspectRatio: true, useCleanAperture: true
+                    )
+                    if size.width > 0, size.height > 0 {
+                        value["presentationAspectRatio"] = info.rotationDegrees % 180 == 0
+                            ? size.width / size.height : size.height / size.width
+                    }
+                }
                 guard !isDetached else { return }
-                result(info.channelValue)
+                result(value)
             } catch {
                 guard !isDetached else { return }
                 result(flutterError(error, defaultCode: "INFO_ERROR"))

@@ -11,6 +11,8 @@ import "package:native_video_editor/native_video_editor.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart" show thumbnailSmallSize;
+import "package:photos/models/ffmpeg/ffprobe_keys.dart";
+import "package:photos/models/ffmpeg/ffprobe_props.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
@@ -268,6 +270,7 @@ class MemoryVideoExporter {
             maxDuration: videoClipDuration,
             useViewerFraming: true,
             scale: video.scale,
+            displayAspect: video.displayAspect,
           ),
         );
         continue;
@@ -469,7 +472,8 @@ class MemoryVideoExporter {
     return raster;
   }
 
-  Future<({double? scale, Duration? duration})> _videoLayout(
+  Future<({double? scale, double? displayAspect, Duration? duration})>
+  _videoLayout(
     EnteFile file,
     File resolved,
     double viewportAspect,
@@ -477,29 +481,40 @@ class MemoryVideoExporter {
   ) async {
     Duration? duration;
     double? aspect;
+    double? displayAspect;
     try {
       final props = Platform.isAndroid ? await getVideoProps(resolved) : null;
-      aspect = props?.aspectRatio;
+      displayAspect = props?.rotatedDisplayAspect;
+      aspect = displayAspect ?? props?.aspectRatio;
       duration = props?.duration;
       if (aspect == null || duration == null) {
-        final info = await NativeVideoEditor.inspectVideo(resolved.path);
-        aspect ??= info.rotationDegrees % 180 == 0
-            ? info.width / info.height
-            : info.height / info.width;
+        final info = await NativeVideoEditor.inspectVideo(
+          resolved.path,
+          includePresentationAspect: Platform.isIOS,
+        );
+        aspect ??=
+            info.presentationAspectRatio ??
+            info.displayWidth / info.displayHeight;
         duration ??= info.duration;
       }
     } catch (e, s) {
       _logger.warning("Could not inspect memory video", e, s);
     }
     if (aspect == null && file.hasDims) aspect = file.width / file.height;
-    if (aspect == null) return (scale: null, duration: duration);
+    if (aspect == null) {
+      return (scale: null, displayAspect: null, duration: duration);
+    }
     final scale = memoryVideoScale(
       videoAspect: aspect,
       posterAspect: null,
       viewportAspect: viewportAspect,
     );
     final fills = scale > 1 || aspect == viewportAspect;
-    return (scale: fills ? scale * fillAdjustment : scale, duration: duration);
+    return (
+      scale: fills ? scale * fillAdjustment : scale,
+      displayAspect: displayAspect,
+      duration: duration,
+    );
   }
 
   Future<String?> _renderBackground(
@@ -560,5 +575,20 @@ class MemoryVideoExporter {
       _logger.warning("Could not render memory background", e, s);
       return null;
     }
+  }
+}
+
+extension _MemoryVideoMetadata on FFProbeProps {
+  double? get rotatedDisplayAspect {
+    if ((rotation ?? 0) % 180 != 90) return null;
+    final sar = propData?[FFProbeKeys.sampleAspectRatio];
+    if (sar is! String || sar == "1:1") return null;
+    final parts = sar.split(":");
+    if (parts.length != 2) return null;
+    final x = int.tryParse(parts.first) ?? 0;
+    final y = int.tryParse(parts.last) ?? 0;
+    if (x <= 0 || y <= 0 || x == y) return null;
+    final rotatedAspect = aspectRatio;
+    return rotatedAspect == null ? null : rotatedAspect * y / x;
   }
 }

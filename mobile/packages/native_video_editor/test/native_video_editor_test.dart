@@ -31,7 +31,12 @@ void main() {
               return processResultOverride ??
                   {'outputPath': arguments['outputPath']};
             case 'getVideoInfo':
-              return _videoInfoMap;
+              final arguments = call.arguments as Map<dynamic, dynamic>;
+              return {
+                ..._videoInfoMap,
+                if (arguments['includePresentationAspect'] == true)
+                  'presentationAspectRatio': 3 / 4,
+              };
             case 'extractFrame':
             case 'extractTimeline':
               if (extractionResultOverride != null) {
@@ -76,6 +81,13 @@ void main() {
     expect(info.rotationDegrees, 270);
     expect(info.bitrate, 8000000);
     expect(info.frameRate, 29.97);
+    expect(info.presentationAspectRatio, isNull);
+
+    final presentation = await NativeVideoEditor.inspectVideo(
+      input.path,
+      includePresentationAspect: true,
+    );
+    expect(presentation.presentationAspectRatio, 3 / 4);
   });
 
   test('non-quarter-turn metadata rotation is rejected', () {
@@ -279,6 +291,7 @@ void main() {
             isMuted: true,
             useViewerFraming: true,
             scale: 1.5,
+            displayAspect: 9 / 16,
           ),
           photoItem,
         ],
@@ -308,6 +321,7 @@ void main() {
     expect(items[1], containsPair('isMuted', true));
     expect(items[1], containsPair('useViewerFraming', true));
     expect(items[1], containsPair('scale', 1.5));
+    expect(items[1], containsPair('displayAspect', 9 / 16));
     expect(arguments['music'], containsPair('fadeInMs', 900));
     expect(arguments['opening'], {
       'path': opening.path,

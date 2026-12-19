@@ -39,12 +39,14 @@ sealed class SlideshowItem {
         val isMuted: Boolean,
         val maxDurationMs: Long?,
         val useViewerFraming: Boolean = false,
-        val scale: Float? = null
+        val scale: Float? = null,
+        val displayAspect: Float? = null
     ) : SlideshowItem() {
         init {
             require(
                 path.isNotBlank() && (maxDurationMs == null || maxDurationMs > 0) &&
-                    (scale == null || scale.isFinite() && scale > 0f)
+                    (scale == null || scale.isFinite() && scale > 0f) &&
+                    (displayAspect == null || displayAspect.isFinite() && displayAspect > 0f)
             ) {
                 "Invalid slideshow video"
             }

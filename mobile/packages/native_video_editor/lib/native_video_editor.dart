@@ -42,6 +42,7 @@ class NativeVideoInfo {
     required this.displayWidth,
     required this.displayHeight,
     required this.rotationDegrees,
+    this.presentationAspectRatio,
     this.bitrate,
     this.frameRate,
   });
@@ -91,6 +92,7 @@ class NativeVideoInfo {
       displayWidth: displayWidth,
       displayHeight: displayHeight,
       rotationDegrees: normalizedRotation,
+      presentationAspectRatio: positiveDouble('presentationAspectRatio'),
       bitrate: positiveInt('bitrate'),
       frameRate: positiveDouble('frameRate'),
     );
@@ -104,6 +106,7 @@ class NativeVideoInfo {
 
   // Clockwise quarter-turn rotation required to display encoded pixels.
   final int rotationDegrees;
+  final double? presentationAspectRatio;
   final int? bitrate;
   final double? frameRate;
 }
@@ -292,7 +295,8 @@ class SlideshowItem {
   }) : type = SlideshowItemType.photo,
        isMuted = false,
        maxDuration = null,
-       scale = null;
+       scale = null,
+       displayAspect = null;
 
   const SlideshowItem.video({
     required this.path,
@@ -300,6 +304,7 @@ class SlideshowItem {
     this.maxDuration,
     this.useViewerFraming = false,
     this.scale,
+    this.displayAspect,
   }) : type = SlideshowItemType.video,
        duration = null,
        motion = null,
@@ -312,10 +317,10 @@ class SlideshowItem {
   final bool isMuted;
   final Duration? maxDuration;
 
-  /// Use the viewer's framing and transitions across the full output frame.
   final bool useViewerFraming;
   final String? backgroundPath;
   final double? scale;
+  final double? displayAspect;
 
   Map<String, dynamic> toMap() => {
     'type': type.name,
@@ -327,6 +332,7 @@ class SlideshowItem {
     if (useViewerFraming) 'useViewerFraming': true,
     'backgroundPath': ?backgroundPath,
     'scale': ?scale,
+    'displayAspect': ?displayAspect,
   };
 }
 
@@ -749,10 +755,14 @@ class NativeVideoEditor {
     }, operation: 'cancel frame extraction');
   }
 
-  static Future<NativeVideoInfo> inspectVideo(String videoPath) async {
+  static Future<NativeVideoInfo> inspectVideo(
+    String videoPath, {
+    bool includePresentationAspect = false,
+  }) async {
     _ensureInputPathExists(videoPath);
     final result = await _invokeMap('getVideoInfo', {
       'videoPath': videoPath,
+      if (includePresentationAspect) 'includePresentationAspect': true,
     }, operation: 'inspect video');
     return NativeVideoInfo.fromMap(result);
   }
@@ -865,6 +875,11 @@ class NativeVideoEditor {
     if (item.scale case final scale?) {
       if (!scale.isFinite || scale <= 0) {
         throw ArgumentError('Video scale must be finite and positive');
+      }
+    }
+    if (item.displayAspect case final aspect?) {
+      if (!aspect.isFinite || aspect <= 0) {
+        throw ArgumentError('Video display aspect must be finite and positive');
       }
     }
     if (item.motion?.hold?.isNegative ?? false) {

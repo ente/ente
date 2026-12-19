@@ -86,7 +86,6 @@ class MemoryVideoOpening {
             memoryOpeningHold.inMilliseconds,
           )
         : memoryOpeningHold.inMilliseconds;
-    // Leave the last frame clear when the entire selection is shorter than the opening.
     final availableMs = availableDuration?.inMilliseconds ?? 0;
     final scale = availableMs > 0 && availableMs < hold + fade
         ? max(2, availableMs - (1000 / frameRate).ceil()) / (hold + fade)

@@ -92,7 +92,8 @@ internal class SlideshowComposer(
             durationUs: Long,
             val backdrop: VideoBackdrop?,
             useViewerFraming: Boolean,
-            val scale: Float
+            val scale: Float,
+            val displayAspect: Float?
         ) : Segment(durationUs, useViewerFraming) {
             var placement: VideoPlacement? = null
             val playsAudio get() = audioStartUs != null
@@ -186,7 +187,8 @@ internal class SlideshowComposer(
                         durationUs = clipEndUs ?: fullDurationUs,
                         backdrop = if (!item.useViewerFraming && item.scale == null) videoBackdrop(file, index) else null,
                         useViewerFraming = item.useViewerFraming,
-                        scale = item.scale ?: 1f
+                        scale = item.scale ?: 1f,
+                        displayAspect = item.displayAspect.takeIf { item.useViewerFraming }
                     )
                 }
             }
@@ -303,7 +305,7 @@ internal class SlideshowComposer(
                             ),
                             listOfNotNull(
                                 if (segment.useViewerFraming || segment.scale != 1f) {
-                                    VideoPlacement(frameWidth, frameHeight, segment.scale, segmentStartUs)
+                                    VideoPlacement(frameWidth, frameHeight, segment.scale, segmentStartUs, segment.displayAspect)
                                         .also { segment.placement = it }
                                 } else {
                                     presentation
@@ -813,7 +815,8 @@ private class VideoPlacement(
     private val width: Int,
     private val height: Int,
     private val scale: Float,
-    private val startUs: Long
+    private val startUs: Long,
+    private val displayAspect: Float?
 ) : MatrixTransformation {
     private val matrix = Matrix()
     @Volatile
@@ -821,8 +824,9 @@ private class VideoPlacement(
         private set
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        val fit = min(width.toFloat() / inputWidth, height.toFloat() / inputHeight) * scale
-        matrix.setScale(fit * inputWidth / width, fit * inputHeight / height)
+        val displayWidth = displayAspect?.let { it * inputHeight } ?: inputWidth.toFloat()
+        val fit = min(width / displayWidth, height.toFloat() / inputHeight) * scale
+        matrix.setScale(fit * displayWidth / width, fit * inputHeight / height)
         return Size(width, height)
     }
 
