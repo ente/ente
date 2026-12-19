@@ -57,8 +57,6 @@ class MemoryVideoExportCancelled implements Exception {
 }
 
 class MemoryVideoExporter {
-  static const frameWidth = 1080;
-  static const frameHeight = 1920;
   static const frameRate = 30;
   static const photoDuration = Duration(seconds: 5);
   static const videoClipDuration = Duration(seconds: 8);
@@ -112,6 +110,17 @@ class MemoryVideoExporter {
        _cancelExport = cancelExport ?? NativeVideoEditor.cancelProcessing,
        _outputDirectory =
            outputDirectory ?? Configuration.instance.getTempDirectory;
+
+  static Size _frameSizeFor(Size viewport) {
+    const bounds = Size(1080, 1920);
+    final size = applyBoxFit(
+      BoxFit.contain,
+      viewport,
+      viewport.aspectRatio > 1 ? bounds.flipped : bounds,
+    ).destination;
+    double aligned(double pixels) => max(1, (pixels / 8).round()) * 8.0;
+    return Size(aligned(size.width), aligned(size.height));
+  }
 
   static Future<File> _cachedMusicFile(MemoryMusicTrack track) {
     return RemoteAssetsService.instance.getAsset(
@@ -231,18 +240,12 @@ class MemoryVideoExporter {
       );
     }
     final outputDirectory = File(outputPath).parent;
-    const frameSize = Size(frameWidth * 1.0, frameHeight * 1.0);
-    final frame = Offset.zero & frameSize;
-    final fit = applyBoxFit(BoxFit.contain, layout.viewport, frameSize);
-    final viewport = Alignment.center
-        .inscribe(fit.destination, frame)
-        .intersect(frame);
-    final normalizedViewport = Rect.fromLTRB(
-      viewport.left / frameWidth,
-      viewport.top / frameHeight,
-      viewport.right / frameWidth,
-      viewport.bottom / frameHeight,
-    );
+    final frameSize = _frameSizeFor(layout.viewport);
+    final frameWidth = frameSize.width.toInt();
+    final frameHeight = frameSize.height.toInt();
+    final aspectChange = frameSize.aspectRatio / layout.viewport.aspectRatio;
+    final fillAdjustment = max(aspectChange, 1 / aspectChange);
+    const normalizedViewport = Rect.fromLTWH(0, 0, 1, 1);
     final items = <SlideshowItem>[];
     Duration? firstVideoDuration;
     for (var index = 0; index < files.length; index++) {
@@ -254,6 +257,7 @@ class MemoryVideoExporter {
           file,
           resolved,
           layout.viewport.aspectRatio,
+          fillAdjustment,
         );
         if (index == 0) firstVideoDuration = video.duration;
         items.add(
@@ -268,6 +272,7 @@ class MemoryVideoExporter {
         continue;
       }
       final framing = layout.framing[index];
+      final adjustment = framing?.fills == true ? fillAdjustment : 1.0;
       String? backgroundPath;
       if (framing?.fills == false) {
         final background = File(
@@ -279,7 +284,7 @@ class MemoryVideoExporter {
           resolved,
           background,
           layout.viewport.width,
-          viewport,
+          frameSize,
         );
       }
       items.add(
@@ -291,8 +296,8 @@ class MemoryVideoExporter {
           motion: framing == null
               ? _stillPhoto
               : SlideshowMotion(
-                  startScale: framing.start.scale,
-                  endScale: framing.end.scale,
+                  startScale: framing.start.scale * adjustment,
+                  endScale: framing.end.scale * adjustment,
                   startOffset: Offset(framing.start.dx, framing.start.dy),
                   endOffset: Offset(framing.end.dx, framing.end.dy),
                   hold: index == 0 ? null : kMemoryPhotoMotionDelay,
@@ -320,7 +325,6 @@ class MemoryVideoExporter {
           size: frameSize,
           frameRate: frameRate,
           scratchFiles: scratchFiles,
-          viewport: viewport,
           checkCancellation: _throwIfCancelled,
           firstVideoDuration: firstVideoDuration,
         );
@@ -466,6 +470,7 @@ class MemoryVideoExporter {
     EnteFile file,
     File resolved,
     double viewportAspect,
+    double fillAdjustment,
   ) async {
     Duration? duration;
     double? aspect;
@@ -484,16 +489,14 @@ class MemoryVideoExporter {
       _logger.warning("Could not inspect memory video", e, s);
     }
     if (aspect == null && file.hasDims) aspect = file.width / file.height;
-    return (
-      scale: aspect == null
-          ? null
-          : memoryVideoScale(
-              videoAspect: aspect,
-              posterAspect: null,
-              viewportAspect: viewportAspect,
-            ),
-      duration: duration,
+    if (aspect == null) return (scale: null, duration: duration);
+    final scale = memoryVideoScale(
+      videoAspect: aspect,
+      posterAspect: null,
+      viewportAspect: viewportAspect,
     );
+    final fills = scale > 1 || aspect == viewportAspect;
+    return (scale: fills ? scale * fillAdjustment : scale, duration: duration);
   }
 
   Future<String?> _renderBackground(
@@ -501,25 +504,21 @@ class MemoryVideoExporter {
     File resolved,
     File destination,
     double viewerWidth,
-    Rect viewport,
+    Size frameSize,
   ) async {
     try {
       final thumbnail =
           ThumbnailInMemoryLruCache.get(file, thumbnailSmallSize) ??
           ThumbnailInMemoryLruCache.get(file);
 
-      const size = Size(frameWidth / 4, frameHeight / 4);
-      final rect = Rect.fromPoints(
-        viewport.topLeft / 4,
-        viewport.bottomRight / 4,
-      );
+      final size = frameSize / 4;
       ui.Image photo;
       try {
         photo = await decodeMemoryVideoImage(
           thumbnail == null
               ? ui.ImmutableBuffer.fromFilePath(resolved.path)
               : ui.ImmutableBuffer.fromUint8List(thumbnail),
-          size.height.toInt(),
+          size.longestSide.toInt(),
         );
       } catch (_) {
         _throwIfCancelled();
@@ -527,15 +526,14 @@ class MemoryVideoExporter {
         if (bytes == null) rethrow;
         photo = await decodeMemoryVideoImage(
           ui.ImmutableBuffer.fromUint8List(bytes),
-          size.height.toInt(),
+          size.longestSide.toInt(),
         );
       }
       try {
-        final blur = kMemoryPhotoBackgroundBlur * rect.width / viewerWidth;
+        final blur = kMemoryPhotoBackgroundBlur * size.width / viewerWidth;
         await writeMemoryVideoImage(
           destination,
           size: size,
-          viewport: rect,
           background: const Color(0xff000000),
           child: ClipRect(
             child: ImageFiltered(

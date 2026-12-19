@@ -127,11 +127,9 @@ void main() {
 
       final request = requests.single;
       final [firstItem, lastItem] = request.items;
+      expect((request.width, request.height), (864, 1920));
       for (final item in request.items) {
-        expect(item.viewport!.left, closeTo(0.1, 1e-9));
-        expect(item.viewport!.right, closeTo(0.9, 1e-9));
-        expect(item.viewport!.top, 0);
-        expect(item.viewport!.bottom, 1);
+        expect(item.viewport, const Rect.fromLTWH(0, 0, 1, 1));
         expect(item.backgroundPath, isNull);
       }
       expect(firstItem.motion!.startScale, near.scale);
@@ -143,25 +141,38 @@ void main() {
     },
   );
 
-  test(
-    "keeps a 9:16 viewport inside the frame at fractional density",
-    () async {
+  test("uses the entire encoded frame at different viewer sizes", () async {
+    const pose = MemoryPhotoPose(scale: 1, dx: 0, dy: 0);
+    const filled = MemoryPhotoFraming(
+      start: pose,
+      end: pose,
+      decodeScale: 1.15,
+      fills: true,
+    );
+    for (final (viewport, expected) in const [
+      (Size(972 / 2.625, 1728 / 2.625), (1080, 1920)),
+      (Size(1080, 2424), (856, 1920)),
+      (Size(402, 874), (880, 1920)),
+      (Size(768, 1024), (1080, 1440)),
+      (Size(800, 360), (1920, 864)),
+    ]) {
       await createExporter().export(
-        files: [makeFile(1, FileType.image)],
+        files: [makeFile(1, FileType.video), makeFile(2, FileType.image)],
         musicTrack: null,
         muteVideos: true,
-        layout: const (
-          viewport: Size(972 / 2.625, 1728 / 2.625),
-          framing: [null],
-        ),
+        layout: (viewport: viewport, framing: const [null, filled]),
       );
 
-      expect(
-        requests.single.items.single.viewport,
-        const Rect.fromLTRB(0, 0, 1, 1),
-      );
-    },
-  );
+      final request = requests.last;
+      expect((request.width, request.height), expected);
+      expect(request.items.first.viewport, const Rect.fromLTWH(0, 0, 1, 1));
+      final scale = request.items.last.motion!.startScale;
+      final aspect = request.width / request.height;
+      expect(viewport.aspectRatio * scale, greaterThanOrEqualTo(aspect - 1e-9));
+      expect(aspect * scale, greaterThanOrEqualTo(viewport.aspectRatio - 1e-9));
+      expect(scale, lessThan(1.005));
+    }
+  });
 
   test("renders and cleans up the contained photo background", () async {
     final photo = makeFile(1, FileType.image);
@@ -180,8 +191,9 @@ void main() {
         final background = img.decodePng(
           await File(backgroundPath).readAsBytes(),
         )!;
-        expect(background.getPixel(0, 0).r, 0);
-        expect(background.getPixel(36, 12).r, closeTo(200, 5));
+        expect(request.items.single.motion!.startScale, 1);
+        expect((background.width, background.height), (220, 480));
+        expect(background.getPixel(0, 0).r, closeTo(200, 5));
         expect(
           background.getPixel(background.width ~/ 2, background.height ~/ 2).r,
           closeTo(200, 5),
@@ -196,7 +208,7 @@ void main() {
       musicTrack: null,
       muteVideos: false,
       layout: const (
-        viewport: Size(360, 800),
+        viewport: Size(402, 874),
         framing: [
           MemoryPhotoFraming(
             start: pose,

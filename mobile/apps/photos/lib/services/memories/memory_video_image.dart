@@ -37,7 +37,6 @@ Future<ui.Image> decodeMemoryVideoImage(
 Future<void> writeMemoryVideoImage(
   File file, {
   required Size size,
-  required Rect viewport,
   required Widget child,
   Color? background,
 }) async {
@@ -45,14 +44,9 @@ Future<void> writeMemoryVideoImage(
     size: size,
     pixelRatio: 1,
     frameRate: 1,
-    child: Stack(
-      fit: StackFit.expand,
-      textDirection: TextDirection.ltr,
-      children: [
-        if (background != null) ColoredBox(color: background),
-        Positioned.fromRect(rect: viewport, child: child),
-      ],
-    ),
+    child: background == null
+        ? child
+        : ColoredBox(color: background, child: child),
   );
   try {
     await tree.advance();

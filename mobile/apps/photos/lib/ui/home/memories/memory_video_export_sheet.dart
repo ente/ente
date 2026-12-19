@@ -172,7 +172,10 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
     final colors = context.componentColors;
     return BottomSheetComponent(
       title: l10n.creatingVideo,
-      illustration: _MemoryVideoPreview(files: widget.files),
+      illustration: _MemoryVideoPreview(
+        files: widget.files,
+        aspectRatio: widget.layout.viewport.aspectRatio,
+      ),
       showCloseButton: false,
       isScrollable: true,
       shrinkWrap: true,
@@ -245,8 +248,9 @@ class _MemoryVideoProgressBar extends StatelessWidget {
 
 class _MemoryVideoPreview extends StatefulWidget {
   final List<EnteFile> files;
+  final double aspectRatio;
 
-  const _MemoryVideoPreview({required this.files});
+  const _MemoryVideoPreview({required this.files, required this.aspectRatio});
 
   @override
   State<_MemoryVideoPreview> createState() => _MemoryVideoPreviewState();
@@ -284,10 +288,7 @@ class _MemoryVideoPreviewState extends State<_MemoryVideoPreview> {
       MediaQuery.sizeOf(context).height * _maxScreenHeightFraction,
     );
     return Container(
-      width:
-          height *
-          MemoryVideoExporter.frameWidth /
-          MemoryVideoExporter.frameHeight,
+      width: height * widget.aspectRatio,
       height: height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(

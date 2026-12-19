@@ -31,7 +31,6 @@ class MemoryVideoOpening {
     required Size size,
     required int frameRate,
     required List<File> scratchFiles,
-    required Rect viewport,
     required void Function() checkCancellation,
     Duration? firstVideoDuration,
   }) async {
@@ -44,9 +43,7 @@ class MemoryVideoOpening {
       await writeMemoryVideoImage(
         file,
         size: size,
-        viewport: viewport,
         child: FittedBox(
-          fit: BoxFit.fill,
           child: SizedBox.fromSize(
             size: mediaQuery.size,
             child: MediaQuery(
@@ -105,10 +102,7 @@ class MemoryVideoOpening {
       titleOpacity: opacitySamples(0),
       subtitleOpacity: opacitySamples(memoryOpeningDateDelayMs),
       arrivalOffsetY: animate
-          ? memoryCardArrivalOffset *
-                viewport.height /
-                mediaQuery.size.height /
-                size.height
+          ? memoryCardArrivalOffset / mediaQuery.size.height
           : 0,
     );
   }

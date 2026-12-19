@@ -29,19 +29,21 @@ class MemoryVideoEnding {
   }) async {
     const frameCount = MemoryVideoEndCardAnimation.frameCount;
     final animation = MemoryVideoEndCardAnimation(photoIndices);
-    final artwork = _EndCardArtwork(headline, textDirection);
+    final artwork = _EndCardArtwork(
+      headline,
+      textDirection,
+      photoIndices.first,
+    );
     VideoFrameStream? stream;
     try {
-      await artwork.load(
-        photos,
-        photoIndices.first,
-        photoThumbnail,
-        checkCancellation,
-      );
+      await artwork.load(photos, photoThumbnail, checkCancellation);
       checkCancellation();
       stream = await NativeVideoEditor.openFrameStream(streamRequest);
       Future<ByteData> rasterize(int index) async {
-        final image = await artwork.render(animation.frame(index));
+        final image = await artwork.render(
+          animation.frame(index),
+          streamRequest,
+        );
         try {
           final bytes = await image.toByteData(
             format: ui.ImageByteFormat.rawRgba,
@@ -83,7 +85,7 @@ class MemoryVideoEnding {
 }
 
 class _EndCardArtwork {
-  _EndCardArtwork(this.headline, this.textDirection);
+  _EndCardArtwork(this.headline, this.textDirection, this.heroIndex);
 
   static const _stage = Size(
     MemoryVideoEndCardAnimation.width,
@@ -102,6 +104,7 @@ class _EndCardArtwork {
 
   final String headline;
   final TextDirection textDirection;
+  final int heroIndex;
   final _photos = <int, ui.Image>{};
   final _words = <TextPainter>[];
   final _disposers = <void Function()>[];
@@ -112,7 +115,6 @@ class _EndCardArtwork {
 
   Future<void> load(
     Map<int, File> files,
-    int heroIndex,
     Future<Uint8List?> Function(int) thumbnail,
     void Function() checkCancellation,
   ) async {
@@ -198,10 +200,21 @@ class _EndCardArtwork {
     }
   }
 
-  Future<ui.Image> render(MemoryVideoEndCardFrame frame) async {
+  Future<ui.Image> render(
+    MemoryVideoEndCardFrame frame,
+    VideoFrameStreamRequest output,
+  ) async {
+    final size = Size(output.width.toDouble(), output.height.toDouble());
+    final scale = math.min(
+      size.width / _stage.width,
+      size.height / _stage.height,
+    );
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
-      ..drawColor(const Color(0xFF000000), BlendMode.src);
+      ..drawColor(const Color(0xFF000000), BlendMode.src)
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale)
+      ..translate(-_stage.width / 2, -_stage.height / 2);
     final starPaint = Paint()..filterQuality = FilterQuality.low;
     for (var index = 0; index < frame.stars.length; index += 4) {
       final size = frame.stars[index + 2];
@@ -212,8 +225,9 @@ class _EndCardArtwork {
         starPaint..color = _white.withValues(alpha: frame.stars[index + 3]),
       );
     }
+    final viewport = size / scale;
     for (final photo in frame.photos) {
-      _paintPhoto(canvas, photo);
+      _paintPhoto(canvas, photo, viewport);
     }
     for (final heart in frame.hearts) {
       canvas
@@ -250,18 +264,25 @@ class _EndCardArtwork {
     }
     final picture = recorder.endRecording();
     try {
-      return await picture.toImage(_stage.width.toInt(), _stage.height.toInt());
+      return await picture.toImage(output.width, output.height);
     } finally {
       picture.dispose();
     }
   }
 
-  void _paintPhoto(Canvas canvas, MemoryVideoEndCardPhoto photo) {
+  void _paintPhoto(
+    Canvas canvas,
+    MemoryVideoEndCardPhoto photo,
+    Size viewport,
+  ) {
     final image = _photos[photo.sourceIndex]!;
+    final size = photo.sourceIndex == heroIndex
+        ? viewport * (photo.width / _stage.width)
+        : Size(photo.width, photo.height);
     final rect = Rect.fromCenter(
       center: Offset(photo.centerX, photo.centerY),
-      width: photo.width,
-      height: photo.height,
+      width: size.width,
+      height: size.height,
     );
     final imageSize = Size(image.width.toDouble(), image.height.toDouble());
     final crop = applyBoxFit(BoxFit.cover, imageSize, rect.size).source;

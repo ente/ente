@@ -55,7 +55,6 @@ void main() {
           frameRate: 30,
           scratchFiles: scratch,
           checkCancellation: () {},
-          viewport: const Rect.fromLTWH(0, 20, 360, 600),
           firstVideoDuration: clip,
         );
         final result = await render();
@@ -66,7 +65,7 @@ void main() {
         ]);
         expect(result.hold, const Duration(seconds: 2));
         expect(result.fade, const Duration(milliseconds: 880));
-        expect(result.arrivalOffsetY, closeTo(12 * 600 / 640 / 640, 1e-6));
+        expect(result.arrivalOffsetY, closeTo(12 / 640, 1e-6));
 
         final title = result.titleOpacity!;
         final date = result.subtitleOpacity!;
