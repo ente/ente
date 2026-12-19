@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:logging/logging.dart';
 import 'package:native_dio_adapter/native_dio_adapter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -17,7 +18,7 @@ import "package:ua_client_hints/ua_client_hints.dart";
 
 class NetworkClient {
   final _logger = Logger("NetworkClient");
-  final _http2FallbackPolicy = _Http2FallbackPolicy();
+  final _http2FallbackPolicy = Http2FallbackPolicy();
   late Dio _dio;
   late Dio _downloadDio;
   late Dio _enteDio;
@@ -98,7 +99,7 @@ class NetworkClient {
         return fallbackAdapter.fetch(options, requestStream, cancelFuture);
       },
     );
-    return _AdaptiveHttpClientAdapter(
+    return AdaptiveHttpClientAdapter(
       http2Adapter: http2Adapter,
       fallbackAdapter: fallbackAdapter,
       logger: _logger,
@@ -153,12 +154,22 @@ class _HttpSchemeFallbackAdapter implements HttpClientAdapter {
   }
 }
 
-class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
-  _AdaptiveHttpClientAdapter({
+@visibleForTesting
+class AdaptiveHttpClientAdapter implements HttpClientAdapter {
+  // Proxies such as Cloudflare can send SETTINGS_HEADER_TABLE_SIZE=0, which
+  // package:http2 never acknowledges, so the proxy answers the next request
+  // on the connection with GOAWAY (dart-lang/http#2159). package:http2 then
+  // fails open streams and later requests with these messages. Its exception
+  // types are not exported, so match the text.
+  static const _notProcessedHttp2Stream = "This stream was not processed";
+  static const _terminatedHttp2Connection =
+      "Connection is being forcefully terminated";
+
+  AdaptiveHttpClientAdapter({
     required HttpClientAdapter http2Adapter,
     required HttpClientAdapter fallbackAdapter,
     required Logger logger,
-    required _Http2FallbackPolicy fallbackPolicy,
+    required Http2FallbackPolicy fallbackPolicy,
   }) : _http2Adapter = http2Adapter,
        _fallbackAdapter = fallbackAdapter,
        _logger = logger,
@@ -167,7 +178,7 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
   final HttpClientAdapter _http2Adapter;
   final HttpClientAdapter _fallbackAdapter;
   final Logger _logger;
-  final _Http2FallbackPolicy _fallbackPolicy;
+  final Http2FallbackPolicy _fallbackPolicy;
 
   @override
   Future<ResponseBody> fetch(
@@ -208,6 +219,24 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
         );
         return _fallbackAdapter.fetch(options, requestStream, cancelFuture);
       }
+      final http2Error = (e is DioException ? e.error ?? e : e).toString();
+      final notProcessed = http2Error.contains(_notProcessedHttp2Stream);
+      if (notProcessed || http2Error.contains(_terminatedHttp2Connection)) {
+        _logHttp2UnsupportedOriginOnce(
+          logger: _logger,
+          fallbackPolicy: _fallbackPolicy,
+          uri: options.uri,
+          reason: "HTTP/2 connection closed by server for ${options.method}",
+        );
+        // Later requests to this origin use the IO adapter. Replay this one
+        // only if it has no body stream, which may be partly consumed, and
+        // the server either did not process it (RFC 9113 §6.8) or it is a
+        // read, as a terminated connection may have processed it.
+        if (requestStream == null &&
+            (notProcessed || _isReadOnly(options.method))) {
+          return _fallbackAdapter.fetch(options, requestStream, cancelFuture);
+        }
+      }
       Error.throwWithStackTrace(e, s);
     }
   }
@@ -232,6 +261,11 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
     final message = "${e.message} $e".toLowerCase();
     return message.contains("no_application_protocol") ||
         message.contains("no application protocol");
+  }
+
+  bool _isReadOnly(String method) {
+    final upper = method.toUpperCase();
+    return upper == "GET" || upper == "HEAD";
   }
 
   // Keep body sources on Dio's IO adapter when dio_http2_adapter can close the
@@ -266,7 +300,8 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
   }
 }
 
-class _Http2FallbackPolicy {
+@visibleForTesting
+class Http2FallbackPolicy {
   final _unsupportedOriginKeys = <String>{};
 
   bool isUnsupported(Uri uri) {
@@ -315,7 +350,7 @@ class _Http2FallbackPolicy {
 
 void _logHttp2UnsupportedOriginOnce({
   required Logger logger,
-  required _Http2FallbackPolicy fallbackPolicy,
+  required Http2FallbackPolicy fallbackPolicy,
   required Uri uri,
   required String reason,
 }) {
