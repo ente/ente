@@ -80,6 +80,7 @@ class _MemoryShareSelectionSheetState
       ? null
       : _items[widget.initialIndex];
 
+  bool get _canShareVideo => flagService.memoryVideoExportEnabled;
   bool get _includeCollage =>
       _poster != null && _selectedFiles.files.contains(_poster);
   bool get _hasSelection => _selectedFiles.files.isNotEmpty;
@@ -121,7 +122,10 @@ class _MemoryShareSelectionSheetState
     final colors = context.componentColors;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final sheetHeight = math.min(
-      screenHeight * _figmaSheetHeightRatio,
+      screenHeight *
+          (_canShareVideo
+              ? _figmaShareOptionsSheetHeightRatio
+              : _figmaSheetHeightRatio),
       screenHeight - 80,
     );
 
@@ -222,7 +226,43 @@ class _MemoryShareSelectionSheetState
     StringsLocalizations l10n, {
     required double maxHeight,
   }) {
-    final canShareVideo = flagService.memoryVideoExportEnabled;
+    final canShareVideo = _canShareVideo;
+    final link = widget.canShareMemoryLink
+        ? _buildAction(
+            canShareVideo ? l10n.sharePrivateLink : l10n.shareMemory,
+            MemoryShareSheetAction.shareMemory,
+            leading: const HugeIcon(
+              icon: HugeIcons.strokeRoundedLink02,
+              size: IconSizes.small,
+            ),
+          )
+        : null;
+    final originals = _buildAction(
+      canShareVideo && !_includeCollage
+          ? l10n.originals
+          : l10n.shareItemCount(count: _selectedFiles.files.length),
+      MemoryShareSheetAction.shareItems,
+      variant: !_collageOnly && (canShareVideo || link != null)
+          ? ButtonComponentVariant.secondary
+          : ButtonComponentVariant.primary,
+      leading: canShareVideo && !_includeCollage
+          ? const HugeIcon(
+              icon: HugeIcons.strokeRoundedImage01,
+              size: IconSizes.small,
+            )
+          : null,
+    );
+    final video = canShareVideo
+        ? _buildAction(
+            l10n.video,
+            MemoryShareSheetAction.shareVideo,
+            variant: ButtonComponentVariant.secondary,
+            leading: const HugeIcon(
+              icon: HugeIcons.strokeRoundedPlaySquare,
+              size: IconSizes.small,
+            ),
+          )
+        : null;
     return [
       _MemoryShareSheetBoundary(
         position: BoundaryPosition.bottom,
@@ -230,43 +270,39 @@ class _MemoryShareSelectionSheetState
           constraints: BoxConstraints(maxHeight: maxHeight),
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: Spacing.xl),
-            child: Flex(
-              direction: _compact ? Axis.horizontal : Axis.vertical,
-              spacing: Spacing.md,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (canShareVideo)
-                  _buildAction(
-                    l10n.shareAsVideo,
-                    MemoryShareSheetAction.shareVideo,
-                    leading: const HugeIcon(
-                      icon: HugeIcons.strokeRoundedVideo01,
-                      size: IconSizes.small,
-                    ),
+            child: _compact
+                ? Row(
+                    spacing: Spacing.md,
+                    children: [
+                      if (link != null) Expanded(child: link),
+                      Expanded(child: originals),
+                      if (video != null) Expanded(child: video),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (link != null) ...[
+                        link,
+                        if (video != null) ...[
+                          const SizedBox(height: Spacing.xl),
+                          const _MemoryShareSheetDivider(),
+                          const SizedBox(height: Spacing.xl),
+                        ] else
+                          const SizedBox(height: Spacing.md),
+                      ],
+                      if (video != null)
+                        Row(
+                          spacing: Spacing.sm,
+                          children: [
+                            Expanded(child: originals),
+                            Expanded(child: video),
+                          ],
+                        )
+                      else
+                        originals,
+                    ],
                   ),
-                if (widget.canShareMemoryLink)
-                  _buildAction(
-                    l10n.shareMemory,
-                    MemoryShareSheetAction.shareMemory,
-                    variant: canShareVideo
-                        ? ButtonComponentVariant.secondary
-                        : ButtonComponentVariant.primary,
-                    leading: const HugeIcon(
-                      icon: HugeIcons.strokeRoundedLink02,
-                      size: IconSizes.small,
-                    ),
-                  ),
-                _buildAction(
-                  l10n.shareItemCount(count: _selectedFiles.files.length),
-                  MemoryShareSheetAction.shareItems,
-                  variant:
-                      !_collageOnly &&
-                          (canShareVideo || widget.canShareMemoryLink)
-                      ? ButtonComponentVariant.secondary
-                      : ButtonComponentVariant.primary,
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -282,16 +318,19 @@ class _MemoryShareSelectionSheetState
     final enabled =
         _hasSelection &&
         (!_collageOnly || action == MemoryShareSheetAction.shareItems);
-    final button = ButtonComponent(
+    return ButtonComponent(
       label: label,
       variant: variant,
-      density: ButtonComponentDensity.compact,
+      density: _canShareVideo && !_compact
+          ? ButtonComponentDensity.regular
+          : ButtonComponentDensity.compact,
+      labelStyle: TextStyles.body,
+      wrapLabel: _canShareVideo,
       leading: leading,
       isDisabled: !enabled,
       shouldSurfaceExecutionStates: false,
       onTap: enabled ? () => _complete(action) : null,
     );
-    return _compact ? Expanded(child: button) : button;
   }
 
   void _clearSelection() => _selectedFiles.clearAll(fireEvent: false);
@@ -314,6 +353,7 @@ class _MemoryShareSelectionSheetState
 // The reference sheet is 634px on the 812px Share memory viewport.
 // Source: https://www.figma.com/design/BuBNPPytxlVnqfmCUW0mgz/Ente-Visual-Design?node-id=18629-312441&m=dev
 const double _figmaSheetHeightRatio = 634 / 812;
+const double _figmaShareOptionsSheetHeightRatio = 700 / 812;
 
 class _MemoryShareSheetHeader extends StatelessWidget {
   const _MemoryShareSheetHeader();
@@ -349,6 +389,49 @@ class _MemoryShareSheetHeader extends StatelessWidget {
               onTap: () => Navigator.of(context).pop(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MemoryShareSheetDivider extends StatelessWidget {
+  const _MemoryShareSheetDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.componentColors;
+    final line = colors.strokeDark;
+    final fadedLine = line.withValues(alpha: 0);
+    return Row(
+      children: [
+        Expanded(child: _buildLine([fadedLine, line])),
+        Flexible(
+          flex: 2,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
+            child: Text(
+              context.strings.orShare,
+              textAlign: TextAlign.center,
+              style: TextStyles.body.copyWith(color: colors.textLight),
+            ),
+          ),
+        ),
+        Expanded(child: _buildLine([line, fadedLine])),
+      ],
+    );
+  }
+
+  Widget _buildLine(List<Color> colors) {
+    return SizedBox(
+      height: 1,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.centerStart,
+            end: AlignmentDirectional.centerEnd,
+            colors: colors,
+          ),
         ),
       ),
     );
