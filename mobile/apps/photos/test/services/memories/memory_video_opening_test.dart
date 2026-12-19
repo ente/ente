@@ -49,14 +49,16 @@ void main() {
       );
       try {
         final scratch = <File>[];
-        Future<SlideshowOpening> render([Duration? clip]) => opening.render(
-          directory,
-          size: const Size(360, 640),
-          frameRate: 30,
-          scratchFiles: scratch,
-          checkCancellation: () {},
-          firstVideoDuration: clip,
-        );
+        Future<SlideshowOpening> render([Duration? clip, Duration? total]) =>
+            opening.render(
+              directory,
+              size: const Size(360, 640),
+              frameRate: 30,
+              scratchFiles: scratch,
+              checkCancellation: () {},
+              firstVideoDuration: clip,
+              availableDuration: total,
+            );
         final result = await render();
 
         expect(scratch.map((file) => file.path), [
@@ -98,6 +100,12 @@ void main() {
         final brief = await render(const Duration(milliseconds: 100));
         expect(brief.subtitleOpacity![21], greaterThan(0.99));
         expect(brief.subtitleOpacity!.last, 0);
+
+        final solo = await render(clip, clip);
+        expect(solo.subtitleOpacity![15], 1);
+        expect(solo.titleOpacity![25], inExclusiveRange(0, 1));
+        expect(solo.subtitleOpacity!.last, 0);
+        expect(solo.hold + solo.fade, lessThan(clip));
       } finally {
         await directory.delete(recursive: true);
       }

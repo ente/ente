@@ -1,4 +1,5 @@
 import "dart:io";
+import "dart:math";
 
 import "package:flutter/widgets.dart";
 import "package:native_video_editor/native_video_editor.dart";
@@ -33,6 +34,7 @@ class MemoryVideoOpening {
     required List<File> scratchFiles,
     required void Function() checkCancellation,
     Duration? firstVideoDuration,
+    Duration? availableDuration,
   }) async {
     final mediaQuery = _viewerMediaQuery;
     final titleFile = File("${directory.path}/opening-title.png");
@@ -76,23 +78,30 @@ class MemoryVideoOpening {
     }
 
     final animate = !disableAnimations;
-    final fade = animate ? memoryOpeningFade : const Duration(milliseconds: 1);
+    final fade = animate ? memoryOpeningFade.inMilliseconds : 1;
     final clipMs = firstVideoDuration?.inMilliseconds ?? 0;
-    final holdMs = clipMs > 0
+    final hold = clipMs > 0
         ? clipMs.clamp(
             animate ? memoryOpeningDateDelayMs + memoryCardArrivalMs : 1,
             memoryOpeningHold.inMilliseconds,
           )
         : memoryOpeningHold.inMilliseconds;
-    final fadeMs = fade.inMilliseconds;
+    // Leave the last frame clear when the entire selection is shorter than the opening.
+    final availableMs = availableDuration?.inMilliseconds ?? 0;
+    final scale = availableMs > 0 && availableMs < hold + fade
+        ? max(2, availableMs - (1000 / frameRate).ceil()) / (hold + fade)
+        : 1.0;
+    final holdMs = max(1, (hold * scale).round());
+    final fadeMs = max(1, (fade * scale).round());
     final lastFrame = ((holdMs + fadeMs) * frameRate / 1000).ceil();
     List<double> opacitySamples(int delayMs) {
       final arrival = memoryCardArrivalCurve(delayMs);
+      final arrivalMs = (delayMs + memoryCardArrivalMs) * scale;
       return List.generate(lastFrame + 1, (frame) {
         final elapsedMs = frame * 1000 / frameRate;
         if (!animate) return elapsedMs < holdMs ? 1.0 : 0.0;
         final opacity = arrival.transform(
-          (elapsedMs / (delayMs + memoryCardArrivalMs)).clamp(0.0, 1.0),
+          (elapsedMs / arrivalMs).clamp(0.0, 1.0),
         );
         final remaining = (1 - (elapsedMs - holdMs) / fadeMs).clamp(0.0, 1.0);
         return opacity * memoryOpeningDissolve.transform(remaining);
@@ -102,7 +111,7 @@ class MemoryVideoOpening {
     return SlideshowOpening(
       path: titleFile.path,
       hold: Duration(milliseconds: holdMs),
-      fade: fade,
+      fade: Duration(milliseconds: fadeMs),
       subtitlePath: dateFile.path,
       titleOpacity: opacitySamples(0),
       subtitleOpacity: opacitySamples(memoryOpeningDateDelayMs),

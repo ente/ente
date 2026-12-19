@@ -248,6 +248,7 @@ class MemoryVideoExporter {
     const normalizedViewport = Rect.fromLTWH(0, 0, 1, 1);
     final items = <SlideshowItem>[];
     Duration? firstVideoDuration;
+    var availableDuration = Duration.zero;
     for (var index = 0; index < files.length; index++) {
       _throwIfCancelled();
       final file = files[index];
@@ -260,6 +261,7 @@ class MemoryVideoExporter {
           fillAdjustment,
         );
         if (index == 0) firstVideoDuration = video.duration;
+        availableDuration += video.duration ?? videoClipDuration;
         items.add(
           SlideshowItem.video(
             path: resolved.path,
@@ -271,6 +273,7 @@ class MemoryVideoExporter {
         );
         continue;
       }
+      availableDuration += photoDuration;
       final framing = layout.framing[index];
       final adjustment = framing?.fills == true ? fillAdjustment : 1.0;
       String? backgroundPath;
@@ -327,6 +330,7 @@ class MemoryVideoExporter {
           scratchFiles: scratchFiles,
           checkCancellation: _throwIfCancelled,
           firstVideoDuration: firstVideoDuration,
+          availableDuration: availableDuration,
         );
       } on MemoryVideoExportCancelled {
         rethrow;
