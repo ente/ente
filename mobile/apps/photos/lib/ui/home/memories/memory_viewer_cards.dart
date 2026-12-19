@@ -376,19 +376,24 @@ class MemoryCollage {
     if (file.fileType != FileType.video) {
       final source = await getFileForEditing(file);
       if (source != null) {
+        ui.ImmutableBuffer? buffer;
+        ui.ImageDescriptor? descriptor;
+        ui.Codec? codec;
         try {
-          final codec = await ui.instantiateImageCodecWithSize(
-            await ui.ImmutableBuffer.fromFilePath(source.path),
-            getTargetSize: (w, h) => w > h
-                ? ui.TargetImageSize(width: min(w, maxSide))
-                : ui.TargetImageSize(height: min(h, maxSide)),
+          buffer = await ui.ImmutableBuffer.fromFilePath(source.path);
+          descriptor = await ui.ImageDescriptor.encoded(buffer);
+          final wide = descriptor.width > descriptor.height;
+          codec = await descriptor.instantiateCodec(
+            targetWidth: wide ? min(descriptor.width, maxSide) : null,
+            targetHeight: wide ? null : min(descriptor.height, maxSide),
           );
-          try {
-            return (await codec.getNextFrame()).image;
-          } finally {
-            codec.dispose();
-          }
-        } catch (_) {}
+          return (await codec.getNextFrame()).image;
+        } catch (_) {
+        } finally {
+          codec?.dispose();
+          descriptor?.dispose();
+          buffer?.dispose();
+        }
       }
     }
     final canRetryFromServer = file.localID != null && file.isUploaded;

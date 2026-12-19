@@ -10,6 +10,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:image/image.dart" as img;
 import "package:material_ui/material_ui.dart";
 import "package:package_info_plus/package_info_plus.dart";
+import "package:photo_manager/photo_manager.dart" show AssetEntity;
 import "package:photos/core/cache/image_cache.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/configuration.dart";
@@ -279,7 +280,8 @@ void main() {
     final later = EnteFile()
       ..generatedID = 2
       ..localID = "later-photo"
-      ..fileType = FileType.image;
+      ..fileType = FileType.image
+      ..creationTime = DateTime(2026, 1, 4).microsecondsSinceEpoch;
     ThumbnailInMemoryLruCache.put(later, imageBytes, thumbnailSmallSize);
     ThumbnailInMemoryLruCache.put(later, imageBytes, thumbnailLargeSize);
     FileLruCache.put("${later.tag}falsefalse", imageFile);
@@ -365,6 +367,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   });
 
+  testWidgets("a slow first photo gets the full title", (tester) async {
+    final photo = _PendingPhoto()
+      ..localID = "pending"
+      ..fileType = FileType.image;
+    await openMemory(tester, files: [photo]);
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.byTooltip("Share"), findsOneWidget);
+    final screen = tester.getRect(find.byType(FullScreenMemory));
+    await tester.tapAt(Offset(screen.width * 0.1, screen.center.dy));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester), 0);
+    media(tester).onFinalFileLoad!(memoryDuration: 5);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1900));
+    expect(find.bySemanticsLabel("MEMORY"), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.byTooltip("Share"), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
+  Future<void> checkOpeningTitle(WidgetTester tester, String date) async {
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.bySemanticsLabel("MEMORY"), findsOneWidget);
+    expect(find.bySemanticsLabel(date), findsOneWidget);
+  }
+
   testWidgets("rapid returns keep the active photo's zoom pausable", (
     tester,
   ) async {
@@ -382,9 +413,8 @@ void main() {
     final screen = tester.getRect(find.byType(FullScreenMemory));
     await tester.tapAt(Offset(screen.width * 0.1, screen.center.dy));
     await tester.pump();
-    expect(find.byType(MemoryOpeningTitle), findsOneWidget);
-    expect(find.text("Memory"), findsNothing);
-    await tester.pump(const Duration(seconds: 2));
+    await checkOpeningTitle(tester, "1–4 JAN 2026");
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.text("Memory"), findsOneWidget);
 
@@ -393,9 +423,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.byType(MemoryOpeningTitle), findsOneWidget);
-    expect(find.text("First photo"), findsNothing);
-    expect(find.text("Memory"), findsNothing);
+    await checkOpeningTitle(tester, "1–4 JAN 2026");
     await tester.tapAt(screen.center);
     await tester.pump();
     expect(find.text("First photo"), findsOneWidget);
@@ -443,11 +471,15 @@ void main() {
         const Size(390, 844) * tester.view.devicePixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
     await openMemory(tester, isActive: false);
+    final viewer = find.byType(FullScreenMemory);
+    await tester.runAsync(
+      () => precacheImage(MemoryImage(imageBytes), tester.element(viewer)),
+    );
     final memories = [Memory(file, -1), Memory(laterPhoto(), -1)];
     final collage = MemoryCollage(memories, landscape: false);
     for (final addPhoto in [false, true]) {
       final result = showMemoryShareSelectionSheet(
-        tester.element(find.byType(FullScreenMemory)),
+        tester.element(viewer),
         memories: memories,
         initialIndex: memories.length,
         canShareMemoryLink: true,
@@ -460,15 +492,19 @@ void main() {
         await tester.tap(tiles.last);
         await tester.pumpAndSettle();
         expect(find.text("Share 0 items"), findsOneWidget);
-        await tester.tap(tiles.last);
-        await tester.tap(tiles.first);
+        final drag = await tester.startGesture(tester.getCenter(tiles.last));
+        await tester.pump(const Duration(milliseconds: 600));
+        await drag.moveBy(const Offset(-8, 0));
+        await tester.pump();
+        await drag.moveTo(tester.getCenter(tiles.at(1)));
+        await drag.up();
         await tester.pumpAndSettle();
       }
       await tester.tap(find.text(addPhoto ? "Share 2 items" : "Share 1 item"));
       await tester.pumpAndSettle();
       final selection = (await result)!;
       expect(selection.action, MemoryShareSheetAction.shareItems);
-      expect(selection.selectedMemories, [if (addPhoto) memories.first]);
+      expect(selection.selectedMemories, [if (addPhoto) memories.last]);
       expect(selection.collage, same(collage));
     }
     await tester.pumpWidget(const SizedBox());
@@ -514,10 +550,9 @@ void main() {
     var locked = false;
     await openMemory(tester, onLockChanged: (value) => locked = value);
     media(tester).shouldDisableScroll!(true);
-    expect(find.byType(MemoryOpeningTitle), findsOneWidget);
-    expect(find.byTooltip("Share"), findsNothing);
+    await checkOpeningTitle(tester, "1 JAN 2026");
     expect(steps(tester).totalSteps, 2);
-    await tester.pump(const Duration(milliseconds: 5016));
+    await tester.pump(const Duration(milliseconds: 4016));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(MemoryEndCard), findsOneWidget);
@@ -578,8 +613,7 @@ void main() {
   testWidgets("the collage goes back to the last photo and advances once", (
     tester,
   ) async {
-    final later = laterPhoto()
-      ..creationTime = DateTime(2026, 1, 4).microsecondsSinceEpoch;
+    final later = laterPhoto();
     var advances = 0;
     await openMemory(
       tester,
@@ -735,6 +769,11 @@ class _MemoryMusicPlayer implements MemoryMusicPlayer {
 
   @override
   Future<void> dispose() async {}
+}
+
+class _PendingPhoto extends EnteFile {
+  @override
+  final getAsset = Completer<AssetEntity?>().future;
 }
 
 class _RustApi extends Fake implements EntePhotosRustApi {

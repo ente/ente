@@ -352,6 +352,8 @@ class FullScreenMemory extends StatefulWidget {
   State<FullScreenMemory> createState() => _FullScreenMemoryState();
 }
 
+enum _Intro { waiting, visible, hidden }
+
 class _FullScreenMemoryState extends State<FullScreenMemory> {
   AnimationController? _progressAnimationController;
   AnimationController? _zoomAnimationController;
@@ -382,7 +384,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
   bool _isViewerActionPaused = false;
   bool _isPlaybackPaused = false;
   final _viewerPreview = flagService.internalUser;
-  final _showIntro = ValueNotifier(false);
+  final _intro = ValueNotifier(_Intro.hidden);
   Timer? _introTimer;
   bool _tapDismissedIntro = false;
   double? _endPhotoProgress;
@@ -421,7 +423,6 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       if (mounted) setState(() => _firstPhotoOpacity = 1);
     });
     hasPointerOnScreenNotifier.addListener(_hasPointerListener);
-    if (widget.initialIndex == 0) _startIntro();
 
     _detailSheetEventSubscription = Bus.instance.on<DetailsSheetEvent>().listen(
       (event) {
@@ -476,6 +477,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     }
     _itemIndexNotifier?.removeListener(_activateCurrentItemMusic);
     _itemIndexNotifier = nextNotifier;
+    if (nextNotifier?.value == 0) _startIntro();
     _itemIndexNotifier?.addListener(_activateCurrentItemMusic);
     _activateCurrentItemMusic();
   }
@@ -503,7 +505,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     _captionUpdatedSubscription.cancel();
     _socialControlsVisible.dispose();
     _introTimer?.cancel();
-    _showIntro.dispose();
+    _intro.dispose();
     super.dispose();
   }
 
@@ -524,10 +526,18 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     );
   }
 
+  bool get _hasPhotoIntro =>
+      _viewerPreview &&
+      _memoryData?.memories.firstOrNull?.file.fileType != FileType.video;
+
   void _startIntro() {
     if (!_viewerPreview) return;
     _introTimer?.cancel();
-    _showIntro.value = true;
+    if (_hasPhotoIntro && !hasFinalFileLoaded) {
+      _intro.value = _Intro.waiting;
+      return;
+    }
+    _intro.value = _Intro.visible;
     if (widget.isActive) {
       _introTimer = Timer(const Duration(seconds: 2), _dismissIntro);
     }
@@ -535,13 +545,13 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
 
   void _dismissIntro() {
     _introTimer?.cancel();
-    _showIntro.value = false;
+    _intro.value = _Intro.hidden;
   }
 
   void _hasPointerListener() {
     if (hasPointerOnScreenNotifier.value) {
-      _tapDismissedIntro = _showIntro.value;
-      if (_tapDismissedIntro) _dismissIntro();
+      _tapDismissedIntro = _intro.value == _Intro.visible;
+      if (_intro.value != _Intro.hidden) _dismissIntro();
       _toggleAnimation(pause: true);
     } else {
       _toggleAnimation(pause: false);
@@ -622,6 +632,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     _isPlaybackPaused = false;
     hasFinalFileLoaded = true;
     isAtFirstOrLastFile = false;
+    if (_intro.value == _Intro.waiting) _startIntro();
     final memoryDuration = Duration(seconds: duration);
     _progressAnimationController
       ?..stop()
@@ -665,7 +676,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       }
       return;
     }
-    if (_showIntro.value) _dismissIntro();
+    if (_intro.value != _Intro.hidden) _dismissIntro();
     _isMediaInteractionLocked = false;
     hasFinalFileLoaded = false;
     final currentIndex = _clampedMemoryIndex(
@@ -697,11 +708,11 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     if (!widget.isActive) return;
     if (inheritedData.memories.isEmpty) return;
     _isMediaInteractionLocked = false;
-    hasFinalFileLoaded = false;
     final currentIndex = _clampedMemoryIndex(
       inheritedData.indexNotifier.value,
       inheritedData.memories.length,
     )!;
+    if (currentIndex > 0 || !_hasPhotoIntro) hasFinalFileLoaded = false;
     inheritedData.indexNotifier.value = currentIndex;
     if (_showEndCard) {
       _autoAdvanceTransition = false;
@@ -717,7 +728,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       _setSocialControlsVisible(false);
       widget.onPreviousMemory!();
     } else {
-      isAtFirstOrLastFile = true;
+      isAtFirstOrLastFile = !_hasPhotoIntro;
       _resetAnimation();
       _startIntro();
       _toggleAnimation(pause: false);
@@ -765,6 +776,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
 
   void _pauseViewer() {
     if (!mounted) return;
+    if (_intro.value == _Intro.waiting) _dismissIntro();
     setState(() => _isViewerActionPaused = true);
     MemoryAudioScope.maybeOf(
       context,
@@ -1156,10 +1168,11 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     FullScreenMemoryData inheritedData,
     MemoryAudioScope? memoryAudio,
   ) {
+    final bottom = _bottomControls(inheritedData, memoryAudio);
     final controls = Stack(
       fit: StackFit.expand,
       children: [
-        _bottomControls(inheritedData, memoryAudio),
+        bottom,
         if (_showEndCard)
           IgnorePointer(
             child: MediaQuery.withClampedTextScaling(
@@ -1195,9 +1208,11 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
             ),
           ),
         ),
-        ValueListenableBuilder<bool>(
-          valueListenable: _showIntro,
-          builder: (context, showIntro, _) {
+        ValueListenableBuilder<_Intro>(
+          valueListenable: _intro,
+          builder: (context, state, _) {
+            final waiting = state == _Intro.waiting;
+            final showIntro = state == _Intro.visible;
             final intro = IgnorePointer(
               child: TickerMode(
                 enabled: showIntro,
@@ -1208,7 +1223,10 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
               ),
             );
             return TweenAnimationBuilder<double>(
-              tween: Tween(end: showIntro ? 1.0 : 0.0),
+              tween: Tween(
+                begin: waiting ? 1.0 : null,
+                end: showIntro ? 1.0 : 0.0,
+              ),
               duration: showIntro || MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
                   : const Duration(milliseconds: 880),
@@ -1219,15 +1237,15 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (!showIntro)
+                    if (!showIntro && (!waiting || controlsOpacity > 0))
                       IgnorePointer(
                         ignoring: controlsOpacity < 0.5,
                         child: Opacity(
                           opacity: controlsOpacity,
-                          child: controls,
+                          child: waiting ? Stack(children: [bottom]) : controls,
                         ),
                       ),
-                    if (showIntro || titleOpacity > 0)
+                    if (!waiting && (showIntro || titleOpacity > 0))
                       Opacity(opacity: titleOpacity, child: intro),
                   ],
                 );

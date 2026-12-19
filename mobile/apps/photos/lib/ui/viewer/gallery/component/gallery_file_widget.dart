@@ -330,13 +330,13 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
 
   void _onLongPressNoSelectionLimit(BuildContext context, EnteFile file) {
     final selectedFiles = widget.selectedFiles;
-    if (file is GallerySelectionTile) {
-      _toggleFileSelection(file);
-    } else if (selectedFiles == null || selectedFiles.files.isNotEmpty) {
-      _routeToDetailPage(file, context);
-    } else {
+    if (selectedFiles != null && selectedFiles.files.isEmpty) {
       _toggleFileSelection(file);
       _handleLongPressForSwipe();
+    } else if (file is GallerySelectionTile) {
+      if (selectedFiles != null) _toggleFileSelection(file);
+    } else {
+      _routeToDetailPage(file, context);
     }
   }
 
