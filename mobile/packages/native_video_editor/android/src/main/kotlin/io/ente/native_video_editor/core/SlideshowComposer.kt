@@ -640,13 +640,16 @@ internal class SlideshowComposer(
         frameRate: Int,
         isEnding: Boolean = false
     ): Bitmap {
-        val frame = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
-        frame.eraseColor(Color.BLACK)
-        val canvas = Canvas(frame)
+        fun createFrame() = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLACK)
+        }
+        val frame: Bitmap
         when (segment) {
             is Segment.Photo -> {
                 val photo = decodedPhoto ?: decodePhotoForOverlay(segment)
                 try {
+                    frame = createFrame()
+                    val canvas = Canvas(frame)
                     val viewport = segment.viewport
                     val matchOverlayAlpha = (isEnding || viewport != null) && photo.hasAlpha()
                     if (matchOverlayAlpha) frame.eraseColor(Color.TRANSPARENT)
@@ -680,6 +683,8 @@ internal class SlideshowComposer(
             }
 
             is Segment.Video -> {
+                frame = createFrame()
+                val canvas = Canvas(frame)
                 segment.backdrop?.let { drawBackground(canvas, it.backgroundFile) }
                 val retriever = MediaMetadataRetriever()
                 val lastFrame = try {

@@ -355,6 +355,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
     private let pool: CVPixelBufferPool
     private let canvas: SlideshowCanvas
     private var frameRect: CGRect { canvas.frameRect }
+    private var needsTransitionFrame: Bool { crossfade > 0 && segmentIndex + 1 < segments.count }
     private let crossfade: Double
     private let frameInterval: Double
     private let estimatedFrames: Double
@@ -456,7 +457,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
                         "The final slideshow photo must finish transitioning before the ending")
                 }
                 finalPhotoFrame = frame
-            } else {
+            } else if needsTransitionFrame {
                 hold = try canvas.renderHold(composite)
             }
         }
@@ -526,7 +527,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             let composite = withOpening(
                 dissolved(image, elapsed: elapsed), elapsed: segment.start + elapsed)
             let buffer = try render(composite)
-            state.lastImage = image
+            if needsTransitionFrame { state.lastImage = image }
             state.lastFrameIndex = frameIndex
             video = state
             return Frame(buffer: buffer, time: frameTime)
