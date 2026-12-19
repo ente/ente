@@ -173,6 +173,16 @@ pub async fn review_pending_files(
     review: Review,
     file_ids: &[i64],
 ) -> Result<()> {
+    review_pending_files_with_progress(session, collection_id, review, file_ids, |_| {}).await
+}
+
+pub async fn review_pending_files_with_progress(
+    session: &Session,
+    collection_id: i64,
+    review: Review,
+    file_ids: &[i64],
+    mut on_reviewed: impl FnMut(&[i64]),
+) -> Result<()> {
     #[derive(Serialize)]
     struct Request<'a> {
         #[serde(rename = "collectionID")]
@@ -196,6 +206,7 @@ pub async fn review_pending_files(
             .await?
             .error_for_code()
             .await?;
+        on_reviewed(batch);
     }
     Ok(())
 }
