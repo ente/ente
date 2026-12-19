@@ -130,6 +130,7 @@
         "rust/crates/lock/**",
         "rust/crates/locker/**",
         "rust/crates/ml/**",
+        "rust/crates/photobook/**",
         "rust/crates/photos/**",
         "rust/crates/vecdb/**",
         "rust/tools/codegen/**"
@@ -212,6 +213,7 @@
         "rust/crates/legacy/**",
         "rust/crates/location/**",
         "rust/crates/locker/**",
+        "rust/crates/photobook/**",
         "rust/crates/photos/**",
         "rust/crates/space/**",
         "rust/crates/test-support/**",

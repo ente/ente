@@ -49,6 +49,7 @@ import 'package:photos/services/memory_share_service.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
 import "package:photos/settings/local_settings.dart";
+import "package:photos/src/rust/api/photobook_api.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:photos/utils/dialog_util.dart";
@@ -944,6 +945,19 @@ class CollectionsService {
       nameDecryptionNonce: collection?.nameDecryptionNonce,
     );
     return collectionKey;
+  }
+
+  Future<Uri> createPhotobookURL(int collectionID, Uri origin) async {
+    final collection = _collectionIDToCollections[collectionID];
+    final url = await createPhotobookImportLink(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: getCollectionKey(collectionID),
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+      editorOrigin: origin.toString(),
+    );
+    return Uri.parse(url);
   }
 
   SealedCollectionKey _sealCollectionKey(

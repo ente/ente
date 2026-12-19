@@ -227,19 +227,6 @@ export const AlbumsSection = ({
         tempHiddenFileIDs,
     ]);
     const [photobookURL, setPhotobookURL] = useState<string>();
-    const [photobookAlbum, setPhotobookAlbum] =
-        useState<typeof import("ente-photobook/album")>();
-    useEffect(() => {
-        if (activeCollection && !photobookAlbum)
-            void import("ente-photobook/album").then(setPhotobookAlbum);
-    }, [activeCollection, photobookAlbum]);
-    const hasPhotobookPhotos = useMemo(
-        () =>
-            activeCollection &&
-            photobookAlbum &&
-            filteredFiles.some((file) => photobookAlbum.albumPhoto(file)),
-        [activeCollection, filteredFiles, photobookAlbum],
-    );
     const { slideshow, startSlideshow, closeSlideshow } = useGallerySlideshow({
         activeCollection,
         activeCollectionFiles,
@@ -439,9 +426,7 @@ export const AlbumsSection = ({
                             }
                             onEditAlbumDetails={showEditAlbumDetails}
                             onCollectionSlideshow={startSlideshow}
-                            onCollectionPrint={
-                                hasPhotobookPhotos ? setPhotobookURL : undefined
-                            }
+                            onCollectionPrint={setPhotobookURL}
                             emailByUserID={library.emailByUserID}
                             shareSuggestionEmails={
                                 library.shareSuggestionEmails

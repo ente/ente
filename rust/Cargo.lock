@@ -2931,8 +2931,14 @@ dependencies = [
 name = "ente-photobook"
 version = "0.0.0"
 dependencies = [
+ "ente-collections",
+ "ente-core",
  "jpeg-encoder",
  "moxcms 0.9.2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]
@@ -3014,6 +3020,7 @@ dependencies = [
  "ente-live-photo",
  "ente-location",
  "ente-ml",
+ "ente-photobook",
  "ente-photos",
  "ente-vecdb",
  "flutter_rust_bridge",
@@ -3132,6 +3139,7 @@ dependencies = [
  "ente-legacy",
  "ente-location",
  "ente-locker",
+ "ente-photobook",
  "ente-photos",
  "js-sys",
  "log",

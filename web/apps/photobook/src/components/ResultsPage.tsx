@@ -73,6 +73,9 @@ import ResetBookButton from "./ResetBookButton";
 
 type BookAction = "download" | "checkout";
 
+const spineTitleErrorMessage = "Emojis are not supported in the spine title";
+const mobileFooterBottomInset = "max(16px, env(safe-area-inset-bottom))";
+
 function ResultsPage({
     onEdit,
     sidebarOpen,
@@ -206,6 +209,8 @@ function ResultsPage({
         setExportError({ message, open: true });
     const dismissExportError = () =>
         setExportError((previous) => ({ ...previous, open: false }));
+    const mobileSpineTitleError =
+        mobile && exportError.message === spineTitleErrorMessage;
 
     const continueWithCover = (action: BookAction, cover: PrintBinding) => {
         const printSelection = getBindingPrintSelection(cover);
@@ -224,7 +229,7 @@ function ResultsPage({
         if (action === "checkout") {
             const title = getSpineTitle(book.title);
             if (getSpineTitleError(title)) {
-                showExportError("Emojis are not supported in the spine title");
+                showExportError(spineTitleErrorMessage);
                 return;
             }
             setDeliveryBook({ cover, title });
@@ -468,7 +473,14 @@ function ResultsPage({
                         flexShrink: 0,
                     }}
                 >
-                    <BookTitleInput disabled={busy} />
+                    <BookTitleInput
+                        disabled={busy}
+                        onValidate={(valid) => {
+                            if (!valid) showExportError(spineTitleErrorMessage);
+                            else if (mobileSpineTitleError)
+                                dismissExportError();
+                        }}
+                    />
                     {primaryAction}
                 </Box>
             ) : (
@@ -585,6 +597,7 @@ function ResultsPage({
                 <Box
                     component="footer"
                     aria-label="Photobook actions"
+                    inert={mobileSpineTitleError && exportError.open}
                     sx={{
                         display: "flex",
                         justifyContent: "space-between",
@@ -592,7 +605,7 @@ function ResultsPage({
                         gap: 0.5,
                         px: 1,
                         pt: 1,
-                        pb: "max(16px, env(safe-area-inset-bottom))",
+                        pb: mobileFooterBottomInset,
                         flexShrink: 0,
                     }}
                 >
@@ -678,11 +691,13 @@ function ResultsPage({
                 onClose={dismissExportError}
                 anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
                 sx={{
-                    width: "max-content",
+                    width: mobileSpineTitleError ? "100%" : "max-content",
                     maxWidth: "calc(100% - 24px)",
                     left: "50%",
                     right: "auto",
-                    bottom: { xs: 16, sm: 24 },
+                    bottom: mobileSpineTitleError
+                        ? mobileFooterBottomInset
+                        : { xs: 16, sm: 24 },
                     transform: "translateX(-50%)",
                 }}
             >
@@ -693,6 +708,9 @@ function ResultsPage({
                     sx={{
                         ...dialogPaperSx,
                         width: "100%",
+                        minHeight: mobileSpineTitleError
+                            ? editorButtonSx.height
+                            : undefined,
                         maxWidth: "none",
                         m: 0,
                         px: 1.5,
