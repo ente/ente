@@ -197,6 +197,7 @@
         "rust/.cargo/config.toml",
         "rust/Cargo.lock",
         "rust/Cargo.toml",
+        "rust/bindings/wasm/auth/**",
         "rust/bindings/wasm/lib/**",
         "rust/bindings/wasm/locker/**",
         "rust/bindings/wasm/photos/**",
@@ -221,6 +222,7 @@
     ],
     "web-lint": [
         ".github/actions/restore-rust-target/**",
+        ".github/workflows/auth-extension-build.yml",
         ".github/workflows/web-lint.yml",
         "rust/.cargo/config.toml",
         "rust/Cargo.lock",

@@ -2,14 +2,23 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+const distDir =
+    process.env.ENTE_E2E_PROJECT !== undefined
+        ? "dist/extension-e2e"
+        : "dist/extension";
+
 execSync("npm run build:auth", {
     cwd: path.join(import.meta.dirname, ".."),
-    env: { ...process.env, NEXT_PUBLIC_ENTE_IS_EXTENSION: "1" },
+    env: {
+        ...process.env,
+        NEXT_PUBLIC_ENTE_IS_EXTENSION: "1",
+        ENTE_AUTH_EXTENSION_DIST_DIR: distDir,
+    },
     stdio: "inherit",
 });
 
 const appDir = path.join(import.meta.dirname, "../apps/auth");
-const extensionDir = path.join(appDir, "dist/extension");
+const extensionDir = path.join(appDir, distDir);
 
 const nextDir = path.join(extensionDir, "next");
 fs.mkdirSync(nextDir);
