@@ -1,0 +1,1 @@
+- Fixed an issue where a single invalid photo date could prevent the gallery from opening.

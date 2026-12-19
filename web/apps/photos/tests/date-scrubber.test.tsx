@@ -145,6 +145,22 @@ describe("date scrubber timeline", () => {
         expect(months[0]!.date.getFullYear()).toBe(2026);
         expect(months[0]!.date.getMonth()).toBe(10);
     });
+    test("falls back to valid timestamps when the photo-local date is invalid", () => {
+        const file = {
+            metadata: { creationTime: october.getTime() * 1000 },
+            pubMagicMetadata: {
+                data: {
+                    dateTime: "-0001-11-30T21:11:42.000",
+                    editedTime: november.getTime() * 1000,
+                },
+            },
+        } as EnteFile;
+        expect(fileCreationPhotoDate(file)).toEqual(november);
+        file.pubMagicMetadata!.data.editedTime = Number.MAX_VALUE;
+        expect(fileCreationPhotoDate(file)).toEqual(october);
+        file.metadata.creationTime = Number.MAX_VALUE;
+        expect(fileCreationPhotoDate(file)).toEqual(new Date(0));
+    });
     test("gives year labels 48px of space and clamps the last marker", () => {
         const { months } = timelineOf(
             [10, november],
