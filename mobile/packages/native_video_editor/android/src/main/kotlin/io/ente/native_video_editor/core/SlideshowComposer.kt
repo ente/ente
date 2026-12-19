@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import androidx.media3.common.C
@@ -601,12 +602,22 @@ internal class SlideshowComposer(
 
     private fun decodePhotoForOverlay(segment: Segment.Photo): Bitmap {
         val maxScale = max(segment.motion.startScale, segment.motion.endScale)
-        return decodePhoto(
+        val photo = decodePhoto(
             segment.file,
             maxLongSide = (max(frameWidth, frameHeight) * maxScale).roundToInt(),
             viewport = segment.viewport,
             scale = maxScale
         )
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || photo.config != Bitmap.Config.RGBA_1010102) {
+            return photo
+        }
+        return try {
+            Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888, photo.hasAlpha()).apply {
+                Canvas(this).drawBitmap(photo, Matrix(), null)
+            }
+        } finally {
+            photo.recycle()
+        }
     }
 
     private fun viewportMask(index: Int, viewport: RectF): BackdropOverlay {
