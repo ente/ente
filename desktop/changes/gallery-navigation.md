@@ -1,0 +1,1 @@
+- Added sticky dates, a floating Upload button and a Home shortcut on the Ente logo.

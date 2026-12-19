@@ -1,0 +1,1 @@
+- Accepting a person suggestion now restores previously rejected faces.
