@@ -50,8 +50,6 @@ pub enum Error {
     InvalidDiff(&'static str),
     #[error("ML data can be fetched for at most {FETCH_LIMIT} files at once, not {0}")]
     TooManyFiles(usize),
-    #[error("the file key is not available")]
-    MissingKey,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -167,7 +165,7 @@ async fn request(session: &Session, file_ids: &[i64]) -> std::result::Result<Fet
     let response: Response = session
         .api
         .post("/files/data/fetch")
-        .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE }))
+        .json(&json!({ "fileIDs": file_ids, "type": DATA_TYPE, "allowPartial": true }))
         .send()
         .await?
         .error_for_code()
@@ -264,7 +262,7 @@ pub async fn download<'a>(
 
 pub struct Wanted<'a> {
     pub file_id: i64,
-    pub key: Option<&'a Key>,
+    pub key: &'a Key,
     pub faces: bool,
     pub clip: bool,
 }
@@ -323,7 +321,7 @@ pub async fn hydrate(
 
 impl Wanted<'_> {
     fn keep(&self, sealed: &Sealed) -> Result<(MlData, Hydrated)> {
-        let json = sealed.open_json(self.key.ok_or(Error::MissingKey)?)?;
+        let json = sealed.open_json(self.key)?;
         let data = MlData::from_json(self.file_id, &json)?;
         let data = MlData {
             file_id: data.file_id,
@@ -1274,7 +1272,7 @@ pub(crate) mod tests {
         let fetch = server
             .mock("POST", "/files/data/fetch")
             .match_body(Matcher::Json(
-                json!({"fileIDs": [1, 2, 3, 4, 5], "type": "mldata"}),
+                json!({"fileIDs": [1, 2, 3, 4, 5], "type": "mldata", "allowPartial": true}),
             ))
             .with_header("content-type", "application/json")
             .with_body(
@@ -1347,7 +1345,7 @@ pub(crate) mod tests {
         let fetch = server
             .mock("POST", "/files/data/fetch")
             .match_body(Matcher::Json(
-                json!({"fileIDs": [1, 2, 3, 4, 5, 6, 7, 8, 9], "type": "mldata"}),
+                json!({"fileIDs": [1, 2, 3, 4, 5, 6, 7], "type": "mldata", "allowPartial": true}),
             ))
             .with_header("content-type", "application/json")
             .with_body(
@@ -1358,9 +1356,8 @@ pub(crate) mod tests {
                         seal(3, &old_clip, &key),
                         seal(4, &faces_only, &key),
                         seal(7, &both(7), &Key::generate()),
-                        seal(8, &both(8), &key),
                     ],
-                    "pendingIndexFileIDs": [5, 9],
+                    "pendingIndexFileIDs": [5],
                     "errFileIDs": [6, 7],
                 })
                 .to_string(),
@@ -1370,15 +1367,9 @@ pub(crate) mod tests {
             .await;
         let wanted = |file_id, faces, clip| Wanted {
             file_id,
-            key: Some(&key),
+            key: &key,
             faces,
             clip,
-        };
-        let keyless = |file_id| Wanted {
-            file_id,
-            key: None,
-            faces: true,
-            clip: true,
         };
         let files = [
             wanted(1, true, true),
@@ -1388,8 +1379,6 @@ pub(crate) mod tests {
             wanted(5, true, true),
             wanted(6, true, true),
             wanted(7, true, true),
-            keyless(8),
-            keyless(9),
             wanted(1, false, false),
         ];
 
@@ -1407,7 +1396,6 @@ pub(crate) mod tests {
                     Hydrated::Absent => "absent".to_owned(),
                     Hydrated::Unavailable => "unavailable".to_owned(),
                     Hydrated::Unreadable(Error::Crypto(_)) => "unreadable".to_owned(),
-                    Hydrated::Unreadable(Error::MissingKey) => "keyless".to_owned(),
                     Hydrated::Unreadable(error) => format!("unexpected {error}"),
                 };
                 (*file_id, kind)
@@ -1423,8 +1411,6 @@ pub(crate) mod tests {
                 (5, "absent".to_owned()),
                 (6, "unavailable".to_owned()),
                 (7, "unreadable".to_owned()),
-                (8, "keyless".to_owned()),
-                (9, "absent".to_owned()),
             ]
         );
         let Hydrated::Found {
@@ -1469,7 +1455,7 @@ pub(crate) mod tests {
         assert!(hydrate(&session, &store, &[]).await.unwrap().is_empty());
         let files = [Wanted {
             file_id: 1,
-            key: Some(&key),
+            key: &key,
             faces: true,
             clip: true,
         }];
@@ -1497,7 +1483,7 @@ pub(crate) mod tests {
         let full = server
             .mock("POST", "/files/data/fetch")
             .match_body(Matcher::Json(
-                json!({"fileIDs": distinct, "type": "mldata"}),
+                json!({"fileIDs": distinct, "type": "mldata", "allowPartial": true}),
             ))
             .with_header("content-type", "application/json")
             .with_body(
@@ -1519,7 +1505,9 @@ pub(crate) mod tests {
             .await;
         let nulls = server
             .mock("POST", "/files/data/fetch")
-            .match_body(Matcher::Json(json!({"fileIDs": [5], "type": "mldata"})))
+            .match_body(Matcher::Json(
+                json!({"fileIDs": [5], "type": "mldata", "allowPartial": true}),
+            ))
             .with_header("content-type", "application/json")
             .with_body(
                 json!({"data": null, "pendingIndexFileIDs": null, "errFileIDs": null}).to_string(),

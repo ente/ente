@@ -88,50 +88,6 @@ func (repo *CollectionRepository) GetPublicCollectionFileAccess(ctx context.Cont
 	return result, nil
 }
 
-func (repo *CollectionRepository) DoAllFilesExistInGivenCollections(fileIDs []int64, cIDs []int64) error {
-	rows, err := repo.DB.Query(`
-        SELECT DISTINCT file_id 
-        FROM collection_files 
-        WHERE file_id = ANY ($1) 
-        AND is_deleted = false 
-        AND action IS DISTINCT FROM $3
-        AND moderation_status IS DISTINCT FROM $4
-        AND collection_id = ANY ($2)`,
-		pq.Array(fileIDs), pq.Array(cIDs), ente.ActionRemove, ente.ModerationPending)
-
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	defer rows.Close()
-
-	fileIDMap := make(map[int64]bool)
-	for _, id := range fileIDs {
-		fileIDMap[id] = false
-	}
-	for rows.Next() {
-		var fileID int64
-		if err := rows.Scan(&fileID); err != nil {
-			return stacktrace.Propagate(err, "")
-		}
-		fileIDMap[fileID] = true
-	}
-
-	if err = rows.Err(); err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-
-	var missingFiles []int64
-	for id, found := range fileIDMap {
-		if !found {
-			missingFiles = append(missingFiles, id)
-		}
-	}
-	if len(missingFiles) > 0 {
-		return stacktrace.Propagate(fmt.Errorf("missing files %v", missingFiles), "")
-	}
-	return nil
-}
-
 func (repo *CollectionRepository) VerifyAllFileIDsExistsInCollection(ctx context.Context, cID int64, fileIDs []int64) error {
 	if len(fileIDs) == 0 {
 		return nil

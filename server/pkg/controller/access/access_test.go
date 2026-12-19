@@ -11,6 +11,7 @@ import (
 	"github.com/ente/museum/pkg/repo"
 	publicRepo "github.com/ente/museum/pkg/repo/public"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 func setupAccessControllerTest(t *testing.T) (Controller, *sql.DB, *gin.Context) {
@@ -450,4 +451,38 @@ func TestCanAccessFileRejectsUnsharedForeignFiles(t *testing.T) {
 	if !errors.Is(err, ente.ErrPermissionDenied) {
 		t.Fatalf("expected permission denied, got %v", err)
 	}
+}
+
+func TestAccessibleFileIDsAcrossSharedCollections(t *testing.T) {
+	controller, db, ctx := setupAccessControllerTest(t)
+	owner := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "owner@ente.com", CreationTime: 1})
+	actor := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "actor@ente.com", CreationTime: 1})
+	owned := insertAccessTestFile(t, db, actor)
+	shared := insertAccessTestFile(t, db, owner)
+	removed := insertAccessTestFile(t, db, owner)
+	deleted := insertAccessTestFile(t, db, owner)
+	revoked := insertAccessTestFile(t, db, owner)
+	album := insertAccessTestCollection(t, db, owner, false)
+	other := insertAccessTestCollection(t, db, owner, false)
+	for _, id := range []int64{album, other} {
+		insertAccessTestCollectionShare(t, db, id, owner, actor, ente.VIEWER)
+		linkAccessTestFileToCollection(t, db, id, shared, owner)
+	}
+	linkAccessTestFileToCollection(t, db, album, removed, owner)
+	linkAccessTestFileToCollection(t, db, album, deleted, owner)
+	linkAccessTestFileToCollection(t, db, other, revoked, owner)
+	_, err := db.Exec("UPDATE collection_files SET action = $1 WHERE file_id = $2", ente.ActionRemove, removed)
+	require.NoError(t, err)
+	_, err = db.Exec("UPDATE collection_files SET is_deleted = TRUE WHERE file_id = $1", deleted)
+	require.NoError(t, err)
+	req := &CanAccessFileParams{ActorUserID: actor, FileIDs: []int64{owned, shared, removed, deleted, revoked, -1}}
+	allowed, err := controller.GetAccessibleFileIDs(ctx, req)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int64{owned, shared, revoked}, allowed)
+	_, err = db.Exec("UPDATE collection_shares SET is_deleted = TRUE WHERE collection_id = $1", other)
+	require.NoError(t, err)
+	allowed, err = controller.GetAccessibleFileIDs(ctx, req)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int64{owned, shared}, allowed)
+	require.ErrorIs(t, controller.CanAccessFile(ctx, req), ente.ErrPermissionDenied)
 }

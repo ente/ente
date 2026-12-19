@@ -113,6 +113,9 @@ func TestSecurityReadsHandleRowFailures(t *testing.T) {
 		{"ownership", []driver.Value{int64(1), int64(10)}, func(db *sql.DB) (any, error) {
 			return (&repo.FileRepository{DB: db}).GetOwnerToFileIDsMap(ctx, []int64{10, 11})
 		}},
+		{"file access", []driver.Value{int64(10)}, func(db *sql.DB) (any, error) {
+			return (&repo.FileRepository{DB: db}).GetAccessibleFileIDs(ctx, 1, []int64{10, 11})
+		}},
 		{"collection shares", []driver.Value{int64(10), int64(2), int64(1)}, func(db *sql.DB) (any, error) {
 			return (&repo.CollectionRepository{DB: db}).GetAllSharedCollections(ctx, 1)
 		}},
@@ -187,12 +190,12 @@ func TestDropFilesMetadataDoesNotWriteAfterReadFailure(t *testing.T) {
 	}
 }
 
-func TestCanAccessFileRejectsIncompleteOwnership(t *testing.T) {
+func TestCanAccessFileRejectsIncompleteAccess(t *testing.T) {
 	for _, partial := range []bool{false, true} {
 		t.Run(fmt.Sprintf("partial=%t", partial), func(t *testing.T) {
-			rows := securityRows([]driver.Value{int64(1), int64(10)}, nil)
+			rows := securityRows([]driver.Value{int64(10)}, nil)
 			if partial {
-				rows.values = [][]driver.Value{{int64(1), int64(10)}}
+				rows.values = [][]driver.Value{{int64(10)}}
 			}
 			db := (&securityTestDB{queries: []*securityTestRows{rows}}).open(t)
 			controller := access.NewAccessController(nil, &repo.FileRepository{DB: db})
