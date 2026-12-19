@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:logging/logging.dart';
 import 'package:native_dio_adapter/native_dio_adapter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -17,7 +18,7 @@ import "package:ua_client_hints/ua_client_hints.dart";
 
 class NetworkClient {
   final _logger = Logger("NetworkClient");
-  final _http2FallbackPolicy = _Http2FallbackPolicy();
+  final _http2FallbackPolicy = Http2FallbackPolicy();
   late Dio _dio;
   late Dio _downloadDio;
   late Dio _enteDio;
@@ -98,7 +99,7 @@ class NetworkClient {
         return fallbackAdapter.fetch(options, requestStream, cancelFuture);
       },
     );
-    return _AdaptiveHttpClientAdapter(
+    return AdaptiveHttpClientAdapter(
       http2Adapter: http2Adapter,
       fallbackAdapter: fallbackAdapter,
       logger: _logger,
@@ -153,12 +154,13 @@ class _HttpSchemeFallbackAdapter implements HttpClientAdapter {
   }
 }
 
-class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
-  _AdaptiveHttpClientAdapter({
+@visibleForTesting
+class AdaptiveHttpClientAdapter implements HttpClientAdapter {
+  AdaptiveHttpClientAdapter({
     required HttpClientAdapter http2Adapter,
     required HttpClientAdapter fallbackAdapter,
     required Logger logger,
-    required _Http2FallbackPolicy fallbackPolicy,
+    required Http2FallbackPolicy fallbackPolicy,
   }) : _http2Adapter = http2Adapter,
        _fallbackAdapter = fallbackAdapter,
        _logger = logger,
@@ -167,7 +169,7 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
   final HttpClientAdapter _http2Adapter;
   final HttpClientAdapter _fallbackAdapter;
   final Logger _logger;
-  final _Http2FallbackPolicy _fallbackPolicy;
+  final Http2FallbackPolicy _fallbackPolicy;
 
   @override
   Future<ResponseBody> fetch(
@@ -208,6 +210,15 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
         );
         return _fallbackAdapter.fetch(options, requestStream, cancelFuture);
       }
+      if (_isHttp2CompressionError(e)) {
+        _logHttp2UnsupportedOriginOnce(
+          logger: _logger,
+          fallbackPolicy: _fallbackPolicy,
+          uri: options.uri,
+          reason: "HTTP/2 compression error for ${options.method}",
+        );
+        return _retryWithFallback(options, requestStream, cancelFuture, e, s);
+      }
       Error.throwWithStackTrace(e, s);
     }
   }
@@ -232,6 +243,47 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
     final message = "${e.message} $e".toLowerCase();
     return message.contains("no_application_protocol") ||
         message.contains("no application protocol");
+  }
+
+  bool _isHttp2CompressionError(Object e) {
+    final target = e is DioException && e.error != null ? e.error! : e;
+    return _containsHttp2CompressionError(target) ||
+        (target != e && _containsHttp2CompressionError(e));
+  }
+
+  bool _containsHttp2CompressionError(Object error) {
+    final message = error.toString().toLowerCase();
+    // HTTP/2 COMPRESSION_ERROR (errorCode: 10), e.g. when a proxy such as
+    // Cloudflare sends SETTINGS_HEADER_TABLE_SIZE=0 and package:http2 fails
+    // to emit the HPACK dynamic table size update.
+    return message.contains("compression_error") ||
+        (message.contains("errorcode: 10") &&
+            (message.contains("http/2") ||
+                message.contains("streamexception")));
+  }
+
+  Future<ResponseBody> _retryWithFallback(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+    Object originalError,
+    StackTrace originalStackTrace,
+  ) async {
+    if (requestStream != null && !requestStream.isBroadcast) {
+      // Single-subscription request streams may already be consumed by
+      // _http2Adapter; the origin is now marked unsupported so retries
+      // and subsequent requests will use _fallbackAdapter.
+      try {
+        return await _fallbackAdapter.fetch(
+          options,
+          requestStream,
+          cancelFuture,
+        );
+      } on StateError {
+        Error.throwWithStackTrace(originalError, originalStackTrace);
+      }
+    }
+    return _fallbackAdapter.fetch(options, requestStream, cancelFuture);
   }
 
   // Keep body sources on Dio's IO adapter when dio_http2_adapter can close the
@@ -266,7 +318,8 @@ class _AdaptiveHttpClientAdapter implements HttpClientAdapter {
   }
 }
 
-class _Http2FallbackPolicy {
+@visibleForTesting
+class Http2FallbackPolicy {
   final _unsupportedOriginKeys = <String>{};
 
   bool isUnsupported(Uri uri) {
@@ -315,7 +368,7 @@ class _Http2FallbackPolicy {
 
 void _logHttp2UnsupportedOriginOnce({
   required Logger logger,
-  required _Http2FallbackPolicy fallbackPolicy,
+  required Http2FallbackPolicy fallbackPolicy,
   required Uri uri,
   required String reason,
 }) {
