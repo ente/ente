@@ -19,7 +19,7 @@ void main() {
       const MaterialApp(
         home: MediaQuery(
           data: MediaQueryData(
-            size: Size(360, 640),
+            size: Size(360, 638),
             padding: EdgeInsets.only(bottom: 28),
           ),
           child: SizedBox(key: ValueKey("viewer")),
@@ -65,7 +65,7 @@ void main() {
         ]);
         expect(result.hold, const Duration(seconds: 2));
         expect(result.fade, const Duration(milliseconds: 880));
-        expect(result.arrivalOffsetY, closeTo(12 / 640, 1e-6));
+        expect(result.arrivalOffsetY, closeTo(12 / 638, 1e-6));
 
         final title = result.titleOpacity!;
         final date = result.subtitleOpacity!;
@@ -80,8 +80,11 @@ void main() {
         expect(title.last, 0);
         expect(date.last, 0);
 
-        final titleRow = await _firstBrightRow(scratch.first);
-        final dateRow = await _firstBrightRow(scratch.last);
+        final titleRow = await _firstBrightRow(
+          scratch.first,
+          bottomAlpha: 0x6B,
+        );
+        final dateRow = await _firstBrightRow(scratch.last, bottomAlpha: 0);
         expect(titleRow, greaterThan(380));
         expect(dateRow, greaterThan(titleRow + 25));
 
@@ -98,9 +101,10 @@ void main() {
   });
 }
 
-Future<int> _firstBrightRow(File file) async {
+Future<int> _firstBrightRow(File file, {required int bottomAlpha}) async {
   final image = img.decodePng(await file.readAsBytes())!;
   expect((image.width, image.height), (360, 640));
-  expect(image.getPixel(12, 12).a, 0);
+  expect(image.getPixel(12, 320).a, 0);
+  expect(image.getPixel(12, 639).a, closeTo(bottomAlpha, 1));
   return image.firstWhere((pixel) => pixel.a > 128 && pixel.r > 128).y;
 }

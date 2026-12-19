@@ -44,6 +44,7 @@ class MemoryVideoOpening {
         file,
         size: size,
         child: FittedBox(
+          fit: BoxFit.cover,
           child: SizedBox.fromSize(
             size: mediaQuery.size,
             child: MediaQuery(
@@ -52,12 +53,19 @@ class MemoryVideoOpening {
                 textDirection: textDirection,
                 child: DefaultTextStyle(
                   style: _viewerTextStyle,
-                  child: MemoryOpeningTitle(
-                    title: title,
-                    dateCaption: _viewerDateCaption,
-                    locale: locale,
-                    showTitle: file == titleFile,
-                    showDate: file == dateFile,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (file == titleFile)
+                        memoryViewerBottomScrim(mediaQuery.size.height),
+                      MemoryOpeningTitle(
+                        title: title,
+                        dateCaption: _viewerDateCaption,
+                        locale: locale,
+                        showTitle: file == titleFile,
+                        showDate: file == dateFile,
+                      ),
+                    ],
                   ),
                 ),
               ),

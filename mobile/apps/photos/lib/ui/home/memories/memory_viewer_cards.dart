@@ -16,6 +16,7 @@ import "package:photos/module/download/thumbnail.dart";
 import "package:photos/src/rust/api/memories_api.dart"
     show selectMemoryCollagePhotos;
 import "package:photos/ui/common/offscreen_widget_tree.dart";
+import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/utils/dialog_util.dart";
 
@@ -75,6 +76,24 @@ Widget _arrive(
     ),
   );
 }
+
+Widget memoryViewerBottomScrim(double height) => Positioned(
+  bottom: 0,
+  left: 0,
+  right: 0,
+  height: max(kMemorySocialScrimHeight, height * 0.46),
+  child: const IgnorePointer(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Color(0x6B000000)],
+        ),
+      ),
+    ),
+  ),
+);
 
 class MemoryOpeningTitle extends StatelessWidget {
   const MemoryOpeningTitle({

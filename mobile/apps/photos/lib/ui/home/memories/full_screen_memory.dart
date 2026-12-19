@@ -1175,26 +1175,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: max(
-            kMemorySocialScrimHeight,
-            MediaQuery.sizeOf(context).height * 0.46,
-          ),
-          child: const IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0x6B000000)],
-                ),
-              ),
-            ),
-          ),
-        ),
+        memoryViewerBottomScrim(MediaQuery.sizeOf(context).height),
         ValueListenableBuilder<_Intro>(
           valueListenable: _intro,
           builder: (context, state, _) {
