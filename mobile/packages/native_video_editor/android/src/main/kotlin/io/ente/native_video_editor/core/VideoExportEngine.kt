@@ -125,9 +125,13 @@ class VideoExportEngine(
     ): String = withContext(Dispatchers.IO) {
         val outputFile = File(request.outputPath).canonicalFile
         require(
-            request.items.all { File(it.path).canonicalFile != outputFile } &&
+            request.items.all { item ->
+                File(item.path).canonicalFile != outputFile &&
+                    (item as? SlideshowItem.Photo)?.backgroundPath?.let { File(it).canonicalFile } != outputFile
+            } &&
                 request.music?.let { File(it.path).canonicalFile } != outputFile &&
                 request.opening?.let { File(it.path).canonicalFile } != outputFile &&
+                request.opening?.subtitlePath?.let { File(it).canonicalFile } != outputFile &&
                 request.endingPath?.let { File(it).canonicalFile } != outputFile
         ) { "Slideshow output must differ from its input paths" }
 

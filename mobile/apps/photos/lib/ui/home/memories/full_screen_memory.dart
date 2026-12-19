@@ -31,6 +31,7 @@ import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memories/memory_faces.dart";
+import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/memories/smart_memories_service.dart";
 import "package:photos/services/memory_share_service.dart";
 import "package:photos/src/rust/api/memories_api.dart"
@@ -366,12 +367,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
   // in an AnimatedOpacity that ramps 0→1 after the first frame.
   double _firstPhotoOpacity = 0;
   bool _firstPhotoShown = false;
-  static const _autoCrossfadeDuration = Duration(milliseconds: 600);
   static const _manualCrossfadeDuration = Duration(milliseconds: 200);
-  // How long to hold the incoming photo's Ken Burns still. Intentionally
-  // shorter than _autoCrossfadeDuration so motion picks up as the photo
-  // is still settling in, rather than after a visible beat of stillness.
-  static const _kenBurnsFreezeDuration = Duration(milliseconds: 300);
   // Tokenises a pending zoom-start so a newer onFinalFileLoad cleanly
   // invalidates the prior delayed forward.
   Object? _kenBurnsStartToken;
@@ -539,7 +535,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     }
     _intro.value = _Intro.visible;
     if (widget.isActive) {
-      _introTimer = Timer(const Duration(seconds: 2), _dismissIntro);
+      _introTimer = Timer(memoryOpeningHold, _dismissIntro);
     }
   }
 
@@ -650,7 +646,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       final token = Object();
       _kenBurnsStartToken = token;
       final controller = _zoomAnimationController;
-      Future.delayed(_kenBurnsFreezeDuration, () {
+      Future.delayed(kMemoryPhotoMotionDelay, () {
         if (!mounted) return;
         if (_kenBurnsStartToken != token) return;
         if (_zoomAnimationController != controller) return;
@@ -807,20 +803,11 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       _framedFaces = faces[file.uploadedFileID] ?? faces[file.localID];
       _framedInReverse = index.isOdd;
     }
-    final size = MediaQuery.sizeOf(context);
-    final padding = MediaQuery.viewPaddingOf(context);
-    return planMemoryPhotoFraming(
-      metadataAspect: file.hasDims ? file.width / file.height : 0,
-      viewportAspect: size.aspectRatio,
+    return _planPhotoFraming(
+      context,
+      file,
       faces: _framedFaces,
-      person: widget.personID,
-      safeTop:
-          (max(padding.top, _memoryMinTopInset) +
-              kMemoryProgressHeight +
-              _memoryTitleGap +
-              _memoryTitleHeight) /
-          size.height,
-      safeBottom: (padding.bottom + kMemoryBottomActionBarHeight) / size.height,
+      personID: widget.personID,
       reverse: _framedInReverse,
     );
   }
@@ -950,9 +937,9 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                     onEnd: () => setState(() => _firstPhotoShown = true),
                     child: AnimatedSwitcher(
                       duration: _autoAdvanceTransition
-                          ? _autoCrossfadeDuration
+                          ? kMemorySlideCrossfade
                           : _manualCrossfadeDuration,
-                      reverseDuration: _autoCrossfadeDuration,
+                      reverseDuration: kMemorySlideCrossfade,
                       switchInCurve: Curves.easeOut,
                       switchOutCurve: const Interval(0, 0.5),
                       transitionBuilder: (child, animation) {
@@ -1188,26 +1175,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: max(
-            kMemorySocialScrimHeight,
-            MediaQuery.sizeOf(context).height * 0.46,
-          ),
-          child: const IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0x6B000000)],
-                ),
-              ),
-            ),
-          ),
-        ),
+        memoryViewerBottomScrim(MediaQuery.sizeOf(context).height),
         ValueListenableBuilder<_Intro>(
           valueListenable: _intro,
           builder: (context, state, _) {
@@ -1216,10 +1184,17 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
             final intro = IgnorePointer(
               child: TickerMode(
                 enabled: showIntro,
-                child: MemoryOpeningTitle(
-                  title: widget.title,
-                  memories: inheritedData.memories,
-                ),
+                child: inheritedData.memories.isEmpty
+                    ? const SizedBox.shrink()
+                    : Builder(
+                        builder: (context) => MemoryOpeningTitle(
+                          title: widget.title,
+                          dateCaption: memoryDateRange(
+                            context,
+                            inheritedData.memories,
+                          ),
+                        ),
+                      ),
               ),
             );
             return TweenAnimationBuilder<double>(
@@ -1229,11 +1204,10 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
               ),
               duration: showIntro || MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 880),
+                  : memoryOpeningFade,
               builder: (_, t, _) {
-                const dissolve = Interval(0.3, 1, curve: Curves.easeInOutSine);
-                final titleOpacity = dissolve.transform(t);
-                final controlsOpacity = dissolve.transform(1 - t);
+                final titleOpacity = memoryOpeningDissolve.transform(t);
+                final controlsOpacity = memoryOpeningDissolve.transform(1 - t);
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1329,6 +1303,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                         context,
                         data,
                         widget.title,
+                        personID: widget.personID,
                         showCollage: true,
                         onCollage: _showEndCard,
                       ),
@@ -1400,7 +1375,12 @@ class BottomIcons extends StatelessWidget {
               ),
               onPressed: () async {
                 await fullScreenState._runWithViewerPaused(
-                  () => _shareMemory(context, inheritedData, memoryTitle),
+                  () => _shareMemory(
+                    context,
+                    inheritedData,
+                    memoryTitle,
+                    personID: fullScreenState.widget.personID,
+                  ),
                 );
               },
             ),
@@ -1832,8 +1812,8 @@ class _MemoriesZoomWidgetState extends State<MemoriesZoomWidget>
           if (widget.showBlur || !_frameReady)
             ImageFiltered(
               imageFilter: ImageFilter.blur(
-                sigmaX: 100,
-                sigmaY: 100,
+                sigmaX: kMemoryPhotoBackgroundBlur,
+                sigmaY: kMemoryPhotoBackgroundBlur,
                 tileMode: TileMode.clamp,
               ),
               child: ThumbnailWidget(
@@ -1870,10 +1850,36 @@ Widget _framedPhoto(MemoryPhotoFraming framing, double progress, Widget child) {
   );
 }
 
+MemoryPhotoFraming _planPhotoFraming(
+  BuildContext context,
+  EnteFile file, {
+  required ImageFaceBoxes? faces,
+  required String? personID,
+  required bool reverse,
+}) {
+  final size = MediaQuery.sizeOf(context);
+  final padding = MediaQuery.viewPaddingOf(context);
+  return planMemoryPhotoFraming(
+    metadataAspect: file.hasDims ? file.width / file.height : 0,
+    viewportAspect: size.aspectRatio,
+    faces: faces,
+    person: personID,
+    safeTop:
+        (max(padding.top, _memoryMinTopInset) +
+            kMemoryProgressHeight +
+            _memoryTitleGap +
+            _memoryTitleHeight) /
+        size.height,
+    safeBottom: (padding.bottom + kMemoryBottomActionBarHeight) / size.height,
+    reverse: reverse,
+  );
+}
+
 Future<void> _shareMemory(
   BuildContext context,
   FullScreenMemoryData inheritedData,
   String memoryTitle, {
+  required String? personID,
   bool showCollage = false,
   bool onCollage = false,
 }) async {
@@ -1885,14 +1891,15 @@ Future<void> _shareMemory(
   if (currentIndex == null) return;
   final canShowMemoryShareLinkOption =
       !(isLocalGalleryMode && !Configuration.instance.hasConfiguredAccount());
+  final memories = List<Memory>.of(inheritedData.memories);
   final result = await showMemoryShareSelectionSheet(
     context,
-    memories: inheritedData.memories,
-    initialIndex: onCollage ? inheritedData.memories.length : currentIndex,
+    memories: memories,
+    initialIndex: onCollage ? memories.length : currentIndex,
     canShareMemoryLink: canShowMemoryShareLinkOption,
     collage: showCollage
         ? MemoryCollage(
-            inheritedData.memories,
+            memories,
             landscape:
                 MediaQuery.orientationOf(context) == Orientation.landscape,
           )
@@ -1922,7 +1929,13 @@ Future<void> _shareMemory(
       );
       return;
     case MemoryShareSheetAction.shareVideo:
-      await _shareMemoryVideo(context, result.selectedMemories, memoryTitle);
+      await _shareMemoryVideo(
+        context,
+        result.selectedMemories,
+        originalMemories: memories,
+        memoryTitle: memoryTitle,
+        personID: personID,
+      );
     case MemoryShareSheetAction.shareItems:
       await share(
         context,
@@ -1934,21 +1947,48 @@ Future<void> _shareMemory(
 
 Future<void> _shareMemoryVideo(
   BuildContext context,
-  List<Memory> memories,
-  String memoryTitle,
-) async {
+  List<Memory> memories, {
+  required List<Memory> originalMemories,
+  required String memoryTitle,
+  required String? personID,
+}) async {
   final memoryAudio = MemoryAudioScope.maybeOf(context, listen: false);
   final musicTrack = memoryAudio == null || memoryAudio.isMusicMuted
       ? null
       : memoryAudio.controller?.activeTrack;
   final File? video;
   try {
+    final faces = memoryFaces;
+    final selected = memories.toSet();
+    final files = <EnteFile>[];
+    final framing = <MemoryPhotoFraming?>[];
+    for (final (index, memory) in originalMemories.indexed) {
+      if (!selected.contains(memory)) continue;
+      final file = memory.file;
+      files.add(file);
+      framing.add(
+        file.fileType == FileType.video
+            ? null
+            : _planPhotoFraming(
+                context,
+                file,
+                faces: faces[file.uploadedFileID] ?? faces[file.localID],
+                personID: personID,
+                reverse: index.isOdd,
+              ),
+      );
+    }
     video = await showMemoryVideoExportSheet(
       context,
-      files: Memory.filesFromMemories(memories),
+      files: files,
+      layout: (viewport: MediaQuery.sizeOf(context), framing: framing),
+      opening: MemoryVideoOpening.fromViewer(
+        context,
+        title: memoryTitle,
+        memories: originalMemories,
+      ),
       musicTrack: musicTrack,
       muteVideos: memoryAudio?.isVideoMuted ?? false,
-      title: memoryTitle,
     );
   } catch (e) {
     if (context.mounted) {

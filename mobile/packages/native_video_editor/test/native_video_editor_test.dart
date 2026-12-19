@@ -31,7 +31,12 @@ void main() {
               return processResultOverride ??
                   {'outputPath': arguments['outputPath']};
             case 'getVideoInfo':
-              return _videoInfoMap;
+              final arguments = call.arguments as Map<dynamic, dynamic>;
+              return {
+                ..._videoInfoMap,
+                if (arguments['includePresentationAspect'] == true)
+                  'presentationAspectRatio': 3 / 4,
+              };
             case 'extractFrame':
             case 'extractTimeline':
               if (extractionResultOverride != null) {
@@ -76,6 +81,13 @@ void main() {
     expect(info.rotationDegrees, 270);
     expect(info.bitrate, 8000000);
     expect(info.frameRate, 29.97);
+    expect(info.presentationAspectRatio, isNull);
+
+    final presentation = await NativeVideoEditor.inspectVideo(
+      input.path,
+      includePresentationAspect: true,
+    );
+    expect(presentation.presentationAspectRatio, 3 / 4);
   });
 
   test('non-quarter-turn metadata rotation is rejected', () {
@@ -239,16 +251,22 @@ void main() {
     final opening = await File(
       '${directory.path}/opening.png',
     ).writeAsBytes([0]);
+    final background = await File(
+      '${directory.path}/background.png',
+    ).writeAsBytes([0]);
     final ending = await File('${directory.path}/ending.mp4').writeAsBytes([0]);
     final output = '${directory.path}/slideshow.mp4';
     final photoItem = SlideshowItem.photo(
       path: photo.path,
       duration: const Duration(seconds: 5),
+      useViewerFraming: true,
+      backgroundPath: background.path,
       motion: const SlideshowMotion(
         startScale: 1.05,
         endScale: 1.15,
         startOffset: Offset(0.01, -0.01),
         endOffset: Offset.zero,
+        hold: Duration(milliseconds: 300),
       ),
     );
 
@@ -268,7 +286,13 @@ void main() {
         ),
         items: [
           photoItem,
-          SlideshowItem.video(path: input.path, isMuted: true),
+          SlideshowItem.video(
+            path: input.path,
+            isMuted: true,
+            useViewerFraming: true,
+            scale: 1.5,
+            displayAspect: 9 / 16,
+          ),
           photoItem,
         ],
         music: SlideshowMusic(
@@ -290,8 +314,14 @@ void main() {
     expect(items[0], containsPair('durationMs', 5000));
     expect(items[0], containsPair('startScale', 1.05));
     expect(items[0], containsPair('startY', -0.01));
+    expect(items[0], containsPair('holdMs', 300));
+    expect(items[0], containsPair('useViewerFraming', true));
+    expect(items[0], containsPair('backgroundPath', background.path));
     expect(items[1], containsPair('type', 'video'));
     expect(items[1], containsPair('isMuted', true));
+    expect(items[1], containsPair('useViewerFraming', true));
+    expect(items[1], containsPair('scale', 1.5));
+    expect(items[1], containsPair('displayAspect', 9 / 16));
     expect(arguments['music'], containsPair('fadeInMs', 900));
     expect(arguments['opening'], {
       'path': opening.path,
