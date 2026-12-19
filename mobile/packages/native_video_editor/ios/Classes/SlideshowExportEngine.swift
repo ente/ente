@@ -16,6 +16,9 @@ public final class SlideshowExportEngine: Sendable {
             let opening = try request.opening.map {
                 try loadOpening($0.url, width: request.width, height: request.height)
             }
+            let subtitle = try request.opening?.subtitleURL.map {
+                try loadOpening($0, width: request.width, height: request.height)
+            }
             let ending: SlideshowEndingSource?
             if let endingURL = request.endingURL {
                 ending = try await SlideshowEndingSource.prepare(url: endingURL, request: request)
@@ -42,7 +45,8 @@ public final class SlideshowExportEngine: Sendable {
             try await session.run(
                 frames: {
                     SlideshowFrameProducer(
-                        request: request, timeline: timeline, pool: $0, opening: opening, ending: ending)
+                        request: request, timeline: timeline, pool: $0, opening: opening,
+                        subtitle: subtitle, ending: ending)
                 },
                 audio: {
                     try SlideshowAudioProducer(
@@ -81,6 +85,7 @@ public final class SlideshowExportEngine: Sendable {
             inputURL.isFileURL, outputURL.isFileURL,
             inputURL.standardizedFileURL.resolvingSymlinksInPath()
                 != outputURL.standardizedFileURL.resolvingSymlinksInPath(),
+            motion.backgroundURL != outputURL.standardizedFileURL.resolvingSymlinksInPath(),
             (try? inputURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
             durationMs > 0, width > 0, height > 0, width % 2 == 0, height % 2 == 0,
             (1...60).contains(frameRate)
@@ -134,7 +139,7 @@ struct SlideshowSegment: @unchecked Sendable {
     var end: Double { start + duration }
 
     var playsVideoAudio: Bool {
-        if case .video(_, let isMuted, _) = item, !isMuted, video?.audioTrack != nil {
+        if case .video(_, let isMuted, _, _, _) = item, !isMuted, video?.audioTrack != nil {
             return true
         }
         return false
@@ -174,7 +179,7 @@ struct SlideshowTimeline: Sendable {
                 segments.append(
                     SlideshowSegment(item: item, start: cursor, duration: duration, video: nil))
                 cursor += duration
-            case .video(let url, _, let maxDurationMs):
+            case .video(let url, _, let maxDurationMs, _, _):
                 var source = try await loadVideo(url)
                 var duration = try await source.asset.load(.duration).seconds
                 guard duration.isFinite, duration > 0 else {
@@ -242,6 +247,21 @@ struct SlideshowTimeline: Sendable {
 private func smoothstep(_ value: Double) -> Double {
     let t = min(max(value, 0), 1)
     return t * t * (3 - 2 * t)
+}
+
+private func bezierEase(_ value: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
+    guard value > 0, value < 1 else { return min(max(value, 0), 1) }
+    func point(_ a: Double, _ b: Double, _ t: Double) -> Double {
+        let inverse = 1 - t
+        return 3 * a * inverse * inverse * t + 3 * b * inverse * t * t + t * t * t
+    }
+    var low = 0.0
+    var high = 1.0
+    for _ in 0..<15 {
+        let t = (low + high) / 2
+        if point(x1, x2, t) < value { low = t } else { high = t }
+    }
+    return point(y1, y2, (low + high) / 2)
 }
 
 private final class SlideshowEndingSource: @unchecked Sendable {
@@ -335,6 +355,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
     private let pool: CVPixelBufferPool
     private let canvas: SlideshowCanvas
     private var frameRect: CGRect { canvas.frameRect }
+    private var needsTransitionFrame: Bool { crossfade > 0 && segmentIndex + 1 < segments.count }
     private let crossfade: Double
     private let frameInterval: Double
     private let estimatedFrames: Double
@@ -344,6 +365,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
     private var segmentIndex = 0
     private var hold: CIImage
     private var opening: CIImage?
+    private var subtitle: CIImage?
     private var photo: SlideshowCanvas.PhotoState?
     private var video: VideoState?
     private var framesWritten = 0
@@ -355,6 +377,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         timeline: SlideshowTimeline,
         pool: CVPixelBufferPool,
         opening: CIImage?,
+        subtitle: CIImage?,
         ending: SlideshowEndingSource?
     ) {
         self.request = request
@@ -368,6 +391,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             + Double(ending?.frameCount ?? 0)
         hold = CIImage(color: .black).cropped(to: canvas.frameRect)
         self.opening = opening
+        self.subtitle = subtitle
         self.ending = ending
     }
 
@@ -422,10 +446,8 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         }
         let elapsed = Double(state.frameIndex) * frameInterval
         let composite = canvas.photoFrame(state, elapsed: elapsed, duration: segment.duration)
-        let image =
-            segmentIndex == 0
-            ? withOpening(composite, elapsed: elapsed)
-            : dissolved(composite, elapsed: elapsed)
+        let image = withOpening(
+            dissolved(composite, elapsed: elapsed), elapsed: segment.start + elapsed)
         let frame = Frame(buffer: try render(image), time: time(segment.start + elapsed))
         state.frameIndex += 1
         if state.frameIndex == state.frameCount {
@@ -435,17 +457,18 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
                         "The final slideshow photo must finish transitioning before the ending")
                 }
                 finalPhotoFrame = frame
-            } else {
+            } else if needsTransitionFrame {
                 hold = try canvas.renderHold(composite)
             }
-            opening = nil
         }
         photo = state
         return frame
     }
 
     private func nextVideoFrame(_ segment: SlideshowSegment) throws -> Frame? {
-        guard let source = segment.video else { return nil }
+        guard let source = segment.video,
+            case .video(_, _, _, let useViewerFraming, let videoScale) = segment.item
+        else { return nil }
         if video == nil {
             let reader = try AVAssetReader(asset: source.asset)
             let output = AVAssetReaderTrackOutput(
@@ -481,12 +504,30 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             guard frameIndex > state.lastFrameIndex else { continue }
             let frameTime = time(segment.start + elapsed)
             guard !lastTime.isValid || CMTimeCompare(frameTime, lastTime) > 0 else { continue }
-            let frame = CIImage(cvPixelBuffer: imageBuffer).oriented(source.orientation)
-            let background = try state.background ?? videoBackground(for: frame)
+            var frame = CIImage(cvPixelBuffer: imageBuffer)
+            if useViewerFraming {
+                let display = CVImageBufferGetDisplaySize(imageBuffer)
+                let clean = CVImageBufferGetCleanRect(imageBuffer)
+                if !clean.isEmpty, display.width > 0, display.height > 0,
+                    clean != frame.extent || display != frame.extent.size
+                {
+                    let transform = CGAffineTransform(
+                        scaleX: display.width / clean.width, y: display.height / clean.height
+                    ).translatedBy(x: -clean.minX, y: -clean.minY)
+                    frame = frame.cropped(to: clean).transformed(by: transform)
+                }
+            }
+            frame = frame.oriented(source.orientation)
+            let background = try state.background ?? ((!useViewerFraming && videoScale == nil)
+                ? videoBackground(for: frame)
+                : CIImage(color: .black).cropped(to: frameRect))
             state.background = background
-            let image = contained(frame).composited(over: background)
-            let buffer = try render(dissolved(image, elapsed: elapsed))
-            state.lastImage = image
+            let image = canvas.fitted(frame, scale: videoScale ?? 1, offset: .zero)
+                .composited(over: background)
+            let composite = withOpening(
+                dissolved(image, elapsed: elapsed), elapsed: segment.start + elapsed)
+            let buffer = try render(composite)
+            if needsTransitionFrame { state.lastImage = image }
             state.lastFrameIndex = frameIndex
             video = state
             return Frame(buffer: buffer, time: frameTime)
@@ -504,8 +545,10 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
     private func dissolved(_ image: CIImage, elapsed: Double) -> CIImage {
         guard segmentIndex > 0, crossfade > 0, elapsed < crossfade else { return image }
         guard elapsed > 0 else { return hold }
-        let amount = smoothstep(elapsed / crossfade)
-        guard case .photo = segments[segmentIndex].item else {
+        let progress = elapsed / crossfade
+        let viewerDissolve = segments[segmentIndex].item.useViewerFraming
+        let amount = viewerDissolve ? bezierEase(progress, 0, 0, 0.58, 1) : smoothstep(progress)
+        if !viewerDissolve, case .video = segments[segmentIndex].item {
             return hold.applyingFilter(
                 "CIDissolveTransition",
                 parameters: [
@@ -514,12 +557,23 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
                 ]
             )
         }
+        let outgoingAlpha = viewerDissolve ? min(1, 2 * (1 - progress)) : 1
+        let previous = hold.applyingFilter("CILinearToSRGBToneCurve")
+        let outgoing = outgoingAlpha < 1
+            ? previous.applyingFilter(
+                "CIColorMatrix",
+                parameters: [
+                    "inputRVector": CIVector(x: outgoingAlpha, y: 0, z: 0, w: 0),
+                    "inputGVector": CIVector(x: 0, y: outgoingAlpha, z: 0, w: 0),
+                    "inputBVector": CIVector(x: 0, y: 0, z: outgoingAlpha, w: 0),
+                ]
+            ) : previous
         let mask = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: amount))
             .cropped(to: frameRect)
         return image.applyingFilter("CILinearToSRGBToneCurve").applyingFilter(
             "CIBlendWithAlphaMask",
             parameters: [
-                kCIInputBackgroundImageKey: hold.applyingFilter("CILinearToSRGBToneCurve"),
+                kCIInputBackgroundImageKey: outgoing,
                 kCIInputMaskImageKey: mask,
             ]
         ).applyingFilter("CISRGBToneCurveToLinear")
@@ -531,23 +585,34 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         let fadeDuration = Double(settings.fadeMs)
         guard fadeElapsed < fadeDuration else {
             self.opening = nil
+            subtitle = nil
             return image
         }
-        let title =
-            fadeElapsed <= 0
-            ? opening
-            : opening.applyingFilter(
+        func layer(_ image: CIImage, samples: [Double]) -> CIImage {
+            let alpha: Double
+            if samples.isEmpty {
+                alpha = 1 - smoothstep(fadeElapsed / fadeDuration)
+            } else {
+                let frame = min(elapsed * Double(request.frameRate), Double(samples.count - 1))
+                let index = Int(frame)
+                alpha = samples[index] +
+                    (samples[min(index + 1, samples.count - 1)] - samples[index]) * (frame - Double(index))
+            }
+            let arrival = fadeElapsed < 0 ? alpha : (samples.max() ?? 1)
+            let offset = settings.arrivalOffsetY * (1 - arrival) * frameRect.height
+            if alpha == 1, offset == 0 { return image }
+            let faded = image.applyingFilter(
                 "CIColorMatrix",
-                parameters: [
-                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1 - smoothstep(fadeElapsed / fadeDuration))
-                ]
+                parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)]
             )
-        return title.composited(over: image.applyingFilter("CILinearToSRGBToneCurve"))
-            .applyingFilter("CISRGBToneCurveToLinear")
-    }
+            return offset == 0 ? faded : faded.transformed(by: CGAffineTransform(translationX: 0, y: -offset))
+        }
 
-    private func contained(_ image: CIImage) -> CIImage {
-        canvas.fitted(image, scale: 1, offset: .zero)
+        let title = layer(opening, samples: settings.titleOpacity)
+        let background = image.applyingFilter("CILinearToSRGBToneCurve")
+        let composed = title.composited(over: background)
+        return (subtitle.map { layer($0, samples: settings.subtitleOpacity).composited(over: composed) } ?? composed)
+            .applyingFilter("CISRGBToneCurveToLinear")
     }
 
     private func videoBackground(for frame: CIImage) throws -> CIImage {
@@ -619,9 +684,20 @@ private struct SlideshowCanvas {
         else {
             throw VideoEditorError.invalidRequest("Invalid slideshow photo size")
         }
-        let image = try loadImage(url, maxPixelSize: maxPixelSize)
-        let background = try renderHold(
-            blurredBackground(try loadImage(url, maxPixelSize: Self.backgroundSampleSize)))
+        let image = try loadImage(url, maxPixelSize: maxPixelSize, viewerScale: motion.useViewerFraming ? maxScale : nil)
+        let background: CIImage
+        if let backgroundURL = motion.backgroundURL {
+            let raster = try loadImage(backgroundURL, maxPixelSize: Int(max(frameRect.width, frameRect.height)))
+            background = try renderHold(raster.transformed(by: CGAffineTransform(
+                scaleX: frameRect.width / raster.extent.width,
+                y: frameRect.height / raster.extent.height
+            )))
+        } else if motion.useViewerFraming {
+            background = CIImage(color: .black).cropped(to: frameRect)
+        } else {
+            background = try renderHold(
+                blurredBackground(try loadImage(url, maxPixelSize: Self.backgroundSampleSize)))
+        }
         return PhotoState(
             image: image,
             background: background,
@@ -631,7 +707,8 @@ private struct SlideshowCanvas {
     }
 
     func photoFrame(_ state: PhotoState, elapsed: Double, duration: Double) -> CIImage {
-        let progress = smoothstep(elapsed / duration)
+        let time = (elapsed - Double(state.motion.holdMs) / 1_000) / duration
+        let progress = state.motion.useViewerFraming ? bezierEase(time, 0.42, 0, 0.58, 1) : smoothstep(time)
         let scale =
             state.motion.startScale
             + (state.motion.endScale - state.motion.startScale) * progress
@@ -690,16 +767,33 @@ private struct SlideshowCanvas {
         return image.transformed(by: transform).cropped(to: frameRect)
     }
 
-    private func loadImage(_ url: URL, maxPixelSize: Int) throws -> CIImage {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let cgImage = CGImageSourceCreateThumbnailAtIndex(
+    private func loadImage(_ url: URL, maxPixelSize: Int, viewerScale: Double? = nil) throws -> CIImage {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            throw VideoEditorError.composition("Failed to decode slideshow photo")
+        }
+        var decodeSize = maxPixelSize
+        if let scale = viewerScale {
+            decodeSize = min(decodeSize, 4096)
+            if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                let width = properties[kCGImagePropertyPixelWidth] as? Double, width > 0,
+                let height = properties[kCGImagePropertyPixelHeight] as? Double, height > 0
+            {
+                let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+                let rotated = (5...8).contains(orientation)
+                let fit = min(frameRect.width / (rotated ? height : width), frameRect.height / (rotated ? width : height))
+                let longest = max(width, height)
+                let budget = sqrt(4_000_000 * longest / min(width, height))
+                decodeSize = max(1, Int(min(Double(decodeSize), min(fit * scale * longest, budget)).rounded(.up)))
+            }
+        }
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(
                 source,
                 0,
                 [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceShouldCacheImmediately: true,
-                    kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                    kCGImageSourceThumbnailMaxPixelSize: decodeSize,
                 ] as CFDictionary
             )
         else {

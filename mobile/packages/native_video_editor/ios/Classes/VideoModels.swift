@@ -196,35 +196,51 @@ public struct SlideshowMotion: Sendable {
     public let endScale: Double
     public let startOffset: CGPoint
     public let endOffset: CGPoint
+    let holdMs: Int64
+    let useViewerFraming: Bool
+    let backgroundURL: URL?
 
     public init(
         startScale: Double,
         endScale: Double,
         startOffset: CGPoint,
-        endOffset: CGPoint
+        endOffset: CGPoint,
+        holdMs: Int64 = 0,
+        useViewerFraming: Bool = false,
+        backgroundURL: URL? = nil
     ) throws {
         let values = [
             startScale, endScale,
             startOffset.x, startOffset.y,
             endOffset.x, endOffset.y,
         ]
-        guard values.allSatisfy(\.isFinite), startScale > 0, endScale > 0 else {
+        guard values.allSatisfy(\.isFinite), startScale > 0, endScale > 0, holdMs >= 0 else {
             throw VideoEditorError.invalidRequest("Invalid slideshow motion")
         }
         self.startScale = startScale
         self.endScale = endScale
         self.startOffset = startOffset
         self.endOffset = endOffset
+        self.holdMs = holdMs
+        self.useViewerFraming = useViewerFraming
+        self.backgroundURL = backgroundURL?.standardizedFileURL.resolvingSymlinksInPath()
     }
 }
 
 public enum SlideshowItem: Sendable {
     case photo(url: URL, durationMs: Int64, motion: SlideshowMotion)
-    case video(url: URL, isMuted: Bool, maxDurationMs: Int64?)
+    case video(url: URL, isMuted: Bool, maxDurationMs: Int64?, useViewerFraming: Bool = false, scale: Double? = nil)
+
+    var useViewerFraming: Bool {
+        switch self {
+        case .photo(_, _, let motion): return motion.useViewerFraming
+        case .video(_, _, _, let useViewerFraming, _): return useViewerFraming
+        }
+    }
 
     public var url: URL {
         switch self {
-        case .photo(let url, _, _), .video(let url, _, _):
+        case .photo(let url, _, _), .video(let url, _, _, _, _):
             return url
         }
     }
@@ -261,13 +277,33 @@ public struct SlideshowOpening: Sendable {
     public let holdMs: Int64
     public let fadeMs: Int64
 
-    public init(url: URL, holdMs: Int64, fadeMs: Int64) throws {
+    public let subtitleURL: URL?
+    public let titleOpacity: [Double]
+    public let subtitleOpacity: [Double]
+    public let arrivalOffsetY: Double
+
+    public init(
+        url: URL, holdMs: Int64, fadeMs: Int64, subtitleURL: URL? = nil,
+        titleOpacity: [Double] = [], subtitleOpacity: [Double] = [], arrivalOffsetY: Double = 0
+    ) throws {
         guard url.isFileURL, holdMs > 0, fadeMs > 0 else {
             throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+        }
+        guard titleOpacity.allSatisfy({ (0...1).contains($0) }),
+            subtitleOpacity.allSatisfy({ (0...1).contains($0) }),
+            (0...0.5).contains(arrivalOffsetY),
+            subtitleURL == nil || (subtitleURL?.isFileURL == true &&
+                !titleOpacity.isEmpty && titleOpacity.count == subtitleOpacity.count)
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow opening animation")
         }
         self.url = url.standardizedFileURL.resolvingSymlinksInPath()
         self.holdMs = holdMs
         self.fadeMs = fadeMs
+        self.subtitleURL = subtitleURL?.standardizedFileURL.resolvingSymlinksInPath()
+        self.titleOpacity = titleOpacity
+        self.subtitleOpacity = subtitleOpacity
+        self.arrivalOffsetY = arrivalOffsetY
     }
 }
 
@@ -316,20 +352,31 @@ public struct SlideshowExportRequest: Sendable {
             {
                 throw VideoEditorError.invalidRequest("Photo durations must exceed the crossfade")
             }
-            if case .video(_, _, let maxDurationMs?) = item,
+            if case .photo(_, _, let motion) = item, let background = motion.backgroundURL,
+                background == outputURL || !FileManager.default.fileExists(atPath: background.path)
+            {
+                throw VideoEditorError.invalidRequest("Invalid slideshow background")
+            }
+            if case .video(_, _, let maxDurationMs?, _, _) = item,
                 maxDurationMs <= 0 || crossfadeMs > maxDurationMs
             {
                 throw VideoEditorError.invalidRequest("Video clips must exceed the crossfade")
             }
         }
         if let opening {
-            guard case .photo(_, let durationMs, _) = items[0],
-                opening.holdMs <= durationMs, opening.fadeMs <= durationMs - opening.holdMs,
-                opening.url != outputURL,
-                (try? opening.url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile)
-                    == true
-            else {
-                throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+            if case .photo(_, let durationMs, _) = items[0] {
+                guard opening.holdMs <= durationMs, opening.fadeMs <= durationMs - opening.holdMs else {
+                    throw VideoEditorError.invalidRequest("Slideshow opening must fit in the first photo")
+                }
+            } else if opening.subtitleURL == nil {
+                throw VideoEditorError.invalidRequest("Slideshow opening requires a first photo")
+            }
+            for url in [opening.url, opening.subtitleURL].compactMap({ $0 }) {
+                guard url != outputURL,
+                    (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                else {
+                    throw VideoEditorError.invalidRequest("Invalid slideshow opening file")
+                }
             }
         }
         if let endingURL {

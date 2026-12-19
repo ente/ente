@@ -16,6 +16,7 @@ import "package:photos/module/download/thumbnail.dart";
 import "package:photos/src/rust/api/memories_api.dart"
     show selectMemoryCollagePhotos;
 import "package:photos/ui/common/offscreen_widget_tree.dart";
+import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/utils/dialog_util.dart";
 
@@ -39,34 +40,79 @@ String memoryDateRange(BuildContext context, List<Memory> memories) {
   return "${from.format(start)} – ${format.format(end)}";
 }
 
-Widget _arrive(BuildContext context, int delayMs, Widget child) {
+const memoryOpeningHold = Duration(seconds: 2);
+const memoryOpeningFade = Duration(milliseconds: 880);
+const memoryOpeningDateDelayMs = 150;
+const memoryCardArrivalMs = 540;
+const memoryCardArrivalOffset = 12.0;
+const memoryOpeningDissolve = Interval(0.3, 1, curve: Curves.easeInOutSine);
+
+Curve memoryCardArrivalCurve(int delayMs) => Interval(
+  delayMs / (delayMs + memoryCardArrivalMs),
+  1,
+  curve: Curves.easeOutCubic,
+);
+
+Widget _arrive(
+  BuildContext context,
+  int delayMs,
+  Widget child, {
+  bool visible = true,
+}) {
+  if (!visible) return Opacity(opacity: 0, child: child);
   if (MediaQuery.disableAnimationsOf(context)) return child;
-  final duration = delayMs + 540;
+  final duration = delayMs + memoryCardArrivalMs;
   return TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
     duration: Duration(milliseconds: duration),
-    curve: Interval(delayMs / duration, 1, curve: Curves.easeOutCubic),
+    curve: memoryCardArrivalCurve(delayMs),
     child: child,
     builder: (_, t, child) => Opacity(
       opacity: t,
-      child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
+      child: Transform.translate(
+        offset: Offset(0, memoryCardArrivalOffset * (1 - t)),
+        child: child,
+      ),
     ),
   );
 }
 
+Widget memoryViewerBottomScrim(double height) => Positioned(
+  bottom: 0,
+  left: 0,
+  right: 0,
+  height: max(kMemorySocialScrimHeight, height * 0.46),
+  child: const IgnorePointer(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Color(0x6B000000)],
+        ),
+      ),
+    ),
+  ),
+);
+
 class MemoryOpeningTitle extends StatelessWidget {
   const MemoryOpeningTitle({
     required this.title,
-    required this.memories,
+    required this.dateCaption,
+    this.locale,
+    this.showTitle = true,
+    this.showDate = true,
     super.key,
   });
 
   final String title;
-  final List<Memory> memories;
+  final String dateCaption;
+  final Locale? locale;
+  final bool showTitle;
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
-    if (memories.isEmpty) return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
     return Padding(
@@ -79,6 +125,7 @@ class MemoryOpeningTitle extends StatelessWidget {
             0,
             Text(
               title.toUpperCase(),
+              locale: locale,
               textAlign: TextAlign.center,
               textScaler: landscape
                   ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 2)
@@ -96,13 +143,15 @@ class MemoryOpeningTitle extends StatelessWidget {
                 ],
               ),
             ),
+            visible: showTitle,
           ),
           const SizedBox(height: Spacing.md),
           _arrive(
             context,
-            150,
+            memoryOpeningDateDelayMs,
             Text(
-              memoryDateRange(context, memories).toUpperCase(),
+              dateCaption.toUpperCase(),
+              locale: locale,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -117,6 +166,7 @@ class MemoryOpeningTitle extends StatelessWidget {
                 ],
               ),
             ),
+            visible: showDate,
           ),
           SizedBox(height: MediaQuery.paddingOf(context).bottom + Spacing.xxl),
         ],
