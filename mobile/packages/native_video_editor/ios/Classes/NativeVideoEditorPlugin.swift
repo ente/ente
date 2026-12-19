@@ -1,3 +1,4 @@
+import AVFoundation
 @preconcurrency import Flutter
 import Foundation
 
@@ -90,11 +91,23 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
         Task { [weak self] in
             guard let self else { return }
             do {
-                let info = try await metadataReader.read(
-                    from: URL(fileURLWithPath: videoPath)
-                )
+                let asset = AVURLAsset(url: URL(fileURLWithPath: videoPath))
+                let info = try await metadataReader.read(from: asset)
+                var value = info.channelValue
+                if args["includePresentationAspect"] as? Bool == true,
+                    let track = try? await asset.loadTracks(withMediaType: .video).first,
+                    let format = try? await track.load(.formatDescriptions).first
+                {
+                    let size = CMVideoFormatDescriptionGetPresentationDimensions(
+                        format, usePixelAspectRatio: true, useCleanAperture: true
+                    )
+                    if size.width > 0, size.height > 0 {
+                        value["presentationAspectRatio"] = info.rotationDegrees % 180 == 0
+                            ? size.width / size.height : size.height / size.width
+                    }
+                }
                 guard !isDetached else { return }
-                result(info.channelValue)
+                result(value)
             } catch {
                 guard !isDetached else { return }
                 result(flutterError(error, defaultCode: "INFO_ERROR"))
@@ -580,7 +593,11 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             opening = try SlideshowOpening(
                 url: URL(fileURLWithPath: path),
                 holdMs: holdMs,
-                fadeMs: fadeMs
+                fadeMs: fadeMs,
+                subtitleURL: (values["subtitlePath"] as? String).map { URL(fileURLWithPath: $0) },
+                titleOpacity: (values["titleOpacity"] as? [NSNumber])?.map(\.doubleValue) ?? [],
+                subtitleOpacity: (values["subtitleOpacity"] as? [NSNumber])?.map(\.doubleValue) ?? [],
+                arrivalOffsetY: double(values["arrivalOffsetY"]) ?? 0
             )
         } else {
             opening = nil
@@ -615,6 +632,7 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             throw VideoEditorError.invalidRequest("Invalid slideshow item")
         }
         let url = URL(fileURLWithPath: path)
+        let useViewerFraming = value["useViewerFraming"] as? Bool ?? false
         switch type {
         case "photo":
             guard let durationMs = int64(value["durationMs"]),
@@ -634,14 +652,23 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
                     startScale: startScale,
                     endScale: endScale,
                     startOffset: CGPoint(x: startX, y: startY),
-                    endOffset: CGPoint(x: endX, y: endY)
+                    endOffset: CGPoint(x: endX, y: endY),
+                    holdMs: int64(value["holdMs"]) ?? 0,
+                    useViewerFraming: useViewerFraming,
+                    backgroundURL: (value["backgroundPath"] as? String).map { URL(fileURLWithPath: $0) }
                 )
             )
         case "video":
+            let scale = double(value["scale"])
+            if let scale, !scale.isFinite || scale <= 0 {
+                throw VideoEditorError.invalidRequest("Video scale must be finite and positive")
+            }
             return .video(
                 url: url,
                 isMuted: (value["isMuted"] as? Bool) ?? false,
-                maxDurationMs: int64(value["maxDurationMs"])
+                maxDurationMs: int64(value["maxDurationMs"]),
+                useViewerFraming: useViewerFraming,
+                scale: scale
             )
         default:
             throw VideoEditorError.invalidRequest("Invalid slideshow item type")
