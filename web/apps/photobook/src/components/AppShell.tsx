@@ -111,6 +111,7 @@ export default function AppShell() {
         failedOriginals.length > 0 &&
         !blockedEntePhotos.some((photo) => photo.originalStatus === "pending");
     const scheduleDeliveryCheck =
+        !mobile &&
         importReady &&
         !showPhotoChoice &&
         !showOriginalError &&
