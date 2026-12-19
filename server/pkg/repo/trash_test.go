@@ -182,16 +182,20 @@ func TestTrashFilesRollsBackWhenFileLinkCleanupFails(t *testing.T) {
 	}
 }
 
-func TestStaleCleanupInvalidatesOnlyRemovedOwnedMemberships(t *testing.T) {
+func TestStaleCleanupUpdatesOwnedFileCountsWithoutInvalidating(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
 		collectionOwner int64
+		app             ente.App
 		ready           bool
+		wantPhotos      sql.NullInt64
+		wantLocker      sql.NullInt64
 		wantVersion     int64
 	}{
-		{"ready owned", 1, true, 1},
-		{"legacy owned", 1, false, 1},
-		{"shared only", 2, true, 0},
+		{"ready owned photos", 1, ente.Photos, true, sql.NullInt64{Int64: 0, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}, 1},
+		{"ready owned locker", 1, ente.Locker, true, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Int64: 0, Valid: true}, 1},
+		{"legacy owned", 1, ente.Photos, false, sql.NullInt64{}, sql.NullInt64{}, 1},
+		{"shared only", 2, ente.Photos, true, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repository, db, userID := setupCollectionMembershipTest(t)
@@ -205,7 +209,17 @@ func TestStaleCleanupInvalidatesOnlyRemovedOwnedMemberships(t *testing.T) {
 				t.Fatal(err)
 			}
 			collectionID := insertObjectTestCollection(t, db, tc.collectionOwner)
+			if tc.app != ente.Photos {
+				if _, err := db.Exec(`UPDATE collections SET app = $2 WHERE collection_id = $1`, collectionID, tc.app); err != nil {
+					t.Fatal(err)
+				}
+			}
 			fileID := insertObjectTestFile(t, db, userID)
+			if tc.app != ente.Photos {
+				if _, err := db.Exec(`UPDATE files SET app = $2 WHERE file_id = $1`, fileID, tc.app); err != nil {
+					t.Fatal(err)
+				}
+			}
 			linkObjectTestFileToCollection(t, db, collectionID, fileID, userID)
 			// Legacy owner columns can be NULL, and soft-deleted collections still count.
 			if _, err := db.Exec(`UPDATE collection_files SET c_owner_id = NULL, f_owner_id = NULL;
@@ -222,10 +236,8 @@ func TestStaleCleanupInvalidatesOnlyRemovedOwnedMemberships(t *testing.T) {
 					t.Fatal(err)
 				}
 				photos, locker, version := readFileCountState(t, db, userID)
-				if tc.wantVersion == 0 {
-					assertReadyFileCounts(t, db, userID, 1, 1, 0)
-				} else if photos.Valid || locker.Valid || version != tc.wantVersion {
-					t.Fatalf("attempt %d: counts = (%v, %v, %d), want (NULL, NULL, %d)", attempt, photos, locker, version, tc.wantVersion)
+				if photos != tc.wantPhotos || locker != tc.wantLocker || version != tc.wantVersion {
+					t.Fatalf("attempt %d: counts = (%v, %v, %d), want (%v, %v, %d)", attempt, photos, locker, version, tc.wantPhotos, tc.wantLocker, tc.wantVersion)
 				}
 			}
 			var deleted bool
@@ -239,6 +251,45 @@ func TestStaleCleanupInvalidatesOnlyRemovedOwnedMemberships(t *testing.T) {
 				t.Fatalf("deleted = %t, storage = %d, want true, 123", deleted, storage)
 			}
 		})
+	}
+}
+
+func TestStaleCleanupSerializesConcurrentCallsOnFile(t *testing.T) {
+	repository, db, userID := setupCollectionMembershipTest(t)
+	setReadyFileCounts(t, db, userID, 2, 1)
+	collectionID := insertObjectTestCollection(t, db, userID)
+	fileID := insertObjectTestFile(t, db, userID)
+	linkObjectTestFileToCollection(t, db, collectionID, fileID, userID)
+	if _, err := db.Exec(`INSERT INTO trash(file_id, collection_id, user_id, delete_by, updated_at, is_deleted)
+		VALUES ($1, $2, $3, 1, 1, TRUE)`, fileID, collectionID, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	firstResult := make(chan error, 1)
+	secondResult := make(chan error, 1)
+	runFileLockRace(t, db, fileID, func() {
+		go func() {
+			firstResult <- repository.TrashRepo.CleanUpDeletedFilesFromCollection(t.Context(), []int64{fileID}, userID)
+		}()
+		go func() {
+			secondResult <- repository.TrashRepo.CleanUpDeletedFilesFromCollection(t.Context(), []int64{fileID}, userID)
+		}()
+	})
+
+	if err := <-firstResult; err != nil {
+		t.Fatalf("first CleanUpDeletedFilesFromCollection() error = %v", err)
+	}
+	if err := <-secondResult; err != nil {
+		t.Fatalf("second CleanUpDeletedFilesFromCollection() error = %v", err)
+	}
+	assertReadyFileCounts(t, db, userID, 1, 1, 1)
+
+	var deleted bool
+	if err := db.QueryRow(`SELECT is_deleted FROM collection_files WHERE collection_id = $1 AND file_id = $2`, collectionID, fileID).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted {
+		t.Fatal("collection membership was not marked deleted")
 	}
 }
 

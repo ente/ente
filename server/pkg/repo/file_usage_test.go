@@ -101,6 +101,66 @@ func TestApplyUsageChangeRequiresUsageRow(t *testing.T) {
 	}
 }
 
+func TestApplyUsageChangeClampsNegativeFileCounts(t *testing.T) {
+	db := setupFileUsageTest(t)
+	readyUserID := testutil.InsertUser(t, db, testutil.UserFixture{
+		UserID:       1,
+		Email:        "clamp-ready@example.com",
+		CreationTime: 1,
+	})
+	if _, err := db.Exec(`INSERT INTO usage
+		(user_id, storage_consumed, photos_file_count, locker_file_count, file_count_source_version)
+		VALUES ($1, 10, 1, 2, 7)`, readyUserID); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applyUsageChange(t.Context(), tx, readyUserID, usageChange{PhotosFileDelta: -3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	assertReadyFileCounts(t, db, readyUserID, 0, 2, 8)
+
+	tx, err = db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applyUsageChange(t.Context(), tx, readyUserID, usageChange{LockerFileDelta: -5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	assertReadyFileCounts(t, db, readyUserID, 0, 0, 9)
+
+	legacyUserID := testutil.InsertUser(t, db, testutil.UserFixture{
+		UserID:       2,
+		Email:        "clamp-legacy@example.com",
+		CreationTime: 1,
+	})
+	testutil.InsertUsage(t, db, legacyUserID, 10)
+
+	tx, err = db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applyUsageChange(t.Context(), tx, legacyUserID, usageChange{PhotosFileDelta: -1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	photos, locker, version := readFileCountState(t, db, legacyUserID)
+	if photos.Valid || locker.Valid || version != 1 {
+		t.Fatalf("legacy counter state = (%v, %v, %d), want (NULL, NULL, 1)", photos, locker, version)
+	}
+}
+
 func TestCreateMetaFileUpdatesReadyLockerCount(t *testing.T) {
 	db := setupFileUsageTest(t)
 	userID := testutil.InsertUser(t, db, testutil.UserFixture{

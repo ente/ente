@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/internal/testutil"
 	"github.com/ente/museum/pkg/repo/public"
 )
 
@@ -65,7 +66,7 @@ func TestTrashAndRestoreMaintainReadyLockerCount(t *testing.T) {
 	assertReadyFileCounts(t, db, userID, 0, 1, 2)
 }
 
-func TestTrashInvalidatesCrossAppFileCounts(t *testing.T) {
+func TestTrashUpdatesCrossAppFileCountsWithoutInvalidating(t *testing.T) {
 	repository, db, userID := setupCollectionMembershipTest(t)
 	setReadyFileCounts(t, db, userID, 1, 1)
 	photosCollectionID := insertObjectTestCollection(t, db, userID)
@@ -84,10 +85,133 @@ func TestTrashInvalidatesCrossAppFileCounts(t *testing.T) {
 		t.Fatalf("TrashFiles() error = %v", err)
 	}
 
-	photos, locker, version := readFileCountState(t, db, userID)
-	if photos.Valid || locker.Valid || version != 1 {
-		t.Fatalf("file count state = (%v, %v, %d), want (NULL, NULL, 1)", photos, locker, version)
+	assertReadyFileCounts(t, db, userID, 0, 0, 1)
+}
+
+func TestAddFilesUpdatesFileCountsForInactiveOwnedFiles(t *testing.T) {
+	repository, db, ownerID := setupCollectionMembershipTest(t)
+	otherOwnerID := testutil.InsertUser(t, db, testutil.UserFixture{
+		UserID:       2,
+		Email:        "add-files-other@example.com",
+		CreationTime: 1,
+	})
+	testutil.InsertUsageWithFileCounts(t, db, otherOwnerID, 0, 0, 0)
+	setReadyFileCounts(t, db, ownerID, 0, 0)
+
+	photosCollectionID := insertObjectTestCollection(t, db, ownerID)
+	secondPhotosCollectionID := insertObjectTestCollection(t, db, ownerID)
+	otherPhotosCollectionID := insertObjectTestCollection(t, db, otherOwnerID)
+	lockerCollectionID := insertObjectTestCollection(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id = $1`, lockerCollectionID); err != nil {
+		t.Fatal(err)
 	}
+
+	orphanedPhotosFileID := insertObjectTestFile(t, db, ownerID)
+	if err := repository.AddFiles(t.Context(), photosCollectionID, ownerID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(orphanedPhotosFileID),
+		collectionMembershipTestItem(orphanedPhotosFileID),
+	}, ownerID); err != nil {
+		t.Fatalf("AddFiles(orphaned photos) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 1, 0, 1)
+
+	if err := repository.AddFiles(t.Context(), secondPhotosCollectionID, ownerID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(orphanedPhotosFileID),
+	}, ownerID); err != nil {
+		t.Fatalf("AddFiles(already active photos) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 1, 0, 1)
+
+	sharedOnlyFileID := insertObjectTestFile(t, db, ownerID)
+	linkObjectTestFileToCollection(t, db, otherPhotosCollectionID, sharedOnlyFileID, ownerID)
+	if err := repository.AddFiles(t.Context(), photosCollectionID, ownerID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(sharedOnlyFileID),
+	}, ownerID); err != nil {
+		t.Fatalf("AddFiles(shared-only -> owned) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 2, 0, 2)
+	assertReadyFileCounts(t, db, otherOwnerID, 0, 0, 0)
+
+	inactiveForSharedFileID := insertObjectTestFile(t, db, ownerID)
+	if err := repository.AddFiles(t.Context(), otherPhotosCollectionID, otherOwnerID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(inactiveForSharedFileID),
+	}, ownerID); err != nil {
+		t.Fatalf("AddFiles(inactive -> shared) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 2, 0, 2)
+	assertReadyFileCounts(t, db, otherOwnerID, 0, 0, 0)
+
+	inactiveLockerFileID := insertObjectTestFile(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE files SET app = 'locker' WHERE file_id = $1`, inactiveLockerFileID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.AddFiles(t.Context(), lockerCollectionID, ownerID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(inactiveLockerFileID),
+	}, ownerID); err != nil {
+		t.Fatalf("AddFiles(inactive locker) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 2, 1, 3)
+}
+
+func TestMoveFilesUpdatesFileCountsForInactiveOwnedFiles(t *testing.T) {
+	repository, db, ownerID := setupCollectionMembershipTest(t)
+	repository.TrashRepo.FileLinkRepo = public.NewFileLinkRepo(db)
+	setReadyFileCounts(t, db, ownerID, 1, 0)
+
+	firstPhotosCollectionID := insertObjectTestCollection(t, db, ownerID)
+	secondPhotosCollectionID := insertObjectTestCollection(t, db, ownerID)
+	firstLockerCollectionID := insertObjectTestCollection(t, db, ownerID)
+	secondLockerCollectionID := insertObjectTestCollection(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id IN ($1, $2)`, firstLockerCollectionID, secondLockerCollectionID); err != nil {
+		t.Fatal(err)
+	}
+
+	activePhotosFileID := insertObjectTestFile(t, db, ownerID)
+	linkObjectTestFileToCollection(t, db, firstPhotosCollectionID, activePhotosFileID, ownerID)
+	if err := repository.MoveFiles(t.Context(), secondPhotosCollectionID, firstPhotosCollectionID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(activePhotosFileID),
+	}, ownerID, ownerID); err != nil {
+		t.Fatalf("MoveFiles(active photos) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 1, 0, 0)
+
+	inactivePhotosFileID := insertObjectTestFile(t, db, ownerID)
+	linkObjectTestFileToCollection(t, db, firstPhotosCollectionID, inactivePhotosFileID, ownerID)
+	if _, err := db.Exec(`UPDATE collection_files SET is_deleted = TRUE WHERE collection_id = $1 AND file_id = $2`, firstPhotosCollectionID, inactivePhotosFileID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.MoveFiles(t.Context(), secondPhotosCollectionID, firstPhotosCollectionID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(inactivePhotosFileID),
+	}, ownerID, ownerID); err != nil {
+		t.Fatalf("MoveFiles(inactive photos) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 2, 0, 1)
+
+	inactiveLockerFileID := insertObjectTestFile(t, db, ownerID)
+	if _, err := db.Exec(`UPDATE files SET app = 'locker' WHERE file_id = $1`, inactiveLockerFileID); err != nil {
+		t.Fatal(err)
+	}
+	linkObjectTestFileToCollection(t, db, firstLockerCollectionID, inactiveLockerFileID, ownerID)
+	if _, err := db.Exec(`UPDATE collection_files SET is_deleted = TRUE WHERE collection_id = $1 AND file_id = $2`, firstLockerCollectionID, inactiveLockerFileID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.MoveFiles(t.Context(), secondLockerCollectionID, firstLockerCollectionID, []ente.CollectionFileItem{
+		collectionMembershipTestItem(inactiveLockerFileID),
+	}, ownerID, ownerID); err != nil {
+		t.Fatalf("MoveFiles(inactive locker) error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 2, 1, 2)
+
+	if err := repository.TrashRepo.TrashFiles(t.Context(), ownerID, ente.TrashRequest{
+		TrashItems: []ente.TrashItemRequest{
+			{FileID: activePhotosFileID, CollectionID: secondPhotosCollectionID},
+			{FileID: inactivePhotosFileID, CollectionID: secondPhotosCollectionID},
+			{FileID: inactiveLockerFileID, CollectionID: secondLockerCollectionID},
+		},
+	}, ente.ModerationRejected); err != nil {
+		t.Fatalf("TrashFiles() error = %v", err)
+	}
+	assertReadyFileCounts(t, db, ownerID, 0, 0, 3)
 }
 
 func setReadyFileCounts(t *testing.T, db *sql.DB, userID, photos, locker int64) {
