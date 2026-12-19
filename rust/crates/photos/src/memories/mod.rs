@@ -1,5 +1,6 @@
 mod calendar;
 mod clip;
+mod collage;
 mod filler;
 mod framing;
 mod geo;
@@ -26,6 +27,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 pub use calendar::LocalDate;
+pub use collage::select_memory_collage_photos;
 pub use framing::{
     MemoryPhotoFraming, MemoryPhotoPose, memory_video_scale, plan_memory_photo_framing,
 };

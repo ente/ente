@@ -131,6 +131,8 @@ class ProgressDialog {
     }
   }
 
+  Future<void> get dismissed => _dialogPopped ?? Future.value();
+
   bool isShowing() {
     return _isThisDialogShowing;
   }

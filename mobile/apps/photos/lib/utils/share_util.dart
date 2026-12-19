@@ -1,6 +1,8 @@
 import 'dart:async';
 import "dart:io";
+import "dart:typed_data";
 
+import "package:ente_lock_screen/ui/app_lock.dart";
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart';
@@ -27,6 +29,7 @@ Future<void> share(
   GlobalKey? shareButtonKey,
   Rect? shareOriginRect,
   ShareMode mode = ShareMode.original,
+  Future<Uint8List?> Function(BuildContext)? preparePng,
 }) async {
   if (mode == ShareMode.withoutMetadata) {
     await shareWithoutMetadata(
@@ -42,11 +45,18 @@ Future<void> share(
       .where((element) => element.isRemoteOnlyFile)
       .length;
   try {
+    Uint8List? png;
+    if (preparePng != null) {
+      png = await preparePng(context);
+      if (png == null || !context.mounted || !_canShareAttachment(context)) {
+        return;
+      }
+    }
     // iOS origin files are faster to share but remain cached until restart;
     // the share API has no completion callback for cleanup.
     final prepared = await prepareOriginalFilesForShare(context, files);
     if (prepared.cancelled || !context.mounted) return;
-    if (prepared.paths.isEmpty) {
+    if (prepared.paths.isEmpty && png == null) {
       _logger.severe(
         "share aborted: unable to resolve any files "
         "(requested: ${files.length}, remoteOnly: $remoteOnlyFileCount)",
@@ -54,6 +64,18 @@ Future<void> share(
       throw ArgumentError("No files resolved for system share");
     }
     final xFiles = prepared.paths.map((path) => XFile(path)).toList();
+    if (png != null) {
+      final path = join(
+        Configuration.instance.getTempDirectory(),
+        "${const Uuid().v4()}.png",
+      );
+      final file = await File(path).writeAsBytes(png);
+      if (!context.mounted || !_canShareAttachment(context)) {
+        file.delete().ignore();
+        return;
+      }
+      xFiles.add(XFile(path, mimeType: "image/png"));
+    }
     await SharePlus.instance.share(
       ShareParams(
         files: xFiles,
@@ -72,6 +94,11 @@ Future<void> share(
     await showGenericErrorDialog(context: context, error: e);
   }
 }
+
+bool _canShareAttachment(BuildContext context) =>
+    WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+    (ModalRoute.isCurrentOf(context) ?? true) &&
+    !(AppLock.of(context)?.isHidingContent ?? false);
 
 Rect shareButtonRect(BuildContext context, GlobalKey? shareButtonKey) {
   Size size = MediaQuery.sizeOf(context);

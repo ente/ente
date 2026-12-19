@@ -8,6 +8,8 @@ import "package:photos/models/file_load_result.dart";
 import "package:photos/models/memories/memory.dart";
 import "package:photos/models/selected_files.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/ui/home/memories/memory_viewer_cards.dart";
+import "package:photos/ui/viewer/gallery/component/gallery_file_widget.dart";
 import "package:photos/ui/viewer/gallery/gallery.dart";
 import "package:photos/ui/viewer/gallery/state/boundary_reporter_mixin.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart";
@@ -18,9 +20,11 @@ enum MemoryShareSheetAction { shareMemory, shareVideo, shareItems }
 class MemoryShareSheetResult {
   final MemoryShareSheetAction action;
   final List<Memory> selectedMemories;
+  final MemoryCollage? collage;
 
   MemoryShareSheetResult({
     required this.action,
+    this.collage,
     required List<Memory> selectedMemories,
   }) : selectedMemories = List.unmodifiable(selectedMemories);
 }
@@ -30,6 +34,7 @@ Future<MemoryShareSheetResult?> showMemoryShareSelectionSheet(
   required List<Memory> memories,
   required int initialIndex,
   required bool canShareMemoryLink,
+  MemoryCollage? collage,
 }) {
   return showBottomSheetComponent<MemoryShareSheetResult>(
     context: context,
@@ -37,6 +42,7 @@ Future<MemoryShareSheetResult?> showMemoryShareSelectionSheet(
       memories: memories,
       initialIndex: initialIndex,
       canShareMemoryLink: canShareMemoryLink,
+      collage: collage,
     ),
   );
 }
@@ -45,11 +51,13 @@ class _MemoryShareSelectionSheet extends StatefulWidget {
   final List<Memory> memories;
   final int initialIndex;
   final bool canShareMemoryLink;
+  final MemoryCollage? collage;
 
   const _MemoryShareSelectionSheet({
     required this.memories,
     required this.initialIndex,
     required this.canShareMemoryLink,
+    required this.collage,
   });
 
   @override
@@ -63,13 +71,28 @@ class _MemoryShareSelectionSheetState
   late final _files = _memories
       .map((memory) => memory.file)
       .toList(growable: false);
-  late final SelectedFiles _selectedFiles;
+  final _selectedFiles = SelectedFiles();
+  late final _poster = widget.collage == null
+      ? null
+      : GallerySelectionTile(widget.collage!.preview);
+  late final _items = _poster == null ? _files : [..._files, _poster];
+  late final _fileToReveal = widget.initialIndex == _files.length - 1
+      ? null
+      : _items[widget.initialIndex];
 
-  bool get _startsOnLastItem => widget.initialIndex == _memories.length - 1;
-
+  bool get _includeCollage =>
+      _poster != null && _selectedFiles.files.contains(_poster);
   bool get _hasSelection => _selectedFiles.files.isNotEmpty;
+  bool get _collageOnly => _includeCollage && _selectedFiles.files.length == 1;
 
-  bool get _areAllSelected => _files.every(_selectedFiles.isFileSelected);
+  bool get _compact {
+    final size = MediaQuery.sizeOf(context);
+    return widget.collage != null &&
+        size.width > size.height &&
+        size.height < 560;
+  }
+
+  bool get _areAllSelected => _items.every(_selectedFiles.isFileSelected);
 
   List<Memory> get _orderedSelection => _memories
       .where((memory) => _selectedFiles.isFileSelected(memory.file))
@@ -78,12 +101,9 @@ class _MemoryShareSelectionSheetState
   @override
   void initState() {
     super.initState();
-    _selectedFiles = SelectedFiles()
-      ..selectAll(
-        _startsOnLastItem
-            ? _files.toSet()
-            : {_memories[widget.initialIndex].file},
-      )
+    final file = _fileToReveal;
+    _selectedFiles
+      ..selectAll(file == null ? _files.toSet() : {file})
       ..addListener(_onSelectionChanged);
   }
 
@@ -106,7 +126,7 @@ class _MemoryShareSelectionSheetState
     );
 
     return SizedBox(
-      height: sheetHeight,
+      height: _compact ? screenHeight : sheetHeight,
       child: GalleryBoundariesProvider(
         child: BottomSheetComponent(
           // Rebuild the reporter so sheet layout changes refresh the boundary.
@@ -167,9 +187,10 @@ class _MemoryShareSelectionSheetState
   }
 
   Widget _buildGrid() {
-    return GalleryFilesState(
+    final grid = GalleryFilesState(
       child: Gallery(
         initialFiles: _files,
+        selectionItems: _poster == null ? null : _items,
         asyncLoader: (_, _, {limit, asc}) async =>
             FileLoadResult(_files, false),
         tagPrefix: "memory_share_gallery",
@@ -179,11 +200,21 @@ class _MemoryShareSelectionSheetState
         showSelectAll: false,
         disablePinnedGroupHeader: true,
         disableVerticalPaddingForScrollbar: true,
-        fileToReveal: _startsOnLastItem
-            ? null
-            : _memories[widget.initialIndex].file,
+        fileToReveal: _fileToReveal,
         footer: const SizedBox.shrink(),
       ),
+    );
+    if (_poster == null) return grid;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            size: Size(constraints.maxWidth, media.size.height),
+          ),
+          child: grid,
+        );
+      },
     );
   }
 
@@ -198,10 +229,13 @@ class _MemoryShareSelectionSheetState
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
           child: SingleChildScrollView(
-            child: Column(
+            padding: const EdgeInsets.symmetric(horizontal: Spacing.xl),
+            child: Flex(
+              direction: _compact ? Axis.horizontal : Axis.vertical,
+              spacing: Spacing.md,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (canShareVideo) ...[
+                if (canShareVideo)
                   _buildAction(
                     l10n.shareAsVideo,
                     MemoryShareSheetAction.shareVideo,
@@ -210,9 +244,7 @@ class _MemoryShareSelectionSheetState
                       size: IconSizes.small,
                     ),
                   ),
-                  const SizedBox(height: Spacing.md),
-                ],
-                if (widget.canShareMemoryLink) ...[
+                if (widget.canShareMemoryLink)
                   _buildAction(
                     l10n.shareMemory,
                     MemoryShareSheetAction.shareMemory,
@@ -224,12 +256,12 @@ class _MemoryShareSelectionSheetState
                       size: IconSizes.small,
                     ),
                   ),
-                  const SizedBox(height: Spacing.md),
-                ],
                 _buildAction(
                   l10n.shareItemCount(count: _selectedFiles.files.length),
                   MemoryShareSheetAction.shareItems,
-                  variant: canShareVideo || widget.canShareMemoryLink
+                  variant:
+                      !_collageOnly &&
+                          (canShareVideo || widget.canShareMemoryLink)
                       ? ButtonComponentVariant.secondary
                       : ButtonComponentVariant.primary,
                 ),
@@ -247,29 +279,33 @@ class _MemoryShareSelectionSheetState
     ButtonComponentVariant variant = ButtonComponentVariant.primary,
     Widget? leading,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Spacing.xl),
-      child: ButtonComponent(
-        label: label,
-        variant: variant,
-        density: ButtonComponentDensity.compact,
-        leading: leading,
-        isDisabled: !_hasSelection,
-        shouldSurfaceExecutionStates: false,
-        onTap: _hasSelection ? () => _complete(action) : null,
-      ),
+    final enabled =
+        _hasSelection &&
+        (!_collageOnly || action == MemoryShareSheetAction.shareItems);
+    final button = ButtonComponent(
+      label: label,
+      variant: variant,
+      density: ButtonComponentDensity.compact,
+      leading: leading,
+      isDisabled: !enabled,
+      shouldSurfaceExecutionStates: false,
+      onTap: enabled ? () => _complete(action) : null,
     );
+    return _compact ? Expanded(child: button) : button;
   }
 
   void _clearSelection() => _selectedFiles.clearAll(fireEvent: false);
 
-  void _selectAll() => _selectedFiles.replaceSelection(_files.toSet());
+  void _selectAll() => _selectedFiles.replaceSelection(_items.toSet());
 
   void _complete(MemoryShareSheetAction action) {
     Navigator.of(context).pop(
       MemoryShareSheetResult(
         action: action,
         selectedMemories: _orderedSelection,
+        collage: action == MemoryShareSheetAction.shareItems && _includeCollage
+            ? widget.collage
+            : null,
       ),
     );
   }
