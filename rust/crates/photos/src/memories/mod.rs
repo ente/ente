@@ -21,7 +21,6 @@ mod time;
 mod trips;
 mod vectors;
 mod video_end_card;
-mod video_opening;
 
 use std::collections::HashSet;
 use std::time::Instant;
@@ -46,7 +45,6 @@ pub use request::{
 };
 pub use store::compute_smart_memories_from_store;
 pub use video_end_card::select_memory_video_end_card_photos;
-pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 
 use clip::ClipHistory;
 use input::PhotoSignals;
