@@ -26,14 +26,16 @@ final LRUMap<String, Uint8List?> _faceCropThumbnailCache = LRUMap(100);
 
 final LRUMap<String, String> _personOrClusterIdToCachedFaceID = LRUMap(2000);
 
-TaskQueue<String, Map<String, Uint8List>?> _queueFullFileFaceGenerations =
-    TaskQueue<String, Map<String, Uint8List>?>(
+typedef _FaceCrops = ({Map<String, Uint8List> crops, bool useFullFile});
+
+TaskQueue<String, _FaceCrops?> _queueFullFileFaceGenerations =
+    TaskQueue<String, _FaceCrops?>(
       maxConcurrentTasks: 5,
       taskTimeout: const Duration(minutes: 1),
       maxQueueSize: 100,
     );
-TaskQueue<String, Map<String, Uint8List>?> _queueThumbnailFaceGenerations =
-    TaskQueue<String, Map<String, Uint8List>?>(
+TaskQueue<String, _FaceCrops?> _queueThumbnailFaceGenerations =
+    TaskQueue<String, _FaceCrops?>(
       maxConcurrentTasks: 5,
       taskTimeout: const Duration(minutes: 1),
       maxQueueSize: 100,
@@ -219,11 +221,11 @@ Future<Map<String, Uint8List>?> getCachedFaceCrops(
     if (result == null) {
       return (faceIdToCrop.isEmpty) ? null : faceIdToCrop;
     }
-    for (final entry in result.entries) {
-      final Uint8List? computedCrop = result[entry.key];
+    for (final entry in result.crops.entries) {
+      final Uint8List? computedCrop = result.crops[entry.key];
       if (computedCrop != null) {
         faceIdToCrop[entry.key] = computedCrop;
-        if (useFullFile) {
+        if (result.useFullFile) {
           await _putCachedCropForFaceID(
             entry.key,
             computedCrop,
@@ -347,12 +349,12 @@ void checkStopTryingToGenerateFaceThumbnails(
   }
 }
 
-Future<Map<String, Uint8List>?> _getFaceCropsUsingHeapPriorityQueue(
+Future<_FaceCrops?> _getFaceCropsUsingHeapPriorityQueue(
   EnteFile file,
   Map<String, FaceBox> faceBoxeMap, {
   bool useFullFile = true,
 }) async {
-  late final TaskQueue<String, Map<String, Uint8List>?> relevantTaskQueue;
+  late final TaskQueue<String, _FaceCrops?> relevantTaskQueue;
   late final String taskId;
   if (useFullFile) {
     relevantTaskQueue = _queueFullFileFaceGenerations;
@@ -399,7 +401,7 @@ Future<String> _faceCropTaskId(
   return _buildFaceCropTaskId(baseId, faceIDs, useFullFile: useFullFile);
 }
 
-Future<Map<String, Uint8List>?> _getFaceCrops(
+Future<_FaceCrops?> _getFaceCrops(
   EnteFile file,
   Map<String, FaceBox> faceBoxeMap, {
   bool useFullFile = true,
@@ -468,5 +470,5 @@ Future<Map<String, Uint8List>?> _getFaceCrops(
   for (int i = 0; i < faceCrop.length; i++) {
     result[faceIds[i]] = faceCrop[i];
   }
-  return result;
+  return (crops: result, useFullFile: useFullFile);
 }
