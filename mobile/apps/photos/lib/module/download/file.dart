@@ -140,6 +140,8 @@ final Map<String, Future<File?>> _fileDownloadsInProgress =
     <String, Future<File?>>{};
 final Map<String, ProgressCallback?> _progressCallbacks = {};
 final _fileProgressObservers = <String, Set<ProgressCallback>>{};
+final Map<String, ({CancelToken token, Set<Object> holders})>
+_cancellableDownloads = {};
 
 Future<T> _runOncePerKey<K, T>(
   Map<K, Future<T>> inProgress,
@@ -189,6 +191,7 @@ Future<File?> getFileFromServer(
   bool forGalleryDownload = false,
   bool throwOnDecryptionFailure = false,
   ProgressCallback? onDownloadProgress,
+  Object? holder,
 }) async {
   final cacheManager = (file.fileType == FileType.video || liveVideo)
       ? VideoCacheManager.instance
@@ -201,6 +204,11 @@ Future<File?> getFileFromServer(
   }
   final fileID = file.uploadedFileID!;
   final downloadID = fileID.toString() + liveVideo.toString();
+  while (_cancellableDownloads[downloadID]?.token.isCancelled ?? false) {
+    await _fileDownloadsInProgress[downloadID]?.catchError((_) => null);
+    final cached = await cacheManager.getFileFromCache(file.downloadUrl);
+    if (cached != null) return cached.file;
+  }
 
   if (progressCallback != null) {
     _progressCallbacks[downloadID] = progressCallback;
@@ -228,14 +236,24 @@ Future<File?> getFileFromServer(
           forGalleryDownload: forGalleryDownload,
         );
       }
+      final cancelToken =
+          forGalleryDownload ||
+              downloadManager.enableResumableDownload(file.fileSize)
+          ? null
+          : CancelToken();
+      if (cancelToken != null) {
+        _cancellableDownloads[downloadID] = (token: cancelToken, holders: {});
+      }
       return _downloadAndCache(
         file,
         cacheManager,
         progressCallback: reportProgress,
         onDownloadComplete: () => reportDownloadProgress(0, 0),
         forGalleryDownload: forGalleryDownload,
-      );
+        cancelToken: cancelToken,
+      ).whenComplete(() => _cancellableDownloads.remove(downloadID));
     }, onComplete: () => _progressCallbacks.remove(downloadID));
+    _cancellableDownloads[downloadID]?.holders.add(holder ?? Object());
     return handleDownloadDecryptionFailureForCaller(
       download,
       rethrowDecryptionFailure: forGalleryDownload || throwOnDecryptionFailure,
@@ -255,6 +273,13 @@ Future<File?> getFileFromServer(
     observers.remove(onDownloadProgress);
     if (observers.isEmpty) _fileProgressObservers.remove(downloadID);
   }
+}
+
+void releaseFileDownload(EnteFile file, Object holder) {
+  final downloadID = file.uploadedFileID.toString() + false.toString();
+  final download = _cancellableDownloads[downloadID];
+  if (download == null || !download.holders.remove(holder)) return;
+  if (download.holders.isEmpty) download.token.cancel();
 }
 
 Future<bool> isFileCached(EnteFile file, {bool liveVideo = false}) async {
@@ -311,6 +336,7 @@ Future<File?> _downloadAndCache(
   required ProgressCallback progressCallback,
   required void Function() onDownloadComplete,
   bool forGalleryDownload = false,
+  CancelToken? cancelToken,
 }) async {
   return downloadAndDecrypt(
         file,
@@ -318,6 +344,7 @@ Future<File?> _downloadAndCache(
         onDownloadComplete: onDownloadComplete,
         forceResumableDownload: forGalleryDownload,
         throwOnFailure: forGalleryDownload,
+        cancelToken: cancelToken,
       )
       .then((decryptedFile) async {
         if (decryptedFile == null) {
