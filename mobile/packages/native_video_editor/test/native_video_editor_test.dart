@@ -239,16 +239,22 @@ void main() {
     final opening = await File(
       '${directory.path}/opening.png',
     ).writeAsBytes([0]);
+    final background = await File(
+      '${directory.path}/background.png',
+    ).writeAsBytes([0]);
     final ending = await File('${directory.path}/ending.mp4').writeAsBytes([0]);
     final output = '${directory.path}/slideshow.mp4';
     final photoItem = SlideshowItem.photo(
       path: photo.path,
       duration: const Duration(seconds: 5),
+      viewport: const Rect.fromLTRB(0.1, 0, 0.9, 1),
+      backgroundPath: background.path,
       motion: const SlideshowMotion(
         startScale: 1.05,
         endScale: 1.15,
         startOffset: Offset(0.01, -0.01),
         endOffset: Offset.zero,
+        hold: Duration(milliseconds: 300),
       ),
     );
 
@@ -268,7 +274,12 @@ void main() {
         ),
         items: [
           photoItem,
-          SlideshowItem.video(path: input.path, isMuted: true),
+          SlideshowItem.video(
+            path: input.path,
+            isMuted: true,
+            viewport: const Rect.fromLTRB(0.1, 0, 0.9, 1),
+            scale: 1.5,
+          ),
           photoItem,
         ],
         music: SlideshowMusic(
@@ -290,8 +301,13 @@ void main() {
     expect(items[0], containsPair('durationMs', 5000));
     expect(items[0], containsPair('startScale', 1.05));
     expect(items[0], containsPair('startY', -0.01));
+    expect(items[0], containsPair('holdMs', 300));
+    expect(items[0], containsPair('viewport', [0.1, 0.0, 0.9, 1.0]));
+    expect(items[0], containsPair('backgroundPath', background.path));
     expect(items[1], containsPair('type', 'video'));
     expect(items[1], containsPair('isMuted', true));
+    expect(items[1], containsPair('viewport', [0.1, 0.0, 0.9, 1.0]));
+    expect(items[1], containsPair('scale', 1.5));
     expect(arguments['music'], containsPair('fadeInMs', 900));
     expect(arguments['opening'], {
       'path': opening.path,

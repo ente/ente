@@ -18,6 +18,7 @@ import io.ente.native_video_editor.core.VideoFrameRequest
 import io.ente.native_video_editor.core.SlideshowExportRequest
 import io.ente.native_video_editor.core.SlideshowItem
 import io.ente.native_video_editor.core.SlideshowMotion
+import io.ente.native_video_editor.core.SlideshowViewport
 import io.ente.native_video_editor.core.SlideshowMusic
 import io.ente.native_video_editor.core.SlideshowOpening
 import io.ente.native_video_editor.core.VideoMetadata
@@ -492,7 +493,9 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
                 "video" -> SlideshowItem.Video(
                     path = requireNotNull(value["path"] as? String),
                     isMuted = value["isMuted"] as? Boolean ?: false,
-                    maxDurationMs = (value["maxDurationMs"] as? Number)?.toLong()
+                    maxDurationMs = (value["maxDurationMs"] as? Number)?.toLong(),
+                    viewport = parseSlideshowViewport(value),
+                    scale = (value["scale"] as? Number)?.toFloat()
                 )
 
                 else -> error("Invalid slideshow item type")
@@ -511,7 +514,13 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
             SlideshowOpening(
                 path = requireNotNull(value["path"] as? String),
                 holdMs = requireNotNull(value["holdMs"] as? Number).toLong(),
-                fadeMs = requireNotNull(value["fadeMs"] as? Number).toLong()
+                fadeMs = requireNotNull(value["fadeMs"] as? Number).toLong(),
+                subtitlePath = value["subtitlePath"] as? String,
+                titleOpacity = (value["titleOpacity"] as? List<*>)?.map { (it as Number).toFloat() }
+                    ?: emptyList(),
+                subtitleOpacity = (value["subtitleOpacity"] as? List<*>)?.map { (it as Number).toFloat() }
+                    ?: emptyList(),
+                arrivalOffsetY = (value["arrivalOffsetY"] as? Number)?.toFloat() ?: 0f
             )
         }
         SlideshowExportRequest(
@@ -533,15 +542,25 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
         return SlideshowItem.Photo(
             path = requireNotNull(value["path"] as? String),
             durationMs = requireNotNull(value["durationMs"] as? Number).toLong(),
+            viewport = parseSlideshowViewport(value),
+            backgroundPath = value["backgroundPath"] as? String,
             motion = SlideshowMotion(
                 startScale = requireNotNull(value["startScale"] as? Number).toFloat(),
                 endScale = requireNotNull(value["endScale"] as? Number).toFloat(),
                 startX = requireNotNull(value["startX"] as? Number).toFloat(),
                 startY = requireNotNull(value["startY"] as? Number).toFloat(),
                 endX = requireNotNull(value["endX"] as? Number).toFloat(),
-                endY = requireNotNull(value["endY"] as? Number).toFloat()
+                endY = requireNotNull(value["endY"] as? Number).toFloat(),
+                holdMs = (value["holdMs"] as? Number)?.toLong() ?: 0
             )
         )
+    }
+
+    private fun parseSlideshowViewport(value: Map<String, Any?>): SlideshowViewport? {
+        val bounds = value["viewport"] as? List<*> ?: return null
+        require(bounds.size == 4) { "Invalid slideshow viewport" }
+        val (left, top, right, bottom) = bounds.map { (it as Number).toFloat() }
+        return SlideshowViewport(left, top, right, bottom)
     }
 
     private suspend fun replyError(

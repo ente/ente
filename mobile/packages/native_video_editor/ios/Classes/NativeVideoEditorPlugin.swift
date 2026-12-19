@@ -580,7 +580,11 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             opening = try SlideshowOpening(
                 url: URL(fileURLWithPath: path),
                 holdMs: holdMs,
-                fadeMs: fadeMs
+                fadeMs: fadeMs,
+                subtitleURL: (values["subtitlePath"] as? String).map { URL(fileURLWithPath: $0) },
+                titleOpacity: (values["titleOpacity"] as? [NSNumber])?.map(\.doubleValue) ?? [],
+                subtitleOpacity: (values["subtitleOpacity"] as? [NSNumber])?.map(\.doubleValue) ?? [],
+                arrivalOffsetY: double(values["arrivalOffsetY"]) ?? 0
             )
         } else {
             opening = nil
@@ -615,6 +619,18 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
             throw VideoEditorError.invalidRequest("Invalid slideshow item")
         }
         let url = URL(fileURLWithPath: path)
+        var viewport: CGRect?
+        if let bounds = value["viewport"] as? [NSNumber] {
+            guard bounds.count == 4 else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow viewport")
+            }
+            let coordinates = bounds.map(\.doubleValue)
+            let (left, top, right, bottom) = (coordinates[0], coordinates[1], coordinates[2], coordinates[3])
+            guard left >= 0, top >= 0, left < right, top < bottom, right <= 1, bottom <= 1 else {
+                throw VideoEditorError.invalidRequest("Slideshow viewport must be inside the frame")
+            }
+            viewport = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        }
         switch type {
         case "photo":
             guard let durationMs = int64(value["durationMs"]),
@@ -634,14 +650,23 @@ public final class NativeVideoEditorPlugin: NSObject, @preconcurrency FlutterPlu
                     startScale: startScale,
                     endScale: endScale,
                     startOffset: CGPoint(x: startX, y: startY),
-                    endOffset: CGPoint(x: endX, y: endY)
+                    endOffset: CGPoint(x: endX, y: endY),
+                    holdMs: int64(value["holdMs"]) ?? 0,
+                    viewport: viewport,
+                    backgroundURL: (value["backgroundPath"] as? String).map { URL(fileURLWithPath: $0) }
                 )
             )
         case "video":
+            let scale = double(value["scale"])
+            if let scale, !scale.isFinite || scale <= 0 {
+                throw VideoEditorError.invalidRequest("Video scale must be finite and positive")
+            }
             return .video(
                 url: url,
                 isMuted: (value["isMuted"] as? Bool) ?? false,
-                maxDurationMs: int64(value["maxDurationMs"])
+                maxDurationMs: int64(value["maxDurationMs"]),
+                viewport: viewport,
+                scale: scale
             )
         default:
             throw VideoEditorError.invalidRequest("Invalid slideshow item type")

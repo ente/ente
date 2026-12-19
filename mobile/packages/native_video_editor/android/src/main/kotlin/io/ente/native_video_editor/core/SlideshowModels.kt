@@ -6,14 +6,24 @@ data class SlideshowMotion(
     val startX: Float,
     val startY: Float,
     val endX: Float,
-    val endY: Float
+    val endY: Float,
+    val holdMs: Long = 0
 ) {
     init {
         require(
             listOf(startScale, endScale, startX, startY, endX, endY).all { it.isFinite() } &&
                 startScale > 0f &&
-                endScale > 0f
+                endScale > 0f &&
+                holdMs >= 0
         ) { "Invalid slideshow motion" }
+    }
+}
+
+data class SlideshowViewport(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    init {
+        require(left >= 0f && top >= 0f && left < right && top < bottom && right <= 1f && bottom <= 1f) {
+            "Slideshow viewport must be inside the frame"
+        }
     }
 }
 
@@ -23,7 +33,9 @@ sealed class SlideshowItem {
     data class Photo(
         override val path: String,
         val durationMs: Long,
-        val motion: SlideshowMotion
+        val motion: SlideshowMotion,
+        val viewport: SlideshowViewport? = null,
+        val backgroundPath: String? = null
     ) : SlideshowItem() {
         init {
             require(path.isNotBlank() && durationMs > 0) { "Invalid slideshow photo" }
@@ -33,10 +45,15 @@ sealed class SlideshowItem {
     data class Video(
         override val path: String,
         val isMuted: Boolean,
-        val maxDurationMs: Long?
+        val maxDurationMs: Long?,
+        val viewport: SlideshowViewport? = null,
+        val scale: Float? = null
     ) : SlideshowItem() {
         init {
-            require(path.isNotBlank() && (maxDurationMs == null || maxDurationMs > 0)) {
+            require(
+                path.isNotBlank() && (maxDurationMs == null || maxDurationMs > 0) &&
+                    (scale == null || scale.isFinite() && scale > 0f)
+            ) {
                 "Invalid slideshow video"
             }
         }
@@ -67,10 +84,20 @@ data class SlideshowMusic(
 data class SlideshowOpening(
     val path: String,
     val holdMs: Long,
-    val fadeMs: Long
+    val fadeMs: Long,
+    val subtitlePath: String? = null,
+    val titleOpacity: List<Float> = emptyList(),
+    val subtitleOpacity: List<Float> = emptyList(),
+    val arrivalOffsetY: Float = 0f
 ) {
     init {
         require(path.isNotBlank() && holdMs > 0 && fadeMs > 0) { "Invalid slideshow opening" }
+        require(
+            titleOpacity.all { it in 0f..1f } && subtitleOpacity.all { it in 0f..1f } &&
+                arrivalOffsetY in 0f..0.5f &&
+                (subtitlePath == null || (subtitlePath.isNotBlank() &&
+                    titleOpacity.isNotEmpty() && titleOpacity.size == subtitleOpacity.size))
+        ) { "Invalid slideshow opening animation" }
     }
 }
 
@@ -105,9 +132,10 @@ data class SlideshowExportRequest(
         ) { "Video clips must exceed the crossfade" }
         if (opening != null) {
             val firstPhoto = items.first() as? SlideshowItem.Photo
-            require(firstPhoto != null && opening.holdMs <= firstPhoto.durationMs - opening.fadeMs) {
-                "Slideshow opening must fit in the first photo"
-            }
+            require(
+                if (firstPhoto != null) opening.holdMs <= firstPhoto.durationMs - opening.fadeMs
+                else opening.subtitlePath != null
+            ) { "Invalid timing for the slideshow opening" }
         }
         if (endingPath != null) {
             require(endingPath.isNotBlank() && items.last() is SlideshowItem.Photo) {
