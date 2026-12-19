@@ -658,7 +658,9 @@ test.describe("mobile photobook preview", () => {
         );
     });
 
-    test("one tap opens the cover to the first spread", async ({ page }) => {
+    test("one tap opens the cover and Continue opens delivery", async ({
+        page,
+    }) => {
         const { url } = await photosAlbum(page);
         await page.clock.install();
         await page.goto(url);
@@ -681,5 +683,11 @@ test.describe("mobile photobook preview", () => {
         );
         await page.clock.runFor(1200);
         await expect(preview).toHaveAccessibleName("Photobook preview: 1");
+        await page.getByRole("button", { name: "Continue", exact: true }).tap();
+        await expect(
+            page
+                .getByRole("dialog", { name: "Choose a destination" })
+                .getByRole("combobox", { name: "Country or region" }),
+        ).toBeVisible();
     });
 });
