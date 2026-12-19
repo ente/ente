@@ -24,7 +24,6 @@ import {
     RotateCcwIcon,
     RotateCwIcon,
     ShoppingCart02Icon,
-    TextFontIcon,
     Tick02Icon,
     Undo03Icon,
 } from "@hugeicons/core-free-icons";
@@ -86,9 +85,6 @@ export const ChevronDownIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 );
 export const EditIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={Edit02Icon} />,
-);
-export const TitleIcon = forwardRef<SVGSVGElement, SvgIconProps>(
-    (props, ref) => <AppIcon {...props} ref={ref} icon={TextFontIcon} />,
 );
 export const MoreIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={MoreHorizontalIcon} />,
