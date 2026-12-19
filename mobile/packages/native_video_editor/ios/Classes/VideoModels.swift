@@ -197,7 +197,7 @@ public struct SlideshowMotion: Sendable {
     public let startOffset: CGPoint
     public let endOffset: CGPoint
     let holdMs: Int64
-    let viewport: CGRect?
+    let useViewerFraming: Bool
     let backgroundURL: URL?
 
     public init(
@@ -206,7 +206,7 @@ public struct SlideshowMotion: Sendable {
         startOffset: CGPoint,
         endOffset: CGPoint,
         holdMs: Int64 = 0,
-        viewport: CGRect? = nil,
+        useViewerFraming: Bool = false,
         backgroundURL: URL? = nil
     ) throws {
         let values = [
@@ -222,19 +222,19 @@ public struct SlideshowMotion: Sendable {
         self.startOffset = startOffset
         self.endOffset = endOffset
         self.holdMs = holdMs
-        self.viewport = viewport
+        self.useViewerFraming = useViewerFraming
         self.backgroundURL = backgroundURL?.standardizedFileURL.resolvingSymlinksInPath()
     }
 }
 
 public enum SlideshowItem: Sendable {
     case photo(url: URL, durationMs: Int64, motion: SlideshowMotion)
-    case video(url: URL, isMuted: Bool, maxDurationMs: Int64?, viewport: CGRect? = nil, scale: Double? = nil)
+    case video(url: URL, isMuted: Bool, maxDurationMs: Int64?, useViewerFraming: Bool = false, scale: Double? = nil)
 
-    var viewport: CGRect? {
+    var useViewerFraming: Bool {
         switch self {
-        case .photo(_, _, let motion): return motion.viewport
-        case .video(_, _, _, let viewport, _): return viewport
+        case .photo(_, _, let motion): return motion.useViewerFraming
+        case .video(_, _, _, let useViewerFraming, _): return useViewerFraming
         }
     }
 

@@ -18,7 +18,6 @@ import io.ente.native_video_editor.core.VideoFrameRequest
 import io.ente.native_video_editor.core.SlideshowExportRequest
 import io.ente.native_video_editor.core.SlideshowItem
 import io.ente.native_video_editor.core.SlideshowMotion
-import io.ente.native_video_editor.core.SlideshowViewport
 import io.ente.native_video_editor.core.SlideshowMusic
 import io.ente.native_video_editor.core.SlideshowOpening
 import io.ente.native_video_editor.core.VideoMetadata
@@ -494,7 +493,7 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
                     path = requireNotNull(value["path"] as? String),
                     isMuted = value["isMuted"] as? Boolean ?: false,
                     maxDurationMs = (value["maxDurationMs"] as? Number)?.toLong(),
-                    viewport = parseSlideshowViewport(value),
+                    useViewerFraming = value["useViewerFraming"] as? Boolean ?: false,
                     scale = (value["scale"] as? Number)?.toFloat()
                 )
 
@@ -542,7 +541,7 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
         return SlideshowItem.Photo(
             path = requireNotNull(value["path"] as? String),
             durationMs = requireNotNull(value["durationMs"] as? Number).toLong(),
-            viewport = parseSlideshowViewport(value),
+            useViewerFraming = value["useViewerFraming"] as? Boolean ?: false,
             backgroundPath = value["backgroundPath"] as? String,
             motion = SlideshowMotion(
                 startScale = requireNotNull(value["startScale"] as? Number).toFloat(),
@@ -554,13 +553,6 @@ class NativeVideoEditorPlugin : FlutterPlugin, MethodCallHandler, EventChannel.S
                 holdMs = (value["holdMs"] as? Number)?.toLong() ?: 0
             )
         )
-    }
-
-    private fun parseSlideshowViewport(value: Map<String, Any?>): SlideshowViewport? {
-        val bounds = value["viewport"] as? List<*> ?: return null
-        require(bounds.size == 4) { "Invalid slideshow viewport" }
-        val (left, top, right, bottom) = bounds.map { (it as Number).toFloat() }
-        return SlideshowViewport(left, top, right, bottom)
     }
 
     private suspend fun replyError(

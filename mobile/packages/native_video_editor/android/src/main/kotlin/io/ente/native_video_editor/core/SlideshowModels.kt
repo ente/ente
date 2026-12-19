@@ -19,14 +19,6 @@ data class SlideshowMotion(
     }
 }
 
-data class SlideshowViewport(val left: Float, val top: Float, val right: Float, val bottom: Float) {
-    init {
-        require(left >= 0f && top >= 0f && left < right && top < bottom && right <= 1f && bottom <= 1f) {
-            "Slideshow viewport must be inside the frame"
-        }
-    }
-}
-
 sealed class SlideshowItem {
     abstract val path: String
 
@@ -34,7 +26,7 @@ sealed class SlideshowItem {
         override val path: String,
         val durationMs: Long,
         val motion: SlideshowMotion,
-        val viewport: SlideshowViewport? = null,
+        val useViewerFraming: Boolean = false,
         val backgroundPath: String? = null
     ) : SlideshowItem() {
         init {
@@ -46,7 +38,7 @@ sealed class SlideshowItem {
         override val path: String,
         val isMuted: Boolean,
         val maxDurationMs: Long?,
-        val viewport: SlideshowViewport? = null,
+        val useViewerFraming: Boolean = false,
         val scale: Float? = null
     ) : SlideshowItem() {
         init {

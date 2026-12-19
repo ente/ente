@@ -247,7 +247,7 @@ void main() {
     final photoItem = SlideshowItem.photo(
       path: photo.path,
       duration: const Duration(seconds: 5),
-      viewport: const Rect.fromLTRB(0.1, 0, 0.9, 1),
+      useViewerFraming: true,
       backgroundPath: background.path,
       motion: const SlideshowMotion(
         startScale: 1.05,
@@ -277,7 +277,7 @@ void main() {
           SlideshowItem.video(
             path: input.path,
             isMuted: true,
-            viewport: const Rect.fromLTRB(0.1, 0, 0.9, 1),
+            useViewerFraming: true,
             scale: 1.5,
           ),
           photoItem,
@@ -302,11 +302,11 @@ void main() {
     expect(items[0], containsPair('startScale', 1.05));
     expect(items[0], containsPair('startY', -0.01));
     expect(items[0], containsPair('holdMs', 300));
-    expect(items[0], containsPair('viewport', [0.1, 0.0, 0.9, 1.0]));
+    expect(items[0], containsPair('useViewerFraming', true));
     expect(items[0], containsPair('backgroundPath', background.path));
     expect(items[1], containsPair('type', 'video'));
     expect(items[1], containsPair('isMuted', true));
-    expect(items[1], containsPair('viewport', [0.1, 0.0, 0.9, 1.0]));
+    expect(items[1], containsPair('useViewerFraming', true));
     expect(items[1], containsPair('scale', 1.5));
     expect(arguments['music'], containsPair('fadeInMs', 900));
     expect(arguments['opening'], {

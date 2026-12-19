@@ -1,7 +1,7 @@
 import "dart:io";
 import "dart:math";
 import "dart:typed_data" show Uint8List;
-import "dart:ui" show Offset, Rect, Size;
+import "dart:ui" show Offset, Size;
 
 import "package:flutter/services.dart" show PlatformException;
 import "package:flutter_test/flutter_test.dart";
@@ -88,7 +88,7 @@ void main() {
     expect(request.items[0].duration, const Duration(seconds: 5));
     expect(request.items[1].isMuted, isTrue);
     expect(request.items[1].scale, isNull);
-    expect(request.items[1].viewport, const Rect.fromLTWH(0, 0, 1, 1));
+    expect(request.items.every((item) => item.useViewerFraming), isTrue);
     expect(request.music?.path, "${directory.path}/track-1.mp3");
     expect(request.music?.fadeIn, const Duration(milliseconds: 900));
     expect(progress.last, 1);
@@ -128,9 +128,6 @@ void main() {
       final request = requests.single;
       final [firstItem, lastItem] = request.items;
       expect((request.width, request.height), (864, 1920));
-      for (final item in request.items) {
-        expect(item.viewport, const Rect.fromLTWH(0, 0, 1, 1));
-      }
       expect(firstItem.motion!.startScale, near.scale);
       expect(firstItem.motion!.startOffset, Offset(near.dx, near.dy));
       expect(firstItem.motion!.endOffset, Offset(far.dx, far.dy));
@@ -164,7 +161,6 @@ void main() {
 
       final request = requests.last;
       expect((request.width, request.height), expected);
-      expect(request.items.first.viewport, const Rect.fromLTWH(0, 0, 1, 1));
       final scale = request.items.last.motion!.startScale;
       final aspect = request.width / request.height;
       expect(viewport.aspectRatio * scale, greaterThanOrEqualTo(aspect - 1e-9));

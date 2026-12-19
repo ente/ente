@@ -467,7 +467,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
 
     private func nextVideoFrame(_ segment: SlideshowSegment) throws -> Frame? {
         guard let source = segment.video,
-            case .video(_, _, _, let viewport, let videoScale) = segment.item
+            case .video(_, _, _, let useViewerFraming, let videoScale) = segment.item
         else { return nil }
         if video == nil {
             let reader = try AVAssetReader(asset: source.asset)
@@ -505,7 +505,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
             let frameTime = time(segment.start + elapsed)
             guard !lastTime.isValid || CMTimeCompare(frameTime, lastTime) > 0 else { continue }
             var frame = CIImage(cvPixelBuffer: imageBuffer)
-            if viewport != nil {
+            if useViewerFraming {
                 let display = CVImageBufferGetDisplaySize(imageBuffer)
                 let clean = CVImageBufferGetCleanRect(imageBuffer)
                 if !clean.isEmpty, display.width > 0, display.height > 0,
@@ -518,11 +518,11 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
                 }
             }
             frame = frame.oriented(source.orientation)
-            let background = try state.background ?? ((viewport == nil && videoScale == nil)
+            let background = try state.background ?? ((!useViewerFraming && videoScale == nil)
                 ? videoBackground(for: frame)
                 : CIImage(color: .black).cropped(to: frameRect))
             state.background = background
-            let image = canvas.fitted(frame, scale: videoScale ?? 1, offset: .zero, viewport: canvas.frameViewport(viewport))
+            let image = canvas.fitted(frame, scale: videoScale ?? 1, offset: .zero)
                 .composited(over: background)
             let composite = withOpening(
                 dissolved(image, elapsed: elapsed), elapsed: segment.start + elapsed)
@@ -546,7 +546,7 @@ private final class SlideshowFrameProducer: VideoWriterFrameSource, @unchecked S
         guard segmentIndex > 0, crossfade > 0, elapsed < crossfade else { return image }
         guard elapsed > 0 else { return hold }
         let progress = elapsed / crossfade
-        let viewerDissolve = segments[segmentIndex].item.viewport != nil
+        let viewerDissolve = segments[segmentIndex].item.useViewerFraming
         let amount = viewerDissolve ? bezierEase(progress, 0, 0, 0.58, 1) : smoothstep(progress)
         if !viewerDissolve, case .video = segments[segmentIndex].item {
             return hold.applyingFilter(
@@ -684,8 +684,7 @@ private struct SlideshowCanvas {
         else {
             throw VideoEditorError.invalidRequest("Invalid slideshow photo size")
         }
-        let viewport = motion.viewport.map { frameViewport($0) }
-        let image = try loadImage(url, maxPixelSize: maxPixelSize, viewport: viewport, scale: maxScale)
+        let image = try loadImage(url, maxPixelSize: maxPixelSize, viewerScale: motion.useViewerFraming ? maxScale : nil)
         let background: CIImage
         if let backgroundURL = motion.backgroundURL {
             let raster = try loadImage(backgroundURL, maxPixelSize: Int(max(frameRect.width, frameRect.height)))
@@ -693,7 +692,7 @@ private struct SlideshowCanvas {
                 scaleX: frameRect.width / raster.extent.width,
                 y: frameRect.height / raster.extent.height
             )))
-        } else if viewport != nil {
+        } else if motion.useViewerFraming {
             background = CIImage(color: .black).cropped(to: frameRect)
         } else {
             background = try renderHold(
@@ -709,7 +708,7 @@ private struct SlideshowCanvas {
 
     func photoFrame(_ state: PhotoState, elapsed: Double, duration: Double) -> CIImage {
         let time = (elapsed - Double(state.motion.holdMs) / 1_000) / duration
-        let progress = state.motion.viewport != nil ? bezierEase(time, 0.42, 0, 0.58, 1) : smoothstep(time)
+        let progress = state.motion.useViewerFraming ? bezierEase(time, 0.42, 0, 0.58, 1) : smoothstep(time)
         let scale =
             state.motion.startScale
             + (state.motion.endScale - state.motion.startScale) * progress
@@ -719,7 +718,7 @@ private struct SlideshowCanvas {
             y: state.motion.startOffset.y
                 + (state.motion.endOffset.y - state.motion.startOffset.y) * progress
         )
-        return fitted(state.image, scale: scale, offset: offset, viewport: frameViewport(state.motion.viewport))
+        return fitted(state.image, scale: scale, offset: offset)
             .composited(over: state.background)
     }
 
@@ -736,26 +735,16 @@ private struct SlideshowCanvas {
         return png
     }
 
-    func frameViewport(_ normalized: CGRect?) -> CGRect {
-        guard let normalized else { return frameRect }
-        return CGRect(
-            x: normalized.minX * frameRect.width,
-            y: (1 - normalized.maxY) * frameRect.height,
-            width: normalized.width * frameRect.width,
-            height: normalized.height * frameRect.height
-        )
-    }
-
-    func fitted(_ image: CIImage, scale: Double, offset: CGPoint, viewport: CGRect) -> CIImage {
+    func fitted(_ image: CIImage, scale: Double, offset: CGPoint) -> CIImage {
         let extent = image.extent
-        let totalScale = min(viewport.width / extent.width, viewport.height / extent.height) * scale
+        let totalScale = containScale(for: extent) * scale
         let transform = CGAffineTransform(
-            translationX: viewport.midX + offset.x * viewport.width,
-            y: viewport.midY - offset.y * viewport.height
+            translationX: frameRect.midX + offset.x * frameRect.width,
+            y: frameRect.midY - offset.y * frameRect.height
         )
         .scaledBy(x: totalScale, y: totalScale)
         .translatedBy(x: -extent.midX, y: -extent.midY)
-        return image.transformed(by: transform).cropped(to: viewport)
+        return image.transformed(by: transform).cropped(to: frameRect)
     }
 
     func containScale(for extent: CGRect) -> CGFloat {
@@ -778,14 +767,12 @@ private struct SlideshowCanvas {
         return image.transformed(by: transform).cropped(to: frameRect)
     }
 
-    private func loadImage(
-        _ url: URL, maxPixelSize: Int, viewport: CGRect? = nil, scale: Double = 1
-    ) throws -> CIImage {
+    private func loadImage(_ url: URL, maxPixelSize: Int, viewerScale: Double? = nil) throws -> CIImage {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             throw VideoEditorError.composition("Failed to decode slideshow photo")
         }
         var decodeSize = maxPixelSize
-        if let viewport {
+        if let scale = viewerScale {
             decodeSize = min(decodeSize, 4096)
             if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                 let width = properties[kCGImagePropertyPixelWidth] as? Double, width > 0,
@@ -793,7 +780,7 @@ private struct SlideshowCanvas {
             {
                 let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
                 let rotated = (5...8).contains(orientation)
-                let fit = min(viewport.width / (rotated ? height : width), viewport.height / (rotated ? width : height))
+                let fit = min(frameRect.width / (rotated ? height : width), frameRect.height / (rotated ? width : height))
                 let longest = max(width, height)
                 let budget = sqrt(4_000_000 * longest / min(width, height))
                 decodeSize = max(1, Int(min(Double(decodeSize), min(fit * scale * longest, budget)).rounded(.up)))

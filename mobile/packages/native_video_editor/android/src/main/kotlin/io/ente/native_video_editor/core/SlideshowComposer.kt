@@ -75,14 +75,14 @@ internal class SlideshowComposer(
         file
     }
 
-    private sealed class Segment(val durationUs: Long, val viewport: RectF?) {
+    private sealed class Segment(val durationUs: Long, val useViewerFraming: Boolean) {
         class Photo(
             val file: File,
             val backgroundFile: File,
             val motion: SlideshowMotion,
             durationUs: Long,
-            viewport: RectF?
-        ) : Segment(durationUs, viewport)
+            useViewerFraming: Boolean
+        ) : Segment(durationUs, useViewerFraming)
 
         class Video(
             val file: File,
@@ -91,9 +91,9 @@ internal class SlideshowComposer(
             val clipEndUs: Long?,
             durationUs: Long,
             val backdrop: VideoBackdrop?,
-            viewport: RectF?,
+            useViewerFraming: Boolean,
             val scale: Float
-        ) : Segment(durationUs, viewport) {
+        ) : Segment(durationUs, useViewerFraming) {
             var placement: VideoPlacement? = null
             val playsAudio get() = audioStartUs != null
             val audioStartsAfterSlot get() = audioStartUs != null && audioStartUs >= durationUs
@@ -184,8 +184,8 @@ internal class SlideshowComposer(
                         audioStartUs = if (item.isMuted) null else readAudioStartUs(file),
                         clipEndUs = clipEndUs,
                         durationUs = clipEndUs ?: fullDurationUs,
-                        backdrop = if (item.viewport == null && item.scale == null) videoBackdrop(file, index) else null,
-                        viewport = item.viewport?.toPixels(),
+                        backdrop = if (!item.useViewerFraming && item.scale == null) videoBackdrop(file, index) else null,
+                        useViewerFraming = item.useViewerFraming,
                         scale = item.scale ?: 1f
                     )
                 }
@@ -199,11 +199,6 @@ internal class SlideshowComposer(
             val segmentStartUs = nextStartUs
             nextStartUs += segment.durationUs
             val previousOverlay = previousPhoto
-            val viewport = segment.viewport ?: frame
-            val mask = segment.viewport?.takeIf {
-                it != frame && (segment !is Segment.Video || segment.scale > 1f)
-            }?.let { viewportMask(index, it) }
-            val viewerDissolve = segment.viewport != null
             val dissolve = if (index == 0 || crossfadeUs <= 0) {
                 null
             } else {
@@ -211,14 +206,14 @@ internal class SlideshowComposer(
                     index = index,
                     budget = bitmaps,
                     crossfadeUs = crossfadeUs,
-                    viewerDissolve = viewerDissolve,
+                    viewerDissolve = segment.useViewerFraming,
                     load = {
                         previousFrame(segments[index - 1], previousOverlay?.loadedBitmap, request.frameRate)
                             .also { previousOverlay?.releaseBitmap() }
                     }
                 )
             }
-            val dissolveShadow = dissolve?.takeIf { viewerDissolve }?.let {
+            val dissolveShadow = dissolve?.takeIf { segment.useViewerFraming }?.let {
                 DissolveShadow(index, bitmaps, crossfadeUs, frameWidth, frameHeight)
             }
             val presentation = Presentation.createForWidthAndHeight(
@@ -254,7 +249,7 @@ internal class SlideshowComposer(
                                     (segmentStartUs + lastUs) / 1_000 >= openingSettings.holdMs + openingSettings.fadeMs
                             ) { "The slideshow opening must finish fading before the ending" }
                         }
-                    } else if (segment.viewport != null) {
+                    } else if (segment.useViewerFraming) {
                         finalFrameSampleUs(segment.durationUs, request.frameRate)
                     } else {
                         segment.durationUs
@@ -265,10 +260,8 @@ internal class SlideshowComposer(
                         durationUs = segment.durationUs,
                         lastMotionFrameUs = lastMotionFrameUs,
                         motion = segment.motion,
-                        frameWidth = frameWidth,
-                        frameHeight = frameHeight,
-                        viewport = viewport,
-                        viewerTiming = segment.viewport != null,
+                        frame = frame,
+                        viewerTiming = segment.useViewerFraming,
                         load = { decodePhotoForOverlay(segment) }
                     )
                     previousPhoto = photo
@@ -286,7 +279,7 @@ internal class SlideshowComposer(
                         .setEffects(
                             Effects(
                                 emptyList(),
-                                listOf(presentation, OverlayEffect(listOfNotNull(photo, mask, dissolveShadow, dissolve) + title))
+                                listOf(presentation, OverlayEffect(listOfNotNull(photo, dissolveShadow, dissolve) + title))
                             )
                         )
                         .build()
@@ -309,13 +302,13 @@ internal class SlideshowComposer(
                                 }
                             ),
                             listOfNotNull(
-                                if (segment.viewport != null || segment.scale != 1f) {
-                                    VideoPlacement(frameWidth, frameHeight, viewport, segment.scale, segmentStartUs)
+                                if (segment.useViewerFraming || segment.scale != 1f) {
+                                    VideoPlacement(frameWidth, frameHeight, segment.scale, segmentStartUs)
                                         .also { segment.placement = it }
                                 } else {
                                     presentation
                                 },
-                                (listOfNotNull(backdropOverlay, mask, dissolveShadow, dissolve) + title)
+                                (listOfNotNull(backdropOverlay, dissolveShadow, dissolve) + title)
                                     .takeIf { it.isNotEmpty() }
                                     ?.let(::OverlayEffect)
                             )
@@ -385,10 +378,6 @@ internal class SlideshowComposer(
         }
     }
 
-    private fun SlideshowViewport.toPixels() = RectF(
-        left * frameWidth, top * frameHeight, right * frameWidth, bottom * frameHeight
-    )
-
     private fun preparePhoto(
         photo: SlideshowItem.Photo,
         file: File,
@@ -399,14 +388,14 @@ internal class SlideshowComposer(
             File(path).canonicalFile.also {
                 require(it.isFile && it != output) { "Invalid slideshow background" }
             }
-        } ?: if (photo.viewport != null) blackBackground
+        } ?: if (photo.useViewerFraming) blackBackground
         else writeBackground(decodePhoto(file, maxLongSide = BACKGROUND_SAMPLE_SIZE), index)
         return Segment.Photo(
             file = file,
             backgroundFile = background,
             motion = photo.motion,
             durationUs = photo.durationMs * 1_000L,
-            viewport = photo.viewport?.toPixels()
+            useViewerFraming = photo.useViewerFraming
         )
     }
 
@@ -605,7 +594,7 @@ internal class SlideshowComposer(
         val photo = decodePhoto(
             segment.file,
             maxLongSide = (max(frameWidth, frameHeight) * maxScale).roundToInt(),
-            viewport = segment.viewport,
+            viewport = frame.takeIf { segment.useViewerFraming },
             scale = maxScale
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || photo.config != Bitmap.Config.RGBA_1010102) {
@@ -617,20 +606,6 @@ internal class SlideshowComposer(
             }
         } finally {
             photo.recycle()
-        }
-    }
-
-    private fun viewportMask(index: Int, viewport: RectF): BackdropOverlay {
-        val width = if (viewport.width() == frame.width()) 1 else frameWidth
-        val height = if (viewport.height() == frame.height()) 1 else frameHeight
-        val settings = StaticOverlaySettings.Builder()
-            .setScale(frameWidth.toFloat() / width, frameHeight.toFloat() / height)
-            .build()
-        return BackdropOverlay(index, bitmaps, settings) {
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                eraseColor(Color.BLACK)
-                Canvas(this).drawRect(viewport, CLEAR_PAINT)
-            }
         }
     }
 
@@ -650,17 +625,16 @@ internal class SlideshowComposer(
                 try {
                     frame = createFrame()
                     val canvas = Canvas(frame)
-                    val viewport = segment.viewport
-                    val matchOverlayAlpha = (isEnding || viewport != null) && photo.hasAlpha()
+                    val matchOverlayAlpha = (isEnding || segment.useViewerFraming) && photo.hasAlpha()
                     if (matchOverlayAlpha) frame.eraseColor(Color.TRANSPARENT)
                     else drawBackground(canvas, segment.backgroundFile)
                     val motion = segment.motion
-                    val progress = if (isEnding || viewport != null || motion.holdMs > 0) {
+                    val progress = if (isEnding || segment.useViewerFraming || motion.holdMs > 0) {
                         motionProgress(
                             finalFrameSampleUs(segment.durationUs, frameRate),
                             segment.durationUs,
                             motion.holdMs,
-                            viewport != null
+                            segment.useViewerFraming
                         )
                     } else {
                         1f
@@ -670,8 +644,7 @@ internal class SlideshowComposer(
                         photo,
                         lerp(motion.startScale, motion.endScale, progress),
                         lerp(motion.startX, motion.endX, progress),
-                        lerp(motion.startY, motion.endY, progress),
-                        viewport ?: this.frame
+                        lerp(motion.startY, motion.endY, progress)
                     )
                     if (matchOverlayAlpha) {
                         modulateOverlayAlpha(frame)
@@ -689,7 +662,7 @@ internal class SlideshowComposer(
                 val retriever = MediaMetadataRetriever()
                 val lastFrame = try {
                     retriever.setDataSource(segment.file.path)
-                    val sampleUs = if (segment.viewport != null && segment.clipEndUs != null) {
+                    val sampleUs = if (segment.useViewerFraming && segment.clipEndUs != null) {
                         segment.placement?.lastFrameUs?.takeIf { it in 0 until segment.durationUs }
                             ?: finalFrameSampleUs(segment.durationUs, frameRate)
                     } else {
@@ -701,7 +674,7 @@ internal class SlideshowComposer(
                 }
                 if (lastFrame != null) {
                     try {
-                        drawPhoto(canvas, lastFrame, segment.scale, 0f, 0f, segment.viewport ?: this.frame)
+                        drawPhoto(canvas, lastFrame, segment.scale, 0f, 0f)
                     } finally {
                         lastFrame.recycle()
                     }
@@ -731,22 +704,15 @@ internal class SlideshowComposer(
         canvas.drawBitmap(bitmap, matrix, paint)
     }
 
-    private fun drawPhoto(
-        canvas: Canvas, bitmap: Bitmap, scale: Float, offsetX: Float, offsetY: Float, viewport: RectF
-    ) {
-        val total = viewport.containScale(bitmap.width, bitmap.height) * scale
+    private fun drawPhoto(canvas: Canvas, bitmap: Bitmap, scale: Float, offsetX: Float, offsetY: Float) {
+        val contain = min(frameWidth.toFloat() / bitmap.width, frameHeight.toFloat() / bitmap.height)
+        val total = contain * scale
         val matrix = Matrix().apply {
             postTranslate(-bitmap.width / 2f, -bitmap.height / 2f)
             postScale(total, total)
-            postTranslate(
-                viewport.centerX() + offsetX * viewport.width(),
-                viewport.centerY() + offsetY * viewport.height()
-            )
+            postTranslate(frameWidth / 2f + offsetX * frameWidth, frameHeight / 2f + offsetY * frameHeight)
         }
-        val save = canvas.save()
-        canvas.clipRect(viewport)
         canvas.drawBitmap(bitmap, matrix, FILTER_PAINT)
-        canvas.restoreToCount(save)
     }
 
     override fun close() {
@@ -846,7 +812,6 @@ private fun RectF.containScale(width: Int, height: Int) = min(width() / width, h
 private class VideoPlacement(
     private val width: Int,
     private val height: Int,
-    private val viewport: RectF,
     private val scale: Float,
     private val startUs: Long
 ) : MatrixTransformation {
@@ -856,9 +821,8 @@ private class VideoPlacement(
         private set
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        val fit = viewport.containScale(inputWidth, inputHeight) * scale
+        val fit = min(width.toFloat() / inputWidth, height.toFloat() / inputHeight) * scale
         matrix.setScale(fit * inputWidth / width, fit * inputHeight / height)
-        matrix.postTranslate(2f * viewport.centerX() / width - 1f, 1f - 2f * viewport.centerY() / height)
         return Size(width, height)
     }
 
@@ -1030,9 +994,7 @@ private class PhotoOverlay(
     private val durationUs: Long,
     private val lastMotionFrameUs: Long,
     private val motion: SlideshowMotion,
-    private val frameWidth: Int,
-    private val frameHeight: Int,
-    private val viewport: RectF,
+    private val frame: RectF,
     private val viewerTiming: Boolean,
     load: () -> Bitmap
 ) : LazyBitmapOverlay(index, budget, load) {
@@ -1042,17 +1004,17 @@ private class PhotoOverlay(
         val scale = lerp(motion.startScale, motion.endScale, progress)
         val offsetX = lerp(motion.startX, motion.endX, progress)
         val offsetY = lerp(motion.startY, motion.endY, progress)
-        val overlayScale = viewport.containScale(bitmap.width, bitmap.height) * scale
-        val centerX = 2f * (viewport.centerX() + offsetX * viewport.width()) / frameWidth - 1f
-        val centerY = 1f - 2f * (viewport.centerY() + offsetY * viewport.height()) / frameHeight
+        val overlayScale = frame.containScale(bitmap.width, bitmap.height) * scale
+        val centerX = 2f * (frame.centerX() + offsetX * frame.width()) / frame.width() - 1f
+        val centerY = 1f - 2f * (frame.centerY() + offsetY * frame.height()) / frame.height()
         val backgroundX = centerX.coerceIn(-1f, 1f)
         val backgroundY = centerY.coerceIn(-1f, 1f)
         return StaticOverlaySettings.Builder()
             .setScale(overlayScale, overlayScale)
             .setBackgroundFrameAnchor(backgroundX, backgroundY)
             .setOverlayFrameAnchor(
-                ((backgroundX - centerX) * frameWidth / (bitmap.width * overlayScale)).coerceIn(-1f, 1f),
-                ((backgroundY - centerY) * frameHeight / (bitmap.height * overlayScale)).coerceIn(-1f, 1f)
+                ((backgroundX - centerX) * frame.width() / (bitmap.width * overlayScale)).coerceIn(-1f, 1f),
+                ((backgroundY - centerY) * frame.height() / (bitmap.height * overlayScale)).coerceIn(-1f, 1f)
             )
             .build()
     }
@@ -1151,9 +1113,9 @@ private class OpeningOverlay(
 private class BackdropOverlay(
     index: Int,
     budget: SlideshowBitmapBudget,
-    private val settings: OverlaySettings = StaticOverlaySettings.Builder().build(),
     load: () -> Bitmap
 ) : LazyBitmapOverlay(index, budget, load) {
+    private val settings = StaticOverlaySettings.Builder().build()
     override fun settingsAt(elapsedUs: Long): OverlaySettings = settings
 }
 

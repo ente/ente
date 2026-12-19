@@ -245,7 +245,6 @@ class MemoryVideoExporter {
     final frameHeight = frameSize.height.toInt();
     final aspectChange = frameSize.aspectRatio / layout.viewport.aspectRatio;
     final fillAdjustment = max(aspectChange, 1 / aspectChange);
-    const normalizedViewport = Rect.fromLTWH(0, 0, 1, 1);
     final items = <SlideshowItem>[];
     Duration? firstVideoDuration;
     var availableDuration = Duration.zero;
@@ -267,7 +266,7 @@ class MemoryVideoExporter {
             path: resolved.path,
             isMuted: muteVideos,
             maxDuration: videoClipDuration,
-            viewport: normalizedViewport,
+            useViewerFraming: true,
             scale: video.scale,
           ),
         );
@@ -294,7 +293,7 @@ class MemoryVideoExporter {
         SlideshowItem.photo(
           path: resolved.path,
           duration: photoDuration,
-          viewport: normalizedViewport,
+          useViewerFraming: true,
           backgroundPath: backgroundPath,
           motion: framing == null
               ? _stillPhoto

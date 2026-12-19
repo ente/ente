@@ -287,7 +287,7 @@ class SlideshowItem {
     required this.path,
     required Duration this.duration,
     required SlideshowMotion this.motion,
-    this.viewport,
+    this.useViewerFraming = false,
     this.backgroundPath,
   }) : type = SlideshowItemType.photo,
        isMuted = false,
@@ -298,7 +298,7 @@ class SlideshowItem {
     required this.path,
     this.isMuted = false,
     this.maxDuration,
-    this.viewport,
+    this.useViewerFraming = false,
     this.scale,
   }) : type = SlideshowItemType.video,
        duration = null,
@@ -311,7 +311,9 @@ class SlideshowItem {
   final SlideshowMotion? motion;
   final bool isMuted;
   final Duration? maxDuration;
-  final Rect? viewport;
+
+  /// Use the viewer's framing and transitions across the full output frame.
+  final bool useViewerFraming;
   final String? backgroundPath;
   final double? scale;
 
@@ -322,8 +324,7 @@ class SlideshowItem {
     ...?motion?.toMap(),
     'isMuted': isMuted,
     'maxDurationMs': ?maxDuration?.inMilliseconds,
-    if (viewport case final rect?)
-      'viewport': [rect.left, rect.top, rect.right, rect.bottom],
+    if (useViewerFraming) 'useViewerFraming': true,
     'backgroundPath': ?backgroundPath,
     'scale': ?scale,
   };
@@ -857,16 +858,6 @@ class NativeVideoEditor {
     SlideshowItem item,
     String outputPath,
   ) {
-    if (item.viewport case final rect?) {
-      if (!rect.isFinite ||
-          rect.isEmpty ||
-          rect.left < 0 ||
-          rect.top < 0 ||
-          rect.right > 1 ||
-          rect.bottom > 1) {
-        throw ArgumentError('The slideshow viewport must be inside the frame');
-      }
-    }
     if (item.backgroundPath case final path?) {
       _ensureInputPathExists(path);
       _validateOutputPath(inputPath: path, outputPath: outputPath);
