@@ -1,138 +1,115 @@
 import "dart:io";
-import "dart:ui" as ui;
 
-import "package:ente_components/ente_components.dart";
-import "package:flutter/painting.dart";
-import "package:intl/intl.dart" show DateFormat;
+import "package:flutter/widgets.dart";
+import "package:native_video_editor/native_video_editor.dart";
+import "package:photos/models/memories/memory.dart";
+import "package:photos/services/memories/memory_video_image.dart";
+import "package:photos/ui/home/memories/memory_viewer_cards.dart";
 
 class MemoryVideoOpening {
-  const MemoryVideoOpening({
+  MemoryVideoOpening.fromViewer(
+    BuildContext context, {
     required this.title,
-    required this.locale,
-    required this.textDirection,
-  });
+    required List<Memory> memories,
+  }) : locale = Localizations.localeOf(context),
+       textDirection = Directionality.of(context),
+       _viewerMediaQuery = MediaQuery.of(context),
+       _viewerDateCaption = memoryDateRange(context, memories),
+       _viewerTextStyle = DefaultTextStyle.of(context).style;
 
+  final MediaQueryData _viewerMediaQuery;
+  final String _viewerDateCaption;
+  final TextStyle _viewerTextStyle;
   final String title;
   final Locale locale;
   final TextDirection textDirection;
 
-  String? formatCaptureDay(int? captureDayMicros) {
-    if (captureDayMicros == null) return null;
-    try {
-      final date = DateTime.fromMicrosecondsSinceEpoch(
-        captureDayMicros,
-        isUtc: true,
-      );
-      final localeName = locale.toString();
-      final format = localeName == "en"
-          ? DateFormat("d MMM y", localeName)
-          : DateFormat.yMMMd(localeName);
-      var caption = format.format(date);
-      if (locale.languageCode == "tr") {
-        caption = caption.replaceAll("i", "İ");
-      }
-      return caption.toUpperCase();
-    } on ArgumentError {
-      return null;
-    } on Exception {
-      return null;
-    }
-  }
+  bool get disableAnimations => _viewerMediaQuery.disableAnimations;
 
-  Future<void> writeTo(
-    File file, {
-    required int width,
-    required int height,
-    required int? captureDayMicros,
+  Future<SlideshowOpening> render(
+    Directory directory, {
+    required Size size,
+    required int frameRate,
+    required List<File> scratchFiles,
+    required Rect viewport,
+    required void Function() checkCancellation,
+    Duration? firstVideoDuration,
   }) async {
-    final dateCaption = formatCaptureDay(captureDayMicros);
-    const colors = ColorTokens.dark;
-    final scale = width / 360;
-    final size = Size(width / scale, height / scale);
-    final maxTextWidth = size.width - 2 * Spacing.xxl;
-    TextPainter captionPainter(String text, TextStyle style, int maxLines) =>
-        TextPainter(
-          text: TextSpan(text: text, style: style),
-          textAlign: TextAlign.center,
-          textDirection: textDirection,
-          locale: locale,
-          maxLines: maxLines,
-          ellipsis: "…",
-        )..layout(maxWidth: maxTextWidth);
-    final titlePainter = captionPainter(
-      title,
-      TextStyles.display1.copyWith(
-        color: colors.specialWhite,
-        fontFamily: "Gochi Hand",
-        fontFamilyFallback: const [TextStyles.outfitFontFamily],
-        fontWeight: FontWeight.w400,
-      ),
-      3,
-    );
-    final datePainter = dateCaption == null
-        ? null
-        : captionPainter(
-            dateCaption,
-            TextStyles.mini.copyWith(
-              color: colors.specialWhite.withValues(alpha: 0.82),
+    final mediaQuery = _viewerMediaQuery;
+    final titleFile = File("${directory.path}/opening-title.png");
+    final dateFile = File("${directory.path}/opening-date.png");
+    for (final file in [titleFile, dateFile]) {
+      checkCancellation();
+      scratchFiles.add(file);
+      await writeMemoryVideoImage(
+        file,
+        size: size,
+        viewport: viewport,
+        child: FittedBox(
+          fit: BoxFit.fill,
+          child: SizedBox.fromSize(
+            size: mediaQuery.size,
+            child: MediaQuery(
+              data: mediaQuery.copyWith(disableAnimations: true),
+              child: Directionality(
+                textDirection: textDirection,
+                child: DefaultTextStyle(
+                  style: _viewerTextStyle,
+                  child: MemoryOpeningTitle(
+                    title: title,
+                    dateCaption: _viewerDateCaption,
+                    locale: locale,
+                    showTitle: file == titleFile,
+                    showDate: file == dateFile,
+                  ),
+                ),
+              ),
             ),
-            1,
-          );
-
-    final dateHeight = datePainter == null
-        ? 0.0
-        : Spacing.md + datePainter.height;
-    final textHeight = titlePainter.height + dateHeight;
-    final titleTop = (size.height - textHeight) * 0.67;
-    const fade = Spacing.xxl * 4;
-    final fadeStop = fade / (textHeight + 2 * fade);
-    final clear = colors.specialScrim.withValues(alpha: 0);
-    final scrim = colors.specialScrim.withValues(alpha: 0.68);
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..scale(scale)
-      ..drawRect(
-        Offset.zero & size,
-        Paint()
-          ..shader = ui.Gradient.linear(
-            Offset(0, titleTop - fade),
-            Offset(0, titleTop + textHeight + fade),
-            [clear, scrim, scrim, clear],
-            [0, fadeStop, 1 - fadeStop, 1],
           ),
-      );
-    titlePainter.paint(
-      canvas,
-      Offset((size.width - titlePainter.width) / 2, titleTop),
-    );
-    if (datePainter != null) {
-      datePainter.paint(
-        canvas,
-        Offset(
-          (size.width - datePainter.width) / 2,
-          titleTop + titlePainter.height + Spacing.md,
         ),
       );
     }
-    titlePainter.dispose();
-    datePainter?.dispose();
 
-    final picture = recorder.endRecording();
-    try {
-      final image = await picture.toImage(width, height);
-      try {
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        if (png == null) {
-          throw StateError("Could not encode the memory opening overlay");
-        }
-        await file.writeAsBytes(
-          png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+    final animate = !disableAnimations;
+    final fade = animate ? memoryOpeningFade : const Duration(milliseconds: 1);
+    final hold =
+        firstVideoDuration != null &&
+            firstVideoDuration.inMilliseconds > 0 &&
+            firstVideoDuration < memoryOpeningHold
+        ? firstVideoDuration
+        : memoryOpeningHold;
+    final holdMs = hold.inMilliseconds;
+    final fadeMs = fade.inMilliseconds;
+    final lastFrame = ((holdMs + fadeMs) * frameRate / 1000).ceil();
+    List<double> opacitySamples(int delayMs) {
+      final arrival = memoryCardArrivalCurve(delayMs);
+      return List.generate(lastFrame + 1, (frame) {
+        final elapsedMs = frame * 1000 / frameRate;
+        if (!animate) return elapsedMs < holdMs ? 1.0 : 0.0;
+        final opacity = arrival.transform(
+          (elapsedMs.clamp(0, holdMs) / (delayMs + memoryCardArrivalMs)).clamp(
+            0.0,
+            1.0,
+          ),
         );
-      } finally {
-        image.dispose();
-      }
-    } finally {
-      picture.dispose();
+        final remaining = (1 - (elapsedMs - holdMs) / fadeMs).clamp(0.0, 1.0);
+        return opacity * memoryOpeningDissolve.transform(remaining);
+      });
     }
+
+    return SlideshowOpening(
+      path: titleFile.path,
+      hold: hold,
+      fade: fade,
+      subtitlePath: dateFile.path,
+      titleOpacity: opacitySamples(0),
+      subtitleOpacity: opacitySamples(memoryOpeningDateDelayMs),
+      arrivalOffsetY: animate
+          ? memoryCardArrivalOffset *
+                viewport.height /
+                mediaQuery.size.height /
+                size.height
+          : 0,
+    );
   }
 }

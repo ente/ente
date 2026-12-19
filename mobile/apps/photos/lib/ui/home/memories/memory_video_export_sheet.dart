@@ -21,16 +21,10 @@ Future<File?> showMemoryVideoExportSheet(
   required List<EnteFile> files,
   required MemoryMusicTrack? musicTrack,
   required bool muteVideos,
-  required String title,
+  required MemoryVideoLayout layout,
+  required MemoryVideoOpening opening,
 }) async {
-  final locale = Localizations.localeOf(context);
   final textDirection = Directionality.of(context);
-  final trimmedTitle = title.trim();
-  final opening = MemoryVideoOpening(
-    title: trimmedTitle.isEmpty ? context.strings.memories : trimmedTitle,
-    locale: locale,
-    textDirection: textDirection,
-  );
   final ending = MemoryVideoEnding(
     headline: context.strings.memoryVideoEndCardHeadline,
     textDirection: textDirection,
@@ -43,7 +37,7 @@ Future<File?> showMemoryVideoExportSheet(
       files: files,
       musicTrack: musicTrack,
       muteVideos: muteVideos,
-      title: title,
+      layout: layout,
       opening: opening,
       ending: ending,
     ),
@@ -73,7 +67,7 @@ class _MemoryVideoExportSheet extends StatefulWidget {
   final List<EnteFile> files;
   final MemoryMusicTrack? musicTrack;
   final bool muteVideos;
-  final String title;
+  final MemoryVideoLayout layout;
   final MemoryVideoOpening opening;
   final MemoryVideoEnding ending;
 
@@ -81,7 +75,7 @@ class _MemoryVideoExportSheet extends StatefulWidget {
     required this.files,
     required this.musicTrack,
     required this.muteVideos,
-    required this.title,
+    required this.layout,
     required this.opening,
     required this.ending,
   });
@@ -123,7 +117,8 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
         files: widget.files,
         musicTrack: widget.musicTrack,
         muteVideos: widget.muteVideos,
-        title: widget.title,
+        title: widget.opening.title,
+        layout: widget.layout,
         opening: widget.opening,
         ending: widget.ending,
         onProgress: _setProgress,

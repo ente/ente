@@ -8,6 +8,7 @@ import "package:flutter/services.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:native_video_editor/native_video_editor.dart";
 import "package:photos/services/memories/memory_video_end_card_animation.dart";
+import "package:photos/services/memories/memory_video_image.dart";
 
 class MemoryVideoEnding {
   const MemoryVideoEnding({
@@ -39,8 +40,7 @@ class MemoryVideoEnding {
       );
       checkCancellation();
       stream = await NativeVideoEditor.openFrameStream(streamRequest);
-      for (var index = 1; index < frameCount; index++) {
-        checkCancellation();
+      Future<ByteData> rasterize(int index) async {
         final image = await artwork.render(animation.frame(index));
         try {
           final bytes = await image.toByteData(
@@ -49,10 +49,24 @@ class MemoryVideoEnding {
           if (bytes == null) {
             throw StateError("Could not rasterize the Memories end card");
           }
-          checkCancellation();
-          await stream.add(bytes);
+          return bytes;
         } finally {
           image.dispose();
+        }
+      }
+
+      ByteData? preparedFrame;
+      for (var index = 1; index < frameCount; index++) {
+        checkCancellation();
+        final bytes = preparedFrame ?? await rasterize(index);
+        checkCancellation();
+        if (Platform.isAndroid && index + 1 < frameCount) {
+          await Future.wait<void>([
+            stream.add(bytes),
+            rasterize(index + 1).then((next) => preparedFrame = next),
+          ]);
+        } else {
+          await stream.add(bytes);
         }
         onProgress?.call(index / (frameCount - 1));
       }
@@ -108,7 +122,7 @@ class _EndCardArtwork {
       final size = isHero ? _stage.height.toInt() : 720;
       ui.Image photo;
       try {
-        photo = await _decode(
+        photo = await decodeMemoryVideoImage(
           ui.ImmutableBuffer.fromFilePath(entry.value.path),
           size,
         );
@@ -117,7 +131,10 @@ class _EndCardArtwork {
         checkCancellation();
         final bytes = await thumbnail(entry.key);
         if (bytes == null) rethrow;
-        photo = await _decode(ui.ImmutableBuffer.fromUint8List(bytes), size);
+        photo = await decodeMemoryVideoImage(
+          ui.ImmutableBuffer.fromUint8List(bytes),
+          size,
+        );
       }
       _photos[entry.key] = photo;
       _disposers.add(photo.dispose);
@@ -125,7 +142,7 @@ class _EndCardArtwork {
     final markBytes = await rootBundle.load(
       "assets/launcher_icon/icon-foreground.png",
     );
-    _mark = await _decode(
+    _mark = await decodeMemoryVideoImage(
       ui.ImmutableBuffer.fromUint8List(Uint8List.sublistView(markBytes)),
       512,
     );
@@ -397,35 +414,6 @@ class _EndCardArtwork {
       left += cellWidth;
     }
     canvas.restore();
-  }
-
-  static Future<ui.Image> _decode(
-    Future<ui.ImmutableBuffer> input,
-    int maxSide,
-  ) async {
-    final buffer = await input;
-    try {
-      final descriptor = await ui.ImageDescriptor.encoded(buffer);
-      try {
-        final scale = math.min(
-          1.0,
-          maxSide / math.max(descriptor.width, descriptor.height),
-        );
-        final codec = await descriptor.instantiateCodec(
-          targetWidth: math.max(1, (descriptor.width * scale).round()),
-          targetHeight: math.max(1, (descriptor.height * scale).round()),
-        );
-        try {
-          return (await codec.getNextFrame()).image;
-        } finally {
-          codec.dispose();
-        }
-      } finally {
-        descriptor.dispose();
-      }
-    } finally {
-      buffer.dispose();
-    }
   }
 
   void dispose() {

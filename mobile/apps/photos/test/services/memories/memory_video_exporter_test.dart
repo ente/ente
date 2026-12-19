@@ -1,24 +1,18 @@
 import "dart:io";
 import "dart:math";
 import "dart:typed_data" show Uint8List;
-import "dart:ui" show Locale, TextDirection;
+import "dart:ui" show Offset, Rect, Size;
 
 import "package:flutter/services.dart" show PlatformException;
-import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
-    show PlatformInt64;
 import "package:flutter_test/flutter_test.dart";
 import "package:image/image.dart" as img;
-import "package:intl/date_symbol_data_local.dart";
 import "package:native_video_editor/native_video_editor.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
-import "package:photos/models/metadata/file_magic.dart" show PubMagicMetadata;
 import "package:photos/services/memories/memory_video_exporter.dart";
-import "package:photos/services/memories/memory_video_opening.dart";
-import "package:photos/src/rust/api/metadata_api.dart";
-import "package:photos/src/rust/frb_generated.dart"
-    show EntePhotosRust, EntePhotosRustApi;
+import "package:photos/src/rust/api/memories_api.dart"
+    show MemoryPhotoFraming, MemoryPhotoPose;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +30,9 @@ void main() {
     ..title = title ?? "file-$id.jpg"
     ..fileType = type;
 
+  MemoryVideoLayout layoutFor(int count) =>
+      (viewport: const Size(360, 640), framing: List.filled(count, null));
+
   MemoryVideoExporter createExporter() {
     return MemoryVideoExporter(
       resolveFile: (file) async => File("${directory.path}/${file.localID}"),
@@ -48,7 +45,6 @@ void main() {
         return request.outputPath;
       },
       outputDirectory: () => "${directory.path}/",
-      random: Random(7),
     );
   }
 
@@ -64,6 +60,7 @@ void main() {
 
   test("builds the viewer's slideshow from the selected items", () async {
     final output = await createExporter().export(
+      layout: layoutFor(3),
       files: [
         makeFile(1, FileType.image),
         makeFile(2, FileType.video),
@@ -90,90 +87,127 @@ void main() {
     expect(request.items[0].path, "${directory.path}/local-1");
     expect(request.items[0].duration, const Duration(seconds: 5));
     expect(request.items[1].isMuted, isTrue);
+    expect(request.items[1].scale, isNull);
+    expect(request.items[1].viewport, const Rect.fromLTWH(0, 0, 1, 1));
     expect(request.music?.path, "${directory.path}/track-1.mp3");
     expect(request.music?.fadeIn, const Duration(milliseconds: 900));
     expect(progress.last, 1);
     expect(progress, orderedEquals([...progress]..sort()));
   });
 
-  test("alternates the zoom direction and keeps pans subtle", () async {
-    await createExporter().export(
-      files: [makeFile(1, FileType.image), makeFile(2, FileType.image)],
-      musicTrack: null,
-      muteVideos: false,
-    );
+  test(
+    "preserves the selected photo poses in a tall viewer viewport",
+    () async {
+      final first = makeFile(1, FileType.image);
+      final last = makeFile(4, FileType.image);
+      const near = MemoryPhotoPose(scale: 2.1, dx: -0.25, dy: 0.05);
+      const far = MemoryPhotoPose(scale: 2, dx: -0.2, dy: 0);
+      await createExporter().export(
+        files: [first, last],
+        musicTrack: null,
+        muteVideos: false,
+        layout: const (
+          viewport: Size(360, 800),
+          framing: [
+            MemoryPhotoFraming(
+              start: near,
+              end: far,
+              decodeScale: 2.1,
+              fills: true,
+            ),
+            MemoryPhotoFraming(
+              start: far,
+              end: near,
+              decodeScale: 2.1,
+              fills: true,
+            ),
+          ],
+        ),
+      );
 
-    final motions = requests.single.items.map((item) => item.motion!).toList();
-    expect(motions[0].startScale, lessThan(motions[0].endScale));
-    expect(motions[1].startScale, greaterThan(motions[1].endScale));
-    for (final motion in motions) {
-      for (final offset in [motion.startOffset, motion.endOffset]) {
-        expect(offset.dx.abs(), lessThanOrEqualTo(0.0125));
-        expect(offset.dy.abs(), lessThanOrEqualTo(0.0125));
+      final request = requests.single;
+      final [firstItem, lastItem] = request.items;
+      for (final item in request.items) {
+        expect(item.viewport!.left, closeTo(0.1, 1e-9));
+        expect(item.viewport!.right, closeTo(0.9, 1e-9));
+        expect(item.viewport!.top, 0);
+        expect(item.viewport!.bottom, 1);
+        expect(item.backgroundPath, isNull);
       }
-    }
-    expect(requests.single.music, isNull);
-  });
+      expect(firstItem.motion!.startScale, near.scale);
+      expect(firstItem.motion!.startOffset, Offset(near.dx, near.dy));
+      expect(firstItem.motion!.endOffset, Offset(far.dx, far.dy));
+      expect(firstItem.motion!.hold, isNull);
+      expect(lastItem.motion!.endScale, near.scale);
+      expect(lastItem.motion!.hold, const Duration(milliseconds: 300));
+    },
+  );
 
-  test("renders the title and date and passes the planned opening", () async {
-    await initializeDateFormatting("en_US");
-    const locale = Locale("en", "US");
-    const savedDate = "2026-07-04T00:15:00";
-    final timestamp = DateTime(2026, 7, 3, 15, 15).microsecondsSinceEpoch;
-    final localTime = DateTime.utc(2026, 7, 4, 0, 15).microsecondsSinceEpoch;
-    final photo = makeFile(1, FileType.image)
-      ..creationTime = timestamp
-      ..localDateTime = localTime
-      ..pubMagicMetadata = PubMagicMetadata(dateTime: savedDate);
-    final openingApi = _OpeningPlanApi();
-    EntePhotosRust.initMock(api: openingApi);
-    addTearDown(EntePhotosRust.dispose);
+  test(
+    "keeps a 9:16 viewport inside the frame at fractional density",
+    () async {
+      await createExporter().export(
+        files: [makeFile(1, FileType.image)],
+        musicTrack: null,
+        muteVideos: true,
+        layout: const (
+          viewport: Size(972 / 2.625, 1728 / 2.625),
+          framing: [null],
+        ),
+      );
+
+      expect(
+        requests.single.items.single.viewport,
+        const Rect.fromLTRB(0, 0, 1, 1),
+      );
+    },
+  );
+
+  test("renders and cleans up the contained photo background", () async {
+    final photo = makeFile(1, FileType.image);
+    final source = img.Image(width: 40, height: 20);
+    img.fill(source, color: img.ColorRgb8(200, 100, 40));
+    const pose = MemoryPhotoPose(scale: 1, dx: 0, dy: 0);
+    late String backgroundPath;
+    final original = await File(
+      "${directory.path}/original.jpg",
+    ).writeAsBytes(img.encodeJpg(source));
     final exporter = MemoryVideoExporter(
-      resolveFile: (file) async => File("${directory.path}/${file.localID}"),
+      resolveFile: (_) async => original,
+      resolveThumbnail: (_) async => fail("Unexpected thumbnail fetch"),
       export: (request, {onProgress}) async {
-        requests.add(request);
-        final intro = request.opening!;
-        final image = img.decodePng(await File(intro.path).readAsBytes())!;
-        expect(image.getPixel(16, 16).a, 0);
+        backgroundPath = request.items.single.backgroundPath!;
+        final background = img.decodePng(
+          await File(backgroundPath).readAsBytes(),
+        )!;
+        expect(background.getPixel(0, 0).r, 0);
+        expect(background.getPixel(36, 12).r, closeTo(200, 5));
         expect(
-          image.getPixel(16, (image.height * 0.65).round()).a,
-          inInclusiveRange(160, 180),
+          background.getPixel(background.width ~/ 2, background.height ~/ 2).r,
+          closeTo(200, 5),
         );
-        var textLines = 0;
-        var lastTextRow = -image.height;
-        for (var y = image.height ~/ 2; y < image.height * 5 ~/ 6; y += 2) {
-          for (var x = image.width ~/ 4; x < image.width * 3 ~/ 4; x += 4) {
-            if (image.getPixel(x, y).g > 128) {
-              if (y - lastTextRow > 16) textLines++;
-              lastTextRow = y;
-              break;
-            }
-          }
-        }
-        expect(textLines, 2);
         return request.outputPath;
       },
       outputDirectory: () => "${directory.path}/",
     );
 
-    const opening = MemoryVideoOpening(
-      title: "Weekend",
-      locale: locale,
-      textDirection: TextDirection.ltr,
-    );
     await exporter.export(
       files: [photo],
       musicTrack: null,
       muteVideos: false,
-      opening: opening,
+      layout: const (
+        viewport: Size(360, 800),
+        framing: [
+          MemoryPhotoFraming(
+            start: pose,
+            end: pose,
+            decodeScale: 1.15,
+            fills: false,
+          ),
+        ],
+      ),
     );
-
-    final request = requests.single;
-    expect(openingApi.input, (5000, localTime));
-    expect(opening.formatCaptureDay(openingApi.captureDay), "JUL 4, 2026");
-    expect(request.opening!.hold, const Duration(seconds: 2));
-    expect(request.opening!.fade, const Duration(milliseconds: 600));
-    expect(await File(request.opening!.path).exists(), isFalse);
+    expect(await File(backgroundPath).exists(), isFalse);
   });
 
   test("resolves files a few at a time", () async {
@@ -195,6 +229,7 @@ void main() {
     );
 
     await exporter.export(
+      layout: layoutFor(7),
       files: [for (var id = 1; id <= 7; id++) makeFile(id, FileType.image)],
       musicTrack: null,
       muteVideos: false,
@@ -222,6 +257,7 @@ void main() {
     );
 
     final video = await exporter.export(
+      layout: layoutFor(1),
       files: [
         makeFile(1, FileType.image, title: "shot.DNG")..uploadedFileID = 1,
       ],
@@ -253,6 +289,7 @@ void main() {
 
     await expectLater(
       exporter.export(
+        layout: layoutFor(1),
         files: [
           makeFile(1, FileType.image, title: "shot.DNG")..uploadedFileID = 1,
         ],
@@ -279,6 +316,7 @@ void main() {
 
       await expectLater(
         exporter.export(
+          layout: layoutFor(1),
           files: [makeFile(1, FileType.image, title: "shot.DNG")],
           musicTrack: null,
           muteVideos: false,
@@ -323,6 +361,7 @@ void main() {
         );
 
         final video = await exporter.export(
+          layout: layoutFor(1),
           files: [file],
           musicTrack: null,
           muteVideos: false,
@@ -356,6 +395,7 @@ void main() {
     );
 
     await exporter.export(
+      layout: layoutFor(1),
       files: [makeFile(1, FileType.image)..uploadedFileID = 1],
       musicTrack: null,
       muteVideos: false,
@@ -376,6 +416,7 @@ void main() {
     await expectLater(
       IOOverrides.runZoned(
         () => exporter.export(
+          layout: layoutFor(1),
           files: [makeFile(1, FileType.image, title: "shot.DNG")],
           musicTrack: null,
           muteVideos: false,
@@ -408,6 +449,7 @@ void main() {
 
     await expectLater(
       exporter.export(
+        layout: layoutFor(7),
         files: [
           makeFile(1, FileType.image),
           makeFile(2, FileType.image, title: "shot.DNG"),
@@ -422,24 +464,6 @@ void main() {
     expect(requests, isEmpty);
     expect(await directory.list().toList(), isEmpty);
   });
-}
-
-class _OpeningPlanApi extends Fake implements EntePhotosRustApi {
-  final captureDay = DateTime.utc(2026, 7, 4).microsecondsSinceEpoch;
-  (int?, PlatformInt64)? input;
-
-  @override
-  MemoryVideoOpeningPlan? crateApiMetadataApiPlanMemoryVideoOpening({
-    int? firstPhotoDurationMs,
-    required PlatformInt64 localTime,
-  }) {
-    input = (firstPhotoDurationMs, localTime);
-    return MemoryVideoOpeningPlan(
-      holdMs: 2000,
-      fadeMs: 600,
-      captureDayMicros: captureDay,
-    );
-  }
 }
 
 class _PartialWriteFile extends Fake implements File {

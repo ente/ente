@@ -2,26 +2,37 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 import "dart:typed_data";
-import "dart:ui";
+import "dart:ui" as ui;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
+import "package:flutter/widgets.dart";
 import "package:logging/logging.dart";
 import "package:native_video_editor/native_video_editor.dart";
+import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/configuration.dart";
+import "package:photos/core/constants.dart" show thumbnailSmallSize;
+import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
+import "package:photos/module/metadata/video.dart";
 import "package:photos/services/memories/memory_music_service.dart";
 import "package:photos/services/memories/memory_video_ending.dart";
+import "package:photos/services/memories/memory_video_image.dart";
 import "package:photos/services/memories/memory_video_opening.dart";
 import "package:photos/services/remote_assets_service.dart";
 import "package:photos/src/rust/api/memories_api.dart";
-import "package:photos/src/rust/api/metadata_api.dart";
+import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/image_util.dart";
 import "package:uuid/uuid.dart";
+
+typedef MemoryVideoLayout = ({
+  Size viewport,
+  List<MemoryPhotoFraming?> framing,
+});
 
 typedef SlideshowExport =
     Future<String> Function(
@@ -51,16 +62,19 @@ class MemoryVideoExporter {
   static const frameRate = 30;
   static const photoDuration = Duration(seconds: 5);
   static const videoClipDuration = Duration(seconds: 8);
-  static const crossfade = Duration(milliseconds: 600);
+  static const crossfade = kMemorySlideCrossfade;
   static const musicFadeIn = Duration(milliseconds: 900);
   static const musicFadeOut = Duration(milliseconds: 1500);
   static const musicDuckedVolume = 0.25;
   static const musicDuckFade = Duration(milliseconds: 500);
   static const _defaultVideoBitrate = 4_500_000;
   static const _photoTransitionBitrate = 7_500_000;
-  static const _nearScale = 1.15;
-  static const _farScale = 1.05;
-  static const _maxPanFraction = 0.0125;
+  static const _stillPhoto = SlideshowMotion(
+    startScale: 1,
+    endScale: 1,
+    startOffset: Offset.zero,
+    endOffset: Offset.zero,
+  );
   static const _downloadProgressShare = 0.2;
   static const _endingProgressShare = 0.35;
   static const _resolveConcurrency = 3;
@@ -77,7 +91,6 @@ class MemoryVideoExporter {
   final SlideshowExport _export;
   final Future<void> Function() _cancelExport;
   final String Function() _outputDirectory;
-  final Random _random;
   Future<void>? _cancellation;
 
   MemoryVideoExporter({
@@ -89,7 +102,6 @@ class MemoryVideoExporter {
     SlideshowExport? export,
     Future<void> Function()? cancelExport,
     String Function()? outputDirectory,
-    Random? random,
   }) : _resolveFile = resolveFile ?? getFile,
        _resolveFileFromServer = resolveFileFromServer ?? getFileFromServer,
        _resolveThumbnail = resolveThumbnail ?? getThumbnail,
@@ -99,8 +111,7 @@ class MemoryVideoExporter {
        _export = export ?? NativeVideoEditor.exportSlideshow,
        _cancelExport = cancelExport ?? NativeVideoEditor.cancelProcessing,
        _outputDirectory =
-           outputDirectory ?? Configuration.instance.getTempDirectory,
-       _random = random ?? Random();
+           outputDirectory ?? Configuration.instance.getTempDirectory;
 
   static Future<File> _cachedMusicFile(MemoryMusicTrack track) {
     return RemoteAssetsService.instance.getAsset(
@@ -114,12 +125,18 @@ class MemoryVideoExporter {
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
     String? title,
+    required MemoryVideoLayout layout,
     MemoryVideoOpening? opening,
     MemoryVideoEnding? ending,
     void Function(double progress)? onProgress,
   }) async {
     if (files.isEmpty) {
       throw const MemoryVideoExportException("No memory items to export");
+    }
+    if (layout.framing.length != files.length ||
+        layout.viewport.isEmpty ||
+        !layout.viewport.isFinite) {
+      throw const MemoryVideoExportException("Invalid memory layout");
     }
     final scratchFiles = <File>[];
     final outputDirectory = Directory(
@@ -132,6 +149,7 @@ class MemoryVideoExporter {
         files: files,
         musicTrack: musicTrack,
         muteVideos: muteVideos,
+        layout: layout,
         opening: opening,
         ending: ending,
         outputPath: "${outputDirectory.path}/${_videoFileName(title)}",
@@ -182,6 +200,7 @@ class MemoryVideoExporter {
     required List<EnteFile> files,
     required MemoryMusicTrack? musicTrack,
     required bool muteVideos,
+    required MemoryVideoLayout layout,
     required MemoryVideoOpening? opening,
     required MemoryVideoEnding? ending,
     required String outputPath,
@@ -211,24 +230,77 @@ class MemoryVideoExporter {
         ]),
       );
     }
+    final outputDirectory = File(outputPath).parent;
+    const frameSize = Size(frameWidth * 1.0, frameHeight * 1.0);
+    final frame = Offset.zero & frameSize;
+    final fit = applyBoxFit(BoxFit.contain, layout.viewport, frameSize);
+    final viewport = Alignment.center
+        .inscribe(fit.destination, frame)
+        .intersect(frame);
+    final normalizedViewport = Rect.fromLTRB(
+      viewport.left / frameWidth,
+      viewport.top / frameHeight,
+      viewport.right / frameWidth,
+      viewport.bottom / frameHeight,
+    );
     final items = <SlideshowItem>[];
+    Duration? firstVideoDuration;
     for (var index = 0; index < files.length; index++) {
+      _throwIfCancelled();
       final file = files[index];
       final resolved = resolvedFiles[index];
+      if (file.fileType == FileType.video) {
+        final video = await _videoLayout(
+          file,
+          resolved,
+          layout.viewport.aspectRatio,
+        );
+        if (index == 0) firstVideoDuration = video.duration;
+        items.add(
+          SlideshowItem.video(
+            path: resolved.path,
+            isMuted: muteVideos,
+            maxDuration: videoClipDuration,
+            viewport: normalizedViewport,
+            scale: video.scale,
+          ),
+        );
+        continue;
+      }
+      final framing = layout.framing[index];
+      String? backgroundPath;
+      if (framing?.fills == false) {
+        final background = File(
+          "${outputDirectory.path}/background-$index.png",
+        );
+        scratchFiles.add(background);
+        backgroundPath = await _renderBackground(
+          file,
+          resolved,
+          background,
+          layout.viewport.width,
+          viewport,
+        );
+      }
       items.add(
-        file.fileType == FileType.video
-            ? SlideshowItem.video(
-                path: resolved.path,
-                isMuted: muteVideos,
-                maxDuration: videoClipDuration,
-              )
-            : SlideshowItem.photo(
-                path: resolved.path,
-                duration: photoDuration,
-                motion: _motionFor(index),
-              ),
+        SlideshowItem.photo(
+          path: resolved.path,
+          duration: photoDuration,
+          viewport: normalizedViewport,
+          backgroundPath: backgroundPath,
+          motion: framing == null
+              ? _stillPhoto
+              : SlideshowMotion(
+                  startScale: framing.start.scale,
+                  endScale: framing.end.scale,
+                  startOffset: Offset(framing.start.dx, framing.start.dy),
+                  endOffset: Offset(framing.end.dx, framing.end.dy),
+                  hold: index == 0 ? null : kMemoryPhotoMotionDelay,
+                ),
+        ),
       );
     }
+    _throwIfCancelled();
     SlideshowMusic? music;
     if (musicTrack != null) {
       final musicFile = await _resolveMusic(musicTrack);
@@ -242,27 +314,16 @@ class MemoryVideoExporter {
     }
     SlideshowOpening? openingOverlay;
     if (opening != null) {
-      _throwIfCancelled();
       try {
-        final plan = planMemoryVideoOpening(
-          firstPhotoDurationMs: items.first.duration?.inMilliseconds,
-          localTime: files.first.captureWallClock,
+        openingOverlay = await opening.render(
+          outputDirectory,
+          size: frameSize,
+          frameRate: frameRate,
+          scratchFiles: scratchFiles,
+          viewport: viewport,
+          checkCancellation: _throwIfCancelled,
+          firstVideoDuration: firstVideoDuration,
         );
-        if (plan != null) {
-          final frame = File("${File(outputPath).parent.path}/opening.png");
-          scratchFiles.add(frame);
-          await opening.writeTo(
-            frame,
-            width: frameWidth,
-            height: frameHeight,
-            captureDayMicros: plan.captureDayMicros?.toInt(),
-          );
-          openingOverlay = SlideshowOpening(
-            path: frame.path,
-            hold: Duration(milliseconds: plan.holdMs),
-            fade: Duration(milliseconds: plan.fadeMs),
-          );
-        }
       } on MemoryVideoExportCancelled {
         rethrow;
       } catch (error, stackTrace) {
@@ -285,7 +346,7 @@ class MemoryVideoExporter {
         );
         _throwIfCancelled();
         if (photoIndices != null) {
-          final directory = File(outputPath).parent.path;
+          final directory = outputDirectory.path;
           final hero = File("$directory/ending-hero.png");
           final clip = File("$directory/.ending.mp4");
           scratchFiles.addAll([hero, clip]);
@@ -334,7 +395,9 @@ class MemoryVideoExporter {
       width: frameWidth,
       height: frameHeight,
       frameRate: frameRate,
-      crossfade: crossfade,
+      crossfade: opening?.disableAnimations == true
+          ? crossfade * 0.05
+          : crossfade,
       videoBitrate: hasPhotoTransitions || endingPath != null
           ? _photoTransitionBitrate
           : _defaultVideoBitrate,
@@ -399,18 +462,102 @@ class MemoryVideoExporter {
     return raster;
   }
 
-  SlideshowMotion _motionFor(int index) {
-    final zoomIn = index.isEven;
-    return SlideshowMotion(
-      startScale: zoomIn ? _farScale : _nearScale,
-      endScale: zoomIn ? _nearScale : _farScale,
-      startOffset: _randomPan(),
-      endOffset: _randomPan(),
+  Future<({double? scale, Duration? duration})> _videoLayout(
+    EnteFile file,
+    File resolved,
+    double viewportAspect,
+  ) async {
+    Duration? duration;
+    double? aspect;
+    try {
+      final props = Platform.isAndroid ? await getVideoProps(resolved) : null;
+      aspect = props?.aspectRatio;
+      duration = props?.duration;
+      if (aspect == null || duration == null) {
+        final info = await NativeVideoEditor.inspectVideo(resolved.path);
+        aspect ??= info.rotationDegrees % 180 == 0
+            ? info.width / info.height
+            : info.height / info.width;
+        duration ??= info.duration;
+      }
+    } catch (e, s) {
+      _logger.warning("Could not inspect memory video", e, s);
+    }
+    if (aspect == null && file.hasDims) aspect = file.width / file.height;
+    return (
+      scale: aspect == null
+          ? null
+          : memoryVideoScale(
+              videoAspect: aspect,
+              posterAspect: null,
+              viewportAspect: viewportAspect,
+            ),
+      duration: duration,
     );
   }
 
-  Offset _randomPan() {
-    double component() => (_random.nextDouble() - 0.5) * 2 * _maxPanFraction;
-    return Offset(component(), component());
+  Future<String?> _renderBackground(
+    EnteFile file,
+    File resolved,
+    File destination,
+    double viewerWidth,
+    Rect viewport,
+  ) async {
+    try {
+      final thumbnail =
+          ThumbnailInMemoryLruCache.get(file, thumbnailSmallSize) ??
+          ThumbnailInMemoryLruCache.get(file);
+
+      const size = Size(frameWidth / 4, frameHeight / 4);
+      final rect = Rect.fromPoints(
+        viewport.topLeft / 4,
+        viewport.bottomRight / 4,
+      );
+      ui.Image photo;
+      try {
+        photo = await decodeMemoryVideoImage(
+          thumbnail == null
+              ? ui.ImmutableBuffer.fromFilePath(resolved.path)
+              : ui.ImmutableBuffer.fromUint8List(thumbnail),
+          size.height.toInt(),
+        );
+      } catch (_) {
+        _throwIfCancelled();
+        final bytes = await _resolveThumbnail(file);
+        if (bytes == null) rethrow;
+        photo = await decodeMemoryVideoImage(
+          ui.ImmutableBuffer.fromUint8List(bytes),
+          size.height.toInt(),
+        );
+      }
+      try {
+        final blur = kMemoryPhotoBackgroundBlur * rect.width / viewerWidth;
+        await writeMemoryVideoImage(
+          destination,
+          size: size,
+          viewport: rect,
+          background: const Color(0xff000000),
+          child: ClipRect(
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(
+                sigmaX: blur,
+                sigmaY: blur,
+                tileMode: ui.TileMode.clamp,
+              ),
+              child: RawImage(image: photo, fit: BoxFit.cover),
+            ),
+          ),
+        );
+        _throwIfCancelled();
+        return destination.path;
+      } finally {
+        photo.dispose();
+      }
+    } on MemoryVideoExportCancelled {
+      rethrow;
+    } catch (e, s) {
+      _logger.warning("Could not render memory background", e, s);
+      return null;
+    }
   }
 }
