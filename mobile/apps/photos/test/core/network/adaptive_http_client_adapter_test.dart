@@ -98,6 +98,24 @@ void main() {
     expect(fallback.calls, 1);
   });
 
+  test("does not replay a mutation after a terminated connection", () async {
+    setUpAdapter(_TerminatedConnectionException());
+    final delete = RequestOptions(
+      path: "https://api.example.org/comments/1",
+      method: "DELETE",
+    );
+
+    await expectLater(
+      adapter.fetch(delete, null, null),
+      throwsA(isA<_TerminatedConnectionException>()),
+    );
+    expect(fallback.calls, 0);
+
+    await adapter.fetch(delete, null, null);
+    expect(http2.calls, 1, reason: "origin should skip HTTP/2 now");
+    expect(fallback.calls, 1);
+  });
+
   test("does not replay a request body, but switches the origin", () async {
     setUpAdapter(_UnprocessedStreamException());
     final body = Stream<Uint8List>.value(Uint8List.fromList([1]));
