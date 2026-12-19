@@ -4,7 +4,9 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
+import "package:flutter/rendering.dart" show RenderParagraph;
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:image/image.dart" as img;
@@ -487,11 +489,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text("Share 1 item"), findsOneWidget);
+      for (final label in ["Share private link", "Video"]) {
+        final button = find.widgetWithText(ButtonComponent, label);
+        expect(tester.widget<ButtonComponent>(button).isDisabled, isTrue);
+      }
       final tiles = find.byType(GalleryFileWidget);
       if (addPhoto) {
         await tester.tap(tiles.last);
         await tester.pumpAndSettle();
-        expect(find.text("Share 0 items"), findsOneWidget);
+        final originals = find.widgetWithText(ButtonComponent, "Originals");
+        expect(tester.widget<ButtonComponent>(originals).isDisabled, isTrue);
         final drag = await tester.startGesture(tester.getCenter(tiles.last));
         await tester.pump(const Duration(milliseconds: 600));
         await drag.moveBy(const Offset(-8, 0));
@@ -507,6 +514,124 @@ void main() {
       expect(selection.selectedMemories, [if (addPhoto) memories.last]);
       expect(selection.collage, same(collage));
     }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
+  testWidgets("share actions return the selected originals", (tester) async {
+    tester.view.physicalSize =
+        const Size(812, 375) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    await openMemory(tester, isActive: false);
+    final viewer = find.byType(FullScreenMemory);
+    final memories = [Memory(file, -1), Memory(laterPhoto(), -1)];
+    final collage = MemoryCollage(memories, landscape: true);
+
+    for (final (label, action) in [
+      ("Share private link", MemoryShareSheetAction.shareMemory),
+      ("Originals", MemoryShareSheetAction.shareItems),
+      ("Video", MemoryShareSheetAction.shareVideo),
+    ]) {
+      final result = showMemoryShareSelectionSheet(
+        tester.element(viewer),
+        memories: memories,
+        initialIndex: 0,
+        canShareMemoryLink: true,
+        collage: collage,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ButtonComponent, label));
+      await tester.pumpAndSettle();
+
+      final selection = (await result)!;
+      expect(selection.action, action);
+      expect(selection.selectedMemories, [memories.first]);
+      expect(selection.collage, isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
+  testWidgets("share options keep their full labels at large text sizes", (
+    tester,
+  ) async {
+    tester.view.physicalSize =
+        const Size(320, 568) * tester.view.devicePixelRatio;
+    tester.platformDispatcher.textScaleFactorTestValue = 3.1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openMemory(tester, isActive: false);
+    final viewer = find.byType(FullScreenMemory);
+    final result = showMemoryShareSelectionSheet(
+      tester.element(viewer),
+      memories: [Memory(file, -1)],
+      initialIndex: 0,
+      canShareMemoryLink: false,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final originals = find.widgetWithText(ButtonComponent, "Originals");
+    final actions = find.ancestor(
+      of: originals,
+      matching: find.byType(SingleChildScrollView),
+    );
+    final visibleActions = tester.getRect(actions).inflate(0.5);
+    for (final label in ["Originals", "Video"]) {
+      final text = find.text(label);
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      for (final (index, alignment) in [(0, 0.0), (label.length - 1, 1.0)]) {
+        await Scrollable.ensureVisible(
+          tester.element(text),
+          alignment: alignment,
+        );
+        await tester.pump();
+        final glyph = paragraph
+            .getBoxesForSelection(
+              TextSelection(baseOffset: index, extentOffset: index + 1),
+            )
+            .single
+            .toRect()
+            .shift(paragraph.localToGlobal(Offset.zero));
+        expect(visibleActions.contains(glyph.topLeft), isTrue);
+        expect(visibleActions.contains(glyph.bottomRight), isTrue);
+      }
+    }
+    await Scrollable.ensureVisible(tester.element(originals), alignment: 0.5);
+    await tester.pump();
+    expect(originals.hitTestable(), findsOneWidget);
+    await tester.tap(originals);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(originals, findsNothing);
+    expect((await result)!.action, MemoryShareSheetAction.shareItems);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
+  testWidgets("the public share sheet retains its original actions", (
+    tester,
+  ) async {
+    await localSettings.setInternalUserDisabled(true);
+    addTearDown(() => localSettings.setInternalUserDisabled(false));
+    await openMemory(tester, isActive: false);
+    final viewer = find.byType(FullScreenMemory);
+    final memory = Memory(file, -1);
+    final result = showMemoryShareSelectionSheet(
+      tester.element(viewer),
+      memories: [memory],
+      initialIndex: 0,
+      canShareMemoryLink: true,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(ButtonComponent, "Share memory"),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(ButtonComponent, "Share 1 item"));
+    await tester.pumpAndSettle();
+    expect((await result)!.selectedMemories, [memory]);
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
   });

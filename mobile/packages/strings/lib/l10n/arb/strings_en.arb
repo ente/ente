@@ -3073,6 +3073,7 @@
   "optionalAsShortAsYouLike": "Optional, as short as you like...",
   "organization": "Organization",
   "organizationDesc": "Collections, favorites, search, and ways to keep items organized",
+  "originals": "Originals",
   "orRemoveYourself": "Or remove yourself as {email}'s trusted contact",
   "@orRemoveYourself": {
     "description": "Text shown before remove contact button in ready state",
@@ -3081,6 +3082,10 @@
         "type": "String"
       }
     }
+  },
+  "orShare": "or share",
+  "@orShare": {
+    "description": "Divider label above the buttons that share originals or a video"
   },
   "otherDetectedFaces": "Other detected faces",
   "others": "Others",
@@ -4324,7 +4329,6 @@
   "setupYourLegacy": "Setup your Legacy",
   "share": "Share",
   "shareALink": "Share a link",
-  "shareAsVideo": "Share as video",
   "shareAnAlbum": "Share an album",
   "shareCodeEarnStorage": "Double your storage on Ente",
   "shareCodes": "Share codes",
@@ -4378,6 +4382,7 @@
     }
   },
   "shareNotSupportedForSharedFiles": "Share is not supported for shared files",
+  "sharePrivateLink": "Share private link",
   "shareStorageWith5Members": "Share storage with 5 members",
   "shareTextConfirmOthersVerificationID": "Hey, can you confirm that this is your ente.com verification ID: {verificationID}",
   "@shareTextConfirmOthersVerificationID": {
@@ -5103,6 +5108,7 @@
   "@verifyPassword": {
     "description": "Verify password button label"
   },
+  "video": "Video",
   "videoAlreadyInQueue": "Video file already present in the queue",
   "videoExportFailed": "Video creation failed. Please try again.",
   "videoExportSuccess": "Video successfully created at {path}",
