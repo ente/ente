@@ -2497,6 +2497,13 @@
       ]
     },
     {
+      "title": "QixCount",
+      "slug": "qixcount",
+      "altNames": [
+        "QixCount Admin"
+      ]
+    },
+    {
       "title": "Questrade",
       "slug": "questrade",
       "hex": "3EA448"
