@@ -156,6 +156,15 @@ class _HttpSchemeFallbackAdapter implements HttpClientAdapter {
 
 @visibleForTesting
 class AdaptiveHttpClientAdapter implements HttpClientAdapter {
+  // Proxies such as Cloudflare can send SETTINGS_HEADER_TABLE_SIZE=0, which
+  // package:http2 never acknowledges, so the proxy answers the next request
+  // on the connection with GOAWAY (dart-lang/http#2159). package:http2 then
+  // fails open streams and later requests with these messages. Its exception
+  // types are not exported, so match the text.
+  static const _notProcessedHttp2Stream = "This stream was not processed";
+  static const _terminatedHttp2Connection =
+      "Connection is being forcefully terminated";
+
   AdaptiveHttpClientAdapter({
     required HttpClientAdapter http2Adapter,
     required HttpClientAdapter fallbackAdapter,
@@ -210,16 +219,21 @@ class AdaptiveHttpClientAdapter implements HttpClientAdapter {
         );
         return _fallbackAdapter.fetch(options, requestStream, cancelFuture);
       }
-      if (_isClosedHttp2Connection(e)) {
+      final http2Error = (e is DioException ? e.error ?? e : e).toString();
+      final notProcessed = http2Error.contains(_notProcessedHttp2Stream);
+      if (notProcessed || http2Error.contains(_terminatedHttp2Connection)) {
         _logHttp2UnsupportedOriginOnce(
           logger: _logger,
           fallbackPolicy: _fallbackPolicy,
           uri: options.uri,
           reason: "HTTP/2 connection closed by server for ${options.method}",
         );
-        // Only replay requests without a body: a body stream may be partly
-        // consumed. Later requests to this origin use the IO adapter.
-        if (requestStream == null) {
+        // Later requests to this origin use the IO adapter. Replay this one
+        // only if it has no body stream, which may be partly consumed, and
+        // the server either did not process it (RFC 9113 §6.8) or it is a
+        // read, as a terminated connection may have processed it.
+        if (requestStream == null &&
+            (notProcessed || _isReadOnly(options.method))) {
           return _fallbackAdapter.fetch(options, requestStream, cancelFuture);
         }
       }
@@ -249,15 +263,9 @@ class AdaptiveHttpClientAdapter implements HttpClientAdapter {
         message.contains("no application protocol");
   }
 
-  // Proxies such as Cloudflare can send SETTINGS_HEADER_TABLE_SIZE=0, which
-  // package:http2 never acknowledges, so the proxy answers the next request
-  // on the connection with GOAWAY (dart-lang/http#2159). package:http2 then
-  // fails open streams as "not processed" and later ones with "forcefully
-  // terminated". Its exception types are not exported, so match the text.
-  bool _isClosedHttp2Connection(Object e) {
-    final message = (e is DioException ? e.error ?? e : e).toString();
-    return message.contains("This stream was not processed") ||
-        message.contains("Connection is being forcefully terminated");
+  bool _isReadOnly(String method) {
+    final upper = method.toUpperCase();
+    return upper == "GET" || upper == "HEAD";
   }
 
   // Keep body sources on Dio's IO adapter when dio_http2_adapter can close the
