@@ -1585,15 +1585,13 @@ mod tests {
                 second_interval.len()
             );
         }
-        // The zero-coefficient fixture must recover to neutral gray if accepted.
         let budget = MemoryBudget::new(8 * 1024 * 1024);
         let shortest = nine_bit_dc_jpeg(&[0; 1]);
-        let result = budget.enter(|| sequential(&shortest, 32, ColorSpace::Luma, None));
+        let pixels = budget
+            .enter(|| sequential(&shortest, 32, ColorSpace::Luma, None))
+            .unwrap();
         assert!(!budget.is_exceeded());
-        if let Ok(pixels) = result {
-            assert_eq!(pixels.len(), 32 * 32 * 3);
-            assert!(pixels.iter().all(|&sample| sample == 128));
-        }
+        assert_eq!(pixels, vec![128; 32 * 32 * 3]);
     }
 
     #[test]

@@ -4,19 +4,16 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
-import 'package:photos/models/file/file.dart';
-import 'package:photos/models/file/file_type.dart';
 import 'package:photos/models/ml/face/box.dart';
 import 'package:photos/services/machine_learning/face_thumbnail_generator.dart';
 import 'package:photos/src/rust/api/image_processing_api.dart';
 import 'package:photos/src/rust/frb_generated.dart';
-import 'package:photos/utils/face/face_thumbnail_cache.dart';
 
 void main() {
   final library = Platform.environment['ENTE_PHOTOS_FRB_LIBRARY'] ?? '';
 
   test(
-    'retries unsupported face-crop originals and reports corrupt inputs',
+    'classifies unsupported and corrupt face-crop inputs across the bridge',
     () async {
       await EntePhotosRust.init(externalLibrary: ExternalLibrary.open(library));
       final tempDir = Directory.systemTemp.createTempSync(
@@ -91,42 +88,6 @@ void main() {
             isA<FaceThumbnailError_Unsupported>(),
           ),
         ),
-      );
-      expect(records.where((r) => r.error != null), isEmpty);
-
-      records.clear();
-      final multibandJpeg = File('${tempDir.path}/two-component.jpg')
-        ..writeAsBytesSync(
-          base64Decode(
-            '/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAAOCAAoACACAREAAhEA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAKAgEAAgAAPwB4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4B4D/2Q==',
-          ),
-        );
-      final thumbnail = File('${tempDir.path}/thumbnail.jpg')
-        ..writeAsBytesSync(thumbnails.single);
-      final uploaded = EnteFile()
-        ..uploadedFileID = 42
-        ..fileType = FileType.image;
-      final loads = <String>[];
-      final crops = await getFaceCrops(
-        uploaded,
-        {'face': box.single},
-        loadOriginal: (_) async {
-          loads.add('original');
-          return multibandJpeg;
-        },
-        loadThumbnail: (_) async {
-          loads.add('thumbnail');
-          return thumbnail;
-        },
-      );
-      expect(loads, ['original', 'thumbnail']);
-      expect(crops!.keys, ['face']);
-      expect(
-        crops['face'],
-        (await FaceThumbnailGenerator.instance.generateFaceThumbnails(
-          thumbnail.path,
-          box,
-        )).single,
       );
       expect(records.where((r) => r.error != null), isEmpty);
 

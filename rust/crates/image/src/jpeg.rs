@@ -122,8 +122,6 @@ pub(crate) fn decode(
     }
 }
 
-// Only synthesize an end marker for an unterminated scan, never for a
-// complete JPEG with trailing data or a JPEG with multiple scans.
 pub(crate) fn repair_missing_end_marker(bytes: &mut Vec<u8>) -> bool {
     if !bytes.starts_with(SIGNATURE)
         || !read_scan(bytes).is_ok_and(|scan| scan.data_end == bytes.len())
@@ -1081,6 +1079,7 @@ mod tests {
         }
         let mut trailing = bytes;
         trailing.extend_from_slice(b"trailing metadata");
+        assert!(decode_image_from_bytes(&trailing).unwrap().rgb == intact.rgb);
         let before = trailing.clone();
         assert!(!repair_missing_end_marker(&mut trailing));
         assert_eq!(trailing, before);

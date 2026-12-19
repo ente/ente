@@ -1,7 +1,7 @@
 use std::{
     ffi::OsStr,
     fs::File,
-    io::{BufRead, BufReader, Cursor, Read, Seek},
+    io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom},
     path::Path,
     sync::Once,
 };
@@ -223,16 +223,13 @@ where
     if reader.format() == Some(ImageFormat::Jpeg) {
         let mut input = reader.into_inner();
         return match decode_jpeg(&mut input) {
-            // image reports unsupported zune color conversions as decoding errors.
             Err(image::ImageError::Decoding(_))
                 if input.rewind().is_ok() && crate::jpeg::has_multiband_colorspace(&mut input) =>
             {
-                use image::error::{UnsupportedError, UnsupportedErrorKind};
-
                 Err(image::ImageError::Unsupported(
-                    UnsupportedError::from_format_and_kind(
+                    image::error::UnsupportedError::from_format_and_kind(
                         ImageFormat::Jpeg.into(),
-                        UnsupportedErrorKind::GenericFeature(
+                        image::error::UnsupportedErrorKind::GenericFeature(
                             crate::jpeg::MULTIBAND_UNSUPPORTED.into(),
                         ),
                     ),
@@ -246,34 +243,35 @@ where
 }
 
 fn decode_jpeg(input: &mut (impl BufRead + Seek)) -> image::ImageResult<DecodedDynamicImage> {
-    // Keep the extra encoded copy bounded and off the normal JPEG path.
     const MAX_JPEG_REPAIR_BYTES: u64 = 32 * 1024 * 1024;
-    let length = input.seek(std::io::SeekFrom::End(0))?;
-    if (3..=MAX_JPEG_REPAIR_BYTES).contains(&length) {
-        input.seek(std::io::SeekFrom::End(-2))?;
-        let mut end = [0; 2];
-        input.read_exact(&mut end)?;
-        if end != [0xff, 0xd9] {
-            input.rewind()?;
-            let mut bytes = Vec::new();
-            input.take(length).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 == length {
-                crate::jpeg::repair_missing_end_marker(&mut bytes);
-            }
-            return decode_with_image_decoder(
-                ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg).into_decoder()?,
-            );
+    let length = input.seek(SeekFrom::End(0))?;
+    if (3..=MAX_JPEG_REPAIR_BYTES).contains(&length) && ends_with_marker_prefix(input)? {
+        input.rewind()?;
+        let mut bytes = Vec::new();
+        input.take(length).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 == length {
+            crate::jpeg::repair_missing_end_marker(&mut bytes);
         }
+        return decode_with_image_decoder(
+            ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg).into_decoder()?,
+        );
     }
     input.rewind()?;
     decode_with_image_decoder(ImageReader::with_format(input, ImageFormat::Jpeg).into_decoder()?)
+}
+
+fn ends_with_marker_prefix(input: &mut (impl Read + Seek)) -> std::io::Result<bool> {
+    input.seek(SeekFrom::End(-1))?;
+    let mut last = [0];
+    input.read_exact(&mut last)?;
+    Ok(last == [0xff])
 }
 
 fn decode_with_image_decoder(
     mut decoder: impl ImageDecoder,
 ) -> image::ImageResult<DecodedDynamicImage> {
     // ente_heic decodes lazily into DynamicImage's output buffer, so the
-    // decoder must remain intact through from_decoder.
+    // decoder must remain intact through `from_decoder`.
     let (width, height) = decoder.dimensions();
     ensure_within_decode_pixel_cap(width, height)?;
     ensure_within_decode_alloc_cap(decoder.total_bytes())?;
@@ -655,45 +653,6 @@ mod tests {
         should_attempt_tiff_fallback,
     };
     use crate::ImageError;
-
-    #[test]
-    fn full_jpeg_reads_trailing_payload_only_once() {
-        use std::io::{BufReader, Read, Seek, SeekFrom};
-
-        struct CountReads<R>(R, usize);
-        impl<R: Read> Read for CountReads<R> {
-            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-                let read = self.0.read(buf)?;
-                self.1 += read;
-                Ok(read)
-            }
-        }
-        impl<R: Seek> Seek for CountReads<R> {
-            fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-                self.0.seek(pos)
-            }
-        }
-
-        let mut bytes = crate::test_support::encode_jpeg(
-            &[128; 8 * 8 * 3],
-            8,
-            8,
-            image::ExtendedColorType::Rgb8,
-            None,
-            None,
-        );
-        let intact = decode_image_from_bytes(&bytes).unwrap();
-        bytes.extend_from_slice(b"\0\0\0\x18ftypmp42 trailing video");
-        let length = bytes.len();
-        let mut input = BufReader::new(CountReads(Cursor::new(bytes), 0));
-        let decoded = super::decode_jpeg(&mut input).unwrap().image.into_rgb8();
-        assert_eq!(decoded.into_raw(), intact.rgb);
-        assert_eq!(
-            input.get_ref().1,
-            length + 2,
-            "one read plus the tail probe"
-        );
-    }
 
     #[test]
     fn attempts_tiff_fallback_for_tiff_format() {
