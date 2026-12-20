@@ -1,7 +1,13 @@
 import type { EnteFile } from "ente-media/file";
 import type { SearchSuggestion } from "ente-new/photos/services/search/types";
+import { SearchWorker } from "ente-new/photos/services/search/worker";
 import { expect, test, vi } from "vitest";
 import { createSearchResultsQueue } from "../src/components/gallery/sections/search/search-results-queue";
+
+vi.mock("comlink", () => ({ expose: vi.fn() }));
+vi.mock("ente-base/log-web", () => ({
+    logUnhandledErrorsAndRejectionsInWorker: vi.fn(),
+}));
 
 const suggestion = (label: string): SearchSuggestion => ({
     type: "fileName",
@@ -69,4 +75,27 @@ test("a failed request does not block a later search", async () => {
     await vi.waitFor(() => expect(failure).toHaveBeenCalledWith(error));
     queue.enqueue(suggestion("b"));
     await vi.waitFor(() => expect(result).toHaveBeenCalledOnce());
+});
+
+test("city searches skip far photos without reading their location again", async () => {
+    const farLatitude = vi.fn(() => 10);
+    const files = [50.089, 50.091, 10].map((latitude, id) => ({
+        id,
+        metadata: { latitude, longitude: 60 },
+    })) as EnteFile[];
+    Object.defineProperty(files[2]!.metadata, "latitude", { get: farLatitude });
+    const worker = new SearchWorker();
+    worker.setCollectionsAndFiles({
+        currentUserID: 1,
+        collections: [],
+        files,
+        collectionFiles: files,
+    });
+    const city = { name: "City", latitude: 50, longitude: 60 };
+    const sg: SearchSuggestion = { type: "city", label: "City", city };
+    expect(await worker.filterSearchableFilesMulti([sg, sg])).toEqual([
+        [[files[0]], sg],
+        [[files[0]], sg],
+    ]);
+    expect(farLatitude).toHaveBeenCalledOnce();
 });
