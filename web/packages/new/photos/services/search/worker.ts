@@ -89,7 +89,9 @@ export class SearchWorker {
     async filterSearchableFilesMulti(suggestions: SearchSuggestion[]) {
         const cf = this.collectionsAndFiles;
         const isWithinRadius = await radiusCheckIfNeeded(suggestions);
-        const latitudes = cf.files.map((f) => fileLocation(f)?.latitude ?? NaN);
+        const latitudes = suggestions.some((sg) => sg.type == "city")
+            ? cf.files.map((f) => fileLocation(f)?.latitude ?? NaN)
+            : [];
         const maxLatitudeDelta = defaultCityRadius / 100;
         const filesNear = (city: City) =>
             cf.files.filter(

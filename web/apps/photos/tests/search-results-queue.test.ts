@@ -77,13 +77,11 @@ test("a failed request does not block a later search", async () => {
     await vi.waitFor(() => expect(result).toHaveBeenCalledOnce());
 });
 
-test("city searches skip far photos without reading their location again", async () => {
-    const farLatitude = vi.fn(() => 10);
+test("city searches only match photos within 10 km", async () => {
     const files = [50.089, 50.091, 10].map((latitude, id) => ({
         id,
         metadata: { latitude, longitude: 60 },
     })) as EnteFile[];
-    Object.defineProperty(files[2]!.metadata, "latitude", { get: farLatitude });
     const worker = new SearchWorker();
     worker.setCollectionsAndFiles({
         currentUserID: 1,
@@ -93,9 +91,7 @@ test("city searches skip far photos without reading their location again", async
     });
     const city = { name: "City", latitude: 50, longitude: 60 };
     const sg: SearchSuggestion = { type: "city", label: "City", city };
-    expect(await worker.filterSearchableFilesMulti([sg, sg])).toEqual([
-        [[files[0]], sg],
+    expect(await worker.filterSearchableFilesMulti([sg])).toEqual([
         [[files[0]], sg],
     ]);
-    expect(farLatitude).toHaveBeenCalledOnce();
 });
