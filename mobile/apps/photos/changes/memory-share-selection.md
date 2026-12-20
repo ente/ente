@@ -1,0 +1,1 @@
+- Sharing a memory starts with all items selected.

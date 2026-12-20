@@ -102,9 +102,8 @@ class _MemoryShareSelectionSheetState
   @override
   void initState() {
     super.initState();
-    final file = _fileToReveal;
     _selectedFiles
-      ..selectAll(file == null ? _files.toSet() : {file})
+      ..selectAll(_items.toSet())
       ..addListener(_onSelectionChanged);
   }
 
@@ -403,22 +402,24 @@ class _MemoryShareSheetDivider extends StatelessWidget {
     final colors = context.componentColors;
     final line = colors.strokeDark;
     final fadedLine = line.withValues(alpha: 0);
-    return Row(
-      children: [
-        Expanded(child: _buildLine([fadedLine, line])),
-        Flexible(
-          flex: 2,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
-            child: Text(
-              context.strings.orShare,
-              textAlign: TextAlign.center,
-              style: TextStyles.body.copyWith(color: colors.textLight),
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Expanded(child: _buildLine([fadedLine, line])),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Spacing.md),
+              child: Text(
+                context.strings.orShare,
+                textAlign: TextAlign.center,
+                style: TextStyles.body.copyWith(color: colors.textLight),
+              ),
             ),
           ),
-        ),
-        Expanded(child: _buildLine([line, fadedLine])),
-      ],
+          Expanded(child: _buildLine([line, fadedLine])),
+        ],
+      ),
     );
   }
 

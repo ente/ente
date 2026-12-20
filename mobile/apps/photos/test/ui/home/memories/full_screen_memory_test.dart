@@ -488,12 +488,27 @@ void main() {
         collage: collage,
       );
       await tester.pumpAndSettle();
+      expect(find.text("Share 3 items"), findsOneWidget);
+      expect(
+        tester.getCenter(find.text("or share")).dx,
+        closeTo(
+          tester
+              .getCenter(
+                find.widgetWithText(ButtonComponent, "Share private link"),
+              )
+              .dx,
+          0.5,
+        ),
+      );
+      final tiles = find.byType(GalleryFileWidget);
+      await tester.tap(tiles.at(0));
+      await tester.tap(tiles.at(1));
+      await tester.pumpAndSettle();
       expect(find.text("Share 1 item"), findsOneWidget);
       for (final label in ["Share private link", "Video"]) {
         final button = find.widgetWithText(ButtonComponent, label);
         expect(tester.widget<ButtonComponent>(button).isDisabled, isTrue);
       }
-      final tiles = find.byType(GalleryFileWidget);
       if (addPhoto) {
         await tester.tap(tiles.last);
         await tester.pumpAndSettle();
@@ -518,7 +533,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   });
 
-  testWidgets("share actions return the selected originals", (tester) async {
+  testWidgets("share actions start with all items selected", (tester) async {
     tester.view.physicalSize =
         const Size(812, 375) * tester.view.devicePixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
@@ -529,7 +544,7 @@ void main() {
 
     for (final (label, action) in [
       ("Share private link", MemoryShareSheetAction.shareMemory),
-      ("Originals", MemoryShareSheetAction.shareItems),
+      ("Share 2 items", MemoryShareSheetAction.shareItems),
       ("Video", MemoryShareSheetAction.shareVideo),
     ]) {
       final result = showMemoryShareSelectionSheet(
@@ -540,13 +555,19 @@ void main() {
         collage: collage,
       );
       await tester.pumpAndSettle();
+      expect(find.text("3 selected"), findsOneWidget);
+      await tester.tap(find.byType(GalleryFileWidget).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ButtonComponent, label));
       await tester.pumpAndSettle();
 
       final selection = (await result)!;
       expect(selection.action, action);
-      expect(selection.selectedMemories, [memories.first]);
-      expect(selection.collage, isNull);
+      expect(selection.selectedMemories, [memories.last]);
+      expect(
+        selection.collage,
+        action == MemoryShareSheetAction.shareItems ? same(collage) : isNull,
+      );
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
@@ -616,10 +637,10 @@ void main() {
     addTearDown(() => localSettings.setInternalUserDisabled(false));
     await openMemory(tester, isActive: false);
     final viewer = find.byType(FullScreenMemory);
-    final memory = Memory(file, -1);
+    final memories = [Memory(file, -1), Memory(laterPhoto(), -1)];
     final result = showMemoryShareSelectionSheet(
       tester.element(viewer),
-      memories: [memory],
+      memories: memories,
       initialIndex: 0,
       canShareMemoryLink: true,
     );
@@ -628,9 +649,9 @@ void main() {
       find.widgetWithText(ButtonComponent, "Share memory"),
       findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(ButtonComponent, "Share 1 item"));
+    await tester.tap(find.widgetWithText(ButtonComponent, "Share 2 items"));
     await tester.pumpAndSettle();
-    expect((await result)!.selectedMemories, [memory]);
+    expect((await result)!.selectedMemories, memories);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
@@ -697,7 +718,7 @@ void main() {
 
     await tester.tap(find.byTooltip("Share"));
     await tester.pumpAndSettle();
-    expect(find.text("Share 1 item"), findsOneWidget);
+    expect(find.text("Share 2 items"), findsOneWidget);
     expect(player.playing, isFalse);
     final paused = progress(tester);
     await tester.pump(const Duration(seconds: 6));
