@@ -1,0 +1,1 @@
+- Reduced disk writes while the app is open with face recognition on. (@Wraient)

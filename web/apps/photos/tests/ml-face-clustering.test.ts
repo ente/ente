@@ -2,8 +2,10 @@ import type { EnteFile } from "ente-media/file";
 import {
     _clusterFaces,
     collectClusterFaceMetas,
+    reconcileClusters,
     type ClusterFaceMeta,
 } from "ente-new/photos/services/ml/cluster";
+import { saveFaceClusters } from "ente-new/photos/services/ml/db";
 import type { FaceIndex } from "ente-new/photos/services/ml/face";
 import { describe, expect, it, vi } from "vitest";
 
@@ -74,7 +76,7 @@ describe("ML face clustering memory-bounded loading", () => {
     });
 
     it("skips loading embeddings when all faces are already clustered", async () => {
-        mockSavedFaceClusters.mockResolvedValueOnce([
+        mockSavedFaceClusters.mockResolvedValue([
             { id: "cluster_existing", faces: ["1_0", "2_0"] },
         ]);
         const loadFaceIndexesForFileIDs = vi.fn();
@@ -95,6 +97,13 @@ describe("ML face clustering memory-bounded loading", () => {
             { id: "cluster_existing", faces: ["1_0", "2_0"] },
         ]);
         expect(modifiedClusterIDs.size).toBe(0);
+
+        await reconcileClusters(clusters, modifiedClusterIDs, "key");
+        expect(saveFaceClusters).not.toHaveBeenCalled();
+        await reconcileClusters(clusters, new Set(["cluster_existing"]), "key");
+        expect(saveFaceClusters).toHaveBeenCalledWith(clusters);
+        await reconcileClusters([], modifiedClusterIDs, "key");
+        expect(saveFaceClusters).toHaveBeenCalledWith([]);
     });
 
     it("loads embeddings on demand only for windows with unclustered faces", async () => {
