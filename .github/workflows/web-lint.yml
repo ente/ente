@@ -64,15 +64,6 @@ jobs:
 
             - run: npm run build:auth-extension
 
-            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-              with:
-                  name: ente-auth-extension
-                  path: web/apps/auth/dist/extension
-                  include-hidden-files: true
-                  if-no-files-found: error
-                  retention-days: 7
-                  overwrite: true
-
             - run: node scripts/lint.mjs
 
             - run: npm test
