@@ -13,7 +13,6 @@ import 'package:ente_auth/locale.dart';
 import 'package:ente_auth/services/auth_theme_preferences.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
 import 'package:ente_auth/services/autofill_service.dart';
-import 'package:ente_auth/services/billing_service.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/notification_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
@@ -232,9 +231,9 @@ List<Future<void> Function()> _initSteps() => [
   () async => _registerWindowsProtocol(),
   CryptoUtil.init,
   EnteAuthRust.init,
-  PreferenceService.instance.init,
-  CodeStore.instance.init,
-  CodeDisplayStore.instance.init,
+  () => PreferenceService.instance.init(),
+  () => CodeStore.instance.init(),
+  () => CodeDisplayStore.instance.init(),
   () => Configuration.instance.init([AuthenticatorDB.instance]),
   () => cleanupPickedImagesOnStartup(logger: _logger),
   () => Network.instance.init(Configuration.instance),
@@ -265,13 +264,12 @@ List<Future<void> Function()> _initSteps() => [
     }
   },
   () async => AutoFillService.initialize(),
-  AuthenticatorService.instance.init,
-  BillingService.instance.init,
-  NotificationService.instance.init,
-  UpdateService.instance.init,
-  IconUtils.instance.init,
+  () => AuthenticatorService.instance.init(),
+  () => NotificationService.instance.init(),
+  () => UpdateService.instance.init(),
+  () => IconUtils.instance.init(),
   AppIconSupport.init,
-  RemoteIconService.instance.init,
+  () => RemoteIconService.instance.init(),
   () async => AccountSettings.instance.init(host: Configuration.instance),
   () => LocalBackupService.instance.init(
     hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),
