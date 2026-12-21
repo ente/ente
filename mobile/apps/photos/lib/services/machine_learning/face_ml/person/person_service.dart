@@ -614,9 +614,12 @@ class PersonService {
       logger.finest("Skip fetching remote clusters in local gallery mode");
       return false;
     }
-    final int changedEntities = await entityService.syncEntity(
-      EntityType.cgroup,
-    );
+    int changedEntities = 0;
+    try {
+      changedEntities = await entityService.syncEntity(EntityType.cgroup);
+    } catch (e, s) {
+      logger.severe("Failed to sync cgroup entities", e, s);
+    }
     final bool changed = changedEntities > 0;
     final downloadedSyncTime = lastRemoteSyncTime();
     final appliedSyncTime = prefs.getInt(_appliedCGroupSyncTimeKey) ?? 0;

@@ -122,14 +122,7 @@ class EntityService {
     }
   }
 
-  Future<int> syncEntity(EntityType type) async {
-    try {
-      return await _remoteToLocalSync(type);
-    } catch (e) {
-      _logger.severe("Failed to sync entities", e);
-      return -1;
-    }
-  }
+  Future<int> syncEntity(EntityType type) => _remoteToLocalSync(type);
 
   int lastSyncTime(EntityType type) {
     return _prefs.getInt(_getEntityLastSyncTimePrefix(type)) ?? 0;
