@@ -85,7 +85,8 @@ jobs:
               run: |
                   release_version="$(jq -er '.version' manifest.json)"
                   echo "release_tag=auth-extension-v${release_version}-beta" >> "$GITHUB_OUTPUT"
-                  jq '.name += " (Beta)"' manifest.json > manifest.tmp
+                  jq --arg vn "${release_version}-beta (${GITHUB_SHA::7})" \
+                      '.name += " (Beta)" | .version_name = $vn' manifest.json > manifest.tmp
                   mv manifest.tmp manifest.json
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
