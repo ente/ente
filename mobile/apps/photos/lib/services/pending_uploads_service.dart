@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data' show Uint8List;
 
+import 'package:ente_frb/session.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:logging/logging.dart';
 import 'package:photos/models/file/file.dart';
@@ -8,7 +9,6 @@ import 'package:photos/models/metadata/file_magic.dart';
 import 'package:photos/services/authenticated_session.dart';
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/src/rust/api/pending_uploads_api.dart' as rust;
-import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 
 class PendingUpload {
   PendingUpload(this.file, this.createdAt);

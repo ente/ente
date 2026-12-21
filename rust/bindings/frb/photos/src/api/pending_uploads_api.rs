@@ -50,24 +50,15 @@ impl From<files::PendingFile> for PendingUploadFile {
             id: remote.id,
             owner_id: remote.owner_id,
             added_at: remote.collection_added_at(),
+            thumbnail_header: remote.thumbnail_decryption_header().map(str::to_owned),
+            file_size: remote.file_size(),
             encrypted_key: remote.encrypted_key,
             key_decryption_nonce: remote.key_decryption_nonce,
             file_header: remote.file.decryption_header,
-            thumbnail_header: remote
-                .extra
-                .get("thumbnail")
-                .and_then(|t| t["decryptionHeader"].as_str())
-                .map(str::to_owned),
             metadata_header: remote.metadata.decryption_header,
-            file_size: remote
-                .extra
-                .get("info")
-                .and_then(|i| i["fileSize"].as_i64()),
             metadata: file.documents.original,
             public_metadata: file.documents.public,
-            public_metadata_version: remote
-                .pub_magic_metadata
-                .and_then(|m| m.extra.get("version")?.as_i64()),
+            public_metadata_version: remote.pub_magic_metadata.and_then(|m| m.version()),
         }
     }
 }
