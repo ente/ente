@@ -51,6 +51,7 @@
     "description": "Message shown while logging out"
   },
   "merchandise": "ሸቐጥ",
+  "nextTotpTitle": "ቀጽሊ",
   "notes": "መዘኻኸሪታት",
   "oops": "ዉዉኡ",
   "@oops": {

@@ -2790,6 +2790,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Далее",
   "nHours": "{count} часов",
   "@nHours": {
     "placeholders": {

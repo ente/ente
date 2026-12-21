@@ -1578,6 +1578,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Volgende",
   "nightLights": "Neonnachten",
   "no": "Nee",
   "noChangesWereMade": "Er zijn geen wijzigingen aangebracht",

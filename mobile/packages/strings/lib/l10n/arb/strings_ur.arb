@@ -1665,6 +1665,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "اگلا",
   "nightLights": "نیین راتیں",
   "no": "نہیں",
   "noDefaultBackupFolder": "ڈیفالٹ بیک اپ فولڈر نہیں بنا سکا.",

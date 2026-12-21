@@ -480,6 +480,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Naslednja",
   "no": "Ne",
   "noDuplicates": "✨ Ni duplikatov",
   "noExifData": "Ni EXIF podatkov",

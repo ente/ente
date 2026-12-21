@@ -1668,6 +1668,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Sekantis",
   "no": "Ne",
   "noDefaultBackupFolder": "Nepavyko sukurti numatytosios atsarginės kopijos aplanko.",
   "noDeviceFound": "Įrenginys nerastas",

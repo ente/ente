@@ -1775,6 +1775,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Další",
   "nightLights": "Neonové noci",
   "no": "Ne",
   "noChangesWereMade": "Nebyly provedeny žádné změny",

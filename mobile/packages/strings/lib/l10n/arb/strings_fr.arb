@@ -2349,6 +2349,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Suivant",
   "nightLights": "Soirées néon",
   "no": "Non",
   "noAlbumsOnThisDevice": "Aucun album sur cet appareil",

@@ -285,6 +285,7 @@
   "@moderateStrength": {
     "description": "Moderate password strength label"
   },
+  "nextTotpTitle": "Seuraava",
   "no": "Ei",
   "noRecoveryKeyTitle": "Ei palautusavainta?",
   "@noRecoveryKeyTitle": {

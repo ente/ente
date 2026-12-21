@@ -722,6 +722,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "بعدی",
   "no": "خیر",
   "noDefaultBackupFolder": "ایجاد پوشهٔ پیش‌فرض نسخهٔ پشتیبان با خطا مواجه شد.",
   "noDeviceLimit": "هیچ‌کدام",

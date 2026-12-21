@@ -2754,6 +2754,7 @@
   "@next": {
     "description": "Next button label"
   },
+  "nextTotpTitle": "Sonraki",
   "nHours": "{count} saat",
   "@nHours": {
     "placeholders": {

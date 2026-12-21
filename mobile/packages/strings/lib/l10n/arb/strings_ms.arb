@@ -34,6 +34,7 @@
     "description": "Message shown while logging out"
   },
   "merchandise": "Barang dagangan",
+  "nextTotpTitle": "Seterusnya",
   "notes": "Nota",
   "notesLengthLimit": "Nota boleh mengandungi paling banyak {count} aksara",
   "@notesLengthLimit": {
