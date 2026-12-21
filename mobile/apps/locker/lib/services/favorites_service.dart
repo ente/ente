@@ -146,8 +146,6 @@ class FavoritesService {
     }
 
     _updateFavoriteFilesCache(files, favFlag: true);
-
-    _collectionService.sync().ignore();
   }
 
   Future<void> updateFavorites(List<EnteFile> files, bool favFlag) async {
@@ -161,8 +159,13 @@ class FavoritesService {
     final favCollection = await _getOrCreateFavoriteCollection();
     if (favFlag) {
       for (final file in files) {
-        await _collectionService.addToCollection(favCollection, file);
+        await _collectionService.addToCollection(
+          favCollection,
+          file,
+          runSync: false,
+        );
       }
+      await _collectionService.sync();
     } else {
       for (final file in files) {
         final currentCollections = await _collectionService
