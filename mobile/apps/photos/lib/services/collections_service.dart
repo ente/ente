@@ -177,9 +177,7 @@ class CollectionsService {
     bool shouldFireDeleteEvent = false;
     for (final collection in fetchedCollections) {
       if (collection.isDeleted) {
-        await _filesDB.deleteCollection(collection.id);
-        await _cleanupSocialData(collection.id);
-        await setCollectionSyncTime(collection.id, null);
+        await clearDeletedCollectionData(collection.id);
         if (_collectionIDToCollections.containsKey(collection.id)) {
           shouldFireDeleteEvent = true;
         }
@@ -1249,6 +1247,12 @@ class CollectionsService {
     sync().ignore();
     // not required once remote & local world are separate
     LocalSyncService.instance.syncAll().ignore();
+  }
+
+  Future<void> clearDeletedCollectionData(int collectionID) async {
+    await _filesDB.deleteCollection(collectionID);
+    await _cleanupSocialData(collectionID);
+    await setCollectionSyncTime(collectionID, null);
   }
 
   Future<void> _cleanupSocialData(int collectionID, {int attempt = 0}) async {

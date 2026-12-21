@@ -2,6 +2,7 @@ import "dart:io" show File, Platform;
 import "dart:math" as math show min;
 import "dart:typed_data" show Uint8List;
 
+import "package:dio/dio.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/services.dart" show PlatformException;
 import "package:logging/logging.dart";
@@ -10,6 +11,7 @@ import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
+import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/models/file/extensions/file_props.dart";
@@ -34,10 +36,10 @@ import "package:photos/services/sync/origin_fetch_tracker.dart";
 import "package:photos/src/rust/api/ml_db_api.dart" as rust_db;
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
 import "package:photos/utils/file_key.dart";
+import "package:photos/utils/ml_stale_recovery.dart";
 import "package:photos/utils/network_util.dart";
 
 final _logger = Logger("MlUtil");
-const _kMlStaleCleanupMaxIds = 5;
 
 enum MLMode { enteGallery, localGallery }
 
@@ -599,60 +601,93 @@ Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
   Map<int, FileMLInstruction> pendingIndex,
   MLDataDB mlDataDB,
 ) async {
-  final batchIds = pendingIndex.keys.toSet();
   try {
     return await _hydrate(pendingIndex.values, mlDataDB);
   } catch (e) {
     if (!_isRecoverableMlFetchForbidden(e)) rethrow;
 
     await CollectionsService.instance.sync();
-    final suspects = <int>{};
-    for (final id in batchIds) {
-      final collectionIds = await FilesDB.instance.getAllCollectionIDsOfFile(
-        id,
-      );
-      final hasAccess = collectionIds.any((cid) {
-        final c = CollectionsService.instance.getCollectionByID(cid);
-        return c != null && !c.isDeleted;
-      });
-      if (!hasAccess) suspects.add(id);
-    }
-    _logger.info(
-      "ML stale recovery: ${suspects.length}/${batchIds.length} suspects",
-    );
-    if (suspects.isEmpty) rethrow;
-    if (suspects.length > _kMlStaleCleanupMaxIds) {
-      _logger.severe(
-        "ML stale recovery aborted: ${suspects.length} suspects exceeds cap $_kMlStaleCleanupMaxIds",
-      );
-      rethrow;
-    }
 
-    final confirmed = <int>{};
-    for (final id in suspects) {
-      try {
-        await _hydrate([pendingIndex[id]!], mlDataDB);
-      } catch (e) {
-        if (!_isRecoverableMlFetchForbidden(e)) rethrow;
-        confirmed.add(id);
+    final pendingFiles = <PendingMlFileCollections>[];
+    final uncachedCollectionIDs = <int>{};
+    for (final entry in pendingIndex.entries) {
+      final collectionIds = await FilesDB.instance.getAllCollectionIDsOfFile(
+        entry.key,
+      );
+      pendingFiles.add((
+        uploadedFileID: entry.key,
+        instructionCollectionID: entry.value.file.collectionID,
+        currentCollectionIDs: collectionIds,
+      ));
+      for (final cid in collectionIds) {
+        final c = CollectionsService.instance.getCollectionByID(cid);
+        if (c == null || c.isDeleted) {
+          uncachedCollectionIDs.add(cid);
+        }
       }
     }
-    if (confirmed.isEmpty) rethrow;
 
-    final staleFiles = confirmed
-        .map((id) => pendingIndex.remove(id)?.file)
-        .whereType<EnteFile>()
-        .toList();
-    await FilesDB.instance.deleteMultipleUploadedFiles(confirmed.toList());
-    Bus.instance.fire(
-      LocalPhotosUpdatedEvent(
-        staleFiles,
-        type: EventType.deletedFromRemote,
-        source: "mlStaleFileCleanup",
-      ),
+    final probes = collectUncachedCollectionProbes(
+      pendingFiles,
+      uncachedCollectionIDs: uncachedCollectionIDs,
     );
+
+    final deadCollections = <int>{};
+    for (final MapEntry(key: cid, value: sampleFileId)
+        in probes.collectionSamples.entries) {
+      try {
+        await collectionsGateway.getFile(
+          collectionID: cid,
+          fileID: sampleFileId,
+        );
+      } on DioException catch (probeError) {
+        if (isCollectionNotAccessibleError(probeError)) {
+          deadCollections.add(cid);
+        } else if (!isFileMissingFromAlbumError(probeError)) {
+          rethrow;
+        }
+      }
+    }
+
+    final plan = planStaleCollectionPruning(
+      pendingFiles,
+      syncDroppedIds: probes.syncDroppedIds,
+      deadCollections: deadCollections,
+    );
+
+    if (deadCollections.isNotEmpty) {
+      for (final cid in deadCollections) {
+        await CollectionsService.instance.clearDeletedCollectionData(cid);
+      }
+      final staleFiles = [
+        for (final id in plan.staleFileIds) ?pendingIndex[id]?.file,
+      ];
+      Bus.instance.fire(
+        LocalPhotosUpdatedEvent(
+          staleFiles,
+          type: EventType.deletedFromRemote,
+          source: "mlStaleFileCleanup",
+        ),
+      );
+      for (final cid in deadCollections) {
+        Bus.instance.fire(
+          CollectionUpdatedEvent(
+            cid,
+            const [],
+            "mlStaleFileCleanup",
+            type: EventType.deletedFromRemote,
+          ),
+        );
+      }
+    }
+
+    if (plan.droppedIds.isEmpty) rethrow;
+    for (final id in plan.droppedIds) {
+      pendingIndex.remove(id);
+    }
     _logger.info(
-      "Pruned ${confirmed.length} stale ML IDs, retrying ${pendingIndex.length}",
+      "Pruned ${deadCollections.length} inaccessible collections "
+      "(${plan.droppedIds.length} dropped), retrying ${pendingIndex.length}",
     );
     if (pendingIndex.isEmpty) return [];
     return _hydrate(pendingIndex.values, mlDataDB);
@@ -677,9 +712,7 @@ Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
     return instructions.where((instruction) => instruction.pendingML).toList();
   }
   _logger.info("fetching embeddings for ${pendingIndex.length} files");
-  final hydrated = flagService.mLHydrationStaleFileRecovery
-      ? await _hydrateWithStaleFileRecovery(pendingIndex, mlDataDB)
-      : await _hydrate(pendingIndex.values, mlDataDB);
+  final hydrated = await _hydrateWithStaleFileRecovery(pendingIndex, mlDataDB);
   int found = 0;
   int absent = 0;
   int unavailable = 0;
