@@ -2692,9 +2692,9 @@ func TestStripeCancelSubAndDeleteCustomer(t *testing.T) {
 
 	t.Run("400 invalid_request_error aborts when subscription is active or retrieve fails", func(t *testing.T) {
 		for _, tc := range []struct {
-			name          string
-			retrieveCode  int
-			retrieveBody  map[string]any
+			name         string
+			retrieveCode int
+			retrieveBody map[string]any
 		}{
 			{
 				name:         "active subscription",
