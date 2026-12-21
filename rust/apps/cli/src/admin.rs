@@ -209,8 +209,8 @@ async fn update_subscription(
     let after = SubscriptionView::new(subscription)?;
     eprintln!(
         "Storage: {} -> {}\nExpires: {} -> {}",
-        output::storage_size(before.storage_bytes),
-        output::storage_size(after.storage_bytes),
+        output::storage_size(before.storage),
+        output::storage_size(after.storage),
         before.expires_at,
         after.expires_at
     );

@@ -174,8 +174,8 @@ fn referrals_show_earned_and_usable_storage() -> TestResult {
             let report = invitee.json(&args);
             assert_eq!(report["enableApplyCode"], false);
             assert_eq!(report["hasAppliedCode"], true);
-            assert_eq!(report["earnedBytes"], 10 * GB);
-            assert_eq!(report["usableBytes"], 5 * GB);
+            assert_eq!(report["earnedStorage"], 10 * GB);
+            assert_eq!(report["usableStorage"], 5 * GB);
             Ok(())
         })
     })
@@ -203,18 +203,20 @@ fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
             login(&home, "photos", &email, &["--host", origin, "--no-input"]);
             let usage = home.json(&["photos", "usage"]);
             assert_eq!(usage["email"], email);
-            assert_eq!(usage["files"], 1);
-            assert_eq!(usage["planBytes"], 10 * GB);
+            assert_eq!(usage["userFileCount"], 1);
+            assert_eq!(usage["planStorage"], 10 * GB);
             assert_eq!(usage["planActive"], true);
             assert_eq!(usage["family"], Value::Null);
             let (used, total, bonus) = (
-                usage["usedBytes"].as_i64().unwrap(),
-                usage["totalBytes"].as_i64().unwrap(),
-                usage["bonusBytes"].as_i64().unwrap(),
+                usage["usedStorage"].as_i64().unwrap(),
+                usage["storageLimit"].as_i64().unwrap(),
+                usage["bonusStorage"].as_i64().unwrap(),
             );
             assert!(used >= original.len() as i64, "{usage}");
             assert_eq!(total, 10 * GB + bonus);
-            assert_eq!(usage["freeBytes"], total - used);
+            assert_eq!(usage["userStorage"], used);
+            assert_eq!(usage["remainingStorage"], total - used);
+            assert_eq!(usage["userAvailableStorage"], total - used);
             login(&home, "locker", &email, &[]);
             let locker = home.json(&["locker", "usage"]);
             assert_eq!(locker["usedFileCount"], 0);
@@ -227,7 +229,7 @@ fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
             let expired = home.json(&["photos", "usage"]);
             assert_eq!(expired["planActive"], false);
             assert_eq!(expired["planExpiresAt"], "1970-01-01T00:00:00.000001Z");
-            assert_eq!(expired["totalBytes"], total);
+            assert_eq!(expired["storageLimit"], total);
             let plain = String::from_utf8(success(home.run(&["photos", "usage"])).stdout)?;
             assert!(plain.contains("Status  expired\n"), "{plain}");
             Ok(())
