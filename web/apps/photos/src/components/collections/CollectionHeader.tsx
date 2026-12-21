@@ -274,7 +274,8 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
     const onPrint =
         photobookURL &&
         activeCollection &&
-        isAlbumSummary(collectionSummary) &&
+        (isAlbumSummary(collectionSummary) ||
+            collectionSummaryType == "userFavorites") &&
         !isHiddenCollection(activeCollection) &&
         !collectionSummary.attributes.has("archived")
             ? () => onCollectionPrint(photobookURL)

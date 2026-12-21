@@ -218,13 +218,16 @@ class BookStars extends CustomPainter {
   final Animation<double> clock;
   final bool light;
 
-  static final _gleam = Path()
+  static final gleam = Path()
     ..moveTo(0, -1.06)
     ..cubicTo(.12, -.31, .27, -.15, .84, 0)
     ..cubicTo(.27, .15, .12, .31, 0, 1.06)
     ..cubicTo(-.12, .31, -.27, .15, -.84, 0)
     ..cubicTo(-.27, -.15, -.12, -.31, 0, -1.06)
     ..close();
+
+  @override
+  bool hitTest(Offset position) => false;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -251,7 +254,7 @@ class BookStars extends CustomPainter {
       canvas.rotate((angle + 11 * drift) * math.pi / 180);
       canvas.scale(radius * (.66 + .38 * beat + .19 * beat * beat * beat));
       canvas.drawPath(
-        _gleam,
+        gleam,
         Paint()..color = color.withValues(alpha: .67 + .33 * beat),
       );
       canvas.restore();

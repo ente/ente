@@ -139,6 +139,17 @@ class _PhotobookSheetState extends State<_PhotobookSheet> {
             return Stack(
               fit: StackFit.passthrough,
               children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: stageHeight / 2,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () => Navigator.pop(context),
+                  ),
+                ),
                 Padding(
                   padding: EdgeInsets.only(top: stageHeight / 2),
                   child: BottomSheetComponent(

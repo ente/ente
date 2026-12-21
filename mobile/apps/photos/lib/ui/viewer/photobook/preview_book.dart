@@ -131,7 +131,6 @@ class _PreviewBookState extends State<PreviewBook>
           onIncrease: current < _last ? () => _step(1) : null,
           onDecrease: current > 0 ? () => _step(-1) : null,
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             onTapUp: (d) => _step(
               pos == 0 ||

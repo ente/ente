@@ -84,6 +84,7 @@ import "package:photos/ui/viewer/gallery/state/search_filter_data_provider.dart"
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/photobook/book_binding.dart";
+import "package:photos/ui/viewer/photobook/photobook_button_stars.dart";
 import "package:photos/ui/viewer/photobook/preview_book.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
@@ -100,7 +101,10 @@ void main() {
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({"remote_flags": "{}"});
+    SharedPreferences.setMockInitialValues({
+      "remote_flags": "{}",
+      "ls.photobook_opened": true,
+    });
     final preferences = await SharedPreferences.getInstance();
     final dio = Dio()
       ..interceptors.add(
@@ -369,6 +373,7 @@ void main() {
         await tester.tap(find.byTooltip("More"));
         await tester.pumpAndSettle();
         expect(find.byType(BottomSheetComponent), findsOneWidget);
+        expect(find.text("Make a photobook"), findsNothing);
 
         await _disposeAlbum(tester);
         await _pumpAlbum(tester, collection);
@@ -520,6 +525,63 @@ void main() {
     await _disposeAlbum(tester);
   });
 
+  testWidgets(
+    "the photobook stars disappear across albums after the first tap",
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove("ls.photobook_opened");
+      final file = _file(1);
+      final otherFile = _file(2)..collectionID = 2;
+      await tester.runAsync(
+        () => FilesDB.instance.insertMultiple([file, otherFile]),
+      );
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file, count: 1);
+      final stars = find.byType(PhotobookButtonStars);
+      expect(stars, findsOneWidget);
+      await tester.tap(find.byTooltip("Make a photobook"));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PreviewBook), findsOneWidget);
+      await _disposeAlbum(tester);
+
+      await prefs.reload();
+      expect(LocalSettings(prefs).hasOpenedPhotobook, isTrue);
+      await _pumpAlbum(tester, _collection().copyWith(id: 2));
+      await _expectCover(tester, otherFile, count: 1);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byTooltip("Make a photobook"), findsOneWidget);
+      expect(stars, findsNothing);
+      await _disposeAlbum(tester);
+    },
+  );
+
+  testWidgets("Favorites opens the photobook and a backdrop tap closes it", (
+    tester,
+  ) async {
+    final file = _file(1);
+    await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
+    await _pumpAlbum(
+      tester,
+      _collection().copyWith(type: CollectionType.favorites),
+    );
+    await _expectCover(tester, file, count: 1);
+    await tester.tap(find.byTooltip("Make a photobook"));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final preview = find.byType(PreviewBook);
+    final stage = tester.getRect(preview);
+    await tester.tapAt(stage.bottomLeft + const Offset(8, -8));
+    await tester.pump();
+    expect(preview, findsOneWidget);
+    await tester.tapAt(stage.topCenter + const Offset(0, 8));
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(find.byTooltip("Make a photobook"), findsOneWidget);
+    await _disposeAlbum(tester);
+  });
+
   testWidgets("a video-only album shows the photobook cover and hint", (
     tester,
   ) async {
@@ -574,6 +636,19 @@ void main() {
       await _pumpAlbum(tester, _collection());
       await _expectCover(tester, file, count: 1);
       expect(find.byTooltip("Make a photobook"), findsOneWidget);
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      final labels = find.descendant(
+        of: find.byType(BottomSheetComponent),
+        matching: find.byType(Text),
+      );
+      expect(tester.widgetList<Text>(labels).last.data, "Make a photobook");
+      final menuItem = find.text("Make a photobook");
+      await tester.ensureVisible(menuItem);
+      await tester.tap(menuItem);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PreviewBook), findsOneWidget);
       await _disposeAlbum(tester);
     },
   );
