@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/ente/stacktrace"
-	"github.com/stripe/stripe-go/v72"
-	"github.com/stripe/stripe-go/v72/client"
+	"github.com/stripe/stripe-go/v87"
 )
 
 const (
@@ -55,7 +54,7 @@ type BillingPlansPerCountry map[string][]BillingPlan
 
 type BillingPlansPerAccount map[StripeAccountCountry]BillingPlansPerCountry
 
-type StripeClientPerAccount map[StripeAccountCountry]*client.API
+type StripeClientPerAccount map[StripeAccountCountry]*stripe.Client
 
 const (
 	StripeIN StripeAccountCountry = "IN"
