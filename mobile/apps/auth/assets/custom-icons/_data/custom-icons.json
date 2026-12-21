@@ -2384,6 +2384,11 @@
       "fill": true
     },
     {
+      "title": "Posta Tudo",
+      "slug": "postatudo",
+      "hex": "7751FC"
+    },
+    {
       "title": "Posteo",
       "fill": true
     },
