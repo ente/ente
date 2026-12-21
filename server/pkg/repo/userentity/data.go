@@ -179,5 +179,8 @@ func convertRowsToEntityData(rows *sql.Rows) ([]model.EntityData, error) {
 		}
 		result = append(result, entity)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "failed to iterate user entity rows")
+	}
 	return result, nil
 }

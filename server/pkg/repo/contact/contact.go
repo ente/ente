@@ -290,6 +290,9 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, sinceTime int64,
 		}
 		entities = append(entities, *entity)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "failed to iterate contact diff rows")
+	}
 	return entities, nil
 }
 

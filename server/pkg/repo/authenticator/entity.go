@@ -131,5 +131,8 @@ func convertRowsToToptEntity(rows *sql.Rows) ([]model.Entity, error) {
 		}
 		result = append(result, entity)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "failed to iterate authenticator entity rows")
+	}
 	return result, nil
 }
