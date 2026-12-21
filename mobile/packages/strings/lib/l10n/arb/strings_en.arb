@@ -424,6 +424,10 @@
       }
     }
   },
+  "authStartupErrorMessage": "Ente Auth ran into an error while starting up. Please try again, or copy the error details and send them to support@ente.com if the problem continues.",
+  "authStartupErrorTitle": "Couldn't start Ente Auth",
+  "authStartupKeyringErrorMessage": "Ente Auth couldn't access your system keyring. Unlock or start your keyring service (such as GNOME Keyring or KWallet), or check whichever app provides your desktop secret service, then try again.",
+  "authStartupRetryFailed": "Still couldn't start. Please try again.",
   "authToChangeEmailVerificationSetting": "Please authenticate to change email verification",
   "authToChangeLockscreenSetting": "Please authenticate to change lockscreen setting",
   "authToChangeYourEmail": "Please authenticate to change your email",
@@ -838,6 +842,7 @@
     "description": "Button to copy email address to clipboard"
   },
   "copyEmbedHtml": "Copy embed HTML",
+  "copyErrorDetails": "Copy error details",
   "copyLink": "Copy link",
   "copyPageText": "Copy page text",
   "copyText": "Copy text",
@@ -3068,6 +3073,7 @@
   "openFile": "Open file",
   "openInAnotherApp": "Open in another app",
   "openLink": "Open link",
+  "openLogsFolder": "Open logs folder",
   "openSettings": "Open settings",
   "openstreetmapContributors": "OpenStreetMap contributors",
   "optionalAsShortAsYouLike": "Optional, as short as you like...",
