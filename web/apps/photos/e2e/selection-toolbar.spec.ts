@@ -127,9 +127,6 @@ for (const { contents, names, canPrint, livePhoto } of [
     test(`photobook toolbar and menu actions in ${contents} albums`, async ({
         page,
     }) => {
-        await page.route("**/remote-store/feature-flags", (route) =>
-            route.fulfill({ json: { internalUser: true } }),
-        );
         await signUp(page, createAccount());
         const [photo] = await testPhotos(page, 1);
         const video = {
