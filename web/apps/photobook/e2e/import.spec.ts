@@ -658,12 +658,18 @@ test.describe("mobile photobook preview", () => {
         );
     });
 
-    test("one tap opens the cover to the first spread", async ({ page }) => {
+    test("one tap opens the cover and Continue opens delivery", async ({
+        page,
+    }) => {
         const { url } = await photosAlbum(page);
         await page.clock.install();
         await page.goto(url);
         const preview = page.getByRole("main", { name: /Photobook preview/ });
         await expect(preview).toHaveAccessibleName("Photobook preview: Cover");
+        await page.clock.fastForward(10_000);
+        await expect(
+            page.getByRole("dialog", { name: "Check delivery" }),
+        ).toBeHidden();
         await expect(
             preview.getByRole("button", { name: "Previous spread" }),
         ).toBeDisabled();
@@ -677,5 +683,11 @@ test.describe("mobile photobook preview", () => {
         );
         await page.clock.runFor(1200);
         await expect(preview).toHaveAccessibleName("Photobook preview: 1");
+        await page.getByRole("button", { name: "Continue", exact: true }).tap();
+        await expect(
+            page
+                .getByRole("dialog", { name: "Choose a destination" })
+                .getByRole("combobox", { name: "Country or region" }),
+        ).toBeVisible();
     });
 });

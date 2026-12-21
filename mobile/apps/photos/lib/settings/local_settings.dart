@@ -97,6 +97,7 @@ class LocalSettings {
   static const _albumSlideshowBlurredBackgroundKey =
       "album_slideshow.blurred_background";
   static const _albumSlideshowRandomOrderKey = "album_slideshow.random_order";
+  static const _photobookOpenedKey = "ls.photobook_opened";
   static const onGuestViewKey = "on_guest_view";
   static const _hasConfiguredLinksInAppPermissionKey =
       "has_configured_links_in_app_permission";
@@ -174,6 +175,11 @@ class LocalSettings {
   }
 
   LocalSettings(this._prefs);
+
+  bool get hasOpenedPhotobook => _prefs.getBool(_photobookOpenedKey) ?? false;
+
+  Future<void> markPhotobookOpened() =>
+      _prefs.setBool(_photobookOpenedKey, true);
 
   bool _getFlag(LocalGalleryFlag flag) {
     final bitmap = _prefs.getInt(_kLocalGalleryFlags) ?? 0;
