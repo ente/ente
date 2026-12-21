@@ -464,10 +464,11 @@ fn overlapping_pages_resume_and_read_only_the_final_current_set() {
     rows[0]["encryptedData"] = json!("unreadable until permanently deleted");
     rows[4998]["encryptedData"] = json!("unreadable until replaced");
     rows.push(deleted(5000, 20));
+    rows.push(entity(5001, 20, &json!(URI), &key));
     let first = page(&mut server, 0, rows);
     let interrupted = server
         .mock("GET", "/authenticator/entity/diff")
-        .match_query(Matcher::UrlEncoded("sinceTime".into(), "19".into()))
+        .match_query(Matcher::UrlEncoded("sinceTime".into(), "20".into()))
         .with_status(400)
         .create();
     let failed = home.run(EXPORT);
@@ -481,13 +482,8 @@ fn overlapping_pages_resume_and_read_only_the_final_current_set() {
     assert!(failure(&offline).contains("incomplete"));
     let second = page(
         &mut server,
-        19,
-        vec![
-            deleted(5000, 20),
-            entity(5001, 20, &json!(URI), &key),
-            deleted(1, 21),
-            entity(4999, 21, &json!(URI), &key),
-        ],
+        20,
+        vec![deleted(1, 21), entity(4999, 21, &json!(URI), &key)],
     );
     let result = success(home.run(EXPORT));
     assert_eq!(result.stdout, format!("{URI}\n").repeat(4999).as_bytes());
@@ -522,19 +518,11 @@ fn key_resets_and_unadvanceable_pages_cannot_publish_stale_data() {
 
     let next_key = Key::generate();
     let next = key_response(&mut server, &next_key);
-    let template = entity(1, 10, &json!(URI), &next_key);
-    let rows: Vec<_> = (1..=5000)
-        .map(|id| {
-            let mut row = template.clone();
-            row["id"] = json!(Uuid::from_u128(id));
-            row
-        })
-        .collect();
-    let first = page(&mut server, 0, rows);
+    let first = page(&mut server, 0, vec![entity(1, 0, &json!(URI), &next_key)]);
     let failed = home.run(EXPORT);
     let stderr = failure(&failed);
     assert!(stderr.contains("cannot finish syncing Auth codes"));
-    assert!(stderr.contains("a full page shares one timestamp"));
+    assert!(stderr.contains("entity is not newer than the cursor"));
     assert!(failed.stdout.is_empty());
     assert!(
         failure(&home.command(EXPORT).arg("--offline").output().unwrap()).contains("incomplete")

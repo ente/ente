@@ -26,8 +26,5 @@ export const applyDiffPage = (
         else entities.set(change.id, EncryptedEntity.parse(change));
     }
 
-    const hasMore = diff.length >= limit;
-    if (hasMore && diff.every((change) => change.updatedAt === newest))
-        throw new Error("Auth sync page shares a single timestamp");
-    return { entities, nextCursor: hasMore ? newest - 1 : newest, hasMore };
+    return { entities, nextCursor: newest, hasMore: diff.length >= limit };
 };
