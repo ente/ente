@@ -5502,5 +5502,7 @@
     }
   },
   "notEnoughStorageTitle": "Not enough storage",
-  "notEnoughStorageBody": "You do not have enough free space on Ente to add new photos. Free up space or upgrade to keep adding."
+  "notEnoughStorageBody": "You do not have enough free space on Ente to add new photos. Free up space or upgrade to keep adding.",
+  "allowFullPhotoAccess": "Allow full photo access",
+  "backupPausedAllowFullPhotoAccess": "Backup is paused. Allow full access to photos and videos so Ente can preserve location data."
 }
