@@ -134,3 +134,71 @@ func assertFileDataExists(t *testing.T, repo *Repository, row enteFileData.Row, 
 		t.Fatalf("file_data existence = %v, want %v", got, want)
 	}
 }
+
+func TestGetFDForUserKeepsTimestampTiesTogether(t *testing.T) {
+	testutil.WithServerRoot(t)
+
+	db := testutil.RequireTestDB(t)
+	_, err := db.Exec(`DELETE FROM file_data`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := db.Exec(`DELETE FROM file_data`)
+		require.NoError(t, err)
+	})
+
+	const (
+		userID      = int64(10)
+		otherUserID = int64(20)
+	)
+	insert := func(fileID int64, owner int64, updatedAt int64) {
+		t.Helper()
+		_, err := db.ExecContext(t.Context(), `
+			INSERT INTO file_data (file_id, user_id, data_type, size, latest_bucket, is_deleted, created_at, updated_at)
+			VALUES ($1, $2, $3, 1, 'b2-eu-cen', FALSE, $4, $4)`,
+			fileID, owner, string(ente.MlData), updatedAt,
+		)
+		require.NoError(t, err)
+	}
+
+	insert(1, userID, 100)
+	insert(2, userID, 200)
+	insert(3, userID, 200)
+	insert(4, userID, 200)
+	insert(5, userID, 300)
+	insert(6, otherUserID, 200)
+
+	repo := &Repository{DB: db}
+	ctx := t.Context()
+
+	page1, err := repo.GetFDForUser(ctx, userID, 0, 2)
+	require.NoError(t, err)
+	require.Len(t, page1, 4)
+	require.Equal(t, int64(1), page1[0].FileID)
+	require.Equal(t, int64(100), page1[0].UpdatedAt)
+	require.ElementsMatch(t, []int64{2, 3, 4}, []int64{page1[1].FileID, page1[2].FileID, page1[3].FileID})
+	for i := 1; i < len(page1); i++ {
+		require.GreaterOrEqual(t, page1[i].UpdatedAt, page1[i-1].UpdatedAt)
+		require.Equal(t, int64(200), page1[i].UpdatedAt)
+		require.Equal(t, userID, page1[i].UserID)
+	}
+
+	page2, err := repo.GetFDForUser(ctx, userID, 200, 2)
+	require.NoError(t, err)
+	require.Len(t, page2, 1)
+	require.Equal(t, int64(5), page2[0].FileID)
+	require.Equal(t, int64(300), page2[0].UpdatedAt)
+
+	tiedPage, err := repo.GetFDForUser(ctx, userID, 100, 2)
+	require.NoError(t, err)
+	require.Len(t, tiedPage, 3)
+	require.ElementsMatch(t, []int64{2, 3, 4}, []int64{tiedPage[0].FileID, tiedPage[1].FileID, tiedPage[2].FileID})
+	for _, status := range tiedPage {
+		require.Equal(t, int64(200), status.UpdatedAt)
+		require.Equal(t, userID, status.UserID)
+	}
+
+	afterTied, err := repo.GetFDForUser(ctx, userID, 200, 2)
+	require.NoError(t, err)
+	require.Len(t, afterTied, 1)
+	require.Equal(t, int64(5), afterTied[0].FileID)
+}

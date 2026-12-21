@@ -241,7 +241,7 @@ void main() {
     },
   );
 
-  test('sync clamps overlap retries to the server page cap', () async {
+  test('sync advances directly past a full tied page', () async {
     final firstPage = <ContactRecord>[
       for (var i = 0; i < 5000; i++)
         ContactRecord(
@@ -259,20 +259,35 @@ void main() {
       if (sinceTime == 0) {
         return firstPage;
       }
-      if (sinceTime == 19 && limit == 5000) {
-        return firstPage;
-      }
       return const [];
     };
 
     await service.open(userId: 1);
 
-    await expectLater(service.sync(), throwsStateError);
+    final synced = await service.sync();
 
-    expect(remote.diffSinceTimes.first, 0);
-    expect(remote.diffSinceTimes.skip(1), everyElement(19));
-    expect(remote.diffLimits.first, 5000);
-    expect(remote.diffLimits.every((limit) => limit <= 5000), isTrue);
+    expect(synced, hasLength(5000));
+    expect(remote.diffSinceTimes, [0, 20]);
+    expect(remote.diffLimits, [5000, 5000]);
+  });
+
+  test('sync throws when a page does not advance the cursor', () async {
+    remote.diffHandler = (sinceTime, limit) async => const [
+      ContactRecord(
+        id: 'ct_stale',
+        contactUserId: 2,
+        email: 'stale@test.test',
+        name: 'Stale',
+        profilePictureAttachmentId: null,
+        isDeleted: false,
+        createdAt: 10,
+        updatedAt: 0,
+      ),
+    ];
+
+    await service.open(userId: 1);
+
+    await expectLater(service.sync(), throwsStateError);
   });
 }
 

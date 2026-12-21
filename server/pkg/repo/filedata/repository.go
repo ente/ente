@@ -177,7 +177,7 @@ func (r *Repository) GetFDForUser(ctx context.Context, userID int64, lastUpdated
 	rows, err := r.DB.QueryContext(ctx, `SELECT file_id, user_id, data_type, size, is_deleted, obj_id, obj_nonce, updated_at
 										FROM file_data
 										WHERE user_id = $1 AND updated_at > $2 ORDER BY updated_at  
-										LIMIT $3`, userID, lastUpdatedAt, limit)
+										FETCH FIRST ($3) ROWS WITH TIES`, userID, lastUpdatedAt, limit)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}

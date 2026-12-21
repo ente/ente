@@ -210,13 +210,13 @@ fn discover_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_cur
     let not_synced = "no local machine learning data; run the command online first";
     let first_page = removals(1..=5000);
     let full = statuses(&mut server, 0, &first_page, 2);
-    let cut_off = failing_statuses(&mut server, 4999);
+    let cut_off = failing_statuses(&mut server, 5000);
 
     failure(&home.run(&["photos", "discover", "list"]));
     assert!(failure(&home.run(&["--offline", "photos", "discover", "list"])).contains(not_synced));
     cut_off.assert();
     cut_off.remove();
-    let rest = statuses(&mut server, 4999, &[first_page[4999].clone()], 1);
+    let rest = statuses(&mut server, 5000, &[], 1);
 
     assert_eq!(home.json(&["photos", "discover", "list"]), json!([]));
     assert_eq!(
@@ -236,7 +236,7 @@ fn discover_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_cur
     );
 
     let later = statuses(&mut server, 5000, &removals(5001..=10000), 1);
-    let later_cut_off = failing_statuses(&mut server, 9999);
+    let later_cut_off = failing_statuses(&mut server, 10000);
     failure(&home.run(&["photos", "discover", "list"]));
     assert_eq!(
         home.json(&["--offline", "photos", "discover", "list"]),
@@ -244,7 +244,7 @@ fn discover_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_cur
     );
     later_cut_off.assert();
     later_cut_off.remove();
-    let resumed = statuses(&mut server, 9999, &[], 1);
+    let resumed = statuses(&mut server, 10000, &[], 1);
     assert_eq!(home.json(&["photos", "discover", "list"]), json!([]));
 
     albums.assert();
