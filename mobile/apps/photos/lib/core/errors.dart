@@ -45,7 +45,7 @@ class WiFiUnavailableError extends Error implements LocallyHandledError {
       : "WiFiUnavailableError: $message";
 }
 
-class SyncStopRequestedError extends Error {}
+class SyncStopRequestedError extends Error implements LocallyHandledError {}
 
 class NoActiveSubscriptionError extends Error implements LocallyHandledError {}
 
@@ -74,7 +74,7 @@ class LockAlreadyAcquiredError extends Error {}
 
 class LockFreedError extends Error {}
 
-class UnauthorizedError extends Error {}
+class UnauthorizedError extends Error implements LocallyHandledError {}
 
 class RequestCancelledError extends Error {}
 
@@ -96,7 +96,7 @@ class AutomaticShareRecipientNotEligibleError extends Error {}
 
 class LinkEditNotAllowedError extends Error {}
 
-class NoMediaLocationAccessError extends Error {}
+class NoMediaLocationAccessError extends Error implements LocallyHandledError {}
 
 class MultiPartFileMissingError implements Exception {
   final String message;
