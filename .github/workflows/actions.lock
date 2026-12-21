@@ -47,11 +47,11 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'github/codeql-action@819595899d1cfe1cc8699600736abce75d59edb3'
+        - 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
     '.github/workflows/codex-review.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
-        - 'openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114'
+        - 'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11'
     '.github/workflows/copycat-db-release.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/dependabot-follow-up.yml':
@@ -60,7 +60,7 @@ workflows:
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114'
+        - 'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11'
     '.github/workflows/dependency-review.yml':
         - 'actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec'
     '.github/workflows/deploy-web-apps.yml':
@@ -165,7 +165,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
-        - 'openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114'
+        - 'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11'
     '.github/workflows/repo-lint.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
@@ -321,9 +321,9 @@ dependencies:
         commit: 'sha1-c056ce8775da27bb0648edc1b2164349b2a25cc0'
         owner_id: 861398
         repo_id: 258521306
-    'github/codeql-action@819595899d1cfe1cc8699600736abce75d59edb3':
-        ref: 'v4.39.6'
-        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
+    'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c':
+        ref: 'v4.39.7'
+        commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
     'ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd':
@@ -331,9 +331,9 @@ dependencies:
         commit: 'sha1-339a81892b84b4eeb0f6e744e4574d79d0d9b8dd'
         owner_id: 5712756
         repo_id: 204020546
-    'openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114':
-        ref: 'v1.15'
-        commit: 'sha1-7c536bb5d85a1862fb9196883f1e73ac7f857114'
+    'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11':
+        ref: 'v1.16'
+        commit: 'sha1-72a8252ca7bc8723ad872daa57b92783c378dc11'
         owner_id: 14957082
         repo_id: 1068091251
         uses:
