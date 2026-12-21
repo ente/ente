@@ -2,6 +2,7 @@ import "dart:io" show File, Platform;
 import "dart:math" as math show min;
 import "dart:typed_data" show Uint8List;
 
+import "package:dio/dio.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/services.dart" show PlatformException;
 import "package:logging/logging.dart";
@@ -37,7 +38,6 @@ import "package:photos/utils/file_key.dart";
 import "package:photos/utils/network_util.dart";
 
 final _logger = Logger("MlUtil");
-const _kMlStaleCleanupMaxIds = 5;
 
 enum MLMode { enteGallery, localGallery }
 
@@ -595,64 +595,102 @@ Uint8List? _fileKeyOrNull(EnteFile file) {
   }
 }
 
+bool _isCollectionNotAccessible(DioException e) =>
+    e.response?.statusCode == 403 &&
+    e.response?.data is Map &&
+    (e.response!.data as Map)['code'] == 'COLLECTION_NOT_ACCESSIBLE';
+
+bool _isFileMissingFromAlbum(DioException e) =>
+    (e.response?.statusCode == 404 || e.response?.statusCode == 410) &&
+    e.response?.data is Map &&
+    (e.response!.data as Map)['code'] == 'FILE_NOT_FOUND_IN_ALBUM';
+
 Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
   Map<int, FileMLInstruction> pendingIndex,
   MLDataDB mlDataDB,
 ) async {
-  final batchIds = pendingIndex.keys.toSet();
   try {
     return await _hydrate(pendingIndex.values, mlDataDB);
   } catch (e) {
     if (!_isRecoverableMlFetchForbidden(e)) rethrow;
 
     await CollectionsService.instance.sync();
-    final suspects = <int>{};
-    for (final id in batchIds) {
+
+    final uncachedCollectionSamples = <int, int>{};
+    for (final id in pendingIndex.keys) {
       final collectionIds = await FilesDB.instance.getAllCollectionIDsOfFile(
         id,
       );
-      final hasAccess = collectionIds.any((cid) {
+      for (final cid in collectionIds) {
         final c = CollectionsService.instance.getCollectionByID(cid);
-        return c != null && !c.isDeleted;
-      });
-      if (!hasAccess) suspects.add(id);
-    }
-    _logger.info(
-      "ML stale recovery: ${suspects.length}/${batchIds.length} suspects",
-    );
-    if (suspects.isEmpty) rethrow;
-    if (suspects.length > _kMlStaleCleanupMaxIds) {
-      _logger.severe(
-        "ML stale recovery aborted: ${suspects.length} suspects exceeds cap $_kMlStaleCleanupMaxIds",
-      );
-      rethrow;
-    }
-
-    final confirmed = <int>{};
-    for (final id in suspects) {
-      try {
-        await _hydrate([pendingIndex[id]!], mlDataDB);
-      } catch (e) {
-        if (!_isRecoverableMlFetchForbidden(e)) rethrow;
-        confirmed.add(id);
+        if (c == null || c.isDeleted) {
+          uncachedCollectionSamples.putIfAbsent(cid, () => id);
+        }
       }
     }
-    if (confirmed.isEmpty) rethrow;
+    if (uncachedCollectionSamples.isEmpty) rethrow;
 
-    final staleFiles = confirmed
-        .map((id) => pendingIndex.remove(id)?.file)
-        .whereType<EnteFile>()
-        .toList();
-    await FilesDB.instance.deleteMultipleUploadedFiles(confirmed.toList());
-    Bus.instance.fire(
-      LocalPhotosUpdatedEvent(
-        staleFiles,
-        type: EventType.deletedFromRemote,
-        source: "mlStaleFileCleanup",
-      ),
-    );
+    final deadCollections = <int>{};
+    final missingMappings = <(int, int)>{};
+    for (final MapEntry(key: cid, value: sampleFileId)
+        in uncachedCollectionSamples.entries) {
+      try {
+        await collectionsGateway.getFile(
+          collectionID: cid,
+          fileID: sampleFileId,
+        );
+      } on DioException catch (probeError) {
+        if (_isCollectionNotAccessible(probeError)) {
+          deadCollections.add(cid);
+        } else if (_isFileMissingFromAlbum(probeError)) {
+          missingMappings.add((cid, sampleFileId));
+        } else {
+          rethrow;
+        }
+      }
+    }
+    if (deadCollections.isEmpty && missingMappings.isEmpty) rethrow;
+
+    for (final cid in deadCollections) {
+      await FilesDB.instance.deleteCollection(cid);
+    }
+    for (final (cid, fileId) in missingMappings) {
+      await FilesDB.instance.removeFromCollection(cid, [fileId]);
+    }
+
+    final staleFiles = <EnteFile>[];
+    final droppedIds = <int>[];
+    for (final entry in pendingIndex.entries) {
+      final remaining = await FilesDB.instance.getAllCollectionIDsOfFile(
+        entry.key,
+      );
+      if (remaining.isEmpty) {
+        droppedIds.add(entry.key);
+        staleFiles.add(entry.value.file);
+      } else if (deadCollections.contains(entry.value.file.collectionID) ||
+          missingMappings.contains((
+            entry.value.file.collectionID,
+            entry.key,
+          ))) {
+        droppedIds.add(entry.key);
+      }
+    }
+    if (droppedIds.isEmpty) rethrow;
+    for (final id in droppedIds) {
+      pendingIndex.remove(id);
+    }
+    if (staleFiles.isNotEmpty) {
+      Bus.instance.fire(
+        LocalPhotosUpdatedEvent(
+          staleFiles,
+          type: EventType.deletedFromRemote,
+          source: "mlStaleFileCleanup",
+        ),
+      );
+    }
     _logger.info(
-      "Pruned ${confirmed.length} stale ML IDs, retrying ${pendingIndex.length}",
+      "Pruned ${deadCollections.length} inaccessible collections "
+      "(${staleFiles.length} stale files), retrying ${pendingIndex.length}",
     );
     if (pendingIndex.isEmpty) return [];
     return _hydrate(pendingIndex.values, mlDataDB);

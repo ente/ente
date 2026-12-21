@@ -29,6 +29,17 @@ class CollectionsGateway {
     return response.data["collection"];
   }
 
+  Future<Map<String, dynamic>> getFile({
+    required int collectionID,
+    required int fileID,
+  }) async {
+    final response = await _enteDio.get(
+      "/collections/file",
+      queryParameters: {"collectionID": collectionID, "fileID": fileID},
+    );
+    return response.data["file"];
+  }
+
   Future<void> deleteCollection({
     required int collectionID,
     required bool keepFiles,
