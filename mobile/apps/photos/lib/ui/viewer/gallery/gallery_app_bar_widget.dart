@@ -400,7 +400,6 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             galleryType != GalleryType.sharedCollection) ||
         collection.isHidden() ||
         collection.isArchived() ||
-        !flagService.internalUser ||
         GalleryContextState.of(context)?.allFilesLoaded != true) {
       return null;
     }

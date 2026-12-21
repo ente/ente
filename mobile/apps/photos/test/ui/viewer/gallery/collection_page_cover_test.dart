@@ -547,8 +547,11 @@ void main() {
   });
 
   testWidgets(
-    "photobook is hidden for archived albums and non-internal users",
+    "shows the photobook button on regular albums and hides it on archived albums",
     (tester) async {
+      await localSettings.setInternalUserDisabled(true);
+      addTearDown(() => localSettings.setInternalUserDisabled(false));
+      expect(flagService.internalUser, isFalse);
       final file = _file(1);
       await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
       for (final collection in [
@@ -568,11 +571,9 @@ void main() {
         expect(find.byTooltip("Make a photobook"), findsNothing);
         await _disposeAlbum(tester);
       }
-      await localSettings.setInternalUserDisabled(true);
-      addTearDown(() => localSettings.setInternalUserDisabled(false));
       await _pumpAlbum(tester, _collection());
       await _expectCover(tester, file, count: 1);
-      expect(find.byTooltip("Make a photobook"), findsNothing);
+      expect(find.byTooltip("Make a photobook"), findsOneWidget);
       await _disposeAlbum(tester);
     },
   );
