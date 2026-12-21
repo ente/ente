@@ -946,18 +946,13 @@ class CollectionsService {
   }
 
   Future<Uri> createPhotobookURL(int collectionID, Uri origin) async {
-    var collection = _collectionIDToCollections[collectionID];
-    if (collection == null ||
-        (collection.encryptedName ?? '').isEmpty ||
-        (collection.nameDecryptionNonce ?? '').isEmpty) {
-      collection = await fetchCollectionByID(collectionID);
-    }
+    final collection = _collectionIDToCollections[collectionID];
     final url = await createPhotobookImportLink(
       session: authenticatedSession(),
       collectionId: collectionID,
       collectionKey: getCollectionKey(collectionID),
-      encryptedName: collection.encryptedName,
-      nameDecryptionNonce: collection.nameDecryptionNonce,
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
       editorOrigin: origin.toString(),
     );
     return Uri.parse(url);
