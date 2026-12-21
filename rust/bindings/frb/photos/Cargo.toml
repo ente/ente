@@ -8,6 +8,7 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 ente-assets.workspace = true
 ente-cast.workspace = true
+ente-collections.workspace = true
 ente-core.workspace = true
 ente-frb-lib = { workspace = true, features = ["collections", "contacts", "legacy", "ocr", "referrals"] }
 ente-frb-log.workspace = true
