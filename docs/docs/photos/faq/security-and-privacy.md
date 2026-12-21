@@ -74,6 +74,8 @@ The move happens in steps, and each one is backward compatible, and generally th
 3. **March 2027, tentative: older apps need an update.** Updated apps start sharing in the post-quantum form only. An app that has not been updated by then may stop syncing until you update it. Update Ente on all your devices before then. If you use the old Go CLI (versions before 0.4), [switch to the new CLI](/cli/migration).
 4. **Later.** Ente's servers move what was shared earlier into the post-quantum form. No action will be needed.
 
+Separately, we are also moving to post-quantum TLS key exchange for the network traffic. Our servers and the web apps already use it, and the other apps will also start using it as their upcoming versions roll out.
+
 If you self-host, there is nothing to configure, just keep museum up to date along with your apps. Learn more in [Upgrade](/self-hosting/installation/upgrade#post-quantum-encryption).
 
 ## Account Security
