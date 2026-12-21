@@ -150,12 +150,12 @@ Future<void> _runInForeground() async {
   final configuration = Configuration.instance;
   return await _runWithLogs(() async {
     _logger.info("Starting app in foreground");
-    final Locale? locale = await getLocale(noFallback: true);
     final logFile = SuperLogging.logFile;
     await runAuthStartup(
       initializer: StartupInitializer(_initSteps()),
       runAppFn: runApp,
-      buildApp: () {
+      buildApp: () async {
+        final Locale? locale = await getLocale(noFallback: true);
         unawaited(UpdateService.instance.showUpdateNotification());
         return AppLock(
           builder: (args) =>
@@ -175,25 +175,27 @@ Future<void> _runInForeground() async {
           supportedLocales: appSupportedLocales,
         );
       },
-      buildErrorApp: (error, stackTrace, retryFailures, onRetry) =>
-          StartupErrorApp(
-            error: error,
-            stackTrace: stackTrace,
-            appVersion: SuperLogging.appVersion,
-            logFilePath: logFile?.path,
-            onOpenLogsFolder: PlatformDetector.isDesktop() && logFile != null
-                ? () async {
-                    await launchUrl(
-                      Uri.directory(logFile.parent.path),
-                      mode: LaunchMode.externalApplication,
-                    );
-                  }
-                : null,
-            retryFailures: retryFailures,
-            locale: locale,
-            savedThemeMode: savedThemeMode,
-            onRetry: onRetry,
-          ),
+      buildErrorApp: (error, stackTrace, retryFailures, onRetry) async {
+        final Locale? locale = await getLocale(noFallback: true);
+        return StartupErrorApp(
+          error: error,
+          stackTrace: stackTrace,
+          appVersion: SuperLogging.appVersion,
+          logFilePath: logFile?.path,
+          onOpenLogsFolder: PlatformDetector.isDesktop() && logFile != null
+              ? () async {
+                  await launchUrl(
+                    Uri.directory(logFile.parent.path),
+                    mode: LaunchMode.externalApplication,
+                  );
+                }
+              : null,
+          retryFailures: retryFailures,
+          locale: locale,
+          savedThemeMode: savedThemeMode,
+          onRetry: onRetry,
+        );
+      },
       onError: (e, s) => _logger.severe("Failed to init", e, s),
     );
   });

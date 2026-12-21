@@ -134,6 +134,7 @@ void main() {
         final calls = <String>[];
         final loggedErrors = <Object>[];
         var shouldFail = true;
+        String? savedLocale = 'fr';
 
         final root = ValueNotifier<Widget>(const SizedBox.shrink());
         addTearDown(root.dispose);
@@ -154,14 +155,17 @@ void main() {
                 message: 'Failed to unlock the keyring',
               );
             }
+            // Simulate auto-logout clearing the saved locale during init.
+            savedLocale = null;
           },
         ]);
 
         await runAuthStartup(
           initializer: initializer,
           runAppFn: (widget) => root.value = widget,
-          buildApp: () => const MaterialApp(home: Text('Main app loaded')),
-          buildErrorApp: (error, stackTrace, retryFailures, onRetry) =>
+          buildApp: () async =>
+              MaterialApp(home: Text('Main app loaded: $savedLocale')),
+          buildErrorApp: (error, stackTrace, retryFailures, onRetry) async =>
               StartupErrorApp(
                 error: error,
                 stackTrace: stackTrace,
@@ -190,7 +194,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(calls, ['first', 'second', 'second', 'second']);
-        expect(find.text('Main app loaded'), findsOneWidget);
+        expect(find.text('Main app loaded: null'), findsOneWidget);
       },
     );
   });

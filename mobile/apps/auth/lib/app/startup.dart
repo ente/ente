@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,8 +57,8 @@ String formatStartupErrorDetails(
 Future<void> runAuthStartup({
   required StartupInitializer initializer,
   required void Function(Widget app) runAppFn,
-  required Widget Function() buildApp,
-  required Widget Function(
+  required FutureOr<Widget> Function() buildApp,
+  required FutureOr<Widget> Function(
     Object error,
     StackTrace stackTrace,
     int retryFailures,
@@ -71,7 +73,7 @@ Future<void> runAuthStartup({
   Future<void> start() async {
     try {
       await initializer.run();
-      runAppFn(buildApp());
+      runAppFn(await buildApp());
     } catch (e, s) {
       onError(e, s);
       if (hasFailedOnce) {
@@ -79,7 +81,7 @@ Future<void> runAuthStartup({
       } else {
         hasFailedOnce = true;
       }
-      runAppFn(buildErrorApp(e, s, retryFailures, start));
+      runAppFn(await buildErrorApp(e, s, retryFailures, start));
     }
   }
 
