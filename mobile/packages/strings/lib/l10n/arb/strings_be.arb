@@ -1171,7 +1171,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "далей",
   "nightLights": "Неонавая ноч",
   "no": "Не",
   "noDefaultBackupFolder": "Не ўдалося стварыць прадвызначаную папку для рэзервовых копій.",

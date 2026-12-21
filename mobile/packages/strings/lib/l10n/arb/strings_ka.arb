@@ -76,7 +76,6 @@
     "description": "Message shown while logging out"
   },
   "merchandise": "მერჩანტი",
-  "nextTotpTitle": "შემდეგი",
   "no": "არა",
   "noInternetConnection": "ინტერნეტთან კავშირი არ არის",
   "@noInternetConnection": {

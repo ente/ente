@@ -1645,7 +1645,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "наступний",
   "nHours": "{count} год",
   "@nHours": {
     "placeholders": {

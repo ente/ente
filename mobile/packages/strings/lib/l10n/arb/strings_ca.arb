@@ -2893,7 +2893,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "següent",
   "nHours": "{count} hores",
   "@nHours": {
     "placeholders": {
@@ -4344,7 +4343,6 @@
   "setupYourLegacy": "Configura el teu llegat",
   "share": "Comparteix",
   "shareALink": "Comparteix un enllaç",
-  "shareAsVideo": "Comparteix com a vídeo",
   "shareAnAlbum": "Comparteix un àlbum",
   "shareCodeEarnStorage": "Dupliqueu el vostre emmagatzematge a Ente",
   "shareCodes": "Comparteix codis",

@@ -2349,7 +2349,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "suivant",
   "nightLights": "Soirées néon",
   "no": "Non",
   "noAlbumsOnThisDevice": "Aucun album sur cet appareil",
@@ -3513,7 +3512,6 @@
   "setupYourLegacy": "Configurer votre héritage",
   "share": "Partager",
   "shareALink": "Partager le lien",
-  "shareAsVideo": "Partager en tant que vidéo.",
   "shareAnAlbum": "Partager un album",
   "shareCodeEarnStorage": "Doublez votre espace de stockage",
   "shareCodes": "Partager les codes",

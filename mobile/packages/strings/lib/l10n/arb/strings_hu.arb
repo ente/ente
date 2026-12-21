@@ -994,7 +994,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "következő",
   "no": "Nem",
   "noChangesWereMade": "Nem tortent valtozas",
   "noCollections": "Nincsenek gyujtemenyek",

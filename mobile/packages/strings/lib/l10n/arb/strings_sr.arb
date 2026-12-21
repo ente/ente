@@ -767,7 +767,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "следеће",
   "no": "Не",
   "noDefaultBackupFolder": "Није могуће креирати подразумевану фасциклу резервних копија.",
   "noDeviceThatCanBeDeleted": "Не постоје фајлови на овом уређају који би могли бити обрисани",

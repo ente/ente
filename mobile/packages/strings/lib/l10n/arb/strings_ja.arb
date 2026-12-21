@@ -1248,7 +1248,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "次のコード",
   "nightLights": "ネオンの夜",
   "no": "いいえ",
   "noChangesWereMade": "変更はありませんでした",

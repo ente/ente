@@ -433,7 +433,7 @@
   "backingUpLastSevenDaysPhotos": "Mencadangkan foto 7 hari terakhir",
   "backup": "Pencadangan",
   "backupAndSync": "Cadangan dan sinkronisasi",
-  "backupAndSyncDesc": "Pencadangan otomatis, status sinkronisasi, dan unggahan",
+  "backupAndSyncDesc": "Dicadangkan secara otomatis",
   "backupCreated": "Cadangan dibuat!",
   "backupFailed": "Pencadangan gagal",
   "backupFile": "File cadangan",
@@ -2753,7 +2753,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "berikutnya",
   "nHours": "{count} jam",
   "@nHours": {
     "placeholders": {

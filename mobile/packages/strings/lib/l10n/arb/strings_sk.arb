@@ -490,7 +490,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "ďalší",
   "no": "Nie",
   "noDefaultBackupFolder": "Nebolo možné vytvoriť predvolený priečinok záloh.",
   "noDuplicates": "Žiadne duplikáty",

@@ -561,7 +561,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "järgmine",
   "no": "Ei",
   "noDeviceLimit": "Puudub",
   "@noDeviceLimit": {

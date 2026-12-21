@@ -838,7 +838,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "הבא",
   "no": "לא",
   "noDeviceLimit": "אין",
   "@noDeviceLimit": {

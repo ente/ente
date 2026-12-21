@@ -180,7 +180,6 @@
     "description": "Lost device title"
   },
   "merchandise": "मर्चेंडाइज़",
-  "nextTotpTitle": "अगला",
   "no": "नहीं",
   "noRecoveryKeyNoDecryption": "हमारे एंड-टू-एंड एन्क्रिप्शन प्रोटोकॉल की प्रकृति के कारण, आपके डेटा को आपके पासवर्ड या रिकवरी कुंजी के बिना डिक्रिप्ट नहीं किया जा सकता है",
   "@noRecoveryKeyNoDecryption": {

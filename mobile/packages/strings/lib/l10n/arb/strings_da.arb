@@ -673,7 +673,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "næste",
   "no": "Nej",
   "noChangesWereMade": "Ingen ændringer blev foretaget",
   "noCollections": "Ingen samlinger",
