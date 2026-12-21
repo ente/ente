@@ -70,7 +70,7 @@ We are moving each of these to a hybrid of two methods: X25519, which has been t
 The move happens in steps, and each one is backward compatible, and generally there is nothing special you need to do if you keep using new apps (and updating your museum if you self host):
 
 1. **August 2026: Cast.** Pairing with a TV, or with [cast.ente.com](https://cast.ente.com), uses the hybrid. No action was needed. Learn more in [First steps to post-quantum](https://ente.com/blog/first-steps-to-post-quantum/).
-2. **December 2026: sharing, Legacy and sign-in.** Updated apps give your account a post-quantum key and use it for everything else in the list above, alongside the existing key so that older apps keep working. The one change you may notice is that your [Verification ID](/photos/faq/sharing-and-collaboration#verification-id) changes once. Update your apps when you can.
+2. **From December 2026: sharing, Legacy and sign-in.** As each app is updated, it gives your account a post-quantum key and uses it for everything else in the list above, alongside the existing key so that older apps keep working. The one change you may notice is that your [Verification ID](/photos/faq/sharing-and-collaboration#verification-id) changes once. Update your apps when you can.
 3. **March 2027, tentative: older apps need an update.** Updated apps start sharing in the post-quantum form only. An app from before December 2026 may then stop syncing until you update it. Update Ente on all your devices before then. If you use the old Go CLI (versions before 0.4), [switch to the new CLI](/cli/migration).
 4. **Later.** Ente's servers move what was shared earlier into the post-quantum form. No action will be needed.
 
