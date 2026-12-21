@@ -151,6 +151,21 @@ export const attachIPCHandlers = () => {
         saveMasterKeyInSafeStorage(masterKey),
     );
 
+    handle("holdKeyEncryptionKey", (_, key: unknown) => {
+        if (typeof key != "string") throw new Error("Invalid key");
+        heldKeyEncryptionKey = key;
+    });
+
+    handle("consumeHeldKeyEncryptionKey", () => {
+        const key = heldKeyEncryptionKey;
+        heldKeyEncryptionKey = undefined;
+        return key;
+    });
+
+    on("clearHeldKeyEncryptionKey", () => {
+        heldKeyEncryptionKey = undefined;
+    });
+
     handle("isSafeStorageAvailable", (): boolean =>
         safeStorage.isEncryptionAvailable(),
     );
@@ -347,6 +362,11 @@ export const attachFSWatchIPCHandlers = (watcher: FSWatcher) => {
     );
 };
 
+let heldKeyEncryptionKey: string | undefined;
+
 export const attachLogoutIPCHandler = (watcher: FSWatcher) => {
-    handle("logout", () => logout(watcher));
+    handle("logout", () => {
+        heldKeyEncryptionKey = undefined;
+        logout(watcher);
+    });
 };

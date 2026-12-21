@@ -24,6 +24,7 @@ import { createApplicationMenu, createTrayContextMenu } from "./main/menu";
 import { registerRendererProtocol, rendererURL } from "./main/renderer";
 import { setupAutoUpdater } from "./main/services/app-update";
 import autoLauncher from "./main/services/auto-launcher";
+import { resetAccountStorageIfNeeded } from "./main/services/chromium-storage";
 import { shouldHideDockIcon } from "./main/services/store";
 import { createWatcher } from "./main/services/watch";
 import { userPreferences } from "./main/stores/user-preferences";
@@ -49,6 +50,17 @@ const main = () => {
 
     initLogging();
     logStartupBanner();
+    try {
+        resetAccountStorageIfNeeded();
+    } catch (error) {
+        log.error("Failed to reset account storage", error);
+        dialog.showErrorBox(
+            "Ente could not clear local account data",
+            "Quit and reopen Ente to retry.",
+        );
+        app.exit(1);
+        return;
+    }
     registerForEnteLinks();
 
     registerPrivilegedSchemes();

@@ -29,12 +29,12 @@ const hydrateSessionFromSafeStorageIfNeeded = async () => {
 
 const bootstrapAppLock = async () => {
     await initAppLock();
+    await hydrateSessionFromSafeStorageIfNeeded();
 
     if (!appLockSnapshot().enabled) {
         return;
     }
 
-    await hydrateSessionFromSafeStorageIfNeeded();
     await refreshAppLockStateFromSession();
 };
 

@@ -53,6 +53,15 @@ const masterKeyFromSafeStorage = () =>
 const saveMasterKeyInSafeStorage = (masterKey: string) =>
     ipcRenderer.invoke("saveMasterKeyInSafeStorage", masterKey);
 
+const holdKeyEncryptionKey = (key: string) =>
+    ipcRenderer.invoke("holdKeyEncryptionKey", key);
+
+const consumeHeldKeyEncryptionKey = () =>
+    ipcRenderer.invoke("consumeHeldKeyEncryptionKey");
+
+const clearHeldKeyEncryptionKey = () =>
+    ipcRenderer.send("clearHeldKeyEncryptionKey");
+
 const isSafeStorageAvailable = (): Promise<boolean> =>
     ipcRenderer.invoke("isSafeStorageAvailable");
 
@@ -288,6 +297,9 @@ contextBridge.exposeInMainWorld("electron", {
     logout,
     masterKeyFromSafeStorage,
     saveMasterKeyInSafeStorage,
+    holdKeyEncryptionKey,
+    consumeHeldKeyEncryptionKey,
+    clearHeldKeyEncryptionKey,
     isSafeStorageAvailable,
     appLockConfigFromSafeStorage,
     saveAppLockConfigInSafeStorage,

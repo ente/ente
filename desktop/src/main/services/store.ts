@@ -14,6 +14,13 @@ export const clearStores = () => {
 
 // macOS Keychain entry: "ente Safe Storage".
 export const saveMasterKeyInSafeStorage = (masterKey: string) => {
+    if (
+        !safeStorage.isEncryptionAvailable() ||
+        (process.platform == "linux" &&
+            safeStorage.getSelectedStorageBackend() == "basic_text")
+    ) {
+        throw new Error("OS-backed key storage is unavailable");
+    }
     const encryptedKeyBuffer = safeStorage.encryptString(masterKey);
     const encryptedKey = Buffer.from(encryptedKeyBuffer).toString("base64");
     safeStorageStore.set("encryptionKey", encryptedKey);

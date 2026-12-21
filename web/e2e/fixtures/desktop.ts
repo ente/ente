@@ -23,16 +23,10 @@ interface ElectronMain {
     };
 }
 
-const launchDesktop = async (desktopDir: string, userDataDir: string) => {
-    const assetsCacheDir = path.join(
-        desktopDir,
-        "node_modules",
-        ".cache",
-        "ente-e2e-ml-assets",
-    );
-    await mkdir(assetsCacheDir, { recursive: true });
-    await symlink(assetsCacheDir, path.join(userDataDir, "assets"), "junction");
-
+export const launchDesktop = async (
+    desktopDir: string,
+    userDataDir: string,
+) => {
     const electronPath = createRequire(path.join(desktopDir, "package.json"))(
         "electron",
     ) as string;
@@ -52,7 +46,7 @@ const launchDesktop = async (desktopDir: string, userDataDir: string) => {
     return app;
 };
 
-const mainWindow = async (app: ElectronApplication) => {
+export const mainWindow = async (app: ElectronApplication) => {
     const find = () =>
         app.windows().find((page) => page.url().startsWith("ente://app/"));
     await expect.poll(() => !!find()).toBe(true);
@@ -75,6 +69,18 @@ export const test = base.extend<
             if (!desktopDir) throw new Error("Run with e2e/desktop.config.ts");
             const userDataDir = await realpath(
                 await mkdtemp(path.join(os.tmpdir(), "ente-desktop-e2e-")),
+            );
+            const assetsCacheDir = path.join(
+                desktopDir,
+                "node_modules",
+                ".cache",
+                "ente-e2e-ml-assets",
+            );
+            await mkdir(assetsCacheDir, { recursive: true });
+            await symlink(
+                assetsCacheDir,
+                path.join(userDataDir, "assets"),
+                "junction",
             );
             const app = await launchDesktop(desktopDir, userDataDir);
             try {

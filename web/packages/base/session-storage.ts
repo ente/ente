@@ -1,13 +1,26 @@
 import { z } from "zod";
 import log from "./log";
 
-export const clearSessionStorage = () => sessionStorage.clear();
+let desktopMasterKey: string | undefined;
+let desktopMasterKeyRevision = 0;
+
+export const clearSessionStorage = () => {
+    desktopMasterKey = undefined;
+    desktopMasterKeyRevision++;
+    globalThis.electron?.clearHeldKeyEncryptionKey();
+    sessionStorage.clear();
+};
 
 export const haveMasterKeyInSession = () =>
-    !!sessionStorage.getItem("encryptionKey");
+    globalThis.electron
+        ? !!desktopMasterKey
+        : !!sessionStorage.getItem("encryptionKey");
 
-export const clearStashedKeyEncryptionKeyFromSession = () =>
-    sessionStorage.removeItem("keyEncryptionKey");
+export const clearStashedKeyEncryptionKeyFromSession = () => {
+    const electron = globalThis.electron;
+    if (electron) electron.clearHeldKeyEncryptionKey();
+    else sessionStorage.removeItem("keyEncryptionKey");
+};
 
 const SessionKeyData = z.object({
     encryptedData: z.string(),
@@ -32,6 +45,8 @@ export interface SessionStorageCrypto {
 export const readMasterKeyFromSession = async (
     decryptBox: SessionStorageCrypto["decryptBox"],
 ) => {
+    if (globalThis.electron) return desktopMasterKey;
+
     const value = sessionStorage.getItem("encryptionKey");
     if (!value) return undefined;
 
@@ -68,9 +83,13 @@ export const createSessionStorage = ({
     };
 
     const saveMasterKeyInSessionAndSafeStore = async (masterKey: string) => {
-        await saveKeyInSessionStore("encryptionKey", masterKey);
+        const electron = globalThis.electron;
+        if (!electron) return saveKeyInSessionStore("encryptionKey", masterKey);
+
+        desktopMasterKey = masterKey;
+        desktopMasterKeyRevision++;
         try {
-            await globalThis.electron?.saveMasterKeyInSafeStorage(masterKey);
+            await electron.saveMasterKeyInSafeStorage(masterKey);
         } catch (e) {
             log.warn("Failed to save master key in safe storage", e);
         }
@@ -80,20 +99,27 @@ export const createSessionStorage = ({
         const electron = globalThis.electron;
         if (!electron || haveMasterKeyInSession()) return;
 
-        let masterKey: string | undefined;
+        const revision = desktopMasterKeyRevision;
         try {
-            masterKey = await electron.masterKeyFromSafeStorage();
+            const masterKey = await electron.masterKeyFromSafeStorage();
+            if (revision === desktopMasterKeyRevision)
+                desktopMasterKey = masterKey;
         } catch (e) {
             log.warn("Failed to read master key from safe storage", e);
         }
-
-        if (masterKey) await saveKeyInSessionStore("encryptionKey", masterKey);
     };
 
-    const stashKeyEncryptionKeyInSessionStore = (kek: string) =>
-        saveKeyInSessionStore("keyEncryptionKey", kek);
+    const stashKeyEncryptionKeyInSessionStore = (kek: string) => {
+        const electron = globalThis.electron;
+        return electron
+            ? electron.holdKeyEncryptionKey(kek)
+            : saveKeyInSessionStore("keyEncryptionKey", kek);
+    };
 
     const unstashKeyEncryptionKeyFromSession = async () => {
+        const electron = globalThis.electron;
+        if (electron) return electron.consumeHeldKeyEncryptionKey();
+
         const value = sessionStorage.getItem("keyEncryptionKey");
         if (!value) return undefined;
 
