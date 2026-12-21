@@ -2,7 +2,7 @@ name: Build (Auth browser extension)
 
 on:
     schedule:
-        - cron: "0 3 * * 1-5"
+        - cron: "15 3 * * 1-5"
     workflow_dispatch:
 
 permissions:
@@ -16,11 +16,14 @@ jobs:
     build:
         if: github.repository == 'ente/ente' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
+        timeout-minutes: 30
         permissions:
             actions: read
             contents: read
         outputs:
             changed: ${{ steps.check.outputs.changed }}
+            timestamp: ${{ steps.check.outputs.timestamp }}
+            release_tag: ${{ steps.prepare.outputs.release_tag }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
@@ -31,18 +34,18 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-                      previous=$(gh run list --workflow auth-extension-build.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
-                      if [[ -n "$previous" ]]; then
-                          git fetch --no-tags --depth=1 origin "$previous"
-                          if git diff --quiet "$previous" HEAD -- web/apps/auth web/packages web/package*.json web/scripts/build-auth-extension.mjs \
-                              rust/{.cargo,Cargo.toml,Cargo.lock,bindings/wasm/{auth,lib,prelogin},crates/{accounts,core}} \
-                              .github/workflows/auth-extension-build.yml; then
-                              exit 0
-                          fi
-                      fi
+                  if [[ "$GITHUB_EVENT_NAME" == schedule ]] &&
+                     previous=$(gh run list --workflow auth-extension-build.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty') &&
+                     [[ -n "$previous" ]] &&
+                     git fetch --no-tags --depth=1 origin "$previous" &&
+                     git diff --quiet "$previous" HEAD -- web/apps/auth web/packages/{accounts,base,build-config,utils,wasm/{auth,prelogin}} \
+                         web/package*.json web/scripts/build-auth-extension.mjs \
+                         rust/{.cargo,Cargo.toml,Cargo.lock,bindings/wasm/{auth,lib,prelogin},crates/{accounts,core}} \
+                         .github/workflows/auth-extension-build.yml; then
+                      exit 0
                   fi
                   echo "changed=true" >> "$GITHUB_OUTPUT"
+                  echo "timestamp=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S)" >> "$GITHUB_OUTPUT"
 
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               if: steps.check.outputs.changed == 'true'
@@ -51,13 +54,39 @@ jobs:
                   cache: npm
                   cache-dependency-path: web/package-lock.json
 
-            - name: Build Auth extension
+            - name: Restore Rust cache
+              if: steps.check.outputs.changed == 'true'
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+              with:
+                  workspaces: rust
+                  shared-key: rust-wasm
+                  cache-targets: false
+                  save-if: false
+
+            - name: Restore Rust target
+              if: steps.check.outputs.changed == 'true'
+              uses: $/.github/actions/restore-rust-target
+              with:
+                  shared-key: rust-wasm
+
+            - name: Build and test Auth extension
               if: steps.check.outputs.changed == 'true'
               working-directory: web
               run: |
                   npm ci
                   npm audit --audit-level critical
                   npm run build:auth-extension
+                  npm test --workspace auth
+
+            - name: Prepare release
+              id: prepare
+              if: steps.check.outputs.changed == 'true'
+              working-directory: web/apps/auth/dist/extension
+              run: |
+                  release_version="$(jq -er '.version' manifest.json)"
+                  echo "release_tag=auth-extension-v${release_version}-beta" >> "$GITHUB_OUTPUT"
+                  jq '.name += " (Beta)"' manifest.json > manifest.tmp
+                  mv manifest.tmp manifest.json
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
               if: steps.check.outputs.changed == 'true'
@@ -73,7 +102,10 @@ jobs:
         needs: build
         if: needs.build.outputs.changed == 'true'
         runs-on: ubuntu-latest
+        timeout-minutes: 10
         environment: production
+        env:
+            RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
         steps:
             - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
               with:
@@ -81,9 +113,15 @@ jobs:
                   path: extension
 
             - name: Package extension
+              env:
+                  TZ: UTC
+                  TIMESTAMP: ${{ needs.build.outputs.timestamp }}
               run: |
-                  (cd extension && zip -qr ../ente-auth-extension.zip .)
-                  shasum -a 256 ente-auth-extension.zip > SHA256SUMS
+                  cd extension
+                  find . -type f -exec touch -t "$TIMESTAMP" {} +
+                  find . -type f | LC_ALL=C sort | zip -Xq "../ente-${RELEASE_TAG}.zip" -@
+                  cd ..
+                  sha256sum "ente-${RELEASE_TAG}.zip" > SHA256SUMS
 
             - name: Mint nightly token
               id: nightly
@@ -98,13 +136,17 @@ jobs:
               with:
                   repo: nightly
                   token: ${{ steps.nightly.outputs.token }}
-                  tag: auth-extension-beta
-                  name: Ente Auth browser extension beta
+                  tag: ${{ env.RELEASE_TAG }}
+                  name: ${{ env.RELEASE_TAG }}
                   body: |
-                      Requires Chrome or Edge 127 or later. Extract the ZIP and select the extracted folder using Load unpacked in developer mode.
+                      Requires Chrome or Edge 127 or later.
+
+                      To **install**, extract the ZIP into a dedicated folder. Open the browser's Extensions page, enable Developer mode, click **Load unpacked** and select that folder.
+
+                      To **update**, replace the contents of that folder with the files from the new ZIP. Click **Reload** on Ente Auth (Beta) on the Extensions page.
 
                       [Source](https://github.com/ente/ente/commit/${{ github.sha }})
-                  artifacts: ente-auth-extension.zip,SHA256SUMS
+                  artifacts: ente-${{ env.RELEASE_TAG }}.zip,SHA256SUMS
                   artifactErrorsFailBuild: true
                   prerelease: true
                   makeLatest: false

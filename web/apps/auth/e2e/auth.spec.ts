@@ -14,12 +14,18 @@ import {
 } from "../../../e2e/fixtures/account";
 import { action } from "../extension/manifest.json";
 
+const otpSecret = "JBSWY3DPEHPK3PXP";
+
 const createAccountWithCode = async (page: Page) => {
     const account = createAccount();
     const request = page.waitForRequest("**/authenticator/key");
     await signUp(page, account);
     const keyRequest = await request;
-    const headers = keyRequest.headers();
+    const requestHeaders = keyRequest.headers();
+    const headers = {
+        "X-Auth-Token": requestHeaders["x-auth-token"]!,
+        "X-Client-Package": requestHeaders["x-client-package"]!,
+    };
     const session = await page.evaluate(
         () =>
             JSON.parse(
@@ -30,7 +36,7 @@ const createAccountWithCode = async (page: Page) => {
     const key = await generateKey();
     const box = await encryptBox(key, masterKey);
     const code = await encryptMetadataJSON(
-        "otpauth://totp/Example:alice?issuer=Example&secret=JBSWY3DPEHPK3PXP",
+        `otpauth://totp/Example:alice?issuer=Example&secret=${otpSecret}`,
         key,
     );
     const api = new URL(keyRequest.url()).origin;
@@ -97,7 +103,7 @@ test("the extension reuses sign-in, retries loading, locks and logs out", async 
 
         const cdp = await browser.newBrowserCDPSession();
         const { id } = await cdp.send("Extensions.loadUnpacked", {
-            path: resolve("apps/auth/dist/extension-e2e"),
+            path: resolve(__dirname, "../dist/extension-e2e"),
         });
         const openPopup = async () => {
             const popup = await context.newPage();
@@ -140,6 +146,13 @@ test("the extension reuses sign-in, retries loading, locks and logs out", async 
         await context.unroute(diff);
         await popup.getByRole("button", { name: "Retry" }).click();
         await expectCode(popup);
+        const stored = await popup.evaluate<Record<string, unknown>>(
+            "chrome.storage.local.get(null)",
+        );
+        expect(stored.authCache).toBeDefined();
+        const serialized = JSON.stringify(stored);
+        expect(serialized.includes(otpSecret)).toBe(false);
+        expect(serialized.includes(account.password)).toBe(false);
         await popup.getByRole("button", { name: "Lock" }).click();
         await popup
             .getByLabel("Password", { exact: true })

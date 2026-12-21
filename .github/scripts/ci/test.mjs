@@ -89,7 +89,6 @@ test("path filters cover root files, nested files, and dotfiles", (t) => {
     }
     for (const file of [
         "web/.prettierrc.json",
-        ".github/workflows/auth-extension-build.yml",
         "web/.config/deep/file.js",
         "web/apps/file\nname.js",
     ]) {
