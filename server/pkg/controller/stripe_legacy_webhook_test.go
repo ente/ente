@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v87"
+	"github.com/stripe/stripe-go/v87/webhook"
 )
 
 func TestStripeLegacyWebhookInvoicePaidTopLevelSubscription(t *testing.T) {
@@ -225,4 +228,125 @@ func TestStripeLegacyWebhookPaymentIntentFailedTopLevelInvoice(t *testing.T) {
 	defer dbState.mu.Unlock()
 	require.False(t, dbState.subscription.Attributes.IsCancelled)
 	require.Len(t, dbState.logs, 1)
+}
+
+func TestStripeWebhookAcceptsMismatchedAPIVersion(t *testing.T) {
+	const (
+		usSecret = "whsec_us_test"
+		inSecret = "whsec_in_test"
+	)
+	prevUS := viper.GetString("stripe.us.webhook-secret")
+	prevIN := viper.GetString("stripe.in.webhook-secret")
+	t.Cleanup(func() {
+		viper.Set("stripe.us.webhook-secret", prevUS)
+		viper.Set("stripe.in.webhook-secret", prevIN)
+	})
+	viper.Set("stripe.us.webhook-secret", usSecret)
+	viper.Set("stripe.in.webhook-secret", inSecret)
+
+	for _, tc := range []struct {
+		name         string
+		country      ente.StripeAccountCountry
+		secret       string
+		userID       int64
+		subID        string
+		customerID   string
+		newPeriodEnd int64
+		handle       func(*StripeController, []byte, string) error
+	}{
+		{
+			name:         "US",
+			country:      ente.StripeUS,
+			secret:       usSecret,
+			userID:       1010,
+			subID:        "sub_legacy_signed_us",
+			customerID:   "cus_legacy_us",
+			newPeriodEnd: 1731000000,
+			handle:       (*StripeController).HandleUSNotification,
+		},
+		{
+			name:         "IN",
+			country:      ente.StripeIN,
+			secret:       inSecret,
+			userID:       1011,
+			subID:        "sub_legacy_signed_in",
+			customerID:   "cus_legacy_in",
+			newPeriodEnd: 1732000000,
+			handle:       (*StripeController).HandleINNotification,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sub := &ente.Subscription{
+				ID:                    20,
+				UserID:                tc.userID,
+				ProductID:             "price_yearly",
+				Storage:               50 * 1024 * 1024 * 1024,
+				OriginalTransactionID: tc.subID,
+				ExpiryTime:            1700000000000000,
+				PaymentProvider:       ente.Stripe,
+				Attributes: ente.SubscriptionAttributes{
+					CustomerID:           tc.customerID,
+					StripeAccountCountry: tc.country,
+				},
+			}
+			retrieved := false
+			stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/"+tc.subID {
+					retrieved = true
+					writeJSONResponse(t, w, http.StatusOK, map[string]any{
+						"id":     tc.subID,
+						"object": "subscription",
+						"status": "active",
+						"items": map[string]any{
+							"object": "list",
+							"data": []map[string]any{
+								{
+									"id":                 "si_1",
+									"current_period_end": tc.newPeriodEnd,
+									"price":              map[string]any{"id": "price_yearly"},
+								},
+							},
+						},
+					})
+					return
+				}
+				t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
+				w.WriteHeader(http.StatusInternalServerError)
+			})
+			billingRepo, dbState := newTestBillingRepo(t, sub)
+			ctrl := &StripeController{
+				StripeClients: ente.StripeClientPerAccount{tc.country: stripeClient},
+				BillingRepo:   billingRepo,
+			}
+
+			payload, err := json.Marshal(map[string]any{
+				"id":          "evt_old_ver",
+				"object":      "event",
+				"api_version": "2020-08-27",
+				"type":        "invoice.paid",
+				"data": map[string]any{
+					"object": map[string]any{
+						"id":           "in_legacy_signed",
+						"object":       "invoice",
+						"subscription": tc.subID,
+						"customer":     tc.customerID,
+					},
+				},
+			})
+			require.NoError(t, err)
+
+			signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{
+				Payload:   payload,
+				Secret:    tc.secret,
+				Timestamp: time.Now(),
+			})
+			require.NoError(t, tc.handle(ctrl, signed.Payload, signed.Header))
+			require.True(t, retrieved)
+
+			dbState.mu.Lock()
+			defer dbState.mu.Unlock()
+			require.Equal(t, tc.newPeriodEnd*1000*1000, dbState.subscription.ExpiryTime)
+			require.Len(t, dbState.logs, 1)
+		})
+	}
 }

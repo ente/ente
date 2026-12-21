@@ -20,11 +20,9 @@ import (
 	"github.com/ente/museum/pkg/controller/offer"
 	"github.com/ente/museum/pkg/repo"
 	log "github.com/sirupsen/logrus"
-	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v87"
-	"github.com/stripe/stripe-go/v87/webhook"
 )
 
 type stubStripeLogEntry struct {
@@ -2856,38 +2854,6 @@ func TestStripeCancelSubAndDeleteCustomer(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, deleted)
 	})
-}
-
-func TestStripeWebhookAcceptsMismatchedAPIVersion(t *testing.T) {
-	const (
-		usSecret = "whsec_us_test"
-		inSecret = "whsec_in_test"
-	)
-	prevUS := viper.GetString("stripe.us.webhook-secret")
-	prevIN := viper.GetString("stripe.in.webhook-secret")
-	t.Cleanup(func() {
-		viper.Set("stripe.us.webhook-secret", prevUS)
-		viper.Set("stripe.in.webhook-secret", prevIN)
-	})
-	viper.Set("stripe.us.webhook-secret", usSecret)
-	viper.Set("stripe.in.webhook-secret", inSecret)
-
-	payload := []byte(`{"id":"evt_old_ver","object":"event","api_version":"2020-08-27","type":"invoice.paid","data":{"object":{"id":"in_no_sub","object":"invoice"}}}`)
-	ctrl := &StripeController{}
-
-	signedUS := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{
-		Payload:   payload,
-		Secret:    usSecret,
-		Timestamp: time.Now(),
-	})
-	require.NoError(t, ctrl.HandleUSNotification(signedUS.Payload, signedUS.Header))
-
-	signedIN := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{
-		Payload:   payload,
-		Secret:    inSecret,
-		Timestamp: time.Now(),
-	})
-	require.NoError(t, ctrl.HandleINNotification(signedIN.Payload, signedIN.Header))
 }
 
 func TestStripeHandleWebhookEventNilDataReturnsError(t *testing.T) {
