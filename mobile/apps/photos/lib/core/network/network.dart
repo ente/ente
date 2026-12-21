@@ -174,11 +174,14 @@ class _AdaptiveConnectionManager implements ConnectionManager {
     RequestOptions options,
     List<RedirectRecord> redirects,
   ) async {
-    final origin = options.uri.origin;
+    final uri = redirects.isEmpty
+        ? options.uri
+        : Http2Adapter.resolveRedirectUri(options.uri, redirects.last.location);
+    final origin = '${uri.scheme}://${uri.host}:${uri.port}';
     final known = _connections[origin];
     if (known is ClientConnection &&
         known.peerSettings.headerTableSize < 4096) {
-      throw DioH2NotSupportedException(options.uri, 'h2');
+      throw DioH2NotSupportedException(uri, 'h2');
     }
     return _connections[origin] = await _inner.getConnection(
       options,
