@@ -715,9 +715,7 @@ Future<List<FileMLInstruction>> hydrateRemoteMLDataForInstructions(
     return instructions.where((instruction) => instruction.pendingML).toList();
   }
   _logger.info("fetching embeddings for ${pendingIndex.length} files");
-  final hydrated = flagService.mLHydrationStaleFileRecovery
-      ? await _hydrateWithStaleFileRecovery(pendingIndex, mlDataDB)
-      : await _hydrate(pendingIndex.values, mlDataDB);
+  final hydrated = await _hydrateWithStaleFileRecovery(pendingIndex, mlDataDB);
   int found = 0;
   int absent = 0;
   int unavailable = 0;
