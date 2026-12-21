@@ -8,13 +8,31 @@ import "package:native_video_editor/native_video_editor.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/memories/memory.dart";
 import "package:photos/services/memories/memory_video_opening.dart";
+import "package:photos/ui/home/memories/memory_viewer_cards.dart";
 
 void main() {
   setUpAll(() => initializeDateFormatting("en"));
 
-  testWidgets("renders the viewer title and date as staggered layers", (
-    tester,
-  ) async {
+  testWidgets("the opening date uses the span of the memory", (tester) async {
+    const viewer = ValueKey("viewer");
+    await tester.pumpWidget(const MaterialApp(home: SizedBox(key: viewer)));
+    final context = tester.element(find.byKey(viewer));
+
+    for (final (start, end, expected) in [
+      (DateTime.utc(2026, 1, 4, 8), DateTime.utc(2026, 1, 4, 20), "4 Jan 2026"),
+      (DateTime.utc(2026, 1, 4), DateTime.utc(2026, 1, 10), "Jan 2026"),
+      (DateTime.utc(2026, 1, 4), DateTime.utc(2026, 2, 12), "Jan – Feb 2026"),
+      (DateTime.utc(2025, 12, 30), DateTime.utc(2026, 1, 4), "2025 – 2026"),
+    ]) {
+      final memories = [
+        for (final date in [end, start])
+          Memory(EnteFile()..localDateTime = date.microsecondsSinceEpoch, -1),
+      ];
+      expect(memoryDateRange(context, memories), expected);
+    }
+  });
+
+  testWidgets("shows both opening layers from the first frame", (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: MediaQuery(
@@ -67,20 +85,13 @@ void main() {
         ]);
         expect(result.hold, const Duration(seconds: 2));
         expect(result.fade, const Duration(milliseconds: 880));
-        expect(result.arrivalOffsetY, closeTo(12 / 638, 1e-6));
 
-        final title = result.titleOpacity!;
-        final date = result.subtitleOpacity!;
-        expect(title.first, 0);
-        expect(title[4], greaterThan(0));
-        expect(date[4], 0);
-        expect(date[7], greaterThan(0));
-        expect(title[21], 1);
-        expect(date[21], 1);
-        expect(title[70], inExclusiveRange(0, 1));
-        expect(title[70], date[70]);
-        expect(title.last, 0);
-        expect(date.last, 0);
+        for (final opacity in [result.titleOpacity!, result.subtitleOpacity!]) {
+          expect(opacity.first, 1);
+          expect(opacity[60], 1);
+          expect(opacity[70], inExclusiveRange(0, 1));
+          expect(opacity.last, 0);
+        }
 
         final titleRow = await _firstBrightRow(
           scratch.first,
@@ -98,10 +109,11 @@ void main() {
         expect(shortOpening.titleOpacity!.last, 0);
 
         final brief = await render(const Duration(milliseconds: 100));
-        expect(brief.subtitleOpacity![21], greaterThan(0.99));
+        expect(brief.subtitleOpacity!.first, 1);
         expect(brief.subtitleOpacity!.last, 0);
 
         final solo = await render(clip, clip);
+        expect(solo.subtitleOpacity!.first, 1);
         expect(solo.subtitleOpacity![15], 1);
         expect(solo.titleOpacity![25], inExclusiveRange(0, 1));
         expect(solo.subtitleOpacity!.last, 0);

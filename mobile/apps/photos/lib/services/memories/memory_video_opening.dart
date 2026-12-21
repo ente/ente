@@ -93,30 +93,20 @@ class MemoryVideoOpening {
     final holdMs = max(1, (hold * scale).round());
     final fadeMs = max(1, (fade * scale).round());
     final lastFrame = ((holdMs + fadeMs) * frameRate / 1000).ceil();
-    List<double> opacitySamples(int delayMs) {
-      final arrival = memoryCardArrivalCurve(delayMs);
-      final arrivalMs = (delayMs + memoryCardArrivalMs) * scale;
-      return List.generate(lastFrame + 1, (frame) {
-        final elapsedMs = frame * 1000 / frameRate;
-        if (!animate) return elapsedMs < holdMs ? 1.0 : 0.0;
-        final opacity = arrival.transform(
-          (elapsedMs / arrivalMs).clamp(0.0, 1.0),
-        );
-        final remaining = (1 - (elapsedMs - holdMs) / fadeMs).clamp(0.0, 1.0);
-        return opacity * memoryOpeningDissolve.transform(remaining);
-      });
-    }
+    final opacity = List.generate(lastFrame + 1, (frame) {
+      final elapsedMs = frame * 1000 / frameRate;
+      if (!animate) return elapsedMs < holdMs ? 1.0 : 0.0;
+      final remaining = (1 - (elapsedMs - holdMs) / fadeMs).clamp(0.0, 1.0);
+      return memoryOpeningDissolve.transform(remaining);
+    });
 
     return SlideshowOpening(
       path: titleFile.path,
       hold: Duration(milliseconds: holdMs),
       fade: Duration(milliseconds: fadeMs),
       subtitlePath: dateFile.path,
-      titleOpacity: opacitySamples(0),
-      subtitleOpacity: opacitySamples(memoryOpeningDateDelayMs),
-      arrivalOffsetY: animate
-          ? memoryCardArrivalOffset / mediaQuery.size.height
-          : 0,
+      titleOpacity: opacity,
+      subtitleOpacity: opacity,
     );
   }
 }

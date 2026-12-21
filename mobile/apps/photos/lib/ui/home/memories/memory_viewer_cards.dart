@@ -4,7 +4,7 @@ import "dart:ui" as ui;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:intl/intl.dart" show DateFormat;
+import "package:intl/intl.dart" show DateFormat, toBeginningOfSentenceCase;
 import "package:material_ui/material_ui.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/extensions/file_props.dart";
@@ -25,19 +25,19 @@ String memoryDateRange(BuildContext context, List<Memory> memories) {
   final start = dates.reduce((a, b) => a.isBefore(b) ? a : b);
   final end = dates.reduce((a, b) => a.isAfter(b) ? a : b);
   final locale = Localizations.localeOf(context).languageCode;
-  final format = locale == "en"
-      ? DateFormat("d MMM y", locale)
-      : DateFormat.yMMMd(locale);
-  if (DateUtils.isSameDay(start, end)) return format.format(start);
-  if (locale == "en" && DateUtils.isSameMonth(start, end)) {
-    return "${start.day}–${format.format(end)}";
+  if (DateUtils.isSameDay(start, end)) {
+    final day = locale == "en"
+        ? DateFormat("d MMM y", locale)
+        : DateFormat.yMMMd(locale);
+    return day.format(start);
   }
-  final from = start.year != end.year
-      ? format
-      : locale == "en"
-      ? DateFormat("d MMM", locale)
-      : DateFormat.MMMd(locale);
-  return "${from.format(start)} – ${format.format(end)}";
+  if (start.year != end.year) {
+    final year = DateFormat.y(locale);
+    return "${year.format(start)} – ${year.format(end)}";
+  }
+  final monthAndYear = DateFormat.yMMM(locale).format(end);
+  if (DateUtils.isSameMonth(start, end)) return monthAndYear;
+  return "${DateFormat.MMM(locale).format(start)} – $monthAndYear";
 }
 
 const memoryOpeningHold = Duration(seconds: 2);
@@ -96,6 +96,11 @@ Widget memoryViewerBottomScrim(double height) => Positioned(
 );
 
 class MemoryOpeningTitle extends StatelessWidget {
+  static final _wordStart = RegExp(
+    r"((?:^|[\s\p{Pd}/])\p{P}*)(\p{L})",
+    unicode: true,
+  );
+
   const MemoryOpeningTitle({
     required this.title,
     required this.dateCaption,
@@ -115,16 +120,23 @@ class MemoryOpeningTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
+    final languageCode =
+        (locale ?? Localizations.localeOf(context)).languageCode;
+    final openingTitle = title.replaceAllMapped(
+      _wordStart,
+      (match) =>
+          "${match[1]}${toBeginningOfSentenceCase(match[2]!, languageCode)}",
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Spacing.xxl),
       child: Column(
         children: [
-          Flexible(child: SizedBox(height: size.height * 0.62)),
+          Flexible(child: SizedBox(height: size.height * 0.72)),
           _arrive(
             context,
             0,
             Text(
-              title.toUpperCase(),
+              openingTitle,
               locale: locale,
               textAlign: TextAlign.center,
               textScaler: landscape
@@ -133,6 +145,9 @@ class MemoryOpeningTitle extends StatelessWidget {
               maxLines: landscape ? 1 : 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyles.display1.copyWith(
+                fontFamily: "Gochi Hand",
+                fontFamilyFallback: const [TextStyles.outfitFontFamily],
+                fontWeight: FontWeight.w400,
                 color: Colors.white,
                 shadows: const [
                   Shadow(
