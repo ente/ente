@@ -134,6 +134,9 @@ const on = <A extends unknown[]>(
         if (ensureTrustedIPCSender(channel, event)) handler(event, ...args);
     });
 
+// Keep the KEK across authentication redirects within the same window.
+const pendingLoginKeys = new WeakMap<IpcMainInvokeEvent["sender"], string>();
+
 export const attachIPCHandlers = () => {
     handle("appVersion", () => appVersion());
 
@@ -150,6 +153,21 @@ export const attachIPCHandlers = () => {
     handle("saveMasterKeyInSafeStorage", (_, masterKey: string) =>
         saveMasterKeyInSafeStorage(masterKey),
     );
+
+    handle("stashLoginKEK", ({ sender }, key: unknown) => {
+        if (typeof key !== "string") throw new Error("Invalid login key");
+        pendingLoginKeys.set(sender, key);
+    });
+
+    handle("takeLoginKEK", ({ sender }) => {
+        const key = pendingLoginKeys.get(sender);
+        pendingLoginKeys.delete(sender);
+        return key;
+    });
+
+    on("clearLoginKEK", ({ sender }) => {
+        pendingLoginKeys.delete(sender);
+    });
 
     handle("isSafeStorageAvailable", (): boolean =>
         safeStorage.isEncryptionAvailable(),
@@ -348,5 +366,8 @@ export const attachFSWatchIPCHandlers = (watcher: FSWatcher) => {
 };
 
 export const attachLogoutIPCHandler = (watcher: FSWatcher) => {
-    handle("logout", () => logout(watcher));
+    handle("logout", ({ sender }) => {
+        pendingLoginKeys.delete(sender);
+        logout(watcher);
+    });
 };

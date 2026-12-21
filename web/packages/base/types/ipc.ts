@@ -31,6 +31,9 @@ export interface Electron {
     logout: () => Promise<void>;
     masterKeyFromSafeStorage: () => Promise<string | undefined>;
     saveMasterKeyInSafeStorage: (masterKey: string) => Promise<void>;
+    stashLoginKEK: (key: string) => Promise<void>;
+    takeLoginKEK: () => Promise<string | undefined>;
+    clearLoginKEK: () => void;
     isSafeStorageAvailable: () => Promise<boolean>;
     appLockConfigFromSafeStorage: () => Promise<
         PersistedAppLockConfig | undefined

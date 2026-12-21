@@ -1,0 +1,1 @@
+- Stopped saving the master key and password-derived key in Chromium session storage.

@@ -29,12 +29,13 @@ const hydrateSessionFromSafeStorageIfNeeded = async () => {
 
 const bootstrapAppLock = async () => {
     await initAppLock();
+    // Reloading the renderer clears the in-memory key even without app lock.
+    await hydrateSessionFromSafeStorageIfNeeded();
 
     if (!appLockSnapshot().enabled) {
         return;
     }
 
-    await hydrateSessionFromSafeStorageIfNeeded();
     await refreshAppLockStateFromSession();
 };
 
