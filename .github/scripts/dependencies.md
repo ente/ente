@@ -6,7 +6,7 @@ Evaluate review findings independently. If the existing code and tests already a
 
 Investigate the release changes and how we use each dependency. Classify which updates are safe, explain the risks, and flag useful new features.
 
-If upstream confirms that a release still in cooldown fixes a vulnerability or regression in the proposed version, review the intervening changes before recommending it in the report. Applying it requires human approval.
+If a proposed version has a known vulnerability or regression, prefer a newer release that upstream confirms fixes it, even within the cooldown period. Review the intervening changes and use the fixed release unless there's a concrete reason to hold it back.
 
 For GitHub Actions updates, review `actions.lock` for transitive commits and repository identity changes, and check CI's `gh actions-lock --verify` result. `$/` is [supported syntax](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies#3-generate-the-lockfile) for actions at the workflow's commit. Report stale lockfiles for regeneration; never hand-edit them.
 
