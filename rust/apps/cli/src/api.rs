@@ -56,7 +56,7 @@ pub fn normalize_host(host: &str) -> Result<String> {
 }
 
 pub fn http() -> Result<Client> {
-    Ok(Client::builder()
+    Ok(ente_core::http::client_builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(30))
