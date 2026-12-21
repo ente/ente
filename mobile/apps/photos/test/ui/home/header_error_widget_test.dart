@@ -24,7 +24,7 @@ void main() {
     expect(find.text("Allow full photo access"), findsOneWidget);
     expect(
       find.text(
-        "Backup is paused. Allow full access to photos and videos so Ente can preserve location data.",
+        "Backup is paused. Choose “Allow all” under Photos and videos permissions to resume.",
       ),
       findsOneWidget,
     );

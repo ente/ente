@@ -6,7 +6,9 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import 'package:material_ui/material_ui.dart';
 import "package:permission_handler/permission_handler.dart";
+import "package:photo_manager/photo_manager.dart";
 import 'package:photos/core/errors.dart';
+import "package:photos/service_locator.dart";
 import "package:photos/services/sync/sync_service.dart";
 import 'package:photos/ui/payment/subscription.dart';
 import "package:photos/ui/settings/backup/free_space_options.dart";
@@ -25,8 +27,11 @@ class HeaderErrorWidget extends StatelessWidget {
     }
     _isRequestingMediaLocation = true;
     try {
-      final status = await Permission.accessMediaLocation.request();
-      if (status.isGranted) {
+      final state = await permissionService.requestPhotoManagerPermissions();
+      if (state.hasAccess) {
+        await permissionService.onUpdatePermission(state);
+      }
+      if (await Permission.accessMediaLocation.isGranted) {
         unawaited(SyncService.instance.sync());
       } else {
         await openAppSettings();
