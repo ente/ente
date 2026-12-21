@@ -150,7 +150,7 @@ Use `ente account referral change CODE` to set your code or `ente account referr
 ente account verification-id
 ```
 
-Prints your 24-word verification ID. These are the same words shown in the **Verify** sheet in Photos and Locker. Compare them with the words the other person sees for your account. With `--json`, the result is `{"verificationId": "..."}`.
+Prints your 24-word verification ID. These are the same words an up-to-date Photos or Locker app shows in its **Verify** sheet. Compare them with the words the other person sees for your account. If the IDs differ, update Ente on both devices and compare again. With `--json`, the result is `{"verificationId": "..."}`.
 
 ## Get a token
 
