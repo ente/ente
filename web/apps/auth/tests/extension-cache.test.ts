@@ -5,6 +5,7 @@ import {
     type PopupSession,
 } from "../src/services/extension";
 import { popupCodes } from "../src/services/extension-cache";
+import { getAuthCodesAndTimeOffset } from "../src/services/remote";
 
 vi.mock("ente-base/app", () => ({
     isExtension: true,
@@ -85,6 +86,36 @@ beforeEach(() => {
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+});
+
+test("Web skips the diff without an Auth key", async () => {
+    expect(await getAuthCodesAndTimeOffset(null)).toEqual({ codes: [] });
+    expect(request).not.toHaveBeenCalled();
+});
+
+test("Web loads all pages from zero without using the popup cache", async () => {
+    const first = { ...entry, id: "b", updatedAt: 2, isDeleted: false };
+    const deleted = Array.from({ length: 2499 }, (_, i) => ({
+        id: String(i),
+        updatedAt: 1,
+        isDeleted: true,
+        encryptedData: null,
+        header: null,
+    }));
+    request.mockResolvedValueOnce(Response.json({ diff: [...deleted, first] }));
+    request.mockResolvedValueOnce(
+        Response.json({
+            diff: [{ ...first, id: "c", updatedAt: 3 }],
+            timestamp: (now + 500) * 1000,
+        }),
+    );
+
+    expect(await getAuthCodesAndTimeOffset("key")).toMatchObject({
+        codes: [{ id: "b" }, { id: "c" }],
+        timeOffset: 500,
+    });
+    expect(request.mock.calls[0]?.[0]).toContain("sinceTime=0");
+    expect(local.set).not.toHaveBeenCalled();
 });
 
 test("shows saved codes before the diff resolves, then coalesces opens and honors the cooldown", async () => {

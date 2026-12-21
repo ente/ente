@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyDiffPage } from "../src/services/extension-diff";
+import { applyDiffPage } from "../src/services/diff";
 
 const change = (id: string, updatedAt: number) => ({
     id,
