@@ -92,6 +92,30 @@ void main() {
       expect(records.where((r) => r.error != null), isEmpty);
 
       records.clear();
+      final subIfdDngFile = File('${tempDir.path}/subifd.dng')
+        ..writeAsBytesSync([
+          0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, //
+          0x01, 0x00,
+          0x4A, 0x01, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x1A, 0x00, 0x00,
+          0x00,
+          0x00, 0x00, 0x00, 0x00,
+        ]);
+      await expectLater(
+        FaceThumbnailGenerator.instance.generateFaceThumbnails(
+          subIfdDngFile.path,
+          box,
+        ),
+        throwsA(
+          isA<UnsupportedFaceThumbnailException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<FaceThumbnailError_Unsupported>(),
+          ),
+        ),
+      );
+      expect(records.where((r) => r.error != null), isEmpty);
+
+      records.clear();
       final corruptJpeg = File('${tempDir.path}/broken.jpg')
         ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x02]);
       await expectLater(

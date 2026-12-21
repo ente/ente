@@ -319,9 +319,11 @@ fn decode_tiff_from_bytes(image_bytes: &[u8]) -> ImageResult<DecodedDynamicImage
     decode_tiff(Cursor::new(image_bytes), "<bytes>")
 }
 
-fn decode_tiff<R: Read + Seek>(reader: R, source: &str) -> ImageResult<DecodedDynamicImage> {
-    let mut decoder = TiffDecoder::new(reader)
-        .map_err(|e| tiff_stage_error("failed to initialize TIFF decoder", e))?;
+fn decode_tiff<R: Read + Seek>(mut reader: R, source: &str) -> ImageResult<DecodedDynamicImage> {
+    let mut decoder = match TiffDecoder::new(&mut reader) {
+        Ok(decoder) => decoder,
+        Err(error) => return Err(tiff_init_error(&mut reader, error)),
+    };
     let (width, height) = decoder
         .dimensions()
         .map_err(|e| tiff_stage_error("failed to read TIFF dimensions", e))?;
@@ -345,6 +347,81 @@ fn decode_tiff<R: Read + Seek>(reader: R, source: &str) -> ImageResult<DecodedDy
         icc_profile,
         orientation,
     })
+}
+
+const TIFF_TAG_SUB_IFDS: u16 = 0x014A;
+const TIFF_TAG_JPEG_INTERCHANGE_FORMAT: u16 = 0x0201;
+const TIFF_TAG_DNG_VERSION: u16 = 0xC612;
+
+fn tiff_init_error<R: Read + Seek>(reader: &mut R, error: tiff::TiffError) -> ImageError {
+    if matches!(
+        error,
+        tiff::TiffError::FormatError(tiff::TiffFormatError::RequiredTagNotFound(
+            TiffTag::ImageWidth | TiffTag::ImageLength
+        ))
+    ) && tiff_ifd0_is_unsupported_container(reader).unwrap_or(false)
+    {
+        return ImageError::Unsupported(format!("failed to initialize TIFF decoder: {error}"));
+    }
+    tiff_stage_error("failed to initialize TIFF decoder", error)
+}
+
+fn tiff_ifd0_is_unsupported_container<R: Read + Seek>(reader: &mut R) -> std::io::Result<bool> {
+    reader.seek(SeekFrom::Start(0))?;
+    let mut header = [0u8; 8];
+    reader.read_exact(&mut header)?;
+    let little_endian = match &header[0..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return Ok(false),
+    };
+    let read_u16 = |b: [u8; 2]| {
+        if little_endian {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        }
+    };
+    let read_u32 = |b: [u8; 4]| {
+        if little_endian {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        }
+    };
+    if read_u16([header[2], header[3]]) != 42 {
+        return Ok(false);
+    }
+    let ifd0_offset = u64::from(read_u32([header[4], header[5], header[6], header[7]]));
+
+    reader.seek(SeekFrom::Start(ifd0_offset))?;
+    let mut count_buf = [0u8; 2];
+    reader.read_exact(&mut count_buf)?;
+    let entry_count = read_u16(count_buf);
+    if entry_count == 0 {
+        return Ok(false);
+    }
+
+    let mut entry = [0u8; 12];
+    for _ in 0..entry_count {
+        reader.read_exact(&mut entry)?;
+        let tag = read_u16([entry[0], entry[1]]);
+        if matches!(
+            tag,
+            TIFF_TAG_SUB_IFDS | TIFF_TAG_JPEG_INTERCHANGE_FORMAT | TIFF_TAG_DNG_VERSION
+        ) {
+            return Ok(true);
+        }
+    }
+
+    let mut next_buf = [0u8; 4];
+    reader.read_exact(&mut next_buf)?;
+    let next_ifd_offset = u64::from(read_u32(next_buf));
+    if next_ifd_offset < 8 {
+        return Ok(false);
+    }
+    let file_len = reader.seek(SeekFrom::End(0))?;
+    Ok(next_ifd_offset.saturating_add(6) <= file_len)
 }
 
 fn tiff_stage_error(stage: &str, error: tiff::TiffError) -> ImageError {
@@ -1322,6 +1399,133 @@ mod tests {
         let empty = tempfile::NamedTempFile::new().unwrap();
         assert!(matches!(
             decode_image_from_path(empty.path().to_str().unwrap()),
+            Err(ImageError::Decode(_))
+        ));
+    }
+
+    fn build_classic_tiff(
+        little_endian: bool,
+        entries: &[(u16, u16, u32, [u8; 4])],
+        next_ifd_offset: u32,
+        trailing_bytes: usize,
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        let push_u16 = |buf: &mut Vec<u8>, v: u16| {
+            buf.extend_from_slice(&if little_endian {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            });
+        };
+        let push_u32 = |buf: &mut Vec<u8>, v: u32| {
+            buf.extend_from_slice(&if little_endian {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            });
+        };
+        out.extend_from_slice(if little_endian { b"II" } else { b"MM" });
+        push_u16(&mut out, 42);
+        push_u32(&mut out, 8);
+        push_u16(&mut out, entries.len() as u16);
+        for &(tag, field_type, count, value) in entries {
+            push_u16(&mut out, tag);
+            push_u16(&mut out, field_type);
+            push_u32(&mut out, count);
+            out.extend_from_slice(&value);
+        }
+        push_u32(&mut out, next_ifd_offset);
+        out.resize(out.len() + trailing_bytes, 0);
+        out
+    }
+
+    #[test]
+    fn tiff_containers_without_ifd0_dimensions_return_unsupported_while_incomplete_tiffs_stay_decode_error()
+     {
+        let sub_ifds_tiff = build_classic_tiff(true, &[(0x014A, 4, 1, 26u32.to_le_bytes())], 0, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&sub_ifds_tiff),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let dng_version_tiff = build_classic_tiff(true, &[(0xC612, 1, 4, [1, 4, 0, 0])], 0, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&dng_version_tiff),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let jpeg_preview_be_tiff =
+            build_classic_tiff(false, &[(0x0201, 4, 1, 26u32.to_be_bytes())], 0, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&jpeg_preview_be_tiff),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let multi_ifd_tiff = build_classic_tiff(true, &[(0x0112, 3, 1, [1, 0, 0, 0])], 26, 6);
+        assert!(matches!(
+            decode_image_from_bytes(&multi_ifd_tiff),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let arw_tiff = build_classic_tiff(
+            true,
+            &[
+                (0x014A, 4, 1, 38u32.to_le_bytes()),
+                (0x0201, 4, 1, 38u32.to_le_bytes()),
+            ],
+            0,
+            0,
+        );
+        let temp_arw = tempfile::Builder::new().suffix(".arw").tempfile().unwrap();
+        std::fs::write(temp_arw.path(), &arw_tiff).unwrap();
+        assert!(matches!(
+            decode_image_from_path(temp_arw.path().to_str().unwrap()),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let missing_length_tiff = build_classic_tiff(
+            true,
+            &[
+                (0x0100, 3, 1, [1, 0, 0, 0]),
+                (0x014A, 4, 1, 38u32.to_le_bytes()),
+            ],
+            0,
+            0,
+        );
+        assert!(matches!(
+            decode_image_from_bytes(&missing_length_tiff),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let header_next_ifd_tiff = build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 4, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&header_next_ifd_tiff),
+            Err(ImageError::Decode(_))
+        ));
+
+        let truncated_next_ifd_tiff =
+            build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 26, 2);
+        assert!(matches!(
+            decode_image_from_bytes(&truncated_next_ifd_tiff),
+            Err(ImageError::Decode(_))
+        ));
+
+        let incomplete_tiff = build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 0, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&incomplete_tiff),
+            Err(ImageError::Decode(_))
+        ));
+
+        let oob_next_ifd_tiff =
+            build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 0xFFFF_FFFF, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&oob_next_ifd_tiff),
+            Err(ImageError::Decode(_))
+        ));
+
+        let empty_ifd_tiff = build_classic_tiff(true, &[], 0, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&empty_ifd_tiff),
             Err(ImageError::Decode(_))
         ));
     }
