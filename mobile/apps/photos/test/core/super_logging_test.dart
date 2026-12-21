@@ -2,6 +2,7 @@ import 'package:ente_frb/accounts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:photos/core/error-reporting/super_logging.dart';
+import 'package:photos/core/errors.dart';
 import 'package:photos/src/rust/api/ml_db_api.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/contacts.dart';
 
@@ -66,6 +67,15 @@ void main() {
           const MlDbError_Forbidden(message: 'HTTP 403 at /files/data/fetch'),
         ),
         isFalse,
+      );
+    });
+
+    test('skips locally handled sync control errors', () {
+      expect(SuperLogging.shouldSkipSentry(SyncStopRequestedError()), isTrue);
+      expect(SuperLogging.shouldSkipSentry(UnauthorizedError()), isTrue);
+      expect(
+        SuperLogging.shouldSkipSentry(NoMediaLocationAccessError()),
+        isTrue,
       );
     });
   });
