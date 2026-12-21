@@ -24,7 +24,10 @@ import { createApplicationMenu, createTrayContextMenu } from "./main/menu";
 import { registerRendererProtocol, rendererURL } from "./main/renderer";
 import { setupAutoUpdater } from "./main/services/app-update";
 import autoLauncher from "./main/services/auto-launcher";
-import { resetAccountStorageIfNeeded } from "./main/services/chromium-storage";
+import {
+    resetAccountStorageIfNeeded,
+    runAccountStorageMigrationIfRequested,
+} from "./main/services/chromium-storage";
 import { shouldHideDockIcon } from "./main/services/store";
 import { createWatcher } from "./main/services/watch";
 import { userPreferences } from "./main/stores/user-preferences";
@@ -407,4 +410,4 @@ const setupTrayItem = (mainWindow: BrowserWindow) => {
     }
 };
 
-main();
+if (!runAccountStorageMigrationIfRequested()) main();

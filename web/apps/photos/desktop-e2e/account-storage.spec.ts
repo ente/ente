@@ -14,6 +14,13 @@ import {
 const marker = "account-storage-reset-v1";
 const sessionStorageDir = "Session Storage";
 const localStorageDir = path.join("Local Storage", "leveldb");
+const legacyLogs = JSON.stringify({
+    logs: [{ timestamp: 0, logLine: "legacy diagnostic log" }],
+});
+const legacyExport = JSON.stringify({
+    folder: "/legacy-export",
+    continuousExport: true,
+});
 
 const databaseContains = async (
     profile: string,
@@ -70,16 +77,21 @@ test.afterEach(async () => {
     }
 });
 
-test("removes old Chromium storage on the first launch after upgrade", async ({
+test("clears old account data and preserves logs and export settings on upgrade", async ({
     desktopDir,
 }) => {
     app = await launchDesktop(desktopDir, profile);
     const page = await mainWindow(app);
-    await page.evaluate(() => {
-        sessionStorage.setItem("encryptionKey", "legacy-test-master-key");
-        sessionStorage.setItem("keyEncryptionKey", "legacy-test-kek");
-        localStorage.setItem("keyAttributes", "legacy-test-key-attributes");
-    });
+    await page.evaluate(
+        ({ logs, exportSettings }) => {
+            sessionStorage.setItem("encryptionKey", "legacy-test-master-key");
+            sessionStorage.setItem("keyEncryptionKey", "legacy-test-kek");
+            localStorage.setItem("keyAttributes", "legacy-test-key-attributes");
+            localStorage.setItem("logs", logs);
+            localStorage.setItem("export", exportSettings);
+        },
+        { logs: legacyLogs, exportSettings: legacyExport },
+    );
     await expect
         .poll(() =>
             databaseContains(profile, sessionStorageDir, "legacy-test-kek"),
@@ -110,6 +122,12 @@ test("removes old Chromium storage on the first launch after upgrade", async ({
     expect(
         await upgraded.evaluate(() => localStorage.getItem("keyAttributes")),
     ).toBeNull();
+    expect(
+        await upgraded.evaluate(() => [
+            localStorage.getItem("logs"),
+            localStorage.getItem("export"),
+        ]),
+    ).toEqual([legacyLogs, legacyExport]);
     expect(
         await databaseContains(
             profile,

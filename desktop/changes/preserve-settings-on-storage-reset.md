@@ -1,0 +1,1 @@
+- Kept diagnostic logs and continuous export settings when upgrading clears local account data.
