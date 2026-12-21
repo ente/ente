@@ -1,0 +1,1 @@
+- Fixed available storage in Settings for family plan members.

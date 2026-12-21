@@ -460,17 +460,14 @@ test("checkout waits for a spine title with no emojis", async ({ page }) => {
     expect(visibleMessages).toEqual([checkoutMessage]);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await title.click();
-    const dialog = page.getByRole("dialog", { name: "Add a spine title" });
-    await expect(dialog.getByText(message, { exact: true })).toHaveCSS(
-        "background-color",
-        "rgb(183, 28, 28)",
-    );
-    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    const footer = (await page.locator("footer").boundingBox())!;
+    await title.fill("Winter trip ❄️");
+    await title.press("Enter");
+    await expect(alert).toHaveText(checkoutMessage);
+    await expect(alert).toHaveCSS("width", "366px");
+    expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(footer.y);
     expect(orderRequests).toEqual([]);
-    await dialog.getByRole("textbox").fill("Camp Journal");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(title).toHaveValue("Camp Journal");
+    await title.fill("Camp Journal");
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(
         page.getByRole("dialog", { name: "Choose a destination" }),

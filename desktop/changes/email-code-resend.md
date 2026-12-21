@@ -1,0 +1,1 @@
+- You can resend email codes after a 30-second countdown without losing entered digits.

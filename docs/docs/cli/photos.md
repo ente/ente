@@ -369,7 +369,15 @@ Files   339
 Family  none
 ```
 
-`Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one. With `--json`, each member has a `status` of `admin`, `member` or `invited`.
+`Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one.
+
+With `--json`, storage values are in bytes. `usedStorage`, `storageLimit` and `remainingStorage` cover the whole plan. `storageLimit` is `planStorage` plus `bonusStorage`.
+
+`userStorage` and `userFileCount` correspond to `Used` and `Files` in Photos. On a family plan, `usedStorage` corresponds to `Family used`. The family total and each member's `usedStorage` include Locker storage.
+
+`userAvailableStorage` is how much you can still use. For example, if the family has 40 GB left and you've used 3 GB of your 5 GB limit, `remainingStorage` is 40 GB and `userAvailableStorage` is 2 GB.
+
+`userStorageLimit` is null without a cap, `userFileCount` is null when unknown and `family` is null outside a family. `family.members` has the same fields as `members` in [`account family view`](./accounts.md#share-your-plan-with-a-family).
 
 ## Read as JSON
 
@@ -392,7 +400,7 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `rewind`                                        | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                     |
 | `memories list`                                 | `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time`, `yearsAgo`), `files` (`id`, `name`, `createdAt`; nullable `dateTime`)                                                                                                                                                                    |
 | `ml export`                                     | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                                   |
-| `usage`                                         | `email`, `planExpiresAt`, `planActive`, `totalBytes`, `usedBytes`, `freeBytes`, `planBytes`, `bonusBytes`; nullable `files`, `family` (`usedBytes`, `storageBytes`, `members`: `id`, `email`, `status`, `admin`, `usedBytes`, `storageLimitBytes`)                                                        |
+| `usage`                                         | `email`, `planExpiresAt`, `planActive`, `planStorage`, `bonusStorage`, `usedStorage`, `storageLimit`, `remainingStorage`, `userStorage`, `userAvailableStorage`, nullable `userStorageLimit`, `userFileCount` and `family` (see [Check storage and file count](#check-storage-and-file-count))            |
 | `export`                                        | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                                          |
 
 ## Read offline

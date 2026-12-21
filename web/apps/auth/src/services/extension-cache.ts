@@ -1,12 +1,13 @@
+import { logoutClearStateAgain } from "ente-accounts/services/logout";
 import { isHTTP401Error } from "ente-base/http";
 import log from "ente-base/log";
 import { z } from "zod";
 import {
     clearExtensionUnlock,
-    expireExtensionSession,
     extensionSession,
     extensionStorage,
     isExtensionLogoutPending,
+    setExtensionLogoutPending,
     withSignInLock,
     type PopupSession,
 } from "./extension";
@@ -26,6 +27,17 @@ const Cache = AuthSnapshot.extend({
 
 export const clearAuthCache = () =>
     extensionStorage().local.remove("authCache");
+
+export const expireExtensionSession = () =>
+    setExtensionLogoutPending(true)
+        .finally(clearExtensionUnlock)
+        .catch(async (e: unknown) => {
+            log.error("Failed to mark Auth session expired", e);
+            await logoutClearStateAgain();
+            await clearAuthCache().catch((error: unknown) =>
+                log.error("Failed to clear expired Auth cache", error),
+            );
+        });
 
 export const readAuthCache = async (owner: string) => {
     const { authCache } = await extensionStorage().local.get("authCache");

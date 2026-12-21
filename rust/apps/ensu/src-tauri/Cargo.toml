@@ -21,7 +21,7 @@ tauri-plugin-dialog = "2.8.1"
 tauri-plugin-fs = "2.6.0"
 tauri-plugin-opener = "2.7.0"
 tauri-plugin-process = "2.4.0"
-tauri-plugin-updater = "2.13.1"
+tauri-plugin-updater = { version = "2.13.1", default-features = false, features = ["system-proxy", "zip"] }
 uuid = { workspace = true, features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]

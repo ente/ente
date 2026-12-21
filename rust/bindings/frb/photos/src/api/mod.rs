@@ -17,6 +17,7 @@ pub mod motion_photo_api;
 pub mod notification_api;
 #[cfg(any(feature = "flutter", frb_expand))]
 pub mod pending_uploads_api;
+pub mod photobook_api;
 #[cfg(any(feature = "flutter", frb_expand))]
 pub mod rewind_api;
 pub mod share_api;

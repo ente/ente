@@ -437,15 +437,21 @@ Examples:
     )]
     Export(PhotosExportArgs),
     #[command(about = "Show storage usage, plan status and file count")]
-    #[command(
-        after_long_help = "Reads your account details from the server; requires network access.
-In a family, the plan and total are the family admin's, and a member limit set by the admin caps your free space.
-JSON fields: email, planExpiresAt (UTC), planActive, totalBytes, usedBytes, freeBytes, planBytes, bonusBytes, files, family.
-planActive is false once the plan has expired; an expired personal plan still counts in totalBytes, as in the apps.
-files is null when the server has no count.
-family is null outside a family; otherwise it contains usedBytes, storageBytes and members.
-Each member has id, email, status (admin, member or invited), admin, usedBytes and storageLimitBytes (null without a cap)."
-    )]
+    #[command(after_long_help = "Requires a Photos login and network access.
+On a family plan, Used is yours and Family used is the shared total.
+
+With --json, storage values are in bytes.
+usedStorage, storageLimit and remainingStorage cover the whole plan.
+storageLimit is planStorage plus bonusStorage.
+userStorage and userFileCount are yours in Photos. userFileCount is null if unknown.
+userStorageLimit is the cap set by your family admin, or null if there is none.
+userAvailableStorage is how much you can still use within both limits.
+
+The result also includes email, planExpiresAt (UTC), planActive and family.
+An expired personal plan still counts in storageLimit when planActive is false.
+family is null outside a family. Each entry in family.members has id, email,
+status (admin, member or invited), admin, usedStorage and storageLimit (null without a cap).
+The family total and each member's usedStorage include Locker storage.")]
     Usage,
     #[command(about = "Find and remove exact duplicate files")]
     Duplicates {
@@ -591,7 +597,12 @@ pub enum LockerCommand {
         about = "Show Locker usage and limits",
         after_long_help = "Requires a Locker login and network access.
 On a family plan, see your own usage alongside the shared totals and limits.
-Use --json for exact byte counts and remaining capacity."
+
+With --json, storage values are in bytes.
+isPaid and isFamily indicate a paid plan and a family plan respectively.
+userFileCount and userStorage are yours.
+usedFileCount and usedStorage count toward the plan's fileLimit and storageLimit.
+remainingFileCount and remainingStorage are what's left on the plan."
     )]
     Usage,
     #[command(about = "Make an authenticated API request", after_help = API_HELP)]
@@ -1676,9 +1687,12 @@ Every command except leave prints the family afterwards, like family view.
 Removing a member or leaving asks for confirmation; --yes approves it and --no-input only disables prompts.";
 
 const FAMILY_VIEW_HELP: &str =
-    "JSON: storageBytes, usedBytes, expiresAt (RFC3339) and members, or null outside a family.
-Each member has id, email, status (admin, member or invited), admin, usedBytes and
-storageLimitBytes (null without a limit). Byte counts are integers.
+    "With --json, the result is null outside a family. Storage values are in bytes.
+usedStorage, storageLimit and remainingStorage cover the whole family.
+The family total and each member's usedStorage include Locker storage.
+The result also includes expiresAt (RFC3339) and members.
+Each member has id, email, status (admin, member or invited), admin, usedStorage
+and storageLimit (null without a cap).
 
 Examples:
   ente account family create
@@ -1690,8 +1704,11 @@ Examples:
 pub enum ReferralCommand {
     #[command(
         about = "Show your referral code, status and bonus storage",
-        after_long_help = "Includes referral counts and claim eligibility. When available, shows usable storage and, for code owners, remaining changes.
-With --json, storage is in bytes."
+        after_long_help = "Includes referral counts and claim eligibility. Requires network access.
+With --json, earnedStorage is your total referral bonus in bytes.
+When the server reports a cap, usableStorage is how much counts toward your plan.
+The result also includes code, isEnabled, enableApplyCode, refCount, refUpgradeCount
+and hasAppliedCode. Code owners also see remainingCodeChangeAttempts when available."
     )]
     View,
     #[command(
@@ -1854,8 +1871,8 @@ Example:
     #[command(
         about = "Show a user's ID and subscription",
         after_long_help = "JSON returns id, email, createdAt and subscription.
-subscription contains productId, storageBytes and expiresAt, or null when unavailable.
-IDs are strings; timestamps are RFC3339; storageBytes is an integer.
+subscription is null when unavailable. Otherwise it contains productId, storage (in bytes) and expiresAt.
+IDs are strings and timestamps are RFC3339.
 
 Example:
   ente admin --account home user view alice@example.com"
@@ -1897,6 +1914,7 @@ Sizes accept KB, MB, GB and TB, case-insensitive, using powers of 1024; fraction
 Dates accept YYYY-MM-DD (00:00 local time at the start of that date), a local time such as 2027-12-31T18:00,
 or RFC3339 with a timezone.
 Shows old and new limits before confirmation. Paid plans are rejected.
+With --json, returns the updated user as in admin user view.
 
 Example:
   ente admin --account home user update-subscription alice@example.com --no-limit"

@@ -271,3 +271,29 @@ pub fn spreads(count: usize) -> Result<<Spreads as Tsify>::JsType, JsValue> {
     )
     .into_js()?)
 }
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+#[tsify(missing_as_null)]
+pub struct FlipPage {
+    page_index: Option<usize>,
+    spread_index: usize,
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(transparent)]
+#[tsify(missing_as_null)]
+pub struct FlipPages(Vec<FlipPage>);
+
+#[wasm_bindgen(js_name=flipPages)]
+pub fn flip_pages(count: usize) -> Result<<FlipPages as Tsify>::JsType, JsValue> {
+    Ok(FlipPages(
+        layout::flip_pages(count)
+            .map(|page| FlipPage {
+                page_index: page.page_index,
+                spread_index: page.spread_index,
+            })
+            .collect(),
+    )
+    .into_js()?)
+}
