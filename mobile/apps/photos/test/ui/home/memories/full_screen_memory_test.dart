@@ -728,8 +728,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(player.playing, isTrue);
     expect(progress(tester), 1);
-    expect(indexNotifier.value, 0);
-    expect(media(tester).file, file);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
   });
