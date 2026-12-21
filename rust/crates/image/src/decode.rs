@@ -352,7 +352,6 @@ fn decode_tiff<R: Read + Seek>(mut reader: R, source: &str) -> ImageResult<Decod
 const TIFF_TAG_SUB_IFDS: u16 = 0x014A;
 const TIFF_TAG_JPEG_INTERCHANGE_FORMAT: u16 = 0x0201;
 const TIFF_TAG_DNG_VERSION: u16 = 0xC612;
-const MAX_TIFF_IFD0_ENTRIES: u64 = 10_000;
 
 fn tiff_init_error<R: Read + Seek>(reader: &mut R, error: tiff::TiffError) -> ImageError {
     if matches!(
@@ -369,7 +368,7 @@ fn tiff_init_error<R: Read + Seek>(reader: &mut R, error: tiff::TiffError) -> Im
 
 fn tiff_ifd0_is_unsupported_container<R: Read + Seek>(reader: &mut R) -> std::io::Result<bool> {
     reader.seek(SeekFrom::Start(0))?;
-    let mut header = [0u8; 4];
+    let mut header = [0u8; 8];
     reader.read_exact(&mut header)?;
     let little_endian = match &header[0..2] {
         b"II" => true,
@@ -390,56 +389,23 @@ fn tiff_ifd0_is_unsupported_container<R: Read + Seek>(reader: &mut R) -> std::io
             u32::from_be_bytes(b)
         }
     };
-    let read_u64 = |b: [u8; 8]| {
-        if little_endian {
-            u64::from_le_bytes(b)
-        } else {
-            u64::from_be_bytes(b)
-        }
-    };
-
-    let magic = read_u16([header[2], header[3]]);
-    let (bigtiff, ifd0_offset) = match magic {
-        42 => {
-            let mut buf = [0u8; 4];
-            reader.read_exact(&mut buf)?;
-            (false, u64::from(read_u32(buf)))
-        }
-        43 => {
-            let mut buf = [0u8; 12];
-            reader.read_exact(&mut buf)?;
-            if read_u16([buf[0], buf[1]]) != 8 || read_u16([buf[2], buf[3]]) != 0 {
-                return Ok(false);
-            }
-            (
-                true,
-                read_u64([
-                    buf[4], buf[5], buf[6], buf[7], buf[8], buf[9], buf[10], buf[11],
-                ]),
-            )
-        }
-        _ => return Ok(false),
-    };
+    if read_u16([header[2], header[3]]) != 42 {
+        return Ok(false);
+    }
+    let ifd0_offset = u64::from(read_u32([header[4], header[5], header[6], header[7]]));
 
     reader.seek(SeekFrom::Start(ifd0_offset))?;
-    let entry_count = if bigtiff {
-        let mut buf = [0u8; 8];
-        reader.read_exact(&mut buf)?;
-        read_u64(buf)
-    } else {
-        let mut buf = [0u8; 2];
-        reader.read_exact(&mut buf)?;
-        u64::from(read_u16(buf))
-    };
-    if entry_count == 0 || entry_count > MAX_TIFF_IFD0_ENTRIES {
+    let mut count_buf = [0u8; 2];
+    reader.read_exact(&mut count_buf)?;
+    let entry_count = read_u16(count_buf);
+    if entry_count == 0 {
         return Ok(false);
     }
 
-    let mut entry_buf = [0u8; 20];
-    let entry_len = if bigtiff { 20 } else { 12 };
+    let mut entry = [0u8; 12];
     for _ in 0..entry_count {
-        reader.read_exact(&mut entry_buf[..entry_len])?;
-        let tag = read_u16([entry_buf[0], entry_buf[1]]);
+        reader.read_exact(&mut entry)?;
+        let tag = read_u16([entry[0], entry[1]]);
         if matches!(
             tag,
             TIFF_TAG_SUB_IFDS | TIFF_TAG_JPEG_INTERCHANGE_FORMAT | TIFF_TAG_DNG_VERSION
@@ -448,20 +414,14 @@ fn tiff_ifd0_is_unsupported_container<R: Read + Seek>(reader: &mut R) -> std::io
         }
     }
 
-    let next_ifd_offset = if bigtiff {
-        let mut buf = [0u8; 8];
-        reader.read_exact(&mut buf)?;
-        read_u64(buf)
-    } else {
-        let mut buf = [0u8; 4];
-        reader.read_exact(&mut buf)?;
-        u64::from(read_u32(buf))
-    };
-    if next_ifd_offset == 0 || next_ifd_offset == ifd0_offset {
+    let mut next_buf = [0u8; 4];
+    reader.read_exact(&mut next_buf)?;
+    let next_ifd_offset = u64::from(read_u32(next_buf));
+    if next_ifd_offset < 8 {
         return Ok(false);
     }
     let file_len = reader.seek(SeekFrom::End(0))?;
-    Ok(next_ifd_offset < file_len)
+    Ok(next_ifd_offset.saturating_add(6) <= file_len)
 }
 
 fn tiff_stage_error(stage: &str, error: tiff::TiffError) -> ImageError {
@@ -1501,10 +1461,53 @@ mod tests {
             Err(ImageError::Unsupported(_))
         ));
 
-        let multi_ifd_tiff = build_classic_tiff(true, &[(0x0112, 3, 1, [1, 0, 0, 0])], 26, 2);
+        let multi_ifd_tiff = build_classic_tiff(true, &[(0x0112, 3, 1, [1, 0, 0, 0])], 26, 6);
         assert!(matches!(
             decode_image_from_bytes(&multi_ifd_tiff),
             Err(ImageError::Unsupported(_))
+        ));
+
+        let arw_tiff = build_classic_tiff(
+            true,
+            &[
+                (0x014A, 4, 1, 38u32.to_le_bytes()),
+                (0x0201, 4, 1, 38u32.to_le_bytes()),
+            ],
+            0,
+            0,
+        );
+        let temp_arw = tempfile::Builder::new().suffix(".arw").tempfile().unwrap();
+        std::fs::write(temp_arw.path(), &arw_tiff).unwrap();
+        assert!(matches!(
+            decode_image_from_path(temp_arw.path().to_str().unwrap()),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let missing_length_tiff = build_classic_tiff(
+            true,
+            &[
+                (0x0100, 3, 1, [1, 0, 0, 0]),
+                (0x014A, 4, 1, 38u32.to_le_bytes()),
+            ],
+            0,
+            0,
+        );
+        assert!(matches!(
+            decode_image_from_bytes(&missing_length_tiff),
+            Err(ImageError::Unsupported(_))
+        ));
+
+        let header_next_ifd_tiff = build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 4, 0);
+        assert!(matches!(
+            decode_image_from_bytes(&header_next_ifd_tiff),
+            Err(ImageError::Decode(_))
+        ));
+
+        let truncated_next_ifd_tiff =
+            build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 26, 2);
+        assert!(matches!(
+            decode_image_from_bytes(&truncated_next_ifd_tiff),
+            Err(ImageError::Decode(_))
         ));
 
         let incomplete_tiff = build_classic_tiff(true, &[(0x0103, 3, 1, [1, 0, 0, 0])], 0, 0);
