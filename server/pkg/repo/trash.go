@@ -174,11 +174,10 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to disable file links for files being trashed")
 	}
-	if photosFileDelta != 0 || lockerFileDelta != 0 || ambiguousFileApp {
+	if photosFileDelta != 0 || lockerFileDelta != 0 {
 		if _, err := applyUsageChange(ctx, tx, userID, usageChange{
-			PhotosFileDelta:      photosFileDelta,
-			LockerFileDelta:      lockerFileDelta,
-			InvalidateFileCounts: ambiguousFileApp,
+			PhotosFileDelta: photosFileDelta,
+			LockerFileDelta: lockerFileDelta,
 		}); err != nil {
 			return stacktrace.Propagate(err, "failed to update file counts")
 		}
@@ -191,15 +190,27 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 }
 
 func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context, fileIDs []int64, userID int64) error {
-	err := t.verifyFilesAreDeleted(ctx, userID, fileIDs)
-	if err != nil {
-		return stacktrace.Propagate(err, "deleted files check failed")
-	}
 	tx, err := t.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
+	if err := lockFiles(ctx, tx, userID, fileIDs); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if err := t.verifyFilesAreDeleted(ctx, tx, userID, fileIDs); err != nil {
+		return stacktrace.Propagate(err, "deleted files check failed")
+	}
+	photosFileDelta, lockerFileDelta, ambiguousFileApp, err := activeOwnedFileCountDeltas(ctx, tx, userID, fileIDs)
+	if err != nil {
+		return stacktrace.Propagate(err, "failed to calculate file count transition")
+	}
+	if ambiguousFileApp {
+		logrus.WithFields(logrus.Fields{
+			"user_id":    userID,
+			"file_count": len(fileIDs),
+		}).Error("found cross-app or invalid app memberships while cleaning deleted files")
+	}
 	updationTime := time.Microseconds()
 	rows, err := tx.QueryContext(ctx, `UPDATE collection_files AS cf
 		SET is_deleted = TRUE, updation_time = $2,
@@ -231,9 +242,12 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if removedOwnedMembership {
-		if _, err := applyUsageChange(ctx, tx, userID, usageChange{InvalidateFileCounts: true}); err != nil {
-			return stacktrace.Propagate(err, "failed to invalidate file counts")
+	if photosFileDelta != 0 || lockerFileDelta != 0 {
+		if _, err := applyUsageChange(ctx, tx, userID, usageChange{
+			PhotosFileDelta: photosFileDelta,
+			LockerFileDelta: lockerFileDelta,
+		}); err != nil {
+			return stacktrace.Propagate(err, "failed to update file counts")
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -330,8 +344,8 @@ func (t *TrashRepository) getFilesInTrashOrDeleted(ctx context.Context, tx *sql.
 	return fileIDsInTrash, nil
 }
 
-func (t *TrashRepository) verifyFilesAreDeleted(ctx context.Context, userID int64, fileIDs []int64) error {
-	rows, err := t.DB.QueryContext(ctx, `SELECT file_id FROM trash 
+func (t *TrashRepository) verifyFilesAreDeleted(ctx context.Context, tx *sql.Tx, userID int64, fileIDs []int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT file_id FROM trash 
 			WHERE user_id = $1 AND file_id = ANY ($2) 
 			AND is_deleted = TRUE AND is_restored = FALSE`, userID, pq.Array(fileIDs))
 	if err != nil {
@@ -352,7 +366,7 @@ func (t *TrashRepository) verifyFilesAreDeleted(ctx context.Context, userID int6
 		return stacktrace.NewError("all file ids are not deleted from trash")
 	}
 
-	row := t.DB.QueryRowContext(ctx, `SELECT EXISTS (
+	row := tx.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM object_keys WHERE file_id = ANY($1) AND is_deleted = FALSE
 	)`, pq.Array(fileIDs))
 	var hasLiveObjects bool
