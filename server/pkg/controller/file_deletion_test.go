@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ente/museum/internal/testutil"
@@ -114,6 +115,55 @@ func TestCleanupDeletedFileOptionalScaleway(t *testing.T) {
 				require.NoError(t, err)
 				require.Empty(t, dcs)
 			}
+		})
+	}
+}
+
+func TestPrepareOutdatedObjectForDeletionWasabi(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		bucket    string
+		status    int
+		wantQueue string
+	}{
+		{"unconfigured bucket", "", http.StatusOK, repo.DeleteOutdatedObjectQueue},
+		{"hold released", "wasabi", http.StatusOK, repo.DeleteOutdatedObjectQueue},
+		{"hold release failed", "wasabi", http.StatusForbidden, repo.OutdatedObjectsQueue},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const key = "1/outdated-hold"
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if r.Method != http.MethodPut || r.URL.Path != "/wasabi/"+key || !r.URL.Query().Has("compliance") {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+				}
+				w.WriteHeader(tc.status)
+			}))
+			t.Cleanup(server.Close)
+
+			c, db := setupFileDeletionTest(t, server.URL, false)
+			viper.Set("s3."+cleanupWasabiDC+".compliance", true)
+			viper.Set("s3."+cleanupWasabiDC+".bucket", tc.bucket)
+			c.S3Config = s3config.NewS3Config()
+			c.ObjectCleanupCtrl.S3Config = c.S3Config
+
+			item := repo.QueueItem{Item: key}
+			require.NoError(t, db.QueryRow(`INSERT INTO queue(queue_name, item) VALUES ($1, $2) RETURNING queue_id`,
+				repo.OutdatedObjectsQueue, key).Scan(&item.Id))
+			t.Cleanup(func() {
+				_, err := db.Exec(`DELETE FROM queue WHERE item = $1`, key)
+				require.NoError(t, err)
+			})
+
+			c.prepareOutdatedObjectForDeletion(item)
+
+			if tc.bucket != "" {
+				require.EqualValues(t, 1, calls.Load())
+			}
+			var queues pq.StringArray
+			require.NoError(t, db.QueryRow(`SELECT array_agg(queue_name) FROM queue WHERE item = $1`, key).Scan(&queues))
+			require.Equal(t, pq.StringArray{tc.wantQueue}, queues)
 		})
 	}
 }
