@@ -78,7 +78,7 @@ async fn show(session: &Session, as_json: bool) -> Result<()> {
             "refCount": stats.ref_count,
             "refUpgradeCount": stats.ref_upgrade_count,
             "hasAppliedCode": stats.has_applied_code,
-            "earnedBytes": details.earned_storage,
+            "earnedStorage": details.earned_storage,
         });
         if !view.is_family_member
             && let Some(attempts) = view.remaining_code_change_attempts
@@ -86,7 +86,7 @@ async fn show(session: &Session, as_json: bool) -> Result<()> {
             report["remainingCodeChangeAttempts"] = attempts.into();
         }
         if let Some(bytes) = details.usable_storage {
-            report["usableBytes"] = bytes.into();
+            report["usableStorage"] = bytes.into();
         }
         return output::json(&report);
     }
