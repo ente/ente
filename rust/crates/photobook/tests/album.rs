@@ -58,7 +58,7 @@ fn unsupported_images_are_reported_but_other_files_are_ignored() {
 }
 
 #[test]
-fn preview_and_button_agree_on_printable_album_files() {
+fn preview_places_only_printable_photos_from_a_mixed_album() {
     const RAW: AlbumFile = AlbumFile {
         name: "raw.dng",
         ..IMAGE
@@ -74,9 +74,7 @@ fn preview_and_button_agree_on_printable_album_files() {
         created_at_micros: 3_000,
         ..IMAGE
     };
-    assert!(!album::has_photos([RAW, VIDEO]));
     assert_eq!(album::preview([RAW, VIDEO]).count(), 0);
-    assert!(album::has_photos([LIVE]));
     let faces: Vec<_> = album::preview([LIVE, VIDEO, IMAGE, RAW]).collect();
     assert_eq!(faces.len(), MIN_PAGES + 2);
     let placed: Vec<_> = faces

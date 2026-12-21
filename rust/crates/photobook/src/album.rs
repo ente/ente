@@ -47,10 +47,6 @@ impl AlbumFile<'_> {
     }
 }
 
-pub fn has_photos<'a>(files: impl IntoIterator<Item = AlbumFile<'a>>) -> bool {
-    files.into_iter().any(|file| file.photo().is_some())
-}
-
 pub struct PreviewSlot {
     pub file_id: i64,
     pub frame: Frame,

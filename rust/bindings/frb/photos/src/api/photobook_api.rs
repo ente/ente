@@ -41,15 +41,6 @@ pub struct PhotobookSlot {
     pub height: f64,
 }
 
-#[flutter_rust_bridge::frb(sync)]
-pub fn photobook_has_photos(files: Vec<(i32, String)>) -> bool {
-    album::has_photos(files.iter().map(|(file_type, name)| album::AlbumFile {
-        file_type: *file_type,
-        name,
-        ..Default::default()
-    }))
-}
-
 pub fn photobook_preview(files: Vec<PhotobookFile>) -> Vec<Vec<PhotobookSlot>> {
     album::preview(files.iter().map(|file| album::AlbumFile {
         id: file.id,
