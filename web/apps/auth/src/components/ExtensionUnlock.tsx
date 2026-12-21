@@ -158,6 +158,7 @@ const unlockWithPassword = async (
     if (changed) {
         await ensureSameSession();
         await clearAuthCache();
+        await ensureSameSession();
         saveKeyAttributes(changed.updatedKeyAttributes);
         saveOriginalKeyAttributes(changed.updatedKeyAttributes);
         saveIsFirstLogin();

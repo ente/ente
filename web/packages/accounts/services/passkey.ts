@@ -7,7 +7,6 @@ import {
     TwoFactorAuthorizationResponse,
 } from "ente-accounts/services/user";
 import { clientPackageName, isDesktop, isExtension } from "ente-base/app";
-import log from "ente-base/log";
 import { httpOrHTTPSURL } from "ente-base/safe-navigation";
 import { ensureAuthToken } from "ente-base/token";
 import {
@@ -43,10 +42,6 @@ export const passkeyVerificationRedirectURL = (
     return url.href;
 };
 
-declare const chrome: {
-    tabs: { create: (options: { url: string }) => Promise<unknown> };
-};
-
 interface OpenPasskeyVerificationURLOptions {
     passkeySessionID: string;
     url: string;
@@ -60,11 +55,7 @@ export const openPasskeyVerificationURL = ({
 }: OpenPasskeyVerificationURLOptions) => {
     const destination = httpOrHTTPSURL(url).href;
     if (isExtension) {
-        void chrome.tabs
-            .create({ url: destination })
-            .catch((e: unknown) =>
-                log.error("Failed to open passkey verification tab", e),
-            );
+        window.open(destination, "_blank", "noopener");
         return;
     }
 
