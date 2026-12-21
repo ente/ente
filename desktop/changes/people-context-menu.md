@@ -1,0 +1,1 @@
+- Right-click people for quick actions, including Ignore.
