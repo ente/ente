@@ -103,7 +103,7 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, sinceTime int64,
 	   WHERE user_id = $1
 	   and updated_at > $2
        ORDER BY updated_at
-	   LIMIT $3`,
+	   FETCH FIRST ($3) ROWS WITH TIES`,
 		userID,
 		sinceTime,
 		limit,

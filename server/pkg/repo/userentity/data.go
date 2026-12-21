@@ -150,7 +150,7 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, eType model.Enti
 	   WHERE user_id = $1 and type = $2
 	   and updated_at > $3
        ORDER BY updated_at
-	   LIMIT $4`,
+	   FETCH FIRST ($4) ROWS WITH TIES`,
 		userID,
 		eType,
 		sinceTime,
