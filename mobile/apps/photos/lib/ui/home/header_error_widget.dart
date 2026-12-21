@@ -4,6 +4,7 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
+import "package:logging/logging.dart";
 import 'package:material_ui/material_ui.dart';
 import "package:permission_handler/permission_handler.dart";
 import "package:photo_manager/photo_manager.dart";
@@ -19,6 +20,7 @@ class HeaderErrorWidget extends StatelessWidget {
 
   const HeaderErrorWidget({super.key, required Error? error}) : _error = error;
 
+  static final _logger = Logger("HeaderErrorWidget");
   static bool _isRequestingMediaLocation = false;
 
   Future<void> _requestMediaLocationAccess() async {
@@ -27,15 +29,22 @@ class HeaderErrorWidget extends StatelessWidget {
     }
     _isRequestingMediaLocation = true;
     try {
-      final state = await permissionService.requestPhotoManagerPermissions();
-      if (state.hasAccess) {
-        await permissionService.onUpdatePermission(state);
+      PermissionState? state;
+      var hasMediaLocation = false;
+      try {
+        state = await permissionService.requestPhotoManagerPermissions();
+        hasMediaLocation = await Permission.accessMediaLocation.isGranted;
+      } catch (e, s) {
+        _logger.warning("Failed to request media location access", e, s);
       }
-      if (await Permission.accessMediaLocation.isGranted) {
+      if (state == PermissionState.authorized && hasMediaLocation) {
+        await permissionService.onUpdatePermission(state!);
         unawaited(SyncService.instance.sync());
       } else {
         await openAppSettings();
       }
+    } catch (e, s) {
+      _logger.warning("Failed to open app settings", e, s);
     } finally {
       _isRequestingMediaLocation = false;
     }
