@@ -11,6 +11,7 @@ import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/db/offline_files_db.dart";
+import "package:photos/events/collection_updated_event.dart";
 import "package:photos/events/files_updated_event.dart";
 import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/models/file/extensions/file_props.dart";
@@ -616,40 +617,43 @@ Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
 
     await CollectionsService.instance.sync();
 
-    final uncachedCollectionSamples = <int, int>{};
-    for (final id in pendingIndex.keys) {
+    final uncachedCollectionFiles = <int, List<int>>{};
+    final droppedIds = <int>{};
+    for (final entry in pendingIndex.entries) {
       final collectionIds = await FilesDB.instance.getAllCollectionIDsOfFile(
-        id,
+        entry.key,
       );
+      if (collectionIds.isEmpty ||
+          !collectionIds.contains(entry.value.file.collectionID)) {
+        droppedIds.add(entry.key);
+      }
       for (final cid in collectionIds) {
         final c = CollectionsService.instance.getCollectionByID(cid);
         if (c == null || c.isDeleted) {
-          uncachedCollectionSamples.putIfAbsent(cid, () => id);
+          uncachedCollectionFiles.putIfAbsent(cid, () => []).add(entry.key);
         }
       }
     }
-    if (uncachedCollectionSamples.isEmpty) rethrow;
 
     final deadCollections = <int>{};
     final missingMappings = <(int, int)>{};
-    for (final MapEntry(key: cid, value: sampleFileId)
-        in uncachedCollectionSamples.entries) {
-      try {
-        await collectionsGateway.getFile(
-          collectionID: cid,
-          fileID: sampleFileId,
-        );
-      } on DioException catch (probeError) {
-        if (_isCollectionNotAccessible(probeError)) {
-          deadCollections.add(cid);
-        } else if (_isFileMissingFromAlbum(probeError)) {
-          missingMappings.add((cid, sampleFileId));
-        } else {
-          rethrow;
+    for (final MapEntry(key: cid, value: fileIds)
+        in uncachedCollectionFiles.entries) {
+      for (final fileId in fileIds) {
+        try {
+          await collectionsGateway.getFile(collectionID: cid, fileID: fileId);
+        } on DioException catch (probeError) {
+          if (_isCollectionNotAccessible(probeError)) {
+            deadCollections.add(cid);
+            break;
+          } else if (_isFileMissingFromAlbum(probeError)) {
+            missingMappings.add((cid, fileId));
+          } else {
+            rethrow;
+          }
         }
       }
     }
-    if (deadCollections.isEmpty && missingMappings.isEmpty) rethrow;
 
     for (final cid in deadCollections) {
       await FilesDB.instance.deleteCollection(cid);
@@ -659,27 +663,22 @@ Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
     }
 
     final staleFiles = <EnteFile>[];
-    final droppedIds = <int>[];
-    for (final entry in pendingIndex.entries) {
-      final remaining = await FilesDB.instance.getAllCollectionIDsOfFile(
-        entry.key,
-      );
-      if (remaining.isEmpty) {
-        droppedIds.add(entry.key);
-        staleFiles.add(entry.value.file);
-      } else if (deadCollections.contains(entry.value.file.collectionID) ||
-          missingMappings.contains((
-            entry.value.file.collectionID,
-            entry.key,
-          ))) {
-        droppedIds.add(entry.key);
+    if (deadCollections.isNotEmpty || missingMappings.isNotEmpty) {
+      for (final entry in pendingIndex.entries) {
+        final remaining = await FilesDB.instance.getAllCollectionIDsOfFile(
+          entry.key,
+        );
+        if (remaining.isEmpty) {
+          droppedIds.add(entry.key);
+          staleFiles.add(entry.value.file);
+        } else if (deadCollections.contains(entry.value.file.collectionID) ||
+            missingMappings.contains((
+              entry.value.file.collectionID,
+              entry.key,
+            ))) {
+          droppedIds.add(entry.key);
+        }
       }
-    }
-    if (droppedIds.isEmpty) rethrow;
-    for (final id in droppedIds) {
-      pendingIndex.remove(id);
-    }
-    if (staleFiles.isNotEmpty) {
       Bus.instance.fire(
         LocalPhotosUpdatedEvent(
           staleFiles,
@@ -687,10 +686,29 @@ Future<List<rust_db.HydratedFile>> _hydrateWithStaleFileRecovery(
           source: "mlStaleFileCleanup",
         ),
       );
+      for (final cid in {
+        ...deadCollections,
+        for (final (cid, _) in missingMappings) cid,
+      }) {
+        Bus.instance.fire(
+          CollectionUpdatedEvent(
+            cid,
+            const [],
+            "mlStaleFileCleanup",
+            type: EventType.deletedFromRemote,
+          ),
+        );
+      }
+    }
+
+    if (droppedIds.isEmpty) rethrow;
+    for (final id in droppedIds) {
+      pendingIndex.remove(id);
     }
     _logger.info(
       "Pruned ${deadCollections.length} inaccessible collections "
-      "(${staleFiles.length} stale files), retrying ${pendingIndex.length}",
+      "(${missingMappings.length} missing mappings, ${droppedIds.length} dropped), "
+      "retrying ${pendingIndex.length}",
     );
     if (pendingIndex.isEmpty) return [];
     return _hydrate(pendingIndex.values, mlDataDB);
