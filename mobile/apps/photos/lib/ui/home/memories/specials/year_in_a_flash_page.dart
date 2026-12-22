@@ -3,9 +3,12 @@ import "dart:math";
 import "dart:ui" as ui;
 
 import "package:collection/collection.dart";
+import "package:ente_components/theme/radii.dart";
+import "package:ente_components/theme/spacing.dart";
 import "package:ente_components/theme/text_styles.dart" as component;
 import "package:flutter/foundation.dart";
 import "package:flutter/scheduler.dart";
+import "package:flutter/semantics.dart";
 import "package:intl/intl.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
@@ -37,7 +40,7 @@ class YearInAFlashPage extends StatefulWidget {
 }
 
 class _YearInAFlashPageState extends State<YearInAFlashPage>
-    with WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _bufferedAhead = 10;
   static const _keptBehind = 7;
   static const _startBuffer = 6;
@@ -47,30 +50,43 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
 
   final Map<int, ui.Image> _prints = {};
   final Set<int> _unavailable = {};
-  bool _isLoading = false;
+  final Set<int> _loading = {};
   int _shown = -1;
   int? _photoFrame;
+  int? _pendingStep;
+  int _loadGeneration = 0;
   bool _isHeld = false;
+  bool _isLeaving = false;
   bool _isSharing = false;
   bool _isFinished = false;
   bool _isRouteCurrent = true;
   bool _isAppResumed = true;
   MemoryAudioScope? _memoryAudio;
   Timer? _timer;
+  final _finaleElapsed = Stopwatch();
   late final StreamSubscription<MemoriesChangedEvent> _memoriesChanged;
 
+  late final _viewerPreview = flagService.specialMemoriesViewerPreview;
+  late final AnimationController? _photoProgress = _viewerPreview
+      ? AnimationController(
+          vsync: this,
+          animationBehavior: AnimationBehavior.preserve,
+        )
+      : null;
   late final List<Memory> _frames = List.of(widget.memory.memories);
   late final List<int> _months = [
     for (final frame in _frames) frame.file.captureDateTime.month,
   ];
   final Set<Memory> _preloaded = {};
 
-  bool get _isRunning =>
+  bool get _canInteract =>
       widget.isActive &&
       _isRouteCurrent &&
       _isAppResumed &&
-      !_isHeld &&
+      !_isLeaving &&
       !_isSharing;
+
+  bool get _isRunning => _canInteract && !_isHeld;
 
   bool get _hasFailed => _unavailable.length == _frames.length;
 
@@ -111,6 +127,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   void didUpdateWidget(covariant YearInAFlashPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive == widget.isActive) return;
+    if (!widget.isActive) _pendingStep = null;
     if (widget.isActive && _isFinished) _restart();
     _sync();
   }
@@ -120,6 +137,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     WidgetsBinding.instance.removeObserver(this);
     _memoriesChanged.cancel();
     _timer?.cancel();
+    _photoProgress?.dispose();
     for (final print in _prints.values) {
       print.dispose();
     }
@@ -135,7 +153,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
       );
     }
     if (!_isRunning) {
-      _timer?.cancel();
+      _pauseAdvance();
     } else if (!(_timer?.isActive ?? false)) {
       _schedule();
     }
@@ -143,6 +161,9 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
 
   void _restart() {
     _timer?.cancel();
+    _photoProgress?.reset();
+    _loadGeneration++;
+    _pendingStep = null;
     for (final print in _prints.values) {
       print.dispose();
     }
@@ -162,6 +183,11 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   }
 
   int? get _nextToLoad {
+    final pendingStep = _pendingStep;
+    if (pendingStep != null) {
+      final target = _frameInMonthDirection(pendingStep);
+      if (_isFrame(target) && !_isKnown(target)) return target;
+    }
     final anchor = _anchor;
     if (anchor < _frames.length && !_isKnown(anchor)) return anchor;
     var printsAhead = 0;
@@ -172,20 +198,38 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
         return frame;
       }
     }
-    final reelStart = max(0, anchor - _Reel.reach);
-    for (var frame = anchor - 1; frame >= reelStart; frame--) {
-      if (!_isKnown(frame)) return frame;
+    if (!_viewerPreview) {
+      final reelStart = max(0, anchor - _Reel.reach);
+      for (var frame = anchor - 1; frame >= reelStart; frame--) {
+        if (!_isKnown(frame)) return frame;
+      }
     }
     return null;
   }
 
-  int? get _nextPrint {
-    var next = _shown + 1;
-    while (next < _frames.length && _unavailable.contains(next)) {
-      next++;
+  bool _isFrame(int frame) => frame >= 0 && frame < _frames.length;
+
+  int _frameInDirection(int direction) {
+    var frame = _shown + direction;
+    while (_isFrame(frame) && _unavailable.contains(frame)) {
+      frame += direction;
     }
-    final isStillLoading = next < _frames.length && !_prints.containsKey(next);
-    return isStillLoading ? null : next;
+    return frame;
+  }
+
+  int _frameInMonthDirection(int direction) {
+    if (_shown < 0) return direction < 0 ? -1 : _frameInDirection(1);
+    for (
+      var month = _months[_shown] + direction;
+      month >= 1 && month <= DateTime.monthsPerYear;
+      month += direction
+    ) {
+      final first = _months.indexed.firstWhereOrNull(
+        (entry) => entry.$2 == month && !_unavailable.contains(entry.$1),
+      );
+      if (first != null) return first.$1;
+    }
+    return direction < 0 ? -1 : _frames.length;
   }
 
   bool get _canStart {
@@ -194,21 +238,28 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   }
 
   Future<void> _buffer() async {
-    if (_isLoading) return;
-    _isLoading = true;
-    try {
-      while (mounted) {
-        _dropRemovedFrames();
-        final frame = _nextToLoad;
-        if (frame == null) return;
+    while (mounted) {
+      _dropRemovedFrames();
+      final frame = _nextToLoad;
+      // A new month can load while a previous tap is still waiting.
+      if (frame == null ||
+          (!_viewerPreview && _loading.isNotEmpty) ||
+          !_loading.add(frame)) {
+        return;
+      }
+      try {
+        final generation = _loadGeneration;
         _preloadFrom(frame);
         final print = await _decode(_frames[frame]);
-        if (!mounted) {
+        if (!mounted || generation != _loadGeneration) {
           print?.dispose();
-          return;
+          continue;
         }
         setState(() {
-          if (print == null) {
+          _dropRemovedFrames();
+          if (_unavailable.contains(frame)) {
+            print?.dispose();
+          } else if (print == null) {
             _unavailable.add(frame);
           } else {
             _prints[frame] = print;
@@ -217,9 +268,9 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
         });
         _dropDistantPrints();
         if (_isRunning && !(_timer?.isActive ?? false)) _schedule();
+      } finally {
+        _loading.remove(frame);
       }
-    } finally {
-      _isLoading = false;
     }
   }
 
@@ -262,12 +313,18 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
 
   void _dropDistantPrints() {
     final anchor = _anchor;
+    final pendingStep = _pendingStep;
+    final pendingFrame = pendingStep == null
+        ? null
+        : _frameInMonthDirection(pendingStep);
     var printsAhead = 0;
     for (final frame in _prints.keys.toList()..sort()) {
       if (frame > anchor) printsAhead++;
       final isDistant =
           frame < anchor - _keptBehind || printsAhead > _bufferedAhead;
-      if (isDistant && frame != _photoFrame) _prints.remove(frame)!.dispose();
+      if (isDistant && frame != _photoFrame && frame != pendingFrame) {
+        _prints.remove(frame)!.dispose();
+      }
     }
   }
 
@@ -281,29 +338,84 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     return Duration(milliseconds: (380 + 520 * lingering * lingering).round());
   }
 
+  void _pauseAdvance() {
+    _timer?.cancel();
+    _photoProgress?.stop();
+    _finaleElapsed.stop();
+  }
+
   void _schedule() {
     _timer?.cancel();
-    if (_isFinished) {
-      _timer = Timer(_finaleDuration, () => widget.onNextMemory?.call());
+    _dropRemovedFrames();
+    final pendingStep = _pendingStep;
+    if (pendingStep != null) {
+      final target = _frameInMonthDirection(pendingStep);
+      if (!_isFrame(target)) {
+        _pendingStep = null;
+      } else if (_prints.containsKey(target)) {
+        _timer = Timer(Duration.zero, () => _stepMonth(pendingStep));
+        return;
+      } else {
+        unawaited(_buffer());
+        return;
+      }
+    }
+    final next = _frameInDirection(1);
+    if (_viewerPreview && _unavailable.contains(_shown) && !_hasFailed) {
+      final target = _isFrame(next) ? next : _frameInDirection(-1);
+      _timer = Timer(Duration.zero, () => _show(target));
       return;
     }
-    _dropRemovedFrames();
-    final next = _nextPrint;
+    if (_isFinished) {
+      final onNextMemory = widget.onNextMemory;
+      if (onNextMemory != null) {
+        if (_viewerPreview) _finaleElapsed.start();
+        _timer = Timer(
+          _finaleDuration - _finaleElapsed.elapsed,
+          _viewerPreview ? () => unawaited(_leave(onNextMemory)) : onNextMemory,
+        );
+      }
+      return;
+    }
     final isShownLoading = _shown >= 0 && !_isKnown(_shown);
-    if (next == null || _hasFailed || isShownLoading) return;
+    if (_hasFailed || isShownLoading) return;
     if (_shown < 0) {
-      if (_canStart) _timer = Timer(Duration.zero, () => _show(next));
+      if (_canStart && _prints.containsKey(next)) {
+        _timer = Timer(Duration.zero, () => _show(next));
+      }
+      return;
+    }
+    final photoProgress = _photoProgress;
+    final dwell =
+        _paceOf(_shown) +
+        (photoProgress == null
+            ? Duration.zero
+            : const Duration(milliseconds: 620));
+    final remaining = dwell * (1 - (photoProgress?.value ?? 0));
+    if (photoProgress != null &&
+        !photoProgress.isAnimating &&
+        photoProgress.value < 1) {
+      photoProgress.duration = dwell;
+      unawaited(photoProgress.forward());
+    }
+    if (_isFrame(next) && !_prints.containsKey(next)) {
+      if (_viewerPreview) unawaited(_buffer());
       return;
     }
     _timer = Timer(
-      _paceOf(_shown),
-      next < _frames.length ? () => _show(next) : _finish,
+      remaining,
+      next < _frames.length ? () => _show(next) : _startFinale,
     );
   }
 
   void _show(int frame) {
+    if (_viewerPreview && _photoFrame != null && !_prints.containsKey(frame)) {
+      _sync();
+      return;
+    }
     final turnsTheMonth = _shown < 0 || _months[_shown] != _months[frame];
     if (turnsTheMonth) tickHaptic();
+    _photoProgress?.reset();
     setState(() {
       _shown = frame;
       _isFinished = false;
@@ -321,10 +433,76 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     _show(target);
   }
 
-  void _finish() {
+  void _stepMonth(int direction) {
+    if (!_canInteract) return;
+    if (direction > 0 && _shown < 0 && !_hasFailed) return;
+    final target = _frameInMonthDirection(direction);
+    _pendingStep = null;
+    if (!_isFrame(target)) {
+      final onAdjacent = direction < 0
+          ? widget.onPreviousMemory
+          : widget.onNextMemory;
+      if (onAdjacent != null) {
+        if (direction > 0 && _shown >= 0 && !_hasFailed) _markFinished();
+        unawaited(_leave(onAdjacent));
+      } else if (_isRunning && !(_timer?.isActive ?? false)) {
+        _schedule();
+      }
+    } else if (_prints.containsKey(target)) {
+      _show(target);
+    } else {
+      _pauseAdvance();
+      _pendingStep = direction;
+      unawaited(_buffer());
+    }
+  }
+
+  Map<CustomSemanticsAction, VoidCallback> _monthActions(BuildContext context) {
+    final labels = MaterialLocalizations.of(context);
+    final previous = _isFrame(_frameInMonthDirection(-1));
+    final next = _isFrame(_frameInMonthDirection(1));
+    return {
+      if (previous || widget.onPreviousMemory != null)
+        CustomSemanticsAction(
+          label: previous
+              ? labels.previousMonthTooltip
+              : labels.previousPageTooltip,
+        ): () =>
+            _stepMonth(-1),
+      if (next ? _shown >= 0 : widget.onNextMemory != null)
+        CustomSemanticsAction(
+          label: next ? labels.nextMonthTooltip : labels.nextPageTooltip,
+        ): () =>
+            _stepMonth(1),
+    };
+  }
+
+  Future<void> _leave(FutureOr<void> Function() onAdjacent) async {
+    if (_isLeaving) return;
+    _isLeaving = true;
+    _finaleElapsed.reset();
+    _pauseAdvance();
+    try {
+      await onAdjacent();
+    } finally {
+      if (mounted) {
+        _isLeaving = false;
+        _sync();
+      }
+    }
+  }
+
+  void _startFinale() {
+    _markFinished();
+    _schedule();
+  }
+
+  void _markFinished() {
+    if (_isFinished) return;
+    _finaleElapsed.reset();
+    _photoProgress?.value = 1;
     setState(() => _isFinished = true);
     unawaited(_markSeen());
-    _schedule();
   }
 
   Future<void> _markSeen() async {
@@ -342,28 +520,54 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   }
 
   Future<void> _share() async {
+    if (_viewerPreview && !_canInteract) return;
+    _pendingStep = null;
     _isSharing = true;
     _sync();
-    await shareSpecialMemoryLink(context, widget.memory);
-    if (!mounted) return;
-    _isSharing = false;
-    _sync();
+    try {
+      await shareSpecialMemoryLink(context, widget.memory);
+    } finally {
+      if (mounted) {
+        _isSharing = false;
+        _sync();
+      }
+    }
   }
 
-  List<double> get _monthProgress {
+  Widget _buildMonthProgress() {
+    final photoProgress = _photoProgress;
     final totals = List.filled(DateTime.monthsPerYear, 0);
     final shown = List.filled(DateTime.monthsPerYear, 0);
     for (final (frame, month) in _months.indexed) {
+      if (photoProgress != null && _unavailable.contains(frame)) continue;
       totals[month - 1]++;
-      if (frame <= _shown) shown[month - 1]++;
+      if (frame < _shown || (photoProgress == null && frame == _shown)) {
+        shown[month - 1]++;
+      }
     }
     final currentMonth = _shown < 0 ? 0 : _months[_shown];
-    return [
+    final progress = <double>[
       for (var month = 1; month <= DateTime.monthsPerYear; month++)
         totals[month - 1] == 0
             ? (month < currentMonth ? 1 : 0)
             : shown[month - 1] / totals[month - 1],
     ];
+    final activeIndex = currentMonth - 1;
+    final activeProgress =
+        photoProgress != null &&
+            activeIndex >= 0 &&
+            !_unavailable.contains(_shown)
+        ? Tween<double>(
+            begin: progress[activeIndex],
+            end: (shown[activeIndex] + 1) / totals[activeIndex],
+          ).animate(photoProgress)
+        : null;
+    return _MonthProgress(
+      progress,
+      isPreview: _viewerPreview,
+      activeIndex: activeIndex,
+      activeProgress: activeProgress,
+    );
   }
 
   @override
@@ -371,8 +575,106 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     final memory = widget.memory;
     final safePadding = MediaQuery.paddingOf(context);
     final memoryAudio = MemoryAudioScope.maybeOf(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final taken = _shown < 0 ? null : _frames[_shown].file.captureDateTime;
+    final locale = _viewerPreview
+        ? specialMemoryDateLocale(context).toLanguageTag()
+        : Localizations.localeOf(context).toLanguageTag();
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final frame = _viewerPreview ? _photoFrame : _shown;
+    final taken = frame == null || frame < 0
+        ? null
+        : _frames[frame].file.captureDateTime;
+    final onShare = isLocalGalleryMode ? null : _share;
+    final header = SpecialMemoryHeader(
+      memoryID: memory.id,
+      title: memory.title,
+      isPreview: _viewerPreview,
+      subtitle: taken == null
+          ? null
+          : _viewerPreview
+          ? DateFormat.yMMMd(locale).format(taken)
+          : DateFormat.MMMMd(locale).format(taken),
+      onShare: _viewerPreview ? null : onShare,
+      progress: _buildMonthProgress(),
+    );
+    final photo = ClipRRect(
+      borderRadius: BorderRadius.circular(_viewerPreview ? Radii.lg : 14),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedSwitcher(
+            duration: _fadeOf(_photoFrame),
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            transitionBuilder: _blurFadeTransition,
+            layoutBuilder: _stackedLayout,
+            child: _buildPhoto(),
+          ),
+          if (taken != null && !_isFinished && !_hasFailed)
+            _MonthLabel(
+              DateFormat.MMMM(locale).format(taken).toUpperCase(),
+              isPreview: _viewerPreview,
+            ),
+          if (!_viewerPreview && memoryAudio != null)
+            Positioned(
+              left: 2,
+              bottom: 2,
+              child: MemoryAudioMuteButton(memoryAudio),
+            ),
+        ],
+      ),
+    );
+    if (_viewerPreview) {
+      final preview = Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            children: [
+              header,
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTapUp: (details) => _stepMonth(
+                    SpecialMemoryGestures.isPreviousTap(context, details)
+                        ? -1
+                        : 1,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      safePadding.left + Spacing.lg,
+                      Spacing.lg,
+                      safePadding.right + Spacing.lg,
+                      0,
+                    ),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: AspectRatio(
+                        aspectRatio: isLandscape ? 16 / 9 : 5 / 8,
+                        child: Semantics(
+                          customSemanticsActions: _monthActions(context),
+                          child: photo,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: safePadding.bottom + kSpecialMemoryActionsHeight,
+              ),
+            ],
+          ),
+          SpecialMemoryActions(audio: memoryAudio, onShare: onShare),
+        ],
+      );
+      return SpecialMemoryGestures(
+        onHold: _hold,
+        onPreviousMemory: null,
+        onNextMemory: null,
+        child: preview,
+      );
+    }
     return SpecialMemoryGestures(
       onHold: _hold,
       onPreviousMemory: widget.onPreviousMemory,
@@ -389,32 +691,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
               alignment: Alignment.topCenter,
               child: AspectRatio(
                 aspectRatio: kSpecialMemoryPhotoAspectRatio,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: _fadeOf(_photoFrame),
-                        switchInCurve: Curves.easeInOut,
-                        switchOutCurve: Curves.easeInOut,
-                        transitionBuilder: _blurFadeTransition,
-                        layoutBuilder: _stackedLayout,
-                        child: _buildPhoto(),
-                      ),
-                      if (taken != null && !_isFinished && !_hasFailed)
-                        _MonthLabel(
-                          DateFormat.MMMM(locale).format(taken).toUpperCase(),
-                        ),
-                      if (memoryAudio != null)
-                        Positioned(
-                          left: 2,
-                          bottom: 2,
-                          child: MemoryAudioMuteButton(memoryAudio),
-                        ),
-                    ],
-                  ),
-                ),
+                child: photo,
               ),
             ),
           ),
@@ -430,24 +707,21 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
               onScrub: _scrubTo,
             ),
           ),
-          SpecialMemoryHeader(
-            memoryID: memory.id,
-            title: memory.title,
-            subtitle: taken == null
-                ? null
-                : DateFormat.MMMMd(locale).format(taken),
-            onShare: isLocalGalleryMode ? null : _share,
-            progress: _MonthProgress(_monthProgress),
-          ),
+          header,
         ],
       ),
     );
   }
 
   Widget _buildPhoto() {
-    if (_hasFailed) return SpecialMemoryLoadFailure(onRetry: _restart);
+    if (_hasFailed) {
+      return SpecialMemoryLoadFailure(
+        onRetry: _restart,
+        isPreview: _viewerPreview,
+      );
+    }
     final frame = _photoFrame;
-    final image = frame == null ? null : _prints[frame];
+    final image = _prints[frame];
     if (frame == null || image == null) {
       return const Center(
         child: SizedBox.square(
@@ -551,19 +825,22 @@ class _FlashPhotoState extends State<_FlashPhoto> {
 }
 
 class _MonthLabel extends StatelessWidget {
+  static const _fontSize = 13.0;
+  static const _lineHeight = 20.0;
   static const _style = TextStyle(
     fontFamily: component.TextStyles.outfitFontFamily,
     package: component.TextStyles.fontPackage,
-    fontSize: 13,
-    height: 20 / 13,
+    fontSize: _fontSize,
+    height: _lineHeight / _fontSize,
     fontWeight: FontWeight.w600,
     letterSpacing: 2,
     color: Colors.white,
   );
 
   final String month;
+  final bool isPreview;
 
-  const _MonthLabel(this.month);
+  const _MonthLabel(this.month, {required this.isPreview});
 
   @override
   Widget build(BuildContext context) {
@@ -578,22 +855,36 @@ class _MonthLabel extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.only(top: 56, bottom: 16),
+          padding: !isPreview
+              ? const EdgeInsets.only(top: 56, bottom: 16)
+              : MediaQuery.sizeOf(context).height <= 360
+              ? const EdgeInsets.all(Spacing.sm)
+              : const EdgeInsets.fromLTRB(Spacing.sm, 56, Spacing.sm, 16),
           child: SizedBox(
             width: double.infinity,
-            height: 20,
+            height: isPreview
+                ? MediaQuery.textScalerOf(context).scale(_fontSize) *
+                      _lineHeight /
+                      _fontSize
+                : _lineHeight,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 340),
               switchInCurve: const Cubic(0.22, 1, 0.36, 1),
               switchOutCurve: const Cubic(0.22, 1, 0.36, 1).flipped,
               transitionBuilder: _rollTransition,
-              child: Text(
-                month,
-                key: ValueKey(month),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                style: _style,
-              ),
+              child: isPreview
+                  ? FittedBox(
+                      key: ValueKey(month),
+                      fit: BoxFit.scaleDown,
+                      child: Text(month, maxLines: 1, style: _style),
+                    )
+                  : Text(
+                      month,
+                      key: ValueKey(month),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      style: _style,
+                    ),
             ),
           ),
         ),
@@ -619,11 +910,28 @@ Widget _rollTransition(Widget child, Animation<double> animation) {
 
 class _MonthProgress extends StatelessWidget {
   final List<double> months;
+  final bool isPreview;
+  final int activeIndex;
+  final Animation<double>? activeProgress;
 
-  const _MonthProgress(this.months);
+  const _MonthProgress(
+    this.months, {
+    required this.isPreview,
+    required this.activeIndex,
+    this.activeProgress,
+  });
+
+  Widget _fill(double progress) {
+    return FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: progress,
+      child: const ColoredBox(color: Colors.white),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final activeProgress = this.activeProgress;
     return Row(
       children: [
         for (final (index, shown) in months.indexed) ...[
@@ -635,15 +943,18 @@ class _MonthProgress extends StatelessWidget {
                 height: kMemoryProgressHeight,
                 child: ColoredBox(
                   color: Colors.white54,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: shown),
-                    duration: const Duration(milliseconds: 220),
-                    builder: (context, shown, _) => FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: shown,
-                      child: const ColoredBox(color: Colors.white),
-                    ),
-                  ),
+                  child: isPreview
+                      ? index == activeIndex && activeProgress != null
+                            ? AnimatedBuilder(
+                                animation: activeProgress,
+                                builder: (_, _) => _fill(activeProgress.value),
+                              )
+                            : _fill(shown)
+                      : TweenAnimationBuilder<double>(
+                          tween: Tween(end: shown),
+                          duration: const Duration(milliseconds: 220),
+                          builder: (_, shown, _) => _fill(shown),
+                        ),
                 ),
               ),
             ),

@@ -82,6 +82,8 @@ class FlagService {
 
   bool get newMemories => internalUser;
 
+  bool get specialMemoriesViewerPreview => internalUser;
+
   bool get rewind => true;
 
   String get castUrl => flags.castUrl;

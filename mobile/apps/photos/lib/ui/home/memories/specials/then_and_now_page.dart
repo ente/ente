@@ -2,9 +2,12 @@ import "dart:async";
 import "dart:math";
 
 import "package:ente_components/hugeicons.dart";
+import "package:ente_components/theme/radii.dart";
+import "package:ente_components/theme/spacing.dart";
 import "package:ente_components/theme/text_styles.dart" as component;
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:intl/intl.dart";
+import "package:ente_strings/ente_strings.dart";
+import "package:intl/intl.dart" show DateFormat;
 import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/memories_changed_event.dart";
@@ -40,11 +43,13 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   static const _showDuration = Duration(seconds: 11);
   static const _restingSplit = 0.5;
 
+  final _viewerPreview = flagService.specialMemoriesViewerPreview;
   late final _snap = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 360),
   );
   final _split = ValueNotifier<double>(_restingSplit);
+  final _comparisonKey = GlobalKey();
   Animation<double>? _snappedSplit;
   AnimationController? _progress;
   bool _isNowReady = false;
@@ -218,155 +223,249 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   Widget build(BuildContext context) {
     final memory = widget.memory;
     final safePadding = MediaQuery.paddingOf(context);
-    final memoryAudio = MemoryAudioScope.maybeOf(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    String dateOf(EnteFile file) =>
-        DateFormat.yMMMd(locale).format(file.captureDateTime);
+    final size = MediaQuery.sizeOf(context);
+    final isLandscape = size.width > size.height;
+    final audio = MemoryAudioScope.maybeOf(context);
+    final onShare = isLocalGalleryMode ? null : _share;
+    final header = SpecialMemoryHeader(
+      memoryID: memory.id,
+      title: memory.title,
+      isPreview: _viewerPreview,
+      subtitle: _viewerPreview
+          ? context.strings.thenAndNowYearsApart(count: memory.yearsApart)
+          : null,
+      onShare: _viewerPreview ? null : onShare,
+      progress: MemoryProgressIndicator(
+        totalSteps: 1,
+        currentIndex: 0,
+        duration: _showDuration,
+        height: _viewerPreview ? kMemoryProgressHeight : 3,
+        unselectedColor: Colors.white.withValues(
+          alpha: _viewerPreview ? 0.4 : 0.35,
+        ),
+        animationController: (controller) {
+          _progress = controller;
+          if (_isPlaying) controller.forward();
+        },
+        onAnimationControllerDisposed: (controller) {
+          if (_progress == controller) _progress = null;
+        },
+        onComplete: () => widget.onNextMemory?.call(),
+      ),
+    );
+    final comparison = memory.isShowable
+        ? _comparison(
+            context,
+            aspectRatio: _viewerPreview && isLandscape
+                ? 16 / 9
+                : kSpecialMemoryPhotoAspectRatio,
+            compact: _viewerPreview && isLandscape && size.height <= 360,
+            audio: audio,
+          )
+        : null;
     return SpecialMemoryGestures(
       onHold: _hold,
       onPreviousMemory: widget.onPreviousMemory,
       onNextMemory: widget.onNextMemory,
       child: Stack(
         fit: StackFit.expand,
-        children: [
-          if (memory.isShowable)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                safePadding.left,
-                safePadding.top + kSpecialMemoryPhotoTop - 48,
-                safePadding.right,
-                safePadding.bottom + 24,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _split,
-                      builder: (context, split, _) {
-                        final showsNow = split <= 0.5;
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _DatePill(
-                              dateOf(_then.file),
-                              isActive: !showsNow,
-                              onTap: () => _openDate(_then.file),
-                            ),
-                            _DatePill(
-                              dateOf(_now.file),
-                              isActive: showsNow,
-                              onTap: () => _openDate(_now.file),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+        children: _viewerPreview
+            ? [
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: safePadding.bottom + kSpecialMemoryActionsHeight,
                   ),
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = min(
-                            constraints.maxWidth,
-                            (constraints.maxHeight -
-                                    _CompareFrame.gripOverhang) *
-                                kSpecialMemoryPhotoAspectRatio,
-                          );
-                          final photoSize = Size(
-                            width,
-                            width / kSpecialMemoryPhotoAspectRatio,
-                          );
-                          if (_hasFailed) {
-                            return SizedBox(
-                              width: photoSize.width,
-                              height:
-                                  photoSize.height + _CompareFrame.gripOverhang,
-                              child: SpecialMemoryLoadFailure(onRetry: _retry),
-                            );
-                          }
-                          return AnimatedOpacity(
-                            opacity: _isReady ? 1 : 0,
-                            duration: const Duration(milliseconds: 350),
-                            child: _CompareFrame(
-                              photoSize: photoSize,
-                              split: _split,
-                              then: MemoryPhoto(
-                                _then.file,
-                                key: ValueKey("then-$_attempt"),
-                                loadsOriginal: true,
-                                onReady: _onThenReady,
-                                onFailed: _onFailed,
-                              ),
-                              now: MemoryPhoto(
-                                _now.file,
-                                key: ValueKey("now-$_attempt"),
-                                loadsOriginal: true,
-                                onReady: _onNowReady,
-                                onFailed: _onFailed,
-                              ),
-                              onDrag: _dragBy,
-                              onSnap: _snapTo,
+                  child: Column(
+                    children: [
+                      header,
+                      if (comparison != null)
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              safePadding.left + Spacing.lg,
+                              isLandscape ? Spacing.sm : Spacing.xl,
+                              safePadding.right + Spacing.lg,
+                              0,
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  if (memoryAudio != null) ...[
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: MemoryAudioMuteButton(
-                          memoryAudio,
-                          backgroundColor: const Color(0x26FFFFFF),
+                            child: comparison,
+                          ),
                         ),
-                      ),
+                    ],
+                  ),
+                ),
+                SpecialMemoryActions(audio: audio, onShare: onShare),
+              ]
+            : [
+                if (comparison != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      safePadding.left,
+                      safePadding.top + kSpecialMemoryPhotoTop - 48,
+                      safePadding.right,
+                      safePadding.bottom + 24,
                     ),
-                  ],
-                ],
-              ),
-            )
-          else
-            const SizedBox.shrink(),
-          SpecialMemoryHeader(
-            memoryID: memory.id,
-            title: memory.title,
-            onShare: isLocalGalleryMode ? null : _share,
-            progress: MemoryProgressIndicator(
-              totalSteps: 1,
-              currentIndex: 0,
-              duration: _showDuration,
-              height: 3,
-              unselectedColor: Colors.white.withValues(alpha: 0.35),
-              animationController: (controller) {
-                _progress = controller;
-                if (_isPlaying) controller.forward();
-              },
-              onAnimationControllerDisposed: (controller) {
-                if (_progress == controller) _progress = null;
-              },
-              onComplete: () => widget.onNextMemory?.call(),
-            ),
-          ),
-        ],
+                    child: comparison,
+                  ),
+                header,
+              ],
       ),
+    );
+  }
+
+  Widget _comparison(
+    BuildContext context, {
+    required double aspectRatio,
+    required bool compact,
+    required MemoryAudioScope? audio,
+  }) {
+    final locale = _viewerPreview
+        ? specialMemoryDateLocale(context)
+        : Localizations.localeOf(context);
+    final tag = locale.toLanguageTag();
+    var formatter = compact ? DateFormat.yMd(tag) : DateFormat.yMMMd(tag);
+    // Avoid ambiguous numeric dates when intl falls back to the language alone.
+    if (compact &&
+        locale.countryCode != null &&
+        !formatter.locale.endsWith("_${locale.countryCode}")) {
+      formatter = DateFormat.yMMMd(tag);
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: _split,
+      child: LayoutBuilder(
+        key: _comparisonKey,
+        builder: (context, constraints) {
+          final width = min(
+            constraints.maxWidth,
+            (constraints.maxHeight - _CompareFrame.gripOverhang) * aspectRatio,
+          );
+          if (width <= 0) return const SizedBox.shrink();
+          final photoSize = Size(width, width / aspectRatio);
+          if (_hasFailed) {
+            return SizedBox(
+              width: photoSize.width,
+              height: photoSize.height + _CompareFrame.gripOverhang,
+              child: SpecialMemoryLoadFailure(
+                onRetry: _retry,
+                isPreview: _viewerPreview,
+              ),
+            );
+          }
+          return AnimatedOpacity(
+            opacity: _isReady ? 1 : 0,
+            duration: const Duration(milliseconds: 350),
+            child: _CompareFrame(
+              photoSize: photoSize,
+              radius: _viewerPreview ? Radii.lg : 14,
+              split: _split,
+              then: MemoryPhoto(
+                _then.file,
+                key: ValueKey("then-$_attempt"),
+                loadsOriginal: true,
+                onReady: _onThenReady,
+                onFailed: _onFailed,
+              ),
+              now: MemoryPhoto(
+                _now.file,
+                key: ValueKey("now-$_attempt"),
+                loadsOriginal: true,
+                onReady: _onNowReady,
+                onFailed: _onFailed,
+              ),
+              onDrag: _dragBy,
+              onSnap: _snapTo,
+            ),
+          );
+        },
+      ),
+      builder: (context, split, comparison) {
+        final showsNow = split <= 0.5;
+        final thenPill = _DatePill(
+          formatter.format(_then.file.captureDateTime),
+          isActive: !showsNow,
+          onTap: () => _openDate(_then.file),
+          isPreview: _viewerPreview,
+          compact: compact,
+        );
+        final nowPill = _DatePill(
+          formatter.format(_now.file.captureDateTime),
+          isActive: showsNow,
+          onTap: () => _openDate(_now.file),
+          isPreview: _viewerPreview,
+          compact: compact,
+        );
+        if (compact) {
+          return Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              Flexible(
+                child: Align(alignment: Alignment.centerLeft, child: thenPill),
+              ),
+              const SizedBox(width: Spacing.sm),
+              Flexible(child: Center(child: comparison)),
+              const SizedBox(width: Spacing.sm),
+              Flexible(
+                child: Align(alignment: Alignment.centerRight, child: nowPill),
+              ),
+            ],
+          );
+        }
+        final dates = Row(
+          textDirection: _viewerPreview ? TextDirection.ltr : null,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: _viewerPreview
+              ? [
+                  Flexible(child: thenPill),
+                  const SizedBox(width: Spacing.sm),
+                  Flexible(child: nowPill),
+                ]
+              : [thenPill, nowPill],
+        );
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_viewerPreview)
+              dates
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: dates,
+              ),
+            const SizedBox(height: Spacing.md),
+            Flexible(
+              child: _viewerPreview
+                  ? comparison!
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: comparison,
+                    ),
+            ),
+            if (!_viewerPreview && audio != null) ...[
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: MemoryAudioMuteButton(
+                    audio,
+                    backgroundColor: const Color(0x26FFFFFF),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
 class _CompareFrame extends StatelessWidget {
   static const gripOverhang = 13.0;
-  static const _radius = 14.0;
   static const _seamWidth = 3.0;
   static const _gripWidth = 44.0;
 
   final Size photoSize;
+  final double radius;
   final ValueNotifier<double> split;
   final Widget then;
   final Widget now;
@@ -375,6 +474,7 @@ class _CompareFrame extends StatelessWidget {
 
   const _CompareFrame({
     required this.photoSize,
+    required this.radius,
     required this.split,
     required this.then,
     required this.now,
@@ -399,7 +499,7 @@ class _CompareFrame extends StatelessWidget {
             Positioned.fromRect(
               rect: Offset.zero & photoSize,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(_radius),
+                borderRadius: BorderRadius.circular(radius),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -441,7 +541,7 @@ class _CompareFrame extends StatelessWidget {
                     ),
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(_radius),
+                        borderRadius: BorderRadius.circular(radius),
                         border: Border.all(color: const Color(0x14FFFFFF)),
                       ),
                     ),
@@ -519,8 +619,16 @@ class _DatePill extends StatelessWidget {
   final String date;
   final bool isActive;
   final VoidCallback onTap;
+  final bool isPreview;
+  final bool compact;
 
-  const _DatePill(this.date, {required this.isActive, required this.onTap});
+  const _DatePill(
+    this.date, {
+    required this.isActive,
+    required this.onTap,
+    required this.isPreview,
+    required this.compact,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -536,9 +644,22 @@ class _DatePill extends StatelessWidget {
             Colors.white,
             active,
           )!;
+          final label = Text(
+            date,
+            maxLines: compact ? 1 : (isPreview ? 2 : null),
+            overflow: isPreview ? TextOverflow.ellipsis : null,
+            style: _style.copyWith(color: foreground),
+          );
           return Container(
-            height: 36,
-            padding: const EdgeInsets.only(left: 14, right: 12),
+            constraints: isPreview
+                ? const BoxConstraints(minHeight: 36)
+                : const BoxConstraints.tightFor(height: 36),
+            padding: isPreview
+                ? const EdgeInsets.symmetric(
+                    horizontal: Spacing.md,
+                    vertical: Spacing.xs,
+                  )
+                : const EdgeInsets.only(left: 14, right: 12),
             decoration: ShapeDecoration(
               color: Color.lerp(
                 const Color(0x12FFFFFF),
@@ -558,7 +679,14 @@ class _DatePill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(date, style: _style.copyWith(color: foreground)),
+                if (isPreview)
+                  Flexible(
+                    child: compact
+                        ? FittedBox(fit: BoxFit.scaleDown, child: label)
+                        : label,
+                  )
+                else
+                  label,
                 const SizedBox(width: 4),
                 HugeIcon(
                   icon: HugeIcons.strokeRoundedArrowRight01,
