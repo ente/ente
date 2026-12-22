@@ -140,5 +140,16 @@ internal val AuthenticationException.storageMessage: String
             is AuthenticationException.Locked -> Strings.unlockDevice
             is AuthenticationException.Corrupt -> Strings.savedAccountsDamaged
             is AuthenticationException.RestartRequired -> Strings.sessionExpired
-            else -> Strings.savedAccountsUnavailable
+            is AuthenticationException.IncorrectPassword,
+            is AuthenticationException.IncorrectCode,
+            is AuthenticationException.CodeExpired,
+            is AuthenticationException.RateLimited,
+            is AuthenticationException.AccountExists,
+            is AuthenticationException.NotRegistered,
+            is AuthenticationException.SignupIncomplete,
+            is AuthenticationException.InvalidState,
+            is AuthenticationException.IdentityMismatch,
+            is AuthenticationException.Storage,
+            is AuthenticationException.Cancelled,
+            is AuthenticationException.Unavailable -> Strings.savedAccountsUnavailable
         }

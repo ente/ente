@@ -4,6 +4,7 @@ import androidx.annotation.MainThread
 import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.AuthenticationStep
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -199,6 +200,8 @@ class Authentication(
                 translateErrors { flow.resendCode() }
                 ensureActive()
                 mutableState.value = state.value.copy(busy = false, codeSent = true)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 ensureActive()
                 mutableState.value =
@@ -244,6 +247,8 @@ class Authentication(
                     }
                 mutableState.value =
                     State(mode, step, email = if (step == Step.Complete) "" else state.value.email)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 ensureActive()
                 mutableState.value =
