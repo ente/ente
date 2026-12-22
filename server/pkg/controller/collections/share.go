@@ -45,7 +45,7 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 		return nil, err
 	}
 	isPhotos := collection.App == string(ente.Photos)
-	err = c.CollectionRepo.Share(
+	accepted, err := c.CollectionRepo.Share(
 		req.CollectionID,
 		collection.Owner.ID,
 		toUserID,
@@ -60,7 +60,7 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if isPhotos {
+	if isPhotos && accepted {
 		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{toUserID}, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, req.CollectionID, fromUserID)
@@ -114,7 +114,7 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 	}
 
 	isPhotos := collection.App == string(ente.Photos)
-	err = c.CollectionRepo.BatchShare(
+	recipients, err := c.CollectionRepo.BatchShare(
 		ctx.Request.Context(),
 		collection.ID,
 		collection.Owner.ID,
@@ -126,11 +126,7 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if isPhotos {
-		recipients := make([]int64, len(resolvedShares))
-		for i, share := range resolvedShares {
-			recipients[i] = share.ToUserID
-		}
+	if isPhotos && len(recipients) > 0 {
 		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), recipients, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, collection.ID, fromUserID)
@@ -269,7 +265,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 	updationTime := time.Microseconds()
 	if source == ente.ManualShare {
 		isPhotos := collection.App == string(ente.Photos)
-		err := c.CollectionRepo.Share(
+		accepted, err := c.CollectionRepo.Share(
 			item.CollectionID,
 			collection.Owner.ID,
 			toUserID,
@@ -281,7 +277,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 			isPhotos,
 			false,
 		)
-		return ente.CollectionShared, isPhotos, err
+		return ente.CollectionShared, isPhotos && accepted, err
 	}
 	status, err := c.CollectionRepo.ShareAutomatically(
 		ctx,
@@ -394,7 +390,7 @@ func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollec
 	if collectionLinkToken.EnableCollect {
 		role = ente.COLLABORATOR
 	}
-	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey,
+	_, joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey,
 		req.PQEncryptedKey, role, time.Microseconds(), collection.Owner.ID, false, true)
 	if joinErr != nil {
 		return stacktrace.Propagate(joinErr, "")

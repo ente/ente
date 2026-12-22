@@ -33,7 +33,8 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	share := func(classical, pq string, role ente.CollectionParticipantRole) {
 		t.Helper()
 		updationTime++
-		require.NoError(t, collectionRepo.Share(collectionID, ownerID, shareeID, classical, pq, role, updationTime, ownerID, false, false))
+		_, err := collectionRepo.Share(collectionID, ownerID, shareeID, classical, pq, role, updationTime, ownerID, false, false)
+		require.NoError(t, err)
 	}
 	unshare := func() {
 		t.Helper()

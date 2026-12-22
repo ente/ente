@@ -547,27 +547,28 @@ func (repo *CollectionRepository) Share(
 	updationTime int64,
 	inviterID int64,
 	checkTrust bool,
-	viaLink bool) error {
+	viaLink bool) (bool, error) {
 	if role != ente.VIEWER && role != ente.COLLABORATOR && role != ente.ADMIN {
-		return stacktrace.Propagate(ente.NewBadRequestError(nil), "invalid share role")
+		return false, stacktrace.Propagate(ente.NewBadRequestError(nil), "invalid share role")
 	}
 	context := context.Background()
 	tx, err := repo.DB.BeginTx(context, nil)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return false, stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
 	status := "ACCEPTED"
 	if checkTrust {
 		pending, err := pendingPhotoShareRecipients(context, tx, inviterID, []int64{toUserID})
 		if err != nil {
-			return stacktrace.Propagate(err, "")
+			return false, stacktrace.Propagate(err, "")
 		}
 		if len(pending) > 0 {
 			status = "PENDING"
 		}
 	}
-	_, err = tx.ExecContext(context, `INSERT INTO collection_shares AS cs
+	var accepted bool
+	err = tx.QueryRowContext(context, `INSERT INTO collection_shares AS cs
 			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key,
 			 role_type, updation_time, shared_at, invited_by_user_id, acceptance_status)
 		VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $7, $8, $9)
@@ -581,24 +582,28 @@ func (repo *CollectionRepository) Share(
 				THEN EXCLUDED.shared_at ELSE cs.shared_at END,
 			invited_by_user_id = CASE WHEN cs.is_deleted OR ($10 AND cs.acceptance_status = 'PENDING')
 				THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
-			acceptance_status = CASE WHEN cs.is_deleted OR $10 THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END`,
-		collectionID, fromUserID, toUserID, encryptedKey, pqEncryptedKey, role, updationTime, inviterID, status, viaLink)
+			acceptance_status = CASE WHEN cs.is_deleted OR $10 THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END
+		RETURNING acceptance_status = 'ACCEPTED'`,
+		collectionID, fromUserID, toUserID, encryptedKey, pqEncryptedKey, role, updationTime, inviterID, status, viaLink).Scan(&accepted)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return false, stacktrace.Propagate(err, "")
 	}
 	result, err := tx.ExecContext(context, `UPDATE collections SET updation_time = $1
 		WHERE collection_id = $2 AND is_deleted = FALSE`, updationTime, collectionID)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return false, stacktrace.Propagate(err, "")
 	}
 	updated, err := result.RowsAffected()
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return false, stacktrace.Propagate(err, "")
 	}
 	if updated == 0 {
-		return stacktrace.Propagate(ente.ErrCollectionDeleted, "")
+		return false, stacktrace.Propagate(ente.ErrCollectionDeleted, "")
 	}
-	return stacktrace.Propagate(tx.Commit(), "")
+	if err := tx.Commit(); err != nil {
+		return false, stacktrace.Propagate(err, "")
+	}
+	return accepted, nil
 }
 
 func (repo *CollectionRepository) BatchShare(
@@ -609,7 +614,7 @@ func (repo *CollectionRepository) BatchShare(
 	updationTime int64,
 	inviterID int64,
 	checkTrust bool,
-) error {
+) ([]int64, error) {
 	toUserIDs := make([]int64, len(shares))
 	encryptedKeys := make([]string, len(shares))
 	pqEncryptedKeys := make([]string, len(shares))
@@ -623,7 +628,7 @@ func (repo *CollectionRepository) BatchShare(
 
 	tx, err := repo.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return nil, stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
 
@@ -631,10 +636,12 @@ func (repo *CollectionRepository) BatchShare(
 	if checkTrust {
 		pending, err = pendingPhotoShareRecipients(ctx, tx, inviterID, toUserIDs)
 		if err != nil {
-			return stacktrace.Propagate(err, "")
+			return nil, stacktrace.Propagate(err, "")
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO collection_shares AS cs
+	var accepted pq.Int64Array
+	err = tx.QueryRowContext(ctx, `WITH saved AS (
+		INSERT INTO collection_shares AS cs
 			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key,
 			 role_type, updation_time, shared_at, invited_by_user_id, acceptance_status)
 		SELECT $1, $2, input.to_user_id, NULLIF(input.encrypted_key, ''), NULLIF(input.pq_encrypted_key, ''),
@@ -650,7 +657,10 @@ func (repo *CollectionRepository) BatchShare(
 			role_type = EXCLUDED.role_type,
 			shared_at = CASE WHEN cs.is_deleted THEN EXCLUDED.shared_at ELSE cs.shared_at END,
 			invited_by_user_id = CASE WHEN cs.is_deleted THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
-			acceptance_status = CASE WHEN cs.is_deleted THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END`,
+			acceptance_status = CASE WHEN cs.is_deleted THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END
+		RETURNING to_user_id, acceptance_status
+	)
+	SELECT ARRAY(SELECT to_user_id FROM saved WHERE acceptance_status = 'ACCEPTED')`,
 		collectionID,
 		fromUserID,
 		updationTime,
@@ -660,24 +670,27 @@ func (repo *CollectionRepository) BatchShare(
 		pq.Array(pqEncryptedKeys),
 		inviterID,
 		pq.Array(pending),
-	)
+	).Scan(&accepted)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return nil, stacktrace.Propagate(err, "")
 	}
 
 	result, err := tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
 		WHERE collection_id = $2 AND is_deleted = FALSE`, updationTime, collectionID)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return nil, stacktrace.Propagate(err, "")
 	}
 	updated, err := result.RowsAffected()
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return nil, stacktrace.Propagate(err, "")
 	}
 	if updated == 0 {
-		return stacktrace.Propagate(ente.ErrCollectionDeleted, "")
+		return nil, stacktrace.Propagate(ente.ErrCollectionDeleted, "")
 	}
-	return stacktrace.Propagate(tx.Commit(), "")
+	if err := tx.Commit(); err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+	return accepted, nil
 }
 
 // ShareAutomatically creates a share without modifying a prior share.

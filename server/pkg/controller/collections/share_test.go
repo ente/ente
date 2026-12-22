@@ -188,7 +188,7 @@ func addShareTestShare(
 	role ente.CollectionParticipantRole,
 ) {
 	t.Helper()
-	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1, ownerID, false, false); err != nil {
+	if _, err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1, ownerID, false, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -368,7 +368,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	manualCollectionID := createShareTestCollection(t, collectionRepo, ownerID)
-	if err := collectionRepo.Share(
+	if _, err := collectionRepo.Share(
 		manualCollectionID,
 		ownerID,
 		shareeID,
@@ -457,7 +457,8 @@ func TestAutomaticShareLeavesInvitationsUnchanged(t *testing.T) {
 	id := createShareTestCollection(t, r, owner)
 	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
 	require.NoError(t, err)
-	require.NoError(t, r.Share(id, owner, recipient, "key", "", ente.ADMIN, 1, owner, true, false))
+	_, err = r.Share(id, owner, recipient, "key", "", ente.ADMIN, 1, owner, true, false)
+	require.NoError(t, err)
 	status, err := r.ShareAutomatically(t.Context(), id, owner, recipient, "other-key", "", ente.VIEWER, 2)
 	requireCollectionShareStatus(t, status, ente.CollectionAlreadyShared, err)
 	requests, err := r.GetPendingCollectionShares(t.Context(), recipient)
@@ -491,7 +492,7 @@ func TestUnShareContextBumpsCollectionForDeletedShareRow(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
 	ctx := context.Background()
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
-	if err := collectionRepo.Share(
+	if _, err := collectionRepo.Share(
 		collectionID,
 		ownerID,
 		shareeID,
@@ -957,7 +958,7 @@ func TestBatchShareRollsBackWhenAnyWriteFails(t *testing.T) {
 	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, shareeID)
 	require.NoError(t, err)
 
-	err = collectionRepo.BatchShare(
+	recipients, err := collectionRepo.BatchShare(
 		context.Background(),
 		collectionID,
 		ownerID,
@@ -972,6 +973,7 @@ func TestBatchShareRollsBackWhenAnyWriteFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("BatchShare() error = nil, want foreign-key error")
 	}
+	require.Empty(t, recipients)
 
 	shareCount := collectionShareCount(t, db, collectionID)
 	collectionTime := collectionUpdationTime(t, db, collectionID)
@@ -1008,7 +1010,7 @@ func TestBatchShareRejectsDeletedCollection(t *testing.T) {
 		t.Fatalf("unauthorized BatchShare() error = %v, want %v", err, ente.ErrPermissionDenied)
 	}
 
-	err = collectionRepo.BatchShare(
+	recipients, err := collectionRepo.BatchShare(
 		context.Background(),
 		collectionID,
 		ownerID,
@@ -1024,6 +1026,7 @@ func TestBatchShareRejectsDeletedCollection(t *testing.T) {
 	if !errors.Is(err, ente.ErrCollectionDeleted) {
 		t.Fatalf("CollectionRepository.BatchShare() error = %v, want %v", err, ente.ErrCollectionDeleted)
 	}
+	require.Empty(t, recipients)
 	if count := collectionShareCount(t, db, collectionID); count != 0 {
 		t.Fatalf("collection shares = %d, want 0", count)
 	}
@@ -1173,11 +1176,43 @@ func TestAlbumShareNotifiesAfterEverySuccessfulShare(t *testing.T) {
 	require.True(t, deleted, "failed share must roll back restored access")
 }
 
-func TestBatchShareNotifiesAllRecipients(t *testing.T) {
+func TestPendingSharesDoNotNotify(t *testing.T) {
+	db, r, owner, recipient := setupCollectionShareTest(t)
+	c := newBatchShareTestController(db, r)
+	id := createShareTestCollection(t, r, owner)
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
+	var calls atomic.Int32
+	c.PushCtrl = albumSharePushFunc(func(context.Context, []int64, []int64) { calls.Add(1) })
+	request := ente.AlterShareRequest{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)}
+	_, err = c.Share(newBatchShareTestContext(owner), request)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2)`, recipient, owner)
+	require.NoError(t, err)
+	role := ente.COLLABORATOR
+	request.Role = &role
+	_, err = c.Share(newBatchShareTestContext(owner), request)
+	require.NoError(t, err)
+	_, err = c.BatchShare(newBatchShareTestContext(owner), []ente.AlterShareRequest{request})
+	require.NoError(t, err)
+	results, err := c.BulkShare(newBatchShareTestContext(owner), ente.BulkCollectionShareRequest{
+		RecipientUserID: recipient, RecipientEmail: request.Email, Source: ente.ManualShare,
+		Collections: []ente.BulkCollectionShareItem{{CollectionID: id, EncryptedKey: request.EncryptedKey, Role: role}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []ente.BulkCollectionShareResult{{CollectionID: id, Status: ente.CollectionShared}}, results)
+	require.Never(t, func() bool { return calls.Load() > 0 }, 50*time.Millisecond, time.Millisecond)
+}
+
+func TestBatchShareNotifiesOnlyAcceptedRecipients(t *testing.T) {
 	db, r, owner, existingRecipient := setupCollectionShareTest(t)
 	newRecipient := testutil.InsertUser(t, db, testutil.UserFixture{
 		UserID: 3, Email: "new-sharee@example.com", CreationTime: 1,
 	})
+	pending := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "pending@example.com", CreationTime: 1})
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, pending)
+	require.NoError(t, err)
 	id := createShareTestCollection(t, r, owner)
 	addShareTestShare(t, r, id, owner, existingRecipient, ente.VIEWER)
 	c := newBatchShareTestController(db, r)
@@ -1187,8 +1222,9 @@ func TestBatchShareNotifiesAllRecipients(t *testing.T) {
 		notifications <- recipients
 	})
 	admin, collaborator := ente.ADMIN, ente.COLLABORATOR
-	_, err := c.BatchShare(newBatchShareTestContext(owner), []ente.AlterShareRequest{
+	_, err = c.BatchShare(newBatchShareTestContext(owner), []ente.AlterShareRequest{
 		{CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: &admin},
+		{CollectionID: id, Email: "pending@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength)},
 		{CollectionID: id, Email: "new-sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: &collaborator},
 	})
 	require.NoError(t, err)
@@ -1208,6 +1244,13 @@ func TestBulkAlbumShareNotifiesOnceAfterAllMutations(t *testing.T) {
 		request.Collections = append(request.Collections, ente.BulkCollectionShareItem{CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: ente.VIEWER})
 	}
 	shared := []int64{request.Collections[0].CollectionID, request.Collections[1].CollectionID}
+	pending := createShareTestCollection(t, r, owner)
+	addShareTestShare(t, r, pending, owner, recipient, ente.VIEWER)
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING' WHERE collection_id = $1`, pending)
+	require.NoError(t, err)
+	request.Collections = append(request.Collections, ente.BulkCollectionShareItem{
+		CollectionID: pending, EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength), Role: ente.VIEWER,
+	})
 	request.Collections = append(request.Collections, ente.BulkCollectionShareItem{
 		CollectionID: createShareTestCollection(t, r, owner), EncryptedKey: "invalid", Role: ente.VIEWER,
 	})

@@ -148,9 +148,10 @@ func TestDeletedCollectionWithActiveShareSyncsAsDeleted(t *testing.T) {
 func TestPendingShareSyncsAsOneRemovalWithoutKeys(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
-	require.NoError(t, collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "pq-key", ente.ADMIN, 2, ownerID, false, false))
+	_, err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "pq-key", ente.ADMIN, 2, ownerID, false, false)
+	require.NoError(t, err)
 	metadata := ente.MagicMetadata{Version: 1, Count: 1, Data: "secret", Header: "header"}
-	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', magic_metadata = $1
+	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', magic_metadata = $1
 		WHERE collection_id = $2 AND to_user_id = $3`, metadata, collectionID, shareeID)
 	require.NoError(t, err)
 	_, err = db.Exec(`UPDATE collections SET pub_magic_metadata = $1, updation_time = 3 WHERE collection_id = $2`, metadata, collectionID)
@@ -174,8 +175,9 @@ func TestPendingShareKeysAndAccess(t *testing.T) {
 	controller.UserRepo = &repo.UserRepository{DB: db}
 	albumID := createShareTestCollection(t, collectionRepo, ownerID)
 	classical := base64.StdEncoding.EncodeToString([]byte("album key"))
-	require.NoError(t, collectionRepo.Share(albumID, ownerID, shareeID, classical, "pq-key", ente.ADMIN, 2, ownerID, false, false))
-	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
+	_, err := collectionRepo.Share(albumID, ownerID, shareeID, classical, "pq-key", ente.ADMIN, 2, ownerID, false, false)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
 		WHERE collection_id = $2`, ownerID, albumID)
 	require.NoError(t, err)
 
