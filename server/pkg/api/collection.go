@@ -204,6 +204,32 @@ func (h *CollectionHandler) BulkShare(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": results})
 }
 
+func (h *CollectionHandler) AcceptCollectionShares(c *gin.Context) {
+	var request ente.AcceptCollectionSharesRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.Controller.AcceptCollectionShares(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
+func (h *CollectionHandler) DeclineCollectionShares(c *gin.Context) {
+	var request ente.DeclineCollectionSharesRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.Controller.DeclineCollectionShares(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
 func (h *CollectionHandler) JoinLink(c *gin.Context) {
 	var request ente.JoinCollectionViaLinkRequest
 	if err := handler.BindJSON(c, &request); err != nil {

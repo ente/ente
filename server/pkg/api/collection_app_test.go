@@ -234,3 +234,75 @@ func TestCollectionAppIsolation(t *testing.T) {
 		})
 	}
 }
+
+func TestCollectionShareDecisions(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	owner := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "owner@example.com", CreationTime: 1})
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	collectionRepo := &repo.CollectionRepository{
+		DB: db, SecretEncryptionKey: testutil.SecretEncryptionKey(),
+		CollectionLinkRepo: publicrepo.NewCollectionLinkRepository(db, ""),
+	}
+	invite := func() int64 {
+		t.Helper()
+		album, err := collectionRepo.Create(ente.Collection{
+			Owner: ente.CollectionUser{ID: owner}, App: string(ente.Photos), Type: "album",
+			EncryptedKey: "owner-key", KeyDecryptionNonce: "nonce", Name: "Album", UpdationTime: 1,
+		})
+		require.NoError(t, err)
+		_, err = db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+			acceptance_status, encrypted_key, role_type, shared_at, updation_time)
+			VALUES ($1, $2, $3, $2, 'PENDING', 'share-key', 'VIEWER', 2, 2)`, album.ID, owner, recipient)
+		require.NoError(t, err)
+		return album.ID
+	}
+	accepted, declined := invite(), invite()
+	userAuthRepo := &repo.UserAuthRepository{DB: db}
+	for _, app := range []ente.App{ente.Photos, ente.Locker} {
+		require.NoError(t, userAuthRepo.AddToken(recipient, app, string(app)+"-token", "127.0.0.1", "test"))
+	}
+	authMiddleware := &middleware.AuthMiddleware{UserAuthRepo: userAuthRepo, Cache: cache.New(time.Minute, time.Minute)}
+	h := &CollectionHandler{Controller: &collections.CollectionController{CollectionRepo: collectionRepo}}
+	router := gin.New()
+	storage := router.Group("/collections", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
+	storage.POST("/share-requests/accept", h.AcceptCollectionShares)
+	storage.POST("/share-requests/decline", h.DeclineCollectionShares)
+	storage.GET("/v2", h.GetV2)
+	request := func(method, path, body string, app ente.App, want int) string {
+		t.Helper()
+		req := httptest.NewRequest(method, "/collections/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Client-Package", "io.ente."+string(app))
+		if app != "" {
+			req.Header.Set("X-Auth-Token", string(app)+"-token")
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, req)
+		require.Equal(t, want, recorder.Code, "%s: %s", path, recorder.Body.String())
+		return recorder.Body.String()
+	}
+
+	accept := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d],"autoAcceptFuture":true}`, owner, accepted)
+	decline := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]}`, owner, declined)
+	request(http.MethodPost, "share-requests/accept", accept, "", http.StatusUnauthorized)
+	request(http.MethodPost, "share-requests/decline", decline, ente.Locker, http.StatusForbidden)
+	request(http.MethodPost, "share-requests/accept", `{}`, ente.Photos, http.StatusBadRequest)
+	require.Empty(t, request(http.MethodPost, "share-requests/accept", accept, ente.Photos, http.StatusOK))
+	require.Empty(t, request(http.MethodPost, "share-requests/decline", decline, ente.Photos, http.StatusOK))
+
+	body := request(http.MethodGet, "v2?sinceTime=2&includePendingShares=true", "", ente.Photos, http.StatusOK)
+	var sync struct {
+		Collections   []ente.Collection
+		PendingShares []ente.PendingShare
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &sync))
+	require.Equal(t, []ente.PendingShare{}, sync.PendingShares)
+	deleted := make(map[int64]bool)
+	for _, album := range sync.Collections {
+		deleted[album.ID] = album.IsDeleted
+	}
+	require.Equal(t, map[int64]bool{accepted: false, declined: true}, deleted)
+}
