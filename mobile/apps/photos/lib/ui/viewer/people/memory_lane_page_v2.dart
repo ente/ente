@@ -88,6 +88,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
   int? _photoPointer;
   bool _useFastTransition = false;
   late final Future<void> _memoryLaneLoaded;
+  late final _photoKey = _viewerPreview ? GlobalKey() : null;
   Key _currentEntryKey = UniqueKey();
   MemoryLanePersonTimeline? _timeline;
   final List<MemoryLaneEntry> _entries = [];
@@ -405,7 +406,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
         final isLandscape = screenSize.width > screenSize.height;
         final reserveActionsHeight = showPreviewActions && !isLandscape;
         final compactLandscape =
-            _viewerPreview && isLandscape && screenSize.height <= 360;
+            _viewerPreview && SpecialMemoryHeader.useCompactLandscape(context);
         final titleHeroTag = 'memory-lane-title-${widget.personId}';
         const captionPlaceholder = MemoryLaneCaption.timePlaceholder;
         final captionName = name == null || name.isEmpty
@@ -712,6 +713,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                             child: _layoutPhoto(
                               caption: compactLandscape ? laneCaption : null,
                               photo: AspectRatio(
+                                key: _photoKey,
                                 aspectRatio: 3 / 4,
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(16),

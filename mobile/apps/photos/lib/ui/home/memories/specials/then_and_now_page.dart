@@ -259,7 +259,9 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
             aspectRatio: _viewerPreview && isLandscape
                 ? 16 / 9
                 : kSpecialMemoryPhotoAspectRatio,
-            compact: _viewerPreview && isLandscape && size.height <= 360,
+            compact:
+                _viewerPreview &&
+                SpecialMemoryHeader.useCompactLandscape(context),
             audio: audio,
           )
         : null;

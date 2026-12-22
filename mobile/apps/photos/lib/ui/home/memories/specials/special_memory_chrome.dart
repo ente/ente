@@ -19,6 +19,7 @@ import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
 import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
+import "package:photos/ui/home/memories/memory_progress_indicator.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/share_util.dart";
@@ -319,6 +320,31 @@ class SpecialMemoryHeader extends StatelessWidget {
     this.onShare,
     super.key,
   });
+
+  static bool useCompactLandscape(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    if (size.width <= size.height) return false;
+    if (size.height <= 360) return true;
+
+    final padding = MediaQuery.paddingOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double lineHeight(TextStyle style) =>
+        scaler.scale(style.fontSize!) * style.height!;
+    final labelsHeight =
+        lineHeight(component.TextStyles.display3) +
+        lineHeight(component.TextStyles.mini);
+    final headerHeight =
+        max(padding.top, 40.0) +
+        kMemoryProgressHeight +
+        Spacing.md +
+        labelsHeight;
+    final availableHeight =
+        size.height -
+        headerHeight -
+        padding.bottom -
+        kSpecialMemoryActionsHeight;
+    return availableHeight < labelsHeight + kMinInteractiveDimension;
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -218,7 +218,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
   }
 
   int _frameInMonthDirection(int direction) {
-    if (_shown < 0) return direction < 0 ? -1 : _frameInDirection(1);
+    if (_shown < 0) return -1;
     for (
       var month = _months[_shown] + direction;
       month >= 1 && month <= DateTime.monthsPerYear;
@@ -350,15 +350,12 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
     final pendingStep = _pendingStep;
     if (pendingStep != null) {
       final target = _frameInMonthDirection(pendingStep);
-      if (!_isFrame(target)) {
-        _pendingStep = null;
-      } else if (_prints.containsKey(target)) {
+      if (!_isFrame(target) || _prints.containsKey(target)) {
         _timer = Timer(Duration.zero, () => _stepMonth(pendingStep));
-        return;
       } else {
         unawaited(_buffer());
-        return;
       }
+      return;
     }
     final next = _frameInDirection(1);
     if (_viewerPreview && _unavailable.contains(_shown) && !_hasFailed) {
@@ -435,7 +432,6 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
 
   void _stepMonth(int direction) {
     if (!_canInteract) return;
-    if (direction > 0 && _shown < 0 && !_hasFailed) return;
     final target = _frameInMonthDirection(direction);
     _pendingStep = null;
     if (!_isFrame(target)) {
@@ -443,9 +439,8 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
           ? widget.onPreviousMemory
           : widget.onNextMemory;
       if (onAdjacent != null) {
-        if (direction > 0 && _shown >= 0 && !_hasFailed) _markFinished();
         unawaited(_leave(onAdjacent));
-      } else if (_isRunning && !(_timer?.isActive ?? false)) {
+      } else if (_isRunning) {
         _schedule();
       }
     } else if (_prints.containsKey(target)) {
@@ -469,7 +464,7 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
               : labels.previousPageTooltip,
         ): () =>
             _stepMonth(-1),
-      if (next ? _shown >= 0 : widget.onNextMemory != null)
+      if (next || widget.onNextMemory != null)
         CustomSemanticsAction(
           label: next ? labels.nextMonthTooltip : labels.nextPageTooltip,
         ): () =>
@@ -844,6 +839,28 @@ class _MonthLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!isPreview) {
+      return _label(_lineHeight, const EdgeInsets.only(top: 56, bottom: 16));
+    }
+    final height =
+        MediaQuery.textScalerOf(context).scale(_fontSize) *
+        _lineHeight /
+        _fontSize;
+    const padding = EdgeInsets.fromLTRB(Spacing.sm, 56, Spacing.sm, 16);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            MediaQuery.sizeOf(context).height <= 360 ||
+            constraints.maxHeight < height + padding.vertical;
+        return _label(
+          height,
+          compact ? const EdgeInsets.all(Spacing.sm) : padding,
+        );
+      },
+    );
+  }
+
+  Widget _label(double height, EdgeInsets padding) {
     return Align(
       alignment: Alignment.bottomCenter,
       child: DecoratedBox(
@@ -855,18 +872,10 @@ class _MonthLabel extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: !isPreview
-              ? const EdgeInsets.only(top: 56, bottom: 16)
-              : MediaQuery.sizeOf(context).height <= 360
-              ? const EdgeInsets.all(Spacing.sm)
-              : const EdgeInsets.fromLTRB(Spacing.sm, 56, Spacing.sm, 16),
+          padding: padding,
           child: SizedBox(
             width: double.infinity,
-            height: isPreview
-                ? MediaQuery.textScalerOf(context).scale(_fontSize) *
-                      _lineHeight /
-                      _fontSize
-                : _lineHeight,
+            height: height,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 340),
               switchInCurve: const Cubic(0.22, 1, 0.36, 1),
