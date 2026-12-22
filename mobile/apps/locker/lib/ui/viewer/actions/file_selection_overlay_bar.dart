@@ -8,7 +8,6 @@ import "package:flutter_svg/flutter_svg.dart";
 import "package:locker/events/collections_updated_event.dart";
 import "package:locker/models/selected_files.dart";
 import "package:locker/services/collections/collections_service.dart";
-import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/collections/models/collection_view_type.dart";
 import "package:locker/services/configuration.dart";
 import "package:locker/services/db/locker_db.dart";
@@ -649,25 +648,21 @@ class _FileSelectionOverlayBarState extends State<FileSelectionOverlayBar> {
 
     try {
       final addFutures = <Future<void>>[];
+      Map<int, Set<int>> collectionIDsByFileID;
+      try {
+        collectionIDsByFileID = await CollectionService.instance
+            .getCollectionIDsByFileID();
+      } catch (_) {
+        _logger.warning('Failed to fetch existing collections for add-to');
+        collectionIDsByFileID = {};
+      }
 
       for (final file in ownedFiles) {
         _logger.fine(
           'Processing file ${file.uploadedFileID} for add-to operation',
         );
-        List<Collection> currentCollections;
-        try {
-          currentCollections = await CollectionService.instance
-              .getCollectionsForFile(file);
-        } catch (_) {
-          _logger.warning(
-            'Failed to fetch existing collections for file ${file.uploadedFileID}',
-          );
-          currentCollections = <Collection>[];
-        }
-
-        final currentCollectionIds = currentCollections
-            .map((collection) => collection.id)
-            .toSet();
+        final currentCollectionIds =
+            collectionIDsByFileID[file.uploadedFileID] ?? const <int>{};
 
         final collectionsToAdd = result.selectedCollections.where(
           (collection) => !currentCollectionIds.contains(collection.id),
