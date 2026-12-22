@@ -11,7 +11,7 @@ import (
 	"github.com/lib/pq"
 )
 
-func pendingPhotoShareRecipients(ctx context.Context, tx *sql.Tx, inviterID int64, recipientIDs []int64) ([]int64, error) {
+func getRecipientsRequiringAcceptance(ctx context.Context, tx *sql.Tx, inviterID int64, recipientIDs []int64) ([]int64, error) {
 	var pending pq.Int64Array
 	err := tx.QueryRowContext(ctx, `
 		SELECT ARRAY(
@@ -37,7 +37,7 @@ func pendingPhotoShareRecipients(ctx context.Context, tx *sql.Tx, inviterID int6
 	return pending, stacktrace.Propagate(err, "")
 }
 
-func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context, recipientID int64) ([]ente.PendingShare, error) {
+func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context, recipientID int64) ([]ente.PendingCollectionShare, error) {
 	rows, err := repo.DB.QueryContext(ctx, `
 		SELECT c.collection_id, c.type, COALESCE(c.name, ''), COALESCE(c.encrypted_name, ''), COALESCE(c.name_decryption_nonce, ''),
 			COALESCE(cs.encrypted_key, ''), COALESCE(cs.pq_encrypted_key, ''), cs.role_type, cs.shared_at,
@@ -57,9 +57,9 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 	}
 	defer rows.Close()
 
-	shares := make([]ente.PendingShare, 0)
+	shares := make([]ente.PendingCollectionShare, 0)
 	for rows.Next() {
-		var share ente.PendingShare
+		var share ente.PendingCollectionShare
 		var ownerEmail, ownerNonce, inviterEmail, inviterNonce []byte
 		if err := rows.Scan(&share.ID, &share.Type, &share.Name, &share.EncryptedName, &share.NameDecryptionNonce,
 			&share.EncryptedKey, &share.PQEncryptedKey, &share.Role, &share.SharedAt, &share.UpdationTime,
@@ -86,7 +86,7 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 	return shares, nil
 }
 
-func (repo *CollectionRepository) RespondToCollectionShares(
+func (repo *CollectionRepository) RespondToCollectionShareRequest(
 	ctx context.Context,
 	recipientID, inviterID int64,
 	collectionIDs []int64,

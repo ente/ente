@@ -36,7 +36,7 @@ func (c *CollectionController) GetSharedWith(userID int64, sinceTime int64, app 
 	return collections, nil
 }
 
-func (c *CollectionController) GetPendingShares(ctx context.Context, userID int64, acceptsPQ bool, readerPQPublicKey func() (string, error)) ([]ente.PendingShare, error) {
+func (c *CollectionController) GetPendingCollectionShares(ctx context.Context, userID int64, acceptsPQ bool, readerPQPublicKey func() (string, error)) ([]ente.PendingCollectionShare, error) {
 	shares, err := c.CollectionRepo.GetPendingCollectionShares(ctx, userID)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")

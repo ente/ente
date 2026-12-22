@@ -7,36 +7,36 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (c *CollectionController) AcceptCollectionShares(ctx *gin.Context, req ente.AcceptCollectionSharesRequest) error {
-	recipientID, err := validateShareRequestBatch(ctx, req.InviterUserID, req.CollectionIDs)
+func (c *CollectionController) AcceptCollectionShareRequest(ctx *gin.Context, req ente.AcceptCollectionShareRequest) error {
+	recipientID, err := validateCollectionShareRequest(ctx, req.InviterUserID, req.CollectionIDs)
 	if err != nil {
 		return err
 	}
-	return c.CollectionRepo.RespondToCollectionShares(
+	return c.CollectionRepo.RespondToCollectionShareRequest(
 		ctx.Request.Context(), recipientID, req.InviterUserID, req.CollectionIDs, true, req.AutoAcceptFuture,
 	)
 }
 
-func (c *CollectionController) DeclineCollectionShares(ctx *gin.Context, req ente.DeclineCollectionSharesRequest) error {
-	recipientID, err := validateShareRequestBatch(ctx, req.InviterUserID, req.CollectionIDs)
+func (c *CollectionController) DeclineCollectionShareRequest(ctx *gin.Context, req ente.DeclineCollectionShareRequest) error {
+	recipientID, err := validateCollectionShareRequest(ctx, req.InviterUserID, req.CollectionIDs)
 	if err != nil {
 		return err
 	}
-	return c.CollectionRepo.RespondToCollectionShares(
+	return c.CollectionRepo.RespondToCollectionShareRequest(
 		ctx.Request.Context(), recipientID, req.InviterUserID, req.CollectionIDs, false, false,
 	)
 }
 
-func validateShareRequestBatch(ctx *gin.Context, inviterUserID int64, collectionIDs []int64) (int64, error) {
-	recipientUserID := auth.GetUserID(ctx.Request.Header)
+func validateCollectionShareRequest(ctx *gin.Context, inviterID int64, collectionIDs []int64) (int64, error) {
+	recipientID := auth.GetUserID(ctx.Request.Header)
 	app, ok := auth.GetAuthenticatedApp(ctx)
-	if !ok || recipientUserID <= 0 {
+	if !ok || recipientID <= 0 {
 		return 0, stacktrace.Propagate(ente.ErrAuthenticationRequired, "")
 	}
 	if app != ente.Photos {
 		return 0, stacktrace.Propagate(ente.ErrPermissionDenied, "")
 	}
-	if inviterUserID <= 0 || inviterUserID == recipientUserID {
+	if inviterID <= 0 || inviterID == recipientID {
 		return 0, stacktrace.Propagate(ente.ErrBadRequest, "invalid inviter user ID")
 	}
 	if len(collectionIDs) == 0 {
@@ -55,5 +55,5 @@ func validateShareRequestBatch(ctx *gin.Context, inviterUserID int64, collection
 		}
 		seen[id] = struct{}{}
 	}
-	return recipientUserID, nil
+	return recipientID, nil
 }

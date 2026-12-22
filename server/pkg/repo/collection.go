@@ -546,7 +546,7 @@ func (repo *CollectionRepository) Share(
 	role ente.CollectionParticipantRole,
 	updationTime int64,
 	inviterID int64,
-	checkTrust bool,
+	checkInviterTrust bool,
 	viaLink bool) (bool, error) {
 	if role != ente.VIEWER && role != ente.COLLABORATOR && role != ente.ADMIN {
 		return false, stacktrace.Propagate(ente.NewBadRequestError(nil), "invalid share role")
@@ -558,8 +558,8 @@ func (repo *CollectionRepository) Share(
 	}
 	defer tx.Rollback()
 	status := "ACCEPTED"
-	if checkTrust {
-		pending, err := pendingPhotoShareRecipients(context, tx, inviterID, []int64{toUserID})
+	if checkInviterTrust {
+		pending, err := getRecipientsRequiringAcceptance(context, tx, inviterID, []int64{toUserID})
 		if err != nil {
 			return false, stacktrace.Propagate(err, "")
 		}
@@ -613,7 +613,7 @@ func (repo *CollectionRepository) BatchShare(
 	shares []CollectionShareItem,
 	updationTime int64,
 	inviterID int64,
-	checkTrust bool,
+	checkInviterTrust bool,
 ) ([]int64, error) {
 	toUserIDs := make([]int64, len(shares))
 	encryptedKeys := make([]string, len(shares))
@@ -633,8 +633,8 @@ func (repo *CollectionRepository) BatchShare(
 	defer tx.Rollback()
 
 	var pending []int64
-	if checkTrust {
-		pending, err = pendingPhotoShareRecipients(ctx, tx, inviterID, toUserIDs)
+	if checkInviterTrust {
+		pending, err = getRecipientsRequiringAcceptance(ctx, tx, inviterID, toUserIDs)
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
@@ -1308,14 +1308,14 @@ func (repo *CollectionRepository) GetPhotoActivityRecipients(ctx context.Context
 	return recipients, stacktrace.Propagate(err, "")
 }
 
-func (repo *CollectionRepository) getShareesForCollections(collectionIDs, includePendingFor []int64) (map[int64][]ente.CollectionUser, error) {
+func (repo *CollectionRepository) getShareesForCollections(collectionIDs, includePendingForCollectionIDs []int64) (map[int64][]ente.CollectionUser, error) {
 	rows, err := repo.DB.Query(`
 		SELECT collection_shares.collection_id, users.user_id, users.encrypted_email, users.email_decryption_nonce, collection_shares.role_type
 		FROM users
 		INNER JOIN collection_shares ON collection_shares.to_user_id = users.user_id
 		WHERE collection_shares.collection_id = ANY($1) AND collection_shares.is_deleted = FALSE AND users.encrypted_email IS NOT NULL
 			AND (collection_shares.acceptance_status = 'ACCEPTED' OR collection_shares.collection_id = ANY($2))`,
-		pq.Array(collectionIDs), pq.Array(includePendingFor))
+		pq.Array(collectionIDs), pq.Array(includePendingForCollectionIDs))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -1345,11 +1345,11 @@ func (repo *CollectionRepository) getShareesForCollections(collectionIDs, includ
 }
 
 func (repo *CollectionRepository) GetSharees(cID int64, includePending bool) ([]ente.CollectionUser, error) {
-	var includePendingFor []int64
+	var includePendingForCollectionIDs []int64
 	if includePending {
-		includePendingFor = []int64{cID}
+		includePendingForCollectionIDs = []int64{cID}
 	}
-	shareesByCollection, err := repo.getShareesForCollections([]int64{cID}, includePendingFor)
+	shareesByCollection, err := repo.getShareesForCollections([]int64{cID}, includePendingForCollectionIDs)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}

@@ -67,7 +67,7 @@ type CollectionUser struct {
 	Role CollectionParticipantRole `json:"role"`
 }
 
-type PendingShare struct {
+type PendingCollectionShare struct {
 	ID                    int64                     `json:"id"`
 	Owner                 BasicUser                 `json:"owner"`
 	InvitedBy             BasicUser                 `json:"invitedBy"`
@@ -163,13 +163,13 @@ type BulkCollectionShareResult struct {
 	Status       CollectionShareStatus `json:"status"`
 }
 
-type AcceptCollectionSharesRequest struct {
+type AcceptCollectionShareRequest struct {
 	InviterUserID    int64   `json:"inviterUserID" binding:"required"`
 	CollectionIDs    []int64 `json:"collectionIDs" binding:"required"`
 	AutoAcceptFuture bool    `json:"autoAcceptFuture"`
 }
 
-type DeclineCollectionSharesRequest struct {
+type DeclineCollectionShareRequest struct {
 	InviterUserID int64   `json:"inviterUserID" binding:"required"`
 	CollectionIDs []int64 `json:"collectionIDs" binding:"required"`
 }

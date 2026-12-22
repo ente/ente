@@ -467,7 +467,7 @@ func TestAutomaticShareLeavesInvitationsUnchanged(t *testing.T) {
 	require.Equal(t, ente.ADMIN, requests[0].Role)
 	require.Equal(t, "key", requests[0].EncryptedKey)
 
-	require.NoError(t, r.RespondToCollectionShares(t.Context(), recipient, owner, []int64{id}, false, false))
+	require.NoError(t, r.RespondToCollectionShareRequest(t.Context(), recipient, owner, []int64{id}, false, false))
 	status, err = r.ShareAutomatically(t.Context(), id, owner, recipient, "other-key", "", ente.VIEWER, 3)
 	requireCollectionShareStatus(t, status, ente.CollectionBlockedPriorRemoval, err)
 }
@@ -603,7 +603,7 @@ func TestDirectSharePreservesInvitationOnRoleChange(t *testing.T) {
 	bulk(owner, ente.COLLABORATOR)
 	require.Equal(t, invitedAt, check(admin, "PENDING", ente.COLLABORATOR))
 
-	require.NoError(t, r.RespondToCollectionShares(t.Context(), recipient, admin, []int64{id}, false, false))
+	require.NoError(t, r.RespondToCollectionShareRequest(t.Context(), recipient, admin, []int64{id}, false, false))
 	share(owner, ente.VIEWER)
 	acceptedAt := check(owner, "ACCEPTED", ente.VIEWER)
 	require.Greater(t, acceptedAt, invitedAt)

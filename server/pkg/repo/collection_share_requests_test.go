@@ -160,7 +160,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 	require.NoError(t, err)
 	albumOwner := ente.BasicUser{ID: owner, Email: "collection-membership-owner@ente.com"}
 	sharedAt := int64(2)
-	require.ElementsMatch(t, []ente.PendingShare{
+	require.ElementsMatch(t, []ente.PendingCollectionShare{
 		{
 			ID: direct, Type: "album", Owner: albumOwner, Name: "Test collection",
 			EncryptedKey: "share-key", SharedAt: &sharedAt, UpdationTime: 3,
@@ -183,7 +183,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 
 	shares, err = collections.GetPendingCollectionShares(t.Context(), recipient)
 	require.NoError(t, err)
-	require.Equal(t, []ente.PendingShare{}, shares)
+	require.Equal(t, []ente.PendingCollectionShare{}, shares)
 
 	var withdrawn int
 	err = db.QueryRow(`SELECT count(*) FROM collection_shares
@@ -193,7 +193,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 	require.Equal(t, 2, withdrawn)
 }
 
-func TestRespondToCollectionShares(t *testing.T) {
+func TestRespondToCollectionShareRequest(t *testing.T) {
 	collections, db, owner := setupCollectionMembershipTest(t)
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
 	markInternalRecipient(t, db, recipient)
@@ -232,7 +232,7 @@ func TestRespondToCollectionShares(t *testing.T) {
 	require.NoError(t, err)
 	before := read(withdrawn)
 	ids := []int64{second, first, otherInviter, otherRecipient, withdrawn, deleted, locker}
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, admin, ids, true, true))
 	var savedInviter int64
 	require.NoError(t, db.QueryRow(`SELECT inviter_user_id FROM collection_share_auto_accept
 		WHERE recipient_user_id = $1`, recipient).Scan(&savedInviter))
@@ -246,14 +246,14 @@ func TestRespondToCollectionShares(t *testing.T) {
 		require.Equal(t, state{"PENDING", false, 2, 3, 1}, read(id))
 	}
 
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, admin, ids, true, true))
 	require.Equal(t, accepted, read(second))
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{first, third}, false, false))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, admin, []int64{first, third}, false, false))
 	require.Equal(t, accepted, read(first))
 	declined := read(third)
 	require.Greater(t, declined.shareTime, int64(3))
 	require.Equal(t, state{"DECLINED", true, 2, declined.shareTime, declined.shareTime}, declined)
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{third}, true, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, admin, []int64{third}, true, true))
 	require.Equal(t, declined, read(third))
 	active, err := collections.GetCollectionIDsSharedWithUser(recipient)
 	require.NoError(t, err)
@@ -284,15 +284,15 @@ func TestAutoAcceptRequiresMatchingActiveShare(t *testing.T) {
 	require.NoError(t, collections.UnShare(withdrawn, recipient))
 
 	ids := []int64{deleted, locker, withdrawn, accepted(other, recipient), accepted(owner, other)}
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, ids, true, true))
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, []int64{pending}, false, true))
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, []int64{pending}, true, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, owner, ids, true, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, owner, []int64{pending}, false, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, owner, []int64{pending}, true, true))
 	var saved bool
 	require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_share_auto_accept)`).Scan(&saved))
 	require.False(t, saved)
 }
 
-func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
+func TestRespondToCollectionShareRequestRollsBackBatch(t *testing.T) {
 	collections, db, owner := setupCollectionMembershipTest(t)
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
 	markInternalRecipient(t, db, recipient)
@@ -305,7 +305,7 @@ func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
 	_, err = db.Exec(`UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, int64(math.MaxInt64), ids[1])
 	require.NoError(t, err)
 
-	require.Error(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, ids, true, true))
+	require.Error(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, owner, ids, true, true))
 	var saved bool
 	require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_share_auto_accept)`).Scan(&saved))
 	require.False(t, saved)
@@ -347,7 +347,7 @@ func TestFamilyShareTrustEndsOnDeparture(t *testing.T) {
 	require.Len(t, pending, 1)
 	require.Equal(t, earlier, pending[0].ID)
 	during := share(admin, member, true)
-	require.NoError(t, collections.RespondToCollectionShares(ctx, admin, member, []int64{earlier}, true, true))
+	require.NoError(t, collections.RespondToCollectionShareRequest(ctx, admin, member, []int64{earlier}, true, true))
 
 	require.NoError(t, families.RemoveMember(ctx, admin, member, ente.LEFT))
 	require.NoError(t, collections.UnShare(during, member))
@@ -411,7 +411,7 @@ func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T)
 	require.Equal(t, 1, unrelated)
 }
 
-func TestPendingPhotoShareRecipients(t *testing.T) {
+func TestGetRecipientsRequiringAcceptance(t *testing.T) {
 	_, db, inviter := setupCollectionMembershipTest(t)
 	family := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "family@example.com", CreationTime: 1, FamilyAdminID: &inviter})
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "recipient@example.com", CreationTime: 1})
@@ -420,7 +420,7 @@ func TestPendingPhotoShareRecipients(t *testing.T) {
 	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer tx.Rollback()
-	pending, err := pendingPhotoShareRecipients(ctx, tx, inviter, []int64{recipient})
+	pending, err := getRecipientsRequiringAcceptance(ctx, tx, inviter, []int64{recipient})
 	require.NoError(t, err)
 	require.Empty(t, pending)
 
@@ -431,18 +431,18 @@ func TestPendingPhotoShareRecipients(t *testing.T) {
 	require.NoError(t, err)
 	_, err = tx.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2)`, inviter, recipient)
 	require.NoError(t, err)
-	pending, err = pendingPhotoShareRecipients(ctx, tx, inviter, []int64{family, recipient, external})
+	pending, err = getRecipientsRequiringAcceptance(ctx, tx, inviter, []int64{family, recipient, external})
 	require.NoError(t, err)
 	require.Equal(t, []int64{recipient}, pending)
 
 	_, err = tx.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2)`, recipient, inviter)
 	require.NoError(t, err)
-	pending, err = pendingPhotoShareRecipients(ctx, tx, inviter, []int64{recipient})
+	pending, err = getRecipientsRequiringAcceptance(ctx, tx, inviter, []int64{recipient})
 	require.NoError(t, err)
 	require.Empty(t, pending)
 
 	require.NoError(t, tx.Rollback())
-	_, err = pendingPhotoShareRecipients(ctx, tx, inviter, []int64{recipient})
+	_, err = getRecipientsRequiringAcceptance(ctx, tx, inviter, []int64{recipient})
 	require.ErrorIs(t, err, sql.ErrTxDone)
 }
 
@@ -461,7 +461,7 @@ func TestPhotoShareTrustUsesActualInviter(t *testing.T) {
 	require.NoError(t, err)
 	check := func(from, to int64, needsApproval bool) {
 		t.Helper()
-		pending, err := pendingPhotoShareRecipients(t.Context(), tx, from, []int64{to})
+		pending, err := getRecipientsRequiringAcceptance(t.Context(), tx, from, []int64{to})
 		require.NoError(t, err)
 		require.Equal(t, needsApproval, len(pending) > 0)
 	}

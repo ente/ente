@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestValidateShareRequestBatch(t *testing.T) {
+func TestValidateCollectionShareRequest(t *testing.T) {
 	ctx := newBatchShareTestContext(2)
 	ctx.Set(auth.AppContextKey, ente.Photos)
 	ids := make([]int64, ente.MaxCollectionShareBatchSize+1)
@@ -18,7 +18,7 @@ func TestValidateShareRequestBatch(t *testing.T) {
 		ids[i] = int64(i + 1)
 	}
 	for _, size := range []int{1, ente.MaxCollectionShareBatchSize} {
-		recipient, err := validateShareRequestBatch(ctx, 1, ids[:size])
+		recipient, err := validateCollectionShareRequest(ctx, 1, ids[:size])
 		require.NoError(t, err)
 		require.Equal(t, int64(2), recipient)
 	}
@@ -38,7 +38,7 @@ func TestValidateShareRequestBatch(t *testing.T) {
 		{"duplicate ID", 1, []int64{1, 2, 1}, ente.ErrBadRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := validateShareRequestBatch(ctx, test.inviter, test.ids)
+			_, err := validateCollectionShareRequest(ctx, test.inviter, test.ids)
 			require.ErrorIs(t, err, test.want)
 		})
 	}
@@ -46,20 +46,20 @@ func TestValidateShareRequestBatch(t *testing.T) {
 
 func TestShareRequestsRequirePhotosSession(t *testing.T) {
 	ctx := newBatchShareTestContext(2)
-	_, err := validateShareRequestBatch(ctx, 1, []int64{3})
+	_, err := validateCollectionShareRequest(ctx, 1, []int64{3})
 	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
 
 	ctx.Set(auth.AppContextKey, ente.Locker)
-	_, err = validateShareRequestBatch(ctx, 1, []int64{3})
+	_, err = validateCollectionShareRequest(ctx, 1, []int64{3})
 	require.ErrorIs(t, err, ente.ErrPermissionDenied)
 
 	ctx.Set(auth.AppContextKey, ente.Photos)
 	ctx.Request.Header.Del("X-Auth-User-ID")
-	_, err = validateShareRequestBatch(ctx, 1, []int64{3})
+	_, err = validateCollectionShareRequest(ctx, 1, []int64{3})
 	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
 }
 
-func TestAcceptCollectionSharesAutoAcceptFuture(t *testing.T) {
+func TestAcceptCollectionShareRequestAutoAcceptFuture(t *testing.T) {
 	db, collectionRepo, owner, recipient := setupCollectionShareTest(t)
 	controller := newBatchShareTestController(db, collectionRepo)
 	ctx := newBatchShareTestContext(recipient)
@@ -83,27 +83,27 @@ func TestAcceptCollectionSharesAutoAcceptFuture(t *testing.T) {
 
 	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
 	require.NoError(t, err)
-	var req ente.AcceptCollectionSharesRequest
+	var req ente.AcceptCollectionShareRequest
 	for _, flag := range []string{"", `,"autoAcceptFuture":false`} {
 		body := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]%s}`, owner, invite(), flag)
 		require.NoError(t, json.Unmarshal([]byte(body), &req))
-		require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+		require.NoError(t, controller.AcceptCollectionShareRequest(ctx, req))
 		checkPreference(0)
 	}
 	req.AutoAcceptFuture = true
 	_, err = db.Exec(`DELETE FROM remote_store WHERE user_id = $1 AND key_name = 'internalUser'`, recipient)
 	require.NoError(t, err)
-	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+	require.NoError(t, controller.AcceptCollectionShareRequest(ctx, req))
 	checkPreference(0)
 	_, err = db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
 	require.NoError(t, err)
-	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
-	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+	require.NoError(t, controller.AcceptCollectionShareRequest(ctx, req))
+	require.NoError(t, controller.AcceptCollectionShareRequest(ctx, req))
 	checkPreference(1)
 
 	req.AutoAcceptFuture = false
-	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
-	require.NoError(t, controller.DeclineCollectionShares(ctx, ente.DeclineCollectionSharesRequest{
+	require.NoError(t, controller.AcceptCollectionShareRequest(ctx, req))
+	require.NoError(t, controller.DeclineCollectionShareRequest(ctx, ente.DeclineCollectionShareRequest{
 		InviterUserID: owner, CollectionIDs: []int64{invite()},
 	}))
 	checkPreference(1)

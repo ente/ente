@@ -70,7 +70,7 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 	readerPQPublicKey := h.Controller.ReaderPQPublicKey(userID)
 	response := gin.H{}
 	if app == ente.Photos && c.FullPath() == "/collections/v2" && c.Query("includePendingShares") == "true" {
-		pending, err := h.Controller.GetPendingShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
+		pending, err := h.Controller.GetPendingCollectionShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
 		if err != nil {
 			handler.Error(c, stacktrace.Propagate(err, "Failed to get pending shares"))
 			return
@@ -206,26 +206,26 @@ func (h *CollectionHandler) BulkShare(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": results})
 }
 
-func (h *CollectionHandler) AcceptCollectionShares(c *gin.Context) {
-	var request ente.AcceptCollectionSharesRequest
+func (h *CollectionHandler) AcceptCollectionShareRequest(c *gin.Context) {
+	var request ente.AcceptCollectionShareRequest
 	if err := handler.BindJSON(c, &request); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	if err := h.Controller.AcceptCollectionShares(c, request); err != nil {
+	if err := h.Controller.AcceptCollectionShareRequest(c, request); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
 	c.Status(http.StatusOK)
 }
 
-func (h *CollectionHandler) DeclineCollectionShares(c *gin.Context) {
-	var request ente.DeclineCollectionSharesRequest
+func (h *CollectionHandler) DeclineCollectionShareRequest(c *gin.Context) {
+	var request ente.DeclineCollectionShareRequest
 	if err := handler.BindJSON(c, &request); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	if err := h.Controller.DeclineCollectionShares(c, request); err != nil {
+	if err := h.Controller.DeclineCollectionShareRequest(c, request); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}

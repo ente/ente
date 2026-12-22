@@ -287,8 +287,8 @@ func TestCollectionShareDecisions(t *testing.T) {
 	storage.POST("/share", h.Share)
 	storage.POST("/unshare", h.UnShare)
 	storage.GET("/file", h.GetFile)
-	storage.POST("/share-requests/accept", h.AcceptCollectionShares)
-	storage.POST("/share-requests/decline", h.DeclineCollectionShares)
+	storage.POST("/share-requests/accept", h.AcceptCollectionShareRequest)
+	storage.POST("/share-requests/decline", h.DeclineCollectionShareRequest)
 	storage.GET("/v2", h.GetV2)
 	request := func(actor int64, method, path, body string, app ente.App, want int) string {
 		t.Helper()
@@ -311,7 +311,7 @@ func TestCollectionShareDecisions(t *testing.T) {
 		body := request(recipient, http.MethodGet, path, "", ente.Photos, http.StatusOK)
 		var sync struct {
 			Collections   []ente.Collection
-			PendingShares []ente.PendingShare
+			PendingShares []ente.PendingCollectionShare
 		}
 		require.NoError(t, json.Unmarshal([]byte(body), &sync))
 		require.NotNil(t, sync.PendingShares)

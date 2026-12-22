@@ -114,7 +114,7 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 	}
 
 	isPhotos := collection.App == string(ente.Photos)
-	recipients, err := c.CollectionRepo.BatchShare(
+	acceptedRecipientIDs, err := c.CollectionRepo.BatchShare(
 		ctx.Request.Context(),
 		collection.ID,
 		collection.Owner.ID,
@@ -126,8 +126,8 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if isPhotos && len(recipients) > 0 {
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), recipients, []int64{collection.ID})
+	if isPhotos && len(acceptedRecipientIDs) > 0 {
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), acceptedRecipientIDs, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, collection.ID, fromUserID)
 	if err != nil {
