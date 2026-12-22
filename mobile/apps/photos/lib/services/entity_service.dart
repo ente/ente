@@ -94,7 +94,6 @@ class EntityService {
     Map<String, dynamic> jsonMap, {
     String? id,
     bool addWithCustomID = false,
-    int? expectedUpdatedAt,
   }) async {
     final String plainText = jsonEncode(jsonMap);
     debugPrint(
@@ -114,12 +113,8 @@ class EntityService {
             entityType: _rustType(type),
             id: id,
             plaintext: plainText,
-            expectedUpdatedAt: expectedUpdatedAt,
             cachedKey: cachedKey,
           );
-    if (saved.wrappedKey case final wrapped?) {
-      await _cacheKey(type, wrapped);
-    }
     final localData = LocalEntityData(
       id: saved.entity.id,
       type: type,
@@ -128,7 +123,7 @@ class EntityService {
       updatedAt: saved.entity.updatedAt,
     );
 
-    await _db.upsertEntities([localData]);
+    await saveLocalEntity(localData, wrappedKey: saved.wrappedKey);
     syncEntities().ignore();
     return localData;
   }

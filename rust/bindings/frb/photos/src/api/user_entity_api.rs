@@ -4,7 +4,6 @@ use flutter_rust_bridge::frb;
 
 #[frb(non_opaque)]
 pub enum UserEntityError {
-    Conflict,
     Network { message: String },
     Other { message: String },
 }
@@ -13,7 +12,6 @@ impl From<ente_user_entity::Error> for UserEntityError {
     fn from(error: ente_user_entity::Error) -> Self {
         let message = ente_core::error::chain(&error);
         match error {
-            ente_user_entity::Error::Conflict => Self::Conflict,
             ente_user_entity::Error::Http(ente_core::http::Error::Network(_)) => {
                 Self::Network { message }
             }
@@ -110,7 +108,6 @@ pub async fn update(
     entity_type: EntityType,
     id: String,
     plaintext: String,
-    expected_updated_at: Option<i64>,
     cached_key: Option<WrappedKey>,
 ) -> Result<SavedEntity, UserEntityError> {
     Ok(ente_user_entity::update(
@@ -118,7 +115,7 @@ pub async fn update(
         entity_type,
         &id,
         &plaintext,
-        expected_updated_at,
+        None,
         cached_key.as_ref(),
     )
     .await?)

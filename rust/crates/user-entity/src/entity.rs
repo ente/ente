@@ -345,7 +345,11 @@ fn open_payload(
 ) -> Result<String> {
     let mut raw = open_bytes(encrypted_data, header, key)?;
     if !entity_type.is_gzipped() {
-        return String::from_utf8(raw).map_err(|err| Error::InvalidUtf8(err.utf8_error()));
+        return String::from_utf8(raw).map_err(|err| {
+            let utf8 = err.utf8_error();
+            err.into_bytes().zeroize();
+            Error::InvalidUtf8(utf8)
+        });
     }
     let mut json = String::new();
     let result = GzDecoder::new(raw.as_slice())

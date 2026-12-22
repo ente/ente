@@ -18,8 +18,6 @@ class LibrarySharingConfig {
     this.base,
   });
 
-  static const schemaVersion = 1;
-
   final int recipientUserID;
   final bool enabled;
   final CollectionParticipantRole defaultRole;
