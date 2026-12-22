@@ -210,6 +210,8 @@ Yes, in the mobile apps. Open the video, tap the three dots in the top right cor
 
 Ente Cast lets you play slideshow albums on Chromecast TVs or any internet-connected large screen. You can pair using auto-pair (Chromium browsers with Chromecast) or PIN pairing (works with any device). You can also manage multiple active cast sessions and disconnect screens you are no longer using.
 
+Your photos stay end-to-end encrypted while casting, and the pairing uses [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum).
+
 For setup instructions, see the [Cast feature guide](/photos/features/utilities/cast/).
 
 ### Can I use Ente as a photo frame on a tablet or TV? {#photo-frame}

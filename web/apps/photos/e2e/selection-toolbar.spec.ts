@@ -152,15 +152,27 @@ for (const { contents, names, canPrint, livePhoto } of [
         const menu = page.getByRole("menu");
         const photobookMenuItem = menu.getByRole("menuitem", { name });
         await expect(more).toBeVisible();
-        await expect(photobookButton).toHaveCount(canPrint ? 1 : 0);
+        await expect(photobookButton).toBeVisible();
         await page.setViewportSize(mobile);
         await more.click();
         await expect(menu).toBeVisible();
-        await expect(photobookMenuItem).toHaveCount(canPrint ? 1 : 0);
+        await photobookMenuItem.click();
+        const preview = page.getByRole("dialog", { name });
+        const makeBook = preview.getByRole("button", {
+            name: "Make your book",
+        });
+        if (canPrint) {
+            await expect(makeBook).toBeVisible();
+        } else {
+            await expect(
+                preview.getByText("Add photos to preview your photobook"),
+            ).toBeVisible();
+            await expect(makeBook).toHaveCount(0);
+        }
 
         if (contents === "empty") {
-            await test.step("Show both actions after the first photo is added", async () => {
-                await page.keyboard.press("Escape");
+            await test.step("Preview the first photo after it is added", async () => {
+                await preview.getByRole("button", { name: "Close" }).click();
                 await page.setViewportSize(desktop);
                 await page
                     .getByRole("button", { name: "Add photos", exact: true })
@@ -176,10 +188,8 @@ for (const { contents, names, canPrint, livePhoto } of [
                     .getByRole("button", { name: "Close", exact: true })
                     .click();
                 await expectAlbumSize(page, 1);
-                await expect(photobookButton).toBeVisible();
-                await page.setViewportSize(mobile);
-                await more.click();
-                await expect(photobookMenuItem).toBeVisible();
+                await photobookButton.click();
+                await expect(makeBook).toBeVisible();
             });
         }
     });

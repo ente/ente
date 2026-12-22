@@ -1083,9 +1083,9 @@ fn referrals_use_only_the_cap_reported_by_museum() {
         let args = ["account", "referral", "view"];
         let mut expected = json!({"code": "EXAMPLE", "isEnabled": false, "enableApplyCode": false,
             "refCount": 4, "refUpgradeCount": 2,
-            "hasAppliedCode": true, "earnedBytes": 15 * GB});
+            "hasAppliedCode": true, "earnedStorage": 15 * GB});
         if let Some(usable) = usable {
-            expected["usableBytes"] = json!(usable);
+            expected["usableStorage"] = json!(usable);
         }
         assert_eq!(home.json(&args), expected);
         let plain = String::from_utf8(success(home.run(&args)).stdout).unwrap();
@@ -1198,8 +1198,10 @@ fn usage_reads_account_details_with_the_saved_login() {
         .create();
     assert_eq!(
         home.json(&["photos", "usage"]),
-        json!({"email": "fixture@example.org", "usedBytes": 3 * GB, "totalBytes": 20 * GB,
-            "planBytes": 10 * GB, "bonusBytes": 10 * GB, "freeBytes": 17 * GB, "files": 339,
+        json!({"email": "fixture@example.org", "usedStorage": 3 * GB, "storageLimit": 20 * GB,
+            "remainingStorage": 17 * GB, "planStorage": 10 * GB, "bonusStorage": 10 * GB,
+            "userStorage": 3 * GB, "userStorageLimit": null, "userAvailableStorage": 17 * GB,
+            "userFileCount": 339,
             "planExpiresAt": "2126-08-10T07:35:44.746699Z", "planActive": true, "family": null})
     );
     let plain = success(home.run(&["photos", "usage"]));
@@ -1232,17 +1234,19 @@ fn family_usage_reports_the_admin_plan_and_the_member_limit() {
         .expect(2)
         .create();
     let usage = home.json(&["photos", "usage"]);
-    assert_eq!(usage["planBytes"], 200 * GB);
+    assert_eq!(usage["planStorage"], 200 * GB);
     assert_eq!(usage["planActive"], true);
     assert_eq!(usage["planExpiresAt"], "2126-08-10T07:35:44.746699Z");
-    assert_eq!(usage["totalBytes"], 210 * GB);
-    assert_eq!(usage["freeBytes"], 2 * GB);
-    assert_eq!(usage["family"]["usedBytes"], 53 * GB);
-    assert_eq!(usage["family"]["storageBytes"], 210 * GB);
+    assert_eq!(usage["storageLimit"], 210 * GB);
+    assert_eq!(usage["userAvailableStorage"], 2 * GB);
+    assert_eq!(usage["usedStorage"], 53 * GB);
+    assert_eq!(usage["remainingStorage"], 157 * GB);
+    assert_eq!(usage["userStorage"], 3 * GB);
+    assert_eq!(usage["userStorageLimit"], 5 * GB);
     assert_eq!(
         usage["family"]["members"][2],
         json!({"id": "00000000-0000-4000-8000-00000000000c", "email": "new@example.org", "status": "invited",
-            "admin": false, "usedBytes": 0, "storageLimitBytes": null})
+            "admin": false, "usedStorage": 0, "storageLimit": null})
     );
     let plain = String::from_utf8(success(home.run(&["photos", "usage"])).stdout).unwrap();
     assert!(
@@ -1282,8 +1286,9 @@ fn family_usage_free_space_respects_both_quotas() {
             .expect(2)
             .create();
         let usage = home.json(&["photos", "usage"]);
+        assert_eq!(usage["remainingStorage"], ((210 - family_used) * GB).max(0));
         assert_eq!(
-            usage["freeBytes"],
+            usage["userAvailableStorage"],
             free * GB,
             "family used: {family_used} GB; member limit: {member_limit:?} GB"
         );
@@ -1323,7 +1328,7 @@ fn usage_counts_photos_files_and_needs_a_photos_login() {
         json!({"locker": {"token": [1, 2]}, "photos": {"token": [0xfb, 0xef]}}),
     );
     let with_locker = home.json(&["photos", "usage"]);
-    assert_eq!(with_locker["files"], 339);
+    assert_eq!(with_locker["userFileCount"], 339);
     seed_sessions(
         &home,
         &server.url(),
@@ -1369,10 +1374,10 @@ fn usage_marks_an_expired_plan() {
         .expect(2)
         .create();
     let usage = home.json(&["photos", "usage"]);
-    assert_eq!(usage["planBytes"], 50 * GB);
+    assert_eq!(usage["planStorage"], 50 * GB);
     assert_eq!(usage["planExpiresAt"], "2026-01-01T00:00:00.000000Z");
     assert_eq!(usage["planActive"], false);
-    assert_eq!(usage["totalBytes"], 60 * GB);
+    assert_eq!(usage["storageLimit"], 60 * GB);
     let plain = String::from_utf8(success(home.run(&["photos", "usage"])).stdout).unwrap();
     assert!(
         plain.contains("Plan    50 GB\nStatus  expired\n"),

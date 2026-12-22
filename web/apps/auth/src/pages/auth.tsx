@@ -90,7 +90,7 @@ const Page: React.FC = () => {
             if (isHTTP401Error(e)) {
                 if (isExtensionPopup()) {
                     setCodes([]);
-                    setView("unlock");
+                    setView("login");
                 }
                 showMiniDialog(sessionExpiredDialogAttributes(logout));
                 return;

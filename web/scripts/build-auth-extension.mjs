@@ -12,7 +12,7 @@ const appDir = path.join(import.meta.dirname, "../apps/auth");
 const extensionDir = path.join(appDir, "dist/extension");
 
 const nextDir = path.join(extensionDir, "next");
-fs.mkdirSync(nextDir);
+fs.mkdirSync(nextDir, { recursive: true });
 fs.renameSync(path.join(extensionDir, "_next"), path.join(nextDir, "_next"));
 for (const name of [
     "_headers",

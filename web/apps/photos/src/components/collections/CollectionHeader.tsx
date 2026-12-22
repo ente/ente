@@ -103,7 +103,7 @@ export interface CollectionHeaderProps {
     onCollectionManageLink: () => void;
     onCollectionCast: () => void;
     onCollectionSlideshow: () => void;
-    onCollectionPrint?: (appURL: string) => void;
+    onCollectionPrint: (appURL: string) => void;
     onEditAlbumDetails: () => void;
     hasActiveFileSelection: boolean;
     onAddSaveGroup: AddSaveGroup;
@@ -274,8 +274,8 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
     const onPrint =
         photobookURL &&
         activeCollection &&
-        onCollectionPrint &&
-        isAlbumSummary(collectionSummary) &&
+        (isAlbumSummary(collectionSummary) ||
+            collectionSummaryType == "userFavorites") &&
         !isHiddenCollection(activeCollection) &&
         !collectionSummary.attributes.has("archived")
             ? () => onCollectionPrint(photobookURL)

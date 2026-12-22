@@ -2754,7 +2754,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "sonraki",
+  "nextTotpTitle": "Sonraki",
   "nHours": "{count} saat",
   "@nHours": {
     "placeholders": {
@@ -4193,7 +4193,6 @@
   "setupYourLegacy": "Miras'ınızı ayarlayın",
   "share": "Paylaş",
   "shareALink": "Bir bağlantı paylaş",
-  "shareAsVideo": "Video olarak paylaş",
   "shareAnAlbum": "Bir albüm paylaşın",
   "shareCodeEarnStorage": "Ente'deki depolama alanınızı ikiye katlayın",
   "shareCodes": "Kodları paylaş",

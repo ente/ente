@@ -2747,7 +2747,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "nästa",
+  "nextTotpTitle": "Nästa",
   "nHours": "{count} timmar",
   "@nHours": {
     "placeholders": {
