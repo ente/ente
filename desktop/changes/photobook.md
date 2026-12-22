@@ -1,0 +1,1 @@
+- You can now create an Ente Photobook right from your albums.
