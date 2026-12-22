@@ -384,8 +384,7 @@ func (repo *CollectionRepository) GetCollectionIDsSharedWithUser(userID int64) (
 	rows, err := repo.DB.Query(`
 		SELECT collection_id
 		FROM collection_shares
-		WHERE collection_shares.to_user_id = $1
-		AND collection_shares.is_deleted = $2`, userID, false)
+		WHERE to_user_id = $1 AND NOT is_deleted AND acceptance_status = 'ACCEPTED'`, userID)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -436,8 +435,8 @@ func (repo *CollectionRepository) GetCollectionsSharedWithOrByUser(userID int64)
 	rows, err := repo.DB.Query(`
 		SELECT collection_id
 		FROM collection_shares
-		WHERE (to_user_id = $1 OR from_user_id = $1)
-		AND is_deleted = $2`, userID, false)
+		WHERE NOT is_deleted
+			AND (from_user_id = $1 OR (to_user_id = $1 AND acceptance_status = 'ACCEPTED'))`, userID)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -506,8 +505,9 @@ func (repo *CollectionRepository) GetAllSharedCollections(ctx context.Context, u
 
 func (repo *CollectionRepository) GetCollectionShareeRole(cID int64, userID int64) (*ente.CollectionParticipantRole, error) {
 	var role *ente.CollectionParticipantRole
-	err := repo.DB.QueryRow(`(SELECT role_type FROM collection_shares WHERE collection_id = $1 AND to_user_id = $2 AND is_deleted = $3)`,
-		cID, userID, false).Scan(&role)
+	err := repo.DB.QueryRow(`SELECT role_type FROM collection_shares
+		WHERE collection_id = $1 AND to_user_id = $2 AND NOT is_deleted AND acceptance_status = 'ACCEPTED'`,
+		cID, userID).Scan(&role)
 	return role, stacktrace.Propagate(err, "")
 }
 

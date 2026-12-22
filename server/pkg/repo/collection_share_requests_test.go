@@ -1,9 +1,11 @@
 package repo
 
 import (
+	"database/sql"
 	"os"
 	"testing"
 
+	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -60,4 +62,39 @@ func TestCollectionShareAcceptanceMigration(t *testing.T) {
 	_, err = tx.Exec(string(up))
 	require.NoError(t, err)
 	checkAcceptedShares(2)
+}
+
+func TestCollectionShareMembership(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "member@example.com", CreationTime: 1})
+	accepted := insertObjectTestCollection(t, db, owner)
+	viewer := insertObjectTestCollection(t, db, owner)
+	admin := insertObjectTestCollection(t, db, owner)
+	removed := insertObjectTestCollection(t, db, owner)
+	for _, album := range []int64{accepted, viewer, admin, removed} {
+		insertObjectTestCollectionShare(t, db, album, owner, recipient)
+	}
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING',
+		role_type = CASE WHEN collection_id = $1 THEN 'ADMIN' ELSE role_type END
+		WHERE collection_id IN ($1, $2)`, admin, viewer)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collection_shares SET is_deleted = TRUE WHERE collection_id = $1`, removed)
+	require.NoError(t, err)
+
+	role, err := collections.GetCollectionShareeRole(accepted, recipient)
+	require.NoError(t, err)
+	require.Equal(t, ente.VIEWER, *role)
+	for _, album := range []int64{viewer, admin, removed} {
+		_, err := collections.GetCollectionShareeRole(album, recipient)
+		require.ErrorIs(t, err, sql.ErrNoRows)
+	}
+	ids, err := collections.GetCollectionIDsSharedWithUser(recipient)
+	require.NoError(t, err)
+	require.Equal(t, []int64{accepted}, ids)
+	ids, err = collections.GetCollectionsSharedWithOrByUser(recipient)
+	require.NoError(t, err)
+	require.Equal(t, []int64{accepted}, ids)
+	ids, err = collections.GetCollectionsSharedWithOrByUser(owner)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int64{accepted, viewer, admin}, ids)
 }
