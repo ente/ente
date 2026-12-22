@@ -135,6 +135,13 @@ impl Signup {
         &self.token
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn public_key(&self) -> Option<&str> {
+        self.keys
+            .as_ref()
+            .map(|keys| keys.attributes.public_key.as_str())
+    }
+
     pub fn recovery_key(&self) -> Result<Option<String>> {
         self.keys
             .as_ref()

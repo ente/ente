@@ -31,9 +31,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "android"
 
-include(":accounts")
+include(":accounts", ":accounts-runtime")
 
 project(":accounts").projectDir = file("packages/accounts")
+
+project(":accounts-runtime").projectDir = file("packages/accounts-runtime")
 
 include(":components")
 
@@ -48,3 +50,9 @@ include(":ensu:app", ":ensu:rust")
 include(":fonts")
 
 project(":fonts").projectDir = file("packages/fonts")
+
+include(":keychain", ":photos-lab")
+
+project(":keychain").projectDir = file("packages/keychain")
+
+project(":photos-lab").projectDir = file("apps/photos-lab")

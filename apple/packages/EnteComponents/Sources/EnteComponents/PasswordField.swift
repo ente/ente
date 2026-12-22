@@ -4,7 +4,7 @@ import UIKit
 
 public struct PasswordField<Trailing: View>: View {
     @Binding private var text: String
-    @State private var focused = false
+    @State private var focus = PasswordFocus.idle
     @Environment(\.entePalette) private var palette
     @Environment(\.isEnabled) private var enabled
     private let label: String?
@@ -46,11 +46,12 @@ public struct PasswordField<Trailing: View>: View {
 
     public var body: some View {
         InputFrame(
-            label: label, required: required, message: message, state: state, focused: focused,
-            focus: { focused = true }
+            label: label, required: required, message: message, state: state,
+            focused: focus == .editing,
+            focus: { if enabled && focus == .idle { focus = .requested } }
         ) {
             PasswordEditor(
-                text: $text, focused: $focused, isRevealed: isRevealed,
+                text: $text, focus: $focus, isRevealed: isRevealed,
                 label: label ?? placeholder, placeholder: placeholder, enabled: enabled,
                 textColor: UIColor(enabled ? palette.text : palette.disabledText),
                 hintColor: UIColor(enabled ? palette.hintText : palette.disabledText),
@@ -62,14 +63,18 @@ public struct PasswordField<Trailing: View>: View {
             trailing
         }
         .onChange(of: enabled) { enabled in
-            if !enabled { focused = false }
+            if !enabled { focus = .idle }
         }
     }
 }
 
+private enum PasswordFocus {
+    case idle, requested, editing
+}
+
 private struct PasswordEditor: UIViewRepresentable {
     @Binding var text: String
-    @Binding var focused: Bool
+    @Binding var focus: PasswordFocus
     let isRevealed: Bool
     let label: String
     let placeholder: String
@@ -115,8 +120,10 @@ private struct PasswordEditor: UIViewRepresentable {
                 field.selectedTextRange = selection
             }
         }
-        if focused && enabled && !field.isFirstResponder { field.becomeFirstResponder() }
-        if (!focused || !enabled) && field.isFirstResponder { field.resignFirstResponder() }
+        if focus == .requested && enabled && !field.isFirstResponder {
+            field.becomeFirstResponder()
+        }
+        if !enabled && field.isFirstResponder { field.resignFirstResponder() }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context)
@@ -137,8 +144,8 @@ private struct PasswordEditor: UIViewRepresentable {
             let value = field.text ?? ""
             if parent.text != value { parent.text = value }
         }
-        func textFieldDidBeginEditing(_ field: UITextField) { parent.focused = true }
-        func textFieldDidEndEditing(_ field: UITextField) { parent.focused = false }
+        func textFieldDidBeginEditing(_ field: UITextField) { parent.focus = .editing }
+        func textFieldDidEndEditing(_ field: UITextField) { parent.focus = .idle }
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             parent.onSubmit()
             return true
