@@ -163,6 +163,17 @@ type BulkCollectionShareResult struct {
 	Status       CollectionShareStatus `json:"status"`
 }
 
+type AcceptCollectionSharesRequest struct {
+	InviterUserID    int64   `json:"inviterUserID" binding:"required"`
+	CollectionIDs    []int64 `json:"collectionIDs" binding:"required"`
+	AutoAcceptFuture bool    `json:"autoAcceptFuture"`
+}
+
+type DeclineCollectionSharesRequest struct {
+	InviterUserID int64   `json:"inviterUserID" binding:"required"`
+	CollectionIDs []int64 `json:"collectionIDs" binding:"required"`
+}
+
 type JoinCollectionViaLinkRequest struct {
 	CollectionID   int64  `json:"collectionID" binding:"required"`
 	EncryptedKey   string `json:"encryptedKey"`

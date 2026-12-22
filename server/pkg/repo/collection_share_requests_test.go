@@ -2,6 +2,7 @@ package repo
 
 import (
 	"database/sql"
+	"math"
 	"os"
 	"testing"
 
@@ -176,4 +177,86 @@ func TestGetPendingCollectionShares(t *testing.T) {
 	shares, err = collections.GetPendingCollectionShares(t.Context(), recipient)
 	require.NoError(t, err)
 	require.Equal(t, []PendingCollectionShare{}, shares)
+}
+
+func TestRespondToCollectionShares(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	other := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "other@example.com", CreationTime: 1})
+	invite := func(inviterID, recipientID int64) int64 {
+		t.Helper()
+		album := insertObjectTestCollection(t, db, owner)
+		_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+			acceptance_status, encrypted_key, role_type, shared_at, updation_time)
+			VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album, owner, recipientID, inviterID)
+		require.NoError(t, err)
+		return album
+	}
+	type state struct {
+		status                         string
+		deleted                        bool
+		sharedAt, shareTime, albumTime int64
+	}
+	read := func(album int64) state {
+		t.Helper()
+		var s state
+		require.NoError(t, db.QueryRow(`SELECT cs.acceptance_status, cs.is_deleted, cs.shared_at, cs.updation_time, c.updation_time
+			FROM collection_shares cs JOIN collections c USING (collection_id) WHERE cs.collection_id = $1`, album).
+			Scan(&s.status, &s.deleted, &s.sharedAt, &s.shareTime, &s.albumTime))
+		return s
+	}
+
+	first, second, third := invite(admin, recipient), invite(admin, recipient), invite(admin, recipient)
+	otherInviter, otherRecipient := invite(owner, recipient), invite(admin, other)
+	withdrawn, deleted, locker := invite(admin, recipient), invite(admin, recipient), invite(admin, recipient)
+	require.NoError(t, collections.UnShare(withdrawn, recipient))
+	_, err := db.Exec(`UPDATE collections SET is_deleted = TRUE WHERE collection_id = $1`, deleted)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id = $1`, locker)
+	require.NoError(t, err)
+	before := read(withdrawn)
+	ids := []int64{second, first, otherInviter, otherRecipient, withdrawn, deleted, locker}
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true))
+	accepted := read(first)
+	require.Greater(t, accepted.sharedAt, int64(3))
+	require.Equal(t, state{"ACCEPTED", false, accepted.sharedAt, accepted.sharedAt, accepted.sharedAt}, accepted)
+	require.Equal(t, accepted, read(second))
+	require.Equal(t, before, read(withdrawn))
+	for _, id := range []int64{third, otherInviter, otherRecipient, deleted, locker} {
+		require.Equal(t, state{"PENDING", false, 2, 3, 1}, read(id))
+	}
+
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true))
+	require.Equal(t, accepted, read(second))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{first, third}, false))
+	require.Equal(t, accepted, read(first))
+	declined := read(third)
+	require.Greater(t, declined.shareTime, int64(3))
+	require.Equal(t, state{"DECLINED", true, 2, declined.shareTime, declined.shareTime}, declined)
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{third}, true))
+	require.Equal(t, declined, read(third))
+	active, err := collections.GetCollectionIDsSharedWithUser(recipient)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int64{first, second}, active)
+}
+
+func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	ids := []int64{insertObjectTestCollection(t, db, owner), insertObjectTestCollection(t, db, owner)}
+	for _, id := range ids {
+		insertObjectTestCollectionShare(t, db, id, owner, recipient)
+	}
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1 WHERE to_user_id = $2`, owner, recipient)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, int64(math.MaxInt64), ids[1])
+	require.NoError(t, err)
+
+	require.Error(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, ids, true))
+	var pending int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_shares
+		WHERE to_user_id = $1 AND acceptance_status = 'PENDING' AND updation_time = 1`, recipient).Scan(&pending))
+	require.Equal(t, 2, pending)
+	assertCollectionMembershipTestUpdationTime(t, db, ids[0], 1)
 }

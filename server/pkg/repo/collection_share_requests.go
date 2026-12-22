@@ -5,7 +5,9 @@ import (
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/utils/crypto"
+	"github.com/ente/museum/pkg/utils/time"
 	"github.com/ente/stacktrace"
+	"github.com/lib/pq"
 )
 
 type PendingCollectionShare struct {
@@ -57,4 +59,43 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 		return nil, stacktrace.Propagate(err, "")
 	}
 	return shares, nil
+}
+
+func (repo *CollectionRepository) RespondToCollectionShares(
+	ctx context.Context,
+	recipientID, inviterID int64,
+	collectionIDs []int64,
+	accept bool,
+) error {
+	_, err := repo.DB.ExecContext(ctx, `
+		WITH pending_shares AS (
+			SELECT cs.collection_id, cs.from_user_id, cs.to_user_id
+			FROM collection_shares cs
+			JOIN collections c USING (collection_id)
+			WHERE cs.to_user_id = $1
+				AND cs.invited_by_user_id = $2
+				AND cs.collection_id = ANY($3)
+				AND cs.acceptance_status = 'PENDING'
+				AND NOT cs.is_deleted
+				AND c.app = 'photos'
+				AND NOT c.is_deleted
+			ORDER BY cs.collection_id
+			FOR NO KEY UPDATE
+		), updated_shares AS (
+			UPDATE collection_shares cs
+			SET acceptance_status = (CASE WHEN $4 THEN 'ACCEPTED' ELSE 'DECLINED' END)::share_acceptance_status,
+				is_deleted = NOT $4,
+				shared_at = CASE WHEN $4 THEN $5 ELSE cs.shared_at END,
+				updation_time = GREATEST(cs.updation_time + 1, $5)
+			FROM pending_shares p
+			WHERE cs.collection_id = p.collection_id
+				AND cs.from_user_id = p.from_user_id
+				AND cs.to_user_id = p.to_user_id
+			RETURNING cs.collection_id
+		)
+		UPDATE collections
+		SET updation_time = GREATEST(updation_time + 1, $5)
+		WHERE collection_id IN (SELECT collection_id FROM updated_shares)`,
+		recipientID, inviterID, pq.Array(collectionIDs), accept, time.Microseconds())
+	return stacktrace.Propagate(err, "")
 }
