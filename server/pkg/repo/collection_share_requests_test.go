@@ -98,3 +98,22 @@ func TestCollectionShareMembership(t *testing.T) {
 	require.NoError(t, err)
 	require.ElementsMatch(t, []int64{accepted, viewer, admin}, ids)
 }
+
+func TestPhotoActivityRecipientsRequireAcceptedShares(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	album := insertObjectTestCollection(t, db, owner)
+	member := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "member@example.com", CreationTime: 1})
+	pending := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "pending@example.com", CreationTime: 1})
+	insertObjectTestCollectionShare(t, db, album, owner, member)
+	insertObjectTestCollectionShare(t, db, album, owner, pending)
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', role_type = 'ADMIN'
+		WHERE collection_id = $1 AND to_user_id = $2`, album, pending)
+	require.NoError(t, err)
+
+	recipients, err := collections.GetPhotoActivityRecipients(t.Context(), album, owner)
+	require.NoError(t, err)
+	require.Equal(t, []int64{member}, recipients)
+	recipients, err = collections.GetPhotoActivityRecipients(t.Context(), album, member)
+	require.NoError(t, err)
+	require.Equal(t, []int64{owner}, recipients)
+}

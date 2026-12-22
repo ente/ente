@@ -277,22 +277,26 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collections.app::text END,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collections.pub_magic_metadata END,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collection_shares.magic_metadata END,
-			CASE WHEN collection_shares.is_deleted THEN collection_shares.updation_time ELSE GREATEST(collection_shares.updation_time, collections.updation_time) END AS effective_updation_time,
+			CASE WHEN collection_shares.is_deleted OR collection_shares.acceptance_status <> 'ACCEPTED'
+				THEN collection_shares.updation_time
+				ELSE GREATEST(collection_shares.updation_time, collections.updation_time) END AS effective_updation_time,
 			collection_shares.is_deleted OR collections.is_deleted,
 			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collection_shares.role_type END,
-			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collection_shares.shared_at END
+			CASE WHEN collection_shares.is_deleted THEN NULL ELSE collection_shares.shared_at END,
+			collection_shares.acceptance_status = 'ACCEPTED'
 		FROM collections
 		INNER JOIN users
 			ON collections.owner_id = users.user_id
 		INNER JOIN collection_shares
 			ON collections.collection_id = collection_shares.collection_id
 		WHERE collection_shares.to_user_id = $1
-			AND (collection_shares.is_deleted OR collection_shares.acceptance_status = 'ACCEPTED')
-			AND (collection_shares.is_deleted = TRUE OR collections.is_deleted = TRUE OR users.encrypted_email IS NOT NULL)
 			AND collections.app = $3
 			AND (
-				(collection_shares.is_deleted = FALSE AND (collection_shares.updation_time > $2 OR collections.updation_time > $2))
-				OR (collection_shares.is_deleted = TRUE AND collection_shares.updation_time > $2)
+				(collection_shares.is_deleted = FALSE AND collection_shares.acceptance_status = 'ACCEPTED'
+					AND (collections.is_deleted OR users.encrypted_email IS NOT NULL)
+					AND (collection_shares.updation_time > $2 OR collections.updation_time > $2))
+				OR ((collection_shares.is_deleted OR collection_shares.acceptance_status <> 'ACCEPTED')
+					AND collection_shares.updation_time > $2)
 			)`
 	args := []any{userID, updationTime, string(app)}
 	if limit != nil {
@@ -314,8 +318,16 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 		var encryptedEmail, emailDecryptionNonce []byte
 		var collectionApp, roleType, encryptedKey, pqEncryptedKey sql.NullString
 		var sharedAt sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.Owner.ID, &encryptedEmail, &emailDecryptionNonce, &encryptedKey, &pqEncryptedKey, &collectionName, &encryptedName, &nameDecryptionNonce, &c.Type, &collectionApp, &c.PublicMagicMetadata, &c.SharedMagicMetadata, &c.UpdationTime, &c.IsDeleted, &roleType, &sharedAt); err != nil {
+		var accepted bool
+		if err := rows.Scan(&c.ID, &c.Owner.ID, &encryptedEmail, &emailDecryptionNonce, &encryptedKey, &pqEncryptedKey, &collectionName, &encryptedName, &nameDecryptionNonce, &c.Type, &collectionApp, &c.PublicMagicMetadata, &c.SharedMagicMetadata, &c.UpdationTime, &c.IsDeleted, &roleType, &sharedAt, &accepted); err != nil {
 			return collections, stacktrace.Propagate(err, "")
+		}
+		if !accepted {
+			collections = append(collections, ente.Collection{
+				ID: c.ID, Owner: c.Owner, Type: c.Type, UpdationTime: c.UpdationTime,
+				IsDeleted: true, Sharees: []ente.CollectionUser{},
+			})
+			continue
 		}
 		c.App = collectionApp.String
 		c.EncryptedKey = encryptedKey.String
@@ -1241,7 +1253,7 @@ func (repo *CollectionRepository) GetPhotoActivityRecipients(ctx context.Context
 			SELECT c.owner_id WHERE c.owner_id <> $2
 			UNION
 			SELECT to_user_id FROM collection_shares
-			WHERE collection_id = c.collection_id AND NOT is_deleted AND to_user_id <> $2
+			WHERE collection_id = c.collection_id AND NOT is_deleted AND to_user_id <> $2 AND acceptance_status = 'ACCEPTED'
 		)
 		FROM collections c
 		WHERE c.collection_id = $1 AND NOT c.is_deleted AND c.app = 'photos'

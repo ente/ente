@@ -142,6 +142,29 @@ func TestDeletedCollectionWithActiveShareSyncsAsDeleted(t *testing.T) {
 	}
 }
 
+func TestPendingShareSyncsAsOneRemovalWithoutKeys(t *testing.T) {
+	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
+	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
+	require.NoError(t, collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "pq-key", ente.ADMIN, 2))
+	metadata := ente.MagicMetadata{Version: 1, Count: 1, Data: "secret", Header: "header"}
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', magic_metadata = $1
+		WHERE collection_id = $2 AND to_user_id = $3`, metadata, collectionID, shareeID)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET pub_magic_metadata = $1, updation_time = 3 WHERE collection_id = $2`, metadata, collectionID)
+	require.NoError(t, err)
+
+	changes, err := collectionRepo.GetCollectionsSharedWithUser(shareeID, 1, ente.Photos, nil)
+	require.NoError(t, err)
+	require.Equal(t, []ente.Collection{{
+		ID: collectionID, Owner: ente.CollectionUser{ID: ownerID}, Type: "album",
+		IsDeleted: true, UpdationTime: 2, Sharees: []ente.CollectionUser{}, PublicURLs: []ente.PublicURL{},
+	}}, changes)
+
+	changes, err = collectionRepo.GetCollectionsSharedWithUser(shareeID, 2, ente.Photos, nil)
+	require.NoError(t, err)
+	require.Empty(t, changes)
+}
+
 func TestUnshareEmitsOneRedactedTombstone(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
