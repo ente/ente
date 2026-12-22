@@ -77,15 +77,7 @@ class EntityService {
 
   Session session() => _session();
 
-  rust.WrappedKey? cachedEntityKey(EntityType type) => _cachedKey(type);
-
-  Future<void> saveLocalEntity(
-    LocalEntityData entity, {
-    rust.WrappedKey? wrappedKey,
-  }) async {
-    if (wrappedKey != null) {
-      await _cacheKey(entity.type, wrappedKey);
-    }
+  Future<void> saveLocalEntity(LocalEntityData entity) async {
     await _db.upsertEntities([entity]);
   }
 
@@ -99,31 +91,31 @@ class EntityService {
     debugPrint(
       " ${id == null ? 'Adding' : 'Updating'} entity of type: " + type.name,
     );
-    final cachedKey = _cachedKey(type);
+    final key = await getOrCreateEntityKey(type);
     final saved = id == null || addWithCustomID
         ? await rust.create(
             session: _session(),
             entityType: _rustType(type),
             id: id,
             plaintext: plainText,
-            cachedKey: cachedKey,
+            key: key,
           )
         : await rust.update(
             session: _session(),
             entityType: _rustType(type),
             id: id,
             plaintext: plainText,
-            cachedKey: cachedKey,
+            key: key,
           );
     final localData = LocalEntityData(
-      id: saved.entity.id,
+      id: saved.id,
       type: type,
-      data: saved.entity.data,
-      ownerID: saved.entity.userId,
-      updatedAt: saved.entity.updatedAt,
+      data: saved.data,
+      ownerID: saved.userId,
+      updatedAt: saved.updatedAt,
     );
 
-    await saveLocalEntity(localData, wrappedKey: saved.wrappedKey);
+    await saveLocalEntity(localData);
     syncEntities().ignore();
     return localData;
   }

@@ -12,7 +12,6 @@ ente-core.workspace = true
 flate2 = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
-zeroize.workspace = true
 
 [dev-dependencies]
 ente-test-support.workspace = true

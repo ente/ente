@@ -2,8 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use ente_core::Session;
-use ente_core::crypto;
-use ente_core::{b64, http};
+use ente_core::http;
 use ente_user_entity::EntityType;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
@@ -14,36 +13,9 @@ use crate::ml_db::try_file_id_from_face_id;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
-    Http(#[from] http::Error),
-    #[error(transparent)]
-    Crypto(#[from] crypto::Error),
-    #[error(transparent)]
-    Base64(#[from] b64::DecodeError),
-    #[error("person data could not be decompressed: {0}")]
-    Decompress(std::io::Error),
+    UserEntity(#[from] ente_user_entity::Error),
     #[error("person data is not valid: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("the account has people but no people key")]
-    MissingKey,
-    #[error("invalid people diff: {0}")]
-    InvalidDiff(&'static str),
-}
-
-impl From<ente_user_entity::Error> for Error {
-    fn from(error: ente_user_entity::Error) -> Self {
-        match error {
-            ente_user_entity::Error::Http(error) => Self::Http(error),
-            ente_user_entity::Error::Crypto(error) => Self::Crypto(error),
-            ente_user_entity::Error::Base64(error) => Self::Base64(error),
-            ente_user_entity::Error::Decompress(error) => Self::Decompress(error),
-            ente_user_entity::Error::Compress(_) | ente_user_entity::Error::InvalidUtf8(_) => {
-                Self::InvalidDiff("person data is not valid")
-            }
-            ente_user_entity::Error::MissingKey => Self::MissingKey,
-            ente_user_entity::Error::Conflict => Self::InvalidDiff("unexpected conflict"),
-            ente_user_entity::Error::InvalidDiff(message) => Self::InvalidDiff(message),
-        }
-    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -7,9 +7,8 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroize;
 
-use crate::{EntityType, Error, Result, WrappedKey, get_or_create_key, open_key};
+use crate::{EntityType, Error, Result, WrappedKey, open_key};
 
 const PAGE_SIZE: u16 = 500;
 
@@ -47,11 +46,6 @@ pub struct DiffPage {
     pub wrapped_key: Option<WrappedKey>,
 }
 
-pub struct SavedEntity {
-    pub entity: Entity,
-    pub wrapped_key: Option<WrappedKey>,
-}
-
 pub async fn diff(
     session: &Session,
     entity_type: EntityType,
@@ -78,17 +72,13 @@ pub async fn diff(
 pub async fn diff_all_live(
     session: &Session,
     entity_type: EntityType,
-    cached_key: Option<&WrappedKey>,
-) -> Result<(HashMap<String, Entity>, Option<WrappedKey>)> {
+    key: &Key,
+) -> Result<HashMap<String, Entity>> {
     let mut live = HashMap::new();
-    let mut discovered_key = None;
     let mut since = 0;
     loop {
-        let active_key = discovered_key.as_ref().or(cached_key);
-        let page = diff(session, entity_type, since, active_key).await?;
-        if let Some(wrapped) = page.wrapped_key {
-            discovered_key = Some(wrapped);
-        }
+        let raw = raw_diff(session, entity_type, since, PAGE_SIZE).await?;
+        let page = decrypt_page(entity_type, raw, Some(key), None)?;
         for id in page.deleted {
             live.remove(&id);
         }
@@ -100,7 +90,7 @@ pub async fn diff_all_live(
             break;
         }
     }
-    Ok((live, discovered_key))
+    Ok(live)
 }
 
 pub async fn create(
@@ -108,19 +98,15 @@ pub async fn create(
     entity_type: EntityType,
     id: Option<&str>,
     plaintext: &str,
-    cached_key: Option<&WrappedKey>,
-) -> Result<SavedEntity> {
-    let (key, wrapped_key) = resolve_write_key(session, entity_type, cached_key).await?;
-    let sealed = seal_payload(entity_type, plaintext, &key)?;
+    key: &Key,
+) -> Result<Entity> {
+    let sealed = seal_payload(entity_type, plaintext, key)?;
     let raw = raw_create(session, entity_type, id, &sealed).await?;
-    Ok(SavedEntity {
-        entity: Entity {
-            id: raw.id,
-            user_id: raw.user_id,
-            updated_at: raw.updated_at,
-            data: plaintext.to_owned(),
-        },
-        wrapped_key,
+    Ok(Entity {
+        id: raw.id,
+        user_id: raw.user_id,
+        updated_at: raw.updated_at,
+        data: plaintext.to_owned(),
     })
 }
 
@@ -130,19 +116,15 @@ pub async fn update(
     id: &str,
     plaintext: &str,
     expected_updated_at: Option<i64>,
-    cached_key: Option<&WrappedKey>,
-) -> Result<SavedEntity> {
-    let (key, wrapped_key) = resolve_write_key(session, entity_type, cached_key).await?;
-    let sealed = seal_payload(entity_type, plaintext, &key)?;
+    key: &Key,
+) -> Result<Entity> {
+    let sealed = seal_payload(entity_type, plaintext, key)?;
     let raw = raw_update(session, entity_type, id, &sealed, expected_updated_at).await?;
-    Ok(SavedEntity {
-        entity: Entity {
-            id: raw.id,
-            user_id: raw.user_id,
-            updated_at: raw.updated_at,
-            data: plaintext.to_owned(),
-        },
-        wrapped_key,
+    Ok(Entity {
+        id: raw.id,
+        user_id: raw.user_id,
+        updated_at: raw.updated_at,
+        data: plaintext.to_owned(),
     })
 }
 
@@ -157,19 +139,6 @@ async fn fetch_key(session: &Session, entity_type: EntityType) -> Result<Option<
         return Ok(None);
     }
     Ok(Some(response.error_for_code().await?.json().await?))
-}
-
-async fn resolve_write_key(
-    session: &Session,
-    entity_type: EntityType,
-    cached_key: Option<&WrappedKey>,
-) -> Result<(Key, Option<WrappedKey>)> {
-    if let Some(cached) = cached_key {
-        Ok((open_key(cached, &session.master_key)?, None))
-    } else {
-        let resolved = get_or_create_key(session, entity_type, None).await?;
-        Ok((resolved.key, Some(resolved.wrapped)))
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -331,10 +300,8 @@ fn seal_payload(entity_type: EntityType, plaintext: &str, key: &Key) -> Result<S
     encoder
         .write_all(plaintext.as_bytes())
         .map_err(Error::Compress)?;
-    let mut compressed = encoder.finish().map_err(Error::Compress)?;
-    let result = seal_bytes(&compressed, key);
-    compressed.zeroize();
-    result
+    let compressed = encoder.finish().map_err(Error::Compress)?;
+    seal_bytes(&compressed, key)
 }
 
 fn open_payload(
@@ -343,20 +310,14 @@ fn open_payload(
     header: &str,
     key: &Key,
 ) -> Result<String> {
-    let mut raw = open_bytes(encrypted_data, header, key)?;
+    let raw = open_bytes(encrypted_data, header, key)?;
     if !entity_type.is_gzipped() {
-        return String::from_utf8(raw).map_err(|err| {
-            let utf8 = err.utf8_error();
-            err.into_bytes().zeroize();
-            Error::InvalidUtf8(utf8)
-        });
+        return String::from_utf8(raw).map_err(|err| Error::InvalidUtf8(err.utf8_error()));
     }
     let mut json = String::new();
-    let result = GzDecoder::new(raw.as_slice())
+    GzDecoder::new(raw.as_slice())
         .read_to_string(&mut json)
-        .map_err(Error::Decompress);
-    raw.zeroize();
-    result?;
+        .map_err(Error::Decompress)?;
     Ok(json)
 }
 
@@ -402,7 +363,6 @@ mod tests {
 
     use super::*;
     use crate::tests::test_session;
-    use crate::wrap_key;
 
     fn tombstone(id: &str, updated_at: i64) -> RawEntity {
         RawEntity {
@@ -473,16 +433,15 @@ mod tests {
             .expect(1)
             .create_async()
             .await;
-        let master = Key::generate();
-        let cached = wrap_key(&Key::generate(), &master);
-        let session = test_session(server.url(), master);
+        let key = Key::generate();
+        let session = test_session(server.url(), Key::generate());
         let err = update(
             &session,
             EntityType::LibraryShare,
             "ls_7_8",
             "{}",
             Some(10),
-            Some(&cached),
+            &key,
         )
         .await
         .err()
@@ -598,12 +557,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn diff_all_live_paginates_and_reuses_discovered_key() {
+    async fn diff_all_live_paginates_and_applies_deletions() {
         let mut server = Server::new_async().await;
-        let master = Key::generate();
         let entity_key = Key::generate();
-        let wrapped = wrap_key(&entity_key, &master);
-        let session = test_session(server.url(), master);
+        let session = test_session(server.url(), Key::generate());
 
         let sealed = |text: &str| seal_payload(EntityType::Location, text, &entity_key).unwrap();
         let page1_entities: Vec<_> = (1..=500)
@@ -621,23 +578,6 @@ mod tests {
             .collect();
         let s501 = sealed(r#"{"i":501}"#);
 
-        let key_mock = server
-            .mock("GET", "/user-entity/key")
-            .match_query(Matcher::UrlEncoded("type".into(), "location".into()))
-            .with_status(200)
-            .with_body(
-                json!({
-                    "userID": 7,
-                    "type": "location",
-                    "encryptedKey": wrapped.encrypted_key,
-                    "header": wrapped.header,
-                    "createdAt": 1
-                })
-                .to_string(),
-            )
-            .expect(1)
-            .create_async()
-            .await;
         let p1_mock = server
             .mock("GET", "/user-entity/entity/diff")
             .match_query(Matcher::AllOf(vec![
@@ -678,15 +618,13 @@ mod tests {
             .create_async()
             .await;
 
-        let (live, discovered) = diff_all_live(&session, EntityType::Location, None)
+        let live = diff_all_live(&session, EntityType::Location, &entity_key)
             .await
             .unwrap();
-        assert_eq!(discovered, Some(wrapped));
         assert_eq!(live.len(), 500);
         assert!(!live.contains_key("e1"));
         assert!(live.contains_key("e501"));
 
-        key_mock.assert_async().await;
         p1_mock.assert_async().await;
         p2_mock.assert_async().await;
     }

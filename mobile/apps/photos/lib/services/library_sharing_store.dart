@@ -97,45 +97,38 @@ class LibrarySharingEntityStore {
     int ownerUserID,
     LibrarySharingConfig config,
   ) async {
-    final id = rust.librarySharingEntityId(
-      ownerUserId: ownerUserID,
-      recipientUserId: config.recipientUserID,
-    );
+    final key = await _entityService.getOrCreateEntityKey(_type);
     final written = await rust.writeLibrarySharingConfig(
       session: _entityService.session(),
       desired: _toRust(config),
       base: config.updatedAt == null
           ? null
-          : rust.StoredLibrarySharingConfig(
-              id: id,
-              userId: ownerUserID,
+          : rust.LibrarySharingBase(
               config: _toRust(config.base ?? config),
               updatedAt: config.updatedAt!,
             ),
-      cachedKey: _entityService.cachedEntityKey(_type),
+      key: key,
     );
     await _entityService.saveLocalEntity(
       LocalEntityData(
-        id: written.stored.id,
+        id: written.entity.id,
         type: _type,
-        data: written.data,
-        ownerID: written.stored.userId,
-        updatedAt: written.stored.updatedAt,
+        data: written.entity.data,
+        ownerID: written.entity.userId,
+        updatedAt: written.entity.updatedAt,
       ),
-      wrappedKey: written.wrappedKey,
     );
-    return _fromRust(written.stored.config)._synced(written.stored.updatedAt);
+    return _fromRust(written.config)._synced(written.entity.updatedAt);
   }
 
   LibrarySharingConfig _decode(LocalEntityData entity, int ownerUserID) {
-    final stored = rust.decodeLibrarySharingConfig(
+    final decoded = rust.decodeLibrarySharingConfig(
       ownerUserId: ownerUserID,
       id: entity.id,
       entityOwnerId: entity.ownerID,
       data: entity.data,
-      updatedAt: entity.updatedAt,
     );
-    return _fromRust(stored.config)._synced(stored.updatedAt);
+    return _fromRust(decoded)._synced(entity.updatedAt);
   }
 }
 

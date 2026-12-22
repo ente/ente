@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use ente_core::Session;
-use ente_user_entity::{EntityType, WrappedKey, diff_all_live};
+use ente_core::crypto::Key;
+use ente_user_entity::{Entity, EntityType, diff_all_live};
 use serde_json::{Value, json};
 
 const SCHEMA_VERSION: u32 = 1;
-const WRITE_ATTEMPTS: usize = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -55,18 +55,9 @@ pub struct Config {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoredConfig {
-    pub id: String,
-    pub user_id: i64,
-    pub config: Config,
-    pub updated_at: i64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WrittenConfig {
-    pub stored: StoredConfig,
-    pub data: String,
-    pub wrapped_key: Option<WrappedKey>,
+    pub entity: Entity,
+    pub config: Config,
 }
 
 pub fn entity_id(owner_user_id: i64, recipient_user_id: i64) -> String {
@@ -86,13 +77,7 @@ fn encode(config: &Config) -> String {
     .to_string()
 }
 
-pub fn decode(
-    owner_user_id: i64,
-    id: &str,
-    entity_owner_id: i64,
-    data: &str,
-    updated_at: i64,
-) -> Result<StoredConfig> {
+pub fn decode(owner_user_id: i64, id: &str, entity_owner_id: i64, data: &str) -> Result<Config> {
     let value: Value =
         serde_json::from_str(data).map_err(|err| Error::InvalidConfig(err.to_string()))?;
     let object = value
@@ -121,19 +106,13 @@ pub fn decode(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let default_role = Role::from_wire(object.get("defaultRole").and_then(Value::as_str));
-    let config = Config {
+    Ok(Config {
         recipient_user_id,
         enabled,
         default_role,
         added_automatically: int_set(object.get("addedAutomatically")),
         unshared_before: int_set(object.get("unsharedBefore")),
         hidden: int_set(object.get("hidden")),
-    };
-    Ok(StoredConfig {
-        id: id.to_owned(),
-        user_id: entity_owner_id,
-        config,
-        updated_at,
     })
 }
 
@@ -168,40 +147,11 @@ fn merge(base: Option<&Config>, desired: &Config, remote: &Config) -> Config {
     }
 }
 
-pub async fn list(
-    session: &Session,
-    cached_key: Option<&WrappedKey>,
-) -> Result<(Vec<StoredConfig>, Option<WrappedKey>)> {
-    let (live, wrapped_key) = diff_all_live(session, EntityType::LibraryShare, cached_key).await?;
-    let mut configs = Vec::new();
-    for entity in live.into_values() {
-        if entity.user_id != session.user_id {
-            continue;
-        }
-        match decode(
-            session.user_id,
-            &entity.id,
-            entity.user_id,
-            &entity.data,
-            entity.updated_at,
-        ) {
-            Ok(config) => configs.push(config),
-            Err(error) => {
-                log::warn!(
-                    "Ignoring invalid library sharing entity {}: {error}",
-                    entity.id
-                );
-            }
-        }
-    }
-    Ok((configs, wrapped_key))
-}
-
 pub async fn write(
     session: &Session,
     desired: &Config,
-    base: Option<&StoredConfig>,
-    cached_key: Option<&WrappedKey>,
+    base: Option<(&Config, i64)>,
+    key: &Key,
 ) -> Result<WrittenConfig> {
     if desired.recipient_user_id <= 0 || desired.recipient_user_id == session.user_id {
         return Err(Error::InvalidConfig(
@@ -209,73 +159,63 @@ pub async fn write(
         ));
     }
     let id = entity_id(session.user_id, desired.recipient_user_id);
-    let mut current = desired.clone();
-    let mut expected = base.map(|b| b.updated_at);
-    let mut discovered_key: Option<WrappedKey> = None;
-
-    for attempt in 0..WRITE_ATTEMPTS {
-        let data = encode(&current);
-        let active_key = discovered_key.as_ref().or(cached_key);
-        let result = match expected {
-            None => {
-                ente_user_entity::create(
-                    session,
-                    EntityType::LibraryShare,
-                    Some(&id),
-                    &data,
-                    active_key,
-                )
-                .await
-            }
-            Some(expected_updated_at) => {
-                ente_user_entity::update(
-                    session,
-                    EntityType::LibraryShare,
-                    &id,
-                    &data,
-                    Some(expected_updated_at),
-                    active_key,
-                )
-                .await
-            }
-        };
-        match result {
-            Ok(saved) => {
-                return Ok(WrittenConfig {
-                    stored: StoredConfig {
-                        id: saved.entity.id,
-                        user_id: saved.entity.user_id,
-                        config: current,
-                        updated_at: saved.entity.updated_at,
-                    },
-                    data: saved.entity.data,
-                    wrapped_key: saved.wrapped_key.or(discovered_key),
-                });
-            }
-            Err(ente_user_entity::Error::Conflict) if attempt + 1 < WRITE_ATTEMPTS => {
-                let (mut live, key) =
-                    diff_all_live(session, EntityType::LibraryShare, active_key).await?;
-                if let Some(key) = key {
-                    discovered_key = Some(key);
-                }
-                let Some(entity) = live.remove(&id) else {
-                    return Err(Error::Conflict);
-                };
-                let remote = decode(
-                    session.user_id,
-                    &entity.id,
-                    entity.user_id,
-                    &entity.data,
-                    entity.updated_at,
-                )?;
-                current = merge(base.map(|b| &b.config), &current, &remote.config);
-                expected = Some(remote.updated_at);
-            }
-            Err(ente_user_entity::Error::Conflict) => return Err(Error::Conflict),
-            Err(error) => return Err(error.into()),
+    let data = encode(desired);
+    let first = match base {
+        None => {
+            ente_user_entity::create(session, EntityType::LibraryShare, Some(&id), &data, key).await
         }
+        Some((_, expected_updated_at)) => {
+            ente_user_entity::update(
+                session,
+                EntityType::LibraryShare,
+                &id,
+                &data,
+                Some(expected_updated_at),
+                key,
+            )
+            .await
+        }
+    };
+    match first {
+        Ok(entity) => {
+            return Ok(WrittenConfig {
+                entity,
+                config: desired.clone(),
+            });
+        }
+        Err(ente_user_entity::Error::Conflict) => {}
+        Err(error) => return Err(error.into()),
     }
-    Err(Error::Conflict)
+
+    let mut live = diff_all_live(session, EntityType::LibraryShare, key).await?;
+    let Some(remote_entity) = live.remove(&id) else {
+        return Err(Error::Conflict);
+    };
+    let remote = decode(
+        session.user_id,
+        &remote_entity.id,
+        remote_entity.user_id,
+        &remote_entity.data,
+    )?;
+    let merged = merge(base.map(|(config, _)| config), desired, &remote);
+    let merged_data = encode(&merged);
+    match ente_user_entity::update(
+        session,
+        EntityType::LibraryShare,
+        &id,
+        &merged_data,
+        Some(remote_entity.updated_at),
+        key,
+    )
+    .await
+    {
+        Ok(entity) => Ok(WrittenConfig {
+            entity,
+            config: merged,
+        }),
+        Err(ente_user_entity::Error::Conflict) => Err(Error::Conflict),
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn merge_set(
@@ -303,7 +243,7 @@ mod tests {
     use std::io::Write;
 
     use ente_core::b64;
-    use ente_core::crypto::{Key, SecretKey, blob, secretbox};
+    use ente_core::crypto::{SecretKey, blob};
     use ente_core::http::{ApiConfig, Auth};
     use flate2::Compression;
     use flate2::write::GzEncoder;
@@ -311,7 +251,7 @@ mod tests {
 
     use super::*;
 
-    fn test_session(origin: String, master_key: Key) -> Session {
+    fn test_session(origin: String) -> Session {
         Session::new(
             ApiConfig {
                 origin,
@@ -321,20 +261,12 @@ mod tests {
                 auth: Some(Auth::User("token".to_owned())),
             },
             1,
-            master_key,
+            Key::generate(),
             Key::generate(),
             SecretKey::generate(),
             None,
         )
         .unwrap()
-    }
-
-    fn wrap_key(key: &Key, master_key: &Key) -> WrappedKey {
-        let encrypted = secretbox::encrypt(key.as_bytes(), master_key);
-        WrappedKey {
-            encrypted_key: b64::encode(&encrypted.encrypted_data),
-            header: b64::encode(encrypted.nonce.as_bytes()),
-        }
     }
 
     fn seal_gzipped(plaintext: &str, key: &Key) -> (String, String) {
@@ -386,33 +318,31 @@ mod tests {
         assert_eq!(parsed["unsharedBefore"], json!([1, 5]));
         assert_eq!(parsed["hidden"], json!([7]));
 
-        let decoded = decode(1, "ls_1_2", 1, &encoded, 42).unwrap();
-        assert_eq!(decoded.id, "ls_1_2");
-        assert_eq!(decoded.updated_at, 42);
-        assert_eq!(decoded.config, config);
+        let decoded = decode(1, "ls_1_2", 1, &encoded).unwrap();
+        assert_eq!(decoded, config);
     }
 
     #[test]
     fn decode_validates_fields_and_defaults_role() {
         let wrong_version = json!({"version": 2, "recipientUserID": 2}).to_string();
         assert!(matches!(
-            decode(1, "ls_1_2", 1, &wrong_version, 1),
+            decode(1, "ls_1_2", 1, &wrong_version),
             Err(Error::InvalidConfig(_))
         ));
 
         let self_recipient = json!({"version": 1, "recipientUserID": 1}).to_string();
         assert!(matches!(
-            decode(1, "ls_1_1", 1, &self_recipient, 1),
+            decode(1, "ls_1_1", 1, &self_recipient),
             Err(Error::InvalidConfig(_))
         ));
 
         let valid = encode(&base_config());
         assert!(matches!(
-            decode(1, "ls_1_3", 1, &valid, 1),
+            decode(1, "ls_1_3", 1, &valid),
             Err(Error::InvalidConfig(_))
         ));
         assert!(matches!(
-            decode(1, "ls_1_2", 9, &valid, 1),
+            decode(1, "ls_1_2", 9, &valid),
             Err(Error::InvalidConfig(_))
         ));
 
@@ -423,9 +353,9 @@ mod tests {
             "hidden": [3, "skip", null, 1]
         })
         .to_string();
-        let decoded = decode(1, "ls_1_2", 1, &weird_role, 5).unwrap();
-        assert_eq!(decoded.config.default_role, Role::Viewer);
-        assert_eq!(decoded.config.hidden, BTreeSet::from([1, 3]));
+        let decoded = decode(1, "ls_1_2", 1, &weird_role).unwrap();
+        assert_eq!(decoded.default_role, Role::Viewer);
+        assert_eq!(decoded.hidden, BTreeSet::from([1, 3]));
     }
 
     #[test]
@@ -452,9 +382,7 @@ mod tests {
     #[tokio::test]
     async fn write_retries_and_merges_after_409_conflict() {
         let mut server = Server::new_async().await;
-        let master = Key::generate();
         let entity_key = Key::generate();
-        let wrapped = wrap_key(&entity_key, &master);
         let remote = remote_config();
         let (enc_data, header) = seal_gzipped(&encode(&remote), &entity_key);
 
@@ -520,31 +448,23 @@ mod tests {
             .create_async()
             .await;
 
-        let session = test_session(server.url(), master);
-        let base = StoredConfig {
-            id: "ls_1_2".to_owned(),
-            user_id: 1,
-            config: base_config(),
-            updated_at: 1,
-        };
+        let session = test_session(server.url());
+        let base = base_config();
         let desired = Config {
             unshared_before: BTreeSet::new(),
             hidden: BTreeSet::from([3]),
-            ..base.config.clone()
+            ..base.clone()
         };
-        let written = write(&session, &desired, Some(&base), Some(&wrapped))
+        let written = write(&session, &desired, Some((&base, 1)), &entity_key)
             .await
             .unwrap();
-        assert_eq!(written.stored.user_id, 1);
-        assert_eq!(written.stored.updated_at, 3);
-        assert!(written.stored.config.enabled);
-        assert_eq!(written.stored.config.default_role, Role::Admin);
-        assert_eq!(
-            written.stored.config.added_automatically,
-            BTreeSet::from([4])
-        );
-        assert_eq!(written.stored.config.unshared_before, BTreeSet::from([2]));
-        assert_eq!(written.stored.config.hidden, BTreeSet::from([3]));
+        assert_eq!(written.entity.user_id, 1);
+        assert_eq!(written.entity.updated_at, 3);
+        assert!(written.config.enabled);
+        assert_eq!(written.config.default_role, Role::Admin);
+        assert_eq!(written.config.added_automatically, BTreeSet::from([4]));
+        assert_eq!(written.config.unshared_before, BTreeSet::from([2]));
+        assert_eq!(written.config.hidden, BTreeSet::from([3]));
 
         first_put.assert_async().await;
         diff_mock.assert_async().await;
@@ -552,31 +472,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn write_merges_concurrent_create_and_returns_discovered_key() {
+    async fn write_merges_concurrent_create_after_409() {
         let mut server = Server::new_async().await;
-        let master = Key::generate();
         let entity_key = Key::generate();
-        let wrapped = wrap_key(&entity_key, &master);
         let remote = remote_config();
         let (enc_data, header) = seal_gzipped(&encode(&remote), &entity_key);
 
-        let ensure_mock = server
-            .mock("POST", "/user-entity/key/ensure")
-            .match_body(Matcher::PartialJson(json!({ "type": "library_share" })))
-            .with_status(200)
-            .with_body(
-                json!({
-                    "userID": 1,
-                    "type": "library_share",
-                    "encryptedKey": wrapped.encrypted_key,
-                    "header": wrapped.header,
-                    "createdAt": 1
-                })
-                .to_string(),
-            )
-            .expect(1)
-            .create_async()
-            .await;
         let post_mock = server
             .mock("POST", "/user-entity/entity")
             .match_body(Matcher::PartialJson(json!({
@@ -612,23 +513,6 @@ mod tests {
             .expect(1)
             .create_async()
             .await;
-        let key_mock = server
-            .mock("GET", "/user-entity/key")
-            .match_query(Matcher::UrlEncoded("type".into(), "library_share".into()))
-            .with_status(200)
-            .with_body(
-                json!({
-                    "userID": 1,
-                    "type": "library_share",
-                    "encryptedKey": wrapped.encrypted_key,
-                    "header": wrapped.header,
-                    "createdAt": 1
-                })
-                .to_string(),
-            )
-            .expect(1)
-            .create_async()
-            .await;
         let put_mock = server
             .mock("PUT", "/user-entity/entity")
             .match_body(Matcher::PartialJson(json!({
@@ -653,7 +537,7 @@ mod tests {
             .create_async()
             .await;
 
-        let session = test_session(server.url(), master);
+        let session = test_session(server.url());
         let desired = Config {
             recipient_user_id: 2,
             enabled: false,
@@ -662,33 +546,22 @@ mod tests {
             unshared_before: BTreeSet::new(),
             hidden: BTreeSet::from([3]),
         };
-        let written = write(&session, &desired, None, None).await.unwrap();
-        assert_eq!(written.stored.user_id, 1);
-        assert_eq!(written.stored.updated_at, 3);
-        assert_eq!(written.wrapped_key, Some(wrapped));
-        assert_eq!(
-            written.stored.config.added_automatically,
-            BTreeSet::from([4])
-        );
-        assert_eq!(
-            written.stored.config.unshared_before,
-            BTreeSet::from([1, 2])
-        );
-        assert_eq!(written.stored.config.hidden, BTreeSet::from([3]));
+        let written = write(&session, &desired, None, &entity_key).await.unwrap();
+        assert_eq!(written.entity.user_id, 1);
+        assert_eq!(written.entity.updated_at, 3);
+        assert_eq!(written.config.added_automatically, BTreeSet::from([4]));
+        assert_eq!(written.config.unshared_before, BTreeSet::from([1, 2]));
+        assert_eq!(written.config.hidden, BTreeSet::from([3]));
 
-        ensure_mock.assert_async().await;
         post_mock.assert_async().await;
         diff_mock.assert_async().await;
-        key_mock.assert_async().await;
         put_mock.assert_async().await;
     }
 
     #[tokio::test]
     async fn write_returns_conflict_after_second_409() {
         let mut server = Server::new_async().await;
-        let master = Key::generate();
         let entity_key = Key::generate();
-        let wrapped = wrap_key(&entity_key, &master);
         let (enc_data, header) = seal_gzipped(&encode(&remote_config()), &entity_key);
 
         let put_mock = server
@@ -719,14 +592,9 @@ mod tests {
             .create_async()
             .await;
 
-        let session = test_session(server.url(), master);
-        let base = StoredConfig {
-            id: "ls_1_2".to_owned(),
-            user_id: 1,
-            config: base_config(),
-            updated_at: 1,
-        };
-        let err = write(&session, &base.config, Some(&base), Some(&wrapped))
+        let session = test_session(server.url());
+        let base = base_config();
+        let err = write(&session, &base, Some((&base, 1)), &entity_key)
             .await
             .unwrap_err();
         assert!(

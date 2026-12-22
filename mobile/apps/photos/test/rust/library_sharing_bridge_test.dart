@@ -6,8 +6,8 @@ import 'package:photos/db/files_db.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/services/entity_service.dart';
 import 'package:photos/services/library_sharing_store.dart';
-import 'package:photos/src/rust/api/library_sharing_api.dart'
-    show LibrarySharingError_Network;
+import 'package:photos/src/rust/api/user_entity_api.dart'
+    show UserEntityError_Network;
 import 'package:photos/src/rust/frb_generated.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite_async/sqlite_async.dart';
@@ -185,7 +185,7 @@ void main() {
               defaultRole: CollectionParticipantRole.viewer,
             ),
           ),
-          throwsA(isA<LibrarySharingError_Network>()),
+          throwsA(isA<UserEntityError_Network>()),
         );
       });
     },

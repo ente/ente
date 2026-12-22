@@ -15,10 +15,8 @@ pub enum Error {
     Crypto(#[from] crypto::Error),
     #[error(transparent)]
     Base64(#[from] b64::DecodeError),
-    #[cfg(feature = "gzip")]
     #[error("entity data could not be decompressed: {0}")]
     Decompress(std::io::Error),
-    #[cfg(feature = "gzip")]
     #[error("entity data could not be compressed: {0}")]
     Compress(std::io::Error),
     #[error("entity data is not valid UTF-8: {0}")]

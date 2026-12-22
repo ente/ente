@@ -30,18 +30,18 @@ async fn run(museum: &Museum) -> TestResult {
         EntityType::Location,
         None,
         location_json,
-        Some(&first.wrapped),
+        &first.key,
     )
     .await?;
-    assert!(saved_loc.wrapped_key.is_none());
-    assert_eq!(saved_loc.entity.user_id, owner.user_id);
-    assert_eq!(saved_loc.entity.data, location_json);
+    assert_eq!(saved_loc.user_id, owner.user_id);
+    assert_eq!(saved_loc.data, location_json);
 
     let loc_page = diff(&owner, EntityType::Location, 0, None).await?;
-    assert_eq!(loc_page.updated, std::slice::from_ref(&saved_loc.entity));
+    assert_eq!(loc_page.updated, std::slice::from_ref(&saved_loc));
     assert!(loc_page.deleted.is_empty());
     assert_eq!(loc_page.wrapped_key, Some(first.wrapped.clone()));
 
+    let share_key = get_or_create_key(&owner, EntityType::LibraryShare, None).await?;
     let share_id = format!("ls_{}_{}", owner.user_id, recipient.user_id);
     let share_v1 = format!(r#"{{"version":1,"recipientUserID":{}}}"#, recipient.user_id);
     let saved_share = create(
@@ -49,12 +49,9 @@ async fn run(museum: &Museum) -> TestResult {
         EntityType::LibraryShare,
         Some(&share_id),
         &share_v1,
-        None,
+        &share_key.key,
     )
     .await?;
-    let share_key = saved_share
-        .wrapped_key
-        .ok_or("expected library_share wrapped key to be returned")?;
 
     let share_v2 = format!(
         r#"{{"version":1,"recipientUserID":{},"enabled":true}}"#,
@@ -65,8 +62,8 @@ async fn run(museum: &Museum) -> TestResult {
         EntityType::LibraryShare,
         &share_id,
         &share_v2,
-        Some(saved_share.entity.updated_at - 1),
-        Some(&share_key),
+        Some(saved_share.updated_at - 1),
+        &share_key.key,
     )
     .await;
     assert!(matches!(conflict, Err(Error::Conflict)));
@@ -76,20 +73,26 @@ async fn run(museum: &Museum) -> TestResult {
         EntityType::LibraryShare,
         &share_id,
         &share_v2,
-        Some(saved_share.entity.updated_at),
-        Some(&share_key),
+        Some(saved_share.updated_at),
+        &share_key.key,
     )
     .await?;
-    assert!(updated_share.entity.updated_at > saved_share.entity.updated_at);
+    assert!(updated_share.updated_at > saved_share.updated_at);
 
-    let share_page = diff(&owner, EntityType::LibraryShare, 0, Some(&share_key)).await?;
-    assert_eq!(share_page.updated, [updated_share.entity]);
+    let share_page = diff(
+        &owner,
+        EntityType::LibraryShare,
+        0,
+        Some(&share_key.wrapped),
+    )
+    .await?;
+    assert_eq!(share_page.updated, [updated_share]);
     assert!(share_page.wrapped_key.is_none());
 
-    delete(&owner, &saved_loc.entity.id).await?;
+    delete(&owner, &saved_loc.id).await?;
     let after_delete = diff(&owner, EntityType::Location, loc_page.cursor, None).await?;
     assert!(after_delete.updated.is_empty());
-    assert_eq!(after_delete.deleted, [saved_loc.entity.id]);
+    assert_eq!(after_delete.deleted, [saved_loc.id]);
     assert!(after_delete.wrapped_key.is_none());
 
     Ok(())

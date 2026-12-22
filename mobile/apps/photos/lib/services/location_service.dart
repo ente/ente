@@ -66,23 +66,18 @@ class LocationService {
     final tags = <LocalEntity<LocationTag>>[];
     for (final entity in data) {
       try {
-        final stored = rust_tags.decodeLocationTag(
-          id: entity.id,
-          entityOwnerId: entity.ownerID,
-          data: entity.data,
-          updatedAt: entity.updatedAt,
-        );
+        final tag = rust_tags.decodeLocationTag(data: entity.data);
         tags.add(
           LocalEntity(
             LocationTag(
-              name: stored.tag.name,
-              radius: stored.tag.radius,
+              name: tag.name,
+              radius: tag.radius,
               centerPoint: Location(
-                latitude: stored.tag.latitude,
-                longitude: stored.tag.longitude,
+                latitude: tag.latitude,
+                longitude: tag.longitude,
               ),
             ),
-            stored.id,
+            entity.id,
           ),
         );
       } catch (e, s) {
@@ -233,7 +228,8 @@ class LocationService {
     double radius,
   ) async {
     try {
-      final written = await rust_tags.createLocationTag(
+      final key = await _entities.getOrCreateEntityKey(EntityType.location);
+      final entity = await rust_tags.createLocationTag(
         session: _entities.session(),
         tag: rust_tags.LocationTag(
           name: location,
@@ -241,17 +237,16 @@ class LocationService {
           latitude: centerPoint.latitude!,
           longitude: centerPoint.longitude!,
         ),
-        cachedKey: _entities.cachedEntityKey(EntityType.location),
+        key: key,
       );
       await _entities.saveLocalEntity(
         LocalEntityData(
-          id: written.stored.id,
+          id: entity.id,
           type: EntityType.location,
-          data: written.data,
-          ownerID: written.stored.userId,
-          updatedAt: written.stored.updatedAt,
+          data: entity.data,
+          ownerID: entity.userId,
+          updatedAt: entity.updatedAt,
         ),
-        wrappedKey: written.wrappedKey,
       );
       _entities.syncEntities().ignore();
       Bus.instance.fire(LocationTagUpdatedEvent(LocTagEventType.add));
@@ -325,7 +320,8 @@ class LocationService {
           name == locationTag.name) {
         return;
       }
-      final written = await rust_tags.updateLocationTag(
+      final key = await _entities.getOrCreateEntityKey(EntityType.location);
+      final entity = await rust_tags.updateLocationTag(
         session: _entities.session(),
         id: locationTagEntity.id,
         tag: rust_tags.LocationTag(
@@ -334,17 +330,16 @@ class LocationService {
           latitude: centerPoint.latitude!,
           longitude: centerPoint.longitude!,
         ),
-        cachedKey: _entities.cachedEntityKey(EntityType.location),
+        key: key,
       );
       await _entities.saveLocalEntity(
         LocalEntityData(
-          id: written.stored.id,
+          id: entity.id,
           type: EntityType.location,
-          data: written.data,
-          ownerID: written.stored.userId,
-          updatedAt: written.stored.updatedAt,
+          data: entity.data,
+          ownerID: entity.userId,
+          updatedAt: entity.updatedAt,
         ),
-        wrappedKey: written.wrappedKey,
       );
       _entities.syncEntities().ignore();
       final updatedLocationTag = locationTagEntity.item.copyWith(

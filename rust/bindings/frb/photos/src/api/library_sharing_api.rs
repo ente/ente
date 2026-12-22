@@ -1,30 +1,21 @@
 use std::collections::BTreeSet;
 
+use ente_core::crypto::Key;
 use ente_frb_lib::session::Session;
 pub use ente_photos::library_sharing::Role;
-use ente_photos::library_sharing::{self, Config, Error, StoredConfig, WrittenConfig};
+use ente_photos::library_sharing::{self, Config, Error, WrittenConfig};
 use flutter_rust_bridge::frb;
 
-use crate::api::user_entity_api::WrappedKey;
+use crate::api::user_entity_api::{Entity, UserEntityError};
 
-#[frb(non_opaque)]
-pub enum LibrarySharingError {
-    Conflict,
-    InvalidConfig { message: String },
-    Network { message: String },
-    Other { message: String },
-}
-
-impl From<Error> for LibrarySharingError {
+impl From<Error> for UserEntityError {
     fn from(error: Error) -> Self {
-        let message = ente_core::error::chain(&error);
         match error {
-            Error::Conflict => Self::Conflict,
-            Error::InvalidConfig(message) => Self::InvalidConfig { message },
-            Error::UserEntity(ente_user_entity::Error::Http(ente_core::http::Error::Network(
-                _,
-            ))) => Self::Network { message },
-            _ => Self::Other { message },
+            Error::InvalidConfig(message) => Self::InvalidInput { message },
+            Error::UserEntity(error) => error.into(),
+            Error::Conflict => Self::Other {
+                message: ente_core::error::chain(&error),
+            },
         }
     }
 }
@@ -72,47 +63,21 @@ impl From<Config> for LibrarySharingConfigData {
     }
 }
 
-pub struct StoredLibrarySharingConfig {
-    pub id: String,
-    pub user_id: i64,
+pub struct LibrarySharingBase {
     pub config: LibrarySharingConfigData,
     pub updated_at: i64,
 }
 
-impl From<StoredConfig> for StoredLibrarySharingConfig {
-    fn from(value: StoredConfig) -> Self {
-        Self {
-            id: value.id,
-            user_id: value.user_id,
-            config: value.config.into(),
-            updated_at: value.updated_at,
-        }
-    }
-}
-
-impl From<StoredLibrarySharingConfig> for StoredConfig {
-    fn from(value: StoredLibrarySharingConfig) -> Self {
-        Self {
-            id: value.id,
-            user_id: value.user_id,
-            config: value.config.into(),
-            updated_at: value.updated_at,
-        }
-    }
-}
-
 pub struct WrittenLibrarySharingConfig {
-    pub stored: StoredLibrarySharingConfig,
-    pub data: String,
-    pub wrapped_key: Option<WrappedKey>,
+    pub entity: Entity,
+    pub config: LibrarySharingConfigData,
 }
 
 impl From<WrittenConfig> for WrittenLibrarySharingConfig {
     fn from(value: WrittenConfig) -> Self {
         Self {
-            stored: value.stored.into(),
-            data: value.data,
-            wrapped_key: value.wrapped_key,
+            entity: value.entity,
+            config: value.config.into(),
         }
     }
 }
@@ -128,24 +93,25 @@ pub fn decode_library_sharing_config(
     id: String,
     entity_owner_id: i64,
     data: String,
-    updated_at: i64,
-) -> Result<StoredLibrarySharingConfig, LibrarySharingError> {
-    Ok(library_sharing::decode(owner_user_id, &id, entity_owner_id, &data, updated_at)?.into())
+) -> Result<LibrarySharingConfigData, UserEntityError> {
+    Ok(library_sharing::decode(owner_user_id, &id, entity_owner_id, &data)?.into())
 }
 
 pub async fn write_library_sharing_config(
     session: &Session,
     desired: LibrarySharingConfigData,
-    base: Option<StoredLibrarySharingConfig>,
-    cached_key: Option<WrappedKey>,
-) -> Result<WrittenLibrarySharingConfig, LibrarySharingError> {
+    base: Option<LibrarySharingBase>,
+    key: Vec<u8>,
+) -> Result<WrittenLibrarySharingConfig, UserEntityError> {
     let desired: Config = desired.into();
-    let base: Option<StoredConfig> = base.map(Into::into);
+    let base: Option<(Config, i64)> = base.map(|b| (b.config.into(), b.updated_at));
+    let key = Key::try_from_slice(&key)?;
     Ok(library_sharing::write(
         session.as_ref(),
         &desired,
-        base.as_ref(),
-        cached_key.as_ref(),
+        base.as_ref()
+            .map(|(config, updated_at)| (config, *updated_at)),
+        &key,
     )
     .await?
     .into())

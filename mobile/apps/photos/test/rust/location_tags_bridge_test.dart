@@ -7,8 +7,8 @@ import 'package:photos/db/files_db.dart';
 import 'package:photos/models/location/location.dart';
 import 'package:photos/services/entity_service.dart';
 import 'package:photos/services/location_service.dart';
-import 'package:photos/src/rust/api/location_tags_api.dart'
-    show LocationTagError_InvalidTag, LocationTagError_Network;
+import 'package:photos/src/rust/api/user_entity_api.dart'
+    show UserEntityError_InvalidInput, UserEntityError_Network;
 import 'package:photos/src/rust/frb_generated.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite_async/sqlite_async.dart';
@@ -144,7 +144,7 @@ void main() {
               Location(latitude: lat, longitude: 0),
               10,
             ),
-            throwsA(isA<LocationTagError_InvalidTag>()),
+            throwsA(isA<UserEntityError_InvalidInput>()),
           );
         }
         expect(backend.entities, isEmpty);
@@ -159,7 +159,7 @@ void main() {
             const Location(latitude: 37.7749, longitude: -122.4194),
             10,
           ),
-          throwsA(isA<LocationTagError_Network>()),
+          throwsA(isA<UserEntityError_Network>()),
         );
       });
     },
