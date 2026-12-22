@@ -103,6 +103,10 @@ pub fn client_builder() -> reqwest::ClientBuilder {
         rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    #[expect(
+        clippy::expect_used,
+        reason = "aws-lc-rs supports the default TLS versions"
+    )]
     let mut tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("aws-lc-rs supports the default TLS versions")
