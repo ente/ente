@@ -53,7 +53,7 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	}
 	served := func(acceptsPQ bool) (ente.Collection, error) {
 		t.Helper()
-		collections, err := controller.GetSharedWith(shareeID, 0, ente.Photos, nil, acceptsPQ)
+		collections, err := controller.GetSharedWith(shareeID, 0, ente.Photos, nil, acceptsPQ, controller.ReaderPQPublicKey(shareeID))
 		if err != nil {
 			return ente.Collection{}, err
 		}

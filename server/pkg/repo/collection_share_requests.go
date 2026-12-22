@@ -11,12 +11,6 @@ import (
 	"github.com/lib/pq"
 )
 
-type PendingCollectionShare struct {
-	Collection ente.Collection
-	InvitedBy  ente.BasicUser
-	Role       ente.CollectionParticipantRole
-}
-
 func pendingPhotoShareRecipients(ctx context.Context, tx *sql.Tx, inviterID int64, recipientIDs []int64) ([]int64, error) {
 	var pending pq.Int64Array
 	err := tx.QueryRowContext(ctx, `
@@ -43,7 +37,7 @@ func pendingPhotoShareRecipients(ctx context.Context, tx *sql.Tx, inviterID int6
 	return pending, stacktrace.Propagate(err, "")
 }
 
-func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context, recipientID int64) ([]PendingCollectionShare, error) {
+func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context, recipientID int64) ([]ente.PendingShare, error) {
 	rows, err := repo.DB.QueryContext(ctx, `
 		SELECT c.collection_id, c.type, COALESCE(c.name, ''), COALESCE(c.encrypted_name, ''), COALESCE(c.name_decryption_nonce, ''),
 			COALESCE(cs.encrypted_key, ''), COALESCE(cs.pq_encrypted_key, ''), cs.role_type, cs.shared_at,
@@ -62,23 +56,26 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 	}
 	defer rows.Close()
 
-	shares := make([]PendingCollectionShare, 0)
+	shares := make([]ente.PendingShare, 0)
 	for rows.Next() {
-		var share PendingCollectionShare
-		c := &share.Collection
+		var share ente.PendingShare
 		var ownerEmail, ownerNonce, inviterEmail, inviterNonce []byte
-		if err := rows.Scan(&c.ID, &c.Type, &c.Name, &c.EncryptedName, &c.NameDecryptionNonce,
-			&c.EncryptedKey, &c.PQEncryptedKey, &share.Role, &c.SharedAt, &c.UpdationTime,
-			&c.Owner.ID, &ownerEmail, &ownerNonce, &share.InvitedBy.ID, &inviterEmail, &inviterNonce); err != nil {
+		if err := rows.Scan(&share.ID, &share.Type, &share.Name, &share.EncryptedName, &share.NameDecryptionNonce,
+			&share.EncryptedKey, &share.PQEncryptedKey, &share.Role, &share.SharedAt, &share.UpdationTime,
+			&share.Owner.ID, &ownerEmail, &ownerNonce, &share.InvitedBy.ID, &inviterEmail, &inviterNonce); err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
-		c.Owner.Email, err = crypto.Decrypt(ownerEmail, repo.SecretEncryptionKey, ownerNonce)
+		share.Owner.Email, err = crypto.Decrypt(ownerEmail, repo.SecretEncryptionKey, ownerNonce)
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "failed to decrypt owner email")
 		}
-		share.InvitedBy.Email, err = crypto.Decrypt(inviterEmail, repo.SecretEncryptionKey, inviterNonce)
-		if err != nil {
-			return nil, stacktrace.Propagate(err, "failed to decrypt inviter email")
+		if share.InvitedBy.ID == share.Owner.ID {
+			share.InvitedBy.Email = share.Owner.Email
+		} else {
+			share.InvitedBy.Email, err = crypto.Decrypt(inviterEmail, repo.SecretEncryptionKey, inviterNonce)
+			if err != nil {
+				return nil, stacktrace.Propagate(err, "failed to decrypt inviter email")
+			}
 		}
 		shares = append(shares, share)
 	}

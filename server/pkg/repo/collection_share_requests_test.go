@@ -157,17 +157,17 @@ func TestGetPendingCollectionShares(t *testing.T) {
 
 	shares, err := collections.GetPendingCollectionShares(t.Context(), recipient)
 	require.NoError(t, err)
-	albumOwner := ente.CollectionUser{ID: owner, Email: "collection-membership-owner@ente.com"}
+	albumOwner := ente.BasicUser{ID: owner, Email: "collection-membership-owner@ente.com"}
 	sharedAt := int64(2)
-	require.ElementsMatch(t, []PendingCollectionShare{
+	require.ElementsMatch(t, []ente.PendingShare{
 		{
-			Collection: ente.Collection{ID: direct, Type: "album", Owner: albumOwner, Name: "Test collection",
-				EncryptedKey: "share-key", SharedAt: &sharedAt, UpdationTime: 3},
-			InvitedBy: ente.BasicUser{ID: owner, Email: "collection-membership-owner@ente.com"}, Role: ente.VIEWER,
+			ID: direct, Type: "album", Owner: albumOwner, Name: "Test collection",
+			EncryptedKey: "share-key", SharedAt: &sharedAt, UpdationTime: 3,
+			InvitedBy: albumOwner, Role: ente.VIEWER,
 		},
 		{
-			Collection: ente.Collection{ID: byAdmin, Type: "album", Owner: albumOwner, EncryptedName: "encrypted-name",
-				NameDecryptionNonce: "nonce", PQEncryptedKey: "pq-key", SharedAt: &sharedAt, UpdationTime: 4},
+			ID: byAdmin, Type: "album", Owner: albumOwner, EncryptedName: "encrypted-name",
+			NameDecryptionNonce: "nonce", PQEncryptedKey: "pq-key", SharedAt: &sharedAt, UpdationTime: 4,
 			InvitedBy: ente.BasicUser{ID: admin, Email: "admin@example.com"}, Role: ente.COLLABORATOR,
 		},
 	}, shares)
@@ -182,7 +182,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 
 	shares, err = collections.GetPendingCollectionShares(t.Context(), recipient)
 	require.NoError(t, err)
-	require.Equal(t, []PendingCollectionShare{}, shares)
+	require.Equal(t, []ente.PendingShare{}, shares)
 
 	var withdrawn int
 	err = db.QueryRow(`SELECT count(*) FROM collection_shares
@@ -356,7 +356,7 @@ func TestFamilyJoinSavesSharePreferences(t *testing.T) {
 	pending, err := collections.GetPendingCollectionShares(ctx, joining)
 	require.NoError(t, err)
 	require.Len(t, pending, 1)
-	require.Equal(t, album, pending[0].Collection.ID)
+	require.Equal(t, album, pending[0].ID)
 
 	require.NoError(t, families.RemoveMember(ctx, admin, joining, ente.LEFT))
 	checkPreferences()
@@ -406,7 +406,7 @@ func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T)
 	requests, err := collections.GetPendingCollectionShares(ctx, recipient)
 	require.NoError(t, err)
 	require.Len(t, requests, 1)
-	require.Equal(t, direct, requests[0].Collection.ID)
+	require.Equal(t, direct, requests[0].ID)
 	role, err := collections.GetCollectionShareeRole(accepted, recipient)
 	require.NoError(t, err)
 	require.Equal(t, ente.VIEWER, *role)

@@ -183,7 +183,7 @@ func TestPendingShareKeysAndAccess(t *testing.T) {
 
 	invitation := func(acceptsPQ bool) ente.PendingShare {
 		t.Helper()
-		shares, err := controller.GetPendingShares(t.Context(), shareeID, acceptsPQ)
+		shares, err := controller.GetPendingShares(t.Context(), shareeID, acceptsPQ, controller.ReaderPQPublicKey(shareeID))
 		require.NoError(t, err)
 		require.Len(t, shares, 1)
 		return shares[0]
@@ -218,7 +218,7 @@ func TestPendingShareKeysAndAccess(t *testing.T) {
 	_, _, err = controller.GetDiffV2(newBatchShareTestContext(shareeID), albumID, shareeID, 0, false)
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	require.NoError(t, collectionRepo.UnShare(albumID, shareeID))
-	shares, err := controller.GetPendingShares(t.Context(), shareeID, true)
+	shares, err := controller.GetPendingShares(t.Context(), shareeID, true, controller.ReaderPQPublicKey(shareeID))
 	require.NoError(t, err)
 	require.Empty(t, shares)
 	_, _, err = controller.GetDiffV2(newBatchShareTestContext(shareeID), albumID, shareeID, 0, false)

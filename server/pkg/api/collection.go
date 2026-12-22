@@ -66,9 +66,11 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
 	sinceTime, _ := strconv.ParseInt(c.Query("sinceTime"), 10, 64)
 	app := auth.GetApp(c)
+	acceptsPQ := auth.AcceptsPQ(c)
+	readerPQPublicKey := h.Controller.ReaderPQPublicKey(userID)
 	response := gin.H{}
 	if app == ente.Photos && c.FullPath() == "/collections/v2" && c.Query("includePendingShares") == "true" {
-		pending, err := h.Controller.GetPendingShares(c.Request.Context(), userID, auth.AcceptsPQ(c))
+		pending, err := h.Controller.GetPendingShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
 		if err != nil {
 			handler.Error(c, stacktrace.Propagate(err, "Failed to get pending shares"))
 			return
@@ -80,7 +82,7 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil, auth.AcceptsPQ(c))
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil, acceptsPQ, readerPQPublicKey)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return
@@ -111,7 +113,7 @@ func (h *CollectionHandler) GetWithLimit(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit, auth.AcceptsPQ(c))
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit, auth.AcceptsPQ(c), h.Controller.ReaderPQPublicKey(userID))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return

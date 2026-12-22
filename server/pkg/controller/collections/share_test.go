@@ -465,7 +465,7 @@ func TestAutomaticShareLeavesInvitationsUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, requests, 1)
 	require.Equal(t, ente.ADMIN, requests[0].Role)
-	require.Equal(t, "key", requests[0].Collection.EncryptedKey)
+	require.Equal(t, "key", requests[0].EncryptedKey)
 
 	require.NoError(t, r.RespondToCollectionShares(t.Context(), recipient, owner, []int64{id}, false, false))
 	status, err = r.ShareAutomatically(t.Context(), id, owner, recipient, "other-key", "", ente.VIEWER, 3)
@@ -1436,7 +1436,7 @@ func TestPendingShareeVisibility(t *testing.T) {
 			if tc.userID == ownerID {
 				synced, err = controller.GetOwnedV2(ownerID, 0, ente.Photos, nil)
 			} else {
-				synced, err = controller.GetSharedWith(tc.userID, 0, ente.Photos, nil, false)
+				synced, err = controller.GetSharedWith(tc.userID, 0, ente.Photos, nil, false, controller.ReaderPQPublicKey(tc.userID))
 			}
 			require.NoError(t, err)
 			require.Len(t, synced, 1)
