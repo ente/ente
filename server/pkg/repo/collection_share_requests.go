@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/utils/crypto"
@@ -14,6 +15,32 @@ type PendingCollectionShare struct {
 	Collection ente.Collection
 	InvitedBy  ente.BasicUser
 	Role       ente.CollectionParticipantRole
+}
+
+func pendingPhotoShareRecipients(ctx context.Context, tx *sql.Tx, inviterID int64, recipientIDs []int64) ([]int64, error) {
+	var pending pq.Int64Array
+	err := tx.QueryRowContext(ctx, `
+		SELECT ARRAY(
+			SELECT r.user_id FROM remote_store r
+			WHERE r.user_id = ANY($2) AND r.key_name = $3 AND r.key_value = 'true'
+			AND NOT EXISTS (
+				SELECT 1 FROM users inviter
+				JOIN users recipient ON recipient.family_admin_id = inviter.family_admin_id
+				WHERE inviter.user_id = $1 AND recipient.user_id = r.user_id
+			)
+			AND NOT EXISTS (
+				SELECT 1 FROM collection_share_auto_accept
+				WHERE recipient_user_id = r.user_id AND inviter_user_id = $1
+			)
+			AND NOT EXISTS (
+				SELECT 1 FROM collection_shares cs
+				JOIN collections c USING (collection_id)
+				WHERE cs.to_user_id = r.user_id AND COALESCE(cs.invited_by_user_id, cs.from_user_id) = $1
+					AND cs.acceptance_status = 'ACCEPTED' AND NOT cs.is_deleted
+					AND c.app = 'photos' AND NOT c.is_deleted
+			)
+		)`, inviterID, pq.Array(recipientIDs), string(ente.IsInternalUser)).Scan(&pending)
+	return pending, stacktrace.Propagate(err, "")
 }
 
 func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context, recipientID int64) ([]PendingCollectionShare, error) {

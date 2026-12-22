@@ -417,3 +417,82 @@ func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T)
 	require.Equal(t, 1, remaining)
 	require.Equal(t, 1, unrelated)
 }
+
+func TestPendingPhotoShareRecipients(t *testing.T) {
+	_, db, inviter := setupCollectionMembershipTest(t)
+	family := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "family@example.com", CreationTime: 1, FamilyAdminID: &inviter})
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "recipient@example.com", CreationTime: 1})
+	external := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "external@example.com", CreationTime: 1})
+	ctx := t.Context()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	pending, err := pendingPhotoShareRecipients(ctx, tx, inviter, []int64{recipient})
+	require.NoError(t, err)
+	require.Empty(t, pending)
+
+	_, err = tx.Exec(`UPDATE users SET family_admin_id = $1 WHERE user_id = $1`, inviter)
+	require.NoError(t, err)
+	_, err = tx.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES
+		($1, 'internalUser', 'true'), ($2, 'internalUser', 'true'), ($3, 'internalUser', 'false')`, family, recipient, external)
+	require.NoError(t, err)
+	_, err = tx.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2)`, inviter, recipient)
+	require.NoError(t, err)
+	pending, err = pendingPhotoShareRecipients(ctx, tx, inviter, []int64{family, recipient, external})
+	require.NoError(t, err)
+	require.Equal(t, []int64{recipient}, pending)
+
+	_, err = tx.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2)`, recipient, inviter)
+	require.NoError(t, err)
+	pending, err = pendingPhotoShareRecipients(ctx, tx, inviter, []int64{recipient})
+	require.NoError(t, err)
+	require.Empty(t, pending)
+
+	require.NoError(t, tx.Rollback())
+	_, err = pendingPhotoShareRecipients(ctx, tx, inviter, []int64{recipient})
+	require.ErrorIs(t, err, sql.ErrTxDone)
+}
+
+func TestPhotoShareTrustUsesActualInviter(t *testing.T) {
+	_, db, owner := setupCollectionMembershipTest(t)
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "admin@example.com", CreationTime: 1})
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "recipient@example.com", CreationTime: 1})
+	album := insertObjectTestCollection(t, db, owner)
+	insertObjectTestCollectionShare(t, db, album, owner, admin)
+	insertObjectTestCollectionShare(t, db, album, owner, recipient)
+	tx, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	_, err = tx.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES
+		($1, 'internalUser', 'true'), ($2, 'internalUser', 'true')`, owner, recipient)
+	require.NoError(t, err)
+	check := func(from, to int64, needsApproval bool) {
+		t.Helper()
+		pending, err := pendingPhotoShareRecipients(t.Context(), tx, from, []int64{to})
+		require.NoError(t, err)
+		require.Equal(t, needsApproval, len(pending) > 0)
+	}
+	check(owner, recipient, false)
+	check(recipient, owner, true)
+	check(admin, recipient, true)
+
+	_, err = tx.Exec(`UPDATE collection_shares SET invited_by_user_id = $1 WHERE to_user_id = $2`, admin, recipient)
+	require.NoError(t, err)
+	check(admin, recipient, false)
+	check(owner, recipient, true)
+
+	_, err = tx.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING' WHERE to_user_id = $1`, recipient)
+	require.NoError(t, err)
+	check(admin, recipient, true)
+	_, err = tx.Exec(`UPDATE collection_shares SET acceptance_status = 'ACCEPTED', is_deleted = TRUE WHERE to_user_id = $1`, recipient)
+	require.NoError(t, err)
+	check(admin, recipient, true)
+	_, err = tx.Exec(`UPDATE collection_shares SET is_deleted = FALSE WHERE to_user_id = $1`, recipient)
+	require.NoError(t, err)
+	_, err = tx.Exec(`UPDATE collections SET is_deleted = TRUE WHERE collection_id = $1`, album)
+	require.NoError(t, err)
+	check(admin, recipient, true)
+	_, err = tx.Exec(`UPDATE collections SET is_deleted = FALSE, app = 'locker' WHERE collection_id = $1`, album)
+	require.NoError(t, err)
+	check(admin, recipient, true)
+}
