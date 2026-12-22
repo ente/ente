@@ -138,6 +138,7 @@ func TestGetV2PendingShareResponse(t *testing.T) {
 	router := gin.New()
 	router.GET("/collections", h.Get)
 	router.GET("/collections/v2", h.GetV2)
+	router.GET("/collections/v3", h.GetWithLimit)
 	get := func(path string, app ente.App) string {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -156,6 +157,13 @@ func TestGetV2PendingShareResponse(t *testing.T) {
 		acceptance_status, encrypted_key, role_type, shared_at, updation_time)
 		VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album.ID, owner, recipient, admin)
 	require.NoError(t, err)
+
+	removal := fmt.Sprintf(`{"id":%d,"owner":{"id":1,"email":""},"encryptedKey":"","type":"favorites","attributes":{},"updationTime":3,"isDeleted":true}`, album.ID)
+	legacy := `{"collections":[` + removal + `]}`
+	require.JSONEq(t, legacy, get("/collections", ente.Photos))
+	require.JSONEq(t, legacy, get("/collections/v2", ente.Photos))
+	require.JSONEq(t, legacy, get("/collections/v2?includePendingShares=false", ente.Photos))
+	require.JSONEq(t, `{"owned":[],"shared":[`+removal+`]}`, get("/collections/v3?includePendingShares=true", ente.Photos))
 
 	const ordinary = `{"collections":[]}`
 	require.JSONEq(t, ordinary, get(syncPath, ente.Photos))

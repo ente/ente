@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/controller"
 	"github.com/ente/museum/pkg/controller/access"
 	castctrl "github.com/ente/museum/pkg/controller/cast"
 	"github.com/ente/museum/pkg/controller/collections"
@@ -243,42 +245,58 @@ func TestCollectionShareDecisions(t *testing.T) {
 	t.Cleanup(func() { testutil.ResetTables(t, db) })
 	owner := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "owner@example.com", CreationTime: 1})
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES
+		($1, 'internalUser', 'true'), ($2, 'internalUser', 'true')`, owner, recipient)
+	require.NoError(t, err)
 	collectionRepo := &repo.CollectionRepository{
 		DB: db, SecretEncryptionKey: testutil.SecretEncryptionKey(),
 		CollectionLinkRepo: publicrepo.NewCollectionLinkRepository(db, ""),
 	}
-	invite := func() int64 {
+	createAlbum := func(app ente.App) (int64, string) {
 		t.Helper()
 		album, err := collectionRepo.Create(ente.Collection{
-			Owner: ente.CollectionUser{ID: owner}, App: string(ente.Photos), Type: "album",
+			Owner: ente.CollectionUser{ID: owner}, App: string(app), Type: "album",
 			EncryptedKey: "owner-key", KeyDecryptionNonce: "nonce", Name: "Album", UpdationTime: 1,
 		})
 		require.NoError(t, err)
-		_, err = db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
-			acceptance_status, encrypted_key, role_type, shared_at, updation_time)
-			VALUES ($1, $2, $3, $2, 'PENDING', 'share-key', 'VIEWER', 2, 2)`, album.ID, owner, recipient)
+		var fileID int64
+		err = db.QueryRow(`WITH f AS (
+			INSERT INTO files(owner_id, file_decryption_header, thumbnail_decryption_header, metadata_decryption_header, encrypted_metadata, updation_time, info)
+			VALUES ($1, 'file', 'thumb', 'meta', 'data', 1, '{}') RETURNING file_id
+		) INSERT INTO collection_files(collection_id, file_id, encrypted_key, key_decryption_nonce, updation_time, c_owner_id, f_owner_id)
+			SELECT $2, file_id, 'key', 'nonce', 1, $1, $1 FROM f RETURNING file_id`, owner, album.ID).Scan(&fileID)
 		require.NoError(t, err)
-		return album.ID
+		return album.ID, fmt.Sprintf("file?collectionID=%d&fileID=%d", album.ID, fileID)
 	}
-	accepted, declined := invite(), invite()
 	userAuthRepo := &repo.UserAuthRepository{DB: db}
 	for _, app := range []ente.App{ente.Photos, ente.Locker} {
-		require.NoError(t, userAuthRepo.AddToken(recipient, app, string(app)+"-token", "127.0.0.1", "test"))
+		for _, userID := range []int64{owner, admin, recipient} {
+			require.NoError(t, userAuthRepo.AddToken(userID, app, fmt.Sprintf("%s-%d", app, userID), "127.0.0.1", "test"))
+		}
 	}
 	authMiddleware := &middleware.AuthMiddleware{UserAuthRepo: userAuthRepo, Cache: cache.New(time.Minute, time.Minute)}
-	h := &CollectionHandler{Controller: &collections.CollectionController{CollectionRepo: collectionRepo}}
+	userRepo := &repo.UserRepository{DB: db, HashingKey: testutil.HashingKey(), SecretEncryptionKey: testutil.SecretEncryptionKey()}
+	h := &CollectionHandler{Controller: &collections.CollectionController{
+		CollectionRepo: collectionRepo, AccessCtrl: access.NewAccessController(collectionRepo, nil),
+		UserLookup: controller.NewUserLookupController(userRepo, nil), PushCtrl: &controller.PushController{},
+		CastRepo: &castrepo.Repository{DB: db},
+	}}
 	router := gin.New()
 	storage := router.Group("/collections", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
+	storage.POST("/share", h.Share)
+	storage.POST("/unshare", h.UnShare)
+	storage.GET("/file", h.GetFile)
 	storage.POST("/share-requests/accept", h.AcceptCollectionShares)
 	storage.POST("/share-requests/decline", h.DeclineCollectionShares)
 	storage.GET("/v2", h.GetV2)
-	request := func(method, path, body string, app ente.App, want int) string {
+	request := func(actor int64, method, path, body string, app ente.App, want int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/collections/"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Client-Package", "io.ente."+string(app))
 		if app != "" {
-			req.Header.Set("X-Auth-Token", string(app)+"-token")
+			req.Header.Set("X-Auth-Token", fmt.Sprintf("%s-%d", app, actor))
 		}
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, req)
@@ -286,24 +304,83 @@ func TestCollectionShareDecisions(t *testing.T) {
 		return recorder.Body.String()
 	}
 
-	accept := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d],"autoAcceptFuture":true}`, owner, accepted)
-	decline := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]}`, owner, declined)
-	request(http.MethodPost, "share-requests/accept", accept, "", http.StatusUnauthorized)
-	request(http.MethodPost, "share-requests/decline", decline, ente.Locker, http.StatusForbidden)
-	request(http.MethodPost, "share-requests/accept", `{}`, ente.Photos, http.StatusBadRequest)
-	require.Empty(t, request(http.MethodPost, "share-requests/accept", accept, ente.Photos, http.StatusOK))
-	require.Empty(t, request(http.MethodPost, "share-requests/decline", decline, ente.Photos, http.StatusOK))
+	var since int64
+	checkSync := func(wantInviters map[int64]int64, wantDeleted map[int64]bool) {
+		t.Helper()
+		path := fmt.Sprintf("v2?sinceTime=%d&includePendingShares=true", since)
+		body := request(recipient, http.MethodGet, path, "", ente.Photos, http.StatusOK)
+		var sync struct {
+			Collections   []ente.Collection
+			PendingShares []ente.PendingShare
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &sync))
+		require.NotNil(t, sync.PendingShares)
+		require.Len(t, sync.PendingShares, len(wantInviters))
+		require.Len(t, sync.Collections, len(wantDeleted))
+		inviters := make(map[int64]int64)
+		for _, share := range sync.PendingShares {
+			require.Equal(t, owner, share.Owner.ID)
+			inviters[share.ID] = share.InvitedBy.ID
+		}
+		require.Equal(t, wantInviters, inviters)
+		deleted := make(map[int64]bool)
+		for _, album := range sync.Collections {
+			deleted[album.ID] = album.IsDeleted
+			since = max(since, album.UpdationTime)
+		}
+		require.Equal(t, wantDeleted, deleted)
+	}
 
-	body := request(http.MethodGet, "v2?sinceTime=2&includePendingShares=true", "", ente.Photos, http.StatusOK)
-	var sync struct {
-		Collections   []ente.Collection
-		PendingShares []ente.PendingShare
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &sync))
-	require.Equal(t, []ente.PendingShare{}, sync.PendingShares)
-	deleted := make(map[int64]bool)
-	for _, album := range sync.Collections {
-		deleted[album.ID] = album.IsDeleted
-	}
-	require.Equal(t, map[int64]bool{accepted: false, declined: true}, deleted)
+	first, firstFile := createAlbum(ente.Photos)
+	second, secondFile := createAlbum(ente.Photos)
+	key := base64.StdEncoding.EncodeToString(make([]byte, ente.ClassicalSealedKeyLength))
+	grantAdmin := fmt.Sprintf(`{"collectionID":%d,"email":"admin@example.com","role":"ADMIN","encryptedKey":"%s"}`, second, key)
+	invite := `{"collectionID":%d,"email":"recipient@example.com","encryptedKey":"` + key + `"}`
+	secondInvite := fmt.Sprintf(invite, second)
+	request(owner, http.MethodPost, "share", grantAdmin, ente.Photos, http.StatusOK)
+	request(admin, http.MethodGet, secondFile, "", ente.Photos, http.StatusOK)
+	const sharees = `{"sharees":[{"id":2,"email":"recipient@example.com","name":"","role":"VIEWER"}]}`
+	require.JSONEq(t, sharees, request(owner, http.MethodPost, "share", fmt.Sprintf(invite, first), ente.Photos, http.StatusOK))
+	request(admin, http.MethodPost, "share", secondInvite, ente.Photos, http.StatusOK)
+	checkSync(map[int64]int64{first: owner, second: admin}, map[int64]bool{first: true, second: true})
+	request(recipient, http.MethodGet, firstFile, "", ente.Photos, http.StatusForbidden)
+	request(recipient, http.MethodGet, secondFile, "", ente.Photos, http.StatusForbidden)
+
+	locker, lockerFile := createAlbum(ente.Locker)
+	require.JSONEq(t, sharees, request(owner, http.MethodPost, "share", fmt.Sprintf(invite, locker), ente.Locker, http.StatusOK))
+	request(recipient, http.MethodGet, lockerFile, "", ente.Locker, http.StatusOK)
+	ordinary := request(recipient, http.MethodGet, "v2", "", ente.Locker, http.StatusOK)
+	var lockerSync struct{ Collections []ente.Collection }
+	require.NoError(t, json.Unmarshal([]byte(ordinary), &lockerSync))
+	require.Len(t, lockerSync.Collections, 1)
+	require.Equal(t, locker, lockerSync.Collections[0].ID)
+	require.Equal(t, key, lockerSync.Collections[0].EncryptedKey)
+	require.NotContains(t, ordinary, "pendingShares")
+	require.JSONEq(t, ordinary, request(recipient, http.MethodGet, "v2?includePendingShares=true", "", ente.Locker, http.StatusOK))
+
+	accept := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d],"autoAcceptFuture":true}`, owner, first)
+	decision := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]}`, admin, second)
+	request(recipient, http.MethodPost, "share-requests/accept", accept, "", http.StatusUnauthorized)
+	request(recipient, http.MethodPost, "share-requests/decline", decision, ente.Locker, http.StatusForbidden)
+	request(recipient, http.MethodPost, "share-requests/accept", `{}`, ente.Photos, http.StatusBadRequest)
+	require.Empty(t, request(recipient, http.MethodPost, "share-requests/accept", accept, ente.Photos, http.StatusOK))
+	require.Empty(t, request(recipient, http.MethodPost, "share-requests/decline", decision, ente.Photos, http.StatusOK))
+	checkSync(map[int64]int64{}, map[int64]bool{first: false, second: true})
+	request(recipient, http.MethodGet, firstFile, "", ente.Photos, http.StatusOK)
+	request(recipient, http.MethodGet, secondFile, "", ente.Photos, http.StatusForbidden)
+
+	request(admin, http.MethodPost, "share", secondInvite, ente.Photos, http.StatusOK)
+	checkSync(map[int64]int64{second: admin}, map[int64]bool{second: true})
+	withdraw := fmt.Sprintf(`{"collectionID":%d,"email":"recipient@example.com"}`, second)
+	request(owner, http.MethodPost, "unshare", withdraw, ente.Photos, http.StatusOK)
+	request(recipient, http.MethodPost, "share-requests/accept", decision, ente.Photos, http.StatusOK)
+	checkSync(map[int64]int64{}, map[int64]bool{second: true})
+	request(recipient, http.MethodGet, secondFile, "", ente.Photos, http.StatusForbidden)
+
+	request(admin, http.MethodPost, "share", secondInvite, ente.Photos, http.StatusOK)
+	checkSync(map[int64]int64{second: admin}, map[int64]bool{second: true})
+	request(recipient, http.MethodGet, secondFile, "", ente.Photos, http.StatusForbidden)
+	request(recipient, http.MethodPost, "share-requests/accept", decision, ente.Photos, http.StatusOK)
+	checkSync(map[int64]int64{}, map[int64]bool{second: false})
+	request(recipient, http.MethodGet, secondFile, "", ente.Photos, http.StatusOK)
 }
