@@ -1,1 +1,1 @@
-- You can now create an Ente Photobook right from your albums.
+- Added the option to create an Ente Photobook directly from an album.
