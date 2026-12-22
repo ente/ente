@@ -73,39 +73,39 @@ func (c *StripeController) getStripeClient(country ente.StripeAccountCountry) (*
 	return stripeClient, nil
 }
 
-func (c *StripeController) GetCheckoutSession(productID string, userID int64, redirectRootURL string) (string, error) {
+func (c *StripeController) GetCheckoutSession(productID string, userID int64, redirectRootURL string) (ente.CheckoutSession, error) {
 	if productID == "" {
-		return "", stacktrace.Propagate(ente.ErrBadRequest, "")
+		return ente.CheckoutSession{}, stacktrace.Propagate(ente.ErrBadRequest, "")
 	}
 	ctx, cancel := newStripeContext()
 	defer cancel()
 	subscription, err := c.BillingRepo.GetUserSubscription(userID)
 	if err != nil {
-		return "", stacktrace.Propagate(err, "")
+		return ente.CheckoutSession{}, stacktrace.Propagate(err, "")
 	}
 	hasActivePaidSubscription := billing.IsActivePaidPlan(subscription)
 	hasStripeSubscription := subscription.PaymentProvider == ente.Stripe
 	if hasActivePaidSubscription {
 		if hasStripeSubscription {
-			return "", stacktrace.Propagate(ente.ErrBadRequest, "")
+			return ente.CheckoutSession{}, stacktrace.Propagate(ente.ErrBadRequest, "")
 		} else if !subscription.Attributes.IsCancelled {
-			return "", stacktrace.Propagate(ente.ErrBadRequest, "")
+			return ente.CheckoutSession{}, stacktrace.Propagate(ente.ErrBadRequest, "")
 		}
 	}
 	if hasStripeSubscription {
 		stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
 		if err != nil {
-			return "", err
+			return ente.CheckoutSession{}, err
 		}
 		stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, subscription.OriginalTransactionID, nil)
 		if err != nil {
-			return "", stacktrace.Propagate(err, "")
+			return ente.CheckoutSession{}, stacktrace.Propagate(err, "")
 		}
 		if stripeSubscription.Status != stripe.SubscriptionStatusCanceled {
-			return "", stacktrace.Propagate(ente.ErrBadRequest, "")
+			return ente.CheckoutSession{}, stacktrace.Propagate(ente.ErrBadRequest, "")
 		}
 		if err := c.voidUnpaidSubscriptionInvoices(ctx, stripeClient, stripeSubscription.ID); err != nil {
-			return "", stacktrace.Propagate(err, "")
+			return ente.CheckoutSession{}, stacktrace.Propagate(err, "")
 		}
 	}
 	stripeSuccessURL := redirectRootURL + viper.GetString("stripe.path.success")
@@ -132,26 +132,29 @@ func (c *StripeController) GetCheckoutSession(productID string, userID int64, re
 	if subscription.PaymentProvider == ente.Stripe {
 		stripeClient, err = c.getStripeClient(subscription.Attributes.StripeAccountCountry)
 		if err != nil {
-			return "", err
+			return ente.CheckoutSession{}, err
 		}
 		params.Customer = new(subscription.Attributes.CustomerID)
 	} else {
 		stripeClient, err = c.getStripeClient(ente.DefaultStripeAccountCountry)
 		if err != nil {
-			return "", err
+			return ente.CheckoutSession{}, err
 		}
 		user, err := c.UserRepo.Get(userID)
 		if err != nil {
-			return "", stacktrace.Propagate(err, "")
+			return ente.CheckoutSession{}, stacktrace.Propagate(err, "")
 		}
 		params.CustomerEmail = new(user.Email)
 	}
 
 	s, err := stripeClient.V1CheckoutSessions.Create(ctx, params)
 	if err != nil {
-		return "", stacktrace.Propagate(err, "")
+		return ente.CheckoutSession{}, stacktrace.Propagate(err, "")
 	}
-	return s.ID, nil
+	if s.URL == "" {
+		return ente.CheckoutSession{}, stacktrace.NewError("stripe checkout session %s missing url", s.ID)
+	}
+	return ente.CheckoutSession{ID: s.ID, URL: s.URL}, nil
 }
 
 func (c *StripeController) GetVerifiedSubscription(userID int64, sessionID string) (ente.Subscription, error) {
