@@ -363,8 +363,21 @@ Future<List<FileMLInstruction>> getFilesForMlIndexing() async {
   return [...candidateSplit.matched, ...candidateSplit.unmatched];
 }
 
+/// Set by the Explore first-launch flow while it waits for faces.
+bool exploreFlowFacesOnly = false;
+
+/// Set by the Explore flow: when not null, only these photos (by their id on
+/// the device) are analysed.
+Set<String>? exploreFlowOnlyLocalIds;
+
+/// Set by the Explore flow while the memory plays: nothing is analysed, so
+/// the phone is free for the animation.
+bool exploreFlowHold = false;
+
 Future<List<FileMLInstruction>> getLocalGalleryFilesForMlIndexing() async {
   _logger.info('getLocalGalleryFilesForMlIndexing called');
+  if (exploreFlowHold) return const [];
+  final onlyLocalIds = exploreFlowOnlyLocalIds;
   final mlDataDB = MLDataDB.localGalleryInstance;
   final Map<int, int> faceIndexedFileIDs = await mlDataDB.faceIndexedFileIds();
   final Map<int, int> clipIndexedFileIDs = await mlDataDB
@@ -390,6 +403,9 @@ Future<List<FileMLInstruction>> getLocalGalleryFilesForMlIndexing() async {
       continue;
     }
     final localID = enteFile.localID!;
+    if (onlyLocalIds != null && !onlyLocalIds.contains(localID)) {
+      continue;
+    }
     candidateFiles.add(enteFile);
     localIds.add(localID);
   }
@@ -418,11 +434,15 @@ Future<List<FileMLInstruction>> getLocalGalleryFilesForMlIndexing() async {
       faceIndexedFileIDs,
       faceMlVersion,
     );
-    final shouldRunClip = _shouldRunIndexingWithFileId(
-      localIntId,
-      clipIndexedFileIDs,
-      clipMlVersion,
-    );
+    // Explore flow: while the first-launch flow is waiting for faces, only
+    // faces are looked for, so the wait is as short as it can be.
+    final shouldRunClip =
+        !exploreFlowFacesOnly &&
+        _shouldRunIndexingWithFileId(
+          localIntId,
+          clipIndexedFileIDs,
+          clipMlVersion,
+        );
     final shouldRunPets =
         petEnabled &&
         _shouldRunIndexingWithFileId(

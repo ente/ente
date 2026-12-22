@@ -60,6 +60,7 @@ import "package:photos/ui/account/recovery_key_page.dart";
 import "package:photos/ui/collections/collection_action_sheet.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
+import "package:photos/ui/explore/explore_flow.dart";
 import "package:photos/ui/extents_page_view.dart";
 import "package:photos/ui/home/christmas/christmas_pull_animation.dart";
 import "package:photos/ui/home/christmas/christmas_utils.dart";
@@ -311,6 +312,8 @@ class _HomeWidgetState extends State<HomeWidget> {
       Future.delayed(Duration.zero, () {
         if (value) {
           if (!mounted) return;
+          // Not over the first-launch flow.
+          if (_showsExploreFlow) return;
           showAppUpdateSheet(
             context,
             latestVersionInfo: updateService.getLatestVersionInfo()!,
@@ -998,7 +1001,8 @@ class _HomeWidgetState extends State<HomeWidget> {
           // Keep an AppBar so the status bar color follows the current screen.
           appBar:
               isOnOnlineGrantPermissionScreen ||
-                  isOnLocalGalleryPermissionScreen
+                  isOnLocalGalleryPermissionScreen ||
+                  _showsExploreFlow
               ? null
               : PreferredSize(
                   preferredSize: const Size.fromHeight(0),
@@ -1043,6 +1047,16 @@ class _HomeWidgetState extends State<HomeWidget> {
     );
   }
 
+  bool _exploreFlowRunning = false;
+  final GlobalKey _exploreFlowKey = GlobalKey();
+
+  /// True while the Explore flow fills the screen. It draws its own
+  /// screens right up behind the status bar, so the bar gets no strip of
+  /// colour of its own.
+  bool get _showsExploreFlow =>
+      !Configuration.instance.hasConfiguredAccount() &&
+      (_exploreFlowRunning || !_startWithoutAccount);
+
   Widget _getBody(BuildContext context) {
     final bool localGalleryMode = isLocalGalleryMode;
     final tabIndices = _tabIndices;
@@ -1059,6 +1073,12 @@ class _HomeWidgetState extends State<HomeWidget> {
       final shouldUseLocalGalleryEntryFlow =
           _startWithoutAccount || canResumePersistedLocalGalleryMode;
 
+      // Explore flow: with no account, the app always opens on
+      // the Explore first-launch flow, and stays in it once it has begun.
+      if (_exploreFlowRunning || !_startWithoutAccount) {
+        _exploreFlowRunning = true;
+        return ExploreFlow(key: _exploreFlowKey);
+      }
       if (shouldBootstrapLocalGalleryEntryFlow) {
         return const GrantPermissionsWidget(startWithoutAccount: true);
       }

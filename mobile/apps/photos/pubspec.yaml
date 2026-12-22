@@ -281,6 +281,7 @@ flutter:
     - assets/icons/nav_bar/
     - assets/launcher_icon/
     - assets/photo_review/
+    - assets/explore/
   fonts:
     # TODO: Migrate legacy Photos text styles to ente_components fonts, then
     # remove this app-local Inter declaration.
