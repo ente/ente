@@ -183,6 +183,10 @@ Cast:
 
 - `io.ente.frame.tv.cast` -> `Cast App Store`
 
+Photos Lab:
+
+- `io.ente.photos.lab` -> `Photos Lab App Store`
+
 ### Entitlements
 
 When adding new entitlements, the profile needs to be regenerated.

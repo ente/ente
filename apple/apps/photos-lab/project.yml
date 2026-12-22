@@ -44,6 +44,9 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         NSFaceIDUsageDescription: Verify your identity before showing your recovery key.
         AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.photos.lab
         AccountAppGroup: group.io.ente.photos.lab.shared
@@ -57,10 +60,15 @@ targets:
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: 1
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: Photos Lab
         LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/accounts-rust'
         OTHER_LDFLAGS: '$(inherited) -laccounts -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(APP_STORE_PROFILE_SPECIFIER)
   LoginTests:
     type: bundle.ui-testing
     platform: iOS

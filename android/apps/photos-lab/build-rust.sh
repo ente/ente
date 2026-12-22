@@ -23,5 +23,6 @@ cd "$repo_root/rust"
 env "$linker_key=$toolchain/bin/${target}26-clang" \
     "CC_$target=$toolchain/bin/${target}26-clang" "AR_$target=$toolchain/bin/llvm-ar" \
     cargo build --locked --release -p ente-accounts-uniffi --target "$target"
+rm -rf "$output"
 mkdir -p "$output/$abi"
 cp "$CARGO_TARGET_DIR/$target/release/libaccounts.so" "$output/$abi/"
