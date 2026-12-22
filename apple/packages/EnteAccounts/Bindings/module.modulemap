@@ -1,0 +1,4 @@
+module accountsFFI {
+    header "Generated/accountsFFI.h"
+    export *
+}

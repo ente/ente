@@ -2389,6 +2389,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-accounts-uniffi"
+version = "0.0.0"
+dependencies = [
+ "ente-accounts",
+ "ente-core",
+ "ente-test-support",
+ "mockito",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "uniffi",
+ "url",
+]
+
+[[package]]
 name = "ente-assets"
 version = "0.0.0"
 dependencies = [

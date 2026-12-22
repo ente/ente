@@ -1,0 +1,78 @@
+name: PhotosLab
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    GENERATE_INFOPLIST_FILE: YES
+packages:
+  EnteAccounts:
+    path: ../../packages/EnteAccounts
+  EnteKeychain:
+    path: ../../packages/EnteKeychain
+  EnteComponents:
+    path: ../../packages/EnteComponents
+targets:
+  PhotosLab:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    dependencies:
+      - package: EnteAccounts
+        product: EnteAccounts
+      - package: EnteAccounts
+        product: EnteAccountsUI
+      - package: EnteComponents
+      - package: EnteKeychain
+    preBuildScripts:
+      - name: Build Accounts Rust library
+        script: /bin/bash "$SRCROOT/build-rust.sh"
+        basedOnDependencyAnalysis: false
+    entitlements:
+      path: Generated/PhotosLab.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.ente.photos.lab.shared]
+        keychain-access-groups: ["$(AppIdentifierPrefix)io.ente.photos.lab"]
+    info:
+      path: Generated/Info.plist
+      properties:
+        NSFaceIDUsageDescription: Verify your identity before showing your recovery key.
+        AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.photos.lab
+        AccountAppGroup: group.io.ente.photos.lab.shared
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [ente-cli]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: YES
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.ente.photos.lab
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        TARGETED_DEVICE_FAMILY: 1
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Photos Lab
+        LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/accounts-rust'
+        OTHER_LDFLAGS: '$(inherited) -laccounts -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
+  LoginTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: PhotosLab
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.ente.photos.lab.login.tests
+schemes:
+  PhotosLab:
+    build:
+      targets:
+        PhotosLab: all
+    test:
+      environmentVariables:
+        ENTE_TEST_API_ORIGIN: $(ENTE_TEST_API_ORIGIN)
+        ENTE_TEST_EMAIL: $(ENTE_TEST_EMAIL)
+        ENTE_TEST_RACE_ORIGIN: $(ENTE_TEST_RACE_ORIGIN)
+        ENTE_TEST_RACE_CONTROL: $(ENTE_TEST_RACE_CONTROL)
+      targets: [LoginTests]

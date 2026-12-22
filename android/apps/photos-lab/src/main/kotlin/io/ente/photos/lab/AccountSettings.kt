@@ -1,0 +1,226 @@
+package io.ente.photos.lab
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.CancellationSignal
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import io.ente.accounts.bindings.AuthenticationException
+import io.ente.accounts.bindings.DeviceSession
+import io.ente.accounts.bindings.SavedLogin
+import io.ente.components.ActionButton
+import io.ente.components.ActionVariant
+import io.ente.components.Avatar
+import io.ente.components.AvatarSize
+import io.ente.components.EnteDivider
+import io.ente.components.InfoRow
+import io.ente.components.MenuGroup
+import io.ente.components.MenuRow
+import io.ente.components.ThemeMode
+import io.ente.components.settings.SettingsPage
+import io.ente.components.settings.SettingsSection
+import io.ente.photos.lab.authentication.RecoveryKeyScreen
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun AccountSettings(
+    model: AccountModel,
+    login: SavedLogin,
+    theme: ThemeMode,
+    selectTheme: (ThemeMode) -> Unit,
+    back: () -> Unit,
+) {
+    var sessions by remember { mutableStateOf(false) }
+    var recovery by remember { mutableStateOf(false) }
+    BackHandler(onBack = back)
+    if (sessions) {
+        Sessions(model, login) { sessions = false }
+        return
+    }
+    if (recovery) {
+        RecoveryKey(model, login) { recovery = false }
+        return
+    }
+    SettingsPage(Strings.settings, Strings.back, back, identifier = login.email) {
+        SettingsSection(title = Strings.account) {
+            MenuGroup {
+                InfoRow(login.email, subtitle = login.server) {
+                    Avatar(login.email, size = AvatarSize.Large)
+                }
+                EnteDivider()
+                MenuRow(Strings.activeSessions, { sessions = true }, showsChevron = true)
+                EnteDivider()
+                MenuRow(Strings.recoveryKey, { recovery = true }, showsChevron = true)
+            }
+        }
+        SettingsSection(title = Strings.appearance) {
+            MenuGroup {
+                ThemeMode.entries.forEach { mode ->
+                    val label =
+                        when (mode) {
+                            ThemeMode.System -> Strings.systemTheme
+                            ThemeMode.Light -> Strings.lightTheme
+                            ThemeMode.Dark -> Strings.darkTheme
+                        }
+                    MenuRow(label, { selectTheme(mode) }, selected = mode == theme)
+                }
+            }
+        }
+        LogoutButton(model, login)
+    }
+}
+
+@Composable
+internal fun LogoutButton(model: AccountModel, login: SavedLogin) {
+    var logout by remember(login.id) { mutableStateOf(false) }
+    ActionButton(Strings.logout, { logout = true }, variant = ActionVariant.CriticalText)
+    if (logout) {
+        ConfirmRemoval(
+            Strings.logOutOf(login.email),
+            Strings.removeLoginDescription,
+            Strings.logout,
+            { logout = false },
+        ) {
+            model.logout(login.id)
+        }
+    }
+}
+
+@Composable
+private fun Sessions(model: AccountModel, login: SavedLogin, back: () -> Unit) {
+    var devices by remember { mutableStateOf<List<DeviceSession>?>(null) }
+    var failure by remember { mutableStateOf<AuthenticationException?>(null) }
+    BackHandler(onBack = back)
+    LaunchedEffect(failure) {
+        if (failure == null) {
+            try {
+                devices = model.devices(login)
+            } catch (error: AuthenticationException) {
+                failure = error
+            }
+        }
+    }
+    SettingsPage(Strings.activeSessions, Strings.back, back, identifier = login.email) {
+        val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+        when {
+            failure is AuthenticationException.RestartRequired -> {
+                Text(Strings.sessionExpired)
+                ActionButton(Strings.logInAgain, { model.reauthenticate(login) })
+            }
+            failure != null ->
+                ActionButton(Strings.retry, { failure = null }, variant = ActionVariant.Secondary)
+            devices == null -> CircularProgressIndicator()
+            else ->
+                devices.orEmpty().forEach { device ->
+                    MenuGroup {
+                        InfoRow(
+                            if (device.current) Strings.thisDevice else device.device,
+                            subtitle = date.format(Date(device.lastUsedMicros / 1_000)),
+                        ) {
+                            Icon(Icons.Outlined.Phone, null)
+                        }
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit) {
+    val activity = LocalContext.current as ComponentActivity
+    var unlocked by remember { mutableStateOf(false) }
+    var words by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val prompt =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.resultCode == Activity.RESULT_OK) unlocked = true else back()
+        }
+    BackHandler(onBack = back)
+    DisposableEffect(Unit) {
+        val cancellation = CancellationSignal()
+        if (Build.VERSION.SDK_INT >= 30) {
+            BiometricPrompt.Builder(activity)
+                .setTitle(Strings.showRecoveryKey)
+                .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+                .build()
+                .authenticate(
+                    cancellation,
+                    activity.mainExecutor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(
+                            result: BiometricPrompt.AuthenticationResult
+                        ) {
+                            unlocked = true
+                        }
+
+                        override fun onAuthenticationError(code: Int, message: CharSequence) {
+                            if (
+                                code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                                    code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                            )
+                                back()
+                            else failed = true
+                        }
+                    },
+                )
+        } else {
+            val lock = activity.getSystemService(KeyguardManager::class.java)
+            @Suppress("DEPRECATION")
+            val intent = lock.createConfirmDeviceCredentialIntent(Strings.showRecoveryKey, null)
+            if (intent == null) failed = true else prompt.launch(intent)
+        }
+        onDispose { cancellation.cancel() }
+    }
+    if (unlocked) {
+        DisposableEffect(activity) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) back()
+            }
+            activity.lifecycle.addObserver(observer)
+            onDispose { activity.lifecycle.removeObserver(observer) }
+        }
+        LaunchedEffect(login.id) {
+            try {
+                words = model.recoveryWords(login)
+            } catch (_: AuthenticationException) {
+                failed = true
+            }
+        }
+        words?.let { key -> Box(Modifier.safeDrawingPadding()) { RecoveryKeyScreen(key, back) } }
+    }
+    if (failed) {
+        AlertDialog(
+            onDismissRequest = back,
+            title = { Text(Strings.recoveryKeyUnavailable) },
+            text = { Text(Strings.devicePasscodeRequired) },
+            confirmButton = { TextButton(onClick = back) { Text(Strings.ok) } },
+        )
+    }
+}
