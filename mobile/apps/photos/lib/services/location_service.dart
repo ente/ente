@@ -1,11 +1,8 @@
-import "dart:convert";
-import "dart:math";
-
 import "package:connectivity_plus/connectivity_plus.dart";
 import "package:ente_photos_platform/ente_photos_platform.dart";
+import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:path_provider/path_provider.dart";
-import "package:photos/core/constants.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/location_tag_updated_event.dart";
 import "package:photos/gateways/entity/models/type.dart";
@@ -14,9 +11,11 @@ import "package:photos/models/file/file.dart";
 import "package:photos/models/local_entity_data.dart";
 import "package:photos/models/location/location.dart";
 import 'package:photos/models/location_tag/location_tag.dart';
-import "package:photos/service_locator.dart";
+import "package:photos/service_locator.dart" as locator;
+import "package:photos/services/entity_service.dart";
 import "package:photos/services/native_country_locales.dart";
 import "package:photos/src/rust/api/location_api.dart" as rust;
+import "package:photos/src/rust/api/location_tags_api.dart" as rust_tags;
 import "package:photos/utils/rust_isolate_util.dart";
 import "package:worker_pool/worker_pool.dart";
 
@@ -38,7 +37,10 @@ class LocationService {
   // TODO: lau: consider actually using this in location section
   List<BaseLocation> baseLocations = [];
 
-  LocationService() {
+  final EntityService? _entityService;
+  EntityService get _entities => _entityService ?? locator.entityService;
+
+  LocationService() : _entityService = null {
     Connectivity().onConnectivityChanged.listen((connections) {
       if (!connections.any((result) => result != ConnectivityResult.none)) {
         return;
@@ -55,17 +57,45 @@ class LocationService {
     });
   }
 
+  @visibleForTesting
+  LocationService.forTesting(EntityService entityService)
+    : _entityService = entityService;
+
   Future<Iterable<LocalEntity<LocationTag>>> _getStoredLocationTags() async {
-    final data = await entityService.getEntities(EntityType.location);
-    return data.map(
-      (e) => LocalEntity(LocationTag.fromJson(json.decode(e.data)), e.id),
-    );
+    final data = await _entities.getEntities(EntityType.location);
+    final tags = <LocalEntity<LocationTag>>[];
+    for (final entity in data) {
+      try {
+        final stored = rust_tags.decodeLocationTag(
+          id: entity.id,
+          entityOwnerId: entity.ownerID,
+          data: entity.data,
+          updatedAt: entity.updatedAt,
+        );
+        tags.add(
+          LocalEntity(
+            LocationTag(
+              name: stored.tag.name,
+              radius: stored.tag.radius,
+              centerPoint: Location(
+                latitude: stored.tag.latitude,
+                longitude: stored.tag.longitude,
+              ),
+            ),
+            stored.id,
+          ),
+        );
+      } catch (e, s) {
+        _logger.warning("Ignoring invalid location tag ${entity.id}", e, s);
+      }
+    }
+    return tags;
   }
 
   Future<Map<LocationTag, int>> getLocationTagsToOccurrence(
     List<EnteFile> files,
   ) async {
-    final locationTagEntities = await locationService.getLocationTags();
+    final locationTagEntities = await getLocationTags();
 
     final locationTagToOccurrence = await _workerPool.run(
       _getLocationTagsToOccurrenceForIsolate,
@@ -202,27 +232,32 @@ class LocationService {
     Location centerPoint,
     double radius,
   ) async {
-    // A circular radius on the globe maps to an ellipse in Mercator
-    // coordinates. Store its axes in degrees for latitude/longitude checks.
-
     try {
-      final a =
-          (radius * scaleFactor(centerPoint.latitude!)) / kilometersPerDegree;
-      final b = radius / kilometersPerDegree;
-      final locationTag = LocationTag(
-        name: location,
-        radius: radius,
-        aSquare: a * a,
-        bSquare: b * b,
-        centerPoint: centerPoint,
+      final written = await rust_tags.createLocationTag(
+        session: _entities.session(),
+        tag: rust_tags.LocationTag(
+          name: location,
+          radius: radius,
+          latitude: centerPoint.latitude!,
+          longitude: centerPoint.longitude!,
+        ),
+        cachedKey: _entities.cachedEntityKey(EntityType.location),
       );
-      await entityService.addOrUpdate(
-        EntityType.location,
-        locationTag.toJson(),
+      await _entities.saveLocalEntity(
+        LocalEntityData(
+          id: written.stored.id,
+          type: EntityType.location,
+          data: written.data,
+          ownerID: written.stored.userId,
+          updatedAt: written.stored.updatedAt,
+        ),
+        wrappedKey: written.wrappedKey,
       );
+      _entities.syncEntities().ignore();
       Bus.instance.fire(LocationTagUpdatedEvent(LocTagEventType.add));
     } catch (e, s) {
       _logger.severe("Failed to add location tag", e, s);
+      rethrow;
     }
   }
 
@@ -290,27 +325,38 @@ class LocationService {
           name == locationTag.name) {
         return;
       }
-      final a =
-          (radius * scaleFactor(centerPoint.latitude!)) / kilometersPerDegree;
-      final b = radius / kilometersPerDegree;
-      final updatedLoationTag = locationTagEntity.item.copyWith(
+      final written = await rust_tags.updateLocationTag(
+        session: _entities.session(),
+        id: locationTagEntity.id,
+        tag: rust_tags.LocationTag(
+          name: name,
+          radius: radius,
+          latitude: centerPoint.latitude!,
+          longitude: centerPoint.longitude!,
+        ),
+        cachedKey: _entities.cachedEntityKey(EntityType.location),
+      );
+      await _entities.saveLocalEntity(
+        LocalEntityData(
+          id: written.stored.id,
+          type: EntityType.location,
+          data: written.data,
+          ownerID: written.stored.userId,
+          updatedAt: written.stored.updatedAt,
+        ),
+        wrappedKey: written.wrappedKey,
+      );
+      _entities.syncEntities().ignore();
+      final updatedLocationTag = locationTagEntity.item.copyWith(
         centerPoint: centerPoint,
-        aSquare: a * a,
-        bSquare: b * b,
         radius: radius,
         name: name,
-      );
-
-      await entityService.addOrUpdate(
-        EntityType.location,
-        updatedLoationTag.toJson(),
-        id: locationTagEntity.id,
       );
       Bus.instance.fire(
         LocationTagUpdatedEvent(
           LocTagEventType.update,
           updatedLocTagEntities: [
-            LocalEntity(updatedLoationTag, locationTagEntity.id),
+            LocalEntity(updatedLocationTag, locationTagEntity.id),
           ],
         ),
       );
@@ -322,7 +368,7 @@ class LocationService {
 
   Future<void> deleteLocationTag(String locTagEntityId) async {
     try {
-      await entityService.deleteEntry(locTagEntityId);
+      await _entities.deleteEntry(locTagEntityId);
       Bus.instance.fire(LocationTagUpdatedEvent(LocTagEventType.delete));
     } catch (e, s) {
       _logger.severe("Failed to delete location tag", e, s);
@@ -401,12 +447,6 @@ rust.LocationCoordinate _coordinate(Location location) =>
       latitude: location.latitude!,
       longitude: location.longitude!,
     );
-
-// Mercator stretches longitude by sec(latitude), so a circle's horizontal
-// radius must scale with latitude.
-double scaleFactor(double lat) {
-  return 1 / cos(lat * (pi / 180));
-}
 
 class City {
   final String city;

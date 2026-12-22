@@ -8,6 +8,8 @@ pub mod library_sharing_api;
 pub mod live_photo_api;
 pub mod location_api;
 #[cfg(any(feature = "flutter", frb_expand))]
+pub mod location_tags_api;
+#[cfg(any(feature = "flutter", frb_expand))]
 pub mod log;
 pub mod map_cluster_api;
 #[cfg(any(feature = "flutter", frb_expand))]

@@ -1,24 +1,41 @@
-import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:photos/models/location/location.dart';
 
-part 'location_tag.freezed.dart';
-part 'location_tag.g.dart';
+@immutable
+class LocationTag {
+  const LocationTag({
+    required this.name,
+    required this.radius,
+    required this.centerPoint,
+  });
 
-@freezed
-abstract class LocationTag with _$LocationTag {
-  const LocationTag._();
-  const factory LocationTag({
-    required String name,
-    required double radius,
-    required double aSquare,
-    required double bSquare,
-    required Location centerPoint,
-  }) = _LocationTag;
+  final String name;
+  final double radius;
+  final Location centerPoint;
 
-  factory LocationTag.fromJson(Map<String, Object?> json) =>
-      _$LocationTagFromJson(json);
+  LocationTag copyWith({String? name, double? radius, Location? centerPoint}) =>
+      LocationTag(
+        name: name ?? this.name,
+        radius: radius ?? this.radius,
+        centerPoint: centerPoint ?? this.centerPoint,
+      );
 
   int radiusIndex(List<double> radiusValues) {
     return radiusValues.indexOf(radius);
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocationTag &&
+          other.name == name &&
+          other.radius == radius &&
+          other.centerPoint == centerPoint);
+
+  @override
+  int get hashCode => Object.hash(name, radius, centerPoint);
+
+  @override
+  String toString() =>
+      'LocationTag(name: $name, radius: $radius, centerPoint: $centerPoint)';
 }

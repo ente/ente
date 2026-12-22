@@ -12,6 +12,8 @@ pub mod library_sharing;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod location;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod location_tags;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod memories;
 pub mod metadata;
 #[cfg(not(target_arch = "wasm32"))]
