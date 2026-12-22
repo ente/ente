@@ -173,10 +173,23 @@ func TestGetPendingCollectionShares(t *testing.T) {
 	}, shares)
 
 	require.NoError(t, collections.UnShare(direct, recipient))
-	require.NoError(t, collections.UnShare(byAdmin, recipient))
+	collections.QueueRepo = &QueueRepository{DB: db}
+	require.NoError(t, collections.ScheduleDelete(byAdmin))
+	t.Cleanup(func() {
+		_, err := db.Exec(`DELETE FROM queue WHERE queue_name = $1 AND item = $2`, TrashCollectionQueueV3, byAdmin)
+		require.NoError(t, err)
+	})
+
 	shares, err = collections.GetPendingCollectionShares(t.Context(), recipient)
 	require.NoError(t, err)
 	require.Equal(t, []PendingCollectionShare{}, shares)
+
+	var withdrawn int
+	err = db.QueryRow(`SELECT count(*) FROM collection_shares
+		WHERE collection_id IN ($1, $2) AND to_user_id = $3
+		AND is_deleted AND acceptance_status = 'PENDING'`, direct, byAdmin, recipient).Scan(&withdrawn)
+	require.NoError(t, err)
+	require.Equal(t, 2, withdrawn)
 }
 
 func TestRespondToCollectionShares(t *testing.T) {
@@ -297,4 +310,56 @@ func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
 		WHERE to_user_id = $1 AND acceptance_status = 'PENDING' AND updation_time = 1`, recipient).Scan(&pending))
 	require.Equal(t, 2, pending)
 	assertCollectionMembershipTestUpdationTime(t, db, ids[0], 1)
+}
+
+func TestFamilyJoinSavesSharePreferences(t *testing.T) {
+	collections, db, admin := setupCollectionMembershipTest(t)
+	collections.SecretEncryptionKey = testutil.SecretEncryptionKey()
+	member := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "member@example.com", CreationTime: 1})
+	joining := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "joining@example.com", CreationTime: 1})
+	invited := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "invited@example.com", CreationTime: 1})
+	families := &FamilyRepository{DB: db}
+	ctx := t.Context()
+	require.NoError(t, families.CreateFamily(ctx, admin))
+	join := func(userID int64, token string) {
+		t.Helper()
+		token, err := families.AddMemberInvite(ctx, admin, userID, token, nil)
+		require.NoError(t, err)
+		require.NoError(t, families.AcceptInvite(ctx, admin, userID, token))
+	}
+	join(member, "member")
+	_, err := families.AddMemberInvite(ctx, admin, invited, "invited", nil)
+	require.NoError(t, err)
+	album := insertObjectTestCollection(t, db, member)
+	insertObjectTestCollectionShare(t, db, album, member, joining)
+	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
+		WHERE collection_id = $2`, member, album)
+	require.NoError(t, err)
+
+	checkPreferences := func() {
+		t.Helper()
+		rows, err := db.Query(`SELECT recipient_user_id, inviter_user_id FROM collection_share_auto_accept
+			WHERE recipient_user_id = $1 OR inviter_user_id = $1`, joining)
+		require.NoError(t, err)
+		defer rows.Close()
+		var pairs [][2]int64
+		for rows.Next() {
+			var pair [2]int64
+			require.NoError(t, rows.Scan(&pair[0], &pair[1]))
+			pairs = append(pairs, pair)
+		}
+		require.NoError(t, rows.Err())
+		require.ElementsMatch(t, [][2]int64{{admin, joining}, {joining, admin}, {member, joining}, {joining, member}}, pairs)
+	}
+	join(joining, "join")
+	checkPreferences()
+	pending, err := collections.GetPendingCollectionShares(ctx, joining)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	require.Equal(t, album, pending[0].Collection.ID)
+
+	require.NoError(t, families.RemoveMember(ctx, admin, joining, ente.LEFT))
+	checkPreferences()
+	join(joining, "rejoin")
+	checkPreferences()
 }

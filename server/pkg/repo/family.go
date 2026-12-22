@@ -141,6 +141,18 @@ func (repo *FamilyRepository) AcceptInvite(ctx context.Context, adminID int64, m
 	if affected != 1 {
 		return stacktrace.Propagate(errors.New("exactly one row should be updated"), "")
 	}
+	_, err = tx.ExecContext(ctx, `WITH active_members AS (
+		SELECT member_id FROM families
+		WHERE admin_id = $1 AND member_id <> $2 AND status = ANY($3)
+	)
+	INSERT INTO collection_share_auto_accept (recipient_user_id, inviter_user_id)
+	SELECT $2, member_id FROM active_members
+	UNION ALL
+	SELECT member_id, $2 FROM active_members
+	ON CONFLICT DO NOTHING`, adminID, memberID, pq.Array(ActiveFamilyMemberStatus))
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
 	return stacktrace.Propagate(tx.Commit(), "failed to commit txn for accepting family invite")
 }
 
