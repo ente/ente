@@ -483,10 +483,15 @@ class RitualsService {
       );
       return;
     }
-    if (!await NotificationService.instance.hasGrantedPermissions()) {
-      _logger.info(
-        "Skipping scheduling ritual reminders for ritual ${ritual.id} (notification permission not granted)",
-      );
+    try {
+      if (!await NotificationService.instance.hasGrantedPermissions()) {
+        _logger.info(
+          "Skipping scheduling ritual reminders for ritual ${ritual.id} (notification permission not granted)",
+        );
+        return;
+      }
+    } catch (e, s) {
+      _logger.severe("Failed to check ritual notification permission", e, s);
       return;
     }
     _logger.info(
