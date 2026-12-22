@@ -65,17 +65,18 @@ func (repo *CollectionRepository) RespondToCollectionShares(
 	ctx context.Context,
 	recipientID, inviterID int64,
 	collectionIDs []int64,
-	accept bool,
+	accept, autoAcceptFuture bool,
 ) error {
+	savePreference := accept && autoAcceptFuture
 	_, err := repo.DB.ExecContext(ctx, `
-		WITH pending_shares AS (
-			SELECT cs.collection_id, cs.from_user_id, cs.to_user_id
+		WITH matching_shares AS (
+			SELECT cs.collection_id, cs.from_user_id, cs.to_user_id, cs.acceptance_status
 			FROM collection_shares cs
 			JOIN collections c USING (collection_id)
 			WHERE cs.to_user_id = $1
 				AND cs.invited_by_user_id = $2
 				AND cs.collection_id = ANY($3)
-				AND cs.acceptance_status = 'PENDING'
+				AND (cs.acceptance_status = 'PENDING' OR ($6 AND cs.acceptance_status = 'ACCEPTED'))
 				AND NOT cs.is_deleted
 				AND c.app = 'photos'
 				AND NOT c.is_deleted
@@ -87,15 +88,20 @@ func (repo *CollectionRepository) RespondToCollectionShares(
 				is_deleted = NOT $4,
 				shared_at = CASE WHEN $4 THEN $5 ELSE cs.shared_at END,
 				updation_time = GREATEST(cs.updation_time + 1, $5)
-			FROM pending_shares p
-			WHERE cs.collection_id = p.collection_id
-				AND cs.from_user_id = p.from_user_id
-				AND cs.to_user_id = p.to_user_id
+			FROM matching_shares m
+			WHERE m.acceptance_status = 'PENDING'
+				AND cs.collection_id = m.collection_id
+				AND cs.from_user_id = m.from_user_id
+				AND cs.to_user_id = m.to_user_id
 			RETURNING cs.collection_id
+		), saved_preference AS (
+			INSERT INTO collection_share_auto_accept (recipient_user_id, inviter_user_id)
+			SELECT $1, $2 WHERE $6 AND EXISTS (SELECT 1 FROM matching_shares)
+			ON CONFLICT DO NOTHING
 		)
 		UPDATE collections
 		SET updation_time = GREATEST(updation_time + 1, $5)
 		WHERE collection_id IN (SELECT collection_id FROM updated_shares)`,
-		recipientID, inviterID, pq.Array(collectionIDs), accept, time.Microseconds())
+		recipientID, inviterID, pq.Array(collectionIDs), accept, time.Microseconds(), savePreference)
 	return stacktrace.Propagate(err, "")
 }

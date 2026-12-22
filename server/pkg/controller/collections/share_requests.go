@@ -7,6 +7,26 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func (c *CollectionController) AcceptCollectionShares(ctx *gin.Context, req ente.AcceptCollectionSharesRequest) error {
+	recipientID, err := validateShareRequestBatch(ctx, req.InviterUserID, req.CollectionIDs)
+	if err != nil {
+		return err
+	}
+	return c.CollectionRepo.RespondToCollectionShares(
+		ctx.Request.Context(), recipientID, req.InviterUserID, req.CollectionIDs, true, req.AutoAcceptFuture,
+	)
+}
+
+func (c *CollectionController) DeclineCollectionShares(ctx *gin.Context, req ente.DeclineCollectionSharesRequest) error {
+	recipientID, err := validateShareRequestBatch(ctx, req.InviterUserID, req.CollectionIDs)
+	if err != nil {
+		return err
+	}
+	return c.CollectionRepo.RespondToCollectionShares(
+		ctx.Request.Context(), recipientID, req.InviterUserID, req.CollectionIDs, false, false,
+	)
+}
+
 func validateShareRequestBatch(ctx *gin.Context, inviterUserID int64, collectionIDs []int64) (int64, error) {
 	recipientUserID := auth.GetUserID(ctx.Request.Header)
 	app, ok := auth.GetAuthenticatedApp(ctx)

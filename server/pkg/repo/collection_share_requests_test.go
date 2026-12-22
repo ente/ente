@@ -217,7 +217,11 @@ func TestRespondToCollectionShares(t *testing.T) {
 	require.NoError(t, err)
 	before := read(withdrawn)
 	ids := []int64{second, first, otherInviter, otherRecipient, withdrawn, deleted, locker}
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true, true))
+	var savedInviter int64
+	require.NoError(t, db.QueryRow(`SELECT inviter_user_id FROM collection_share_auto_accept
+		WHERE recipient_user_id = $1`, recipient).Scan(&savedInviter))
+	require.Equal(t, admin, savedInviter)
 	accepted := read(first)
 	require.Greater(t, accepted.sharedAt, int64(3))
 	require.Equal(t, state{"ACCEPTED", false, accepted.sharedAt, accepted.sharedAt, accepted.sharedAt}, accepted)
@@ -227,18 +231,49 @@ func TestRespondToCollectionShares(t *testing.T) {
 		require.Equal(t, state{"PENDING", false, 2, 3, 1}, read(id))
 	}
 
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, ids, true, true))
 	require.Equal(t, accepted, read(second))
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{first, third}, false))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{first, third}, false, false))
 	require.Equal(t, accepted, read(first))
 	declined := read(third)
 	require.Greater(t, declined.shareTime, int64(3))
 	require.Equal(t, state{"DECLINED", true, 2, declined.shareTime, declined.shareTime}, declined)
-	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{third}, true))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, admin, []int64{third}, true, true))
 	require.Equal(t, declined, read(third))
 	active, err := collections.GetCollectionIDsSharedWithUser(recipient)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []int64{first, second}, active)
+}
+
+func TestAutoAcceptRequiresMatchingActiveShare(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	other := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "other@example.com", CreationTime: 1})
+	accepted := func(inviter, user int64) int64 {
+		t.Helper()
+		id := insertObjectTestCollection(t, db, owner)
+		insertObjectTestCollectionShare(t, db, id, owner, user)
+		_, err := db.Exec(`UPDATE collection_shares SET invited_by_user_id = $1 WHERE collection_id = $2`, inviter, id)
+		require.NoError(t, err)
+		return id
+	}
+	pending := accepted(owner, recipient)
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING' WHERE collection_id = $1`, pending)
+	require.NoError(t, err)
+	deleted, locker, withdrawn := accepted(owner, recipient), accepted(owner, recipient), accepted(owner, recipient)
+	_, err = db.Exec(`UPDATE collections SET is_deleted = TRUE WHERE collection_id = $1`, deleted)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id = $1`, locker)
+	require.NoError(t, err)
+	require.NoError(t, collections.UnShare(withdrawn, recipient))
+
+	ids := []int64{deleted, locker, withdrawn, accepted(other, recipient), accepted(owner, other)}
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, ids, true, true))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, []int64{pending}, false, true))
+	require.NoError(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, []int64{pending}, true, true))
+	var saved bool
+	require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_share_auto_accept)`).Scan(&saved))
+	require.False(t, saved)
 }
 
 func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
@@ -253,7 +288,10 @@ func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
 	_, err = db.Exec(`UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, int64(math.MaxInt64), ids[1])
 	require.NoError(t, err)
 
-	require.Error(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, ids, true))
+	require.Error(t, collections.RespondToCollectionShares(t.Context(), recipient, owner, ids, true, true))
+	var saved bool
+	require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_share_auto_accept)`).Scan(&saved))
+	require.False(t, saved)
 	var pending int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_shares
 		WHERE to_user_id = $1 AND acceptance_status = 'PENDING' AND updation_time = 1`, recipient).Scan(&pending))

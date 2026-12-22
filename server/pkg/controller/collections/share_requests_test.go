@@ -1,6 +1,8 @@
 package collections
 
 import (
+	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/ente/museum/ente"
@@ -55,4 +57,46 @@ func TestShareRequestsRequirePhotosSession(t *testing.T) {
 	ctx.Request.Header.Del("X-Auth-User-ID")
 	_, err = validateShareRequestBatch(ctx, 1, []int64{3})
 	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
+}
+
+func TestAcceptCollectionSharesAutoAcceptFuture(t *testing.T) {
+	db, collectionRepo, owner, recipient := setupCollectionShareTest(t)
+	controller := newBatchShareTestController(db, collectionRepo)
+	ctx := newBatchShareTestContext(recipient)
+	ctx.Set(auth.AppContextKey, ente.Photos)
+	invite := func() int64 {
+		t.Helper()
+		id := createShareTestCollection(t, collectionRepo, owner)
+		addShareTestShare(t, collectionRepo, id, owner, recipient, ente.VIEWER)
+		_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
+			WHERE collection_id = $2`, owner, id)
+		require.NoError(t, err)
+		return id
+	}
+	checkPreference := func(want int) {
+		t.Helper()
+		var count int
+		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM collection_share_auto_accept
+			WHERE recipient_user_id = $1 AND inviter_user_id = $2`, recipient, owner).Scan(&count))
+		require.Equal(t, want, count)
+	}
+
+	var req ente.AcceptCollectionSharesRequest
+	for _, flag := range []string{"", `,"autoAcceptFuture":false`} {
+		body := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]%s}`, owner, invite(), flag)
+		require.NoError(t, json.Unmarshal([]byte(body), &req))
+		require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+		checkPreference(0)
+	}
+	req.AutoAcceptFuture = true
+	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+	checkPreference(1)
+
+	req.AutoAcceptFuture = false
+	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+	require.NoError(t, controller.DeclineCollectionShares(ctx, ente.DeclineCollectionSharesRequest{
+		InviterUserID: owner, CollectionIDs: []int64{invite()},
+	}))
+	checkPreference(1)
 }
