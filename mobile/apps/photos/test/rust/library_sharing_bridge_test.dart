@@ -100,7 +100,7 @@ void main() {
         expect(all.map((c) => c.recipientUserID).toList(), [2]);
       });
 
-      test('retries unchanged write and merges concurrent edits on 409', () async {
+      test('merges stale updates after a 409', () async {
         final created = await store.write(
           1,
           const LibrarySharingConfig(
@@ -123,8 +123,6 @@ void main() {
         );
         expect(remoteSaved.updatedAt, greaterThan(created.updatedAt!));
 
-        // Reset local cache and send an unchanged stale write: Rust pulls remote on 409.
-        await prefs.setInt('entity_last_sync_time_library_share', 0);
         final unchanged = await store.write(1, created);
         expect(backend.conflicts, 1);
         expect(unchanged.enabled, isTrue);
@@ -158,6 +156,7 @@ void main() {
           ),
         );
 
+        await prefs.clear();
         final merged = await store.write(
           1,
           const LibrarySharingConfig(
@@ -168,6 +167,7 @@ void main() {
           ),
         );
         expect(backend.conflicts, 1);
+        expect(prefs.getString('entity_key_library_share'), isNotNull);
         expect(merged.addedAutomatically, {4});
         expect(merged.unsharedBefore, {1, 2});
         expect(merged.hidden, {3});

@@ -228,26 +228,18 @@ class LocationService {
     double radius,
   ) async {
     try {
-      final key = await _entities.getOrCreateEntityKey(EntityType.location);
-      final entity = await rust_tags.createLocationTag(
-        session: _entities.session(),
+      final session = _entities.session();
+      final saved = await rust_tags.createLocationTag(
+        session: session,
         tag: rust_tags.LocationTag(
           name: location,
           radius: radius,
           latitude: centerPoint.latitude!,
           longitude: centerPoint.longitude!,
         ),
-        key: key,
+        cachedKey: _entities.cachedKey(EntityType.location),
       );
-      await _entities.saveLocalEntity(
-        LocalEntityData(
-          id: entity.id,
-          type: EntityType.location,
-          data: entity.data,
-          ownerID: entity.userId,
-          updatedAt: entity.updatedAt,
-        ),
-      );
+      await _entities.saveLocalEntity(session, EntityType.location, saved);
       _entities.syncEntities().ignore();
       Bus.instance.fire(LocationTagUpdatedEvent(LocTagEventType.add));
     } catch (e, s) {
@@ -320,9 +312,9 @@ class LocationService {
           name == locationTag.name) {
         return;
       }
-      final key = await _entities.getOrCreateEntityKey(EntityType.location);
-      final entity = await rust_tags.updateLocationTag(
-        session: _entities.session(),
+      final session = _entities.session();
+      final saved = await rust_tags.updateLocationTag(
+        session: session,
         id: locationTagEntity.id,
         tag: rust_tags.LocationTag(
           name: name,
@@ -330,17 +322,9 @@ class LocationService {
           latitude: centerPoint.latitude!,
           longitude: centerPoint.longitude!,
         ),
-        key: key,
+        cachedKey: _entities.cachedKey(EntityType.location),
       );
-      await _entities.saveLocalEntity(
-        LocalEntityData(
-          id: entity.id,
-          type: EntityType.location,
-          data: entity.data,
-          ownerID: entity.userId,
-          updatedAt: entity.updatedAt,
-        ),
-      );
+      await _entities.saveLocalEntity(session, EntityType.location, saved);
       _entities.syncEntities().ignore();
       final updatedLocationTag = locationTagEntity.item.copyWith(
         centerPoint: centerPoint,

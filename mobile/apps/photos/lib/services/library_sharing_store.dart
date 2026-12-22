@@ -97,9 +97,9 @@ class LibrarySharingEntityStore {
     int ownerUserID,
     LibrarySharingConfig config,
   ) async {
-    final key = await _entityService.getOrCreateEntityKey(_type);
+    final session = _entityService.session();
     final written = await rust.writeLibrarySharingConfig(
-      session: _entityService.session(),
+      session: session,
       desired: _toRust(config),
       base: config.updatedAt == null
           ? null
@@ -107,18 +107,10 @@ class LibrarySharingEntityStore {
               config: _toRust(config.base ?? config),
               updatedAt: config.updatedAt!,
             ),
-      key: key,
+      cachedKey: _entityService.cachedKey(_type),
     );
-    await _entityService.saveLocalEntity(
-      LocalEntityData(
-        id: written.entity.id,
-        type: _type,
-        data: written.entity.data,
-        ownerID: written.entity.userId,
-        updatedAt: written.entity.updatedAt,
-      ),
-    );
-    return _fromRust(written.config)._synced(written.entity.updatedAt);
+    await _entityService.saveLocalEntity(session, _type, written.saved);
+    return _fromRust(written.config)._synced(written.saved.entity.updatedAt);
   }
 
   LibrarySharingConfig _decode(LocalEntityData entity, int ownerUserID) {

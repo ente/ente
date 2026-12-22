@@ -260,11 +260,12 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     await _clearTempFolderOnLogout();
 
     _cachedToken = null;
+    clearAuthenticatedSession();
+    await entityService.waitForPendingWrites();
     await _preferences.clear();
     await _secureStorage.deleteAll();
     _key = null;
     _secretKey = null;
-    clearAuthenticatedSession();
 
     await NotificationService.instance.clearAllScheduledNotifications(
       logLines: false,

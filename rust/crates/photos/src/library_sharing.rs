@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
 use ente_core::Session;
-use ente_core::crypto::Key;
-use ente_user_entity::{Entity, EntityType, diff_all_live};
+use ente_user_entity::{EntityType, SavedEntity, WrappedKey, diff_all_live};
 use serde_json::{Value, json};
 
 const SCHEMA_VERSION: u32 = 1;
@@ -54,9 +53,9 @@ pub struct Config {
     pub hidden: BTreeSet<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct WrittenConfig {
-    pub entity: Entity,
+    pub saved: SavedEntity,
     pub config: Config,
 }
 
@@ -151,7 +150,7 @@ pub async fn write(
     session: &Session,
     desired: &Config,
     base: Option<(&Config, i64)>,
-    key: &Key,
+    cached_key: Option<&WrappedKey>,
 ) -> Result<WrittenConfig> {
     if desired.recipient_user_id <= 0 || desired.recipient_user_id == session.user_id {
         return Err(Error::InvalidConfig(
@@ -162,7 +161,14 @@ pub async fn write(
     let data = encode(desired);
     let first = match base {
         None => {
-            ente_user_entity::create(session, EntityType::LibraryShare, Some(&id), &data, key).await
+            ente_user_entity::create(
+                session,
+                EntityType::LibraryShare,
+                Some(&id),
+                &data,
+                cached_key,
+            )
+            .await
         }
         Some((_, expected_updated_at)) => {
             ente_user_entity::update(
@@ -171,15 +177,15 @@ pub async fn write(
                 &id,
                 &data,
                 Some(expected_updated_at),
-                key,
+                cached_key,
             )
             .await
         }
     };
     match first {
-        Ok(entity) => {
+        Ok(saved) => {
             return Ok(WrittenConfig {
-                entity,
+                saved,
                 config: desired.clone(),
             });
         }
@@ -187,7 +193,8 @@ pub async fn write(
         Err(error) => return Err(error.into()),
     }
 
-    let mut live = diff_all_live(session, EntityType::LibraryShare, key).await?;
+    let (mut live, discovered_key) =
+        diff_all_live(session, EntityType::LibraryShare, cached_key).await?;
     let Some(remote_entity) = live.remove(&id) else {
         return Err(Error::Conflict);
     };
@@ -205,14 +212,17 @@ pub async fn write(
         &id,
         &merged_data,
         Some(remote_entity.updated_at),
-        key,
+        cached_key.or(discovered_key.as_ref()),
     )
     .await
     {
-        Ok(entity) => Ok(WrittenConfig {
-            entity,
-            config: merged,
-        }),
+        Ok(mut saved) => {
+            saved.wrapped_key = discovered_key;
+            Ok(WrittenConfig {
+                saved,
+                config: merged,
+            })
+        }
         Err(ente_user_entity::Error::Conflict) => Err(Error::Conflict),
         Err(error) => Err(error.into()),
     }
@@ -243,7 +253,7 @@ mod tests {
     use std::io::Write;
 
     use ente_core::b64;
-    use ente_core::crypto::{SecretKey, blob};
+    use ente_core::crypto::{Key, SecretKey, blob, secretbox};
     use ente_core::http::{ApiConfig, Auth};
     use flate2::Compression;
     use flate2::write::GzEncoder;
@@ -267,6 +277,14 @@ mod tests {
             None,
         )
         .unwrap()
+    }
+
+    fn wrap_key(key: &Key, master_key: &Key) -> WrappedKey {
+        let encrypted = secretbox::encrypt(key.as_bytes(), master_key);
+        WrappedKey {
+            encrypted_key: b64::encode(&encrypted.encrypted_data),
+            header: b64::encode(encrypted.nonce.as_bytes()),
+        }
     }
 
     fn seal_gzipped(plaintext: &str, key: &Key) -> (String, String) {
@@ -449,17 +467,18 @@ mod tests {
             .await;
 
         let session = test_session(server.url());
+        let cached = wrap_key(&entity_key, &session.master_key);
         let base = base_config();
         let desired = Config {
             unshared_before: BTreeSet::new(),
             hidden: BTreeSet::from([3]),
             ..base.clone()
         };
-        let written = write(&session, &desired, Some((&base, 1)), &entity_key)
+        let written = write(&session, &desired, Some((&base, 1)), Some(&cached))
             .await
             .unwrap();
-        assert_eq!(written.entity.user_id, 1);
-        assert_eq!(written.entity.updated_at, 3);
+        assert_eq!(written.saved.entity.user_id, 1);
+        assert_eq!(written.saved.entity.updated_at, 3);
         assert!(written.config.enabled);
         assert_eq!(written.config.default_role, Role::Admin);
         assert_eq!(written.config.added_automatically, BTreeSet::from([4]));
@@ -538,6 +557,7 @@ mod tests {
             .await;
 
         let session = test_session(server.url());
+        let cached = wrap_key(&entity_key, &session.master_key);
         let desired = Config {
             recipient_user_id: 2,
             enabled: false,
@@ -546,9 +566,11 @@ mod tests {
             unshared_before: BTreeSet::new(),
             hidden: BTreeSet::from([3]),
         };
-        let written = write(&session, &desired, None, &entity_key).await.unwrap();
-        assert_eq!(written.entity.user_id, 1);
-        assert_eq!(written.entity.updated_at, 3);
+        let written = write(&session, &desired, None, Some(&cached))
+            .await
+            .unwrap();
+        assert_eq!(written.saved.entity.user_id, 1);
+        assert_eq!(written.saved.entity.updated_at, 3);
         assert_eq!(written.config.added_automatically, BTreeSet::from([4]));
         assert_eq!(written.config.unshared_before, BTreeSet::from([1, 2]));
         assert_eq!(written.config.hidden, BTreeSet::from([3]));
@@ -593,8 +615,9 @@ mod tests {
             .await;
 
         let session = test_session(server.url());
+        let cached = wrap_key(&entity_key, &session.master_key);
         let base = base_config();
-        let err = write(&session, &base, Some((&base, 1)), &entity_key)
+        let err = write(&session, &base, Some((&base, 1)), Some(&cached))
             .await
             .unwrap_err();
         assert!(

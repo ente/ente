@@ -8,7 +8,7 @@ use ente_core::crypto::{Key, SecretKey};
 use ente_core::http::{ApiConfig, Auth};
 use ente_photos::library_sharing::{Config, Role, decode, write};
 use ente_test_support::{Museum, TestResult, account_fixture};
-use ente_user_entity::{EntityType, diff_all_live, get_or_create_key};
+use ente_user_entity::{EntityType, WrappedKey, diff_all_live};
 
 #[test]
 fn library_sharing_protocol_against_museum() -> TestResult {
@@ -19,8 +19,6 @@ async fn run(museum: &Museum) -> TestResult {
     let endpoint = museum.endpoint();
     let owner = open_session(endpoint, "ls-owner").await?;
     let recipient = open_session(endpoint, "ls-recipient").await?;
-    let resolved = get_or_create_key(&owner, EntityType::LibraryShare, None).await?;
-    let key = &resolved.key;
 
     let base = Config {
         recipient_user_id: recipient.user_id,
@@ -31,11 +29,12 @@ async fn run(museum: &Museum) -> TestResult {
         hidden: BTreeSet::new(),
     };
 
-    let created = write(&owner, &base, None, key).await?;
+    let created = write(&owner, &base, None, None).await?;
+    let key = created.saved.wrapped_key.as_ref().unwrap();
     let listed = list_configs(&owner, key).await?;
     assert_eq!(
         listed,
-        [(created.entity.id.clone(), created.config.clone())]
+        [(created.saved.entity.id.clone(), created.config.clone())]
     );
 
     // Concurrent remote update advances updatedAt on server.
@@ -49,11 +48,11 @@ async fn run(museum: &Museum) -> TestResult {
     let remote_saved = write(
         &owner,
         &remote,
-        Some((&created.config, created.entity.updated_at)),
-        key,
+        Some((&created.config, created.saved.entity.updated_at)),
+        Some(key),
     )
     .await?;
-    assert!(remote_saved.entity.updated_at > created.entity.updated_at);
+    assert!(remote_saved.saved.entity.updated_at > created.saved.entity.updated_at);
 
     // Stale write hits 409, pulls remote, 3-way merges, and saves.
     let desired = Config {
@@ -64,11 +63,11 @@ async fn run(museum: &Museum) -> TestResult {
     let merged = write(
         &owner,
         &desired,
-        Some((&created.config, created.entity.updated_at)),
-        key,
+        Some((&created.config, created.saved.entity.updated_at)),
+        Some(key),
     )
     .await?;
-    assert!(merged.entity.updated_at > remote_saved.entity.updated_at);
+    assert!(merged.saved.entity.updated_at > remote_saved.saved.entity.updated_at);
     assert_eq!(
         merged.config,
         Config {
@@ -84,25 +83,25 @@ async fn run(museum: &Museum) -> TestResult {
     let after_merge = list_configs(&owner, key).await?;
     assert_eq!(
         after_merge,
-        [(merged.entity.id.clone(), merged.config.clone())]
+        [(merged.saved.entity.id.clone(), merged.config.clone())]
     );
 
     // Deleting remotely removes it from list; creating again restores the row via createOrRestoreDeleted.
-    ente_user_entity::delete(&owner, &merged.entity.id).await?;
+    ente_user_entity::delete(&owner, &merged.saved.entity.id).await?;
     assert!(list_configs(&owner, key).await?.is_empty());
 
-    let restored = write(&owner, &merged.config, None, key).await?;
+    let restored = write(&owner, &merged.config, None, Some(key)).await?;
     assert_eq!(restored.config, merged.config);
     assert_eq!(
         list_configs(&owner, key).await?,
-        [(restored.entity.id, restored.config)]
+        [(restored.saved.entity.id, restored.config)]
     );
 
     Ok(())
 }
 
-async fn list_configs(session: &Session, key: &Key) -> TestResult<Vec<(String, Config)>> {
-    let live = diff_all_live(session, EntityType::LibraryShare, key).await?;
+async fn list_configs(session: &Session, key: &WrappedKey) -> TestResult<Vec<(String, Config)>> {
+    let (live, _) = diff_all_live(session, EntityType::LibraryShare, Some(key)).await?;
     live.into_values()
         .map(|entity| {
             Ok((

@@ -147,6 +147,7 @@ void main() {
             throwsA(isA<UserEntityError_InvalidInput>()),
           );
         }
+        expect(backend.keyEnsures, 0);
         expect(backend.entities, isEmpty);
         expect(await locationService.getLocationTags(), isEmpty);
       });

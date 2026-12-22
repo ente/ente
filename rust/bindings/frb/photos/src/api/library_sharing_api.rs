@@ -1,12 +1,11 @@
 use std::collections::BTreeSet;
 
-use ente_core::crypto::Key;
 use ente_frb_lib::session::Session;
 pub use ente_photos::library_sharing::Role;
 use ente_photos::library_sharing::{self, Config, Error, WrittenConfig};
 use flutter_rust_bridge::frb;
 
-use crate::api::user_entity_api::{Entity, UserEntityError};
+use crate::api::user_entity_api::{SavedEntity, UserEntityError, WrappedKey};
 
 impl From<Error> for UserEntityError {
     fn from(error: Error) -> Self {
@@ -69,14 +68,14 @@ pub struct LibrarySharingBase {
 }
 
 pub struct WrittenLibrarySharingConfig {
-    pub entity: Entity,
+    pub saved: SavedEntity,
     pub config: LibrarySharingConfigData,
 }
 
 impl From<WrittenConfig> for WrittenLibrarySharingConfig {
     fn from(value: WrittenConfig) -> Self {
         Self {
-            entity: value.entity,
+            saved: value.saved,
             config: value.config.into(),
         }
     }
@@ -101,17 +100,16 @@ pub async fn write_library_sharing_config(
     session: &Session,
     desired: LibrarySharingConfigData,
     base: Option<LibrarySharingBase>,
-    key: Vec<u8>,
+    cached_key: Option<WrappedKey>,
 ) -> Result<WrittenLibrarySharingConfig, UserEntityError> {
     let desired: Config = desired.into();
     let base: Option<(Config, i64)> = base.map(|b| (b.config.into(), b.updated_at));
-    let key = Key::try_from_slice(&key)?;
     Ok(library_sharing::write(
         session.as_ref(),
         &desired,
         base.as_ref()
             .map(|(config, updated_at)| (config, *updated_at)),
-        &key,
+        cached_key.as_ref(),
     )
     .await?
     .into())

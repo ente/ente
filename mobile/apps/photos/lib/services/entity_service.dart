@@ -12,34 +12,28 @@ import "package:photos/models/local_entity_data.dart";
 import "package:photos/services/authenticated_session.dart";
 import "package:photos/src/rust/api/user_entity_api.dart" as rust;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:synchronized/synchronized.dart';
 
 class EntityService {
   final _logger = Logger((EntityService).toString());
   final SharedPreferences _prefs;
   final Session Function() _session;
   final FilesDB _db;
+  final _localWrites = Lock();
 
   EntityService(this._prefs, {Session Function()? sessionProvider, FilesDB? db})
     : _session = sessionProvider ?? authenticatedSession,
-      _db = db ?? FilesDB.instance {
-    debugPrint("EntityService constructor");
-  }
+      _db = db ?? FilesDB.instance;
 
-  String _getEntityKeyPrefix(EntityType type) {
-    return "entity_key_" + type.name;
-  }
+  String _keyPref(EntityType type) => 'entity_key_${type.name}';
 
-  String _getEntityHeaderPrefix(EntityType type) {
-    return "entity_key_header_" + type.name;
-  }
+  String _headerPref(EntityType type) => 'entity_key_header_${type.name}';
 
-  String _getEntityLastSyncTimePrefix(EntityType type) {
-    return "entity_last_sync_time_" + type.name;
-  }
+  String _cursorPref(EntityType type) => 'entity_last_sync_time_${type.name}';
 
-  rust.WrappedKey? _cachedKey(EntityType type) {
-    final encryptedKey = _prefs.getString(_getEntityKeyPrefix(type));
-    final header = _prefs.getString(_getEntityHeaderPrefix(type));
+  rust.WrappedKey? cachedKey(EntityType type) {
+    final encryptedKey = _prefs.getString(_keyPref(type));
+    final header = _prefs.getString(_headerPref(type));
     if (encryptedKey == null || header == null) {
       return null;
     }
@@ -47,8 +41,8 @@ class EntityService {
   }
 
   Future<void> _cacheKey(EntityType type, rust.WrappedKey wrapped) async {
-    await _prefs.setString(_getEntityKeyPrefix(type), wrapped.encryptedKey);
-    await _prefs.setString(_getEntityHeaderPrefix(type), wrapped.header);
+    await _prefs.setString(_keyPref(type), wrapped.encryptedKey);
+    await _prefs.setString(_headerPref(type), wrapped.header);
   }
 
   rust.EntityType _rustType(EntityType type) => switch (type) {
@@ -77,8 +71,42 @@ class EntityService {
 
   Session session() => _session();
 
-  Future<void> saveLocalEntity(LocalEntityData entity) async {
-    await _db.upsertEntities([entity]);
+  Future<void> waitForPendingWrites() => _localWrites.synchronized(() {});
+
+  void _requireCurrent(Session session) {
+    if (!identical(session, _session())) {
+      throw StateError('The active account changed during an entity operation');
+    }
+  }
+
+  Future<void> _persist(Session session, Future<void> Function() write) =>
+      _localWrites.synchronized(() {
+        _requireCurrent(session);
+        return write();
+      });
+
+  LocalEntityData _localEntity(EntityType type, rust.Entity entity) =>
+      LocalEntityData(
+        id: entity.id,
+        type: type,
+        data: entity.data,
+        ownerID: entity.userId,
+        updatedAt: entity.updatedAt,
+      );
+
+  Future<LocalEntityData> saveLocalEntity(
+    Session session,
+    EntityType type,
+    rust.SavedEntity saved,
+  ) async {
+    final entity = _localEntity(type, saved.entity);
+    await _persist(session, () async {
+      if (saved.wrappedKey case final wrapped?) {
+        await _cacheKey(type, wrapped);
+      }
+      await _db.upsertEntities([entity]);
+    });
+    return entity;
   }
 
   Future<LocalEntityData> addOrUpdate(
@@ -88,96 +116,81 @@ class EntityService {
     bool addWithCustomID = false,
   }) async {
     final String plainText = jsonEncode(jsonMap);
-    debugPrint(
-      " ${id == null ? 'Adding' : 'Updating'} entity of type: " + type.name,
-    );
-    final key = await getOrCreateEntityKey(type);
+    final session = _session();
     final saved = id == null || addWithCustomID
         ? await rust.create(
-            session: _session(),
+            session: session,
             entityType: _rustType(type),
             id: id,
             plaintext: plainText,
-            key: key,
+            cachedKey: cachedKey(type),
           )
         : await rust.update(
-            session: _session(),
+            session: session,
             entityType: _rustType(type),
             id: id,
             plaintext: plainText,
-            key: key,
+            cachedKey: cachedKey(type),
           );
-    final localData = LocalEntityData(
-      id: saved.id,
-      type: type,
-      data: saved.data,
-      ownerID: saved.userId,
-      updatedAt: saved.updatedAt,
-    );
-
-    await saveLocalEntity(localData);
+    final localData = await saveLocalEntity(session, type, saved);
     syncEntities().ignore();
     return localData;
   }
 
   Future<void> deleteEntry(String id) async {
-    await rust.delete(session: _session(), id: id);
-    await _db.deleteEntities([id]);
+    final session = _session();
+    await rust.delete(session: session, id: id);
+    await _persist(session, () => _db.deleteEntities([id]));
   }
 
   Future<void> syncEntities() async {
     try {
-      await _remoteToLocalSync(EntityType.location);
-      await _remoteToLocalSync(EntityType.cgroup);
-      await _remoteToLocalSync(EntityType.smartAlbum);
+      final session = _session();
+      await _remoteToLocalSync(session, EntityType.location);
+      await _remoteToLocalSync(session, EntityType.cgroup);
+      await _remoteToLocalSync(session, EntityType.smartAlbum);
     } catch (e) {
       _logger.severe("Failed to sync entities", e);
     }
   }
 
-  Future<int> syncEntity(EntityType type) => _remoteToLocalSync(type);
+  Future<int> syncEntity(EntityType type) =>
+      _remoteToLocalSync(_session(), type);
 
   int lastSyncTime(EntityType type) {
-    return _prefs.getInt(_getEntityLastSyncTimePrefix(type)) ?? 0;
+    return _prefs.getInt(_cursorPref(type)) ?? 0;
   }
 
-  Future<int> _remoteToLocalSync(EntityType type) async {
+  Future<int> _remoteToLocalSync(Session session, EntityType type) async {
     var fetched = 0;
     while (true) {
-      final int lastSyncTime =
-          _prefs.getInt(_getEntityLastSyncTimePrefix(type)) ?? 0;
       final page = await rust.diff(
-        session: _session(),
+        session: session,
         entityType: _rustType(type),
-        since: lastSyncTime,
-        cachedKey: _cachedKey(type),
+        since: lastSyncTime(type),
+        cachedKey: cachedKey(type),
       );
       if (page.updated.isEmpty && page.deleted.isEmpty) {
+        _requireCurrent(session);
         return fetched;
       }
-      if (page.wrappedKey case final wrapped?) {
-        await _cacheKey(type, wrapped);
-      }
-      final total = page.updated.length + page.deleted.length;
-      _logger.info("$total entries of type $type fetched");
-      if (page.deleted.isNotEmpty) {
-        _logger.info("${page.deleted.length} entries of type $type deleted");
-        await _db.deleteEntities(page.deleted);
-      }
-      if (page.updated.isNotEmpty) {
-        final entities = [
-          for (final e in page.updated)
-            LocalEntityData(
-              id: e.id,
-              type: type,
-              data: e.data,
-              ownerID: e.userId,
-              updatedAt: e.updatedAt,
-            ),
-        ];
-        await _db.upsertEntities(entities);
-      }
-      await _prefs.setInt(_getEntityLastSyncTimePrefix(type), page.cursor);
+      await _persist(session, () async {
+        if (page.wrappedKey case final wrapped?) {
+          await _cacheKey(type, wrapped);
+        }
+        final total = page.updated.length + page.deleted.length;
+        _logger.info("$total entries of type $type fetched");
+        if (page.deleted.isNotEmpty) {
+          _logger.info("${page.deleted.length} entries of type $type deleted");
+          await _db.deleteEntities(page.deleted);
+        }
+        if (page.updated.isNotEmpty) {
+          await _db.upsertEntities([
+            for (final entity in page.updated) _localEntity(type, entity),
+          ]);
+        }
+        await _prefs.setInt(_cursorPref(type), page.cursor);
+      });
       fetched += page.updated.length;
       if (!page.hasMore) {
         return fetched;
@@ -188,14 +201,17 @@ class EntityService {
 
   Future<Uint8List> getOrCreateEntityKey(EntityType type) async {
     try {
-      final cached = _cachedKey(type);
+      final session = _session();
+      final cached = cachedKey(type);
       final resolved = await rust.getOrCreateKey(
-        session: _session(),
+        session: session,
         entityType: _rustType(type),
         cached: cached,
       );
       if (cached == null) {
-        await _cacheKey(type, resolved.wrapped);
+        await _persist(session, () => _cacheKey(type, resolved.wrapped));
+      } else {
+        _requireCurrent(session);
       }
       return Uint8List.fromList(resolved.key);
     } catch (e, s) {

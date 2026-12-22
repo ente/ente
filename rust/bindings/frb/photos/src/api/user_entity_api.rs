@@ -1,6 +1,5 @@
-use ente_core::crypto::Key;
 use ente_frb_lib::session::Session;
-pub use ente_user_entity::{DiffPage, Entity, EntityType, WrappedKey};
+pub use ente_user_entity::{DiffPage, Entity, EntityType, SavedEntity, WrappedKey};
 use flutter_rust_bridge::frb;
 
 #[frb(non_opaque)]
@@ -18,14 +17,6 @@ impl From<ente_user_entity::Error> for UserEntityError {
                 Self::Network { message }
             }
             _ => Self::Other { message },
-        }
-    }
-}
-
-impl From<ente_core::crypto::Error> for UserEntityError {
-    fn from(error: ente_core::crypto::Error) -> Self {
-        Self::Other {
-            message: ente_core::error::chain(&error),
         }
     }
 }
@@ -68,6 +59,12 @@ pub struct _DiffPage {
     pub wrapped_key: Option<WrappedKey>,
 }
 
+#[frb(mirror(SavedEntity))]
+pub struct _SavedEntity {
+    pub entity: Entity,
+    pub wrapped_key: Option<WrappedKey>,
+}
+
 pub async fn get_or_create_key(
     session: &Session,
     entity_type: EntityType,
@@ -95,15 +92,14 @@ pub async fn create(
     entity_type: EntityType,
     id: Option<String>,
     plaintext: String,
-    key: Vec<u8>,
-) -> Result<Entity, UserEntityError> {
-    let key = Key::try_from_slice(&key)?;
+    cached_key: Option<WrappedKey>,
+) -> Result<SavedEntity, UserEntityError> {
     Ok(ente_user_entity::create(
         session.as_ref(),
         entity_type,
         id.as_deref(),
         &plaintext,
-        &key,
+        cached_key.as_ref(),
     )
     .await?)
 }
@@ -113,13 +109,17 @@ pub async fn update(
     entity_type: EntityType,
     id: String,
     plaintext: String,
-    key: Vec<u8>,
-) -> Result<Entity, UserEntityError> {
-    let key = Key::try_from_slice(&key)?;
-    Ok(
-        ente_user_entity::update(session.as_ref(), entity_type, &id, &plaintext, None, &key)
-            .await?,
+    cached_key: Option<WrappedKey>,
+) -> Result<SavedEntity, UserEntityError> {
+    Ok(ente_user_entity::update(
+        session.as_ref(),
+        entity_type,
+        &id,
+        &plaintext,
+        None,
+        cached_key.as_ref(),
     )
+    .await?)
 }
 
 pub async fn delete(session: &Session, id: String) -> Result<(), UserEntityError> {

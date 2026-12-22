@@ -1,6 +1,5 @@
 use ente_core::Session;
-use ente_core::crypto::Key;
-use ente_user_entity::{Entity, EntityType};
+use ente_user_entity::{EntityType, SavedEntity, WrappedKey};
 use serde_json::{Value, json};
 
 const KILOMETERS_PER_DEGREE: f64 = 111.16;
@@ -76,14 +75,26 @@ pub fn decode(data: &str) -> Result<LocationTag> {
     })
 }
 
-pub async fn create(session: &Session, tag: &LocationTag, key: &Key) -> Result<Entity> {
+pub async fn create(
+    session: &Session,
+    tag: &LocationTag,
+    cached_key: Option<&WrappedKey>,
+) -> Result<SavedEntity> {
     let data = encode(tag)?;
-    Ok(ente_user_entity::create(session, EntityType::Location, None, &data, key).await?)
+    Ok(ente_user_entity::create(session, EntityType::Location, None, &data, cached_key).await?)
 }
 
-pub async fn update(session: &Session, id: &str, tag: &LocationTag, key: &Key) -> Result<Entity> {
+pub async fn update(
+    session: &Session,
+    id: &str,
+    tag: &LocationTag,
+    cached_key: Option<&WrappedKey>,
+) -> Result<SavedEntity> {
     let data = encode(tag)?;
-    Ok(ente_user_entity::update(session, EntityType::Location, id, &data, None, key).await?)
+    Ok(
+        ente_user_entity::update(session, EntityType::Location, id, &data, None, cached_key)
+            .await?,
+    )
 }
 
 fn validate(tag: &LocationTag) -> Result<()> {
