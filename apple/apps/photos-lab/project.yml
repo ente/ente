@@ -1,5 +1,11 @@
 name: PhotosLab
 options:
+  preGenCommand: |
+    accounts=../../packages/EnteAccounts
+    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ]; then
+      echo "error: Missing Accounts bindings. Run 'cargo codegen native accounts' from rust/." >&2
+      exit 1
+    fi
   deploymentTarget:
     iOS: '16.0'
 settings:

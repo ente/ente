@@ -105,12 +105,11 @@ async fn email_login_retries_password_and_restores_account() {
         .expect(4)
         .create_async()
         .await;
+    let response =
+        json!({"id":1, "keyAttributes":keys, "encryptedToken":encrypted_token}).to_string();
     let verify = server
-        .mock("POST", Matcher::Regex("/users/verify-email".into()))
-        .expect(2)
-        .with_body(
-            json!({"id":1, "keyAttributes":keys, "encryptedToken":encrypted_token}).to_string(),
-        )
+        .mock("POST", "/users/verify-email?pq=true")
+        .with_body(response.clone())
         .create_async()
         .await;
     let logout = server
@@ -171,16 +170,51 @@ async fn email_login_retries_password_and_restores_account() {
     );
 
     let other = format!("{}/other", server.url());
+    let _challenge = server
+        .mock("POST", "/other/users/verify-email?pq=true")
+        .with_body(
+            json!({"id":1, "passkeySessionID":"challenge", "accountsUrl":"https://accounts.ente.io"})
+                .to_string(),
+        )
+        .create_async()
+        .await;
     let other_login = restored.auth_flow();
     other_login
         .login(original.email.clone(), Some(format!("{other}/")))
         .await
         .unwrap();
-    other_login.submit_code("123456".into()).await.unwrap();
-    other_login
-        .submit_password("password".into())
-        .await
-        .unwrap();
+    assert!(matches!(
+        other_login.submit_code("123456".into()).await.unwrap(),
+        AuthenticationStep::SecondFactor { totp: false, passkey_url: Some(url) }
+            if url.contains("passkeySessionID=challenge")
+    ));
+    let poll = "/other/users/two-factor/passkeys/get-token?sessionID=challenge&pq=true";
+    let pending = server
+        .mock("GET", poll)
+        .with_status(400)
+        .create_async()
+        .await;
+    assert!(matches!(
+        other_login.poll_passkey().await.unwrap(),
+        AuthenticationStep::Waiting
+    ));
+    pending.remove_async().await;
+    let _verified = server
+        .mock("GET", poll)
+        .with_body(response)
+        .create_async()
+        .await;
+    assert!(matches!(
+        other_login.poll_passkey().await.unwrap(),
+        AuthenticationStep::Password
+    ));
+    assert!(matches!(
+        other_login
+            .submit_password("password".into())
+            .await
+            .unwrap(),
+        AuthenticationStep::Complete
+    ));
     let second = restored.snapshot().unwrap().logins.pop().unwrap();
 
     assert_eq!(second.server, other);

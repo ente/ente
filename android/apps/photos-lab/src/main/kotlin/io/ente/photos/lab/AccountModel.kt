@@ -25,7 +25,9 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
     var loading by mutableStateOf(false)
         private set
 
-    var error by mutableStateOf<String?>(null)
+    data class Failure(val message: String, val damagedLogin: SavedLogin? = null)
+
+    var error by mutableStateOf<Failure?>(null)
         private set
 
     val activeLogin: SavedLogin?
@@ -81,7 +83,14 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
     }
 
     fun select(login: SavedLogin) {
-        if (login.paused) reauthenticate(login) else update { store.select(login.id) }
+        if (login.paused) return reauthenticate(login)
+        update {
+            try {
+                store.select(login.id)
+            } catch (_: AuthenticationException.Corrupt) {
+                error = Failure(Strings.damagedLogin(login.email), login)
+            }
+        }
     }
 
     fun logout(id: String) = update {
@@ -117,15 +126,19 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
                 snapshot = next
                 if (next.logins.isEmpty() && next.signup == null) addAccount()
             } catch (failure: AuthenticationException) {
-                error =
-                    when (failure) {
-                        is AuthenticationException.Locked -> Strings.unlockDevice
-                        is AuthenticationException.Corrupt -> Strings.savedAccountsDamaged
-                        else -> Strings.savedAccountsUnavailable
-                    }
+                error = Failure(failure.storageMessage)
             } finally {
                 loading = false
             }
         }
     }
 }
+
+internal val AuthenticationException.storageMessage: String
+    get() =
+        when (this) {
+            is AuthenticationException.Locked -> Strings.unlockDevice
+            is AuthenticationException.Corrupt -> Strings.savedAccountsDamaged
+            is AuthenticationException.RestartRequired -> Strings.sessionExpired
+            else -> Strings.savedAccountsUnavailable
+        }

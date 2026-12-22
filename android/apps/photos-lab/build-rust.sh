@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 
 repo_root=$(cd "$(dirname "$0")/../../.." && pwd)
 abi=${1:?Pass arm64-v8a or x86_64}

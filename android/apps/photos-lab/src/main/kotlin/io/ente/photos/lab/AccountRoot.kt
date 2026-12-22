@@ -76,12 +76,19 @@ internal fun AccountRoot(model: AccountModel, theme: ThemeMode, selectTheme: (Th
             else -> ActionButton(Strings.tryAgain, model::restore, Modifier.safeDrawingPadding())
         }
     }
-    model.error?.let { message ->
-        AlertDialog(
-            onDismissRequest = model::dismissError,
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = model::dismissError) { Text(Strings.ok) } },
-        )
+    model.error?.let { failure ->
+        val damaged = failure.damagedLogin
+        if (damaged != null) {
+            ConfirmRemoval(Strings.accounts, failure.message, Strings.remove, model::dismissError) {
+                model.logout(damaged.id)
+            }
+        } else {
+            AlertDialog(
+                onDismissRequest = model::dismissError,
+                text = { Text(failure.message) },
+                confirmButton = { TextButton(onClick = model::dismissError) { Text(Strings.ok) } },
+            )
+        }
     }
 }
 

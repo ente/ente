@@ -107,7 +107,7 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
         )?;
         generate_kotlin(
             &accounts,
-            "android/packages/accounts-runtime/build/generated/rust",
+            "android/packages/accounts-runtime/generated",
             "io/ente/accounts/bindings/accounts.kt",
         )?;
     }

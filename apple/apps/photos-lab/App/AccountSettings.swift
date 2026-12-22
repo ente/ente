@@ -11,8 +11,8 @@ struct AccountSettings: View {
     @Binding var theme: ThemeMode
     @State private var sessions = false
     @State private var words: String?
-    @State private var showingError = false
-    @State private var unlocking = false
+    @State private var failure: String?
+    @State private var unlock: LAContext?
 
     var body: some View {
         SettingsPage(Strings.settings, backLabel: Strings.back, back: { dismiss() }) {
@@ -24,8 +24,8 @@ struct AccountSettings: View {
                     EnteDivider()
                     MenuRow(Strings.activeSessions, showsChevron: true) { sessions = true }
                     EnteDivider()
-                    MenuRow(Strings.recoveryKey, showsChevron: true) { unlocking = true }
-                        .disabled(unlocking)
+                    MenuRow(Strings.recoveryKey, showsChevron: true) { unlock = LAContext() }
+                        .disabled(unlock != nil)
                 }
             }
             SettingsSection(Strings.appearance) {
@@ -41,25 +41,34 @@ struct AccountSettings: View {
         .navigationDestination(isPresented: $sessions) {
             Sessions(account: account, login: login)
         }
-        .task(id: unlocking) {
-            guard unlocking else { return }
-            defer { unlocking = false }
+        .task(id: unlock) {
+            guard let context = unlock else { return }
+            defer { if unlock === context { unlock = nil } }
             do {
-                let authenticated = try await LAContext().evaluatePolicy(
+                let authenticated = try await context.evaluatePolicy(
                     .deviceOwnerAuthentication, localizedReason: Strings.showRecoveryKey)
-                guard authenticated, !Task.isCancelled else { return }
+                guard authenticated, unlock === context, !Task.isCancelled else { return }
                 let key = try await account.recoveryWords(for: login)
-                if !Task.isCancelled { words = key }
+                guard unlock === context, !Task.isCancelled, phase != .background else { return }
+                words = key
             } catch let error as LAError
                 where [.userCancel, .appCancel, .systemCancel].contains(error.code)
             {
                 return
-            } catch { showingError = true }
+            } catch {
+                guard unlock === context, !Task.isCancelled else { return }
+                failure =
+                    error is LAError
+                    ? error.localizedDescription : AccountModel.storageMessage(error)
+            }
         }
-        .alert(Strings.recoveryKeyUnavailable, isPresented: $showingError) {
+        .alert(
+            Strings.recoveryKeyUnavailable,
+            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+        ) {
             Button(Strings.ok, role: .cancel) {}
         } message: {
-            Text(Strings.devicePasscodeRequired)
+            Text(failure ?? "")
         }
         .fullScreenCover(
             isPresented: Binding(get: { words != nil }, set: { if !$0 { words = nil } })
@@ -68,7 +77,12 @@ struct AccountSettings: View {
                 RecoveryKeyScreen(words: words) { self.words = nil }
             }
         }
-        .onChange(of: phase) { if $0 == .background { words = nil } }
+        .onChange(of: phase) { phase in
+            guard phase == .background else { return }
+            unlock?.invalidate()
+            unlock = nil
+            words = nil
+        }
     }
 }
 

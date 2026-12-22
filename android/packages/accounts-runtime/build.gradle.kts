@@ -11,10 +11,20 @@ android {
     namespace = "io.ente.accounts"
     compileSdk = 36
     defaultConfig { minSdk = 26 }
-    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/rust"))
+    sourceSets["main"].java.srcDir("generated")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+val bindings = file("generated/io/ente/accounts/bindings/accounts.kt")
+
+tasks.named("preBuild") {
+    doFirst {
+        check(bindings.isFile) {
+            "Missing Accounts bindings. Run 'cargo codegen native accounts' from rust/."
+        }
     }
 }
 

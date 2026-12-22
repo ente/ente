@@ -8,10 +8,15 @@ final class AccountModel: ObservableObject {
         willSet { authentication?.retire() }
     }
     @Published private(set) var loading = false
-    @Published private(set) var error: String?
+    @Published var error: Failure?
     @Published var revocationFailed = false
     private let store: LoginStore
     private let server: String?
+
+    struct Failure {
+        let message: String
+        let damagedLogin: SavedLogin?
+    }
 
     var logins: [SavedLogin] { snapshot?.logins ?? [] }
     var activeLogin: SavedLogin? {
@@ -75,7 +80,14 @@ final class AccountModel: ObservableObject {
         if login.paused {
             reauthenticate(login)
         } else {
-            await update { try await store.select(login.id) }
+            await update {
+                do {
+                    try await store.select(login.id)
+                } catch AuthenticationError.Corrupt {
+                    self.error = Failure(
+                        message: Strings.damagedLogin(login.email), damagedLogin: login)
+                }
+            }
         }
     }
 
@@ -101,12 +113,16 @@ final class AccountModel: ObservableObject {
             snapshot = next
             if next.logins.isEmpty && next.signup == nil { addAccount() }
         } catch {
-            self.error =
-                switch error {
-                case AuthenticationError.Locked: Strings.unlockDevice
-                case AuthenticationError.Corrupt: Strings.savedAccountsDamaged
-                default: Strings.savedAccountsUnavailable
-                }
+            self.error = Failure(message: Self.storageMessage(error), damagedLogin: nil)
+        }
+    }
+
+    static func storageMessage(_ error: Error) -> String {
+        switch error {
+        case AuthenticationError.Locked: Strings.unlockDevice
+        case AuthenticationError.Corrupt: Strings.savedAccountsDamaged
+        case AuthenticationError.RestartRequired: Strings.sessionExpired
+        default: Strings.savedAccountsUnavailable
         }
     }
 }

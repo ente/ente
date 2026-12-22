@@ -157,7 +157,7 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
     val activity = LocalContext.current as ComponentActivity
     var unlocked by remember { mutableStateOf(false) }
     var words by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
     val prompt =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == Activity.RESULT_OK) unlocked = true else back()
@@ -186,7 +186,7 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
                                     code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
                             )
                                 back()
-                            else failed = true
+                            else failure = message.toString()
                         }
                     },
                 )
@@ -194,7 +194,7 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
             val lock = activity.getSystemService(KeyguardManager::class.java)
             @Suppress("DEPRECATION")
             val intent = lock.createConfirmDeviceCredentialIntent(Strings.showRecoveryKey, null)
-            if (intent == null) failed = true else prompt.launch(intent)
+            if (intent == null) failure = Strings.devicePasscodeRequired else prompt.launch(intent)
         }
         onDispose { cancellation.cancel() }
     }
@@ -209,17 +209,17 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
         LaunchedEffect(login.id) {
             try {
                 words = model.recoveryWords(login)
-            } catch (_: AuthenticationException) {
-                failed = true
+            } catch (error: AuthenticationException) {
+                failure = error.storageMessage
             }
         }
         words?.let { key -> Box(Modifier.safeDrawingPadding()) { RecoveryKeyScreen(key, back) } }
     }
-    if (failed) {
+    failure?.let { message ->
         AlertDialog(
             onDismissRequest = back,
             title = { Text(Strings.recoveryKeyUnavailable) },
-            text = { Text(Strings.devicePasscodeRequired) },
+            text = { Text(message) },
             confirmButton = { TextButton(onClick = back) { Text(Strings.ok) } },
         )
     }

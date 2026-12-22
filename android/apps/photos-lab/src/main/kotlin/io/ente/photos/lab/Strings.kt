@@ -37,6 +37,10 @@ internal object Strings {
     const val sessionExpired = "Session expired"
     const val logInAgain = "Log in again"
     const val logout = "Log out"
+    const val remove = "Remove"
+
+    fun damagedLogin(email: String) =
+        "The saved login for $email is damaged. Remove it from this device?"
 
     fun logOutOf(email: String) = "Log out of $email?"
 

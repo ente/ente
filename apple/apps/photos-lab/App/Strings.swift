@@ -2,6 +2,7 @@ enum Strings {
     static let appName = "Photos Lab"
 
     static let back = "Back"
+    static let cancel = "Cancel"
     static let continueLabel = "Continue"
     static let dismiss = "Dismiss"
     static let done = "Done"
@@ -33,6 +34,10 @@ enum Strings {
     static let sessionExpired = "Session expired"
     static let logInAgain = "Log in again"
     static let logout = "Log out"
+    static let remove = "Remove"
+    static func damagedLogin(_ email: String) -> String {
+        "The saved login for \(email) is damaged. Remove it from this device?"
+    }
     static func logOutOf(_ email: String) -> String { "Log out of \(email)?" }
     static let revocationFailed = "Signed out locally. Check active sessions on another device."
 
@@ -70,7 +75,6 @@ enum Strings {
     static let confirmSavedRecoveryKey = "I have saved my recovery key"
     static let showRecoveryKey = "Show recovery key"
     static let recoveryKeyUnavailable = "Could not show recovery key"
-    static let devicePasscodeRequired = "Make sure a device passcode is set and try again."
 
     static let finishSignup = "Finish creating your account"
     static let resumeSignup = "Resume signup"

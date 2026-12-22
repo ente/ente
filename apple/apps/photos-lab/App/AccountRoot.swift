@@ -16,9 +16,6 @@ struct AccountRoot: View {
                     Text(Strings.revocationFailed)
                     Button(Strings.dismiss) { account.revocationFailed = false }
                 }
-                if let error = account.error {
-                    Text(error).padding()
-                }
                 if let form = account.authentication {
                     AuthenticationPage(authentication: form, onClose: account.closeForm)
                         .id(ObjectIdentifier(form))
@@ -48,5 +45,22 @@ struct AccountRoot: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(palette.text)
         .background(palette.background.ignoresSafeArea())
+        .alert(
+            Strings.accounts,
+            isPresented: Binding(
+                get: { account.error != nil }, set: { if !$0 { account.error = nil } }),
+            presenting: account.error
+        ) { failure in
+            if let login = failure.damagedLogin {
+                Button(Strings.remove, role: .destructive) {
+                    Task { await account.logout(login.id) }
+                }
+                Button(Strings.cancel, role: .cancel) {}
+            } else {
+                Button(Strings.ok, role: .cancel) {}
+            }
+        } message: { failure in
+            Text(failure.message)
+        }
     }
 }
