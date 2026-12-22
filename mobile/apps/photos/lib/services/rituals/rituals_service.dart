@@ -469,9 +469,13 @@ class RitualsService {
   }
 
   Future<void> _scheduleRitualNotifications(Ritual ritual) async {
-    if (!ritual.remindersEnabled) {
+    if (!ritual.remindersEnabled ||
+        !_hasAnyEnabledRitualDays(ritual.daysOfWeek)) {
+      final reason = ritual.remindersEnabled
+          ? "no scheduled days"
+          : "reminders disabled";
       _logger.info(
-        "Clearing scheduled notifications for ritual ${ritual.id} (reminders disabled)",
+        "Clearing scheduled notifications for ritual ${ritual.id} ($reason)",
       );
       await NotificationService.instance.clearAllScheduledNotifications(
         containingPayload: ritual.id,
