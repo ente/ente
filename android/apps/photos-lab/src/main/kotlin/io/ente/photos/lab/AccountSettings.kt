@@ -163,7 +163,15 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
             if (it.resultCode == Activity.RESULT_OK) unlocked = true else back()
         }
     BackHandler(onBack = back)
-    DisposableEffect(Unit) {
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && unlocked) {
+                unlocked = false
+                words = null
+                back()
+            }
+        }
+        activity.lifecycle.addObserver(observer)
         val cancellation = CancellationSignal()
         if (Build.VERSION.SDK_INT >= 30) {
             BiometricPrompt.Builder(activity)
@@ -196,16 +204,12 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
             val intent = lock.createConfirmDeviceCredentialIntent(Strings.showRecoveryKey, null)
             if (intent == null) failure = Strings.devicePasscodeRequired else prompt.launch(intent)
         }
-        onDispose { cancellation.cancel() }
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+            cancellation.cancel()
+        }
     }
     if (unlocked) {
-        DisposableEffect(activity) {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) back()
-            }
-            activity.lifecycle.addObserver(observer)
-            onDispose { activity.lifecycle.removeObserver(observer) }
-        }
         LaunchedEffect(login.id) {
             try {
                 words = model.recoveryWords(login)

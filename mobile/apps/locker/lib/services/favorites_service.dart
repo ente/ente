@@ -201,21 +201,18 @@ class FavoritesService {
       if (file.ownerID != _config.getUserID() &&
           file.hash != null &&
           _cachedFavFileHashes.containsKey(file.hash!)) {
-        final favFiles = await _db.getFilesInCollection(favCollection);
-        final favFile = favFiles.firstWhere(
-          (f) => f.uploadedFileID == _cachedFavFileHashes[file.hash!],
-          orElse: () => file,
-        );
-        file = favFile;
+        file =
+            await _db.getUploadedFile(
+              _cachedFavFileHashes[file.hash!]!,
+              favCollection.id,
+            ) ??
+            file;
       }
 
       if (file.collectionID != favCollection.id) {
-        final favFiles = await _db.getFilesInCollection(favCollection);
-        final favFile = favFiles.firstWhere(
-          (f) => f.uploadedFileID == file.uploadedFileID,
-          orElse: () => file,
-        );
-        file = favFile;
+        file =
+            await _db.getUploadedFile(file.uploadedFileID!, favCollection.id) ??
+            file;
       }
 
       final currentCollections = await _collectionService.getCollectionsForFile(

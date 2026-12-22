@@ -1,1 +1,1 @@
-- Added Back buttons to the Duplicates and Large files screens so you can return to the previous view.
+- Added Back buttons to the Duplicates and Large files screens.

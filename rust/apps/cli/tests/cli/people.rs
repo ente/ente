@@ -82,13 +82,13 @@ fn people_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_curso
     let unnamed = person(&key, "unnamed", 600, &json!({"name": ""}));
     let not_synced = "no local people data; run the command online first";
     let full = page(&mut server, 0, &deleted, 2);
-    let cut_off = failing_page(&mut server, 499);
+    let cut_off = failing_page(&mut server, 500);
 
     failure(&home.run(&["photos", "people", "list"]));
     assert!(failure(&home.run(&["--offline", "photos", "people", "list"])).contains(not_synced));
     cut_off.assert();
     cut_off.remove();
-    let rest = page(&mut server, 499, &[deleted[499].clone(), ada, unnamed], 1);
+    let rest = page(&mut server, 500, &[ada, unnamed], 1);
     let caught_up = page(&mut server, 600, &[], 2);
 
     for selector in ["Ada", "ada"] {
@@ -112,7 +112,7 @@ fn people_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_curso
     caught_up.remove();
 
     let later = page(&mut server, 600, &tombstones(601..=1100), 1);
-    let later_cut_off = failing_page(&mut server, 1099);
+    let later_cut_off = failing_page(&mut server, 1100);
     failure(&home.run(&["photos", "people", "list"]));
     assert_eq!(
         home.json(&["--offline", "photos", "people", "list"]),
@@ -120,7 +120,7 @@ fn people_sync_restarts_an_unfinished_first_sync_and_then_resumes_from_its_curso
     );
     later_cut_off.assert();
     later_cut_off.remove();
-    let resumed = page(&mut server, 1099, &[], 1);
+    let resumed = page(&mut server, 1100, &[], 1);
     assert_eq!(home.json(&["photos", "people", "list"]), json!([]));
 
     albums.assert();

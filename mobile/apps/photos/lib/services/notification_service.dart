@@ -398,7 +398,7 @@ class NotificationService {
     bool logSchedule = true,
   }) async {
     try {
-      await _ensurePluginInitialized();
+      if (!await hasGrantedPermissions()) return false;
       if (logSchedule) {
         _logger.info(
           "Scheduling notification with: $title, $message, $channelID, $channelName, $payload",

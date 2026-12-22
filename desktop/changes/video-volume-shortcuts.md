@@ -1,1 +1,1 @@
-- Use the Up and Down arrow keys to adjust video volume in 5% steps. - @y9ndra
+- Added Up and Down arrow key shortcuts to adjust video volume in 5% steps. - @y9ndra

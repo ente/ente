@@ -1,10 +1,23 @@
+import { nullToUndefined } from "ente-utils/transform";
 import { z } from "zod";
-import type { AuthenticatorEntityDiffResponse } from "./remote";
 
 export const EncryptedEntity = z.object({
     id: z.string(),
     encryptedData: z.string(),
     header: z.string(),
+});
+
+const RemoteAuthenticatorEntityChange = z.object({
+    id: z.string(),
+    encryptedData: z.string().nullable(),
+    header: z.string().nullable(),
+    isDeleted: z.boolean(),
+    updatedAt: z.number(),
+});
+
+export const AuthenticatorEntityDiffResponse = z.object({
+    diff: z.array(RemoteAuthenticatorEntityChange),
+    timestamp: z.number().nullish().transform(nullToUndefined),
 });
 
 export const applyDiffPage = (
@@ -26,8 +39,5 @@ export const applyDiffPage = (
         else entities.set(change.id, EncryptedEntity.parse(change));
     }
 
-    const hasMore = diff.length >= limit;
-    if (hasMore && diff.every((change) => change.updatedAt === newest))
-        throw new Error("Auth sync page shares a single timestamp");
-    return { entities, nextCursor: hasMore ? newest - 1 : newest, hasMore };
+    return { entities, nextCursor: newest, hasMore: diff.length >= limit };
 };

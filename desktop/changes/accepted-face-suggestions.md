@@ -1,1 +1,0 @@
-- Accepted suggestions now include previously rejected faces.

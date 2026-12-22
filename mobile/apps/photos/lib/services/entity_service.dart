@@ -142,7 +142,7 @@ class EntityService {
     if (result.isEmpty) {
       return prevFetchCount;
     }
-    final bool hasMoreItems = result.length == fetchLimit;
+    final bool hasMoreItems = result.length >= fetchLimit;
     _logger.info("${result.length} entries of type $type fetched");
     final maxSyncTime = result.map((e) => e.updatedAt).reduce(max);
     final List<String> deletedIDs = result

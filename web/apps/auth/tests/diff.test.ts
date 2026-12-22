@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyDiffPage } from "../src/services/extension-diff";
+import { applyDiffPage } from "../src/services/diff";
 
 const change = (id: string, updatedAt: number) => ({
     id,
@@ -21,21 +21,17 @@ test("rejects any row at or before the saved cursor", () => {
         ).toThrow("Invalid Auth sync cursor");
 });
 
-test("rejects a full page with a single timestamp", () => {
-    expect(() =>
-        applyDiffPage(new Map(), [change("a", 11), change("b", 11)], 10, 2),
-    ).toThrow("single timestamp");
-});
-
-test("a full page replays the newest timestamp across the boundary", () => {
-    const page = applyDiffPage(
-        new Map(),
+test("a full or tied page advances to its maximum timestamp", () => {
+    for (const rows of [
         [change("a", 1000), change("b", 11)],
-        10,
-        2,
-    );
-    expect(page.hasMore).toBe(true);
-    expect(page.nextCursor).toBe(999);
+        [change("a", 11), change("b", 1000), change("c", 1000)],
+        [change("a", 11), change("b", 11)],
+    ]) {
+        const expected = Math.max(...rows.map((row) => row.updatedAt));
+        const page = applyDiffPage(new Map(), rows, 10, 2);
+        expect(page.hasMore).toBe(true);
+        expect(page.nextCursor).toBe(expected);
+    }
 });
 
 test("a deletion removes the entity and advances the cursor without changing the saved snapshot", () => {
