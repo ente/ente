@@ -2913,6 +2913,10 @@
     {
       "title": "Tableau"
     },
+	{
+      "title": "Tactical RMM",
+      "slug": "tacticalrmm"
+    },
     {
       "title": "Tally.so",
       "slug": "tally_so",
