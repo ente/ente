@@ -2,11 +2,14 @@ package collections
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"testing"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/repo"
+	"github.com/ente/museum/pkg/utils/crypto"
 	"github.com/stretchr/testify/require"
 )
 
@@ -163,6 +166,61 @@ func TestPendingShareSyncsAsOneRemovalWithoutKeys(t *testing.T) {
 	changes, err = collectionRepo.GetCollectionsSharedWithUser(shareeID, 2, ente.Photos, nil)
 	require.NoError(t, err)
 	require.Empty(t, changes)
+}
+
+func TestPendingShareKeysAndAccess(t *testing.T) {
+	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
+	controller := newBatchShareTestController(db, collectionRepo)
+	controller.UserRepo = &repo.UserRepository{DB: db}
+	albumID := createShareTestCollection(t, collectionRepo, ownerID)
+	classical := base64.StdEncoding.EncodeToString([]byte("album key"))
+	require.NoError(t, collectionRepo.Share(albumID, ownerID, shareeID, classical, "pq-key", ente.ADMIN, 2))
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
+		WHERE collection_id = $2`, ownerID, albumID)
+	require.NoError(t, err)
+
+	invitation := func(acceptsPQ bool) ente.PendingShare {
+		t.Helper()
+		shares, err := controller.GetPendingShares(t.Context(), shareeID, acceptsPQ)
+		require.NoError(t, err)
+		require.Len(t, shares, 1)
+		return shares[0]
+	}
+	legacy := invitation(false)
+	require.Equal(t, classical, legacy.EncryptedKey)
+	require.Empty(t, legacy.PQEncryptedKey)
+	require.Empty(t, legacy.PQWrappedEncryptedKey)
+	pq := invitation(true)
+	require.Equal(t, "pq-key", pq.PQEncryptedKey)
+	require.Empty(t, pq.EncryptedKey)
+	require.Empty(t, pq.PQWrappedEncryptedKey)
+
+	require.NoError(t, controller.UserRepo.SetKeyAttributes(shareeID, ente.KeyAttributes{
+		KEKSalt: "salt", EncryptedKey: "key", KeyDecryptionNonce: "nonce", PublicKey: "public-key",
+		EncryptedSecretKey: "secret-key", SecretKeyDecryptionNonce: "secret-nonce", MemLimit: 1, OpsLimit: 1,
+	}))
+	key, publicKey := testutil.PQKeyPair(t)
+	_, err = controller.UserRepo.SetPQKeyAttributesIfAbsent(shareeID, ente.PQKeyAttributes{
+		PublicKey: publicKey, EncryptedSecretKey: "pq-secret-key", SecretKeyDecryptionNonce: "pq-secret-nonce",
+	})
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collection_shares SET pq_encrypted_key = NULL WHERE collection_id = $1`, albumID)
+	require.NoError(t, err)
+	wrapped := invitation(true)
+	require.Empty(t, wrapped.EncryptedKey)
+	require.Empty(t, wrapped.PQEncryptedKey)
+	opened, err := testutil.OpenPQ(key, wrapped.PQWrappedEncryptedKey, crypto.PQInfoCollectionKeyWrapped, crypto.PQAAD(albumID))
+	require.NoError(t, err)
+	require.Equal(t, "album key", string(opened))
+
+	_, _, err = controller.GetDiffV2(newBatchShareTestContext(shareeID), albumID, shareeID, 0, false)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.NoError(t, collectionRepo.UnShare(albumID, shareeID))
+	shares, err := controller.GetPendingShares(t.Context(), shareeID, true)
+	require.NoError(t, err)
+	require.Empty(t, shares)
+	_, _, err = controller.GetDiffV2(newBatchShareTestContext(shareeID), albumID, shareeID, 0, false)
+	require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
 func TestUnshareEmitsOneRedactedTombstone(t *testing.T) {

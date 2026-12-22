@@ -117,3 +117,63 @@ func TestPhotoActivityRecipientsRequireAcceptedShares(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int64{owner}, recipients)
 }
+
+func TestGetPendingCollectionShares(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	collections.SecretEncryptionKey = testutil.SecretEncryptionKey()
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	deleted := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "deleted@example.com", CreationTime: 1})
+	invite := func(ownerID, inviterID, recipientID int64) int64 {
+		t.Helper()
+		album := insertObjectTestCollection(t, db, ownerID)
+		_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+			acceptance_status, encrypted_key, role_type, shared_at, updation_time)
+			VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album, ownerID, recipientID, inviterID)
+		require.NoError(t, err)
+		return album
+	}
+
+	direct := invite(owner, owner, recipient)
+	byAdmin := invite(owner, admin, recipient)
+	_, err := db.Exec(`UPDATE collections SET name = NULL, encrypted_name = 'encrypted-name',
+		name_decryption_nonce = 'nonce', updation_time = 4 WHERE collection_id = $1`, byAdmin)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collection_shares SET encrypted_key = NULL, pq_encrypted_key = 'pq-key',
+		role_type = 'COLLABORATOR' WHERE collection_id = $1`, byAdmin)
+	require.NoError(t, err)
+
+	invite(owner, owner, admin)
+	invite(deleted, owner, recipient)
+	invite(owner, deleted, recipient)
+	require.NoError(t, (&UserRepository{DB: db}).Delete(deleted))
+	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'ACCEPTED' WHERE collection_id = $1`, invite(owner, owner, recipient))
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET is_deleted = TRUE WHERE collection_id = $1`, invite(owner, owner, recipient))
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id = $1`, invite(owner, owner, recipient))
+	require.NoError(t, err)
+
+	shares, err := collections.GetPendingCollectionShares(t.Context(), recipient)
+	require.NoError(t, err)
+	albumOwner := ente.CollectionUser{ID: owner, Email: "collection-membership-owner@ente.com"}
+	sharedAt := int64(2)
+	require.ElementsMatch(t, []PendingCollectionShare{
+		{
+			Collection: ente.Collection{ID: direct, Type: "album", Owner: albumOwner, Name: "Test collection",
+				EncryptedKey: "share-key", SharedAt: &sharedAt, UpdationTime: 3},
+			InvitedBy: ente.BasicUser{ID: owner, Email: "collection-membership-owner@ente.com"}, Role: ente.VIEWER,
+		},
+		{
+			Collection: ente.Collection{ID: byAdmin, Type: "album", Owner: albumOwner, EncryptedName: "encrypted-name",
+				NameDecryptionNonce: "nonce", PQEncryptedKey: "pq-key", SharedAt: &sharedAt, UpdationTime: 4},
+			InvitedBy: ente.BasicUser{ID: admin, Email: "admin@example.com"}, Role: ente.COLLABORATOR,
+		},
+	}, shares)
+
+	require.NoError(t, collections.UnShare(direct, recipient))
+	require.NoError(t, collections.UnShare(byAdmin, recipient))
+	shares, err = collections.GetPendingCollectionShares(t.Context(), recipient)
+	require.NoError(t, err)
+	require.Equal(t, []PendingCollectionShare{}, shares)
+}

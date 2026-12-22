@@ -67,6 +67,23 @@ type CollectionUser struct {
 	Role CollectionParticipantRole `json:"role"`
 }
 
+type PendingShare struct {
+	ID                    int64                     `json:"id"`
+	Owner                 BasicUser                 `json:"owner"`
+	InvitedBy             BasicUser                 `json:"invitedBy"`
+	Role                  CollectionParticipantRole `json:"role"`
+	Type                  string                    `json:"type"`
+	Attributes            struct{}                  `json:"attributes"`
+	Name                  string                    `json:"name,omitempty"`
+	EncryptedName         string                    `json:"encryptedName,omitempty"`
+	NameDecryptionNonce   string                    `json:"nameDecryptionNonce,omitempty"`
+	EncryptedKey          string                    `json:"encryptedKey,omitempty"`
+	PQEncryptedKey        string                    `json:"pqEncryptedKey,omitempty"`
+	PQWrappedEncryptedKey string                    `json:"pqWrappedEncryptedKey,omitempty"`
+	SharedAt              *int64                    `json:"sharedAt"`
+	UpdationTime          int64                     `json:"updationTime"`
+}
+
 type CollectionAttributes struct {
 	EncryptedPath       string `json:"encryptedPath,omitempty"`
 	PathDecryptionNonce string `json:"pathDecryptionNonce,omitempty"`

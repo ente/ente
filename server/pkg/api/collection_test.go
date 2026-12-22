@@ -3,13 +3,16 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/internal/testutil"
 	"github.com/ente/museum/pkg/controller/collections"
+	"github.com/ente/museum/pkg/repo"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -114,4 +117,54 @@ func TestDeletedSharedCollectionResponseShape(t *testing.T) {
 	if string(encoded) != want {
 		t.Fatalf("deleted shared collection response = %s, want %s", encoded, want)
 	}
+}
+
+func TestGetV2PendingShareResponse(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	owner := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "owner@example.com", CreationTime: 1})
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	collectionRepo := &repo.CollectionRepository{DB: db, SecretEncryptionKey: testutil.SecretEncryptionKey()}
+	album, err := collectionRepo.Create(ente.Collection{
+		Owner: ente.CollectionUser{ID: owner}, App: string(ente.Photos), Type: "favorites",
+		EncryptedKey: "owner-key", KeyDecryptionNonce: "nonce", Name: "Favorites", UpdationTime: 1,
+	})
+	require.NoError(t, err)
+
+	h := &CollectionHandler{Controller: &collections.CollectionController{CollectionRepo: collectionRepo}}
+	router := gin.New()
+	router.GET("/collections", h.Get)
+	router.GET("/collections/v2", h.GetV2)
+	get := func(path string, app ente.App) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Auth-User-ID", "2")
+		req.Header.Set("X-Client-Package", "io.ente."+string(app))
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, req)
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		return recorder.Body.String()
+	}
+	const syncPath = "/collections/v2?sinceTime=10"
+	const withPending = syncPath + "&includePendingShares=true"
+	require.JSONEq(t, `{"collections":[],"pendingShares":[]}`, get(withPending, ente.Photos))
+
+	_, err = db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+		acceptance_status, encrypted_key, role_type, shared_at, updation_time)
+		VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album.ID, owner, recipient, admin)
+	require.NoError(t, err)
+
+	const ordinary = `{"collections":[]}`
+	require.JSONEq(t, ordinary, get(syncPath, ente.Photos))
+	require.JSONEq(t, ordinary, get(syncPath+"&includePendingShares=false", ente.Photos))
+	require.JSONEq(t, ordinary, get("/collections?sinceTime=10&includePendingShares=true", ente.Photos))
+	require.JSONEq(t, ordinary, get(withPending, ente.Locker))
+	require.JSONEq(t, fmt.Sprintf(`{"collections":[],"pendingShares":[{
+		"id":%d,"type":"favorites","attributes":{},"name":"Favorites","encryptedKey":"share-key",
+		"owner":{"id":1,"email":"owner@example.com"},"invitedBy":{"id":3,"email":"admin@example.com"},
+		"role":"VIEWER","sharedAt":2,"updationTime":3
+	}]}`, album.ID), get(withPending, ente.Photos))
 }
