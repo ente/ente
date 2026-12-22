@@ -1,1 +1,1 @@
-- Added the option to resend an email code after 30 seconds without losing any digits already entered.
+- Added the option to resend an email code after 30 seconds.
