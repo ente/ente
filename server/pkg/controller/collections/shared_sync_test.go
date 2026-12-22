@@ -13,13 +13,18 @@ import (
 func TestSharedCollectionSyncReturnsShareesForEachCollection(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
 	otherID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "other@example.com", CreationTime: 1})
+	pendingID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "pending@example.com", CreationTime: 1})
 	first := createShareTestCollection(t, collectionRepo, ownerID)
 	second := createShareTestCollection(t, collectionRepo, ownerID)
 	addShareTestShare(t, collectionRepo, first, ownerID, shareeID, ente.VIEWER)
-	addShareTestShare(t, collectionRepo, second, ownerID, shareeID, ente.VIEWER)
+	addShareTestShare(t, collectionRepo, second, ownerID, shareeID, ente.ADMIN)
 	addShareTestShare(t, collectionRepo, first, ownerID, otherID, ente.ADMIN)
 	addShareTestShare(t, collectionRepo, second, ownerID, otherID, ente.ADMIN)
 	require.NoError(t, collectionRepo.UnShare(second, otherID))
+	addShareTestShare(t, collectionRepo, first, ownerID, pendingID, ente.VIEWER)
+	addShareTestShare(t, collectionRepo, second, ownerID, pendingID, ente.VIEWER)
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING' WHERE to_user_id = $1`, pendingID)
+	require.NoError(t, err)
 
 	collections, err := collectionRepo.GetCollectionsSharedWithUser(shareeID, 0, ente.Photos, nil)
 	require.NoError(t, err)
@@ -30,7 +35,10 @@ func TestSharedCollectionSyncReturnsShareesForEachCollection(t *testing.T) {
 	}
 	viewer := ente.CollectionUser{ID: shareeID, Email: "sharee@example.com", Role: ente.VIEWER}
 	require.ElementsMatch(t, []ente.CollectionUser{viewer, {ID: otherID, Email: "other@example.com", Role: ente.ADMIN}}, shareesByCollection[first])
-	require.ElementsMatch(t, []ente.CollectionUser{viewer}, shareesByCollection[second])
+	require.ElementsMatch(t, []ente.CollectionUser{
+		{ID: shareeID, Email: "sharee@example.com", Role: ente.ADMIN},
+		{ID: pendingID, Email: "pending@example.com", Role: ente.VIEWER},
+	}, shareesByCollection[second])
 }
 
 func TestSharedCollectionSyncUsesShareAndCollectionChanges(t *testing.T) {
@@ -247,7 +255,7 @@ func TestSharingDetailsIncludeShareeMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	shareeView, err := collectionRepo.WithSharingDetailsForUser(collection, shareeID)
+	shareeView, err := collectionRepo.WithSharingDetailsForUser(collection, shareeID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +266,7 @@ func TestSharingDetailsIncludeShareeMetadata(t *testing.T) {
 		t.Fatalf("sharee sharedAt missing or wrong, want 5")
 	}
 
-	ownerView, err := collectionRepo.WithSharingDetailsForUser(collection, ownerID)
+	ownerView, err := collectionRepo.WithSharingDetailsForUser(collection, ownerID, true)
 	if err != nil {
 		t.Fatal(err)
 	}

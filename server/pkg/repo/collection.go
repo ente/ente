@@ -94,8 +94,8 @@ func (repo *CollectionRepository) Get(collectionID int64) (ente.Collection, erro
 	return c, nil
 }
 
-func (repo *CollectionRepository) WithSharingDetailsForUser(c ente.Collection, actorUserID int64) (ente.Collection, error) {
-	sharees, err := repo.GetSharees(c.ID)
+func (repo *CollectionRepository) WithSharingDetailsForUser(c ente.Collection, actorUserID int64, includePending bool) (ente.Collection, error) {
+	sharees, err := repo.GetSharees(c.ID, includePending)
 	if err != nil {
 		return ente.Collection{}, stacktrace.Propagate(err, "failed to get sharees info")
 	}
@@ -120,8 +120,10 @@ func (repo *CollectionRepository) WithSharingDetailsForUser(c ente.Collection, a
 	if actorUserID != c.Owner.ID {
 		var encryptedKey, pqEncryptedKey sql.NullString
 		var sharedAt sql.NullInt64
-		err := repo.DB.QueryRow(`SELECT encrypted_key, pq_encrypted_key, magic_metadata, shared_at FROM collection_shares WHERE collection_id = $1 AND to_user_id = $2 AND is_deleted = $3`,
-			c.ID, actorUserID, false).Scan(&encryptedKey, &pqEncryptedKey, &c.SharedMagicMetadata, &sharedAt)
+		err := repo.DB.QueryRow(`SELECT encrypted_key, pq_encrypted_key, magic_metadata, shared_at
+			FROM collection_shares
+			WHERE collection_id = $1 AND to_user_id = $2 AND NOT is_deleted AND acceptance_status = 'ACCEPTED'`,
+			c.ID, actorUserID).Scan(&encryptedKey, &pqEncryptedKey, &c.SharedMagicMetadata, &sharedAt)
 		if err != nil {
 			return ente.Collection{}, stacktrace.Propagate(err, "failed to fetch sharee encrypted key")
 		}
@@ -285,6 +287,7 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 		INNER JOIN collection_shares
 			ON collections.collection_id = collection_shares.collection_id
 		WHERE collection_shares.to_user_id = $1
+			AND (collection_shares.is_deleted OR collection_shares.acceptance_status = 'ACCEPTED')
 			AND (collection_shares.is_deleted = TRUE OR collections.is_deleted = TRUE OR users.encrypted_email IS NOT NULL)
 			AND collections.app = $3
 			AND (
@@ -348,14 +351,18 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 	}
 
 	collectionIDs := make([]int64, 0, len(collections))
+	var adminCollectionIDs []int64
 	for _, collection := range collections {
 		if collection.IsDeleted {
 			continue
 		}
 		collectionIDs = append(collectionIDs, collection.ID)
+		if shareeRoleByCollection[collection.ID] == ente.ADMIN {
+			adminCollectionIDs = append(adminCollectionIDs, collection.ID)
+		}
 	}
 	if len(collectionIDs) > 0 {
-		shareesByCollection, err := repo.getShareesForCollections(collectionIDs)
+		shareesByCollection, err := repo.getShareesForCollections(collectionIDs, adminCollectionIDs)
 		if err != nil {
 			return collections, stacktrace.Propagate(err, "failed to get sharees")
 		}
@@ -1245,13 +1252,14 @@ func (repo *CollectionRepository) GetPhotoActivityRecipients(ctx context.Context
 	return recipients, stacktrace.Propagate(err, "")
 }
 
-func (repo *CollectionRepository) getShareesForCollections(collectionIDs []int64) (map[int64][]ente.CollectionUser, error) {
+func (repo *CollectionRepository) getShareesForCollections(collectionIDs, includePendingFor []int64) (map[int64][]ente.CollectionUser, error) {
 	rows, err := repo.DB.Query(`
 		SELECT collection_shares.collection_id, users.user_id, users.encrypted_email, users.email_decryption_nonce, collection_shares.role_type
 		FROM users
 		INNER JOIN collection_shares ON collection_shares.to_user_id = users.user_id
-		WHERE collection_shares.collection_id = ANY($1) AND collection_shares.is_deleted = FALSE AND users.encrypted_email IS NOT NULL`,
-		pq.Array(collectionIDs))
+		WHERE collection_shares.collection_id = ANY($1) AND collection_shares.is_deleted = FALSE AND users.encrypted_email IS NOT NULL
+			AND (collection_shares.acceptance_status = 'ACCEPTED' OR collection_shares.collection_id = ANY($2))`,
+		pq.Array(collectionIDs), pq.Array(includePendingFor))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -1280,8 +1288,12 @@ func (repo *CollectionRepository) getShareesForCollections(collectionIDs []int64
 	return sharees, nil
 }
 
-func (repo *CollectionRepository) GetSharees(cID int64) ([]ente.CollectionUser, error) {
-	shareesByCollection, err := repo.getShareesForCollections([]int64{cID})
+func (repo *CollectionRepository) GetSharees(cID int64, includePending bool) ([]ente.CollectionUser, error) {
+	var includePendingFor []int64
+	if includePending {
+		includePendingFor = []int64{cID}
+	}
+	shareesByCollection, err := repo.getShareesForCollections([]int64{cID}, includePendingFor)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}

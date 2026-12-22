@@ -397,7 +397,7 @@ func (c *CollectionController) UnShare(ctx *gin.Context, cID int64, fromUserID i
 		return nil, err
 	}
 
-	sharees, err := c.CollectionRepo.GetSharees(cID)
+	sharees, err := c.CollectionRepo.GetSharees(cID, true)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -654,14 +654,14 @@ func (c *CollectionController) DisableSharedURL(ctx *gin.Context, userID int64, 
 }
 
 func (c *CollectionController) GetSharees(ctx *gin.Context, cID int64, userID int64) ([]ente.CollectionUser, error) {
-	_, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
+	resp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
 		CollectionID: cID,
 		ActorUserID:  userID,
 	})
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "Access check failed")
 	}
-	sharees, err := c.CollectionRepo.GetSharees(cID)
+	sharees, err := c.CollectionRepo.GetSharees(cID, canModerate(*resp.Role))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}

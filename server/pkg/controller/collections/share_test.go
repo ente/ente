@@ -1171,7 +1171,7 @@ func TestGetShareesReturnsActiveShareesAndNonNilEmptySlice(t *testing.T) {
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
 	otherCollectionID := createShareTestCollection(t, collectionRepo, ownerID)
 
-	emptySharees, err := collectionRepo.GetSharees(collectionID)
+	emptySharees, err := collectionRepo.GetSharees(collectionID, true)
 	require.NoError(t, err)
 	require.NotNil(t, emptySharees)
 	require.Empty(t, emptySharees)
@@ -1186,10 +1186,80 @@ func TestGetShareesReturnsActiveShareesAndNonNilEmptySlice(t *testing.T) {
 	_, err = db.Exec(`UPDATE users SET encrypted_email = NULL, email_decryption_nonce = NULL WHERE user_id = $1`, scrubbedID)
 	require.NoError(t, err)
 
-	sharees, err := collectionRepo.GetSharees(collectionID)
+	sharees, err := collectionRepo.GetSharees(collectionID, true)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []ente.CollectionUser{
 		{ID: shareeID, Email: "sharee@example.com", Role: ente.VIEWER},
 		{ID: adminID, Email: "admin@example.com", Role: ente.ADMIN},
 	}, sharees)
+}
+
+func TestPendingShareeVisibility(t *testing.T) {
+	db, collectionRepo, ownerID, viewerID := setupCollectionShareTest(t)
+	controller := newBatchShareTestController(db, collectionRepo)
+	controller.CastRepo = &castRepo.Repository{DB: db}
+	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
+	adminID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	collaboratorID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "collaborator@example.com", CreationTime: 1})
+	pendingID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 5, Email: "pending@example.com", CreationTime: 1})
+	accepted := []ente.CollectionUser{
+		{ID: viewerID, Email: "sharee@example.com", Role: ente.VIEWER},
+		{ID: adminID, Email: "admin@example.com", Role: ente.ADMIN},
+		{ID: collaboratorID, Email: "collaborator@example.com", Role: ente.COLLABORATOR},
+	}
+	for _, user := range accepted {
+		addShareTestShare(t, collectionRepo, collectionID, ownerID, user.ID, user.Role)
+	}
+	addShareTestShare(t, collectionRepo, collectionID, ownerID, pendingID, ente.VIEWER)
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING'
+		WHERE collection_id = $1 AND to_user_id = $2`, collectionID, pendingID)
+	require.NoError(t, err)
+	addShareTestShare(t, collectionRepo, collectionID, ownerID, pendingID, ente.ADMIN)
+	all := append(accepted, ente.CollectionUser{ID: pendingID, Email: "pending@example.com", Role: ente.ADMIN})
+
+	for _, tc := range []struct {
+		name   string
+		userID int64
+		want   []ente.CollectionUser
+	}{
+		{"owner", ownerID, all},
+		{"admin", adminID, all},
+		{"viewer", viewerID, accepted},
+		{"collaborator", collaboratorID, accepted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := newBatchShareTestContext(tc.userID)
+			sharees, err := controller.GetSharees(ctx, collectionID, tc.userID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tc.want, sharees)
+			detail, err := controller.GetCollection(ctx, tc.userID, collectionID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tc.want, detail.Sharees)
+			var synced []ente.Collection
+			if tc.userID == ownerID {
+				synced, err = controller.GetOwnedV2(ownerID, 0, ente.Photos, nil)
+			} else {
+				synced, err = controller.GetSharedWith(tc.userID, 0, ente.Photos, nil, false)
+			}
+			require.NoError(t, err)
+			require.Len(t, synced, 1)
+			assert.ElementsMatch(t, tc.want, synced[0].Sharees)
+		})
+	}
+
+	changes, err := collectionRepo.GetCollectionsSharedWithUser(pendingID, 0, ente.Photos, nil)
+	require.NoError(t, err)
+	for _, change := range changes {
+		require.True(t, change.IsDeleted)
+		require.Empty(t, change.Sharees)
+	}
+	album, err := collectionRepo.Get(collectionID)
+	require.NoError(t, err)
+	_, err = collectionRepo.WithSharingDetailsForUser(album, pendingID, false)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	_, err = controller.GetSharees(newBatchShareTestContext(pendingID), collectionID, pendingID)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	remaining, err := controller.UnShare(newBatchShareTestContext(adminID), collectionID, adminID, "pending@example.com")
+	require.NoError(t, err)
+	require.ElementsMatch(t, accepted, remaining)
 }
