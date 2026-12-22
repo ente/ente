@@ -8,16 +8,19 @@ use crate::api::user_entity_api::WrappedKey;
 #[frb(non_opaque)]
 pub enum LocationTagError {
     InvalidTag { message: String },
+    Network { message: String },
     Other { message: String },
 }
 
 impl From<Error> for LocationTagError {
     fn from(error: Error) -> Self {
+        let message = ente_core::error::chain(&error);
         match error {
             Error::InvalidTag(message) => Self::InvalidTag { message },
-            other => Self::Other {
-                message: ente_core::error::chain(&other),
-            },
+            Error::UserEntity(ente_user_entity::Error::Http(ente_core::http::Error::Network(
+                _,
+            ))) => Self::Network { message },
+            _ => Self::Other { message },
         }
     }
 }

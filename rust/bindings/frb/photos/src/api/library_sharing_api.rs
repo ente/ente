@@ -11,17 +11,20 @@ use crate::api::user_entity_api::WrappedKey;
 pub enum LibrarySharingError {
     Conflict,
     InvalidConfig { message: String },
+    Network { message: String },
     Other { message: String },
 }
 
 impl From<Error> for LibrarySharingError {
     fn from(error: Error) -> Self {
+        let message = ente_core::error::chain(&error);
         match error {
             Error::Conflict => Self::Conflict,
             Error::InvalidConfig(message) => Self::InvalidConfig { message },
-            other => Self::Other {
-                message: ente_core::error::chain(&other),
-            },
+            Error::UserEntity(ente_user_entity::Error::Http(ente_core::http::Error::Network(
+                _,
+            ))) => Self::Network { message },
+            _ => Self::Other { message },
         }
     }
 }

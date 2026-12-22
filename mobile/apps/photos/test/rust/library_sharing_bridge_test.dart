@@ -6,6 +6,8 @@ import 'package:photos/db/files_db.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/services/entity_service.dart';
 import 'package:photos/services/library_sharing_store.dart';
+import 'package:photos/src/rust/api/library_sharing_api.dart'
+    show LibrarySharingError_Network;
 import 'package:photos/src/rust/frb_generated.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite_async/sqlite_async.dart';
@@ -170,6 +172,21 @@ void main() {
         expect(merged.unsharedBefore, {1, 2});
         expect(merged.hidden, {3});
         expect(merged.updatedAt, greaterThan(remote.updatedAt!));
+      });
+
+      test('reports an unreachable server as a network error', () async {
+        await server.close(force: true);
+        await expectLater(
+          store.write(
+            1,
+            const LibrarySharingConfig(
+              recipientUserID: 2,
+              enabled: true,
+              defaultRole: CollectionParticipantRole.viewer,
+            ),
+          ),
+          throwsA(isA<LibrarySharingError_Network>()),
+        );
       });
     },
     skip: library.isEmpty

@@ -12,6 +12,10 @@ import 'package:photos/models/button_result.dart';
 import 'package:photos/models/typedefs.dart';
 import "package:photos/module/download/manager.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/src/rust/api/library_sharing_api.dart"
+    show LibrarySharingError_Network;
+import "package:photos/src/rust/api/location_tags_api.dart"
+    show LocationTagError_Network;
 import "package:photos/src/rust/api/user_entity_api.dart"
     show UserEntityError_Network;
 import 'package:photos/ui/common/progress_dialog.dart';
@@ -111,7 +115,10 @@ String parseErrorForUI(
   if (error == null) {
     return genericError;
   }
-  if (error is AccountsError_Network || error is UserEntityError_Network) {
+  if (error is AccountsError_Network ||
+      error is UserEntityError_Network ||
+      error is LibrarySharingError_Network ||
+      error is LocationTagError_Network) {
     return context.strings.networkConnectionRefusedErr;
   }
   if (error.toString() == DownloadManager.applePhotosUnsupportedResourceError) {

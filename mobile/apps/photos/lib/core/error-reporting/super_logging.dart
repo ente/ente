@@ -17,6 +17,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photos/core/error-reporting/tunneled_transport.dart';
 import "package:photos/core/exceptions.dart";
 import 'package:photos/models/typedefs.dart';
+import 'package:photos/src/rust/api/library_sharing_api.dart'
+    show LibrarySharingError_Network;
+import 'package:photos/src/rust/api/location_tags_api.dart'
+    show LocationTagError_Network;
 import 'package:photos/src/rust/api/ml_db_api.dart' show MlDbError_Network;
 import 'package:photos/src/rust/api/user_entity_api.dart'
     show UserEntityError_Network;
@@ -305,7 +309,9 @@ class SuperLogging {
         error is AccountsError_Network ||
         error is ContactsError_Network ||
         error is MlDbError_Network ||
-        error is UserEntityError_Network) {
+        error is UserEntityError_Network ||
+        error is LibrarySharingError_Network ||
+        error is LocationTagError_Network) {
       return true;
     }
     final bool result =
