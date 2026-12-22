@@ -814,6 +814,7 @@ func TestStripeGetCheckoutSessionVoidsOpenLatestInvoiceOnCanceledSubscription(t 
 			writeJSONResponse(t, w, http.StatusOK, map[string]any{
 				"id":     "cs_test_new",
 				"object": "checkout.session",
+				"url":    "https://checkout.stripe.com/c/pay/cs_test_new",
 			})
 		default:
 			t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
@@ -828,9 +829,9 @@ func TestStripeGetCheckoutSessionVoidsOpenLatestInvoiceOnCanceledSubscription(t 
 		BillingRepo:   billingRepo,
 	}
 
-	sessionID, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
+	session, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
 	require.NoError(t, err)
-	require.Equal(t, "cs_test_new", sessionID)
+	require.Equal(t, ente.CheckoutSession{ID: "cs_test_new", URL: "https://checkout.stripe.com/c/pay/cs_test_new"}, session)
 	require.Equal(t, []string{"in_open_stale", "in_uncollectible_stale"}, voidedIDs)
 	require.Equal(t, []string{
 		"GET /v1/subscriptions/sub_canceled_open",
@@ -899,6 +900,7 @@ func TestStripeGetCheckoutSessionVoidsUncollectibleLatestInvoiceOnCanceledSubscr
 			writeJSONResponse(t, w, http.StatusOK, map[string]any{
 				"id":     "cs_test_uncollectible",
 				"object": "checkout.session",
+				"url":    "https://checkout.stripe.com/c/pay/cs_test_uncollectible",
 			})
 		default:
 			t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
@@ -913,9 +915,9 @@ func TestStripeGetCheckoutSessionVoidsUncollectibleLatestInvoiceOnCanceledSubscr
 		BillingRepo:   billingRepo,
 	}
 
-	sessionID, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
+	session, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
 	require.NoError(t, err)
-	require.Equal(t, "cs_test_uncollectible", sessionID)
+	require.Equal(t, ente.CheckoutSession{ID: "cs_test_uncollectible", URL: "https://checkout.stripe.com/c/pay/cs_test_uncollectible"}, session)
 	require.Equal(t, []string{"in_uncollectible_only"}, voidedIDs)
 }
 
@@ -961,6 +963,7 @@ func TestStripeGetCheckoutSessionSkipsInvoiceVoidWhenLatestInvoiceAlreadySettled
 					writeJSONResponse(t, w, http.StatusOK, map[string]any{
 						"id":     "cs_clean_" + invoiceStatus,
 						"object": "checkout.session",
+						"url":    "https://checkout.stripe.com/c/pay/cs_clean_" + invoiceStatus,
 					})
 				default:
 					t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
@@ -975,9 +978,12 @@ func TestStripeGetCheckoutSessionSkipsInvoiceVoidWhenLatestInvoiceAlreadySettled
 				BillingRepo:   billingRepo,
 			}
 
-			sessionID, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
+			session, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
 			require.NoError(t, err)
-			require.Equal(t, "cs_clean_"+invoiceStatus, sessionID)
+			require.Equal(t, ente.CheckoutSession{
+				ID:  "cs_clean_" + invoiceStatus,
+				URL: "https://checkout.stripe.com/c/pay/cs_clean_" + invoiceStatus,
+			}, session)
 			require.Equal(t, []string{
 				"GET /v1/subscriptions/" + sub.OriginalTransactionID,
 				"GET /v1/invoices",
@@ -1159,6 +1165,7 @@ func TestStripeGetCheckoutSessionVoidsOlderOpenInvoiceWhenLatestIsPaid(t *testin
 			writeJSONResponse(t, w, http.StatusOK, map[string]any{
 				"id":     "cs_older_open",
 				"object": "checkout.session",
+				"url":    "https://checkout.stripe.com/c/pay/cs_older_open",
 			})
 		default:
 			t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
@@ -1173,9 +1180,9 @@ func TestStripeGetCheckoutSessionVoidsOlderOpenInvoiceWhenLatestIsPaid(t *testin
 		BillingRepo:   billingRepo,
 	}
 
-	sessionID, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
+	session, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
 	require.NoError(t, err)
-	require.Equal(t, "cs_older_open", sessionID)
+	require.Equal(t, ente.CheckoutSession{ID: "cs_older_open", URL: "https://checkout.stripe.com/c/pay/cs_older_open"}, session)
 	require.Equal(t, []string{"in_older_open"}, voidedIDs)
 }
 
@@ -1263,6 +1270,7 @@ func TestStripeGetCheckoutSessionRetriesRemainingOpenInvoiceAfterPartialFailure(
 			writeJSONResponse(t, w, http.StatusOK, map[string]any{
 				"id":     "cs_retry_ok",
 				"object": "checkout.session",
+				"url":    "https://checkout.stripe.com/c/pay/cs_retry_ok",
 			})
 		default:
 			t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
@@ -1283,11 +1291,70 @@ func TestStripeGetCheckoutSessionRetriesRemainingOpenInvoiceAfterPartialFailure(
 	require.Equal(t, "void", invoiceStatuses["in_latest"])
 	require.Equal(t, "open", invoiceStatuses["in_older"])
 
-	sessionID, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
+	session, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
 	require.NoError(t, err)
-	require.Equal(t, "cs_retry_ok", sessionID)
+	require.Equal(t, ente.CheckoutSession{ID: "cs_retry_ok", URL: "https://checkout.stripe.com/c/pay/cs_retry_ok"}, session)
 	require.Equal(t, 1, checkoutCalls)
 	require.Equal(t, "void", invoiceStatuses["in_older"])
+}
+
+func TestStripeGetCheckoutSessionRejectsMissingURL(t *testing.T) {
+	sub := &ente.Subscription{
+		ID:                    110143,
+		UserID:                1580559962495136,
+		ProductID:             "price_yearly",
+		OriginalTransactionID: "sub_canceled_no_url",
+		ExpiryTime:            1,
+		PaymentProvider:       ente.Stripe,
+		Attributes: ente.SubscriptionAttributes{
+			CustomerID:           "cus_1",
+			StripeAccountCountry: ente.StripeUS,
+		},
+	}
+
+	stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/sub_canceled_no_url":
+			writeJSONResponse(t, w, http.StatusOK, map[string]any{
+				"id":     "sub_canceled_no_url",
+				"object": "subscription",
+				"status": "canceled",
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/invoices":
+			writeJSONResponse(t, w, http.StatusOK, map[string]any{
+				"object":   "list",
+				"has_more": false,
+				"data":     []map[string]any{},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/checkout/sessions":
+			writeJSONResponse(t, w, http.StatusOK, map[string]any{
+				"id":     "cs_missing_url",
+				"object": "checkout.session",
+			})
+		default:
+			t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	})
+
+	billingRepo, _ := newTestBillingRepo(t, sub)
+	ctrl := &StripeController{
+		StripeClients: ente.StripeClientPerAccount{ente.StripeUS: stripeClient},
+		BillingRepo:   billingRepo,
+	}
+
+	_, err := ctrl.GetCheckoutSession("price_monthly", sub.UserID, "https://payments.ente.com")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "missing url")
+}
+
+func TestCheckoutSessionJSON(t *testing.T) {
+	data, err := json.Marshal(ente.CheckoutSession{
+		ID:  "cs_test_123",
+		URL: "https://checkout.stripe.com/c/pay/cs_test_123",
+	})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"sessionID":"cs_test_123","url":"https://checkout.stripe.com/c/pay/cs_test_123"}`, string(data))
 }
 
 func TestStripeGetStripeCustomerPortalVoidsStaleInvoicesOnCanceledSubscription(t *testing.T) {

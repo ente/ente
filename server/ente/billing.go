@@ -132,6 +132,11 @@ type SubscriptionVerificationRequest struct {
 	VerificationData string          `json:"verificationData"`
 }
 
+type CheckoutSession struct {
+	ID  string `json:"sessionID"`
+	URL string `json:"url"`
+}
+
 type StripeUpdateRequest struct {
 	ProductID string `json:"productID"`
 }
