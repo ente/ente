@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -24,9 +25,7 @@ import (
 	"github.com/ente/stacktrace"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
-	"github.com/stripe/stripe-go/v72"
-	"github.com/stripe/stripe-go/v72/client"
-	"github.com/stripe/stripe-go/v72/webhook"
+	"github.com/stripe/stripe-go/v87"
 	"golang.org/x/text/currency"
 )
 
@@ -43,7 +42,13 @@ type StripeController struct {
 	CommonBillCtrl         *commonbilling.Controller
 }
 
-const BufferPeriodOnPaymentFailureInDays = 7
+const (
+	BufferPeriodOnPaymentFailureInDays             = 7
+	stripeRequestTimeout                           = 60 * time.Second
+	subscriptionPaymentBehaviorAllowIncomplete     = "allow_incomplete"
+	subscriptionPaymentBehaviorPendingIfIncomplete = "pending_if_incomplete"
+	subscriptionProrationBehaviorAlwaysInvoice     = "always_invoice"
+)
 
 func NewStripeController(plans ente.BillingPlansPerAccount, stripeClients ente.StripeClientPerAccount, billingRepo *repo.BillingRepository, fileRepo *repo.FileRepository, userRepo *repo.UserRepository, storageBonusRepo *storagebonus.Repository, discordController *discord.DiscordController, emailNotificationController *emailCtrl.EmailNotificationController, offerController *offer.OfferController, commonBillCtrl *commonbilling.Controller) *StripeController {
 	return &StripeController{
@@ -60,10 +65,20 @@ func NewStripeController(plans ente.BillingPlansPerAccount, stripeClients ente.S
 	}
 }
 
+func (c *StripeController) getStripeClient(country ente.StripeAccountCountry) (*stripe.Client, error) {
+	stripeClient := c.StripeClients[country]
+	if stripeClient == nil {
+		return nil, stacktrace.NewError("stripe client not found for account country %s", country)
+	}
+	return stripeClient, nil
+}
+
 func (c *StripeController) GetCheckoutSession(productID string, userID int64, redirectRootURL string) (string, error) {
 	if productID == "" {
 		return "", stacktrace.Propagate(ente.ErrBadRequest, "")
 	}
+	ctx, cancel := newStripeContext()
+	defer cancel()
 	subscription, err := c.BillingRepo.GetUserSubscription(userID)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
@@ -78,40 +93,53 @@ func (c *StripeController) GetCheckoutSession(productID string, userID int64, re
 		}
 	}
 	if hasStripeSubscription {
-		client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-		stripeSubscription, err := client.Subscriptions.Get(subscription.OriginalTransactionID, nil)
+		stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+		if err != nil {
+			return "", err
+		}
+		stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, subscription.OriginalTransactionID, nil)
 		if err != nil {
 			return "", stacktrace.Propagate(err, "")
 		}
 		if stripeSubscription.Status != stripe.SubscriptionStatusCanceled {
 			return "", stacktrace.Propagate(ente.ErrBadRequest, "")
 		}
-		if err := c.voidUnpaidSubscriptionInvoices(client, stripeSubscription.ID); err != nil {
+		if err := c.voidUnpaidSubscriptionInvoices(ctx, stripeClient, stripeSubscription.ID); err != nil {
 			return "", stacktrace.Propagate(err, "")
 		}
 	}
 	stripeSuccessURL := redirectRootURL + viper.GetString("stripe.path.success")
 	stripeCancelURL := redirectRootURL + viper.GetString("stripe.path.cancel")
-	allowPromotionCodes := true
-	params := &stripe.CheckoutSessionParams{
+	params := &stripe.CheckoutSessionCreateParams{
 		ClientReferenceID: new(strconv.FormatInt(userID, 10)),
 		SuccessURL:        new(stripeSuccessURL),
 		CancelURL:         new(stripeCancelURL),
-		Mode:              stripe.String(string(stripe.CheckoutSessionModeSubscription)),
-		LineItems: []*stripe.CheckoutSessionLineItemParams{
+		Mode:              new(string(stripe.CheckoutSessionModeSubscription)),
+		LineItems: []*stripe.CheckoutSessionCreateLineItemParams{
 			{
 				Price:    new(productID),
-				Quantity: stripe.Int64(1),
+				Quantity: new(int64(1)),
 			},
 		},
-		AllowPromotionCodes: &allowPromotionCodes,
+		AllowPromotionCodes: new(true),
+		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{
+			BillingMode: &stripe.CheckoutSessionCreateSubscriptionDataBillingModeParams{
+				Type: new(string(stripe.SubscriptionBillingModeTypeClassic)),
+			},
+		},
 	}
-	var stripeClient *client.API
+	var stripeClient *stripe.Client
 	if subscription.PaymentProvider == ente.Stripe {
-		stripeClient = c.StripeClients[subscription.Attributes.StripeAccountCountry]
+		stripeClient, err = c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+		if err != nil {
+			return "", err
+		}
 		params.Customer = new(subscription.Attributes.CustomerID)
 	} else {
-		stripeClient = c.StripeClients[ente.DefaultStripeAccountCountry]
+		stripeClient, err = c.getStripeClient(ente.DefaultStripeAccountCountry)
+		if err != nil {
+			return "", err
+		}
 		user, err := c.UserRepo.Get(userID)
 		if err != nil {
 			return "", stacktrace.Propagate(err, "")
@@ -119,7 +147,7 @@ func (c *StripeController) GetCheckoutSession(productID string, userID int64, re
 		params.CustomerEmail = new(user.Email)
 	}
 
-	s, err := stripeClient.CheckoutSessions.New(params)
+	s, err := stripeClient.V1CheckoutSessions.Create(ctx, params)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
@@ -127,20 +155,26 @@ func (c *StripeController) GetCheckoutSession(productID string, userID int64, re
 }
 
 func (c *StripeController) GetVerifiedSubscription(userID int64, sessionID string) (ente.Subscription, error) {
+	ctx, cancel := newStripeContext()
+	defer cancel()
+	return c.getVerifiedSubscription(ctx, userID, sessionID)
+}
+
+func (c *StripeController) getVerifiedSubscription(ctx context.Context, userID int64, sessionID string) (ente.Subscription, error) {
 	var stripeSubscription stripe.Subscription
 	var err error
 	if sessionID != "" {
 		log.Info("Received session ID: " + sessionID)
-		stripeSubscription, err = c.getStripeSubscriptionFromSession(userID, sessionID)
+		stripeSubscription, err = c.getStripeSubscriptionFromSession(ctx, userID, sessionID)
 	} else {
 		log.Info("Did not receive a session ID")
-		stripeSubscription, err = c.getUserStripeSubscription(userID)
+		stripeSubscription, err = c.getUserStripeSubscription(ctx, userID)
 	}
 	if err != nil {
 		return ente.Subscription{}, stacktrace.Propagate(err, "")
 	}
 	log.Info("Received stripe subscription with ID: " + stripeSubscription.ID)
-	subscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription)
+	subscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription, nil)
 	if err != nil {
 		return ente.Subscription{}, stacktrace.Propagate(err, "")
 	}
@@ -149,7 +183,7 @@ func (c *StripeController) GetVerifiedSubscription(userID int64, sessionID strin
 }
 
 func (c *StripeController) HandleUSNotification(payload []byte, header string) error {
-	event, err := webhook.ConstructEvent(payload, header, viper.GetString("stripe.us.webhook-secret"))
+	event, err := constructStripeWebhookEvent(payload, header, viper.GetString("stripe.us.webhook-secret"))
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -157,7 +191,7 @@ func (c *StripeController) HandleUSNotification(payload []byte, header string) e
 }
 
 func (c *StripeController) HandleINNotification(payload []byte, header string) error {
-	event, err := webhook.ConstructEvent(payload, header, viper.GetString("stripe.in.webhook-secret"))
+	event, err := constructStripeWebhookEvent(payload, header, viper.GetString("stripe.in.webhook-secret"))
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -170,7 +204,12 @@ func (c *StripeController) handleWebhookEvent(event stripe.Event, country ente.S
 		log.Error("Received an unexpected webhook from stripe:", event.Type)
 		return nil
 	}
-	eventLog, err := handler(event, country)
+	if event.Data == nil {
+		return stacktrace.NewError("missing event data for stripe event %s", event.ID)
+	}
+	ctx, cancel := newStripeContext()
+	defer cancel()
+	eventLog, err := handler(ctx, event, country)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -183,7 +222,7 @@ func (c *StripeController) handleWebhookEvent(event stripe.Event, country ente.S
 	return stacktrace.Propagate(err, "")
 }
 
-func (c *StripeController) findHandlerForEvent(event stripe.Event) func(event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
+func (c *StripeController) findHandlerForEvent(event stripe.Event) func(ctx context.Context, event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
 	switch event.Type {
 	case "checkout.session.completed":
 		return c.handleCheckoutSessionCompleted
@@ -200,16 +239,18 @@ func (c *StripeController) findHandlerForEvent(event stripe.Event) func(event st
 	}
 }
 
-func (c *StripeController) handleCheckoutSessionCompleted(event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
+func (c *StripeController) handleCheckoutSessionCompleted(ctx context.Context, event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
 	var session stripe.CheckoutSession
-	json.Unmarshal(event.Data.Raw, &session)
+	if err := json.Unmarshal(event.Data.Raw, &session); err != nil {
+		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+	}
 	if session.ClientReferenceID != "" { // via payments.ente.com, where we inserted the userID
 		userID, _ := strconv.ParseInt(session.ClientReferenceID, 10, 64)
-		newSubscription, err := c.GetVerifiedSubscription(userID, session.ID)
+		newSubscription, err := c.getVerifiedSubscription(ctx, userID, session.ID)
 		if err != nil {
 			return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 		}
-		stripeSubscription, err := c.getStripeSubscriptionFromSession(userID, session.ID)
+		stripeSubscription, err := c.getStripeSubscriptionFromSession(ctx, userID, session.ID)
 		if err != nil {
 			return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 		}
@@ -248,7 +289,10 @@ func (c *StripeController) handleCheckoutSessionCompleted(event stripe.Event, co
 		}
 		return ente.StripeEventLog{UserID: userID, StripeSubscription: stripeSubscription, Event: event}, nil
 	} else {
-		priceID, err := c.getPriceIDFromSession(session.ID)
+		if session.CustomerDetails == nil {
+			return ente.StripeEventLog{}, stacktrace.NewError("missing customer details on checkout session %s", session.ID)
+		}
+		priceID, err := c.getPriceIDFromSession(ctx, session.ID)
 		if err != nil {
 			return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 		}
@@ -261,9 +305,11 @@ func (c *StripeController) handleCheckoutSessionCompleted(event stripe.Event, co
 	return ente.StripeEventLog{}, nil
 }
 
-func (c *StripeController) handleCustomerSubscriptionUpdated(event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
+func (c *StripeController) handleCustomerSubscriptionUpdated(ctx context.Context, event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
 	var stripeSubscription stripe.Subscription
-	json.Unmarshal(event.Data.Raw, &stripeSubscription)
+	if err := json.Unmarshal(event.Data.Raw, &stripeSubscription); err != nil {
+		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+	}
 	currentSubscription, err := c.BillingRepo.GetSubscriptionForTransaction(stripeSubscription.ID, ente.Stripe)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -273,7 +319,7 @@ func (c *StripeController) handleCustomerSubscriptionUpdated(event stripe.Event,
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
 	userID := currentSubscription.UserID
-	newSubscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription)
+	newSubscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription, event.Data.Raw)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
@@ -284,7 +330,7 @@ func (c *StripeController) handleCustomerSubscriptionUpdated(event stripe.Event,
 		}
 	}
 
-	fullStripeSub, err := c.getStripeSubscriptionWithPaymentMethod(currentSubscription)
+	fullStripeSub, err := c.getStripeSubscriptionWithPaymentMethod(ctx, currentSubscription)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
@@ -304,7 +350,7 @@ func (c *StripeController) handleCustomerSubscriptionUpdated(event stripe.Event,
 	return ente.StripeEventLog{UserID: userID, StripeSubscription: stripeSubscription, Event: event}, nil
 }
 
-func (c *StripeController) handleCustomerSubscriptionDeleted(event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
+func (c *StripeController) handleCustomerSubscriptionDeleted(ctx context.Context, event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
 	var stripeSubscription stripe.Subscription
 	if err := json.Unmarshal(event.Data.Raw, &stripeSubscription); err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
@@ -316,11 +362,11 @@ func (c *StripeController) handleCustomerSubscriptionDeleted(event stripe.Event,
 		}).Warn("Ignoring customer.subscription.deleted webhook without canceled status")
 		return ente.StripeEventLog{}, nil
 	}
-	stripeClient := c.StripeClients[country]
-	if stripeClient == nil {
-		return ente.StripeEventLog{}, stacktrace.NewError("stripe client not found for account country %s", country)
+	stripeClient, err := c.getStripeClient(country)
+	if err != nil {
+		return ente.StripeEventLog{}, err
 	}
-	if err := c.voidUnpaidSubscriptionInvoices(stripeClient, stripeSubscription.ID); err != nil {
+	if err := c.voidUnpaidSubscriptionInvoices(ctx, stripeClient, stripeSubscription.ID); err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
 	currentSubscription, err := c.BillingRepo.GetSubscriptionForTransaction(stripeSubscription.ID, ente.Stripe)
@@ -337,15 +383,25 @@ func (c *StripeController) handleCustomerSubscriptionDeleted(event stripe.Event,
 	return ente.StripeEventLog{UserID: currentSubscription.UserID, StripeSubscription: stripeSubscription, Event: event}, nil
 }
 
-func (c *StripeController) handleInvoicePaid(event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
+func (c *StripeController) handleInvoicePaid(ctx context.Context, event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
 	var invoice stripe.Invoice
-	json.Unmarshal(event.Data.Raw, &invoice)
-	stripeSubscriptionID := invoice.Subscription.ID
+	if err := json.Unmarshal(event.Data.Raw, &invoice); err != nil {
+		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+	}
+	stripeSubscriptionID := extractStripeInvoiceSubscriptionID(event.Data.Raw, invoice)
+	if stripeSubscriptionID == "" {
+		log.Warn("Ignoring invoice.paid webhook without subscription ID:", invoice.ID)
+		return ente.StripeEventLog{}, nil
+	}
 	currentSubscription, err := c.BillingRepo.GetSubscriptionForTransaction(stripeSubscriptionID, ente.Stripe)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			if invoice.BillingReason != stripe.InvoiceBillingReasonSubscriptionCreate {
-				c.notifyIgnoredPaidStripeWebhook(event.Type, country, stripeSubscriptionID, invoice.Customer.ID)
+				customerID := ""
+				if invoice.Customer != nil {
+					customerID = invoice.Customer.ID
+				}
+				c.notifyIgnoredPaidStripeWebhook(string(event.Type), country, stripeSubscriptionID, customerID)
 			}
 			log.Warn("Webhook is reporting an event for un-verified subscription stripeSubscriptionID:", stripeSubscriptionID)
 			return ente.StripeEventLog{}, nil
@@ -354,14 +410,21 @@ func (c *StripeController) handleInvoicePaid(event stripe.Event, country ente.St
 	}
 
 	userID := currentSubscription.UserID
-	client := c.StripeClients[currentSubscription.Attributes.StripeAccountCountry]
+	stripeClient, err := c.getStripeClient(currentSubscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return ente.StripeEventLog{}, err
+	}
 
-	stripeSubscription, err := client.Subscriptions.Get(stripeSubscriptionID, nil)
+	stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, stripeSubscriptionID, nil)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
 
-	newExpiryTime := stripeSubscription.CurrentPeriodEnd * 1000 * 1000
+	periodEnd, ok := extractStripeSubscriptionCurrentPeriodEnd(nil, *stripeSubscription)
+	if !ok {
+		return ente.StripeEventLog{}, stacktrace.NewError("missing current_period_end on stripe subscription %s", stripeSubscription.ID)
+	}
+	newExpiryTime := periodEnd * 1000 * 1000
 	if currentSubscription.ExpiryTime == newExpiryTime {
 		log.Warn("Webhook is reporting an outdated purchase that was already verified stripeSubscriptionID:", stripeSubscription.ID)
 		return ente.StripeEventLog{UserID: userID, StripeSubscription: *stripeSubscription, Event: event}, nil
@@ -376,22 +439,38 @@ func (c *StripeController) handleInvoicePaid(event stripe.Event, country ente.St
 
 // SEPA and UPI failures are handled here because their updates use
 // allow_incomplete.
-func (c *StripeController) handlePaymentIntentFailed(event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
+func (c *StripeController) handlePaymentIntentFailed(ctx context.Context, event stripe.Event, country ente.StripeAccountCountry) (ente.StripeEventLog, error) {
 	var paymentIntent stripe.PaymentIntent
-	json.Unmarshal(event.Data.Raw, &paymentIntent)
+	if err := json.Unmarshal(event.Data.Raw, &paymentIntent); err != nil {
+		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+	}
 	paymentMethodType := getPaymentIntentErrorPaymentMethodType(paymentIntent)
 	if !usesAllowIncompleteSubscriptionUpdate(paymentMethodType) {
 		log.Info("Ignoring payment intent failed event for payment method handled synchronously")
 		return ente.StripeEventLog{}, nil
 	}
 
-	client := c.StripeClients[country]
-	invoiceID := paymentIntent.Invoice.ID
-	invoice, err := client.Invoices.Get(invoiceID, nil)
+	stripeClient, err := c.getStripeClient(country)
+	if err != nil {
+		return ente.StripeEventLog{}, err
+	}
+	invoiceID, err := resolvePaymentIntentInvoiceID(ctx, stripeClient, paymentIntent.ID, event.Data.Raw)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
-	stripeSubscriptionID := invoice.Subscription.ID
+	if invoiceID == "" {
+		log.Info("Ignoring payment intent failed event without associated invoice:", paymentIntent.ID)
+		return ente.StripeEventLog{}, nil
+	}
+	invoice, err := stripeClient.V1Invoices.Retrieve(ctx, invoiceID, nil)
+	if err != nil {
+		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
+	}
+	stripeSubscriptionID := extractStripeInvoiceSubscriptionID(nil, *invoice)
+	if stripeSubscriptionID == "" {
+		log.Info("Ignoring payment intent failed event for invoice without subscription:", invoiceID)
+		return ente.StripeEventLog{}, nil
+	}
 
 	currentSubscription, err := c.BillingRepo.GetSubscriptionForTransaction(stripeSubscriptionID, ente.Stripe)
 	if err != nil {
@@ -402,7 +481,7 @@ func (c *StripeController) handlePaymentIntentFailed(event stripe.Event, country
 	}
 	userID := currentSubscription.UserID
 
-	stripeSubscription, err := client.Subscriptions.Get(stripeSubscriptionID, nil)
+	stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, stripeSubscriptionID, nil)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
@@ -412,6 +491,9 @@ func (c *StripeController) handlePaymentIntentFailed(event stripe.Event, country
 		return ente.StripeEventLog{UserID: userID, StripeSubscription: *stripeSubscription, Event: event}, nil
 	}
 
+	if stripeSubscription.Items == nil || len(stripeSubscription.Items.Data) == 0 || stripeSubscription.Items.Data[0].Price == nil {
+		return ente.StripeEventLog{}, stacktrace.NewError("missing subscription item price on stripe subscription %s", stripeSubscription.ID)
+	}
 	productID := stripeSubscription.Items.Data[0].Price.ID
 	if currentSubscription.ProductID != productID {
 		log.Warn("Webhook is reporting un-verified subscription update", stripeSubscription.ID, "invoiceID:", invoiceID)
@@ -438,6 +520,8 @@ func (c *StripeController) handlePaymentIntentFailed(event stripe.Event, country
 }
 
 func (c *StripeController) UpdateSubscription(stripeID string, userID int64) (ente.SubscriptionUpdateResponse, error) {
+	ctx, cancel := newStripeContext()
+	defer cancel()
 	subscription, err := c.BillingRepo.GetUserSubscription(userID)
 	if err != nil {
 		return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(err, "")
@@ -460,63 +544,82 @@ func (c *StripeController) UpdateSubscription(stripeID string, userID int64) (en
 		log.Info("Usage is good")
 
 	}
-	stripeSubscription, err := c.getStripeSubscriptionWithPaymentMethod(subscription)
+	stripeSubscription, err := c.getStripeSubscriptionWithPaymentMethod(ctx, subscription)
 	if err != nil {
 		return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(err, "")
 	}
-	defaultPaymentMethodType := getSubscriptionPaymentMethodType(stripeSubscription)
-	var paymentBehavior stripe.SubscriptionPaymentBehavior
-	if usesAllowIncompleteSubscriptionUpdate(defaultPaymentMethodType) {
-		paymentBehavior = stripe.SubscriptionPaymentBehaviorAllowIncomplete
-	} else {
-		paymentBehavior = stripe.SubscriptionPaymentBehaviorPendingIfIncomplete
+	if stripeSubscription.Items == nil || len(stripeSubscription.Items.Data) == 0 {
+		return ente.SubscriptionUpdateResponse{}, stacktrace.NewError("missing subscription items on stripe subscription %s", stripeSubscription.ID)
 	}
-	params := stripe.SubscriptionParams{
-		ProrationBehavior: stripe.String(string(stripe.SubscriptionProrationBehaviorAlwaysInvoice)),
-		Items: []*stripe.SubscriptionItemsParams{
+	defaultPaymentMethodType := getSubscriptionPaymentMethodType(stripeSubscription)
+	var paymentBehavior string
+	if usesAllowIncompleteSubscriptionUpdate(defaultPaymentMethodType) {
+		paymentBehavior = subscriptionPaymentBehaviorAllowIncomplete
+	} else {
+		paymentBehavior = subscriptionPaymentBehaviorPendingIfIncomplete
+	}
+	params := &stripe.SubscriptionUpdateParams{
+		ProrationBehavior: new(subscriptionProrationBehaviorAlwaysInvoice),
+		Items: []*stripe.SubscriptionUpdateItemParams{
 			{
 				ID:    new(stripeSubscription.Items.Data[0].ID),
 				Price: new(stripeID),
 			},
 		},
-		PaymentBehavior: new(string(paymentBehavior)),
+		PaymentBehavior: new(paymentBehavior),
 	}
-	params.AddExpand("latest_invoice.payment_intent")
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-	newStripeSubscription, err := client.Subscriptions.Update(subscription.OriginalTransactionID, &params)
+	params.AddExpand("latest_invoice.payments")
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
 	if err != nil {
-		stripeError := err.(*stripe.Error)
-		switch stripeError.Type {
-		case stripe.ErrorTypeCard:
-			return ente.SubscriptionUpdateResponse{Status: "requires_payment_method"}, nil
-		default:
-			return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(err, "")
-		}
+		return ente.SubscriptionUpdateResponse{}, err
 	}
-	if paymentBehavior == stripe.SubscriptionPaymentBehaviorPendingIfIncomplete {
+	newStripeSubscription, err := stripeClient.V1Subscriptions.Update(ctx, subscription.OriginalTransactionID, params)
+	if err != nil {
+		var stripeError *stripe.Error
+		if errors.As(err, &stripeError) && stripeError.Type == stripe.ErrorTypeCard {
+			return ente.SubscriptionUpdateResponse{Status: "requires_payment_method"}, nil
+		}
+		return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(err, "")
+	}
+	if paymentBehavior == subscriptionPaymentBehaviorPendingIfIncomplete {
 		if newStripeSubscription.PendingUpdate != nil {
-			switch newStripeSubscription.LatestInvoice.PaymentIntent.Status {
+			paymentIntent, err := resolveInvoicePaymentIntent(ctx, stripeClient, newStripeSubscription.LatestInvoice)
+			if err != nil {
+				return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(err, "")
+			}
+			if paymentIntent == nil {
+				return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(ente.ErrBadRequest, "")
+			}
+			switch paymentIntent.Status {
 			case stripe.PaymentIntentStatusRequiresAction:
-				return ente.SubscriptionUpdateResponse{Status: "requires_action", ClientSecret: newStripeSubscription.LatestInvoice.PaymentIntent.ClientSecret}, nil
+				return ente.SubscriptionUpdateResponse{Status: "requires_action", ClientSecret: paymentIntent.ClientSecret}, nil
 			case stripe.PaymentIntentStatusRequiresPaymentMethod:
 				inv := newStripeSubscription.LatestInvoice
-				client.Invoices.VoidInvoice(inv.ID, nil)
+				if _, voidErr := stripeClient.V1Invoices.VoidInvoice(ctx, inv.ID, nil); voidErr != nil {
+					log.WithError(voidErr).WithField("invoice_id", inv.ID).Warn("Failed to void incomplete subscription update invoice")
+				}
 				return ente.SubscriptionUpdateResponse{Status: "requires_payment_method"}, nil
 			}
 			return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(ente.ErrBadRequest, "")
 		}
-	} else if newStripeSubscription.LatestInvoice != nil && newStripeSubscription.LatestInvoice.PaymentIntent != nil {
-		switch newStripeSubscription.LatestInvoice.PaymentIntent.Status {
-		case stripe.PaymentIntentStatusRequiresAction:
-			return ente.SubscriptionUpdateResponse{Status: "requires_action", ClientSecret: newStripeSubscription.LatestInvoice.PaymentIntent.ClientSecret}, nil
-		case stripe.PaymentIntentStatusRequiresPaymentMethod:
-			return ente.SubscriptionUpdateResponse{Status: "requires_payment_method"}, nil
-		case stripe.PaymentIntentStatusProcessing:
-			return ente.SubscriptionUpdateResponse{Status: "success"}, nil
-		case stripe.PaymentIntentStatusSucceeded:
-			return ente.SubscriptionUpdateResponse{Status: "success"}, nil
-		default:
-			return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(ente.ErrBadRequest, "")
+	} else if newStripeSubscription.LatestInvoice != nil && newStripeSubscription.LatestInvoice.Status != stripe.InvoiceStatusPaid {
+		paymentIntent, err := resolveInvoicePaymentIntent(ctx, stripeClient, newStripeSubscription.LatestInvoice)
+		if err != nil {
+			return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(err, "")
+		}
+		if paymentIntent != nil {
+			switch paymentIntent.Status {
+			case stripe.PaymentIntentStatusRequiresAction:
+				return ente.SubscriptionUpdateResponse{Status: "requires_action", ClientSecret: paymentIntent.ClientSecret}, nil
+			case stripe.PaymentIntentStatusRequiresPaymentMethod:
+				return ente.SubscriptionUpdateResponse{Status: "requires_payment_method"}, nil
+			case stripe.PaymentIntentStatusProcessing:
+				return ente.SubscriptionUpdateResponse{Status: "success"}, nil
+			case stripe.PaymentIntentStatusSucceeded:
+				return ente.SubscriptionUpdateResponse{Status: "success"}, nil
+			default:
+				return ente.SubscriptionUpdateResponse{}, stacktrace.Propagate(ente.ErrBadRequest, "")
+			}
 		}
 	}
 	return ente.SubscriptionUpdateResponse{Status: "success"}, nil
@@ -535,11 +638,16 @@ func (c *StripeController) UpdateSubscriptionCancellationStatus(userID int64, sh
 		return subscription, nil
 	}
 
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-	params := &stripe.SubscriptionParams{
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return ente.Subscription{}, err
+	}
+	ctx, cancel := newStripeContext()
+	defer cancel()
+	params := &stripe.SubscriptionUpdateParams{
 		CancelAtPeriodEnd: new(shouldCancel),
 	}
-	_, err = client.Subscriptions.Update(subscription.OriginalTransactionID, params)
+	_, err = stripeClient.V1Subscriptions.Update(ctx, subscription.OriginalTransactionID, params)
 	if err != nil {
 		return ente.Subscription{}, c.handleStripeError(err, userID, "UpdateSubscriptionCancellationStatus")
 	}
@@ -556,6 +664,8 @@ func (c *StripeController) UpdateSubscriptionCancellationStatus(userID int64, sh
 }
 
 func (c *StripeController) GetStripeCustomerPortal(userID int64, redirectRootURL string) (string, error) {
+	ctx, cancel := newStripeContext()
+	defer cancel()
 	subscription, err := c.BillingRepo.GetUserSubscription(userID)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
@@ -563,14 +673,17 @@ func (c *StripeController) GetStripeCustomerPortal(userID int64, redirectRootURL
 	if subscription.PaymentProvider != ente.Stripe {
 		return "", stacktrace.Propagate(ente.ErrBadRequest, "")
 	}
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return "", err
+	}
 	if !billing.IsActivePaidPlan(subscription) && subscription.OriginalTransactionID != "" {
-		stripeSubscription, err := client.Subscriptions.Get(subscription.OriginalTransactionID, nil)
+		stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, subscription.OriginalTransactionID, nil)
 		if err != nil {
 			return "", c.handleStripeError(err, userID, "GetStripeCustomerPortal")
 		}
 		if stripeSubscription.Status == stripe.SubscriptionStatusCanceled {
-			if err := c.voidUnpaidSubscriptionInvoices(client, stripeSubscription.ID); err != nil {
+			if err := c.voidUnpaidSubscriptionInvoices(ctx, stripeClient, stripeSubscription.ID); err != nil {
 				return "", stacktrace.Propagate(err, "")
 			}
 			if err := c.BillingRepo.UpdateSubscriptionCancellationStatusForTransaction(stripeSubscription.ID, ente.Stripe, true); err != nil {
@@ -579,25 +692,28 @@ func (c *StripeController) GetStripeCustomerPortal(userID int64, redirectRootURL
 		}
 	}
 
-	params := &stripe.BillingPortalSessionParams{
+	params := &stripe.BillingPortalSessionCreateParams{
 		Customer:  new(subscription.Attributes.CustomerID),
 		ReturnURL: new(redirectRootURL),
 	}
-	ps, err := client.BillingPortalSessions.New(params)
+	ps, err := stripeClient.V1BillingPortalSessions.Create(ctx, params)
 	if err != nil {
 		return "", c.handleStripeError(err, userID, "GetStripeCustomerPortal")
 	}
 	return ps.URL, nil
 }
 
-func (c *StripeController) getStripeSubscriptionWithPaymentMethod(subscription ente.Subscription) (stripe.Subscription, error) {
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-	params := &stripe.SubscriptionParams{}
+func (c *StripeController) getStripeSubscriptionWithPaymentMethod(ctx context.Context, subscription ente.Subscription) (stripe.Subscription, error) {
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return stripe.Subscription{}, err
+	}
+	params := &stripe.SubscriptionRetrieveParams{}
 	params.AddExpand("default_payment_method")
 	params.AddExpand("default_source")
 	params.AddExpand("customer.invoice_settings.default_payment_method")
 	params.AddExpand("customer.default_source")
-	stripeSubscription, err := client.Subscriptions.Get(subscription.OriginalTransactionID, params)
+	stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, subscription.OriginalTransactionID, params)
 	if err != nil {
 		return stripe.Subscription{}, stacktrace.Propagate(err, "")
 	}
@@ -643,44 +759,56 @@ func (c *StripeController) notifySkippedPaidStripeSubscriptionReplacement(userID
 	c.DiscordController.NotifyThrottled(message, 30*time.Minute)
 }
 
-func (c *StripeController) getStripeSubscriptionFromSession(userID int64, checkoutSessionID string) (stripe.Subscription, error) {
+func (c *StripeController) getStripeSubscriptionFromSession(ctx context.Context, userID int64, checkoutSessionID string) (stripe.Subscription, error) {
 	subscription, err := c.BillingRepo.GetUserSubscription(userID)
 	if err != nil {
 		return stripe.Subscription{}, stacktrace.Propagate(err, "")
 	}
-	var stripeClient *client.API
+	var stripeClient *stripe.Client
 	if subscription.PaymentProvider == ente.Stripe {
-		stripeClient = c.StripeClients[subscription.Attributes.StripeAccountCountry]
+		stripeClient, err = c.getStripeClient(subscription.Attributes.StripeAccountCountry)
 	} else {
-		stripeClient = c.StripeClients[ente.DefaultStripeAccountCountry]
+		stripeClient, err = c.getStripeClient(ente.DefaultStripeAccountCountry)
 	}
-	params := &stripe.CheckoutSessionParams{}
+	if err != nil {
+		return stripe.Subscription{}, err
+	}
+	params := &stripe.CheckoutSessionRetrieveParams{}
 	params.AddExpand("subscription")
-	checkoutSession, err := stripeClient.CheckoutSessions.Get(checkoutSessionID, params)
+	checkoutSession, err := stripeClient.V1CheckoutSessions.Retrieve(ctx, checkoutSessionID, params)
 	if err != nil {
 		return stripe.Subscription{}, stacktrace.Propagate(err, "")
 	}
 	if checkoutSession.ClientReferenceID != strconv.FormatInt(userID, 10) {
 		return stripe.Subscription{}, stacktrace.Propagate(ente.ErrPermissionDenied, "")
 	}
-	if (*checkoutSession.Subscription).Status != stripe.SubscriptionStatusActive {
+	if checkoutSession.Subscription == nil || checkoutSession.Subscription.Status != stripe.SubscriptionStatusActive {
 		return stripe.Subscription{}, stacktrace.Propagate(&stripe.InvalidRequestError{}, "")
 	}
 	return *checkoutSession.Subscription, nil
 }
 
-func (c *StripeController) getPriceIDFromSession(sessionID string) (string, error) {
-	stripeClient := c.StripeClients[ente.DefaultStripeAccountCountry]
-	params := &stripe.CheckoutSessionListLineItemsParams{}
+func (c *StripeController) getPriceIDFromSession(ctx context.Context, sessionID string) (string, error) {
+	stripeClient, err := c.getStripeClient(ente.DefaultStripeAccountCountry)
+	if err != nil {
+		return "", err
+	}
+	params := &stripe.CheckoutSessionListLineItemsParams{
+		Session: new(sessionID),
+	}
 	params.AddExpand("data.price")
-	items := stripeClient.CheckoutSessions.ListLineItems(sessionID, params)
-	for items.Next() {
-		return items.LineItem().Price.ID, nil
+	for item, err := range stripeClient.V1CheckoutSessions.ListLineItems(ctx, params).All(ctx) {
+		if err != nil {
+			return "", stacktrace.Propagate(err, "")
+		}
+		if item.Price != nil {
+			return item.Price.ID, nil
+		}
 	}
 	return "", stacktrace.Propagate(ente.ErrNotFound, "")
 }
 
-func (c *StripeController) getUserStripeSubscription(userID int64) (stripe.Subscription, error) {
+func (c *StripeController) getUserStripeSubscription(ctx context.Context, userID int64) (stripe.Subscription, error) {
 	subscription, err := c.BillingRepo.GetUserSubscription(userID)
 	if err != nil {
 		return stripe.Subscription{}, stacktrace.Propagate(err, "")
@@ -688,8 +816,11 @@ func (c *StripeController) getUserStripeSubscription(userID int64) (stripe.Subsc
 	if subscription.PaymentProvider != ente.Stripe {
 		return stripe.Subscription{}, stacktrace.Propagate(ente.ErrCannotSwitchPaymentProvider, "")
 	}
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-	stripeSubscription, err := client.Subscriptions.Get(subscription.OriginalTransactionID, nil)
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return stripe.Subscription{}, err
+	}
+	stripeSubscription, err := stripeClient.V1Subscriptions.Retrieve(ctx, subscription.OriginalTransactionID, nil)
 	if err != nil {
 		return stripe.Subscription{}, stacktrace.Propagate(err, "")
 	}
@@ -709,7 +840,17 @@ func (c *StripeController) getPlanAndAccount(stripeID string) (ente.BillingPlan,
 	return ente.BillingPlan{}, "", stacktrace.Propagate(ente.ErrNotFound, "")
 }
 
-func (c *StripeController) getEnteSubscriptionFromStripeSubscription(userID int64, stripeSubscription stripe.Subscription) (ente.Subscription, error) {
+func (c *StripeController) getEnteSubscriptionFromStripeSubscription(userID int64, stripeSubscription stripe.Subscription, raw json.RawMessage) (ente.Subscription, error) {
+	if stripeSubscription.Items == nil || len(stripeSubscription.Items.Data) == 0 || stripeSubscription.Items.Data[0].Price == nil {
+		return ente.Subscription{}, stacktrace.NewError("missing subscription item price on stripe subscription %s", stripeSubscription.ID)
+	}
+	if stripeSubscription.Customer == nil {
+		return ente.Subscription{}, stacktrace.NewError("missing customer on stripe subscription %s", stripeSubscription.ID)
+	}
+	periodEnd, ok := extractStripeSubscriptionCurrentPeriodEnd(raw, stripeSubscription)
+	if !ok {
+		return ente.Subscription{}, stacktrace.NewError("missing current_period_end on stripe subscription %s", stripeSubscription.ID)
+	}
 	productID := stripeSubscription.Items.Data[0].Price.ID
 	plan, stripeAccountCountry, err := c.getPlanAndAccount(productID)
 	if err != nil {
@@ -722,15 +863,21 @@ func (c *StripeController) getEnteSubscriptionFromStripeSubscription(userID int6
 		Storage:               plan.Storage,
 		Attributes:            ente.SubscriptionAttributes{CustomerID: stripeSubscription.Customer.ID, IsCancelled: false, StripeAccountCountry: stripeAccountCountry},
 		OriginalTransactionID: stripeSubscription.ID,
-		ExpiryTime:            stripeSubscription.CurrentPeriodEnd * 1000 * 1000,
+		ExpiryTime:            periodEnd * 1000 * 1000,
 	}
 	return s, nil
 }
 
 func (c *StripeController) UpdateBillingEmail(subscription ente.Subscription, newEmail string) error {
-	params := &stripe.CustomerParams{Email: &newEmail}
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-	_, err := client.Customers.Update(
+	ctx, cancel := newStripeContext()
+	defer cancel()
+	params := &stripe.CustomerUpdateParams{Email: &newEmail}
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return err
+	}
+	_, err = stripeClient.V1Customers.Update(
+		ctx,
 		subscription.Attributes.CustomerID,
 		params,
 	)
@@ -740,58 +887,93 @@ func (c *StripeController) UpdateBillingEmail(subscription ente.Subscription, ne
 	return nil
 }
 
-func (c *StripeController) CancelSubAndDeleteCustomer(subscription ente.Subscription, logger *log.Entry) error {
-	client := c.StripeClients[subscription.Attributes.StripeAccountCountry]
-	if !subscription.Attributes.IsCancelled {
-		prorateRefund := true
-		logger.Info("cancelling sub with prorated refund")
-		_, err := client.Subscriptions.Update(subscription.OriginalTransactionID, nil)
-		if err != nil {
-			stripeError := err.(*stripe.Error)
-			errorMsg := fmt.Sprintf("subscription updation failed during account deletion: %s, %s", stripeError.Msg, stripeError.Code)
-			log.Error(errorMsg)
-			c.DiscordController.Notify(errorMsg)
-			if stripeError.HTTPStatusCode == http.StatusNotFound {
-				log.Error("Ignoring error since an active subscription could not be found")
-				return nil
-			} else if stripeError.HTTPStatusCode == http.StatusBadRequest {
-				log.Error("Bad request while trying to delete account")
-				return nil
-			}
-			return stacktrace.Propagate(err, "")
+func newStripeContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), stripeRequestTimeout)
+}
+
+func isStripeResourceMissing(err error) bool {
+	var stripeErr *stripe.Error
+	return errors.As(err, &stripeErr) &&
+		stripeErr.Type == stripe.ErrorTypeInvalidRequest &&
+		stripeErr.Code == stripe.ErrorCodeResourceMissing
+}
+
+func isStripeSubscriptionAlreadyInactive(ctx context.Context, stripeClient *stripe.Client, subscriptionID string, cancelErr error) (bool, *stripe.Error) {
+	var stripeError *stripe.Error
+	if !errors.As(cancelErr, &stripeError) {
+		return false, nil
+	}
+	if isStripeResourceMissing(cancelErr) {
+		return true, stripeError
+	}
+	if stripeError.HTTPStatusCode == http.StatusBadRequest && stripeError.Type == stripe.ErrorTypeInvalidRequest {
+		refreshed, getErr := stripeClient.V1Subscriptions.Retrieve(ctx, subscriptionID, nil)
+		if getErr == nil {
+			return refreshed.Status == stripe.SubscriptionStatusCanceled ||
+				refreshed.Status == stripe.SubscriptionStatusIncompleteExpired, stripeError
 		}
-		_, err = client.Subscriptions.Cancel(subscription.OriginalTransactionID, &stripe.SubscriptionCancelParams{
-			Prorate: &prorateRefund,
+		if isStripeResourceMissing(getErr) {
+			return true, stripeError
+		}
+	}
+	return false, stripeError
+}
+
+func (c *StripeController) CancelSubAndDeleteCustomer(subscription ente.Subscription, logger *log.Entry) error {
+	ctx, cancel := newStripeContext()
+	defer cancel()
+	stripeClient, err := c.getStripeClient(subscription.Attributes.StripeAccountCountry)
+	if err != nil {
+		return err
+	}
+	if !subscription.Attributes.IsCancelled {
+		if subscription.OriginalTransactionID == "" {
+			return stacktrace.NewError("missing stripe subscription id for user %d", subscription.UserID)
+		}
+		logger.Info("cancelling sub with prorated refund")
+		_, err := stripeClient.V1Subscriptions.Cancel(ctx, subscription.OriginalTransactionID, &stripe.SubscriptionCancelParams{
+			Prorate: new(true),
 		})
 		if err != nil {
-			stripeError := err.(*stripe.Error)
-			logger.Error(fmt.Sprintf("subscription cancel failed msg= %s for userID=%d"+stripeError.Msg, subscription.UserID))
-			// ignore if subscription doesn't exist, already deleted
-			if stripeError.HTTPStatusCode != 404 {
+			alreadyInactive, stripeError := isStripeSubscriptionAlreadyInactive(ctx, stripeClient, subscription.OriginalTransactionID, err)
+			if stripeError != nil {
+				errorMsg := fmt.Sprintf("subscription cancel failed msg=%s for userID=%d, code=%s", stripeError.Msg, subscription.UserID, stripeError.Code)
+				if alreadyInactive {
+					logger.Warn(errorMsg)
+				} else {
+					logger.Error(errorMsg)
+					if c.DiscordController != nil {
+						c.DiscordController.Notify(errorMsg)
+					}
+				}
+			}
+			if !alreadyInactive {
+				return stacktrace.Propagate(err, "")
+			}
+			if err := c.BillingRepo.UpdateSubscriptionCancellationStatus(subscription.UserID, true); err != nil {
+				return stacktrace.Propagate(err, "")
+			}
+		} else {
+			err = c.CommonBillCtrl.OnSubscriptionCancelled(subscription.UserID)
+			if err != nil {
 				return stacktrace.Propagate(err, "")
 			}
 		}
-		err = c.CommonBillCtrl.OnSubscriptionCancelled(subscription.UserID)
-		if err != nil {
-			return stacktrace.Propagate(err, "")
-		}
+	}
+	if subscription.Attributes.CustomerID == "" {
+		return nil
 	}
 	logger.Info("deleting customer from stripe")
-	_, err := client.Customers.Del(
+	_, err = stripeClient.V1Customers.Delete(
+		ctx,
 		subscription.Attributes.CustomerID,
-		&stripe.CustomerParams{},
+		nil,
 	)
 	if err != nil {
-		stripeError := err.(*stripe.Error)
-		switch stripeError.Type {
-		case stripe.ErrorTypeInvalidRequest:
-			if stripe.ErrorCodeResourceMissing == stripeError.Code {
-				return nil
-			}
-			return stacktrace.Propagate(err, "failed to delete customer %s", subscription.Attributes.CustomerID)
-		default:
-			return stacktrace.Propagate(err, "failed to delete customer %s", subscription.Attributes.CustomerID)
+		if isStripeResourceMissing(err) {
+			return nil
 		}
+		return stacktrace.Propagate(err, "failed to delete customer %s", subscription.Attributes.CustomerID)
 	}
 	return nil
 }
@@ -819,22 +1001,141 @@ func getSubscriptionPaymentMethodType(stripeSubscription stripe.Subscription) st
 }
 
 func usesAllowIncompleteSubscriptionUpdate(paymentMethodType stripe.PaymentMethodType) bool {
-	return paymentMethodType == stripe.PaymentMethodTypeSepaDebit || paymentMethodType == stripe.PaymentMethodType("upi")
+	return paymentMethodType == stripe.PaymentMethodTypeSEPADebit || paymentMethodType == stripe.PaymentMethodTypeUpi
 }
 
 func isPaidStripeInvoice(invoice *stripe.Invoice) bool {
-	return invoice.Paid || invoice.Status == stripe.InvoiceStatusPaid
+	return invoice != nil && invoice.Status == stripe.InvoiceStatusPaid
+}
+
+type invoicePaymentPicker struct {
+	firstOpen          string
+	defaultNonCanceled string
+	firstNonCanceled   string
+	fallback           string
+}
+
+func (p *invoicePaymentPicker) add(ip *stripe.InvoicePayment, id string) bool {
+	if ip == nil || id == "" {
+		return false
+	}
+	if ip.IsDefault && ip.Status == "open" {
+		p.firstOpen = id
+		return true
+	}
+	if ip.Status == "open" && p.firstOpen == "" {
+		p.firstOpen = id
+	}
+	if ip.Status != "canceled" {
+		if ip.IsDefault && p.defaultNonCanceled == "" {
+			p.defaultNonCanceled = id
+		}
+		if p.firstNonCanceled == "" {
+			p.firstNonCanceled = id
+		}
+	}
+	if p.fallback == "" {
+		p.fallback = id
+	}
+	return false
+}
+
+func (p *invoicePaymentPicker) pick() string {
+	if p.firstOpen != "" {
+		return p.firstOpen
+	}
+	if p.defaultNonCanceled != "" {
+		return p.defaultNonCanceled
+	}
+	if p.firstNonCanceled != "" {
+		return p.firstNonCanceled
+	}
+	return p.fallback
+}
+
+func invoicePaymentIntentID(ip *stripe.InvoicePayment) string {
+	if ip == nil || ip.Payment == nil || ip.Payment.PaymentIntent == nil {
+		return ""
+	}
+	return ip.Payment.PaymentIntent.ID
+}
+
+func resolvePaymentIntentInvoiceID(ctx context.Context, stripeClient *stripe.Client, paymentIntentID string, raw json.RawMessage) (string, error) {
+	if invoiceID := extractLegacyPaymentIntentInvoiceID(raw); invoiceID != "" {
+		return invoiceID, nil
+	}
+	if paymentIntentID == "" {
+		return "", nil
+	}
+	params := &stripe.InvoicePaymentListParams{
+		Payment: &stripe.InvoicePaymentListPaymentParams{
+			Type:          new(string(stripe.InvoicePaymentPaymentTypePaymentIntent)),
+			PaymentIntent: new(paymentIntentID),
+		},
+	}
+	var picker invoicePaymentPicker
+	for ip, err := range stripeClient.V1InvoicePayments.List(ctx, params).All(ctx) {
+		if err != nil {
+			return "", stacktrace.Propagate(err, "")
+		}
+		if ip != nil && ip.Invoice != nil && picker.add(ip, ip.Invoice.ID) {
+			break
+		}
+	}
+	return picker.pick(), nil
+}
+
+func resolveInvoicePaymentIntent(ctx context.Context, stripeClient *stripe.Client, invoice *stripe.Invoice) (*stripe.PaymentIntent, error) {
+	if invoice == nil {
+		return nil, nil
+	}
+	var picker invoicePaymentPicker
+	foundDefaultActive := false
+	if invoice.Payments != nil {
+		for _, ip := range invoice.Payments.Data {
+			if picker.add(ip, invoicePaymentIntentID(ip)) {
+				foundDefaultActive = true
+				break
+			}
+		}
+	}
+	piID := picker.pick()
+	shouldListPayments := invoice.Payments == nil || (invoice.Payments.HasMore && !foundDefaultActive)
+	if shouldListPayments && invoice.ID != "" {
+		var listPicker invoicePaymentPicker
+		for ip, err := range stripeClient.V1InvoicePayments.List(ctx, &stripe.InvoicePaymentListParams{
+			Invoice: new(invoice.ID),
+		}).All(ctx) {
+			if err != nil {
+				return nil, stacktrace.Propagate(err, "")
+			}
+			if listPicker.add(ip, invoicePaymentIntentID(ip)) {
+				break
+			}
+		}
+		if listedID := listPicker.pick(); listedID != "" {
+			piID = listedID
+		}
+	}
+	if piID == "" {
+		return nil, nil
+	}
+	pi, err := stripeClient.V1PaymentIntents.Retrieve(ctx, piID, nil)
+	if err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+	return pi, nil
 }
 
 func isVoidableStripeInvoice(invoice *stripe.Invoice) bool {
 	return invoice != nil && invoice.ID != "" && (invoice.Status == stripe.InvoiceStatusOpen || invoice.Status == stripe.InvoiceStatusUncollectible)
 }
 
-func voidInvoiceIfUnpaid(stripeClient *client.API, invoice *stripe.Invoice) error {
+func voidInvoiceIfUnpaid(ctx context.Context, stripeClient *stripe.Client, invoice *stripe.Invoice) error {
 	if !isVoidableStripeInvoice(invoice) {
 		return nil
 	}
-	_, err := stripeClient.Invoices.VoidInvoice(invoice.ID, nil)
+	_, err := stripeClient.V1Invoices.VoidInvoice(ctx, invoice.ID, nil)
 	if err == nil {
 		log.WithFields(log.Fields{
 			"invoice_id":     invoice.ID,
@@ -842,12 +1143,12 @@ func voidInvoiceIfUnpaid(stripeClient *client.API, invoice *stripe.Invoice) erro
 		}).Info("Voided unpaid Stripe invoice on canceled subscription")
 		return nil
 	}
+	if isStripeResourceMissing(err) {
+		return nil
+	}
 	var stripeErr *stripe.Error
 	if errors.As(err, &stripeErr) && stripeErr.Type == stripe.ErrorTypeInvalidRequest {
-		if stripeErr.Code == stripe.ErrorCodeResourceMissing {
-			return nil
-		}
-		refreshed, getErr := stripeClient.Invoices.Get(invoice.ID, nil)
+		refreshed, getErr := stripeClient.V1Invoices.Retrieve(ctx, invoice.ID, nil)
 		if getErr == nil && !isVoidableStripeInvoice(refreshed) {
 			return nil
 		}
@@ -855,19 +1156,18 @@ func voidInvoiceIfUnpaid(stripeClient *client.API, invoice *stripe.Invoice) erro
 	return stacktrace.Propagate(err, "")
 }
 
-func (c *StripeController) voidUnpaidSubscriptionInvoices(stripeClient *client.API, subscriptionID string) error {
+func (c *StripeController) voidUnpaidSubscriptionInvoices(ctx context.Context, stripeClient *stripe.Client, subscriptionID string) error {
 	for _, status := range []stripe.InvoiceStatus{stripe.InvoiceStatusOpen, stripe.InvoiceStatusUncollectible} {
-		iter := stripeClient.Invoices.List(&stripe.InvoiceListParams{
+		for inv, err := range stripeClient.V1Invoices.List(ctx, &stripe.InvoiceListParams{
 			Subscription: new(subscriptionID),
 			Status:       new(string(status)),
-		})
-		for iter.Next() {
-			if err := voidInvoiceIfUnpaid(stripeClient, iter.Invoice()); err != nil {
+		}).All(ctx) {
+			if err != nil {
 				return stacktrace.Propagate(err, "")
 			}
-		}
-		if err := iter.Err(); err != nil {
-			return stacktrace.Propagate(err, "")
+			if err := voidInvoiceIfUnpaid(ctx, stripeClient, inv); err != nil {
+				return stacktrace.Propagate(err, "")
+			}
 		}
 	}
 	return nil
@@ -892,8 +1192,8 @@ func (c *StripeController) handleStripeError(err error, userID int64, context st
 		return nil
 	}
 
-	stripeError, ok := err.(*stripe.Error)
-	if !ok {
+	var stripeError *stripe.Error
+	if !errors.As(err, &stripeError) {
 		return stacktrace.Propagate(err, "")
 	}
 
