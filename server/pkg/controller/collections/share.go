@@ -55,6 +55,7 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 		time.Microseconds(),
 		fromUserID,
 		isPhotos,
+		false,
 	)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
@@ -278,6 +279,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 			updationTime,
 			fromUserID,
 			isPhotos,
+			false,
 		)
 		return ente.CollectionShared, isPhotos, err
 	}
@@ -392,7 +394,8 @@ func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollec
 	if collectionLinkToken.EnableCollect {
 		role = ente.COLLABORATOR
 	}
-	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey, req.PQEncryptedKey, role, time.Microseconds(), collection.Owner.ID, false)
+	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey,
+		req.PQEncryptedKey, role, time.Microseconds(), collection.Owner.ID, false, true)
 	if joinErr != nil {
 		return stacktrace.Propagate(joinErr, "")
 	}

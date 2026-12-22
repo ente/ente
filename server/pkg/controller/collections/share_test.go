@@ -188,7 +188,7 @@ func addShareTestShare(
 	role ente.CollectionParticipantRole,
 ) {
 	t.Helper()
-	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1, ownerID, false); err != nil {
+	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1, ownerID, false, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -378,6 +378,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		1,
 		ownerID,
 		false,
+		false,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -443,6 +444,31 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		1,
 	)
 	requireCollectionShareStatus(t, status, ente.CollectionShared, err)
+	var inviter int64
+	var acceptance string
+	require.NoError(t, db.QueryRow(`SELECT invited_by_user_id, acceptance_status FROM collection_shares
+		WHERE collection_id = $1 AND to_user_id = $2`, automaticCollectionID, shareeID).Scan(&inviter, &acceptance))
+	require.Equal(t, ownerID, inviter)
+	require.Equal(t, "ACCEPTED", acceptance)
+}
+
+func TestAutomaticShareLeavesInvitationsUnchanged(t *testing.T) {
+	db, r, owner, recipient := setupCollectionShareTest(t)
+	id := createShareTestCollection(t, r, owner)
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
+	require.NoError(t, r.Share(id, owner, recipient, "key", "", ente.ADMIN, 1, owner, true, false))
+	status, err := r.ShareAutomatically(t.Context(), id, owner, recipient, "other-key", "", ente.VIEWER, 2)
+	requireCollectionShareStatus(t, status, ente.CollectionAlreadyShared, err)
+	requests, err := r.GetPendingCollectionShares(t.Context(), recipient)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	require.Equal(t, ente.ADMIN, requests[0].Role)
+	require.Equal(t, "key", requests[0].Collection.EncryptedKey)
+
+	require.NoError(t, r.RespondToCollectionShares(t.Context(), recipient, owner, []int64{id}, false, false))
+	status, err = r.ShareAutomatically(t.Context(), id, owner, recipient, "other-key", "", ente.VIEWER, 3)
+	requireCollectionShareStatus(t, status, ente.CollectionBlockedPriorRemoval, err)
 }
 
 func TestAutomaticShareRejectsDeletedCollection(t *testing.T) {
@@ -474,6 +500,7 @@ func TestUnShareContextBumpsCollectionForDeletedShareRow(t *testing.T) {
 		ente.VIEWER,
 		1,
 		ownerID,
+		false,
 		false,
 	); err != nil {
 		t.Fatal(err)

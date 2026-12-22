@@ -546,7 +546,8 @@ func (repo *CollectionRepository) Share(
 	role ente.CollectionParticipantRole,
 	updationTime int64,
 	inviterID int64,
-	checkTrust bool) error {
+	checkTrust bool,
+	viaLink bool) error {
 	if role != ente.VIEWER && role != ente.COLLABORATOR && role != ente.ADMIN {
 		return stacktrace.Propagate(ente.NewBadRequestError(nil), "invalid share role")
 	}
@@ -574,11 +575,14 @@ func (repo *CollectionRepository) Share(
 		DO UPDATE SET
 			is_deleted = FALSE,
 			updation_time = EXCLUDED.updation_time,
-			role_type = EXCLUDED.role_type,
-			shared_at = CASE WHEN cs.is_deleted THEN EXCLUDED.shared_at ELSE cs.shared_at END,
-			invited_by_user_id = CASE WHEN cs.is_deleted THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
-			acceptance_status = CASE WHEN cs.is_deleted THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END`,
-		collectionID, fromUserID, toUserID, encryptedKey, pqEncryptedKey, role, updationTime, inviterID, status)
+			role_type = CASE WHEN $10 AND NOT cs.is_deleted
+				THEN GREATEST(cs.role_type, EXCLUDED.role_type) ELSE EXCLUDED.role_type END,
+			shared_at = CASE WHEN cs.is_deleted OR ($10 AND cs.acceptance_status = 'PENDING')
+				THEN EXCLUDED.shared_at ELSE cs.shared_at END,
+			invited_by_user_id = CASE WHEN cs.is_deleted OR ($10 AND cs.acceptance_status = 'PENDING')
+				THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
+			acceptance_status = CASE WHEN cs.is_deleted OR $10 THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END`,
+		collectionID, fromUserID, toUserID, encryptedKey, pqEncryptedKey, role, updationTime, inviterID, status, viaLink)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -698,8 +702,8 @@ func (repo *CollectionRepository) ShareAutomatically(
 
 	result, err := tx.ExecContext(ctx, `INSERT INTO collection_shares(
 			collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time,
-			role_type, shared_at
-		) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7)
+			role_type, shared_at, invited_by_user_id, acceptance_status
+		) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7, $2, 'ACCEPTED')
 		ON CONFLICT (collection_id, from_user_id, to_user_id)
 		DO NOTHING
 	`, collectionID, fromUserID, toUserID, encryptedKey, updationTime, role, updationTime, pqEncryptedKey)

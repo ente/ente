@@ -139,7 +139,7 @@ func TestCollectionAppIsolation(t *testing.T) {
 				check(album.ID+1, fileID, http.StatusForbidden, "COLLECTION_NOT_ACCESSIBLE")
 				check(album.ID, fileID, http.StatusForbidden, "COLLECTION_NOT_ACCESSIBLE")
 
-				require.NoError(t, collectionRepo.Share(album.ID, otherID, ownerID, "key", "", ente.COLLABORATOR, 1, otherID, false))
+				require.NoError(t, collectionRepo.Share(album.ID, otherID, ownerID, "key", "", ente.COLLABORATOR, 1, otherID, false, false))
 				check(album.ID, fileID+1, http.StatusNotFound, "FILE_NOT_FOUND_IN_ALBUM")
 				check(album.ID, fileID, http.StatusOK, "")
 
