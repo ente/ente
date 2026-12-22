@@ -50,7 +50,9 @@ internal fun AccountRoot(model: AccountModel, theme: ThemeMode, selectTheme: (Th
                 key(authentication) {
                     val form by authentication.state.collectAsState()
                     LaunchedEffect(form.step) {
-                        if (form.step == Authentication.Step.Complete) model.restore()
+                        if (form.step == Authentication.Step.Complete) {
+                            model.finishAuthentication(authentication)
+                        }
                     }
                     AuthenticationPage(
                         authentication,

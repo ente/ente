@@ -39,6 +39,14 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
 
     fun restore() = update()
 
+    fun finishAuthentication(form: Authentication) {
+        if (authentication !== form) return
+        update {
+            val id = form.resumedLoginId
+            if (id != null && id != snapshot?.selected) store.select(id)
+        }
+    }
+
     suspend fun devices(login: SavedLogin): List<DeviceSession> =
         try {
             store.devices(login.id)

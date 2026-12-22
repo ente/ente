@@ -52,9 +52,11 @@ final class LoginTests: XCTestCase {
         waitForAccount(first)
         openMenu("Settings")
         app.buttons["Active sessions"].tap()
-        let relogin = app.buttons["Log in again as \(first)"]
-        XCTAssertTrue(relogin.waitForExistence(timeout: 10))
-        relogin.tap()
+        let switchAccount = app.buttons["Switch to \(second)"]
+        XCTAssertTrue(switchAccount.waitForExistence(timeout: 10))
+        switchAccount.tap()
+        waitForAccount(second)
+        openMenu("Log in again as \(first)")
         submitPassword()
         waitForAccount(first)
         app.launchEnvironment["ENTE_API_ORIGIN"] = environment["ENTE_TEST_API_ORIGIN"]

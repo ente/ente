@@ -35,6 +35,7 @@ final class Authentication: ObservableObject {
     static let minimumPasswordLength = 12
     var mode: Mode { state.mode }
     let allowsSignup: Bool
+    private(set) var resumedLoginID: String?
     @Published private(set) var state: State
     private let flow: RustAuthentication
     private let server: String?
@@ -88,6 +89,7 @@ final class Authentication: ObservableObject {
 
     func resume(_ mode: Mode, id: String, email: String) {
         guard state.editable, state.step == .email else { return }
+        if mode == .login { resumedLoginID = id }
         state = State(mode: mode, step: .resume(id: id), email: email)
         submit()
     }

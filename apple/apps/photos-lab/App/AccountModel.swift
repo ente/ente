@@ -25,6 +25,15 @@ final class AccountModel: ObservableObject {
 
     func restore() async { await update() }
 
+    func finishAuthentication(_ form: Authentication) async {
+        guard authentication === form else { return }
+        await update {
+            if let id = form.resumedLoginID, id != snapshot?.selected {
+                try await store.select(id)
+            }
+        }
+    }
+
     func closeForm() {
         authentication = nil
         Task { await restore() }

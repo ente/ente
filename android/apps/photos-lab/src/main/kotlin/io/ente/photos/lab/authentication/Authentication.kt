@@ -86,6 +86,9 @@ class Authentication(
     val mode: Mode
         get() = state.value.mode
 
+    var resumedLoginId: String? = null
+        private set
+
     private var job: Job? = null
 
     val canSubmit: Boolean
@@ -149,6 +152,7 @@ class Authentication(
 
     fun resume(mode: Mode, id: String, email: String) {
         if (!state.value.editable || state.value.step != Step.Email) return
+        if (mode == Mode.Login) resumedLoginId = id
         mutableState.value = State(mode = mode, step = Step.Resume(id), email = email)
         submit()
     }

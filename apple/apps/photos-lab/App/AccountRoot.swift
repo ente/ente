@@ -23,7 +23,9 @@ struct AccountRoot: View {
                     AuthenticationPage(authentication: form, onClose: account.closeForm)
                         .id(ObjectIdentifier(form))
                         .onReceive(form.$state) { state in
-                            if state.step == .complete { Task { await account.restore() } }
+                            if state.step == .complete {
+                                Task { await account.finishAuthentication(form) }
+                            }
                         }
                 } else if let login = account.activeLogin {
                     AccountHome(account: account, login: login, theme: $theme).id(
