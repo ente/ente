@@ -57,7 +57,7 @@ class RemoteSyncService {
   int _completedUploads = 0;
   int _ignoredUploads = 0;
   late SharedPreferences _prefs;
-  Completer<void>? _existingSync;
+  Completer<bool>? _existingSync;
   bool _isExistingSyncSilent = false;
   StreamSubscription<LocalPhotosUpdatedEvent>? _localPhotosUpdatedSubscription;
 
@@ -112,10 +112,10 @@ class RemoteSyncService {
         });
   }
 
-  Future<void> sync({bool silently = false}) async {
+  bool _canSync() {
     if (!_config.hasConfiguredAccount()) {
       _logger.info("Skipping remote sync since account is not configured");
-      return;
+      return false;
     }
     if (Platform.isIOS &&
         !LocalSyncService.instance.hasCompletedFirstImport() &&
@@ -123,24 +123,64 @@ class RemoteSyncService {
       _logger.info(
         "Deferring remote sync until first gallery import completes",
       );
-      return;
+      return false;
     }
-    if (_existingSync != null) {
-      _logger.info("Remote sync already in progress, skipping");
+    return true;
+  }
+
+  /// Returns false when missing media access prevents backup from continuing.
+  Future<bool> sync({bool silently = false}) async {
+    if (!_canSync()) return true;
+    final existing = _existingSync;
+    if (existing != null) {
+      _logger.info("Joining remote sync in progress");
       // A visible request upgrades an in-flight silent sync.
       if (_isExistingSyncSilent && !silently) {
         _isExistingSyncSilent = false;
       }
-      return _existingSync?.future;
+      return existing.future;
     }
-    _existingSync = Completer<void>();
+    final completion = Completer<bool>();
+    _existingSync = completion;
     _isExistingSyncSilent = silently;
     _logger.info(
       "Starting remote sync " +
           (silently ? "silently" : " with status updates"),
     );
 
+    var canContinue = true;
     try {
+      await _syncUntilIdle();
+    } catch (e, s) {
+      _logger.warning("Error executing remote sync", e, s);
+
+      if (e is NoMediaLocationAccessError) {
+        canContinue = false;
+        Bus.instance.fire(SyncStatusUpdate(SyncStatus.error, error: e));
+      } else if (isDeviceStorageFullError(e)) {
+        throw DeviceStorageFullError();
+      } else if (flagService.internalUser ||
+          // The outer sync uses these errors to update UI state.
+          {
+            UnauthorizedError,
+            NoActiveSubscriptionError,
+            WiFiUnavailableError,
+            StorageLimitExceededError,
+            DeviceStorageFullError,
+            SyncStopRequestedError,
+          }.contains(e.runtimeType)) {
+        rethrow;
+      }
+    } finally {
+      completion.complete(canContinue);
+      _existingSync = null;
+      _isExistingSyncSilent = false;
+    }
+    return canContinue;
+  }
+
+  Future<void> _syncUntilIdle() async {
+    do {
       final canPrepareUploadsInBackground =
           !isProcessBg || await canUseHighBandwidth();
 
@@ -187,17 +227,15 @@ class RemoteSyncService {
       }
       if (hasUploadedFiles) {
         await _pullDiff();
-        _existingSync?.complete();
-        _existingSync = null;
         await syncDeviceCollectionFilesForUpload();
         final hasMoreFilesToBackup = (await _getFilesToBeUploaded()).isNotEmpty;
         _logger.info("hasMoreFilesToBackup?" + hasMoreFilesToBackup.toString());
         if (hasMoreFilesToBackup) {
-          await sync();
-        } else {
-          _logger.info("Fire backup completed event");
-          Bus.instance.fire(SyncStatusUpdate(SyncStatus.completedBackup));
+          _isExistingSyncSilent = false;
+          continue;
         }
+        _logger.info("Fire backup completed event");
+        Bus.instance.fire(SyncStatusUpdate(SyncStatus.completedBackup));
       } else {
         if (filesToBeUploaded.isEmpty) {
           await _uploader.removeStaleFiles();
@@ -209,33 +247,9 @@ class RemoteSyncService {
           );
           Bus.instance.fire(SyncStatusUpdate(SyncStatus.completedBackup));
         }
-        _existingSync?.complete();
-        _existingSync = null;
       }
-    } catch (e, s) {
-      _existingSync?.complete();
-      _existingSync = null;
-      _logger.warning("Error executing remote sync", e, s);
-
-      if (isDeviceStorageFullError(e)) {
-        throw DeviceStorageFullError();
-      }
-      if (flagService.internalUser ||
-          // The outer sync uses these errors to update UI state.
-          {
-            UnauthorizedError,
-            NoActiveSubscriptionError,
-            WiFiUnavailableError,
-            StorageLimitExceededError,
-            DeviceStorageFullError,
-            SyncStopRequestedError,
-            NoMediaLocationAccessError,
-          }.contains(e.runtimeType)) {
-        rethrow;
-      }
-    } finally {
-      _isExistingSyncSilent = false;
-    }
+      return;
+    } while (_canSync());
   }
 
   bool isFirstRemoteSyncDone() {
