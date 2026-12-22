@@ -165,6 +165,10 @@ func TestGetV2PendingShareResponse(t *testing.T) {
 	require.JSONEq(t, legacy, get("/collections/v2?includePendingShares=false", ente.Photos))
 	require.JSONEq(t, `{"owned":[],"shared":[`+removal+`]}`, get("/collections/v3?includePendingShares=true", ente.Photos))
 
+	require.JSONEq(t, `{"collections":[],"pendingShares":[]}`, get(withPending, ente.Photos))
+	_, err = db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
+
 	const ordinary = `{"collections":[]}`
 	require.JSONEq(t, ordinary, get(syncPath, ente.Photos))
 	require.JSONEq(t, ordinary, get(syncPath+"&includePendingShares=false", ente.Photos))

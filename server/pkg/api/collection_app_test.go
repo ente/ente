@@ -360,6 +360,16 @@ func TestCollectionShareDecisions(t *testing.T) {
 
 	accept := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d],"autoAcceptFuture":true}`, owner, first)
 	decision := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]}`, admin, second)
+	_, err = db.Exec(`UPDATE remote_store SET key_value = 'false' WHERE user_id = $1 AND key_name = 'internalUser'`, recipient)
+	require.NoError(t, err)
+	checkSync(map[int64]int64{}, map[int64]bool{})
+	request(recipient, http.MethodPost, "share-requests/accept", accept, ente.Photos, http.StatusOK)
+	request(recipient, http.MethodPost, "share-requests/decline", decision, ente.Photos, http.StatusOK)
+	request(recipient, http.MethodGet, firstFile, "", ente.Photos, http.StatusForbidden)
+	_, err = db.Exec(`UPDATE remote_store SET key_value = 'true' WHERE user_id = $1 AND key_name = 'internalUser'`, recipient)
+	require.NoError(t, err)
+	checkSync(map[int64]int64{first: owner, second: admin}, map[int64]bool{})
+
 	request(recipient, http.MethodPost, "share-requests/accept", accept, "", http.StatusUnauthorized)
 	request(recipient, http.MethodPost, "share-requests/decline", decision, ente.Locker, http.StatusForbidden)
 	request(recipient, http.MethodPost, "share-requests/accept", `{}`, ente.Photos, http.StatusBadRequest)

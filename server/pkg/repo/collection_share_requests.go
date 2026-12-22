@@ -49,8 +49,9 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 		JOIN users owner ON owner.user_id = c.owner_id
 		JOIN users inviter ON inviter.user_id = cs.invited_by_user_id
 		WHERE cs.to_user_id = $1 AND cs.acceptance_status = 'PENDING' AND NOT cs.is_deleted
+			AND EXISTS (SELECT 1 FROM remote_store WHERE user_id = $1 AND key_name = $2 AND key_value = 'true')
 			AND c.app = 'photos' AND NOT c.is_deleted
-			AND owner.encrypted_email IS NOT NULL AND inviter.encrypted_email IS NOT NULL`, recipientID)
+			AND owner.encrypted_email IS NOT NULL AND inviter.encrypted_email IS NOT NULL`, recipientID, string(ente.IsInternalUser))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -98,6 +99,7 @@ func (repo *CollectionRepository) RespondToCollectionShares(
 			FROM collection_shares cs
 			JOIN collections c USING (collection_id)
 			WHERE cs.to_user_id = $1
+				AND EXISTS (SELECT 1 FROM remote_store WHERE user_id = $1 AND key_name = $7 AND key_value = 'true')
 				AND cs.invited_by_user_id = $2
 				AND cs.collection_id = ANY($3)
 				AND (cs.acceptance_status = 'PENDING' OR ($6 AND cs.acceptance_status = 'ACCEPTED'))
@@ -126,6 +128,6 @@ func (repo *CollectionRepository) RespondToCollectionShares(
 		UPDATE collections
 		SET updation_time = GREATEST(updation_time + 1, $5)
 		WHERE collection_id IN (SELECT collection_id FROM updated_shares)`,
-		recipientID, inviterID, pq.Array(collectionIDs), accept, time.Microseconds(), savePreference)
+		recipientID, inviterID, pq.Array(collectionIDs), accept, time.Microseconds(), savePreference, string(ente.IsInternalUser))
 	return stacktrace.Propagate(err, "")
 }

@@ -81,6 +81,8 @@ func TestAcceptCollectionSharesAutoAcceptFuture(t *testing.T) {
 		require.Equal(t, want, count)
 	}
 
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
 	var req ente.AcceptCollectionSharesRequest
 	for _, flag := range []string{"", `,"autoAcceptFuture":false`} {
 		body := fmt.Sprintf(`{"inviterUserID":%d,"collectionIDs":[%d]%s}`, owner, invite(), flag)
@@ -89,6 +91,12 @@ func TestAcceptCollectionSharesAutoAcceptFuture(t *testing.T) {
 		checkPreference(0)
 	}
 	req.AutoAcceptFuture = true
+	_, err = db.Exec(`DELETE FROM remote_store WHERE user_id = $1 AND key_name = 'internalUser'`, recipient)
+	require.NoError(t, err)
+	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
+	checkPreference(0)
+	_, err = db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
 	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
 	require.NoError(t, controller.AcceptCollectionShares(ctx, req))
 	checkPreference(1)

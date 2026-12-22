@@ -171,11 +171,13 @@ func TestPendingShareSyncsAsOneRemovalWithoutKeys(t *testing.T) {
 
 func TestPendingShareKeysAndAccess(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, shareeID)
+	require.NoError(t, err)
 	controller := newBatchShareTestController(db, collectionRepo)
 	controller.UserRepo = &repo.UserRepository{DB: db}
 	albumID := createShareTestCollection(t, collectionRepo, ownerID)
 	classical := base64.StdEncoding.EncodeToString([]byte("album key"))
-	_, err := collectionRepo.Share(albumID, ownerID, shareeID, classical, "pq-key", ente.ADMIN, 2, ownerID, false, false)
+	_, err = collectionRepo.Share(albumID, ownerID, shareeID, classical, "pq-key", ente.ADMIN, 2, ownerID, false, false)
 	require.NoError(t, err)
 	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
 		WHERE collection_id = $2`, ownerID, albumID)

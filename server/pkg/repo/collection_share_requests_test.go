@@ -123,6 +123,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 	collections, db, owner := setupCollectionMembershipTest(t)
 	collections.SecretEncryptionKey = testutil.SecretEncryptionKey()
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	markInternalRecipient(t, db, recipient)
 	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
 	deleted := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "deleted@example.com", CreationTime: 1})
 	invite := func(ownerID, inviterID, recipientID int64) int64 {
@@ -195,6 +196,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 func TestRespondToCollectionShares(t *testing.T) {
 	collections, db, owner := setupCollectionMembershipTest(t)
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	markInternalRecipient(t, db, recipient)
 	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
 	other := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "other@example.com", CreationTime: 1})
 	invite := func(inviterID, recipientID int64) int64 {
@@ -261,6 +263,7 @@ func TestRespondToCollectionShares(t *testing.T) {
 func TestAutoAcceptRequiresMatchingActiveShare(t *testing.T) {
 	collections, db, owner := setupCollectionMembershipTest(t)
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	markInternalRecipient(t, db, recipient)
 	other := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "other@example.com", CreationTime: 1})
 	accepted := func(inviter, user int64) int64 {
 		t.Helper()
@@ -292,6 +295,7 @@ func TestAutoAcceptRequiresMatchingActiveShare(t *testing.T) {
 func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
 	collections, db, owner := setupCollectionMembershipTest(t)
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	markInternalRecipient(t, db, recipient)
 	ids := []int64{insertObjectTestCollection(t, db, owner), insertObjectTestCollection(t, db, owner)}
 	for _, id := range ids {
 		insertObjectTestCollectionShare(t, db, id, owner, recipient)
@@ -312,56 +316,44 @@ func TestRespondToCollectionSharesRollsBackBatch(t *testing.T) {
 	assertCollectionMembershipTestUpdationTime(t, db, ids[0], 1)
 }
 
-func TestFamilyJoinSavesSharePreferences(t *testing.T) {
+func TestFamilyShareTrustEndsOnDeparture(t *testing.T) {
 	collections, db, admin := setupCollectionMembershipTest(t)
 	collections.SecretEncryptionKey = testutil.SecretEncryptionKey()
 	member := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "member@example.com", CreationTime: 1})
-	joining := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "joining@example.com", CreationTime: 1})
-	invited := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "invited@example.com", CreationTime: 1})
-	families := &FamilyRepository{DB: db}
-	ctx := t.Context()
-	require.NoError(t, families.CreateFamily(ctx, admin))
-	join := func(userID int64, token string) {
+	markInternalRecipient(t, db, admin)
+	markInternalRecipient(t, db, member)
+	share := func(inviter, recipient int64, wantAccepted bool) int64 {
 		t.Helper()
-		token, err := families.AddMemberInvite(ctx, admin, userID, token, nil)
+		album := insertObjectTestCollection(t, db, inviter)
+		accepted, err := collections.Share(album, inviter, recipient, "share-key", "", ente.VIEWER, 2, inviter, true, false)
 		require.NoError(t, err)
-		require.NoError(t, families.AcceptInvite(ctx, admin, userID, token))
+		require.Equal(t, wantAccepted, accepted)
+		return album
 	}
-	join(member, "member")
-	_, err := families.AddMemberInvite(ctx, admin, invited, "invited", nil)
-	require.NoError(t, err)
-	album := insertObjectTestCollection(t, db, member)
-	insertObjectTestCollectionShare(t, db, album, member, joining)
-	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
-		WHERE collection_id = $2`, member, album)
-	require.NoError(t, err)
 
-	checkPreferences := func() {
-		t.Helper()
-		rows, err := db.Query(`SELECT recipient_user_id, inviter_user_id FROM collection_share_auto_accept
-			WHERE recipient_user_id = $1 OR inviter_user_id = $1`, joining)
-		require.NoError(t, err)
-		defer rows.Close()
-		var pairs [][2]int64
-		for rows.Next() {
-			var pair [2]int64
-			require.NoError(t, rows.Scan(&pair[0], &pair[1]))
-			pairs = append(pairs, pair)
-		}
-		require.NoError(t, rows.Err())
-		require.ElementsMatch(t, [][2]int64{{admin, joining}, {joining, admin}, {member, joining}, {joining, member}}, pairs)
-	}
-	join(joining, "join")
-	checkPreferences()
-	pending, err := collections.GetPendingCollectionShares(ctx, joining)
+	ctx := t.Context()
+	families := &FamilyRepository{DB: db}
+	require.NoError(t, families.CreateFamily(ctx, admin))
+	earlier := share(member, admin, false)
+	token, err := families.AddMemberInvite(ctx, admin, member, "join", nil)
+	require.NoError(t, err)
+	require.NoError(t, families.AcceptInvite(ctx, admin, member, token))
+	var saved bool
+	require.NoError(t, db.QueryRow(`SELECT EXISTS (SELECT 1 FROM collection_share_auto_accept)`).Scan(&saved))
+	require.False(t, saved)
+
+	pending, err := collections.GetPendingCollectionShares(ctx, admin)
 	require.NoError(t, err)
 	require.Len(t, pending, 1)
-	require.Equal(t, album, pending[0].ID)
+	require.Equal(t, earlier, pending[0].ID)
+	during := share(admin, member, true)
+	require.NoError(t, collections.RespondToCollectionShares(ctx, admin, member, []int64{earlier}, true, true))
 
-	require.NoError(t, families.RemoveMember(ctx, admin, joining, ente.LEFT))
-	checkPreferences()
-	join(joining, "rejoin")
-	checkPreferences()
+	require.NoError(t, families.RemoveMember(ctx, admin, member, ente.LEFT))
+	require.NoError(t, collections.UnShare(during, member))
+	require.NoError(t, collections.UnShare(earlier, admin))
+	share(admin, member, false)
+	share(member, admin, true)
 }
 
 func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T) {
@@ -369,6 +361,7 @@ func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T)
 	collections.SecretEncryptionKey = testutil.SecretEncryptionKey()
 	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "admin@example.com", CreationTime: 1})
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "recipient@example.com", CreationTime: 1})
+	markInternalRecipient(t, db, recipient)
 	pending := insertObjectTestCollection(t, db, owner)
 	accepted := insertObjectTestCollection(t, db, owner)
 	direct := insertObjectTestCollection(t, db, owner)
@@ -495,4 +488,10 @@ func TestPhotoShareTrustUsesActualInviter(t *testing.T) {
 	_, err = tx.Exec(`UPDATE collections SET is_deleted = FALSE, app = 'locker' WHERE collection_id = $1`, album)
 	require.NoError(t, err)
 	check(admin, recipient, true)
+}
+
+func markInternalRecipient(t *testing.T, db *sql.DB, userID int64) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, userID)
+	require.NoError(t, err)
 }
