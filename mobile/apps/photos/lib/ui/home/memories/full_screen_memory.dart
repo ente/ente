@@ -52,6 +52,7 @@ import "package:photos/ui/social/widgets/file_social_overlay.dart";
 import "package:photos/ui/viewer/file/file_viewer_image_page_readiness.dart";
 import "package:photos/ui/viewer/file/file_widget.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
+import "package:photos/ui/viewer/file/zoomable_image.dart";
 import "package:photos/ui/viewer/file_details/favorite_widget.dart";
 import "package:photos/ui/viewer/gallery/jump_to_date_gallery.dart";
 import "package:photos/utils/dialog_util.dart";
@@ -1826,6 +1827,8 @@ class _MemoriesZoomWidgetState extends State<MemoriesZoomWidget>
                 placeholderColor: Colors.transparent,
               ),
             ),
+          if (!_frameReady && file.fileType != FileType.other)
+            const DelayedLoadingIndicator(),
           AnimatedBuilder(
             animation: _controller,
             child: child,

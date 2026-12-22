@@ -394,6 +394,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   });
 
+  testWidgets("the loader stays centered until a framed photo shows", (
+    tester,
+  ) async {
+    addTearDown(() => rust.framing = _RustApi.still);
+    const pose = MemoryPhotoPose(scale: 3, dx: 0.4, dy: -0.3);
+    rust.framing = const MemoryPhotoFraming(
+      start: pose,
+      end: pose,
+      decodeScale: 3,
+      fills: true,
+    );
+    final photo = _PendingPhoto()
+      ..localID = "pending"
+      ..fileType = FileType.image;
+    final thumbnail = Uint8List.fromList(imageBytes);
+    ThumbnailInMemoryLruCache.put(photo, thumbnail, thumbnailLargeSize);
+    await openMemory(tester, files: [photo]);
+    await tester.pump(const Duration(milliseconds: 400));
+    final loader = find.byType(CircularProgressIndicator);
+    final memory = find.byType(FullScreenMemory);
+    expect(
+      tester.getRect(loader),
+      Rect.fromCenter(center: tester.getCenter(memory), width: 14, height: 14),
+    );
+    await tester.runAsync(
+      () => precacheImage(MemoryImage(thumbnail), tester.element(memory)),
+    );
+    await tester.pump();
+    expect(loader, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
   Future<void> checkOpeningTitle(WidgetTester tester, String date) async {
     await tester.pump(const Duration(seconds: 1));
     final openingTitle = find.descendant(
