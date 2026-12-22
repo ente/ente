@@ -530,6 +530,22 @@ class LockerDB extends EnteBaseDatabase {
     return uniqueFiles;
   }
 
+  Future<EnteFile?> getUploadedFile(int uploadedID, int collectionID) async {
+    final result = await _db.rawQuery(
+      '''
+      SELECT f.*
+      FROM $_filesTable f
+      INNER JOIN $_collectionFilesTable cf ON f.uploaded_file_id = cf.uploaded_file_id
+      WHERE cf.collection_id = ? AND cf.uploaded_file_id = ?
+    ''',
+      [collectionID, uploadedID],
+    );
+    if (result.isEmpty) {
+      return null;
+    }
+    return _mapFromRow(result.first);
+  }
+
   Future<Map<int, Set<int>>> getCollectionIDsByFileID() async {
     final rows = await _db.query(
       _collectionFilesTable,
