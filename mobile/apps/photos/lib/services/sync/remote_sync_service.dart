@@ -128,7 +128,6 @@ class RemoteSyncService {
     return true;
   }
 
-  /// Returns false when missing media access prevents backup from continuing.
   Future<bool> sync({bool silently = false}) async {
     if (!_canSync()) return true;
     final existing = _existingSync;
