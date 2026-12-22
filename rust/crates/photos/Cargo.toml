@@ -18,6 +18,7 @@ thiserror.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ente-assets.workspace = true
 ente-location.workspace = true
+ente-user-entity = { workspace = true, features = ["gzip"] }
 ente-vecdb.workspace = true
 flate2.workspace = true
 futures-util.workspace = true

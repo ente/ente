@@ -2593,6 +2593,7 @@ dependencies = [
  "ente-core",
  "ente-legacy",
  "ente-test-support",
+ "ente-user-entity",
  "md-5 0.11.0",
  "mockito",
  "serde",
@@ -2987,6 +2988,7 @@ dependencies = [
  "ente-exif",
  "ente-location",
  "ente-test-support",
+ "ente-user-entity",
  "ente-vecdb",
  "flate2",
  "futures-util",
@@ -3040,6 +3042,7 @@ dependencies = [
  "ente-ml",
  "ente-photobook",
  "ente-photos",
+ "ente-user-entity",
  "ente-vecdb",
  "flutter_rust_bridge",
  "log",
@@ -3133,6 +3136,21 @@ name = "ente-uniffi-log"
 version = "0.0.0"
 dependencies = [
  "log",
+]
+
+[[package]]
+name = "ente-user-entity"
+version = "0.0.0"
+dependencies = [
+ "ente-core",
+ "ente-test-support",
+ "flate2",
+ "mockito",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]

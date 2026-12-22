@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:photos/core/error-reporting/super_logging.dart';
 import 'package:photos/core/errors.dart';
 import 'package:photos/src/rust/api/ml_db_api.dart';
+import 'package:photos/src/rust/api/user_entity_api.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/contacts.dart';
 
 void main() {
@@ -38,6 +39,12 @@ void main() {
       expect(
         SuperLogging.shouldSkipSentry(
           const MlDbError_Network(message: 'operation timed out'),
+        ),
+        isTrue,
+      );
+      expect(
+        SuperLogging.shouldSkipSentry(
+          const UserEntityError_Network(message: 'tcp connect error'),
         ),
         isTrue,
       );

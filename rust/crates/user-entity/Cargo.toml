@@ -1,0 +1,24 @@
+[package]
+name = "ente-user-entity"
+edition.workspace = true
+
+[features]
+default = []
+gzip = ["dep:flate2"]
+museum = ["gzip"]
+
+[dependencies]
+ente-core.workspace = true
+flate2 = { workspace = true, optional = true }
+serde.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+ente-test-support.workspace = true
+mockito.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -21,4 +21,6 @@ pub mod photobook_api;
 #[cfg(any(feature = "flutter", frb_expand))]
 pub mod rewind_api;
 pub mod share_api;
+#[cfg(any(feature = "flutter", frb_expand))]
+pub mod user_entity_api;
 pub mod vecdb_api;

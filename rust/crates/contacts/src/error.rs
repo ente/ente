@@ -25,4 +25,15 @@ pub enum Error {
     ProfilePictureNotFound,
 }
 
+impl From<ente_user_entity::Error> for Error {
+    fn from(error: ente_user_entity::Error) -> Self {
+        match error {
+            ente_user_entity::Error::Http(error) => Self::Http(error),
+            ente_user_entity::Error::Crypto(error) => Self::Crypto(error),
+            ente_user_entity::Error::Base64(error) => Self::Base64Decode(error),
+            other => Self::InvalidInput(other.to_string()),
+        }
+    }
+}
+
 pub type Result<T> = std::result::Result<T, Error>;

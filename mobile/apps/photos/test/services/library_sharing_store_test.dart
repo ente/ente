@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/gateways/entity/models/type.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/local_entity_data.dart';
 import 'package:photos/services/entity_service.dart';
 import 'package:photos/services/library_sharing_store.dart';
+import 'package:photos/src/rust/api/user_entity_api.dart' show UserEntityError;
 
 void main() {
   test('merges remote changes after a version conflict', () async {
@@ -31,9 +31,7 @@ void main() {
   });
 
   test('propagates remote sync failure', () async {
-    final error = DioException(
-      requestOptions: RequestOptions(path: '/user-entity/entity/diff'),
-    );
+    const error = UserEntityError.other(message: 'diff failed');
     final entityService = _ConflictEntityService()..syncError = error;
 
     await expectLater(
@@ -74,11 +72,7 @@ class _ConflictEntityService implements EntityService {
     expect(id, 'ls_1_2');
     expect(expectedUpdatedAt, _writes == 0 ? 1 : 2);
     if (_writes++ == 0) {
-      final options = RequestOptions(path: '/user-entity/entity');
-      throw DioException(
-        requestOptions: options,
-        response: Response(requestOptions: options, statusCode: 409),
-      );
+      throw const UserEntityError.conflict();
     }
     current = _entity(LibrarySharingConfig.fromJson(jsonMap), 3);
     return current;

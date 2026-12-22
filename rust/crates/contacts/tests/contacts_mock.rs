@@ -79,8 +79,10 @@ async fn get_contact_fetches_root_key_when_unresolved_context_reads_live_contact
     let contact = sample_contact();
 
     let root_fetch_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -134,8 +136,10 @@ async fn create_contact_uses_cached_wrapped_root_contact_key_without_fetching_re
     let resolved_email = "b@test.test";
 
     let root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -197,8 +201,10 @@ async fn set_profile_picture_uses_signed_upload_url_and_commit() {
     let resolved_email = "b@test.test";
 
     let root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -303,8 +309,10 @@ async fn get_profile_picture_uses_signed_download_url() {
     let picture_bytes = b"profile-picture-bytes".to_vec();
 
     let root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -392,8 +400,10 @@ async fn delete_profile_picture_fetches_root_key_when_unresolved_context_decodes
     let contact = sample_contact();
 
     let root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -450,8 +460,10 @@ async fn get_attachment_uses_generic_signed_download_url() {
     let payload = b"generic-attachment-bytes".to_vec();
 
     let root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -517,8 +529,10 @@ async fn deleted_contacts_surface_as_tombstones() {
     let wrapped_root = wrap_root(&root_key, &master_key);
 
     let root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(200)
         .with_body(
             serde_json::json!({
@@ -584,8 +598,10 @@ async fn get_diff_uses_cached_wrapped_root_contact_key_for_reads_without_fetchin
     let contact = sample_contact();
 
     let no_fetch_root_mock = server
-        .mock("GET", "/user-entity/key")
-        .match_query(Matcher::UrlEncoded("type".into(), "contact".into()))
+        .mock("POST", "/user-entity/key/ensure")
+        .match_body(Matcher::PartialJson(
+            serde_json::json!({ "type": "contact" }),
+        ))
         .with_status(500)
         .expect(0)
         .create_async()

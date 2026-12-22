@@ -12,6 +12,8 @@ import 'package:photos/models/button_result.dart';
 import 'package:photos/models/typedefs.dart';
 import "package:photos/module/download/manager.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/src/rust/api/user_entity_api.dart"
+    show UserEntityError_Network;
 import 'package:photos/ui/common/progress_dialog.dart';
 import 'package:photos/ui/components/action_sheet_widget.dart';
 import "package:photos/ui/components/alert_bottom_sheet.dart";
@@ -109,7 +111,7 @@ String parseErrorForUI(
   if (error == null) {
     return genericError;
   }
-  if (error is AccountsError_Network) {
+  if (error is AccountsError_Network || error is UserEntityError_Network) {
     return context.strings.networkConnectionRefusedErr;
   }
   if (error.toString() == DownloadManager.applePhotosUnsupportedResourceError) {

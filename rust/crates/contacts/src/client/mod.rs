@@ -12,20 +12,12 @@ pub use contact::{
 
 use ente_core::Session;
 use ente_core::b64;
-use ente_core::crypto::{self, Key, SecretVec, secretbox};
-use ente_core::http::Api;
-use serde::{Deserialize, Serialize};
+use ente_core::crypto::{Key, SecretVec, secretbox};
+use ente_user_entity::EntityType;
 
 use crate::Result;
 
-const CONTACT_TYPE: &str = "contact";
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct WrappedRootContactKey {
-    pub encrypted_key: String,
-    pub header: String,
-}
+pub type WrappedRootContactKey = ente_user_entity::WrappedKey;
 
 pub struct ContactOutput<T> {
     pub value: T,
@@ -38,11 +30,6 @@ struct RootContactKey {
 }
 
 impl RootContactKey {
-    fn from_wrapped(wrapped: WrappedRootContactKey, master_key: &Key) -> Result<Self> {
-        let key = decrypt_root_contact_key(&wrapped, master_key)?;
-        Ok(Self { key, wrapped })
-    }
-
     fn encrypt_contact_key(&self, contact_key: &[u8]) -> Result<String> {
         let encrypted = secretbox::encrypt_combined(contact_key, &self.key);
         Ok(b64::encode(&encrypted))
@@ -68,101 +55,10 @@ async fn root_contact_key(
     session: &Session,
     cached: Option<&WrappedRootContactKey>,
 ) -> Result<RootContactKey> {
-    if let Some(cached) = cached {
-        return RootContactKey::from_wrapped(cached.clone(), &session.master_key);
-    }
-
-    let wrapped = if let Some(remote) = fetch_root_key(&session.api).await? {
-        remote.into()
-    } else {
-        let key = Key::generate();
-        let wrapped = encrypt_root_contact_key(&key, &session.master_key)?;
-        create_root_key(&session.api, &wrapped)
-            .await?
-            .map(Into::into)
-            .unwrap_or(wrapped)
-    };
-
-    RootContactKey::from_wrapped(wrapped, &session.master_key)
-}
-
-fn encrypt_root_contact_key(
-    root_contact_key: &Key,
-    master_key: &Key,
-) -> Result<WrappedRootContactKey> {
-    let encrypted = secretbox::encrypt(root_contact_key.as_bytes(), master_key);
-    Ok(WrappedRootContactKey {
-        encrypted_key: b64::encode(&encrypted.encrypted_data),
-        header: b64::encode(encrypted.nonce.as_bytes()),
+    let resolved =
+        ente_user_entity::get_or_create_key(session, EntityType::Contact, cached).await?;
+    Ok(RootContactKey {
+        key: resolved.key,
+        wrapped: resolved.wrapped,
     })
-}
-
-fn decrypt_root_contact_key(
-    wrapped_root_contact_key: &WrappedRootContactKey,
-    master_key: &Key,
-) -> Result<Key> {
-    let encrypted_key = b64::decode(&wrapped_root_contact_key.encrypted_key)?;
-    let header = b64::decode(&wrapped_root_contact_key.header)?;
-    let root_contact_key = secretbox::decrypt(
-        &encrypted_key,
-        &crypto::Nonce::try_from_slice(&header)?,
-        master_key,
-    )?;
-    Ok(Key::try_from_slice(&root_contact_key)?)
-}
-
-async fn fetch_root_key(api: &Api) -> Result<Option<RootKeyResponse>> {
-    let response = api
-        .get("/user-entity/key")
-        .query(&[("type", CONTACT_TYPE)])
-        .send()
-        .await?;
-    if response.status() == 404 {
-        return Ok(None);
-    }
-    Ok(Some(response.error_for_status()?.json().await?))
-}
-
-async fn create_root_key(
-    api: &Api,
-    wrapped_root_contact_key: &WrappedRootContactKey,
-) -> Result<Option<RootKeyResponse>> {
-    let request = CreateRootKeyRequest {
-        r#type: CONTACT_TYPE,
-        encrypted_key: &wrapped_root_contact_key.encrypted_key,
-        header: &wrapped_root_contact_key.header,
-    };
-
-    let response = api.post("/user-entity/key").json(&request).send().await?;
-    if response.status() == 409
-        && let Some(remote_root_key) = fetch_root_key(api).await?
-    {
-        return Ok(Some(remote_root_key));
-    }
-    response.error_for_status()?;
-    Ok(None)
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RootKeyResponse {
-    encrypted_key: String,
-    header: String,
-}
-
-impl From<RootKeyResponse> for WrappedRootContactKey {
-    fn from(value: RootKeyResponse) -> Self {
-        Self {
-            encrypted_key: value.encrypted_key,
-            header: value.header,
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CreateRootKeyRequest<'a> {
-    r#type: &'a str,
-    encrypted_key: &'a str,
-    header: &'a str,
 }

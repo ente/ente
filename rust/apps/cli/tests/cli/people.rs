@@ -48,7 +48,7 @@ pub(super) fn person(key: &Key, id: &str, updated_at: i64, data: &Value) -> Valu
     let mut compressed = GzEncoder::new(Vec::new(), Compression::default());
     compressed.write_all(data.to_string().as_bytes()).unwrap();
     let encrypted = blob::encrypt(&compressed.finish().unwrap(), key).unwrap();
-    json!({"id": id, "isDeleted": false, "updatedAt": updated_at,
+    json!({"id": id, "userID": 1, "isDeleted": false, "updatedAt": updated_at,
         "encryptedData": b64::encode(&encrypted.encrypted_data),
         "header": b64::encode(encrypted.decryption_header.as_bytes())})
 }
@@ -64,7 +64,7 @@ fn failing_page(server: &mut Server, since: i64) -> Mock {
 
 fn tombstones(updated_at: std::ops::RangeInclusive<i64>) -> Vec<Value> {
     updated_at
-        .map(|n| json!({"id": format!("gone-{n}"), "isDeleted": true, "updatedAt": n}))
+        .map(|n| json!({"id": format!("gone-{n}"), "userID": 1, "isDeleted": true, "updatedAt": n}))
         .collect()
 }
 

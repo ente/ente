@@ -1,11 +1,12 @@
 import 'dart:convert';
 
-import 'package:dio/dio.dart';
 import 'package:logging/logging.dart';
 import 'package:photos/gateways/entity/models/type.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/local_entity_data.dart';
 import 'package:photos/services/entity_service.dart';
+import 'package:photos/src/rust/api/user_entity_api.dart'
+    show UserEntityError_Conflict;
 
 class LibrarySharingConfig {
   const LibrarySharingConfig({
@@ -151,9 +152,8 @@ class LibrarySharingEntityStore {
           expectedUpdatedAt: expectedUpdatedAt,
         );
         return desired._synced(saved.updatedAt);
-      } on DioException catch (error) {
-        if (error.response?.statusCode != 409 ||
-            attempt == _writeAttempts - 1) {
+      } on UserEntityError_Conflict {
+        if (attempt == _writeAttempts - 1) {
           rethrow;
         }
         await sync();

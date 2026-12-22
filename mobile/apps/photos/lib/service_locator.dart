@@ -12,7 +12,6 @@ import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/gateways/collections/collection_files_gateway.dart";
 import "package:photos/gateways/collections/collection_share_gateway.dart";
 import "package:photos/gateways/collections/collections_gateway.dart";
-import "package:photos/gateways/entity/entity_gateway.dart";
 import "package:photos/gateways/files/file_data_gateway.dart";
 import "package:photos/gateways/files/file_magic_gateway.dart";
 import "package:photos/gateways/files/file_upload_gateway.dart";
@@ -189,10 +188,7 @@ UpdateService get updateService {
 EntityService? _entityService;
 
 EntityService get entityService {
-  _entityService ??= EntityService(
-    ServiceLocator.instance.prefs,
-    EntityGateway(ServiceLocator.instance.enteDio),
-  );
+  _entityService ??= EntityService(ServiceLocator.instance.prefs);
   return _entityService!;
 }
 

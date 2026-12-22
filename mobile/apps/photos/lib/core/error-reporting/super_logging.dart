@@ -18,6 +18,8 @@ import 'package:photos/core/error-reporting/tunneled_transport.dart';
 import "package:photos/core/exceptions.dart";
 import 'package:photos/models/typedefs.dart';
 import 'package:photos/src/rust/api/ml_db_api.dart' show MlDbError_Network;
+import 'package:photos/src/rust/api/user_entity_api.dart'
+    show UserEntityError_Network;
 import 'package:photos/src/rust/third_party/ente_frb_lib/contacts.dart'
     show ContactsError_Network;
 import "package:photos/utils/device_info.dart";
@@ -302,7 +304,8 @@ class SuperLogging {
         error is http.ClientException ||
         error is AccountsError_Network ||
         error is ContactsError_Network ||
-        error is MlDbError_Network) {
+        error is MlDbError_Network ||
+        error is UserEntityError_Network) {
       return true;
     }
     final bool result =
