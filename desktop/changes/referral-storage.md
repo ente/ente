@@ -1,1 +1,0 @@
-- Updated referral details to show usable storage only when a cap applies.

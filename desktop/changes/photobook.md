@@ -1,1 +1,0 @@
-- Added the option to create an Ente Photobook directly from an album.
