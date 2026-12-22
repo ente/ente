@@ -852,6 +852,50 @@ func TestBatchShareWritesEveryShareWithOneTimestamp(t *testing.T) {
 	}
 }
 
+func TestBatchShareChecksTrustPerRecipient(t *testing.T) {
+	db, r, owner, pending := setupCollectionShareTest(t)
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	trusted := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 4, Email: "trusted@example.com", CreationTime: 1})
+	id := createShareTestCollection(t, r, owner)
+	addShareTestShare(t, r, id, owner, admin, ente.ADMIN)
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES
+		($1, 'internalUser', 'true'), ($2, 'internalUser', 'true')`, pending, trusted)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2), ($3, $4)`, trusted, admin, pending, owner)
+	require.NoError(t, err)
+
+	c := newBatchShareTestController(db, r)
+	key := b64OfLen(ente.ClassicalSealedKeyLength)
+	shares := []ente.AlterShareRequest{
+		{CollectionID: id, Email: "trusted@example.com", EncryptedKey: key},
+		{CollectionID: id, Email: "sharee@example.com", EncryptedKey: key},
+	}
+	_, err = c.BatchShare(newBatchShareTestContext(admin), shares)
+	require.NoError(t, err)
+	role, err := r.GetCollectionShareeRole(id, trusted)
+	require.NoError(t, err)
+	require.Equal(t, ente.VIEWER, *role)
+	_, err = r.GetCollectionShareeRole(id, pending)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	collaborator := ente.COLLABORATOR
+	shares[1].Role = &collaborator
+	_, err = c.BatchShare(newBatchShareTestContext(owner), shares)
+	require.NoError(t, err)
+	requests, err := r.GetPendingCollectionShares(t.Context(), pending)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	require.Equal(t, admin, requests[0].InvitedBy.ID)
+	require.Equal(t, collaborator, requests[0].Role)
+
+	require.NoError(t, r.UnShare(id, pending))
+	_, err = c.BatchShare(newBatchShareTestContext(owner), shares)
+	require.NoError(t, err)
+	role, err = r.GetCollectionShareeRole(id, pending)
+	require.NoError(t, err)
+	require.Equal(t, collaborator, *role)
+}
+
 func TestBatchShareDoesNotWriteWhenAnyLookupFails(t *testing.T) {
 	db, collectionRepo, ownerID, _ := setupCollectionShareTest(t)
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
@@ -883,8 +927,10 @@ func TestBatchShareRollsBackWhenAnyWriteFails(t *testing.T) {
 	db, collectionRepo, ownerID, shareeID := setupCollectionShareTest(t)
 	collectionID := createShareTestCollection(t, collectionRepo, ownerID)
 	originalCollectionTime := collectionUpdationTime(t, db, collectionID)
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, shareeID)
+	require.NoError(t, err)
 
-	err := collectionRepo.BatchShare(
+	err = collectionRepo.BatchShare(
 		context.Background(),
 		collectionID,
 		ownerID,
@@ -893,6 +939,8 @@ func TestBatchShareRollsBackWhenAnyWriteFails(t *testing.T) {
 			{ToUserID: shareeID + 1000, EncryptedKey: "missing-user-key", Role: ente.VIEWER},
 		},
 		originalCollectionTime+1,
+		ownerID,
+		true,
 	)
 	if err == nil {
 		t.Fatal("BatchShare() error = nil, want foreign-key error")
@@ -943,6 +991,8 @@ func TestBatchShareRejectsDeletedCollection(t *testing.T) {
 			Role:         ente.VIEWER,
 		}},
 		2,
+		ownerID,
+		true,
 	)
 	if !errors.Is(err, ente.ErrCollectionDeleted) {
 		t.Fatalf("CollectionRepository.BatchShare() error = %v, want %v", err, ente.ErrCollectionDeleted)

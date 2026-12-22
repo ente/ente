@@ -603,6 +603,8 @@ func (repo *CollectionRepository) BatchShare(
 	fromUserID int64,
 	shares []CollectionShareItem,
 	updationTime int64,
+	inviterID int64,
+	checkTrust bool,
 ) error {
 	toUserIDs := make([]int64, len(shares))
 	encryptedKeys := make([]string, len(shares))
@@ -621,9 +623,19 @@ func (repo *CollectionRepository) BatchShare(
 	}
 	defer tx.Rollback()
 
-	_, err = tx.ExecContext(ctx, `INSERT INTO collection_shares
-			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time, role_type, shared_at)
-		SELECT $1, $2, input.to_user_id, NULLIF(input.encrypted_key, ''), NULLIF(input.pq_encrypted_key, ''), $3, input.role, $3
+	var pending []int64
+	if checkTrust {
+		pending, err = pendingPhotoShareRecipients(ctx, tx, inviterID, toUserIDs)
+		if err != nil {
+			return stacktrace.Propagate(err, "")
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO collection_shares AS cs
+			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key,
+			 role_type, updation_time, shared_at, invited_by_user_id, acceptance_status)
+		SELECT $1, $2, input.to_user_id, NULLIF(input.encrypted_key, ''), NULLIF(input.pq_encrypted_key, ''),
+			input.role, $3, $3, $8,
+			(CASE WHEN input.to_user_id = ANY($9) THEN 'PENDING' ELSE 'ACCEPTED' END)::share_acceptance_status
 		FROM unnest($4::bigint[], $5::text[], $6::role_enum[], $7::text[])
 			AS input(to_user_id, encrypted_key, role, pq_encrypted_key)
 		ORDER BY input.to_user_id
@@ -632,10 +644,9 @@ func (repo *CollectionRepository) BatchShare(
 			is_deleted = FALSE,
 			updation_time = EXCLUDED.updation_time,
 			role_type = EXCLUDED.role_type,
-			shared_at = CASE
-				WHEN collection_shares.is_deleted = TRUE THEN EXCLUDED.shared_at
-				ELSE collection_shares.shared_at
-			END`,
+			shared_at = CASE WHEN cs.is_deleted THEN EXCLUDED.shared_at ELSE cs.shared_at END,
+			invited_by_user_id = CASE WHEN cs.is_deleted THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
+			acceptance_status = CASE WHEN cs.is_deleted THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END`,
 		collectionID,
 		fromUserID,
 		updationTime,
@@ -643,6 +654,8 @@ func (repo *CollectionRepository) BatchShare(
 		pq.Array(encryptedKeys),
 		pq.Array(roles),
 		pq.Array(pqEncryptedKeys),
+		inviterID,
+		pq.Array(pending),
 	)
 	if err != nil {
 		return stacktrace.Propagate(err, "")

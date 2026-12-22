@@ -112,17 +112,20 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 		})
 	}
 
+	isPhotos := collection.App == string(ente.Photos)
 	err = c.CollectionRepo.BatchShare(
 		ctx.Request.Context(),
 		collection.ID,
 		collection.Owner.ID,
 		resolvedShares,
 		time.Microseconds(),
+		fromUserID,
+		isPhotos,
 	)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if collection.App == string(ente.Photos) {
+	if isPhotos {
 		recipients := make([]int64, len(resolvedShares))
 		for i, share := range resolvedShares {
 			recipients[i] = share.ToUserID
