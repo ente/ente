@@ -131,7 +131,7 @@ func TestPhotobookImport(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, read(grant.AccessToken))
 	jwt.TimeFunc = clock
 
-	require.NoError(t, collections.Share(album.ID, owner, viewer, "key", "", ente.VIEWER, now))
+	require.NoError(t, collections.Share(album.ID, owner, viewer, "key", "", ente.VIEWER, now, owner, false))
 	const setStatus = `UPDATE collection_shares SET acceptance_status = $1 WHERE collection_id = $2 AND to_user_id = $3`
 	_, err = db.Exec(setStatus, "PENDING", album.ID, viewer)
 	require.NoError(t, err)
@@ -144,7 +144,7 @@ func TestPhotobookImport(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, read(shared.AccessToken))
 	require.NoError(t, collections.UnShare(album.ID, viewer))
 	require.Equal(t, http.StatusUnauthorized, read(shared.AccessToken))
-	require.NoError(t, collections.Share(album.ID, owner, viewer, "key", "", ente.VIEWER, time.Now().UnixMicro()))
+	require.NoError(t, collections.Share(album.ID, owner, viewer, "key", "", ente.VIEWER, time.Now().UnixMicro(), owner, false))
 	require.Equal(t, http.StatusGone, redeem(viewerCode).Code)
 	require.Equal(t, http.StatusUnauthorized, read(shared.AccessToken))
 	viewerCode = create("viewer-session")

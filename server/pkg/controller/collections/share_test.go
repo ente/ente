@@ -188,7 +188,7 @@ func addShareTestShare(
 	role ente.CollectionParticipantRole,
 ) {
 	t.Helper()
-	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1); err != nil {
+	if err := collectionRepo.Share(collectionID, ownerID, shareeID, "share-key", "", role, 1, ownerID, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -376,6 +376,8 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 		"",
 		ente.ADMIN,
 		1,
+		ownerID,
+		false,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -471,6 +473,8 @@ func TestUnShareContextBumpsCollectionForDeletedShareRow(t *testing.T) {
 		"",
 		ente.VIEWER,
 		1,
+		ownerID,
+		false,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -526,6 +530,79 @@ func TestUncategorizedCollectionsOnlyAllowViewerShares(t *testing.T) {
 	if !errors.Is(err, ente.ErrBadRequest) {
 		t.Fatalf("admin share error = %v, want %v", err, ente.ErrBadRequest)
 	}
+}
+
+func TestDirectSharePreservesInvitationOnRoleChange(t *testing.T) {
+	db, r, owner, recipient := setupCollectionShareTest(t)
+	c := newBatchShareTestController(db, r)
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "admin@example.com", CreationTime: 1})
+	id := createShareTestCollection(t, r, owner)
+	addShareTestShare(t, r, id, owner, admin, ente.ADMIN)
+	_, err := db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2)`, recipient, owner)
+	require.NoError(t, err)
+
+	key := b64OfLen(ente.ClassicalSealedKeyLength)
+	share := func(actor int64, role ente.CollectionParticipantRole) {
+		t.Helper()
+		_, err := c.Share(newBatchShareTestContext(actor), ente.AlterShareRequest{
+			CollectionID: id, Email: "sharee@example.com", EncryptedKey: key, Role: &role,
+		})
+		require.NoError(t, err)
+	}
+	bulk := func(actor int64, role ente.CollectionParticipantRole) {
+		t.Helper()
+		results, err := c.BulkShare(newBatchShareTestContext(actor), ente.BulkCollectionShareRequest{
+			RecipientUserID: recipient, RecipientEmail: "sharee@example.com", Source: ente.ManualShare,
+			Collections: []ente.BulkCollectionShareItem{{CollectionID: id, EncryptedKey: "B" + key[1:], Role: role}},
+		})
+		require.NoError(t, err)
+		require.Equal(t, []ente.BulkCollectionShareResult{{CollectionID: id, Status: ente.CollectionShared}}, results)
+	}
+	check := func(inviter int64, status string, role ente.CollectionParticipantRole) int64 {
+		t.Helper()
+		var sharedAt int64
+		require.NoError(t, db.QueryRow(`SELECT shared_at FROM collection_shares
+			WHERE collection_id = $1 AND from_user_id = $2 AND to_user_id = $3 AND NOT is_deleted
+			AND invited_by_user_id = $4 AND acceptance_status = $5 AND role_type = $6 AND encrypted_key = $7`,
+			id, owner, recipient, inviter, status, role, key).Scan(&sharedAt))
+		return sharedAt
+	}
+
+	share(admin, ente.VIEWER)
+	invitedAt := check(admin, "PENDING", ente.VIEWER)
+	bulk(owner, ente.COLLABORATOR)
+	require.Equal(t, invitedAt, check(admin, "PENDING", ente.COLLABORATOR))
+
+	require.NoError(t, r.RespondToCollectionShares(t.Context(), recipient, admin, []int64{id}, false, false))
+	share(owner, ente.VIEWER)
+	acceptedAt := check(owner, "ACCEPTED", ente.VIEWER)
+	require.Greater(t, acceptedAt, invitedAt)
+	share(admin, ente.ADMIN)
+	require.Equal(t, acceptedAt, check(owner, "ACCEPTED", ente.ADMIN))
+
+	require.NoError(t, r.UnShare(id, recipient))
+	bulk(admin, ente.VIEWER)
+	require.Greater(t, check(admin, "PENDING", ente.VIEWER), acceptedAt)
+}
+
+func TestLockerShareAcceptsInternalRecipient(t *testing.T) {
+	db, r, owner, recipient := setupCollectionShareTest(t)
+	c := newBatchShareTestController(db, r)
+	id := createShareTestCollection(t, r, owner)
+	_, err := db.Exec(`UPDATE collections SET app = 'locker' WHERE collection_id = $1`, id)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO remote_store(user_id, key_name, key_value) VALUES ($1, 'internalUser', 'true')`, recipient)
+	require.NoError(t, err)
+
+	_, err = c.Share(newBatchShareTestContext(owner), ente.AlterShareRequest{
+		CollectionID: id, Email: "sharee@example.com", EncryptedKey: b64OfLen(ente.ClassicalSealedKeyLength),
+	})
+	require.NoError(t, err)
+	role, err := r.GetCollectionShareeRole(id, recipient)
+	require.NoError(t, err)
+	require.Equal(t, ente.VIEWER, *role)
 }
 
 func TestBulkShareAndUnshareReturnPerCollectionStatuses(t *testing.T) {

@@ -544,7 +544,9 @@ func (repo *CollectionRepository) Share(
 	encryptedKey string,
 	pqEncryptedKey string,
 	role ente.CollectionParticipantRole,
-	updationTime int64) error {
+	updationTime int64,
+	inviterID int64,
+	checkTrust bool) error {
 	if role != ente.VIEWER && role != ente.COLLABORATOR && role != ente.ADMIN {
 		return stacktrace.Propagate(ente.NewBadRequestError(nil), "invalid share role")
 	}
@@ -554,17 +556,29 @@ func (repo *CollectionRepository) Share(
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(context, `INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time, role_type, shared_at) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7)
-			ON CONFLICT (collection_id, from_user_id, to_user_id)
-			DO UPDATE SET
-				is_deleted = FALSE,
-				updation_time = $5,
-				role_type = $6,
-				shared_at = CASE
-					WHEN collection_shares.is_deleted = TRUE THEN $7
-					ELSE collection_shares.shared_at
-				END`,
-		collectionID, fromUserID, toUserID, encryptedKey, updationTime, role, updationTime, pqEncryptedKey)
+	status := "ACCEPTED"
+	if checkTrust {
+		pending, err := pendingPhotoShareRecipients(context, tx, inviterID, []int64{toUserID})
+		if err != nil {
+			return stacktrace.Propagate(err, "")
+		}
+		if len(pending) > 0 {
+			status = "PENDING"
+		}
+	}
+	_, err = tx.ExecContext(context, `INSERT INTO collection_shares AS cs
+			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key,
+			 role_type, updation_time, shared_at, invited_by_user_id, acceptance_status)
+		VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $7, $8, $9)
+		ON CONFLICT (collection_id, from_user_id, to_user_id)
+		DO UPDATE SET
+			is_deleted = FALSE,
+			updation_time = EXCLUDED.updation_time,
+			role_type = EXCLUDED.role_type,
+			shared_at = CASE WHEN cs.is_deleted THEN EXCLUDED.shared_at ELSE cs.shared_at END,
+			invited_by_user_id = CASE WHEN cs.is_deleted THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
+			acceptance_status = CASE WHEN cs.is_deleted THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END`,
+		collectionID, fromUserID, toUserID, encryptedKey, pqEncryptedKey, role, updationTime, inviterID, status)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
