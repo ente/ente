@@ -363,3 +363,57 @@ func TestFamilyJoinSavesSharePreferences(t *testing.T) {
 	join(joining, "rejoin")
 	checkPreferences()
 }
+
+func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	collections.SecretEncryptionKey = testutil.SecretEncryptionKey()
+	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "admin@example.com", CreationTime: 1})
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "recipient@example.com", CreationTime: 1})
+	pending := insertObjectTestCollection(t, db, owner)
+	accepted := insertObjectTestCollection(t, db, owner)
+	direct := insertObjectTestCollection(t, db, owner)
+	_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+		acceptance_status, encrypted_key, role_type, shared_at, updation_time) VALUES
+		($1, $4, $5, $6, 'PENDING', 'key', 'VIEWER', 1, 1),
+		($2, $4, $5, $6, 'ACCEPTED', 'key', 'VIEWER', 1, 1),
+		($3, $4, $5, $4, 'PENDING', 'key', 'VIEWER', 1, 1)`, pending, accepted, direct, owner, recipient, admin)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO collection_share_auto_accept VALUES ($1, $2), ($2, $1), ($2, $3)`, admin, owner, recipient)
+	require.NoError(t, err)
+
+	ctx := t.Context()
+	for _, userID := range []int64{owner, recipient} {
+		shares, err := collections.GetAllSharedCollections(ctx, userID)
+		require.NoError(t, err)
+		require.Contains(t, shares, SharedCollection{CollectionID: pending, FromUserID: owner, ToUserID: recipient})
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	_, _, err = (&UserRepository{DB: db}).DeleteTx(ctx, tx, admin)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+
+	var deleted bool
+	var shareTime, albumTime int64
+	require.NoError(t, db.QueryRow(`SELECT cs.is_deleted, cs.updation_time, c.updation_time
+		FROM collection_shares cs JOIN collections c USING (collection_id)
+		WHERE collection_id = $1 AND cs.acceptance_status = 'PENDING'`, pending).Scan(&deleted, &shareTime, &albumTime))
+	require.True(t, deleted)
+	require.Greater(t, shareTime, int64(1))
+	require.Equal(t, shareTime, albumTime)
+	requests, err := collections.GetPendingCollectionShares(ctx, recipient)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	require.Equal(t, direct, requests[0].Collection.ID)
+	role, err := collections.GetCollectionShareeRole(accepted, recipient)
+	require.NoError(t, err)
+	require.Equal(t, ente.VIEWER, *role)
+
+	var remaining, unrelated int
+	require.NoError(t, db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE recipient_user_id = $1 AND inviter_user_id = $2)
+		FROM collection_share_auto_accept`, owner, recipient).Scan(&remaining, &unrelated))
+	require.Equal(t, 1, remaining)
+	require.Equal(t, 1, unrelated)
+}
