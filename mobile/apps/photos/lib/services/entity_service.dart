@@ -74,7 +74,7 @@ class EntityService {
   Future<void> waitForPendingWrites() => _localWrites.synchronized(() {});
 
   void _requireCurrent(Session session) {
-    if (!identical(session, _session())) {
+    if (!identical(loginIdentity(session), loginIdentity(_session()))) {
       throw StateError('The active account changed during an entity operation');
     }
   }

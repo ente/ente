@@ -10,6 +10,9 @@ import 'package:photos/src/rust/third_party/ente_frb_lib/session.dart';
 Session? _session;
 String? _sessionKey;
 Future<Session>? _withPqKey;
+final _logins = Expando<Object>();
+
+Object loginIdentity(Session session) => _logins[session] ??= Object();
 
 Session authenticatedSession() {
   final config = Configuration.instance;
@@ -87,8 +90,11 @@ Future<Session> _openWithPqKey(Session session) async {
     throw StateError('Authenticated session is not available');
   }
   if (requested == null) return session;
+  final key = _sessionKey;
   _session = null;
-  return authenticatedSession();
+  final upgraded = authenticatedSession();
+  if (_sessionKey == key) _logins[upgraded] = loginIdentity(session);
+  return upgraded;
 }
 
 void clearAuthenticatedSession() {
