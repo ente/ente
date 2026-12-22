@@ -319,9 +319,13 @@ class _ZoomableImageState extends State<ZoomableImage> {
             fit: BoxFit.contain,
           );
         }
+        if (widget.isFromMemories &&
+            widget.onImagePageReadinessRegistration != null) {
+          return const SizedBox.expand();
+        }
         return Center(
           child: widget.isFromMemories
-              ? const _DelayedLoadingIndicator()
+              ? const DelayedLoadingIndicator()
               : const EnteLoadingWidget(color: Colors.white),
         );
       },
@@ -1049,15 +1053,15 @@ class _RustRgbaImageProvider extends ImageProvider<_RustRgbaImageProvider> {
 }
 
 // Delay the spinner so prefetched memory images do not flash it between slides.
-class _DelayedLoadingIndicator extends StatefulWidget {
-  const _DelayedLoadingIndicator();
+class DelayedLoadingIndicator extends StatefulWidget {
+  const DelayedLoadingIndicator({super.key});
 
   @override
-  State<_DelayedLoadingIndicator> createState() =>
+  State<DelayedLoadingIndicator> createState() =>
       _DelayedLoadingIndicatorState();
 }
 
-class _DelayedLoadingIndicatorState extends State<_DelayedLoadingIndicator> {
+class _DelayedLoadingIndicatorState extends State<DelayedLoadingIndicator> {
   static const Duration _delay = Duration(milliseconds: 400);
   Timer? _timer;
   bool _showSpinner = false;
