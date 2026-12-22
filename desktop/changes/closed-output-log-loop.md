@@ -1,1 +1,1 @@
-- Fixed high CPU use and an endlessly growing log after the program that launched the app exits. - @VanshajPoonia
+- Fixed excessive CPU usage and log growth. - @VanshajPoonia
