@@ -341,7 +341,11 @@ fn page(entities: Vec<Entity>, since: i64, key: Option<&Key>) -> Result<Page> {
         return Err(Error::InvalidDiff("entity is not newer than the cursor"));
     }
     let has_more = entities.len() >= PAGE_SIZE;
-    let cursor = next_cursor(&entities, since, has_more)?;
+    let cursor = entities
+        .iter()
+        .map(|entity| entity.updated_at)
+        .max()
+        .unwrap_or(since);
     let mut updated = Vec::new();
     let mut deleted = Vec::new();
     for entity in entities {
@@ -362,21 +366,6 @@ fn page(entities: Vec<Entity>, since: i64, key: Option<&Key>) -> Result<Page> {
         cursor,
         has_more,
     })
-}
-
-fn next_cursor(entities: &[Entity], since: i64, has_more: bool) -> Result<i64> {
-    let Some(newest) = entities.iter().map(|entity| entity.updated_at).max() else {
-        return Ok(since);
-    };
-    if !has_more {
-        return Ok(newest);
-    }
-    if entities.iter().all(|entity| entity.updated_at == newest) {
-        return Err(Error::InvalidDiff(
-            "a full page of people shares one timestamp",
-        ));
-    }
-    Ok(newest - 1)
 }
 
 fn decrypt(entity: &Entity, key: &Key) -> Result<String> {
@@ -733,35 +722,29 @@ mod tests {
     }
 
     #[test]
-    fn a_full_page_reports_more_and_rereads_its_newest_timestamp() {
-        let entities = (1..=PAGE_SIZE as i64)
+    fn a_full_or_tied_page_advances_to_its_newest_row() {
+        let full = (1..=PAGE_SIZE as i64)
             .map(|updated_at| tombstone(&updated_at.to_string(), updated_at))
             .collect();
-        let page = page(entities, 0, None).unwrap();
-        assert!(page.has_more);
-        assert_eq!(page.cursor, PAGE_SIZE as i64 - 1);
-    }
+        let page_full = page(full, 0, None).unwrap();
+        assert!(page_full.has_more);
+        assert_eq!(page_full.cursor, PAGE_SIZE as i64);
 
-    #[test]
-    fn a_full_page_cut_inside_a_tie_resumes_before_the_tie() {
-        let entities = (1..PAGE_SIZE as i64)
-            .chain([1000])
-            .map(|updated_at| tombstone(&updated_at.to_string(), updated_at))
+        let over_full = (1..=PAGE_SIZE as i64)
+            .chain([PAGE_SIZE as i64])
+            .enumerate()
+            .map(|(i, updated_at)| tombstone(&i.to_string(), updated_at))
             .collect();
-        let page = page(entities, 0, None).unwrap();
-        assert!(page.has_more);
-        assert_eq!(page.cursor, 999);
-    }
+        let page_over_full = page(over_full, 0, None).unwrap();
+        assert!(page_over_full.has_more);
+        assert_eq!(page_over_full.cursor, PAGE_SIZE as i64);
 
-    #[test]
-    fn a_full_page_sharing_one_timestamp_is_an_error() {
-        let entities = (0..PAGE_SIZE)
+        let all_tied = (0..PAGE_SIZE)
             .map(|index| tombstone(&index.to_string(), 7))
             .collect();
-        assert!(matches!(
-            page(entities, 0, None),
-            Err(Error::InvalidDiff(_))
-        ));
+        let page_tied = page(all_tied, 0, None).unwrap();
+        assert!(page_tied.has_more);
+        assert_eq!(page_tied.cursor, 7);
     }
 
     #[test]

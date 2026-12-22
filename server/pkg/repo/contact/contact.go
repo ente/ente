@@ -272,7 +272,7 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, sinceTime int64,
 		     ON u.user_id = c.contact_user_id
 		  WHERE c.user_id = $1 AND c.updated_at > $2
 		  ORDER BY c.updated_at
-		  LIMIT $3`,
+		  FETCH FIRST ($3) ROWS WITH TIES`,
 		userID,
 		sinceTime,
 		limit,
@@ -289,6 +289,9 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, sinceTime int64,
 			return nil, stacktrace.Propagate(scanErr, "failed to scan contact diff row")
 		}
 		entities = append(entities, *entity)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "failed to iterate contact diff rows")
 	}
 	return entities, nil
 }

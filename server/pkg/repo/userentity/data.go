@@ -150,7 +150,7 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, eType model.Enti
 	   WHERE user_id = $1 and type = $2
 	   and updated_at > $3
        ORDER BY updated_at
-	   LIMIT $4`,
+	   FETCH FIRST ($4) ROWS WITH TIES`,
 		userID,
 		eType,
 		sinceTime,
@@ -178,6 +178,9 @@ func convertRowsToEntityData(rows *sql.Rows) ([]model.EntityData, error) {
 			return nil, stacktrace.Propagate(err, "failed to convert convertRowsToEntityData")
 		}
 		result = append(result, entity)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "failed to iterate user entity rows")
 	}
 	return result, nil
 }
