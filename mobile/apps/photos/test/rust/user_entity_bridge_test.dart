@@ -5,9 +5,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/db/files_db.dart';
 import 'package:photos/gateways/entity/models/type.dart';
-import 'package:photos/models/collection/collection.dart';
 import 'package:photos/services/entity_service.dart';
-import 'package:photos/services/library_sharing_store.dart';
 import 'package:photos/src/rust/api/user_entity_api.dart'
     show UserEntityError_Network;
 import 'package:photos/src/rust/frb_generated.dart';
@@ -92,16 +90,23 @@ void main() {
           // Gzipped entity with custom ID.
           final savedShare = await service.addOrUpdate(
             EntityType.libraryShare,
-            const LibrarySharingConfig(
-              recipientUserID: 2,
-              enabled: false,
-              defaultRole: CollectionParticipantRole.viewer,
-              unsharedBefore: {1},
-            ).toJson(),
+            {
+              'version': 1,
+              'recipientUserID': 2,
+              'enabled': false,
+              'defaultRole': 'viewer',
+            },
             id: 'ls_1_2',
             addWithCustomID: true,
           );
           expect(savedShare.id, 'ls_1_2');
+          await service.syncEntity(EntityType.libraryShare);
+          final localShare = await service.getEntity(
+            EntityType.libraryShare,
+            'ls_1_2',
+          );
+          expect(localShare, isNotNull);
+          expect(jsonDecode(localShare!.data)['recipientUserID'], 2);
 
           await service.deleteEntry(savedLoc.id);
           await db.execute(
@@ -119,58 +124,6 @@ void main() {
           );
         },
       );
-
-      test(
-        'LibrarySharingEntityStore retries and merges after 409 conflict',
-        () async {
-          final store = LibrarySharingEntityStore(service);
-          final created = await store.write(
-            1,
-            const LibrarySharingConfig(
-              recipientUserID: 2,
-              enabled: false,
-              defaultRole: CollectionParticipantRole.viewer,
-              unsharedBefore: {1},
-            ),
-          );
-          expect(created.updatedAt, isNotNull);
-
-          // Simulate a concurrent remote write by bumping updatedAt via direct update.
-          final remoteUpdate = created.copyWith(
-            enabled: true,
-            defaultRole: CollectionParticipantRole.admin,
-            addedAutomatically: {4},
-            unsharedBefore: {1, 2},
-          );
-          final remoteSaved = await service.addOrUpdate(
-            EntityType.libraryShare,
-            remoteUpdate.toJson(),
-            id: 'ls_1_2',
-            expectedUpdatedAt: created.updatedAt,
-          );
-          expect(remoteSaved.updatedAt, greaterThan(created.updatedAt!));
-
-          // Reset local cache back to the stale version so the next write hits 409.
-          await db.execute(
-            'UPDATE entities SET data = ?, updatedAt = ? WHERE id = ?',
-            [jsonEncode(created.toJson()), created.updatedAt, 'ls_1_2'],
-          );
-          await prefs.setInt('entity_last_sync_time_library_share', 0);
-
-          final merged = await store.write(
-            1,
-            created.copyWith(unsharedBefore: {}, hidden: {3}),
-          );
-          expect(backend.conflicts, 1);
-          expect(merged.enabled, isTrue);
-          expect(merged.defaultRole, CollectionParticipantRole.admin);
-          expect(merged.addedAutomatically, {4});
-          expect(merged.unsharedBefore, {2});
-          expect(merged.hidden, {3});
-          expect(merged.updatedAt, greaterThan(remoteSaved.updatedAt));
-        },
-      );
-
       test('reports an unreachable server as a network error', () async {
         await server.close(force: true);
         await expectLater(

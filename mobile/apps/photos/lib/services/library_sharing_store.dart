@@ -1,12 +1,10 @@
-import 'dart:convert';
-
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:logging/logging.dart';
 import 'package:photos/gateways/entity/models/type.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/local_entity_data.dart';
 import 'package:photos/services/entity_service.dart';
-import 'package:photos/src/rust/api/user_entity_api.dart'
-    show UserEntityError_Conflict;
+import 'package:photos/src/rust/api/library_sharing_api.dart' as rust;
 
 class LibrarySharingConfig {
   const LibrarySharingConfig({
@@ -52,49 +50,12 @@ class LibrarySharingConfig {
 
   LibrarySharingConfig _synced(int updatedAt) =>
       copyWith(updatedAt: updatedAt, base: this);
-
-  Map<String, dynamic> toJson() => {
-    'version': schemaVersion,
-    'recipientUserID': recipientUserID,
-    'enabled': enabled,
-    'defaultRole': defaultRole.name,
-    'addedAutomatically': addedAutomatically.toList()..sort(),
-    'unsharedBefore': unsharedBefore.toList()..sort(),
-    'hidden': hidden.toList()..sort(),
-  };
-
-  factory LibrarySharingConfig.fromJson(Map<String, dynamic> json) {
-    if (json['version'] != schemaVersion) {
-      throw const FormatException('Unsupported library sharing version');
-    }
-    final recipientUserID = json['recipientUserID'];
-    if (recipientUserID is! int || recipientUserID <= 0) {
-      throw const FormatException('Invalid library sharing recipient');
-    }
-    final role = CollectionParticipantRoleExtn.fromString(
-      json['defaultRole'] as String?,
-    );
-    return LibrarySharingConfig(
-      recipientUserID: recipientUserID,
-      enabled: json['enabled'] as bool? ?? false,
-      defaultRole: switch (role) {
-        CollectionParticipantRole.viewer ||
-        CollectionParticipantRole.collaborator ||
-        CollectionParticipantRole.admin => role,
-        _ => CollectionParticipantRole.viewer,
-      },
-      addedAutomatically: _intSet(json['addedAutomatically']),
-      unsharedBefore: _intSet(json['unsharedBefore']),
-      hidden: _intSet(json['hidden']),
-    );
-  }
 }
 
 class LibrarySharingEntityStore {
   LibrarySharingEntityStore(this._entityService);
 
   static const _type = EntityType.libraryShare;
-  static const _writeAttempts = 2;
 
   final EntityService _entityService;
   final _logger = Logger('LibrarySharingEntityStore');
@@ -107,10 +68,11 @@ class LibrarySharingEntityStore {
     int ownerUserID,
     int recipientUserID,
   ) async {
-    final entity = await _entityService.getEntity(
-      _type,
-      _entityID(ownerUserID, recipientUserID),
+    final id = rust.librarySharingEntityId(
+      ownerUserId: ownerUserID,
+      recipientUserId: recipientUserID,
     );
+    final entity = await _entityService.getEntity(_type, id);
     return entity == null ? null : _decode(entity, ownerUserID);
   }
 
@@ -137,87 +99,74 @@ class LibrarySharingEntityStore {
     int ownerUserID,
     LibrarySharingConfig config,
   ) async {
-    final id = _entityID(ownerUserID, config.recipientUserID);
-    final base = config.base;
-    var desired = config;
-    var expectedUpdatedAt = config.updatedAt;
-
-    for (var attempt = 0; attempt < _writeAttempts; attempt++) {
-      try {
-        final saved = await _entityService.addOrUpdate(
-          _type,
-          desired.toJson(),
-          id: id,
-          addWithCustomID: expectedUpdatedAt == null,
-          expectedUpdatedAt: expectedUpdatedAt,
-        );
-        return desired._synced(saved.updatedAt);
-      } on UserEntityError_Conflict {
-        if (attempt == _writeAttempts - 1) {
-          rethrow;
-        }
-        await sync();
-        final current = await _entityService.getEntity(_type, id);
-        if (current != null) {
-          desired = _merge(base, desired, _decode(current, ownerUserID));
-        }
-        expectedUpdatedAt = current?.updatedAt;
-      }
-    }
-    throw StateError('Could not save library sharing state');
+    final id = rust.librarySharingEntityId(
+      ownerUserId: ownerUserID,
+      recipientUserId: config.recipientUserID,
+    );
+    final written = await rust.writeLibrarySharingConfig(
+      session: _entityService.session(),
+      desired: _toRust(config),
+      base: config.updatedAt == null
+          ? null
+          : rust.StoredLibrarySharingConfig(
+              id: id,
+              userId: ownerUserID,
+              config: _toRust(config.base ?? config),
+              updatedAt: config.updatedAt!,
+            ),
+      cachedKey: _entityService.cachedEntityKey(_type),
+    );
+    await _entityService.saveLocalEntity(
+      LocalEntityData(
+        id: written.stored.id,
+        type: _type,
+        data: written.data,
+        ownerID: written.stored.userId,
+        updatedAt: written.stored.updatedAt,
+      ),
+      wrappedKey: written.wrappedKey,
+    );
+    return _fromRust(written.stored.config)._synced(written.stored.updatedAt);
   }
 
   LibrarySharingConfig _decode(LocalEntityData entity, int ownerUserID) {
-    final config = LibrarySharingConfig.fromJson(
-      Map<String, dynamic>.from(jsonDecode(entity.data) as Map),
+    final stored = rust.decodeLibrarySharingConfig(
+      ownerUserId: ownerUserID,
+      id: entity.id,
+      entityOwnerId: entity.ownerID,
+      data: entity.data,
+      updatedAt: entity.updatedAt,
     );
-    if (entity.ownerID != ownerUserID ||
-        config.recipientUserID == ownerUserID ||
-        entity.id != _entityID(ownerUserID, config.recipientUserID)) {
-      throw const FormatException(
-        'Library sharing recipient does not match ID',
-      );
-    }
-    return config._synced(entity.updatedAt);
+    return _fromRust(stored.config)._synced(stored.updatedAt);
   }
-
-  LibrarySharingConfig _merge(
-    LibrarySharingConfig? base,
-    LibrarySharingConfig desired,
-    LibrarySharingConfig remote,
-  ) {
-    final baseAddedAutomatically = base?.addedAutomatically ?? const <int>{};
-    final baseUnsharedBefore = base?.unsharedBefore ?? const <int>{};
-    final baseHidden = base?.hidden ?? const <int>{};
-    return LibrarySharingConfig(
-      recipientUserID: desired.recipientUserID,
-      enabled: base == null || desired.enabled != base.enabled
-          ? desired.enabled
-          : remote.enabled,
-      defaultRole: base == null || desired.defaultRole != base.defaultRole
-          ? desired.defaultRole
-          : remote.defaultRole,
-      addedAutomatically: _mergeSet(
-        baseAddedAutomatically,
-        desired.addedAutomatically,
-        remote.addedAutomatically,
-      ),
-      unsharedBefore: _mergeSet(
-        baseUnsharedBefore,
-        desired.unsharedBefore,
-        remote.unsharedBefore,
-      ),
-      hidden: _mergeSet(baseHidden, desired.hidden, remote.hidden),
-    );
-  }
-
-  String _entityID(int ownerUserID, int recipientUserID) =>
-      'ls_${ownerUserID}_$recipientUserID';
 }
 
-Set<int> _mergeSet(Set<int> base, Set<int> desired, Set<int> remote) =>
-    {...remote, ...desired.difference(base)}
-      ..removeAll(base.difference(desired));
+rust.LibrarySharingConfigData _toRust(LibrarySharingConfig config) =>
+    rust.LibrarySharingConfigData(
+      recipientUserId: config.recipientUserID,
+      enabled: config.enabled,
+      defaultRole: switch (config.defaultRole) {
+        CollectionParticipantRole.collaborator => rust.Role.collaborator,
+        CollectionParticipantRole.admin => rust.Role.admin,
+        _ => rust.Role.viewer,
+      },
+      addedAutomatically: Int64List.fromList(
+        config.addedAutomatically.toList(),
+      ),
+      unsharedBefore: Int64List.fromList(config.unsharedBefore.toList()),
+      hidden: Int64List.fromList(config.hidden.toList()),
+    );
 
-Set<int> _intSet(dynamic value) =>
-    value is List ? value.whereType<int>().toSet() : <int>{};
+LibrarySharingConfig _fromRust(rust.LibrarySharingConfigData config) =>
+    LibrarySharingConfig(
+      recipientUserID: config.recipientUserId,
+      enabled: config.enabled,
+      defaultRole: switch (config.defaultRole) {
+        rust.Role.collaborator => CollectionParticipantRole.collaborator,
+        rust.Role.admin => CollectionParticipantRole.admin,
+        rust.Role.viewer => CollectionParticipantRole.viewer,
+      },
+      addedAutomatically: config.addedAutomatically.inner.toSet(),
+      unsharedBefore: config.unsharedBefore.inner.toSet(),
+      hidden: config.hidden.inner.toSet(),
+    );
