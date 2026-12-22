@@ -380,6 +380,8 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
   bool _isViewerActionPaused = false;
   bool _isPlaybackPaused = false;
   final _viewerPreview = flagService.internalUser;
+  static const _posterCollageEnabled = false;
+  bool get _includesPosterCollage => _viewerPreview && _posterCollageEnabled;
   final _intro = ValueNotifier(_Intro.hidden);
   Timer? _introTimer;
   bool _tapDismissedIntro = false;
@@ -673,7 +675,10 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
       return;
     }
     if (_intro.value != _Intro.hidden) _dismissIntro();
-    _isMediaInteractionLocked = false;
+    if (_isMediaInteractionLocked) {
+      _isMediaInteractionLocked = false;
+      widget.onMediaInteractionLockChanged?.call(false);
+    }
     hasFinalFileLoaded = false;
     final currentIndex = _clampedMemoryIndex(
       inheritedData.indexNotifier.value,
@@ -682,9 +687,8 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
     inheritedData.indexNotifier.value = currentIndex;
     if (currentIndex < inheritedData.memories.length - 1) {
       _onPageChange(inheritedData, currentIndex + 1);
-    } else if (_viewerPreview) {
+    } else if (_includesPosterCollage) {
       _resetAnimation(keepPhotoPose: true);
-      widget.onMediaInteractionLockChanged?.call(false);
       setState(() => _endPhotoProgress = _zoomAnimationController?.value ?? 0);
       _isPlaybackPaused = false;
       _progressAnimationController?.duration = const Duration(seconds: 5);
@@ -1096,7 +1100,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                       builder: (context, index, _) => MemoryProgressIndicator(
                         totalSteps:
                             inheritedData.memories.length +
-                            (_viewerPreview ? 1 : 0),
+                            (_includesPosterCollage ? 1 : 0),
                         currentIndex: _showEndCard
                             ? inheritedData.memories.length
                             : _clampedMemoryIndex(
@@ -1304,7 +1308,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                         data,
                         widget.title,
                         personID: widget.personID,
-                        showCollage: true,
+                        showCollage: _includesPosterCollage,
                         onCollage: _showEndCard,
                       ),
                     ),
@@ -1947,7 +1951,7 @@ Future<void> _shareMemory(
 
 Future<void> _shareMemoryVideo(
   BuildContext context,
-  List<Memory> memories, {
+  List<Memory> selectedMemories, {
   required List<Memory> originalMemories,
   required String memoryTitle,
   required String? personID,
@@ -1959,7 +1963,7 @@ Future<void> _shareMemoryVideo(
   final File? video;
   try {
     final faces = memoryFaces;
-    final selected = memories.toSet();
+    final selected = selectedMemories.toSet();
     final files = <EnteFile>[];
     final framing = <MemoryPhotoFraming?>[];
     for (final (index, memory) in originalMemories.indexed) {
@@ -1985,7 +1989,7 @@ Future<void> _shareMemoryVideo(
       opening: MemoryVideoOpening.fromViewer(
         context,
         title: memoryTitle,
-        memories: originalMemories,
+        memories: selectedMemories,
       ),
       musicTrack: musicTrack,
       muteVideos: memoryAudio?.isVideoMuted ?? false,
