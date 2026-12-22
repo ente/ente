@@ -132,6 +132,13 @@ func TestPhotobookImport(t *testing.T) {
 	jwt.TimeFunc = clock
 
 	require.NoError(t, collections.Share(album.ID, owner, viewer, "key", "", ente.VIEWER, now))
+	const setStatus = `UPDATE collection_shares SET acceptance_status = $1 WHERE collection_id = $2 AND to_user_id = $3`
+	_, err = db.Exec(setStatus, "PENDING", album.ID, viewer)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusNotFound, post("/import", "viewer-session", request).Code)
+	require.Equal(t, http.StatusNoContent, read(grant.AccessToken))
+	_, err = db.Exec(setStatus, "ACCEPTED", album.ID, viewer)
+	require.NoError(t, err)
 	viewerCode := create("viewer-session")
 	shared := exchange(viewerCode)
 	require.Equal(t, http.StatusNoContent, read(shared.AccessToken))

@@ -635,6 +635,29 @@ func TestCreateContactRejectsInactiveFamilyRelationship(t *testing.T) {
 	}
 }
 
+func TestCreateContactRejectsPendingSharedCollectionAccess(t *testing.T) {
+	for _, pendingID := range []int64{1, 76} {
+		t.Run(fmt.Sprintf("pending user %d", pendingID), func(t *testing.T) {
+			ctrl, db, ctx, _ := setupContactControllerTest(t)
+			collectionID := mustInsertSharedCollection(t, db, 300, 1, 76)
+			_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING'
+				WHERE collection_id = $1 AND to_user_id = $2`, collectionID, pendingID)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = ctrl.Create(ctx, contactmodel.CreateRequest{
+				ContactUserID: 76,
+				EncryptedKey:  []byte("wrapped-key"),
+				EncryptedData: []byte("payload"),
+			})
+			if err == nil || !strings.Contains(err.Error(), "not eligible to be added as a contact") {
+				t.Fatalf("expected ineligible contact error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestCreateContactAllowedForSharedCollectionAccess(t *testing.T) {
 	tests := []struct {
 		name  string

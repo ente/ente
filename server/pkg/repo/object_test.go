@@ -113,6 +113,19 @@ func TestGetAccessibleObjectAllowsSharedFile(t *testing.T) {
 	if fileObject.ObjectKey != "shared-file-object" {
 		t.Fatalf("unexpected shared file object: %+v", fileObject)
 	}
+
+	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', role_type = 'ADMIN'
+		WHERE collection_id = $1 AND to_user_id = $2`, collectionID, actorID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertObjectTestKey(t, db, fileID, ente.THUMBNAIL, "shared-thumbnail-object", 50, []string{"b2-eu-cen"})
+	for _, objectType := range []ente.ObjectType{ente.FILE, ente.THUMBNAIL} {
+		_, err = repository.GetAccessibleObject(t.Context(), fileID, actorID, objectType)
+		if !errors.Is(err, ente.ErrPermissionDenied) {
+			t.Fatalf("expected permission denied for pending admin on %v, got %v", objectType, err)
+		}
+	}
 }
 
 func TestGetAccessibleObjectRejectsUnsharedForeignFile(t *testing.T) {
