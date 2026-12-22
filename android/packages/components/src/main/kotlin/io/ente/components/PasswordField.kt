@@ -108,7 +108,7 @@ public fun PasswordField(
                     painterResource(
                         if (isRevealed) R.drawable.component_eye_off else R.drawable.component_eye
                     ),
-                    if (isRevealed) "Hide password" else "Show password",
+                    if (isRevealed) Strings.hidePassword else Strings.showPassword,
                 )
             }
         },

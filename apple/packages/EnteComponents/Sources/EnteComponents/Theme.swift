@@ -47,36 +47,27 @@ public struct Palette: Sendable {
     public let information: Color
 
     fileprivate static func make(app: EnteApp, dark: Bool) -> Palette {
-        let primary: Color
-        let primaryDark: Color
-        let primaryDarker: Color
         switch app {
-        case .photos:
-            primary = Color(hex: dark ? 0x34D058 : 0x0A842B)
-            primaryDark = Color(hex: 0x0A842B)
-            primaryDarker = Color(hex: 0x076A22)
+        case .photos: photos(dark: dark)
         case .auth:
-            primary = Color(hex: 0x9610D6)
-            primaryDark = Color(hex: 0x7A0CAE)
-            primaryDarker = Color(hex: 0x5D0884)
+            neutral(
+                dark: dark, primary: 0x9610D6, primarySurface: dark ? 0x271C32 : 0xF4E7FC,
+                primaryDark: 0x7A0CAE, primaryDarker: 0x5D0884)
         case .locker:
-            primary = Color(hex: 0x1071FF)
-            primaryDark = Color(hex: 0x0E5FD9)
-            primaryDarker = Color(hex: 0x0B4CAD)
+            neutral(
+                dark: dark, primary: 0x1071FF, primarySurface: dark ? 0x292929 : 0xE7EFFA,
+                primaryDark: 0x0E5FD9, primaryDarker: 0x0B4CAD)
         }
-        let primarySurface: UInt =
-            switch app {
-            case .photos: dark ? 0x12301A : 0xDDEEDF
-            case .auth: dark ? 0x271C32 : 0xF4E7FC
-            case .locker: dark ? 0x292929 : 0xE7EFFA
-            }
-        return Palette(
+    }
+
+    private static func photos(dark: Bool) -> Palette {
+        Palette(
             isDark: dark,
-            primary: primary,
-            onPrimary: app == .photos && dark ? Color(hex: 0x04210D) : .white,
-            primarySurface: Color(hex: primarySurface),
-            primaryDark: primaryDark,
-            primaryDarker: primaryDarker,
+            primary: Color(hex: dark ? 0x34D058 : 0x0A842B),
+            onPrimary: dark ? Color(hex: 0x04210D) : .white,
+            primarySurface: Color(hex: dark ? 0x12301A : 0xDDEEDF),
+            primaryDark: Color(hex: 0x0A842B),
+            primaryDarker: Color(hex: 0x076A22),
             text: dark ? .white : .black,
             mutedText: Color(hex: dark ? 0x9E9EA6 : 0x6E6E73),
             hintText: Color(hex: 0x8E8E93),
@@ -96,6 +87,36 @@ public struct Palette: Sendable {
             information: Color(hex: 0x1071FF)
         )
     }
+
+    private static func neutral(
+        dark: Bool, primary: UInt, primarySurface: UInt, primaryDark: UInt, primaryDarker: UInt
+    ) -> Palette {
+        Palette(
+            isDark: dark,
+            primary: Color(hex: primary),
+            onPrimary: .white,
+            primarySurface: Color(hex: primarySurface),
+            primaryDark: Color(hex: primaryDark),
+            primaryDarker: Color(hex: primaryDarker),
+            text: dark ? .white : .black,
+            mutedText: Color(hex: dark ? 0x999999 : 0x666666),
+            hintText: Color(hex: 0x969696),
+            disabledText: Color(hex: dark ? 0x414141 : 0xD6D6D6),
+            reverseText: dark ? .black : .white,
+            background: Color(hex: dark ? 0x161616 : 0xF4F4F4),
+            inverseBackground: Color(hex: dark ? 0xF4F4F4 : 0x161616),
+            surface: Color(hex: dark ? 0x212121 : 0xFFFFFF),
+            fill: Color(hex: dark ? 0x0A0A0A : 0xEAEAEA),
+            fillDarker: Color(hex: dark ? 0x141414 : 0xDEDEDE),
+            fillDarkest: Color(hex: dark ? 0x292929 : 0xD2D2D2),
+            border: Color(hex: dark ? 0x3E3E3E : 0xE0E0E0),
+            faintBorder: Color(hex: dark ? 0x2A2A2A : 0xEBEBEB),
+            danger: Color(hex: 0xF63A3A),
+            dangerDarker: Color(hex: 0xC52E2E),
+            caution: Color(hex: 0xF08A1E),
+            information: Color(hex: 0x1071FF)
+        )
+    }
 }
 
 public enum EnteSpacing {
@@ -110,6 +131,7 @@ public enum EnteRadius {
     public static let medium: CGFloat = 12
     public static let large: CGFloat = 16
     public static let button: CGFloat = 20
+    public static let extraLarge: CGFloat = 28
 }
 
 public enum EnteMotion {

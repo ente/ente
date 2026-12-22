@@ -21,11 +21,10 @@ final class Authentication: ObservableObject, Identifiable {
         fileprivate(set) var agreedToTerms = false
         fileprivate(set) var code = ""
         fileprivate(set) var busy = false
-        fileprivate(set) var finished = false
         fileprivate(set) var error: AccountError?
         fileprivate(set) var codesResent = 0
 
-        var passwordsMatch: Bool { !password.isEmpty && password == confirmation }
+        var passwordTooShort: Bool { password.unicodeScalars.count < minimumPasswordLength }
         var editable: Bool { !busy && error != .restartRequired }
         var fieldError: String? {
             switch (step, error) {
@@ -38,27 +37,29 @@ final class Authentication: ObservableObject, Identifiable {
         }
     }
 
-    static let minimumPasswordLength = 12
+    nonisolated static let minimumPasswordLength = 12
     var mode: Mode { state.mode }
     let allowsSignup: Bool
-    private(set) var resumed: (mode: Mode, id: String)?
+    private(set) var resumedID: String?
     @Published private(set) var state: State
     private let flow: RustAuthentication
     private let server: String?
+    private let finish: (Authentication) -> Void
     private var task: Task<Void, Never>?
 
     init(
         store: LoginStore, server: String?, allowsSignup: Bool, mode: Mode = .login,
-        email: String = ""
+        email: String = "", finish: @escaping (Authentication) -> Void
     ) {
         self.flow = store.authFlow()
         self.server = server
+        self.finish = finish
         self.allowsSignup = allowsSignup
         self.state = State(mode: mode, email: email)
     }
 
     var returnsToEmail: Bool {
-        guard resumed == nil else { return false }
+        guard resumedID == nil else { return false }
         switch state.step {
         case .password, .emailCode, .secondFactor: return true
         case .email, .resume, .newPassword, .retrySave: return false
@@ -83,8 +84,7 @@ final class Authentication: ObservableObject, Identifiable {
         case .emailCode: return state.code.count == 6
         case .secondFactor(let authenticator, _): return !authenticator || state.code.count == 6
         case .newPassword:
-            return state.passwordsMatch
-                && state.password.unicodeScalars.count >= Self.minimumPasswordLength
+            return !state.passwordTooShort && state.password == state.confirmation
         case .retrySave: return true
         case .resume: return true
         }
@@ -110,7 +110,7 @@ final class Authentication: ObservableObject, Identifiable {
 
     func resume(_ mode: Mode, id: String, email: String) {
         guard state.editable, state.step == .email else { return }
-        resumed = (mode, id)
+        resumedID = id
         state = State(mode: mode, step: .resume(id: id), email: email)
         submit()
     }
@@ -203,7 +203,7 @@ final class Authentication: ObservableObject, Identifiable {
                 case .waiting: throw AccountError.verificationPending
                 case .retrySave: step = .retrySave
                 case .complete:
-                    state.finished = true
+                    finish(self)
                     return
                 }
                 state = State(mode: mode, step: step, email: state.email)

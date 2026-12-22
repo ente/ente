@@ -31,33 +31,26 @@ public fun InfoRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    leading: (@Composable () -> Unit)? = null,
+    leading: @Composable () -> Unit,
 ) {
     val palette = LocalEntePalette.current
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .padding(
-                start = if (leading == null) EnteSpacing.lg else EnteSpacing.md,
-                end = EnteSpacing.md,
-                top = 9.dp,
-                bottom = 9.dp,
-            )
+            .padding(horizontal = EnteSpacing.md, vertical = 9.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading?.let {
-            CompositionLocalProvider(LocalContentColor provides palette.mutedText) {
-                Box(
-                    Modifier.size(40.dp).clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center,
-                ) {
-                    it()
-                }
+        CompositionLocalProvider(LocalContentColor provides palette.mutedText) {
+            Box(
+                Modifier.size(40.dp).clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                leading()
             }
-            Spacer(Modifier.width(EnteSpacing.md))
         }
+        Spacer(Modifier.width(EnteSpacing.md))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -87,7 +80,7 @@ public fun MenuGroup(modifier: Modifier = Modifier, content: @Composable () -> U
         modifier = modifier.fillMaxWidth(),
         color = palette.surface,
         contentColor = palette.text,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(EnteRadius.extraLarge),
     ) {
         Column { content() }
     }

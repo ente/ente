@@ -432,12 +432,12 @@ impl Attempt {
     }
 
     async fn upload_keys(&mut self) -> Result<AuthenticationStep> {
-        if !self.has_saved_keys() {
-            return Ok(AuthenticationStep::Password);
-        }
         let Flow::Checkpoint(value) = &self.flow else {
             return Err(Error::Invalid);
         };
+        if value.signup.public_key().is_none() {
+            return Ok(AuthenticationStep::Password);
+        }
         let account = value.signup.finish(&self.api).await?;
         self.complete(account)
     }

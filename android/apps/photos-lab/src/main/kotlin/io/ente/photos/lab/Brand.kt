@@ -28,8 +28,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun Wordmark(modifier: Modifier = Modifier, height: Dp = 26.dp) {
-    Icon(painterResource(R.drawable.wordmark), "Ente", modifier.size(height * 3.2f, height))
+internal fun Wordmark(height: Dp = 26.dp) {
+    Icon(painterResource(R.drawable.wordmark), Strings.ente, Modifier.size(height * 3.2f, height))
 }
 
 @Composable

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,6 @@ internal fun AccountPage(
     title: String,
     onBack: (() -> Unit)?,
     onClose: (() -> Unit)?,
-    modifier: Modifier = Modifier,
     hero: Boolean = false,
     actions: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -51,7 +51,9 @@ internal fun AccountPage(
     BackHandler(leave != null) { leave?.invoke() }
     CompositionLocalProvider(LocalContentColor provides palette.text) {
         ProvideTextStyle(EnteTypography.body) {
-            Column(modifier.fillMaxSize().padding(horizontal = EnteSpacing.xl)) {
+            Column(
+                Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = EnteSpacing.xl)
+            ) {
                 if (hero || leave != null) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 64.dp),

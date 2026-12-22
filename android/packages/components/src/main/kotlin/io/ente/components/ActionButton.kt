@@ -61,7 +61,7 @@ public fun ActionButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val corner by
         animateDpAsState(
-            if (pressed) EnteRadius.medium else 28.dp,
+            if (pressed) EnteRadius.medium else EnteRadius.extraLarge,
             spring(),
             label = "actionCorner",
         )

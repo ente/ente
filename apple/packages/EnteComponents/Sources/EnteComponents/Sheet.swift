@@ -6,8 +6,6 @@ public struct SheetContent<Content: View>: View {
     private let message: String?
     private let back: (() -> Void)?
     private let dismiss: (() -> Void)?
-    private let backLabel: String
-    private let dismissLabel: String
     private let content: Content
 
     public init(
@@ -15,16 +13,12 @@ public struct SheetContent<Content: View>: View {
         message: String? = nil,
         back: (() -> Void)? = nil,
         dismiss: (() -> Void)? = nil,
-        backLabel: String = "Back",
-        dismissLabel: String = "Close",
         @ViewBuilder content: () -> Content,
     ) {
         self.title = title
         self.message = message
         self.back = back
         self.dismiss = dismiss
-        self.backLabel = backLabel
-        self.dismissLabel = dismissLabel
         self.content = content()
     }
 
@@ -37,7 +31,7 @@ public struct SheetContent<Content: View>: View {
                             .frame(width: 24, height: 24)
                             .flipsForRightToLeftLayoutDirection(true)
                     }
-                    .accessibilityLabel(backLabel)
+                    .accessibilityLabel(Strings.back)
                 }
             } trailing: {
                 if let dismiss {
@@ -45,7 +39,7 @@ public struct SheetContent<Content: View>: View {
                         Glyph.close.image.resizable().scaledToFit()
                             .frame(width: 18, height: 18)
                     }
-                    .accessibilityLabel(dismissLabel)
+                    .accessibilityLabel(Strings.close)
                 }
             }
             if let message {

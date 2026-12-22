@@ -144,8 +144,9 @@ struct AuthenticationPage: View {
             confirmation: Binding(
                 get: { authentication.state.confirmation },
                 set: { authentication.updateConfirmation($0) }),
-            minimumLength: Authentication.minimumPasswordLength, strength: nil,
-            onSubmit: authentication.submit)
+            requirement: authentication.state.passwordTooShort
+                ? Strings.minimumPasswordLength(Authentication.minimumPasswordLength) : nil,
+            strength: nil, onSubmit: authentication.submit)
     }
 
     private var code: Binding<String> {

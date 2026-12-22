@@ -1,13 +1,14 @@
 enum Strings {
+    static let ente = "Ente"
+
     static let back = "Back"
-    static let cancel = "Cancel"
     static let close = "Close"
+    static let cancel = "Cancel"
     static let continueLabel = "Continue"
     static let ok = "OK"
     static let retry = "Retry"
     static let tryAgain = "Try again"
     static let verify = "Verify"
-    static let discardChanges = "Discard"
     static let goBack = "Go back"
     static let startAgain = "Start again"
 
@@ -47,6 +48,9 @@ enum Strings {
     static let createAccountTitle = "Create an account"
     static let createAccount = "Create account"
     static let createPassword = "Create password"
+    static func minimumPasswordLength(_ length: Int) -> String {
+        "Use at least \(length) characters."
+    }
 
     static let verifyEmail = "Verify email"
     static let verificationCode = "Verification code"
@@ -75,7 +79,7 @@ enum Strings {
     static let saveAccount = "Save account"
     static let retrySaving = "Retry saving"
     static let retrySavingDescription =
-        "We couldn’t finish saving your account. Please try again."
+        "We couldn't finish saving your account. Please try again."
 
     static let identityMismatch = "This account does not match the saved login."
     static let emailAlreadyRegistered = "An account with this email already exists. Please log in."

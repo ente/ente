@@ -31,7 +31,6 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
         AccountsClient::new(AccountsClientConfig::new("io.ente.locker").with_origin(server.url()))
             .unwrap();
     let verified = restore(&verified());
-    assert!(verified.recovery_key().unwrap().is_none());
     assert!(matches!(
         verified.finish(&client).await,
         Err(Error::InvalidInput(_))
@@ -40,10 +39,7 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
         .prepare_with_strength("signup-password", KeyDerivationStrength::Interactive)
         .unwrap();
     let recovered = restore(&prepared);
-    assert_eq!(
-        prepared.recovery_key().unwrap(),
-        recovered.recovery_key().unwrap()
-    );
+    assert!(serde_json::to_vec(&prepared).unwrap() == serde_json::to_vec(&recovered).unwrap());
     assert!(matches!(
         recovered.prepare(&client, "different-password").await,
         Err(Error::IncorrectPassword)
@@ -80,10 +76,8 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
     let account = restore(&recovered).finish(&client).await.unwrap();
     assert_eq!(account.secrets.master_key, keys.master_key);
     assert_eq!(account.secrets.secret_key, keys.secret_key);
-    assert_eq!(
-        account.recovery_key,
-        recovered.recovery_key().unwrap().unwrap()
-    );
+    let master_key = Key::try_from_slice(&keys.master_key).unwrap();
+    assert!(account.recovery_key == get_recovery_key(&master_key, &keys.attributes).unwrap());
     accepted.assert_async().await;
     accepted.remove_async().await;
     let mut different = keys.attributes.clone();

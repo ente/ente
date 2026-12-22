@@ -7,7 +7,7 @@ struct NewRecoveryKey: View {
     @ObservedObject var account: AccountModel
     let login: SavedLogin
     @State private var words: String?
-    @State private var failure: AuthenticationError?
+    @State private var failure: String?
     @State private var confirming = false
 
     var body: some View {
@@ -15,7 +15,7 @@ struct NewRecoveryKey: View {
             if let words {
                 ProtectedRecoveryKey(words: words)
             } else if let failure {
-                Text(failure.accountError.message).foregroundStyle(palette.danger)
+                Text(failure).foregroundStyle(palette.danger)
             }
         } actions: {
             if failure == nil {
@@ -37,7 +37,7 @@ struct NewRecoveryKey: View {
         .task(id: failure == nil) {
             guard failure == nil else { return }
             do { words = try await account.recoveryWords(for: login) } catch {
-                failure = error as? AuthenticationError ?? .Unavailable
+                failure = AccountModel.storageMessage(error)
             }
         }
     }

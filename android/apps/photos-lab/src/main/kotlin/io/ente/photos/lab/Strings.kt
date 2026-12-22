@@ -1,6 +1,8 @@
 package io.ente.photos.lab
 
 internal object Strings {
+    const val ente = "Ente"
+
     const val back = "Back"
     const val close = "Close"
     const val cancel = "Cancel"
@@ -9,7 +11,6 @@ internal object Strings {
     const val retry = "Retry"
     const val tryAgain = "Try again"
     const val verify = "Verify"
-    const val discardChanges = "Discard"
     const val goBack = "Go back"
     const val startAgain = "Start again"
 
@@ -61,6 +62,8 @@ internal object Strings {
     const val createAccount = "Create account"
     const val createPassword = "Create password"
 
+    fun minimumPasswordLength(length: Int) = "Use at least $length characters."
+
     const val verifyEmail = "Verify email"
     const val verificationCode = "Verification code"
     const val codeResent = "Code resent!"
@@ -91,7 +94,7 @@ internal object Strings {
         "This clears the saved setup on this device. It does not delete the account."
     const val saveAccount = "Save account"
     const val retrySaving = "Retry saving"
-    const val retrySavingDescription = "We couldn’t finish saving your account. Please try again."
+    const val retrySavingDescription = "We couldn't finish saving your account. Please try again."
 
     const val identityMismatch = "This account does not match the saved login."
     const val emailAlreadyRegistered = "An account with this email already exists. Please log in."

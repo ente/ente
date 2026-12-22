@@ -45,12 +45,11 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
 
     fun restore() = update()
 
-    fun finishAuthentication(form: Authentication) {
-        if (authentication !== form) return
-        update {
-            if (form.mode == Authentication.Mode.Signup) showsNewRecoveryKey = true
-            val (mode, id) = form.resumed ?: return@update
-            if (mode == Authentication.Mode.Login && id != snapshot?.selected) store.select(id)
+    private fun finishAuthentication(form: Authentication) = update {
+        val id = form.resumedId
+        when {
+            form.mode == Authentication.Mode.Signup -> showsNewRecoveryKey = true
+            id != null && id != snapshot?.selected -> store.select(id)
         }
     }
 
@@ -95,6 +94,7 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
                 allowsSignup = snapshot?.signup == null,
                 mode,
                 email,
+                ::finishAuthentication,
             )
     }
 

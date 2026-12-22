@@ -38,11 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.DeviceSession
 import io.ente.accounts.bindings.SavedLogin
@@ -90,12 +90,12 @@ internal fun AccountSettings(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(EnteSpacing.lg),
         ) {
-            Avatar(login.email, size = AvatarSize.Contact)
+            Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Contact)
             Column {
                 Text(login.email, style = EnteTypography.heading2)
-                if (login.server != LoginStore.defaultServer) {
+                customServer(login.server)?.let {
                     Text(
-                        login.server,
+                        it,
                         style = EnteTypography.mini,
                         color = LocalEntePalette.current.mutedText,
                     )

@@ -46,7 +46,6 @@ internal fun AuthenticationPage(
     dismissible: Boolean,
     onBack: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val state by authentication.state.collectAsState()
     val palette = LocalEntePalette.current
@@ -87,7 +86,6 @@ internal fun AuthenticationPage(
         title,
         onBack.takeIf { authentication.returnsToEmail },
         onClose.takeIf { dismissible || state.step != Authentication.Step.Email },
-        modifier,
         hero = state.step == Authentication.Step.Email && !keyboardVisible,
         actions = {
             if (authentication.needsOtherMode) {
@@ -236,9 +234,11 @@ internal fun AuthenticationPage(
                         authentication::updatePassword,
                         state.confirmation,
                         authentication::updateConfirmation,
-                        Authentication.MinimumPasswordLength,
-                        null,
-                        authentication::submit,
+                        requirement =
+                            Strings.minimumPasswordLength(Authentication.MinimumPasswordLength)
+                                .takeIf { state.passwordTooShort },
+                        strength = null,
+                        onSubmit = authentication::submit,
                         enabled = state.editable,
                     )
                 }

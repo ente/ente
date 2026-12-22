@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.ente.components.ActionButton
 import io.ente.components.ActionVariant
+import io.ente.components.EnteRadius
 import io.ente.components.EnteSpacing
 import io.ente.components.EnteTypography
 import io.ente.components.LocalEntePalette
@@ -44,7 +45,7 @@ public fun RecoveryKeyView(
         Text(
             words,
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(EnteRadius.extraLarge))
                 .background(palette.primaryDark)
                 .padding(24.dp),
             color = Color.White,

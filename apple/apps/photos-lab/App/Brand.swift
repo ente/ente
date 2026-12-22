@@ -2,11 +2,11 @@ import EnteComponents
 import SwiftUI
 
 struct Wordmark: View {
-    var height: CGFloat = 24
+    let height: CGFloat
 
     var body: some View {
         Image("Wordmark").resizable().frame(width: height * 844 / 264, height: height)
-            .accessibilityLabel("Ente")
+            .accessibilityLabel(Strings.ente)
     }
 }
 
@@ -18,7 +18,7 @@ struct Doodle: View {
             .overlay {
                 Image("Doodle").resizable().scaledToFill()
                     .foregroundStyle(palette.text.opacity(palette.isDark ? 0.08 : 0.045))
-                    .mask { LinearGradient.fade(from: .bottom, to: .top) }
+                    .mask { LinearGradient.fade }
             }
             .clipped()
             .ignoresSafeArea()
@@ -82,7 +82,7 @@ struct Mosaic: View {
                 .foregroundStyle(palette.background.opacity(palette.isDark ? 0.35 : 0.6))
         }
         .clipped()
-        .mask { LinearGradient.fade(from: .bottom, to: .top) }
+        .mask { LinearGradient.fade }
         .accessibilityHidden(true)
     }
 
@@ -147,10 +147,10 @@ struct PlainToolbarItem<Content: View>: ToolbarContent {
 }
 
 extension LinearGradient {
-    fileprivate static func fade(from: UnitPoint, to: UnitPoint) -> LinearGradient {
+    fileprivate static var fade: LinearGradient {
         LinearGradient(
             stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.7)],
-            startPoint: from, endPoint: to)
+            startPoint: .bottom, endPoint: .top)
     }
 }
 

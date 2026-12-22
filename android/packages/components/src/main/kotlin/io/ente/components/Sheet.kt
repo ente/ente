@@ -20,8 +20,6 @@ public fun SheetContent(
     message: String? = null,
     back: (() -> Unit)? = null,
     dismiss: (() -> Unit)? = null,
-    backLabel: String = "Back",
-    dismissLabel: String = "Close",
     content: @Composable () -> Unit,
 ) {
     val palette = LocalEntePalette.current
@@ -34,7 +32,7 @@ public fun SheetContent(
                         IconAction(onBack, kind = IconActionKind.Circular) {
                             Icon(
                                 painterResource(R.drawable.component_back),
-                                backLabel,
+                                Strings.back,
                                 Modifier.size(24.dp),
                             )
                         }
@@ -46,7 +44,7 @@ public fun SheetContent(
                         IconAction(onDismiss, kind = IconActionKind.Circular) {
                             Icon(
                                 painterResource(R.drawable.component_close),
-                                dismissLabel,
+                                Strings.close,
                                 Modifier.size(18.dp),
                             )
                         }

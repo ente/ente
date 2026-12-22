@@ -28,7 +28,7 @@ public struct RecoveryKeyView: View {
                     LinearGradient(
                         colors: [palette.primaryDark, palette.primaryDarker],
                         startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: EnteRadius.extraLarge, style: .continuous)
                 )
                 .privacySensitive()
             HStack(spacing: EnteSpacing.sm) {

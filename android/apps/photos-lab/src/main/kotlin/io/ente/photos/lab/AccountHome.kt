@@ -150,7 +150,6 @@ internal fun AccountChooser(model: AccountModel) {
         Strings.chooseAccount,
         onBack = null,
         onClose = null,
-        Modifier.safeDrawingPadding(),
         actions = {},
     ) {
         AccountList(model) { it() }
@@ -210,7 +209,9 @@ private fun AccountList(model: AccountModel, leave: (() -> Unit) -> Unit) {
 }
 
 private fun details(status: String?, server: String) =
-    listOfNotNull(status, server.takeUnless { it == LoginStore.defaultServer }).joinToString(" · ")
+    listOfNotNull(status, customServer(server)).joinToString(" · ")
+
+internal fun customServer(server: String) = server.takeUnless { it == LoginStore.defaultServer }
 
 @Composable
 private fun InactiveAccountRow(
@@ -269,7 +270,6 @@ private fun UnfinishedSignup(model: AccountModel, pending: PendingSignup) {
         Strings.finishSignup,
         onBack = null,
         onClose = null,
-        Modifier.safeDrawingPadding(),
         hero = true,
         actions = {
             ActionButton(Strings.resumeSignup, model::resumeSignup)
@@ -282,11 +282,7 @@ private fun UnfinishedSignup(model: AccountModel, pending: PendingSignup) {
         },
     ) {
         Text(
-            listOfNotNull(
-                    pending.email,
-                    pending.server.takeUnless { it == LoginStore.defaultServer },
-                )
-                .joinToString("\n"),
+            listOfNotNull(pending.email, customServer(pending.server)).joinToString("\n"),
             color = LocalEntePalette.current.mutedText,
         )
     }
@@ -294,7 +290,7 @@ private fun UnfinishedSignup(model: AccountModel, pending: PendingSignup) {
         ConfirmRemoval(
             Strings.discardSignupFor(pending.email),
             Strings.discardSignupDescription,
-            Strings.discardChanges,
+            Strings.discardSignup,
             { discard = false },
         ) {
             model.logout(pending.id)

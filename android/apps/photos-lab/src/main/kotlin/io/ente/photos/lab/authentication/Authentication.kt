@@ -21,6 +21,7 @@ class Authentication(
     val allowsSignup: Boolean,
     mode: Mode = Mode.Login,
     email: String = "",
+    private val finish: (Authentication) -> Unit,
 ) {
     companion object {
         internal const val MinimumPasswordLength: Int = 12
@@ -59,12 +60,11 @@ class Authentication(
         val agreedToTerms: Boolean = false,
         val code: String = "",
         val busy: Boolean = false,
-        val finished: Boolean = false,
         val error: AccountError? = null,
         val codesResent: Int = 0,
     ) {
-        val passwordsMatch: Boolean
-            get() = password.isNotEmpty() && password == confirmation
+        val passwordTooShort: Boolean
+            get() = password.codePointCount(0, password.length) < MinimumPasswordLength
 
         val editable: Boolean
             get() = !busy && error != AccountError.RestartRequired
@@ -99,12 +99,12 @@ class Authentication(
     val mode: Mode
         get() = state.value.mode
 
-    var resumed: Pair<Mode, String>? = null
+    var resumedId: String? = null
         private set
 
     val returnsToEmail: Boolean
         get() =
-            resumed == null &&
+            resumedId == null &&
                 when (state.value.step) {
                     Step.Password,
                     Step.EmailCode,
@@ -142,9 +142,7 @@ class Authentication(
                 Step.EmailCode -> current.code.length == 6
                 is Step.SecondFactor -> !current.step.authenticator || current.code.length == 6
                 Step.NewPassword ->
-                    current.passwordsMatch &&
-                        current.password.codePointCount(0, current.password.length) >=
-                            MinimumPasswordLength
+                    !current.passwordTooShort && current.password == current.confirmation
                 Step.RetrySave -> true
             }
         }
@@ -180,7 +178,7 @@ class Authentication(
 
     fun resume(mode: Mode, id: String, email: String) {
         if (!state.value.editable || state.value.step != Step.Email) return
-        resumed = mode to id
+        resumedId = id
         mutableState.value = State(mode = mode, step = Step.Resume(id), email = email)
         submit()
     }
@@ -260,7 +258,7 @@ class Authentication(
                         }
                         AuthenticationStep.RetrySave -> Step.RetrySave
                         AuthenticationStep.Complete -> {
-                            mutableState.value = state.value.copy(finished = true)
+                            finish(this@Authentication)
                             return@launch
                         }
                     }

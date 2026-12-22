@@ -21,9 +21,6 @@ enum Strings {
 
     static let password = "Password"
     static let confirmPassword = "Confirm password"
-    static func minimumPasswordLength(_ length: Int) -> String {
-        "Use at least \(length) characters."
-    }
     static let passwordsMatch = "Passwords match"
     static let passwordsDontMatch = "Passwords don't match"
     static let weakStrength = "Weak"

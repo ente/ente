@@ -19,9 +19,8 @@ struct AccountSettings: View {
             List {
                 Section {
                     AccountLabel(
-                        email: login.email,
-                        detail: login.server == LoginStore.defaultServer ? "" : login.server,
-                        size: .contact)
+                        email: login.email, detail: customServer(login.server) ?? "", size: .contact
+                    )
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())

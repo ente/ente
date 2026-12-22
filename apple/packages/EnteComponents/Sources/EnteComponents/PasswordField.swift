@@ -60,7 +60,7 @@ public struct PasswordField: View {
             IconAction(action: { isRevealed.toggle() }) {
                 Image(systemName: isRevealed ? "eye.slash" : "eye")
             }
-            .accessibilityLabel(isRevealed ? "Hide password" : "Show password")
+            .accessibilityLabel(isRevealed ? Strings.hidePassword : Strings.showPassword)
             .padding(.trailing, -EnteSpacing.md)
         }
         .task(id: enabled) {

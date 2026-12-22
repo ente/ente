@@ -75,6 +75,7 @@ public object EnteRadius {
     public val medium: Dp = 12.dp
     public val large: Dp = 16.dp
     public val button: Dp = 20.dp
+    public val extraLarge: Dp = 28.dp
 }
 
 public object EnteMotion {

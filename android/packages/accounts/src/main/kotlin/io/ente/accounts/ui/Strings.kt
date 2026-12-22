@@ -31,8 +31,6 @@ internal object Strings {
     const val password = "Password"
     const val confirmPassword = "Confirm password"
 
-    fun minimumPasswordLength(length: Int) = "Use at least $length characters."
-
     const val passwordsMatch = "Passwords match"
     const val passwordsDontMatch = "Passwords don't match"
     const val weakStrength = "Weak"

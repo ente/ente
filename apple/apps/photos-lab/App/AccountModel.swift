@@ -31,13 +31,11 @@ final class AccountModel: ObservableObject {
 
     func restore() async { await update() }
 
-    func finishAuthentication(_ form: Authentication) async {
+    private func finishAuthentication(_ form: Authentication) async {
         guard authentication === form else { return }
         await update {
-            if let resumed = form.resumed, resumed.mode == .login,
-                resumed.id != snapshot?.selected
-            {
-                try await store.select(resumed.id)
+            if form.mode == .login, let id = form.resumedID, id != snapshot?.selected {
+                try await store.select(id)
             }
         }
         showsNewRecoveryKey = form.mode == .signup
@@ -115,7 +113,8 @@ final class AccountModel: ObservableObject {
     private func startForm(mode: Authentication.Mode = .login, email: String = "") {
         authentication = Authentication(
             store: store, server: server, allowsSignup: snapshot?.signup == nil, mode: mode,
-            email: email)
+            email: email
+        ) { [weak self] form in Task { await self?.finishAuthentication(form) } }
     }
 
     private func update(_ operation: () async throws -> Void = {}) async {

@@ -120,9 +120,12 @@ struct AccountList: View {
     }
 
     private func details(_ status: String? = nil, server: String) -> String {
-        [status, server == LoginStore.defaultServer ? nil : server].compactMap { $0 }
-            .joined(separator: " · ")
+        [status, customServer(server)].compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+func customServer(_ server: String) -> String? {
+    server == LoginStore.defaultServer ? nil : server
 }
 
 private struct AccountRow: View {
@@ -178,7 +181,7 @@ struct AccountLabel: View {
 
     var body: some View {
         HStack(spacing: EnteSpacing.md) {
-            Avatar(email, size: size).opacity(dimmed ? 0.5 : 1)
+            Avatar(email, size: size).opacity(dimmed ? 0.5 : 1).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(email).lineLimit(2)
                     .font(size == .contact ? EnteTypography.heading2 : EnteTypography.body)
@@ -205,8 +208,8 @@ private struct UnfinishedSignup: View {
         AccountPage(title: Strings.finishSignup, leading: nil, hero: true) {
             VStack(alignment: .leading, spacing: EnteSpacing.xs) {
                 Text(pending.email)
-                if pending.server != LoginStore.defaultServer {
-                    Text(pending.server).font(EnteTypography.mini)
+                if let server = customServer(pending.server) {
+                    Text(server).font(EnteTypography.mini)
                 }
             }
             .foregroundStyle(palette.mutedText)
@@ -218,7 +221,7 @@ private struct UnfinishedSignup: View {
                     Strings.discardSignupFor(pending.email),
                     isPresented: $discard, titleVisibility: .visible
                 ) {
-                    Button(Strings.discardChanges, role: .destructive) {
+                    Button(Strings.discardSignup, role: .destructive) {
                         Task { await account.logout(pending.id) }
                     }
                 } message: {

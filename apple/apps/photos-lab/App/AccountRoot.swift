@@ -63,8 +63,5 @@ struct AccountRoot: View {
             onClose: account.closeForm
         )
         .id(form.id)
-        .onReceive(form.$state) { state in
-            if state.finished { Task { await account.finishAuthentication(form) } }
-        }
     }
 }

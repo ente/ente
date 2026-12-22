@@ -25,17 +25,16 @@ public fun NewPasswordFields(
     onPasswordChange: (String) -> Unit,
     confirmation: String,
     onConfirmationChange: (String) -> Unit,
-    minimumLength: Int,
+    requirement: String?,
     strength: PasswordStrength?,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     val palette = LocalEntePalette.current
-    val tooShort = password.codePointCount(0, password.length) < minimumLength
     val showFeedback = password.isNotEmpty() && feedbackReady(password)
-    val feedback = if (showFeedback && !tooShort) strength else null
-    val showMatch = !tooShort && confirmation.isNotEmpty() && feedbackReady(confirmation)
+    val feedback = if (showFeedback && requirement == null) strength else null
+    val showMatch = requirement == null && confirmation.isNotEmpty() && feedbackReady(confirmation)
     val matches = password == confirmation
     Column(modifier, verticalArrangement = Arrangement.spacedBy(EnteSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm)) {
@@ -45,9 +44,9 @@ public fun NewPasswordFields(
                 placeholder = Strings.password,
                 newPassword = true,
                 enabled = enabled,
-                message = if (tooShort) Strings.minimumPasswordLength(minimumLength) else null,
+                message = requirement,
                 state =
-                    if (showFeedback && tooShort) InputState.Error
+                    if (showFeedback && requirement != null) InputState.Error
                     else if (feedback == PasswordStrength.Strong) InputState.Success
                     else InputState.Normal,
                 imeAction = ImeAction.Next,
