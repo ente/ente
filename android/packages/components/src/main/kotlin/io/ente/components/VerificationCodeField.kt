@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -19,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.AutofillNode
 import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -39,7 +41,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +79,8 @@ public fun VerificationCodeField(
             autofillTree.children.remove(autofillNode.id)
         }
     }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(enabled) { if (enabled) focus.requestFocus() }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm)) {
         BasicTextField(
             value = value,
@@ -89,8 +92,8 @@ public fun VerificationCodeField(
             interactionSource = interactionSource,
             cursorBrush = SolidColor(Color.Transparent),
             modifier =
-                Modifier.widthIn(max = 324.dp)
-                    .fillMaxWidth()
+                Modifier.fillMaxWidth()
+                    .focusRequester(focus)
                     .onGloballyPositioned { autofillNode.boundingBox = it.boundsInWindow() }
                     .onFocusChanged {
                         if (it.isFocused) autofill?.requestAutofillForNode(autofillNode)
@@ -104,7 +107,7 @@ public fun VerificationCodeField(
                 Box {
                     Row(
                         Modifier.fillMaxWidth().clearAndSetSemantics {},
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(EnteSpacing.sm),
                     ) {
                         repeat(6) { index ->
                             val filled = index < value.length
@@ -112,14 +115,14 @@ public fun VerificationCodeField(
                             val shape = RoundedCornerShape(EnteRadius.large)
                             val border =
                                 when {
-                                    !enabled -> palette.faintBorder
+                                    !enabled -> Color.Transparent
                                     error != null -> palette.danger
-                                    filled || active -> palette.primary
-                                    else -> palette.border
+                                    active -> palette.primary
+                                    else -> Color.Transparent
                                 }
                             Box(
                                 Modifier.weight(1f)
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = 64.dp)
                                     .background(
                                         when {
                                             !enabled -> palette.fill
@@ -128,20 +131,15 @@ public fun VerificationCodeField(
                                         },
                                         shape,
                                     )
-                                    .border(
-                                        if (error != null || filled || active) 2.dp else 1.dp,
-                                        border,
-                                        shape,
-                                    ),
+                                    .border(2.dp, border, shape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     value.getOrNull(index)?.toString() ?: " ",
                                     style =
-                                        EnteTypography.body.copy(
-                                            fontSize = 20.sp,
-                                            lineHeight = 26.sp,
-                                            fontWeight = FontWeight.Bold,
+                                        EnteTypography.display2.copy(
+                                            fontSize = 26.sp,
+                                            lineHeight = 32.sp,
                                         ),
                                     color =
                                         when {

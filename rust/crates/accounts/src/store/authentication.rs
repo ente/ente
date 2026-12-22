@@ -1,6 +1,6 @@
 use super::{Credentials, Error, Item, LoginStore, PendingSignup, Registry, Result, endpoint};
 use crate::{
-    AccountsClient, auth,
+    AccountsClient,
     login::{LoginFlow, LoginStep},
     signup::Signup,
 };
@@ -25,7 +25,7 @@ pub enum Request {
     Code(String),
     Passkey,
     Resend,
-    FinishSignup,
+    ResumeSignup(Uuid),
     RetrySave,
 }
 
@@ -37,7 +37,6 @@ pub enum AuthenticationStep {
         passkey_url: Option<String>,
     },
     Waiting,
-    RecoveryKey(String),
     RetrySave,
     Complete,
 }
@@ -57,16 +56,6 @@ impl Checkpoint {
                 .signup
                 .public_key()
                 .is_none_or(|key| key == b64::encode(&c.public_key))
-    }
-
-    fn step(&self) -> Result<AuthenticationStep> {
-        let Some(key) = self.signup.recovery_key()? else {
-            return Ok(AuthenticationStep::Password);
-        };
-        let key = auth::recovery_key_from_mnemonic_or_hex(&Zeroizing::new(key))?;
-        Ok(AuthenticationStep::RecoveryKey(
-            auth::recovery_key_to_mnemonic(&key)?,
-        ))
     }
 }
 
@@ -149,28 +138,6 @@ impl Authentication {
         }
     }
 
-    pub fn resume_signup(&self, id: Uuid) -> Result<AuthenticationStep> {
-        let mut state = self.lock()?;
-        if !matches!(*state, State::Ready) {
-            return Err(Error::Invalid);
-        }
-        let saved = self.store.access(|index, writer| {
-            let saved = index.pending(id)?.checkpoint(self.store.storage.as_ref())?;
-            writer.attempt = Some(self.id);
-            Ok(saved)
-        })?;
-        let step = saved.step()?;
-        *state = State::Active(Box::new(Attempt {
-            store: self.store.clone(),
-            api: self.store.client.api(&saved.server)?,
-            server: saved.server.clone(),
-            email: saved.signup.email.clone(),
-            target: Target::Signup(Some(id)),
-            flow: Flow::Checkpoint(Arc::new(saved)),
-        }));
-        Ok(step)
-    }
-
     fn begin(&self, request: &Request) -> Result<Box<Attempt>> {
         let mut state = self.lock()?;
         match &*state {
@@ -180,21 +147,10 @@ impl Authentication {
                 Ok(attempt)
             }
             State::Active(attempt) => {
-                let checked = self.store.access(|index, writer| {
-                    self.check(attempt, index, writer)?;
-                    if let Flow::Checkpoint(saved) = &attempt.flow
-                        && matches!(request, Request::Password(_) | Request::FinishSignup)
-                        && let Some(login) = index.account(&saved.server, saved.signup.user_id)
-                        && saved
-                            .signup
-                            .public_key()
-                            .is_some_and(|key| key != b64::encode(&login.public_key))
-                    {
-                        return Err(Error::IdentityMismatch);
-                    }
-                    Ok(())
-                });
-                if matches!(checked, Err(Error::Cancelled | Error::IdentityMismatch)) {
+                let checked = self
+                    .store
+                    .access(|index, writer| self.check(attempt, index, writer));
+                if matches!(checked, Err(Error::Cancelled)) {
                     *state = State::Closed;
                 }
                 checked?;
@@ -216,11 +172,14 @@ impl Authentication {
     }
 
     fn start(&self, request: &Request) -> Result<Box<Attempt>> {
-        let (email, server, target) = self.store.access(|index, writer| {
+        let (email, server, target, flow) = self.store.access(|index, writer| {
             let start = match request {
-                Request::Login { email, server } => {
-                    (email.clone(), endpoint(server.as_deref())?, Target::Add)
-                }
+                Request::Login { email, server } => (
+                    email.clone(),
+                    endpoint(server.as_deref())?,
+                    Target::Add,
+                    Flow::Start,
+                ),
                 Request::Signup { .. } if index.signup.is_some() => {
                     return Err(Error::Cancelled);
                 }
@@ -228,7 +187,27 @@ impl Authentication {
                     email.clone(),
                     endpoint(server.as_deref())?,
                     Target::Signup(None),
+                    Flow::Start,
                 ),
+                Request::ResumeSignup(id) => {
+                    let saved = index
+                        .pending(*id)?
+                        .checkpoint(self.store.storage.as_ref())?;
+                    if let Some(login) = index.account(&saved.server, saved.signup.user_id)
+                        && saved
+                            .signup
+                            .public_key()
+                            .is_some_and(|key| key != b64::encode(&login.public_key))
+                    {
+                        return Err(Error::IdentityMismatch);
+                    }
+                    (
+                        saved.signup.email.clone(),
+                        saved.server.clone(),
+                        Target::Signup(Some(*id)),
+                        Flow::Checkpoint(Arc::new(saved)),
+                    )
+                }
                 Request::Reauthenticate(id) => {
                     let login = index.login(*id)?;
                     (
@@ -238,6 +217,7 @@ impl Authentication {
                             id: *id,
                             credential_id: login.credential_id,
                         },
+                        Flow::Start,
                     )
                 }
                 _ => return Err(Error::Invalid),
@@ -251,7 +231,7 @@ impl Authentication {
             server,
             email,
             target,
-            flow: Flow::Start,
+            flow,
         }))
     }
 
@@ -260,11 +240,34 @@ impl Authentication {
         let flow = Arc::clone(self);
         let (reply, waiter) = oneshot::channel();
         tokio::spawn(async move {
-            let result = attempt.advance(request).await;
+            let mut result = attempt.advance(request).await;
+            if matches!(attempt.flow, Flow::Prepared(_)) {
+                result = flow.save(&mut attempt, result, &reply);
+                if result.is_ok() {
+                    result = attempt.upload_keys().await;
+                }
+            }
             let result = flow.finish(attempt, result, &reply);
             let _ = reply.send(result);
         });
         waiter.await.map_err(|_| Error::Cancelled)?
+    }
+
+    fn save(
+        &self,
+        attempt: &mut Attempt,
+        result: Result<AuthenticationStep>,
+        reply: &oneshot::Sender<Result<AuthenticationStep>>,
+    ) -> Result<AuthenticationStep> {
+        self.store.access(|index, writer| {
+            if reply.is_closed() {
+                return Err(Error::Cancelled);
+            }
+            self.check(attempt, index, writer)?;
+            let step = result?;
+            attempt.persist(index)?;
+            Ok(step)
+        })
     }
 
     fn finish(
@@ -278,21 +281,17 @@ impl Authentication {
             *state = State::Closed;
             return Err(Error::Cancelled);
         }
-        let result = self.store.access(|index, writer| {
-            if reply.is_closed() {
-                return Err(Error::Cancelled);
-            }
-            self.check(&attempt, index, writer)?;
-            let step = result?;
-            attempt.persist(index)?;
-            Ok(step)
-        });
-        let result = match result {
+        let result = match self.save(&mut attempt, result, reply) {
             Err(Error::Locked | Error::Storage)
                 if matches!(
                     attempt.flow,
                     Flow::Save { .. } | Flow::Verified(..) | Flow::Prepared(_)
                 ) =>
+            {
+                Ok(AuthenticationStep::RetrySave)
+            }
+            Err(Error::Auth(crate::Error::Http(error)))
+                if attempt.has_saved_keys() && error.status_code() != Some(401) =>
             {
                 Ok(AuthenticationStep::RetrySave)
             }
@@ -394,19 +393,16 @@ impl Attempt {
             (Flow::Verified(..), Request::RetrySave) => return Ok(AuthenticationStep::Password),
             (Flow::Checkpoint(value), Request::Password(password)) => {
                 let signup = value.signup.prepare(api, &Zeroizing::new(password)).await?;
-                let next = Arc::new(Checkpoint {
+                self.flow = Flow::Prepared(Arc::new(Checkpoint {
                     id: Uuid::new_v4(),
                     server: self.server.clone(),
                     signup,
-                });
-                let step = next.step()?;
-                self.flow = Flow::Prepared(next);
-                return Ok(step);
+                }));
+                return Ok(AuthenticationStep::RetrySave);
             }
-            (Flow::Prepared(next), Request::RetrySave) => return next.step(),
-            (Flow::Checkpoint(value), Request::FinishSignup) => {
-                let account = value.signup.finish(api).await?;
-                return self.complete(account);
+            (Flow::Prepared(_), Request::RetrySave) => return Ok(AuthenticationStep::RetrySave),
+            (Flow::Checkpoint(_), Request::ResumeSignup(_) | Request::RetrySave) => {
+                return self.upload_keys().await;
             }
             (Flow::Save { .. }, Request::RetrySave) => return Ok(AuthenticationStep::Complete),
             _ => return Err(Error::Invalid),
@@ -429,6 +425,21 @@ impl Attempt {
             }
             LoginStep::Complete(account) => return self.complete(*account),
         })
+    }
+
+    fn has_saved_keys(&self) -> bool {
+        matches!(&self.flow, Flow::Checkpoint(value) if value.signup.public_key().is_some())
+    }
+
+    async fn upload_keys(&mut self) -> Result<AuthenticationStep> {
+        if !self.has_saved_keys() {
+            return Ok(AuthenticationStep::Password);
+        }
+        let Flow::Checkpoint(value) = &self.flow else {
+            return Err(Error::Invalid);
+        };
+        let account = value.signup.finish(&self.api).await?;
+        self.complete(account)
     }
 
     fn complete(&mut self, account: crate::AuthenticatedAccount) -> Result<AuthenticationStep> {

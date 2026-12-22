@@ -67,8 +67,8 @@ public enum class AvatarSize(
     Small(20.dp, 1.dp, EnteTypography.avatarSmall),
     Regular(24.dp, 1.dp, EnteTypography.mini),
     Medium(28.dp, 1.dp, EnteTypography.mini),
-    Large(32.dp, 2.dp, EnteTypography.mini),
-    Contact(56.dp, 2.dp, EnteTypography.heading2),
+    Large(40.dp, 2.dp, EnteTypography.bodyBold),
+    Contact(64.dp, 2.dp, EnteTypography.heading2),
 }
 
 private fun avatarColors(palette: Palette) =

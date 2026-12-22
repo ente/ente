@@ -4,42 +4,88 @@ import LocalAuthentication
 import SwiftUI
 
 struct AccountSettings: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.entePalette) private var palette
     @Environment(\.scenePhase) private var phase
     @ObservedObject var account: AccountModel
     let login: SavedLogin
     @Binding var theme: ThemeMode
-    @State private var sessions = false
+    let leave: (@escaping () -> Void) -> Void
     @State private var words: String?
     @State private var failure: String?
     @State private var unlock: LAContext?
 
     var body: some View {
-        SettingsPage(Strings.settings, backLabel: Strings.back, back: { dismiss() }) {
-            SettingsSection(Strings.account) {
-                MenuGroup {
-                    InfoRow(login.email, subtitle: login.server) {
-                        Avatar(login.email, size: .large)
+        NavigationStack {
+            List {
+                Section {
+                    AccountLabel(
+                        email: login.email,
+                        detail: login.server == LoginStore.defaultServer ? "" : login.server,
+                        size: .contact)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                Section {
+                    NavigationLink {
+                        Sessions(account: account, login: login, leave: leave)
+                    } label: {
+                        TileLabel(
+                            title: Strings.activeSessions, symbol: "laptopcomputer.and.iphone",
+                            color: .blue)
                     }
-                    EnteDivider()
-                    MenuRow(Strings.activeSessions, showsChevron: true) { sessions = true }
-                    EnteDivider()
-                    MenuRow(Strings.recoveryKey, showsChevron: true) { unlock = LAContext() }
-                        .disabled(unlock != nil)
+                    Button {
+                        unlock = LAContext()
+                    } label: {
+                        HStack {
+                            TileLabel(
+                                title: Strings.recoveryKey, symbol: "key.fill", color: .orange)
+                            Spacer()
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color(.tertiaryLabel))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .disabled(unlock != nil)
+                    Picker(selection: $theme) {
+                        Text(Strings.systemTheme).tag(ThemeMode.system)
+                        Text(Strings.lightTheme).tag(ThemeMode.light)
+                        Text(Strings.darkTheme).tag(ThemeMode.dark)
+                    } label: {
+                        TileLabel(
+                            title: Strings.appearance, symbol: "circle.lefthalf.filled",
+                            color: .purple)
+                    }
+                    .pickerStyle(.menu)
+                    .tint(palette.mutedText)
+                }
+                .listRowBackground(palette.surface)
+                AccountList(account: account, leave: leave)
+                LogoutButton(account: account, login: login, leave: leave)
+                    .listRowBackground(palette.surface)
+            }
+            .doodleList()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        leave {}
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel(Strings.close)
                 }
             }
-            SettingsSection(Strings.appearance) {
-                Picker(Strings.appearance, selection: $theme) {
-                    Text(Strings.systemTheme).tag(ThemeMode.system)
-                    Text(Strings.lightTheme).tag(ThemeMode.light)
-                    Text(Strings.darkTheme).tag(ThemeMode.dark)
-                }.pickerStyle(.segmented)
+            .navigationDestination(
+                isPresented: Binding(get: { words != nil }, set: { if !$0 { words = nil } })
+            ) {
+                ScrollView {
+                    if let words { ProtectedRecoveryKey(words: words).padding(EnteSpacing.xl) }
+                }
+                .background { Doodle() }
+                .navigationTitle(Strings.recoveryKey)
+                .navigationBarTitleDisplayMode(.large)
             }
-            LogoutButton(account: account, login: login)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationDestination(isPresented: $sessions) {
-            Sessions(account: account, login: login)
         }
         .task(id: unlock) {
             guard let context = unlock else { return }
@@ -70,13 +116,6 @@ struct AccountSettings: View {
         } message: {
             Text(failure ?? "")
         }
-        .fullScreenCover(
-            isPresented: Binding(get: { words != nil }, set: { if !$0 { words = nil } })
-        ) {
-            if let words {
-                RecoveryKeyScreen(words: words) { self.words = nil }
-            }
-        }
         .onChange(of: phase) { phase in
             guard phase == .background else { return }
             unlock?.invalidate()
@@ -86,59 +125,67 @@ struct AccountSettings: View {
     }
 }
 
-struct LogoutButton: View {
+private struct LogoutButton: View {
+    @Environment(\.entePalette) private var palette
     let account: AccountModel
     let login: SavedLogin
+    let leave: (@escaping () -> Void) -> Void
     @State private var logout = false
 
     var body: some View {
-        ActionButton(Strings.logout, variant: .criticalText) { logout = true }
-            .confirmationDialog(
-                Strings.logOutOf(login.email), isPresented: $logout, titleVisibility: .visible
-            ) {
-                Button(Strings.logout, role: .destructive) {
-                    Task { await account.logout(login.id) }
-                }
+        Button {
+            logout = true
+        } label: {
+            Text(Strings.logout).foregroundStyle(palette.danger).frame(maxWidth: .infinity)
+        }
+        .confirmationDialog(
+            Strings.logOutOf(login.email), isPresented: $logout, titleVisibility: .visible
+        ) {
+            Button(Strings.logout, role: .destructive) {
+                leave { Task { await account.logout(login.id) } }
             }
+        }
     }
 }
 
 private struct Sessions: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.entePalette) private var palette
     @ObservedObject var account: AccountModel
     let login: SavedLogin
+    let leave: (@escaping () -> Void) -> Void
     @State private var devices: [DeviceSession]?
     @State private var failure: AuthenticationError?
 
     var body: some View {
-        SettingsPage(
-            Strings.activeSessions, identifier: login.email, backLabel: Strings.back,
-            back: { dismiss() }
-        ) {
-            if let devices {
-                ForEach(devices.indices, id: \.self) { index in
-                    let device = devices[index]
-                    let date = Date(
-                        timeIntervalSince1970: Double(device.lastUsedMicros) / 1_000_000)
-                    MenuGroup {
-                        InfoRow(
-                            device.current ? Strings.thisDevice : device.device,
-                            subtitle: date.formatted(date: .abbreviated, time: .shortened)
-                        ) {
-                            Image(systemName: "desktopcomputer")
-                        }
+        List {
+            Section {
+                if let devices {
+                    ForEach(devices.indices, id: \.self) { index in
+                        let device = devices[index]
+                        let date = Date(
+                            timeIntervalSince1970: Double(device.lastUsedMicros) / 1_000_000)
+                        TileLabel(
+                            title: device.current ? Strings.thisDevice : device.device,
+                            subtitle: Strings.lastActive(
+                                date.formatted(date: .abbreviated, time: .shortened)),
+                            symbol: device.current ? "iphone" : "rectangle.connected.to.line.below",
+                            color: device.current ? palette.primaryDark : .gray)
                     }
+                } else if case .RestartRequired? = failure {
+                    Text(Strings.sessionExpired)
+                    Button(Strings.logInAgain) { leave { account.reauthenticate(login) } }
+                } else if let failure {
+                    Text(failure.accountError.message)
+                    Button(Strings.retry) { self.failure = nil }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
                 }
-            } else if case .RestartRequired? = failure {
-                Text(Strings.sessionExpired)
-                ActionButton(Strings.logInAgain) { account.reauthenticate(login) }
-            } else if failure != nil {
-                ActionButton(Strings.retry, variant: .secondary) { failure = nil }
-            } else {
-                ProgressView()
             }
+            .listRowBackground(palette.surface)
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .doodleList()
+        .navigationTitle(Strings.activeSessions)
+        .navigationBarTitleDisplayMode(.large)
         .task(id: failure == nil) {
             guard failure == nil else { return }
             do { devices = try await account.devices(for: login) } catch {

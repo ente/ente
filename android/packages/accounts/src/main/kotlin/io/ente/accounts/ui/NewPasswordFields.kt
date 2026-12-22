@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import io.ente.components.EnteSpacing
 import io.ente.components.EnteTypography
 import io.ente.components.InputState
@@ -26,28 +25,30 @@ public fun NewPasswordFields(
     onPasswordChange: (String) -> Unit,
     confirmation: String,
     onConfirmationChange: (String) -> Unit,
+    minimumLength: Int,
     strength: PasswordStrength?,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     val palette = LocalEntePalette.current
-    val feedback = if (password.isNotEmpty() && feedbackReady(password)) strength else null
-    val showMatch =
-        password.isNotEmpty() && confirmation.isNotEmpty() && feedbackReady(confirmation)
+    val tooShort = password.codePointCount(0, password.length) < minimumLength
+    val showFeedback = password.isNotEmpty() && feedbackReady(password)
+    val feedback = if (showFeedback && !tooShort) strength else null
+    val showMatch = !tooShort && confirmation.isNotEmpty() && feedbackReady(confirmation)
     val matches = password == confirmation
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(EnteSpacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm)) {
             PasswordField(
                 password,
                 onPasswordChange,
-                label = Strings.password,
-                required = true,
                 placeholder = Strings.password,
                 newPassword = true,
                 enabled = enabled,
+                message = if (tooShort) Strings.minimumPasswordLength(minimumLength) else null,
                 state =
-                    if (feedback == PasswordStrength.Strong) InputState.Success
+                    if (showFeedback && tooShort) InputState.Error
+                    else if (feedback == PasswordStrength.Strong) InputState.Success
                     else InputState.Normal,
                 imeAction = ImeAction.Next,
             )
@@ -64,8 +65,6 @@ public fun NewPasswordFields(
         PasswordField(
             confirmation,
             onConfirmationChange,
-            label = Strings.confirmPassword,
-            required = true,
             placeholder = Strings.confirmPassword,
             newPassword = true,
             enabled = enabled,

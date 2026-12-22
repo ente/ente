@@ -52,9 +52,9 @@ public struct Palette: Sendable {
         let primaryDarker: Color
         switch app {
         case .photos:
-            primary = Color(hex: 0x08C225)
-            primaryDark = Color(hex: 0x069D1E)
-            primaryDarker = Color(hex: 0x057C18)
+            primary = Color(hex: dark ? 0x34D058 : 0x0A842B)
+            primaryDark = Color(hex: 0x0A842B)
+            primaryDarker = Color(hex: 0x076A22)
         case .auth:
             primary = Color(hex: 0x9610D6)
             primaryDark = Color(hex: 0x7A0CAE)
@@ -66,31 +66,31 @@ public struct Palette: Sendable {
         }
         let primarySurface: UInt =
             switch app {
-            case .photos: dark ? 0x292929 : 0xDDEEDF
+            case .photos: dark ? 0x12301A : 0xDDEEDF
             case .auth: dark ? 0x271C32 : 0xF4E7FC
             case .locker: dark ? 0x292929 : 0xE7EFFA
             }
         return Palette(
             isDark: dark,
             primary: primary,
-            onPrimary: .white,
+            onPrimary: app == .photos && dark ? Color(hex: 0x04210D) : .white,
             primarySurface: Color(hex: primarySurface),
             primaryDark: primaryDark,
             primaryDarker: primaryDarker,
             text: dark ? .white : .black,
-            mutedText: Color(hex: dark ? 0x999999 : 0x666666),
-            hintText: Color(hex: 0x969696),
-            disabledText: Color(hex: dark ? 0x414141 : 0xD6D6D6),
+            mutedText: Color(hex: dark ? 0x9E9EA6 : 0x6E6E73),
+            hintText: Color(hex: 0x8E8E93),
+            disabledText: Color(hex: dark ? 0x636366 : 0xAEAEB2),
             reverseText: dark ? .black : .white,
-            background: Color(hex: dark ? 0x161616 : 0xF4F4F4),
+            background: Color(hex: dark ? 0x000000 : 0xF2F2F7),
             inverseBackground: Color(hex: dark ? 0xF4F4F4 : 0x161616),
-            surface: Color(hex: dark ? 0x212121 : 0xFFFFFF),
-            fill: Color(hex: dark ? 0x0A0A0A : 0xEAEAEA),
-            fillDarker: Color(hex: dark ? 0x141414 : 0xDEDEDE),
-            fillDarkest: Color(hex: dark ? 0x292929 : 0xD2D2D2),
-            border: Color(hex: dark ? 0x3E3E3E : 0xE0E0E0),
-            faintBorder: Color(hex: dark ? 0x2A2A2A : 0xEBEBEB),
-            danger: Color(hex: 0xF63A3A),
+            surface: Color(hex: dark ? 0x1C1C1E : 0xFFFFFF),
+            fill: Color(hex: dark ? 0x1C1C1E : 0xE5E5EA),
+            fillDarker: Color(hex: dark ? 0x2C2C2E : 0xD9D9DE),
+            fillDarkest: Color(hex: dark ? 0x3A3A3C : 0xCFCFD4),
+            border: Color(hex: dark ? 0x3A3A3C : 0xD1D1D6),
+            faintBorder: Color(hex: dark ? 0x2C2C2E : 0xE5E5EA),
+            danger: Color(hex: dark ? 0xFF6961 : 0xD70015),
             dangerDarker: Color(hex: 0xC52E2E),
             caution: Color(hex: 0xF08A1E),
             information: Color(hex: 0x1071FF)
@@ -117,11 +117,11 @@ public enum EnteMotion {
 }
 
 public enum EnteTypography {
-    public static let display2 = EnteFont.outfit(size: 24, relativeTo: .title)
-    public static let heading2 = EnteFont.inter(size: 18, weight: .semibold, relativeTo: .title3)
-    public static let body = EnteFont.inter(size: 14, weight: .medium, relativeTo: .body)
-    public static let bodyBold = EnteFont.inter(size: 14, weight: .semibold, relativeTo: .body)
-    public static let mini = EnteFont.inter(size: 12, weight: .medium, relativeTo: .caption)
+    public static let display2 = Font.system(.largeTitle, design: .rounded, weight: .heavy)
+    public static let heading2 = Font.system(.title3, weight: .semibold)
+    public static let body = Font.body
+    public static let bodyBold = Font.body.weight(.semibold)
+    public static let mini = Font.footnote
     public static let avatarExtraSmall = EnteFont.inter(
         size: 8, weight: .medium, relativeTo: .caption2)
     public static let avatarSmall = EnteFont.inter(size: 10, weight: .medium, relativeTo: .caption2)

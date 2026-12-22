@@ -48,7 +48,6 @@ public struct ActionButton: View {
         let inlineLink = variant == .link && size == .small
         Button(action: action) {
             Text(title)
-                .underline(variant == .criticalText || variant == .link)
                 .lineLimit(2)
                 .font(density == .regular ? EnteTypography.bodyBold : EnteTypography.body)
                 .opacity(loading ? 0 : 1)
@@ -60,14 +59,10 @@ public struct ActionButton: View {
                 }
                 .frame(maxWidth: size == .large ? .infinity : nil, minHeight: inlineLink ? nil : 24)
                 .padding(.horizontal, inlineLink ? 0 : EnteSpacing.xl)
-                .padding(.vertical, inlineLink ? 4 : density == .regular ? 14 : 12)
+                .padding(.vertical, inlineLink ? 4 : density == .regular ? 16 : 12)
         }
         .buttonStyle(
-            ActionStyle(
-                variant: variant,
-                enabled: enabled,
-                cornerRadius: inlineLink ? 0 : EnteRadius.button
-            )
+            ActionStyle(variant: variant, enabled: enabled)
         )
         .disabled(loading)
         .accessibilityLabel(title)
@@ -78,32 +73,56 @@ private struct ActionStyle: ButtonStyle {
     @Environment(\.entePalette) private var palette
     let variant: ActionVariant
     let enabled: Bool
-    let cornerRadius: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
-        let colors = colors(pressed: configuration.isPressed)
-        return configuration.label
-            .foregroundStyle(colors.foreground)
-            .background(colors.background)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+        configuration.label
+            .foregroundStyle(enabled ? foreground : palette.disabledText)
+            .modifier(
+                ActionSurface(
+                    color: enabled || background == nil ? background : palette.fill,
+                    glass: enabled, tinted: variant != .secondary)
+            )
+            .opacity(configuration.isPressed ? 0.8 : 1)
             .animation(.easeOut(duration: EnteMotion.quick), value: configuration.isPressed)
     }
 
-    private func colors(pressed: Bool) -> (background: Color, foreground: Color) {
-        guard enabled else {
-            return (
-                variant == .criticalText || variant == .link ? .clear : palette.fill,
-                palette.disabledText
-            )
+    private var background: Color? {
+        switch variant {
+        case .primary: palette.primary
+        case .secondary: palette.fillDarker
+        case .neutral: palette.text
+        case .critical: palette.danger
+        case .criticalText, .link: nil
         }
-        return switch variant {
-        case .primary: (pressed ? palette.primaryDarker : palette.primary, palette.onPrimary)
-        case .secondary: (pressed ? palette.fillDarkest : palette.fill, palette.text)
-        case .neutral: (palette.text, palette.reverseText)
-        case .critical: (pressed ? palette.dangerDarker : palette.danger, .white)
-        case .criticalText: (.clear, pressed ? palette.dangerDarker : palette.danger)
-        case .link: (.clear, pressed ? palette.primaryDarker : palette.primary)
+    }
+
+    private var foreground: Color {
+        switch variant {
+        case .primary: palette.onPrimary
+        case .secondary: palette.text
+        case .neutral: palette.reverseText
+        case .critical: palette.reverseText
+        case .criticalText: palette.danger
+        case .link: palette.primary
+        }
+    }
+}
+
+private struct ActionSurface: ViewModifier {
+    let color: Color?
+    let glass: Bool
+    let tinted: Bool
+
+    func body(content: Content) -> some View {
+        if let color {
+            if #available(iOS 26, tvOS 26, *), glass {
+                content.glassEffect(
+                    .regular.tint(tinted ? color : nil).interactive(), in: .capsule)
+            } else {
+                content.background(color, in: Capsule())
+            }
+        } else {
+            content.contentShape(Rectangle())
         }
     }
 }

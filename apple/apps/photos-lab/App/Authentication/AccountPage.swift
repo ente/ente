@@ -4,41 +4,58 @@ import SwiftUI
 struct AccountPage<Content: View, Actions: View>: View {
     @Environment(\.entePalette) private var palette
     let title: String
-    let onClose: () -> Void
-    var actionsBottomPadding: CGFloat = EnteSpacing.lg
+    let leading: Leading?
+    var hero = false
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
+    struct Leading {
+        let label: String
+        let image: String
+        let action: () -> Void
+
+        static func back(_ action: @escaping () -> Void) -> Leading {
+            Leading(label: Strings.back, image: "chevron.backward", action: action)
+        }
+        static func close(_ action: @escaping () -> Void) -> Leading {
+            Leading(label: Strings.close, image: "xmark", action: action)
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            Text(title)
-                .font(EnteTypography.heading2)
-                .accessibilityAddTraits(.isHeader)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 56)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .overlay(alignment: .leading) {
-                    IconAction(action: onClose) {
-                        Image(systemName: "chevron.backward")
-                    }
-                    .accessibilityLabel(Strings.back)
-                    .padding(.leading, 4)
-                }
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, EnteSpacing.lg)
-                    .padding(.top, 24)
-                    .padding(.bottom, EnteSpacing.lg)
+                VStack(alignment: .leading, spacing: EnteSpacing.xl) {
+                    if hero { BrandHero().frame(height: 380).padding(.horizontal, -EnteSpacing.xl) }
+                    Text(title).font(EnteTypography.display2)
+                        .accessibilityAddTraits(.isHeader)
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, EnteSpacing.xl)
+                .padding(.vertical, hero ? 0 : EnteSpacing.sm)
             }
+            .ignoresSafeArea(.container, edges: hero ? .top : [])
             .scrollDismissesKeyboard(.interactively)
-            VStack(spacing: EnteSpacing.sm) { actions }
-                .padding(.horizontal, EnteSpacing.lg)
-                .padding(.top, EnteSpacing.lg)
-                .padding(.bottom, actionsBottomPadding)
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: EnteSpacing.md) { actions }
+                    .padding(.horizontal, EnteSpacing.xl)
+                    .padding(.vertical, EnteSpacing.md)
+            }
+            .background { Doodle() }
+            .toolbar {
+                if let leading {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button(action: leading.action) { Image(systemName: leading.image) }
+                            .accessibilityLabel(leading.label)
+                    }
+                }
+            }
+            .toolbarBackground(hero ? .hidden : .automatic, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
         }
         .font(EnteTypography.body)
         .foregroundStyle(palette.text)
-        .background(palette.background)
+        .animation(.snappy, value: hero)
     }
 }

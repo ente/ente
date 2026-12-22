@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 mod support;
-use accounts::AuthenticationError;
+use accounts::{AccountItem, AuthenticationError};
 use ente_accounts::auth::{KeyDerivationStrength, generate_keys_with_strength};
 use ente_accounts::store::AuthenticationStep;
 use ente_core::b64;
@@ -53,9 +53,35 @@ async fn signup_checkpoint_is_resumable_but_not_a_login() {
     assert_eq!(pending.server, server.url());
     let form = restored.auth_flow();
     assert!(matches!(
-        form.resume_signup(pending.id.clone()).unwrap(),
+        form.resume_signup(pending.id.clone()).await.unwrap(),
         AuthenticationStep::Password
     ));
+    server
+        .mock("GET", "/users/session-validity/v2")
+        .with_body(r#"{"hasSetKeys":false}"#)
+        .create_async()
+        .await;
+    let upload = server
+        .mock("PUT", "/users/attributes")
+        .with_status(400)
+        .expect(2)
+        .create_async()
+        .await;
+    assert!(matches!(
+        form.submit_password("password".into()).await.unwrap(),
+        AuthenticationStep::RetrySave
+    ));
+    let snapshot = restored.snapshot().unwrap();
+    assert!(snapshot.logins.is_empty());
+    assert!(matches!(
+        restored
+            .auth_flow()
+            .resume_signup(snapshot.signup.as_ref().unwrap().id.clone())
+            .await
+            .unwrap(),
+        AuthenticationStep::RetrySave
+    ));
+    upload.assert_async().await;
     verify.assert_async().await;
     let logout = server
         .mock("POST", "/users/logout")
@@ -143,7 +169,7 @@ async fn email_login_retries_password_and_restores_account() {
     ));
     assert!(accounts.snapshot().unwrap().logins.is_empty());
     assert!(matches!(
-        login.finish_signup().await,
+        login.submit_code("123456".into()).await,
         Err(AuthenticationError::InvalidState)
     ));
     *memory.fail_commit.lock().unwrap() = false;
@@ -314,4 +340,32 @@ async fn email_login_retries_password_and_restores_account() {
     ott.assert_async().await;
     verify.assert_async().await;
     logout.assert_async().await;
+}
+
+#[test]
+fn login_index_format_stays_readable() {
+    let memory = Arc::new(Memory::default());
+    let id = "00000000-0000-4000-8000-000000000001";
+    let index = json!({
+        "logins": [{
+            "id": id,
+            "server": "https://api.ente.com",
+            "user_id": 1,
+            "email": "user@example.org",
+            "paused": false,
+            "credential_id": "00000000-0000-4000-8000-000000000002",
+            "public_key": vec![0; 32],
+        }],
+        "selected": id,
+        "signup": null,
+        "cleanup": [],
+    });
+    memory
+        .items
+        .lock()
+        .unwrap()
+        .insert(AccountItem::Index, index.to_string().into_bytes());
+    let snapshot = memory.open().snapshot().unwrap();
+    assert_eq!(snapshot.selected.as_deref(), Some(id));
+    assert_eq!(snapshot.logins[0].email, "user@example.org");
 }

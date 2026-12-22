@@ -1,4 +1,3 @@
-import EnteFonts
 import SwiftUI
 
 public struct VerificationCodeField: View {
@@ -33,25 +32,25 @@ public struct VerificationCodeField: View {
                 .focused($focused)
                 .foregroundStyle(.clear)
                 .tint(.clear)
-                .font(EnteFont.inter(size: 20, weight: .bold, relativeTo: .title3))
-                .frame(minHeight: 52)
+                .font(.title2.bold())
+                .frame(minHeight: 60)
                 .accessibilityLabel(label)
                 .accessibilityHint(error ?? "")
                 .privacySensitive()
                 .overlay {
-                    HStack(spacing: 6) {
+                    HStack(spacing: EnteSpacing.sm) {
                         let digits = Array(code)
                         ForEach(0..<6) { index in
                             let filled = index < digits.count
                             let active = focused && index == min(code.count, 5)
                             Text(index < digits.count ? String(digits[index]) : " ")
-                                .font(EnteFont.inter(size: 20, weight: .bold, relativeTo: .title3))
+                                .font(.system(.title2, design: .rounded, weight: .bold))
                                 .foregroundStyle(
                                     !enabled
                                         ? palette.mutedText
                                         : error != nil ? palette.danger : palette.primary
                                 )
-                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .frame(maxWidth: .infinity, minHeight: 60)
                                 .background(
                                     !enabled
                                         ? palette.fill
@@ -62,27 +61,20 @@ public struct VerificationCodeField: View {
                                 .overlay {
                                     RoundedRectangle(cornerRadius: EnteRadius.large)
                                         .strokeBorder(
-                                            borderColor(index: index),
-                                            lineWidth: error != nil || filled || active ? 2 : 1)
+                                            error == nil ? palette.primary : palette.danger,
+                                            lineWidth: enabled && (error != nil || active) ? 2 : 0)
                                 }
                         }
                     }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
-                .frame(maxWidth: 324)
                 .animation(.easeOut(duration: EnteMotion.quick), value: code)
                 .animation(.easeOut(duration: EnteMotion.quick), value: focused)
+                .task(id: enabled) { focused = enabled }
             if let error {
                 Text(error).font(EnteTypography.mini).foregroundStyle(palette.danger)
             }
         }
-    }
-
-    private func borderColor(index: Int) -> Color {
-        if !enabled { return palette.faintBorder }
-        if error != nil { return palette.danger }
-        return index < code.count || focused && index == min(code.count, 5)
-            ? palette.primary : palette.border
     }
 }

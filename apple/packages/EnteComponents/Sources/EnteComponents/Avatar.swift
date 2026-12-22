@@ -90,7 +90,8 @@ public enum AvatarSize: Sendable {
         switch self {
         case .extraSmall: EnteTypography.avatarExtraSmall
         case .small: EnteTypography.avatarSmall
-        case .regular, .medium, .large: EnteTypography.mini
+        case .regular, .medium: EnteTypography.mini
+        case .large: EnteTypography.bodyBold
         case .contact: EnteTypography.heading2
         }
     }

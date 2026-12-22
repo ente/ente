@@ -6,35 +6,46 @@ import UIKit
 struct AuthenticationPage: View {
     @ObservedObject var authentication: Authentication
     @Environment(\.entePalette) private var palette
-    @State private var confirmingSavedKey = false
     @State private var keyboardVisible = false
+    @State private var resendInSeconds = 0
+    let dismissible: Bool
+    let onBack: () -> Void
     let onClose: () -> Void
 
     var body: some View {
         let state = authentication.state
         let showsModePrompt =
             authentication.allowsSignup && state.step == .email && !keyboardVisible
+            && !authentication.needsOtherMode
         AccountPage(
-            title: title, onClose: onClose,
-            actionsBottomPadding: showsModePrompt ? EnteSpacing.sm : EnteSpacing.lg
+            title: title,
+            leading: authentication.returnsToEmail
+                ? .back(onBack) : dismissible || state.step != .email ? .close(onClose) : nil,
+            hero: state.step == .email && !keyboardVisible
         ) {
             fields.disabled(!state.editable)
-            if let error = state.error {
+            if let error = state.error, state.fieldError == nil {
                 Text(error.message).foregroundStyle(palette.danger)
                     .accessibilityIdentifier("authentication.error")
             }
-            if state.codeSent {
+            if state.codesResent > 0 && resendInSeconds > 0 {
                 Text(Strings.codeResent).foregroundStyle(palette.mutedText)
             }
         } actions: {
-            if state.step == .complete {
-                ActionButton(Strings.done, action: onClose)
+            if authentication.needsOtherMode {
+                ActionButton(
+                    authentication.mode == .signup ? Strings.logInLabel : Strings.signUp
+                ) {
+                    authentication.switchMode()
+                    authentication.submit()
+                }
             } else if state.error == .restartRequired {
                 ActionButton(
-                    state.mode == .signup ? Strings.goBack : Strings.startAgain, action: onClose)
+                    authentication.returnsToEmail ? Strings.startAgain : Strings.goBack,
+                    action: authentication.returnsToEmail ? onBack : onClose)
             } else {
-                ActionButton(actionTitle, loading: state.busy, action: submit)
-                    .disabled(!(authentication.canSubmit || savingKey) || !state.editable)
+                ActionButton(actionTitle, loading: state.busy, action: authentication.submit)
+                    .disabled(!authentication.canSubmit)
             }
             if showsModePrompt {
                 HStack(spacing: EnteSpacing.xs) {
@@ -51,29 +62,15 @@ struct AuthenticationPage: View {
                     )
                     .disabled(!state.editable)
                 }
-                .frame(minHeight: 28)
-                .padding(.top, EnteSpacing.sm)
                 .frame(maxWidth: .infinity)
             }
         }
-        .disabled(state.step == .retired)
         .onReceive(
             NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)
         ) { _ in keyboardVisible = true }
         .onReceive(
             NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
         ) { _ in keyboardVisible = false }
-        .confirmationDialog(
-            Strings.savedRecoveryKeyQuestion, isPresented: $confirmingSavedKey,
-            titleVisibility: .visible
-        ) {
-            Button(Strings.confirmSavedRecoveryKey) {
-                authentication.acknowledgeRecoveryKey(true)
-                authentication.submit()
-            }
-        } message: {
-            Text(Strings.recoveryKeyOnForgotPassword)
-        }
     }
 
     @ViewBuilder private var fields: some View {
@@ -84,13 +81,13 @@ struct AuthenticationPage: View {
             InputField(
                 text: Binding(
                     get: { authentication.state.email }, set: { authentication.updateEmail($0) }),
-                label: Strings.email, required: true,
-                placeholder: authentication.mode == .signup ? Strings.email : Strings.emailHint
+                placeholder: Strings.emailHint,
+                message: state.fieldError, state: state.fieldError == nil ? .normal : .error
             )
             .textContentType(.username).keyboardType(.emailAddress)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .submitLabel(.go)
-            .onSubmit(submit)
+            .onSubmit(authentication.submit)
             if authentication.mode == .signup {
                 SignupConsent(
                     agreed: Binding(
@@ -98,26 +95,32 @@ struct AuthenticationPage: View {
                         set: { authentication.agreeToTerms($0) }))
             }
         case .password:
-            VStack(alignment: .trailing, spacing: EnteSpacing.md) {
-                PasswordField(
-                    Strings.password,
-                    text: Binding(
-                        get: { authentication.state.password },
-                        set: { authentication.updatePassword($0) }),
-                    required: true, placeholder: Strings.enterYourPasswordHint, onSubmit: submit)
-            }
+            Text(state.email).foregroundStyle(palette.mutedText)
+            PasswordField(
+                text: Binding(
+                    get: { authentication.state.password },
+                    set: { authentication.updatePassword($0) }),
+                placeholder: Strings.enterYourPasswordHint,
+                message: state.fieldError, state: state.fieldError == nil ? .normal : .error,
+                autofocus: true, onSubmit: authentication.submit)
         case .emailCode:
             EmailVerificationFields(
-                email: state.email, code: code, onResend: authentication.resendCode
+                email: state.email, code: code, error: state.fieldError,
+                resendInSeconds: resendInSeconds, onResend: authentication.resendCode
             )
-            .onSubmit(submit)
+            .task(id: state.codesResent) { await countDownToResend() }
         case .secondFactor(let authenticator, let url):
             if authenticator {
                 Text(Strings.enterCodeHint)
-                VerificationCodeField(Strings.verificationCode, code: code).onSubmit(submit)
+                VerificationCodeField(
+                    Strings.verificationCode, code: code, error: state.fieldError)
             }
             if let url {
-                Link(Strings.verifyWithPasskey, destination: url)
+                Link(destination: url) {
+                    TileLabel(
+                        title: Strings.verifyWithPasskey, symbol: "person.badge.key.fill",
+                        color: .blue)
+                }
                 Text(Strings.passkeyInstructions).foregroundStyle(
                     palette.mutedText)
                 if authenticator {
@@ -128,16 +131,9 @@ struct AuthenticationPage: View {
             }
         case .newPassword:
             PasswordExplanation(isNewAccount: true)
-            Text(Strings.minimumPasswordLength(Authentication.minimumPasswordLength))
             newPasswordFields
         case .retrySave:
             Text(Strings.retrySavingDescription)
-        case .saveRecoveryKey(let words):
-            ProtectedRecoveryKey(words: words)
-        case .complete:
-            Text(Strings.allSet).font(EnteTypography.heading2).accessibilityAddTraits(.isHeader)
-        case .retired:
-            EmptyView()
         }
     }
 
@@ -148,24 +144,21 @@ struct AuthenticationPage: View {
             confirmation: Binding(
                 get: { authentication.state.confirmation },
                 set: { authentication.updateConfirmation($0) }),
-            strength: nil, onSubmit: submit)
-    }
-
-    private var savingKey: Bool {
-        if case .saveRecoveryKey = authentication.state.step { return true }
-        return false
+            minimumLength: Authentication.minimumPasswordLength, strength: nil,
+            onSubmit: authentication.submit)
     }
 
     private var code: Binding<String> {
         Binding(get: { authentication.state.code }, set: { authentication.updateCode($0) })
     }
 
-    private func submit() {
-        if savingKey {
-            confirmingSavedKey = true
-        } else {
-            authentication.submit()
-        }
+    // Museum accepts a resend within 25 seconds without sending another code.
+    private func countDownToResend() async {
+        let end = Date.now.addingTimeInterval(30)
+        repeat {
+            resendInSeconds = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
+            try? await Task.sleep(for: .seconds(1))
+        } while resendInSeconds > 0 && !Task.isCancelled
     }
 
     private var title: String {
@@ -177,10 +170,7 @@ struct AuthenticationPage: View {
         case .emailCode: Strings.verifyEmail
         case .secondFactor: Strings.twoFactorAuthTitle
         case .newPassword: Strings.createPassword
-        case .saveRecoveryKey: Strings.recoveryKey
         case .retrySave: Strings.saveAccount
-        case .complete: Strings.accountReady
-        case .retired: Strings.account
         }
     }
 
@@ -192,7 +182,7 @@ struct AuthenticationPage: View {
         case .emailCode: Strings.verify
         case .secondFactor(let authenticator, _):
             authenticator ? Strings.verify : Strings.checkStatus
-        case .saveRecoveryKey: Strings.createAccount
+        case .newPassword: Strings.createAccount
         default: Strings.continueLabel
         }
     }

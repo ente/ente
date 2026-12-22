@@ -2,10 +2,13 @@ package io.ente.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,15 +18,19 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.AutofillNode
 import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAutofill
 import androidx.compose.ui.platform.LocalAutofillTree
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -33,7 +40,6 @@ public fun PasswordField(
     modifier: Modifier = Modifier,
     label: String? = null,
     required: Boolean = false,
-    isRevealed: Boolean = false,
     newPassword: Boolean = false,
     placeholder: String? = null,
     message: String? = null,
@@ -41,8 +47,11 @@ public fun PasswordField(
     enabled: Boolean = true,
     imeAction: ImeAction = ImeAction.Done,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    trailing: (@Composable () -> Unit)? = null,
+    autofocus: Boolean = false,
 ) {
+    var isRevealed by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(autofocus, enabled) { if (autofocus && enabled) focus.requestFocus() }
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val canAutofill by rememberUpdatedState(enabled)
@@ -72,7 +81,8 @@ public fun PasswordField(
     InputField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.onGloballyPositioned { bounds = it.boundsInWindow() },
+        modifier =
+            modifier.focusRequester(focus).onGloballyPositioned { bounds = it.boundsInWindow() },
         label = label,
         required = required,
         placeholder = placeholder,
@@ -88,6 +98,19 @@ public fun PasswordField(
         keyboardActions = keyboardActions,
         visualTransformation = if (isRevealed) VisualTransformation.None else mask,
         interactionSource = interactionSource,
-        trailing = trailing,
+        trailing = {
+            IconAction(
+                { isRevealed = !isRevealed },
+                Modifier.offset(x = 12.dp),
+                enabled = enabled,
+            ) {
+                Icon(
+                    painterResource(
+                        if (isRevealed) R.drawable.component_eye_off else R.drawable.component_eye
+                    ),
+                    if (isRevealed) "Hide password" else "Show password",
+                )
+            }
+        },
     )
 }

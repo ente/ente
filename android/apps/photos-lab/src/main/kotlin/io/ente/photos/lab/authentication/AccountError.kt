@@ -15,7 +15,6 @@ enum class AccountError(internal val message: String) {
     VerificationPending(Strings.verificationPending),
     StorageLocked(Strings.unlockDevice),
     SaveFailed(Strings.saveAccountFailed),
+    Offline(Strings.offline),
     Unavailable(Strings.somethingWentWrongPleaseTryAgain),
 }
-
-class AccountException(val error: AccountError) : Exception(error.name)

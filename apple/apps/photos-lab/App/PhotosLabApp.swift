@@ -9,6 +9,17 @@ struct PhotosLabApp: App {
         store: makeLoginStore(), server: ProcessInfo.processInfo.environment["ENTE_API_ORIGIN"])
     @AppStorage("appearance") private var theme = ThemeMode.system
 
+    init() {
+        let title = UIFont.preferredFont(forTextStyle: .largeTitle)
+        let heavy = title.fontDescriptor
+            .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.heavy]])
+            .withDesign(.rounded)
+        guard let heavy else { return }
+        UINavigationBar.appearance().largeTitleTextAttributes = [
+            .font: UIFont(descriptor: heavy, size: 0)
+        ]
+    }
+
     private static func makeLoginStore() -> LoginStore {
         let info = Bundle.main.infoDictionary
         guard let version = info?["CFBundleShortVersionString"] as? String,
@@ -28,8 +39,20 @@ struct PhotosLabApp: App {
             EnteTheme(app: .photos) {
                 AccountRoot(account: account, theme: $theme)
             }
-            .preferredColorScheme(theme.colorScheme)
+            .onAppear { show(theme) }
+            .onChange(of: theme) { show($0, fade: 0.3) }
             .task { if account.snapshot == nil { await account.restore() } }
+        }
+    }
+
+    // An open sheet ignores preferredColorScheme when it goes back to following the system.
+    private func show(_ theme: ThemeMode, fade: TimeInterval = 0) {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                UIView.transition(with: window, duration: fade, options: .transitionCrossDissolve) {
+                    window.overrideUserInterfaceStyle = UIUserInterfaceStyle(theme.colorScheme)
+                }
+            }
         }
     }
 }

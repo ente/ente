@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,21 +31,33 @@ public fun InfoRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    leading: @Composable () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalEntePalette.current
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
-            .padding(horizontal = EnteSpacing.md, vertical = 9.dp)
+            .heightIn(min = 64.dp)
+            .padding(
+                start = if (leading == null) EnteSpacing.lg else EnteSpacing.md,
+                end = EnteSpacing.md,
+                top = 9.dp,
+                bottom = 9.dp,
+            )
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CompositionLocalProvider(LocalContentColor provides palette.mutedText) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { leading() }
+        leading?.let {
+            CompositionLocalProvider(LocalContentColor provides palette.mutedText) {
+                Box(
+                    Modifier.size(40.dp).clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    it()
+                }
+            }
+            Spacer(Modifier.width(EnteSpacing.md))
         }
-        Spacer(Modifier.width(EnteSpacing.md))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -74,7 +87,7 @@ public fun MenuGroup(modifier: Modifier = Modifier, content: @Composable () -> U
         modifier = modifier.fillMaxWidth(),
         color = palette.surface,
         contentColor = palette.text,
-        shape = RoundedCornerShape(EnteRadius.button),
+        shape = RoundedCornerShape(28.dp),
     ) {
         Column { content() }
     }
@@ -107,5 +120,5 @@ public fun PropertyRow(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 public fun EnteDivider(modifier: Modifier = Modifier) {
-    HorizontalDivider(modifier, color = LocalEntePalette.current.faintBorder)
+    HorizontalDivider(modifier, thickness = 3.dp, color = LocalEntePalette.current.background)
 }

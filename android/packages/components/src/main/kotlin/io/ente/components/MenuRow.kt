@@ -1,11 +1,7 @@
 package io.ente.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +18,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -46,28 +40,14 @@ public fun MenuRow(
     leading: @Composable (() -> Unit)? = null,
 ) {
     val palette = LocalEntePalette.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val background by
-        animateColorAsState(
-            targetValue = if (pressed && enabled) palette.fillDarker else palette.surface,
-            animationSpec = tween(EnteMotion.quick),
-            label = "menuRowBackground",
-        )
     val hasSubtitle = !subtitle.isNullOrEmpty()
 
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .background(background)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
+            .heightIn(min = 64.dp)
+            .background(if (selected == true) palette.primarySurface else palette.surface)
+            .clickable(enabled, role = Role.Button, onClick = onClick)
             .semantics { selected?.let { this.selected = it } }
             .padding(
                 start = if (leading == null) EnteSpacing.lg else EnteSpacing.md,
@@ -81,7 +61,7 @@ public fun MenuRow(
         leading?.let {
             CompositionLocalProvider(LocalContentColor provides palette.mutedText) {
                 Box(
-                    Modifier.size(36.dp).clearAndSetSemantics {},
+                    Modifier.size(40.dp).clearAndSetSemantics {},
                     contentAlignment = Alignment.Center,
                 ) {
                     it()

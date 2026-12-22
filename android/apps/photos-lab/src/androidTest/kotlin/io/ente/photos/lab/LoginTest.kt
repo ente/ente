@@ -32,7 +32,7 @@ class LoginTest {
         launch()
         submitLogin(email)
         waitForAccount(email)
-        openMenu("Add account")
+        openAccounts("Add account")
         click("Sign up")
         waitFor { it.isCheckable }
         setField(otherEmail)
@@ -40,23 +40,23 @@ class LoginTest {
         click("Continue")
         waitFor { it.text?.toString() == "Verify email" }
         setField("123456")
-        click("Verify")
         waitFor { it.text?.toString() == "Create password" }
-        setField("museum-account-fixture-password")
-        setField("museum-account-fixture-password", index = 1)
-        click("Continue")
-        waitFor { it.contentDescription?.toString() == "Create account" && it.isEnabled }
     }
 
     @Test
     fun testResumeSignupAndSwitchAccounts() {
         launch()
         waitForAccount(email)
-        openMenu("Resume signup")
+        openAccounts("Resume signup")
+        waitFor { it.text?.toString() == "Create password" }
+        setField("museum-account-fixture-password")
+        setField("museum-account-fixture-password", index = 1)
         click("Create account")
+        waitFor { it.text?.toString() == "Recovery key" }
+        click("Continue")
         click("I have saved my recovery key")
         waitForAccount(otherEmail)
-        openMenu("Switch to $email")
+        openAccounts("Switch to $email")
         waitForAccount(email)
         val app = instrumentation.targetContext.applicationContext as PhotosLab
         runBlocking {
@@ -75,17 +75,17 @@ class LoginTest {
         request("$control/expire")
         launch(control)
         waitForAccount(email)
-        openMenu("Settings")
+        openAccounts("Settings")
         click("Active sessions")
         click("Switch to $otherEmail")
         waitForAccount(otherEmail)
-        openMenu("Log in again as $email")
+        openAccounts("Log in again as $email")
         submitPassword()
         waitForAccount(email)
         logout()
         click("Switch to $otherEmail")
         waitForAccount(otherEmail)
-        openMenu("Settings")
+        openAccounts("Settings")
         click("Active sessions")
         waitFor { it.text?.toString() == "This device" }
         click("Back")
@@ -103,13 +103,13 @@ class LoginTest {
         waitForLogin()
     }
 
-    private fun openMenu(action: String) {
-        click("Open menu")
+    private fun openAccounts(action: String) {
+        click("Accounts")
         click(action)
     }
 
     private fun logout() {
-        openMenu("Settings")
+        openAccounts("Settings")
         confirmLogout()
     }
 
@@ -161,7 +161,7 @@ class LoginTest {
     }
 
     private fun submitPassword() {
-        waitFor { it.text?.toString() == "Password" }
+        waitFor { it.contentDescription?.toString() == "Enter your password" }
         setField("museum-account-fixture-password")
         click("Log in")
     }

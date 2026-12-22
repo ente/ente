@@ -4,7 +4,6 @@ import androidx.annotation.MainThread
 import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.AuthenticationStep
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,8 +17,10 @@ import kotlinx.coroutines.withContext
 class Authentication(
     store: LoginStore,
     private val scope: CoroutineScope,
-    private val server: String? = null,
-    val allowsSignup: Boolean = true,
+    private val server: String?,
+    val allowsSignup: Boolean,
+    mode: Mode = Mode.Login,
+    email: String = "",
 ) {
     companion object {
         internal const val MinimumPasswordLength: Int = 12
@@ -46,13 +47,7 @@ class Authentication(
 
         data object NewPassword : Step
 
-        class SaveRecoveryKey(val words: String) : Step
-
         data object RetrySave : Step
-
-        data object Complete : Step
-
-        data object Retired : Step
     }
 
     data class State(
@@ -63,32 +58,69 @@ class Authentication(
         val confirmation: String = "",
         val agreedToTerms: Boolean = false,
         val code: String = "",
-        val savedRecoveryKey: Boolean = false,
         val busy: Boolean = false,
+        val finished: Boolean = false,
         val error: AccountError? = null,
-        val codeSent: Boolean = false,
+        val codesResent: Int = 0,
     ) {
         val passwordsMatch: Boolean
             get() = password.isNotEmpty() && password == confirmation
 
         val editable: Boolean
+            get() = !busy && error != AccountError.RestartRequired
+
+        val fieldError: String?
             get() =
-                !busy &&
-                    error != AccountError.RestartRequired &&
-                    step != Step.Complete &&
-                    step != Step.Retired
+                error
+                    ?.takeIf {
+                        when (step) {
+                            Step.Email ->
+                                it == AccountError.NotRegistered ||
+                                    it == AccountError.AccountExists ||
+                                    it == AccountError.SignupIncomplete
+                            Step.Password -> it == AccountError.IncorrectPassword
+                            Step.EmailCode ->
+                                it == AccountError.IncorrectCode || it == AccountError.CodeExpired
+                            is Step.SecondFactor ->
+                                step.authenticator && it == AccountError.IncorrectCode
+                            is Step.Resume,
+                            Step.NewPassword,
+                            Step.RetrySave -> false
+                        }
+                    }
+                    ?.message
 
         override fun toString(): String = "Authentication.State(step=$step, busy=$busy)"
     }
 
     private val flow = store.authFlow()
-    private val mutableState = MutableStateFlow(State())
+    private val mutableState = MutableStateFlow(State(mode = mode, email = email))
     val state = mutableState.asStateFlow()
     val mode: Mode
         get() = state.value.mode
 
-    var resumedLoginId: String? = null
+    var resumed: Pair<Mode, String>? = null
         private set
+
+    val returnsToEmail: Boolean
+        get() =
+            resumed == null &&
+                when (state.value.step) {
+                    Step.Password,
+                    Step.EmailCode,
+                    is Step.SecondFactor -> true
+                    is Step.Resume,
+                    Step.Email,
+                    Step.NewPassword,
+                    Step.RetrySave -> false
+                }
+
+    val needsOtherMode: Boolean
+        get() =
+            allowsSignup &&
+                state.value.step == Step.Email &&
+                (state.value.error == AccountError.NotRegistered ||
+                    state.value.error == AccountError.AccountExists)
 
     private var job: Job? = null
 
@@ -114,9 +146,6 @@ class Authentication(
                         current.password.codePointCount(0, current.password.length) >=
                             MinimumPasswordLength
                 Step.RetrySave -> true
-                is Step.SaveRecoveryKey -> current.savedRecoveryKey
-                Step.Complete,
-                Step.Retired -> false
             }
         }
 
@@ -144,16 +173,14 @@ class Authentication(
     }
 
     fun updateCode(value: String) {
-        edit { it.copy(code = value.filter { c -> c in '0'..'9' }.take(6)) }
-    }
-
-    fun acknowledgeRecoveryKey(value: Boolean) {
-        edit { it.copy(savedRecoveryKey = value) }
+        if (value == state.value.code) return
+        edit { it.copy(code = value) }
+        if (value.length == 6) submit()
     }
 
     fun resume(mode: Mode, id: String, email: String) {
         if (!state.value.editable || state.value.step != Step.Email) return
-        if (mode == Mode.Login) resumedLoginId = id
+        resumed = mode to id
         mutableState.value = State(mode = mode, step = Step.Resume(id), email = email)
         submit()
     }
@@ -178,9 +205,6 @@ class Authentication(
                 is Step.SecondFactor ->
                     if (step.authenticator) flow.submitCode(current.code) else flow.pollPasskey()
                 Step.RetrySave -> flow.retrySave()
-                is Step.SaveRecoveryKey -> flow.finishSignup()
-                Step.Complete,
-                Step.Retired -> error("Form is closed")
             }
         }
     }
@@ -194,43 +218,34 @@ class Authentication(
     fun resendCode() {
         val current = state.value
         if (!current.editable || current.step != Step.EmailCode) return
-        mutableState.value = current.copy(busy = true, error = null, code = "", codeSent = false)
+        mutableState.value = current.copy(busy = true, error = null, code = "")
         job = scope.launch {
             try {
-                translateErrors { flow.resendCode() }
-                ensureActive()
-                mutableState.value = state.value.copy(busy = false, codeSent = true)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
+                withContext(Dispatchers.IO) { flow.resendCode() }
                 ensureActive()
                 mutableState.value =
-                    state.value.copy(
-                        busy = false,
-                        error = (error as? AccountException)?.error ?: AccountError.Unavailable,
-                    )
+                    state.value.copy(busy = false, codesResent = current.codesResent + 1)
+            } catch (failure: AuthenticationException) {
+                fail(failure.accountError)
             }
         }
     }
 
     fun retire() {
-        if (state.value.step == Step.Retired) return
         job?.cancel()
         flow.cancel()
         flow.close()
-        mutableState.value = State(mode = mode, step = Step.Retired)
     }
 
     private fun edit(change: (State) -> State) {
-        if (state.value.editable)
-            mutableState.value = change(state.value).copy(error = null, codeSent = false)
+        if (state.value.editable) mutableState.value = change(state.value).copy(error = null)
     }
 
     private fun send(operation: suspend () -> AuthenticationStep) {
-        mutableState.value = state.value.copy(busy = true, error = null, codeSent = false)
+        mutableState.value = state.value.copy(busy = true, error = null)
         job = scope.launch {
             try {
-                val result = translateErrors(operation)
+                val result = withContext(Dispatchers.IO) { operation() }
                 ensureActive()
                 val step =
                     when (result) {
@@ -239,49 +254,47 @@ class Authentication(
                             if (mode == Mode.Signup) Step.NewPassword else Step.Password
                         is AuthenticationStep.SecondFactor ->
                             Step.SecondFactor(result.totp, result.passkeyUrl)
-                        AuthenticationStep.Waiting ->
-                            throw AccountException(AccountError.VerificationPending)
-                        is AuthenticationStep.RecoveryKey -> Step.SaveRecoveryKey(result.v1)
+                        AuthenticationStep.Waiting -> {
+                            fail(AccountError.VerificationPending)
+                            return@launch
+                        }
                         AuthenticationStep.RetrySave -> Step.RetrySave
-                        AuthenticationStep.Complete -> Step.Complete
+                        AuthenticationStep.Complete -> {
+                            mutableState.value = state.value.copy(finished = true)
+                            return@launch
+                        }
                     }
-                mutableState.value =
-                    State(mode, step, email = if (step == Step.Complete) "" else state.value.email)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                ensureActive()
-                mutableState.value =
-                    state.value.copy(
-                        busy = false,
-                        error = (error as? AccountException)?.error ?: AccountError.Unavailable,
-                    )
+                mutableState.value = State(mode, step, email = state.value.email)
+            } catch (failure: AuthenticationException) {
+                fail(failure.accountError)
             }
         }
     }
 
-    private suspend fun <T> translateErrors(operation: suspend () -> T): T =
-        try {
-            withContext(Dispatchers.IO) { operation() }
-        } catch (error: AuthenticationException) {
-            throw AccountException(
-                when (error) {
-                    is AuthenticationException.IdentityMismatch -> AccountError.IdentityMismatch
-                    is AuthenticationException.IncorrectPassword -> AccountError.IncorrectPassword
-                    is AuthenticationException.IncorrectCode -> AccountError.IncorrectCode
-                    is AuthenticationException.CodeExpired -> AccountError.CodeExpired
-                    is AuthenticationException.Cancelled,
-                    is AuthenticationException.RestartRequired -> AccountError.RestartRequired
-                    is AuthenticationException.RateLimited -> AccountError.RateLimited
-                    is AuthenticationException.AccountExists -> AccountError.AccountExists
-                    is AuthenticationException.NotRegistered -> AccountError.NotRegistered
-                    is AuthenticationException.SignupIncomplete -> AccountError.SignupIncomplete
-                    is AuthenticationException.Storage -> AccountError.SaveFailed
-                    is AuthenticationException.Locked -> AccountError.StorageLocked
-                    is AuthenticationException.Corrupt,
-                    is AuthenticationException.InvalidState,
-                    is AuthenticationException.Unavailable -> AccountError.Unavailable
-                }
-            )
-        }
+    private fun fail(error: AccountError) {
+        val current = state.value
+        val code = if (error == AccountError.IncorrectCode) "" else current.code
+        mutableState.value = current.copy(busy = false, error = error, code = code)
+    }
 }
+
+internal val AuthenticationException.accountError: AccountError
+    get() =
+        when (this) {
+            is AuthenticationException.IdentityMismatch -> AccountError.IdentityMismatch
+            is AuthenticationException.IncorrectPassword -> AccountError.IncorrectPassword
+            is AuthenticationException.IncorrectCode -> AccountError.IncorrectCode
+            is AuthenticationException.CodeExpired -> AccountError.CodeExpired
+            is AuthenticationException.Cancelled,
+            is AuthenticationException.RestartRequired -> AccountError.RestartRequired
+            is AuthenticationException.RateLimited -> AccountError.RateLimited
+            is AuthenticationException.AccountExists -> AccountError.AccountExists
+            is AuthenticationException.NotRegistered -> AccountError.NotRegistered
+            is AuthenticationException.SignupIncomplete -> AccountError.SignupIncomplete
+            is AuthenticationException.Storage -> AccountError.SaveFailed
+            is AuthenticationException.Locked -> AccountError.StorageLocked
+            is AuthenticationException.Offline -> AccountError.Offline
+            is AuthenticationException.Corrupt,
+            is AuthenticationException.InvalidState,
+            is AuthenticationException.Unavailable -> AccountError.Unavailable
+        }

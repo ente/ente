@@ -21,6 +21,9 @@ enum Strings {
 
     static let password = "Password"
     static let confirmPassword = "Confirm password"
+    static func minimumPasswordLength(_ length: Int) -> String {
+        "Use at least \(length) characters."
+    }
     static let passwordsMatch = "Passwords match"
     static let passwordsDontMatch = "Passwords don't match"
     static let weakStrength = "Weak"
@@ -45,6 +48,7 @@ enum Strings {
         "If you forget your password, the only way you can recover your data is with this key."
     static let recoveryKeySaveDescription =
         "We don't store this key, please save this 24 word key in a safe place."
-    static let copyRecoveryKey = "Copy recovery key"
-    static let saveKey = "Save key"
+    static let copyKey = "Copy"
+    static let keyCopied = "Copied"
+    static let saveKey = "Save"
 }

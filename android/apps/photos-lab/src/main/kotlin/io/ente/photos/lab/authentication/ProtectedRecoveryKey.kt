@@ -16,11 +16,6 @@ import io.ente.accounts.ui.RecoveryKeyView
 import io.ente.photos.lab.Strings
 
 @Composable
-fun RecoveryKeyScreen(words: String, onClose: () -> Unit) {
-    AccountPage(Strings.recoveryKey, onClose, actions = {}) { ProtectedRecoveryKey(words) }
-}
-
-@Composable
 internal fun ProtectedRecoveryKey(words: String) {
     val context = LocalContext.current
     DisposableEffect(context) {

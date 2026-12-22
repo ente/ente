@@ -2,153 +2,217 @@ import EnteAccounts
 import EnteComponents
 import SwiftUI
 
-private func customServer(_ server: String) -> String? {
-    server == LoginStore.defaultServer ? nil : server
-}
-
 struct AccountHome: View {
     @Environment(\.entePalette) private var palette
     @ObservedObject var account: AccountModel
     let login: SavedLogin
     @Binding var theme: ThemeMode
-    @State private var menu = false
     @State private var settings = false
+    @State private var afterSettings: (() -> Void)?
 
     var body: some View {
         NavigationStack {
-            GeometryReader { size in
-                ZStack(alignment: .leading) {
-                    VStack(spacing: 0) {
-                        HStack {
-                            IconAction(action: { menu = true }) {
-                                Image(systemName: "line.3.horizontal")
-                            }
-                            .accessibilityLabel(Strings.openMenu)
-                            Text(Strings.appName).font(
-                                EnteTypography.display2)
-                            Spacer()
-                        }.padding(.horizontal, EnteSpacing.md).frame(minHeight: 60)
-                        IllustratedPage(
-                            Strings.emptyLibrary,
-                            message: Strings.signedInAs(login.email)
-                        ) {
-                            Image(systemName: "photo").font(.system(size: 80)).foregroundStyle(
-                                palette.primary)
-                        } actions: {
-                        } footer: {
-                        }
-                    }
-                    .accessibilityHidden(menu)
-                    if menu {
-                        Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { menu = false }
-                        drawer.frame(width: min(360, size.size.width * 0.86))
-                            .background(palette.background.ignoresSafeArea())
-                            .transition(.move(edge: .leading))
-                    }
-                }
-                .animation(.easeInOut(duration: EnteMotion.quick), value: menu)
+            VStack(spacing: EnteSpacing.sm) {
+                Spacer()
+                Image("Ducky").resizable().scaledToFit().frame(maxHeight: 200)
+                    .accessibilityHidden(true)
+                Text(Strings.emptyLibrary).font(EnteTypography.display2)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, EnteSpacing.lg)
+                Text(Strings.signedInAs(login.email)).foregroundStyle(palette.mutedText)
+                    .multilineTextAlignment(.center)
             }
+            .padding(.horizontal, EnteSpacing.xl)
+            .padding(.bottom, 56)
+            .frame(maxWidth: .infinity)
+            .background { Mosaic().padding(.horizontal, 2.5).ignoresSafeArea(edges: .bottom) }
             .background(palette.background.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $settings) {
-                AccountSettings(account: account, login: login, theme: $theme)
+            .toolbar {
+                PlainToolbarItem(placement: .navigationBarLeading) { Wordmark(height: 28) }
+                PlainToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        settings = true
+                    } label: {
+                        Avatar(login.email, size: .large).padding(6).glassCircle()
+                    }
+                    .accessibilityLabel(Strings.accounts)
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .sheet(
+            isPresented: $settings,
+            onDismiss: {
+                afterSettings?()
+                afterSettings = nil
+            }
+        ) {
+            AccountSettings(account: account, login: login, theme: $theme) { action in
+                afterSettings = action
+                settings = false
             }
         }
     }
+}
 
-    private var drawer: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: EnteSpacing.lg) {
-                HStack {
-                    Text(Strings.accounts).font(EnteTypography.display2)
-                    Spacer()
-                    IconAction(action: { menu = false }) { Image(systemName: "xmark") }
-                        .accessibilityLabel(Strings.closeMenu)
+struct AccountChooser: View {
+    @ObservedObject var account: AccountModel
+
+    var body: some View {
+        if account.logins.isEmpty, let pending = account.snapshot?.signup {
+            UnfinishedSignup(account: account, pending: pending)
+        } else {
+            NavigationStack {
+                List {
+                    AccountList(account: account) { $0() }
                 }
-                AccountList(account: account) { menu = false }
-                if let pending = account.snapshot?.signup {
-                    PendingAccount(account: account, pending: pending)
-                }
-                MenuGroup {
-                    MenuRow(Strings.addAccount, leading: { Image(systemName: "plus") }) {
-                        account.addAccount()
-                    }
-                }
-                MenuGroup {
-                    MenuRow(
-                        Strings.settings, leading: { Image(systemName: "gearshape") },
-                        showsChevron: true
-                    ) {
-                        menu = false
-                        settings = true
-                    }
-                }
-            }.padding(EnteSpacing.lg)
+                .doodleList()
+                .navigationTitle(Strings.chooseAccount)
+            }
         }
-        .accessibilityAction(.escape) { menu = false }
     }
 }
 
 struct AccountList: View {
     @Environment(\.entePalette) private var palette
     @ObservedObject var account: AccountModel
-    let close: () -> Void
+    let leave: (@escaping () -> Void) -> Void
 
     var body: some View {
-        ForEach(account.logins, id: \.id) { login in
-            let selected = account.activeLogin?.id == login.id
-            Button {
-                close()
-                if !selected { Task { await account.select(login) } }
-            } label: {
-                HStack(spacing: EnteSpacing.xs) {
-                    InfoRow(
-                        login.email,
-                        subtitle: customServer(login.server)
-                    ) {
-                        Avatar(login.email, size: .large)
-                    }
-                    if login.paused {
-                        Text(Strings.logInAgain).foregroundStyle(palette.primary)
-                            .padding(.trailing, EnteSpacing.lg)
-                    } else if selected {
-                        Image(systemName: "checkmark").foregroundStyle(palette.primary)
-                            .padding(.trailing, EnteSpacing.lg)
-                    }
+        Section {
+            ForEach(account.logins.filter { $0.id != account.activeLogin?.id }, id: \.id) { login in
+                if login.paused {
+                    AccountRow(
+                        email: login.email,
+                        detail: details(Strings.logInAgain, server: login.server),
+                        label: Strings.logInAgainAs(login.email),
+                        removal: .init(
+                            action: Strings.logout, question: Strings.logOutOf(login.email)
+                        ) { Task { await account.logout(login.id) } }
+                    ) { leave { account.reauthenticate(login) } }
+                } else {
+                    AccountRow(
+                        email: login.email, detail: details(server: login.server),
+                        label: Strings.switchTo(login.email)
+                    ) { leave { Task { await account.select(login) } } }
                 }
-                .background(
-                    selected ? palette.primarySurface : palette.surface,
-                    in: RoundedRectangle(cornerRadius: EnteRadius.large))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                login.paused
-                    ? Strings.logInAgainAs(login.email)
-                    : selected ? Strings.signedInAs(login.email) : Strings.switchTo(login.email)
-            )
-            .accessibilityValue(login.server)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            if login.paused { LogoutButton(account: account, login: login) }
+            if let pending = account.snapshot?.signup {
+                AccountRow(
+                    email: pending.email,
+                    detail: details(Strings.finishSignup, server: pending.server),
+                    label: Strings.resumeSignup,
+                    removal: .init(
+                        action: Strings.discardSignup,
+                        question: Strings.discardSignupFor(pending.email),
+                        message: Strings.discardSignupDescription
+                    ) { Task { await account.logout(pending.id) } }
+                ) { leave(account.resumeSignup) }
+            }
+            Button {
+                leave(account.addAccount)
+            } label: {
+                TileLabel(title: Strings.addAccount, symbol: "plus", color: palette.primaryDark)
+            }
         }
+        .listRowBackground(palette.surface)
+    }
+
+    private func details(_ status: String? = nil, server: String) -> String {
+        [status, server == LoginStore.defaultServer ? nil : server].compactMap { $0 }
+            .joined(separator: " · ")
     }
 }
 
-struct PendingAccount: View {
+private struct AccountRow: View {
+    struct Removal {
+        let action: String
+        let question: String
+        var message: String?
+        let perform: () -> Void
+    }
+
+    @Environment(\.entePalette) private var palette
+    let email: String
+    let detail: String
+    let label: String
+    var removal: Removal?
+    let open: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: open) {
+                AccountLabel(email: email, detail: detail, dimmed: removal != nil)
+            }
+            .accessibilityLabel(label)
+            .accessibilityValue(detail)
+            if let removal {
+                Menu {
+                    Button(removal.action, role: .destructive) { confirming = true }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(palette.mutedText)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(Strings.moreOptions(email))
+                .confirmationDialog(
+                    removal.question, isPresented: $confirming, titleVisibility: .visible
+                ) {
+                    Button(removal.action, role: .destructive, action: removal.perform)
+                } message: {
+                    if let message = removal.message { Text(message) }
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+struct AccountLabel: View {
+    @Environment(\.entePalette) private var palette
+    let email: String
+    let detail: String
+    var size = AvatarSize.large
+    var dimmed = false
+
+    var body: some View {
+        HStack(spacing: EnteSpacing.md) {
+            Avatar(email, size: size).opacity(dimmed ? 0.5 : 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(email).lineLimit(2)
+                    .font(size == .contact ? EnteTypography.heading2 : EnteTypography.body)
+                    .foregroundStyle(palette.text)
+                if !detail.isEmpty {
+                    Text(detail).font(EnteTypography.mini).foregroundStyle(palette.mutedText)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 40)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct UnfinishedSignup: View {
+    @Environment(\.entePalette) private var palette
     @ObservedObject var account: AccountModel
     let pending: PendingSignup
     @State private var discard = false
 
     var body: some View {
-        VStack(spacing: EnteSpacing.md) {
-            Text(Strings.finishSignup).font(EnteTypography.heading2)
-            Text(pending.email).font(EnteTypography.bodyBold)
-            if let server = customServer(pending.server) {
-                Text(server).font(EnteTypography.mini)
+        AccountPage(title: Strings.finishSignup, leading: nil, hero: true) {
+            VStack(alignment: .leading, spacing: EnteSpacing.xs) {
+                Text(pending.email)
+                if pending.server != LoginStore.defaultServer {
+                    Text(pending.server).font(EnteTypography.mini)
+                }
             }
+            .foregroundStyle(palette.mutedText)
+        } actions: {
             ActionButton(Strings.resumeSignup, action: account.resumeSignup)
-            if account.logins.isEmpty {
-                ActionButton(Strings.logInInstead, variant: .secondary, action: account.addAccount)
-            }
+            ActionButton(Strings.logInInstead, variant: .secondary, action: account.addAccount)
             ActionButton(Strings.discardSignup, variant: .criticalText) { discard = true }
                 .confirmationDialog(
                     Strings.discardSignupFor(pending.email),
@@ -158,10 +222,8 @@ struct PendingAccount: View {
                         Task { await account.logout(pending.id) }
                     }
                 } message: {
-                    Text(
-                        Strings.discardSignupDescription
-                    )
+                    Text(Strings.discardSignupDescription)
                 }
-        }.padding(EnteSpacing.lg)
+        }
     }
 }
