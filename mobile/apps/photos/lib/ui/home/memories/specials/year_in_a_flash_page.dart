@@ -630,11 +630,13 @@ class _YearInAFlashPageState extends State<YearInAFlashPage>
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
-                  onTapUp: (details) => _stepMonth(
-                    SpecialMemoryGestures.isPreviousTap(context, details)
-                        ? -1
-                        : 1,
-                  ),
+                  onTapUp: _shown < 0 && !_hasFailed
+                      ? null
+                      : (details) => _stepMonth(
+                          SpecialMemoryGestures.isPreviousTap(context, details)
+                              ? -1
+                              : 1,
+                        ),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       safePadding.left + Spacing.lg,
