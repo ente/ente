@@ -17,8 +17,6 @@ packages:
     path: ../../packages/EnteAccounts
   EnteComponents:
     path: ../../packages/EnteComponents
-  EnteDeviceMedia:
-    path: ../../packages/EnteDeviceMedia
   EnteKeychain:
     path: ../../packages/EnteKeychain
 targets:
@@ -33,7 +31,6 @@ targets:
       - package: EnteAccounts
         product: EnteAccountsUI
       - package: EnteComponents
-      - package: EnteDeviceMedia
       - package: EnteKeychain
     preBuildScripts:
       - name: Build Accounts Rust library

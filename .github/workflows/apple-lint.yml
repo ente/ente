@@ -32,6 +32,12 @@ jobs:
 
             - run: apple/scripts/lint.sh
 
+            - name: Build device media for apps and extensions
+              working-directory: apple/packages/EnteDeviceMedia
+              run: |
+                  xcodebuild -scheme EnteDeviceMedia -destination 'generic/platform=iOS Simulator' build
+                  xcodebuild -scheme EnteDeviceMedia -destination 'generic/platform=iOS Simulator' APPLICATION_EXTENSION_API_ONLY=YES build
+
             - name: Build and test Ensu
               working-directory: apple/apps/ensu
               run: |
