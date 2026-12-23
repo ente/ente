@@ -1,1 +1,0 @@
-- Renamed the JSON fields for storage and file counts in `photos usage`, `account family view`, `account referral view` and `admin user view`.

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.10 - Dec 2026
+
+- Renamed the JSON fields for storage and file counts in `photos usage`, `account family view`, `account referral view` and `admin user view`.
+
 ## v0.4.9 - Dec 2026
 
 - Filter `auth code list` by AutoFill website with `--website`. The JSON output of `auth code list` and `auth code view` now includes saved websites.
