@@ -73,16 +73,17 @@ const _translations = {
     tapToContinue: "Toca per continuar",
     takeALook: "Fes-hi un cop d'ull",
     more: "També en aquesta actualització",
-    summary: "Records com a vídeos, xifratge postquàntic i molt més.",
+    summary:
+        "Comparteix records com a vídeos, obtén xifratge postquàntic i molt més.",
     albumName: "El nostre any",
     memoryVideos: (
-      "Comparteix records com a vídeos",
-      "Converteix un record en un vídeo que pots enviar a qualsevol persona.",
+      "Records com a vídeos",
+      "Converteix un record en un vídeo per compartir.",
     ),
     placeMap: ("Mira un lloc al mapa", "Obre un lloc i toca el botó del mapa."),
     details: (
       "Llisca entre detalls de fotos",
-      "Mira els detalls de la foto següent amb un sol gest.",
+      "No cal tancar-ne una per veure la següent.",
     ),
     postQuantum: (
       "Xifratge postquàntic",
@@ -90,7 +91,7 @@ const _translations = {
     ),
     battery: (
       "Gasta menys bateria",
-      "Ente consumeix menys quan no toques la pantalla.",
+      "Ente consumeix menys energia quan el deixes obert.",
     ),
   ),
   "cs": ChangeLogStrings(
@@ -99,11 +100,12 @@ const _translations = {
     tapToContinue: "Klepnutím pokračujte",
     takeALook: "Podívejte se",
     more: "Také v této aktualizaci",
-    summary: "Vzpomínky jako videa, postkvantové šifrování a mnoho dalšího.",
+    summary:
+        "Sdílejte vzpomínky jako videa, získejte postkvantové šifrování a mnoho dalšího.",
     albumName: "Náš rok",
     memoryVideos: (
-      "Sdílejte vzpomínky jako videa",
-      "Proměňte vzpomínku ve video, které můžete komukoli poslat.",
+      "Vzpomínky jako videa",
+      "Proměňte vzpomínku ve video ke sdílení.",
     ),
     placeMap: (
       "Zobrazte si místo na mapě",
@@ -111,15 +113,15 @@ const _translations = {
     ),
     details: (
       "Přejíždějte mezi detaily fotek",
-      "Detaily další fotky zobrazíte jedním přejetím.",
+      "Nemusíte zavřít aktuální, abyste viděli další.",
     ),
     postQuantum: (
       "Postkvantové šifrování",
-      "Sdílení, přihlašování a přenášení jsou nyní připravené na kvantové počítače.",
+      "Sdílení, přihlašování a přenášení jsou nyní připravena na kvantové počítače.",
     ),
     battery: (
       "Šetří baterii",
-      "Ente spotřebuje méně energie, když se nedotýkáte obrazovky.",
+      "Ente spotřebuje méně energie, když zůstane otevřené.",
     ),
   ),
   "de": ChangeLogStrings(
@@ -128,19 +130,20 @@ const _translations = {
     tapToContinue: "Zum Fortfahren antippen",
     takeALook: "Ansehen",
     more: "Außerdem in diesem Update",
-    summary: "Erinnerungen als Videos, Post-Quanten-Verschlüsselung und mehr.",
+    summary:
+        "Teile Erinnerungen als Videos, erhalte Post-Quanten-Verschlüsselung und mehr.",
     albumName: "Unser Jahr",
     memoryVideos: (
-      "Teile Erinnerungen als Videos",
-      "Mach aus einer Erinnerung ein Video, das du allen schicken kannst.",
+      "Erinnerungen als Videos",
+      "Mach aus einer Erinnerung ein Video zum Teilen.",
     ),
     placeMap: (
-      "Orte auf der Karte ansehen",
+      "Ort auf der Karte ansehen",
       "Öffne einen Ort und tippe auf das Kartensymbol.",
     ),
     details: (
       "Durch Fotodetails wischen",
-      "Sieh dir die Details des nächsten Fotos mit einem Wisch an.",
+      "Du musst sie nicht schließen, um die nächsten zu sehen.",
     ),
     postQuantum: (
       "Post-Quanten-Verschlüsselung",
@@ -148,7 +151,7 @@ const _translations = {
     ),
     battery: (
       "Schont deinen Akku",
-      "Ente braucht weniger Strom, wenn du nichts antippst.",
+      "Ente verbraucht weniger Strom, wenn die App geöffnet bleibt.",
     ),
   ),
   "es": ChangeLogStrings(
@@ -157,11 +160,12 @@ const _translations = {
     tapToContinue: "Toca para continuar",
     takeALook: "Echa un vistazo",
     more: "También en esta actualización",
-    summary: "Recuerdos como vídeos, cifrado poscuántico y mucho más.",
+    summary:
+        "Comparte recuerdos como vídeos, obtén cifrado poscuántico y mucho más.",
     albumName: "Nuestro año",
     memoryVideos: (
-      "Comparte recuerdos como vídeos",
-      "Convierte un recuerdo en un vídeo que puedes enviar a cualquiera.",
+      "Recuerdos como vídeos",
+      "Convierte un recuerdo en un vídeo para compartir.",
     ),
     placeMap: (
       "Mira un lugar en el mapa",
@@ -169,7 +173,7 @@ const _translations = {
     ),
     details: (
       "Desliza entre detalles de fotos",
-      "Mira los detalles de la siguiente foto con un solo gesto.",
+      "No hace falta cerrar una para ver la siguiente.",
     ),
     postQuantum: (
       "Cifrado poscuántico",
@@ -177,7 +181,7 @@ const _translations = {
     ),
     battery: (
       "Gasta menos batería",
-      "Ente consume menos cuando no tocas la pantalla.",
+      "Ente consume menos energía cuando se deja abierto.",
     ),
   ),
   "fr": ChangeLogStrings(
@@ -186,19 +190,20 @@ const _translations = {
     tapToContinue: "Appuyez pour continuer",
     takeALook: "Jetez un œil",
     more: "Aussi dans cette mise à jour",
-    summary: "Souvenirs en vidéo, chiffrement post-quantique, et plus encore.",
+    summary:
+        "Partagez vos souvenirs en vidéo, profitez du chiffrement post-quantique et plus encore.",
     albumName: "Notre année",
     memoryVideos: (
-      "Partagez vos souvenirs en vidéo",
-      "Transformez un souvenir en vidéo à envoyer à qui vous voulez.",
+      "Souvenirs en vidéo",
+      "Transformez un souvenir en vidéo à partager.",
     ),
     placeMap: (
-      "Voyez un lieu sur la carte",
-      "Ouvrez un lieu et touchez le bouton de la carte.",
+      "Affichez un lieu sur la carte",
+      "Ouvrez un lieu et appuyez sur le bouton de la carte.",
     ),
     details: (
-      "Balayez les détails des photos",
-      "Voyez les détails de la photo suivante d’un seul geste.",
+      "Faites défiler les détails des photos",
+      "Pas besoin d’en fermer une pour voir la suivante.",
     ),
     postQuantum: (
       "Chiffrement post-quantique",
@@ -206,7 +211,7 @@ const _translations = {
     ),
     battery: (
       "Ménage votre batterie",
-      "Ente consomme moins quand vous ne touchez pas l’écran.",
+      "Ente consomme moins d’énergie lorsqu’il reste ouvert.",
     ),
   ),
   "id": ChangeLogStrings(
@@ -215,16 +220,17 @@ const _translations = {
     tapToContinue: "Ketuk untuk melanjutkan",
     takeALook: "Coba lihat",
     more: "Juga di pembaruan ini",
-    summary: "Kenangan sebagai video, enkripsi pascakuantum, dan lainnya.",
+    summary:
+        "Bagikan kenangan sebagai video, dapatkan enkripsi pascakuantum, dan lainnya.",
     albumName: "Tahun kita",
     memoryVideos: (
-      "Bagikan kenangan sebagai video",
-      "Ubah kenangan menjadi video yang bisa kamu kirim ke siapa saja.",
+      "Kenangan sebagai video",
+      "Ubah kenangan menjadi video untuk dibagikan.",
     ),
     placeMap: ("Lihat tempat di peta", "Buka tempat, lalu ketuk tombol peta."),
     details: (
-      "Geser antar rincian foto",
-      "Lihat rincian foto berikutnya dengan sekali geser.",
+      "Geser untuk melihat rincian foto",
+      "Tidak perlu menutup satu foto untuk melihat yang berikutnya.",
     ),
     postQuantum: (
       "Enkripsi pascakuantum",
@@ -232,7 +238,7 @@ const _translations = {
     ),
     battery: (
       "Lebih hemat baterai",
-      "Ente memakai lebih sedikit daya saat layar tidak disentuh.",
+      "Ente memakai lebih sedikit daya saat dibiarkan terbuka.",
     ),
   ),
   "it": ChangeLogStrings(
@@ -242,11 +248,11 @@ const _translations = {
     takeALook: "Dai un’occhiata",
     more: "Anche in questo aggiornamento",
     summary:
-        "Ricordi come video, crittografia post-quantistica e altro ancora.",
+        "Condividi i ricordi come video, ottieni la crittografia post-quantistica e altro ancora.",
     albumName: "Il nostro anno",
     memoryVideos: (
-      "Condividi i ricordi come video",
-      "Trasforma un ricordo in un video da inviare a chi vuoi.",
+      "Ricordi come video",
+      "Trasforma un ricordo in un video da condividere.",
     ),
     placeMap: (
       "Guarda un luogo sulla mappa",
@@ -254,7 +260,7 @@ const _translations = {
     ),
     details: (
       "Scorri i dettagli delle foto",
-      "Guarda i dettagli della foto successiva con un gesto.",
+      "Non serve chiuderne una per vedere la successiva.",
     ),
     postQuantum: (
       "Crittografia post-quantistica",
@@ -262,7 +268,7 @@ const _translations = {
     ),
     battery: (
       "Consuma meno batteria",
-      "Ente usa meno energia quando non tocchi lo schermo.",
+      "Ente usa meno energia quando resta aperto.",
     ),
   ),
   "ja": ChangeLogStrings(
@@ -271,13 +277,13 @@ const _translations = {
     tapToContinue: "タップして続行",
     takeALook: "見てみる",
     more: "今回のアップデートではほかにも",
-    summary: "思い出の動画化、耐量子暗号など、新機能をご紹介します。",
+    summary: "思い出を動画で共有、耐量子暗号への対応など、新機能をご紹介します。",
     albumName: "私たちの一年",
-    memoryVideos: ("思い出を動画で共有", "思い出を動画にして、誰にでも送れます。"),
+    memoryVideos: ("思い出を動画に", "思い出を動画にして共有できます。"),
     placeMap: ("場所を地図で見る", "場所を開いて、地図ボタンをタップします。"),
-    details: ("写真の詳細をスワイプ", "スワイプするだけで次の写真の詳細を見られます。"),
+    details: ("写真の詳細をスワイプ", "閉じなくても次の写真の詳細を見られます。"),
     postQuantum: ("耐量子暗号", "共有、ログイン、キャストが量子コンピューターの時代に対応しました。"),
-    battery: ("バッテリーにやさしく", "画面に触れていない間、Ente の電力消費を抑えます。"),
+    battery: ("バッテリーにやさしく", "開いたままのとき、Enteの電力消費を抑えます。"),
   ),
   "ko": ChangeLogStrings(
     giftStorage: "무료 저장 공간 선물하기",
@@ -285,13 +291,13 @@ const _translations = {
     tapToContinue: "계속하려면 누르세요",
     takeALook: "살펴보기",
     more: "이번 업데이트의 다른 소식",
-    summary: "추억 동영상, 양자 내성 암호화 등 새로운 기능을 만나 보세요.",
+    summary: "추억을 동영상으로 공유하고, 양자 내성 암호화 등 새로운 기능을 만나 보세요.",
     albumName: "우리의 한 해",
-    memoryVideos: ("추억을 동영상으로 공유", "추억을 누구에게나 보낼 수 있는 동영상으로 만들어 보세요."),
+    memoryVideos: ("추억을 동영상으로", "추억을 공유할 수 있는 동영상으로 만들어 보세요."),
     placeMap: ("장소를 지도에서 보기", "장소를 열고 지도 버튼을 탭하세요."),
-    details: ("사진 세부 정보 넘겨 보기", "한 번 밀면 다음 사진의 세부 정보가 보여요."),
+    details: ("사진 세부 정보 넘겨 보기", "닫지 않고도 다음 사진의 세부 정보를 볼 수 있어요."),
     postQuantum: ("양자 내성 암호화", "이제 공유, 로그인, 캐스트가 양자 컴퓨터 시대에 대비되어 있어요."),
-    battery: ("배터리를 더 적게 사용", "화면을 만지지 않을 때 Ente가 전력을 덜 써요."),
+    battery: ("배터리를 더 적게 사용", "Ente를 열어 두었을 때 전력을 덜 써요."),
   ),
   "nl": ChangeLogStrings(
     giftStorage: "Geef gratis opslag cadeau",
@@ -299,11 +305,12 @@ const _translations = {
     tapToContinue: "Tik om door te gaan",
     takeALook: "Neem een kijkje",
     more: "Ook in deze update",
-    summary: "Herinneringen als video's, post-quantumencryptie en meer.",
+    summary:
+        "Deel herinneringen als video's, krijg post-quantumencryptie en meer.",
     albumName: "Ons jaar",
     memoryVideos: (
-      "Deel herinneringen als video's",
-      "Maak van een herinnering een video die je naar iedereen kunt sturen.",
+      "Herinneringen als video's",
+      "Maak van een herinnering een video om te delen.",
     ),
     placeMap: (
       "Bekijk een plek op de kaart",
@@ -311,7 +318,7 @@ const _translations = {
     ),
     details: (
       "Veeg door fotodetails",
-      "Bekijk de details van de volgende foto met één veeg.",
+      "Je hoeft de ene niet te sluiten om de volgende te zien.",
     ),
     postQuantum: (
       "Post-quantumencryptie",
@@ -319,7 +326,7 @@ const _translations = {
     ),
     battery: (
       "Zuiniger met je batterij",
-      "Ente verbruikt minder als je het scherm niet aanraakt.",
+      "Ente verbruikt minder stroom als de app open blijft staan.",
     ),
   ),
   "no": ChangeLogStrings(
@@ -328,16 +335,16 @@ const _translations = {
     tapToContinue: "Trykk for å fortsette",
     takeALook: "Ta en titt",
     more: "Også i denne oppdateringen",
-    summary: "Minner som videoer, postkvantekryptering og mer.",
+    summary: "Del minner som videoer, få postkvantekryptering og mer.",
     albumName: "Året vårt",
     memoryVideos: (
-      "Del minner som videoer",
-      "Gjør et minne om til en video du kan sende til hvem som helst.",
+      "Minner som videoer",
+      "Gjør et minne om til en video du kan dele.",
     ),
     placeMap: ("Se et sted på kartet", "Åpne et sted og trykk på kartknappen."),
     details: (
       "Sveip gjennom bildedetaljer",
-      "Se detaljene for neste bilde med ett sveip.",
+      "Du trenger ikke å lukke ett bilde for å se det neste.",
     ),
     postQuantum: (
       "Postkvantekryptering",
@@ -345,7 +352,7 @@ const _translations = {
     ),
     battery: (
       "Sparer batteri",
-      "Ente bruker mindre strøm når du ikke berører skjermen.",
+      "Ente bruker mindre strøm når appen står åpen.",
     ),
   ),
   "pl": ChangeLogStrings(
@@ -354,19 +361,20 @@ const _translations = {
     tapToContinue: "Naciśnij, aby kontynuować",
     takeALook: "Rzuć okiem",
     more: "Także w tej aktualizacji",
-    summary: "Wspomnienia jako filmy, szyfrowanie postkwantowe i nie tylko.",
+    summary:
+        "Udostępniaj wspomnienia jako filmy, zyskaj szyfrowanie postkwantowe i nie tylko.",
     albumName: "Nasz rok",
     memoryVideos: (
-      "Udostępniaj wspomnienia jako filmy",
-      "Zamień wspomnienie w film, który wyślesz każdemu.",
+      "Wspomnienia jako filmy",
+      "Zamień wspomnienie w film do udostępnienia.",
     ),
     placeMap: (
       "Zobacz miejsce na mapie",
       "Otwórz miejsce i stuknij przycisk mapy.",
     ),
     details: (
-      "Przesuwaj szczegóły zdjęć",
-      "Zobacz szczegóły kolejnego zdjęcia jednym przesunięciem.",
+      "Przesuwaj między szczegółami zdjęć",
+      "Nie musisz zamykać jednego, aby zobaczyć kolejne.",
     ),
     postQuantum: (
       "Szyfrowanie postkwantowe",
@@ -374,7 +382,7 @@ const _translations = {
     ),
     battery: (
       "Oszczędza baterię",
-      "Ente zużywa mniej energii, gdy nie dotykasz ekranu.",
+      "Ente zużywa mniej energii, gdy aplikacja pozostaje otwarta.",
     ),
   ),
   "pt_BR": ChangeLogStrings(
@@ -383,19 +391,20 @@ const _translations = {
     tapToContinue: "Toque para continuar",
     takeALook: "Dê uma olhada",
     more: "Também nesta atualização",
-    summary: "Memórias como vídeos, criptografia pós-quântica e muito mais.",
+    summary:
+        "Compartilhe memórias como vídeos, tenha criptografia pós-quântica e muito mais.",
     albumName: "Nosso ano",
     memoryVideos: (
-      "Compartilhe memórias como vídeos",
-      "Transforme uma memória em um vídeo para enviar a quem quiser.",
+      "Memórias como vídeos",
+      "Transforme uma memória em um vídeo para compartilhar.",
     ),
     placeMap: (
       "Veja um lugar no mapa",
       "Abra um lugar e toque no botão do mapa.",
     ),
     details: (
-      "Deslize pelos detalhes",
-      "Veja os detalhes da próxima foto com um só gesto.",
+      "Deslize pelos detalhes das fotos",
+      "Não precisa fechar uma para ver a próxima.",
     ),
     postQuantum: (
       "Criptografia pós-quântica",
@@ -403,7 +412,7 @@ const _translations = {
     ),
     battery: (
       "Gasta menos bateria",
-      "O Ente usa menos energia quando você não toca na tela.",
+      "O Ente usa menos energia quando fica aberto.",
     ),
   ),
   "pt_PT": ChangeLogStrings(
@@ -412,19 +421,20 @@ const _translations = {
     tapToContinue: "Toque para continuar",
     takeALook: "Dê uma vista de olhos",
     more: "Também nesta atualização",
-    summary: "Memórias como vídeos, encriptação pós-quântica e muito mais.",
+    summary:
+        "Partilhe memórias como vídeos, obtenha encriptação pós-quântica e muito mais.",
     albumName: "O nosso ano",
     memoryVideos: (
-      "Partilhe memórias como vídeos",
-      "Transforme uma memória num vídeo para enviar a quem quiser.",
+      "Memórias como vídeos",
+      "Transforme uma memória num vídeo para partilhar.",
     ),
     placeMap: (
       "Veja um local no mapa",
       "Abra um local e toque no botão do mapa.",
     ),
     details: (
-      "Deslize pelos detalhes",
-      "Veja os detalhes da foto seguinte com um só gesto.",
+      "Deslize pelos detalhes das fotos",
+      "Não precisa de fechar uma para ver a seguinte.",
     ),
     postQuantum: (
       "Encriptação pós-quântica",
@@ -432,7 +442,7 @@ const _translations = {
     ),
     battery: (
       "Gasta menos bateria",
-      "O Ente usa menos energia quando não toca no ecrã.",
+      "O Ente usa menos energia quando fica aberto.",
     ),
   ),
   "ro": ChangeLogStrings(
@@ -442,19 +452,19 @@ const _translations = {
     takeALook: "Aruncați o privire",
     more: "Tot în această actualizare",
     summary:
-        "Amintiri ca videoclipuri, criptare post-cuantică și multe altele.",
+        "Distribuiți amintiri ca videoclipuri, beneficiați de criptare post-cuantică și multe altele.",
     albumName: "Anul nostru",
     memoryVideos: (
-      "Distribuiți amintiri ca videoclipuri",
-      "Transformați o amintire într-un videoclip pe care îl puteți trimite oricui.",
+      "Amintiri ca videoclipuri",
+      "Transformați o amintire într-un videoclip de distribuit.",
     ),
     placeMap: (
       "Vedeți un loc pe hartă",
       "Deschideți un loc și atingeți butonul hărții.",
     ),
     details: (
-      "Glisați între detalii foto",
-      "Vedeți detaliile fotografiei următoare cu o glisare.",
+      "Glisați prin detaliile fotografiilor",
+      "Nu trebuie să închideți una pentru a o vedea pe următoarea.",
     ),
     postQuantum: (
       "Criptare post-cuantică",
@@ -462,7 +472,7 @@ const _translations = {
     ),
     battery: (
       "Consumă mai puțină baterie",
-      "Ente folosește mai puțină energie când nu atingeți ecranul.",
+      "Ente folosește mai puțină energie când rămâne deschis.",
     ),
   ),
   "ru": ChangeLogStrings(
@@ -471,11 +481,12 @@ const _translations = {
     tapToContinue: "Нажмите, чтобы продолжить",
     takeALook: "Посмотреть",
     more: "Также в этом обновлении",
-    summary: "Воспоминания в видео, постквантовое шифрование и не только.",
+    summary:
+        "Делитесь воспоминаниями как видео, получите постквантовое шифрование и не только.",
     albumName: "Наш год",
     memoryVideos: (
-      "Делитесь воспоминаниями в видео",
-      "Превратите воспоминание в видео, которое можно отправить кому угодно.",
+      "Воспоминания в формате видео",
+      "Превратите воспоминание в видео, которым можно поделиться.",
     ),
     placeMap: (
       "Посмотрите место на карте",
@@ -483,7 +494,7 @@ const _translations = {
     ),
     details: (
       "Листайте подробности фото",
-      "Смотрите подробности следующего фото одним движением.",
+      "Не нужно закрывать одно, чтобы посмотреть следующее.",
     ),
     postQuantum: (
       "Постквантовое шифрование",
@@ -491,7 +502,7 @@ const _translations = {
     ),
     battery: (
       "Бережёт батарею",
-      "Ente тратит меньше энергии, когда вы не касаетесь экрана.",
+      "Ente тратит меньше энергии, когда остаётся открытым.",
     ),
   ),
   "sv": ChangeLogStrings(
@@ -500,11 +511,11 @@ const _translations = {
     tapToContinue: "Tryck för att fortsätta",
     takeALook: "Ta en titt",
     more: "Också i den här uppdateringen",
-    summary: "Minnen som videor, postkvantkryptering och mer.",
+    summary: "Dela minnen som videor, få postkvantkryptering och mer.",
     albumName: "Vårt år",
     memoryVideos: (
-      "Dela minnen som videor",
-      "Gör ett minne till en video du kan skicka till vem som helst.",
+      "Minnen som videor",
+      "Gör ett minne till en video att dela.",
     ),
     placeMap: (
       "Se en plats på kartan",
@@ -512,7 +523,7 @@ const _translations = {
     ),
     details: (
       "Svep genom fotouppgifter",
-      "Se uppgifterna för nästa foto med ett svep.",
+      "Du behöver inte stänga ett foto för att se nästa.",
     ),
     postQuantum: (
       "Postkvantkryptering",
@@ -520,7 +531,7 @@ const _translations = {
     ),
     battery: (
       "Snålare med batteriet",
-      "Ente drar mindre ström när du inte rör skärmen.",
+      "Ente drar mindre ström när appen lämnas öppen.",
     ),
   ),
   "tr": ChangeLogStrings(
@@ -529,19 +540,20 @@ const _translations = {
     tapToContinue: "Devam etmek için dokunun",
     takeALook: "Göz atın",
     more: "Bu güncellemede ayrıca",
-    summary: "Video olarak anılar, kuantum sonrası şifreleme ve daha fazlası.",
+    summary:
+        "Anıları video olarak paylaşın, kuantum sonrası şifrelemeden yararlanın ve daha fazlası.",
     albumName: "Bizim yılımız",
     memoryVideos: (
-      "Anıları video olarak paylaşın",
-      "Bir anıyı herkese gönderebileceğiniz bir videoya dönüştürün.",
+      "Video olarak anılar",
+      "Bir anıyı paylaşabileceğiniz bir videoya dönüştürün.",
     ),
     placeMap: (
       "Bir yeri haritada görün",
       "Bir yeri açın ve harita düğmesine dokunun.",
     ),
     details: (
-      "Fotoğraf ayrıntılarını kaydırın",
-      "Sonraki fotoğrafın ayrıntılarını tek kaydırmayla görün.",
+      "Fotoğraf ayrıntıları arasında kaydırın",
+      "Sonrakini görmek için birini kapatmanız gerekmez.",
     ),
     postQuantum: (
       "Kuantum sonrası şifreleme",
@@ -549,7 +561,7 @@ const _translations = {
     ),
     battery: (
       "Pilinizi daha az harcar",
-      "Ekrana dokunmadığınızda Ente daha az güç kullanır.",
+      "Ente açık bırakıldığında daha az güç kullanır.",
     ),
   ),
   "uk": ChangeLogStrings(
@@ -558,11 +570,12 @@ const _translations = {
     tapToContinue: "Натисніть, щоб продовжити",
     takeALook: "Переглянути",
     more: "Також у цьому оновленні",
-    summary: "Спогади як відео, постквантове шифрування та багато іншого.",
+    summary:
+        "Діліться спогадами як відео, отримайте постквантове шифрування та багато іншого.",
     albumName: "Наш рік",
     memoryVideos: (
-      "Діліться спогадами як відео",
-      "Перетворіть спогад на відео, яке можна надіслати будь-кому.",
+      "Спогади як відео",
+      "Перетворіть спогад на відео, яким можна поділитися.",
     ),
     placeMap: (
       "Перегляньте місце на мапі",
@@ -570,7 +583,7 @@ const _translations = {
     ),
     details: (
       "Гортайте подробиці фото",
-      "Дивіться подробиці наступного фото одним рухом.",
+      "Не потрібно закривати одне, щоб переглянути наступне.",
     ),
     postQuantum: (
       "Постквантове шифрування",
@@ -578,7 +591,7 @@ const _translations = {
     ),
     battery: (
       "Береже батарею",
-      "Ente витрачає менше енергії, коли ви не торкаєтеся екрана.",
+      "Ente витрачає менше енергії, коли залишається відкритим.",
     ),
   ),
   "vi": ChangeLogStrings(
@@ -587,11 +600,12 @@ const _translations = {
     tapToContinue: "Nhấn để tiếp tục",
     takeALook: "Xem thử",
     more: "Cũng có trong bản cập nhật này",
-    summary: "Kỷ niệm dưới dạng video, mã hóa hậu lượng tử và nhiều hơn nữa.",
+    summary:
+        "Chia sẻ kỷ niệm dưới dạng video, có thêm mã hóa hậu lượng tử và nhiều hơn nữa.",
     albumName: "Năm của chúng ta",
     memoryVideos: (
-      "Chia sẻ kỷ niệm dưới dạng video",
-      "Biến kỷ niệm thành video để gửi cho bất kỳ ai.",
+      "Kỷ niệm dưới dạng video",
+      "Biến kỷ niệm thành video để chia sẻ.",
     ),
     placeMap: (
       "Xem địa điểm trên bản đồ",
@@ -599,16 +613,13 @@ const _translations = {
     ),
     details: (
       "Vuốt xem chi tiết ảnh",
-      "Xem chi tiết của ảnh tiếp theo chỉ với một lần vuốt.",
+      "Không cần đóng ảnh này để xem ảnh tiếp theo.",
     ),
     postQuantum: (
       "Mã hóa hậu lượng tử",
       "Việc chia sẻ, đăng nhập và phát lên TV giờ đã sẵn sàng cho máy tính lượng tử.",
     ),
-    battery: (
-      "Đỡ tốn pin hơn",
-      "Ente dùng ít điện hơn khi bạn không chạm vào màn hình.",
-    ),
+    battery: ("Đỡ tốn pin hơn", "Ente tiêu thụ ít năng lượng hơn khi để mở."),
   ),
   "zh_CN": ChangeLogStrings(
     giftStorage: "赠送免费存储空间",
@@ -616,13 +627,13 @@ const _translations = {
     tapToContinue: "点击继续",
     takeALook: "去看看",
     more: "本次更新还有",
-    summary: "将回忆变成视频、后量子加密，还有更多新功能。",
+    summary: "将回忆分享为视频，获得后量子加密，还有更多新功能。",
     albumName: "我们的一年",
-    memoryVideos: ("将回忆分享为视频", "把回忆变成视频，发送给任何人。"),
+    memoryVideos: ("回忆视频", "把回忆变成视频，方便分享。"),
     placeMap: ("在地图上查看地点", "打开一个地点，然后点按地图按钮。"),
-    details: ("滑动查看照片详情", "轻轻一滑，即可查看下一张照片的详情。"),
+    details: ("滑动查看照片详情", "无需关闭当前详情，即可查看下一张。"),
     postQuantum: ("后量子加密", "共享、登录和投放现已为量子计算机时代做好准备。"),
-    battery: ("更省电", "您不触碰屏幕时，Ente 耗电更少。"),
+    battery: ("更省电", "保持打开状态时，Ente 耗电更少。"),
   ),
   "zh_TW": ChangeLogStrings(
     giftStorage: "贈送免費儲存空間",
@@ -630,12 +641,12 @@ const _translations = {
     tapToContinue: "輕點繼續",
     takeALook: "去看看",
     more: "本次更新還有",
-    summary: "將回憶變成影片、後量子加密，還有更多新功能。",
+    summary: "將回憶分享為影片，獲得後量子加密，還有更多新功能。",
     albumName: "我們的一年",
-    memoryVideos: ("將回憶分享為影片", "把回憶變成影片，傳送給任何人。"),
+    memoryVideos: ("回憶影片", "把回憶變成影片，方便分享。"),
     placeMap: ("在地圖上查看地點", "開啟一個地點，然後點按地圖按鈕。"),
-    details: ("滑動查看照片詳細資料", "輕輕一滑，即可查看下一張照片的詳細資料。"),
+    details: ("滑動查看照片詳細資料", "無需關閉目前詳細資料，即可查看下一張。"),
     postQuantum: ("後量子加密", "分享、登入和投放現已為量子電腦時代做好準備。"),
-    battery: ("更省電", "您不觸碰螢幕時，Ente 耗電更少。"),
+    battery: ("更省電", "保持開啟狀態時，Ente 耗電更少。"),
   ),
 };
