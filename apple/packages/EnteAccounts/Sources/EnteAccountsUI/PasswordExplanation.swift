@@ -16,7 +16,6 @@ public struct PasswordExplanation: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .font(EnteTypography.body)
-        .lineSpacing(3)
         .foregroundStyle(palette.mutedText)
     }
 }

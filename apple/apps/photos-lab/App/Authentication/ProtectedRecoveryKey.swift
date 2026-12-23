@@ -3,18 +3,6 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-struct RecoveryKeyScreen: View {
-    let words: String
-    let onClose: () -> Void
-
-    var body: some View {
-        AccountPage(title: Strings.recoveryKey, onClose: onClose) {
-            ProtectedRecoveryKey(words: words)
-        } actions: {
-        }
-    }
-}
-
 struct ProtectedRecoveryKey: View {
     @Environment(\.scenePhase) private var phase
     let words: String

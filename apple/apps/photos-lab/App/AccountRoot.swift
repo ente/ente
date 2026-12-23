@@ -8,47 +8,38 @@ struct AccountRoot: View {
     @Binding var theme: ThemeMode
 
     var body: some View {
-        VStack(spacing: 0) {
-            if account.loading {
-                ProgressView()
-            } else {
-                if account.revocationFailed {
-                    Text(Strings.revocationFailed)
-                    Button(Strings.dismiss) { account.revocationFailed = false }
-                }
-                if let form = account.authentication {
-                    AuthenticationPage(authentication: form, onClose: account.closeForm)
-                        .id(ObjectIdentifier(form))
-                        .onReceive(form.$state) { state in
-                            if state.step == .complete {
-                                Task { await account.finishAuthentication(form) }
-                            }
-                        }
-                } else if let login = account.activeLogin {
-                    AccountHome(account: account, login: login, theme: $theme).id(
-                        login.id)
-                } else if let snapshot = account.snapshot {
-                    ScrollView {
-                        if !snapshot.logins.isEmpty {
-                            AccountList(account: account) {}
-                            ActionButton(Strings.addAccount, action: account.addAccount)
-                        }
-                        if let pending = snapshot.signup {
-                            PendingAccount(account: account, pending: pending)
-                        }
-                    }.padding()
+        ZStack {
+            if let login = account.activeLogin {
+                if account.showsNewRecoveryKey {
+                    NewRecoveryKey(account: account, login: login).id(login.id)
                 } else {
-                    ActionButton(Strings.tryAgain) { Task { await account.restore() } }
+                    AccountHome(account: account, login: login, theme: $theme).id(login.id)
                 }
+            } else if account.hasAccounts {
+                AccountChooser(account: account)
+            } else if let form = account.authentication {
+                page(for: form)
+            } else if let error = account.error {
+                VStack(spacing: EnteSpacing.lg) {
+                    Text(error.message).multilineTextAlignment(.center)
+                    ActionButton(Strings.tryAgain) { Task { await account.restore() } }
+                }.padding(EnteSpacing.lg)
+            } else {
+                Wordmark(height: 40)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(palette.text)
         .background(palette.background.ignoresSafeArea())
+        .disabled(account.loading)
+        .fullScreenCover(item: .constant(form)) { page(for: $0.authentication) }
         .alert(
             Strings.accounts,
             isPresented: Binding(
-                get: { account.error != nil }, set: { if !$0 { account.error = nil } }),
+                get: {
+                    account.error != nil && (account.hasAccounts || account.authentication != nil)
+                },
+                set: { if !$0 { account.dismissError() } }),
             presenting: account.error
         ) { failure in
             if let login = failure.damagedLogin {
@@ -63,4 +54,21 @@ struct AccountRoot: View {
             Text(failure.message)
         }
     }
+
+    private var form: Form? {
+        account.hasAccounts ? account.authentication.map(Form.init) : nil
+    }
+
+    private func page(for form: Authentication) -> some View {
+        AuthenticationPage(
+            authentication: form, dismissible: account.hasAccounts, onBack: account.changeEmail,
+            onClose: account.closeForm
+        )
+        .id(ObjectIdentifier(form))
+    }
+}
+
+private struct Form: Identifiable {
+    let authentication: Authentication
+    var id: Bool { true }
 }

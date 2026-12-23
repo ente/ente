@@ -2,43 +2,46 @@ import EnteComponents
 import SwiftUI
 
 struct AccountPage<Content: View, Actions: View>: View {
-    @Environment(\.entePalette) private var palette
+    @Environment(\.verticalSizeClass) private var height
     let title: String
-    let onClose: () -> Void
-    var actionsBottomPadding: CGFloat = EnteSpacing.lg
+    let leading: Leading?
+    var hero = false
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Text(title)
-                .font(EnteTypography.heading2)
-                .accessibilityAddTraits(.isHeader)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 56)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .overlay(alignment: .leading) {
-                    IconAction(action: onClose) {
-                        Image(systemName: "chevron.backward")
-                    }
-                    .accessibilityLabel(Strings.back)
-                    .padding(.leading, 4)
-                }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, EnteSpacing.lg)
-                    .padding(.top, 24)
-                    .padding(.bottom, EnteSpacing.lg)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            VStack(spacing: EnteSpacing.sm) { actions }
-                .padding(.horizontal, EnteSpacing.lg)
-                .padding(.top, EnteSpacing.lg)
-                .padding(.bottom, actionsBottomPadding)
+    struct Leading {
+        let label: String
+        let image: String
+        let action: () -> Void
+
+        static func back(_ action: @escaping () -> Void) -> Leading {
+            Leading(label: Strings.back, image: "chevron.backward", action: action)
         }
-        .font(EnteTypography.body)
-        .foregroundStyle(palette.text)
-        .background(palette.background)
+        static func close(_ action: @escaping () -> Void) -> Leading {
+            Leading(label: Strings.close, image: "xmark", action: action)
+        }
+    }
+
+    var body: some View {
+        let hero = hero && height != .compact
+        NavigationStack {
+            FormPage(title, header: hero ? BrandHero().frame(height: 380) : nil) {
+                content
+            } actions: {
+                actions
+            }
+            .background { Doodle() }
+            .toolbar {
+                if let leading {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button(action: leading.action) { Image(systemName: leading.image) }
+                            .accessibilityLabel(leading.label)
+                    }
+                }
+            }
+            .toolbarBackground(hero ? .hidden : .automatic, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .animation(.snappy, value: hero)
     }
 }

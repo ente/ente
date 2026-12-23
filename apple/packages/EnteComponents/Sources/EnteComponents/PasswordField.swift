@@ -1,47 +1,44 @@
-import EnteFonts
 import SwiftUI
 import UIKit
 
-public struct PasswordField<Trailing: View>: View {
+public struct PasswordField: View {
     @Binding private var text: String
     @State private var focus = PasswordFocus.idle
+    @State private var isRevealed = false
     @Environment(\.entePalette) private var palette
     @Environment(\.isEnabled) private var enabled
     private let label: String?
     private let required: Bool
-    private let isRevealed: Bool
     private let placeholder: String
     private let message: String?
     private let state: InputState
     private let contentType: UITextContentType
     private let returnKeyType: UIReturnKeyType
+    private let autofocus: Bool
     private let onSubmit: () -> Void
-    private let trailing: Trailing
 
     public init(
         _ label: String? = nil,
         text: Binding<String>,
         required: Bool = false,
-        isRevealed: Bool = false,
         placeholder: String = "",
         message: String? = nil,
         state: InputState = .normal,
         contentType: UITextContentType = .password,
         returnKeyType: UIReturnKeyType = .done,
-        onSubmit: @escaping () -> Void = {},
-        @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+        autofocus: Bool = false,
+        onSubmit: @escaping () -> Void = {}
     ) {
         self.label = label
         self.required = required
         _text = text
-        self.isRevealed = isRevealed
         self.placeholder = placeholder
         self.message = message
         self.state = state
         self.contentType = contentType
         self.returnKeyType = returnKeyType
+        self.autofocus = autofocus
         self.onSubmit = onSubmit
-        self.trailing = trailing()
     }
 
     public var body: some View {
@@ -60,10 +57,14 @@ public struct PasswordField<Trailing: View>: View {
             )
             .privacySensitive()
         } trailing: {
-            trailing
+            IconAction(action: { isRevealed.toggle() }) {
+                Image(systemName: isRevealed ? "eye.slash" : "eye")
+            }
+            .accessibilityLabel(isRevealed ? Strings.hidePassword : Strings.showPassword)
+            .padding(.trailing, -EnteSpacing.md)
         }
-        .onChange(of: enabled) { enabled in
-            if !enabled { focus = .idle }
+        .task(id: enabled) {
+            if !enabled { focus = .idle } else if autofocus { focus = .requested }
         }
     }
 }
@@ -100,7 +101,7 @@ private struct PasswordEditor: UIViewRepresentable {
 
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
-        field.font = .inter(size: 14, weight: .medium)
+        field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = textColor
         field.tintColor = tintColor

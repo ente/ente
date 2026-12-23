@@ -9,7 +9,7 @@ final class Authentication: ObservableObject {
     enum Step: Equatable, Sendable {
         case email, password, emailCode, resume(id: String)
         case secondFactor(authenticator: Bool, passkeyURL: URL?)
-        case newPassword, saveRecoveryKey(String), retrySave, complete, retired
+        case newPassword, retrySave
     }
 
     struct State: Sendable {
@@ -20,36 +20,59 @@ final class Authentication: ObservableObject {
         fileprivate(set) var confirmation = ""
         fileprivate(set) var agreedToTerms = false
         fileprivate(set) var code = ""
-        fileprivate(set) var savedRecoveryKey = false
         fileprivate(set) var busy = false
         fileprivate(set) var error: AccountError?
-        fileprivate(set) var codeSent = false
+        fileprivate(set) var codesResent = 0
 
-        var passwordsMatch: Bool { !password.isEmpty && password == confirmation }
-        var editable: Bool {
-            !busy && error != .restartRequired && step != .complete
-                && step != .retired
+        var passwordTooShort: Bool { password.unicodeScalars.count < minimumPasswordLength }
+        var editable: Bool { !busy && error != .restartRequired }
+        var fieldError: String? {
+            switch (step, error) {
+            case (.email, .notRegistered), (.email, .accountExists), (.email, .signupIncomplete),
+                (.password, .incorrectPassword), (.emailCode, .incorrectCode),
+                (.emailCode, .codeExpired), (.secondFactor(true, _), .incorrectCode):
+                error?.message
+            default: nil
+            }
         }
     }
 
-    static let minimumPasswordLength = 12
+    nonisolated static let minimumPasswordLength = 12
     var mode: Mode { state.mode }
     let allowsSignup: Bool
-    private(set) var resumedLoginID: String?
+    private(set) var resumedID: String?
     @Published private(set) var state: State
     private let flow: RustAuthentication
     private let server: String?
+    private let finish: (Authentication) -> Void
     private var task: Task<Void, Never>?
 
-    init(store: LoginStore, server: String? = nil, allowsSignup: Bool = true) {
+    init(
+        store: LoginStore, server: String?, allowsSignup: Bool, mode: Mode = .login,
+        email: String = "", finish: @escaping (Authentication) -> Void
+    ) {
         self.flow = store.authFlow()
         self.server = server
+        self.finish = finish
         self.allowsSignup = allowsSignup
-        self.state = State()
+        self.state = State(mode: mode, email: email)
+    }
+
+    var returnsToEmail: Bool {
+        guard resumedID == nil else { return false }
+        switch state.step {
+        case .password, .emailCode, .secondFactor: return true
+        case .email, .resume, .newPassword, .retrySave: return false
+        }
+    }
+
+    var needsOtherMode: Bool {
+        allowsSignup && state.step == .email
+            && (state.error == .notRegistered || state.error == .accountExists)
     }
 
     var canSubmit: Bool {
-        guard state.editable else { return false }
+        guard state.error != .restartRequired else { return false }
         switch state.step {
         case .email:
             let email = state.email.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -61,12 +84,9 @@ final class Authentication: ObservableObject {
         case .emailCode: return state.code.count == 6
         case .secondFactor(let authenticator, _): return !authenticator || state.code.count == 6
         case .newPassword:
-            return state.passwordsMatch
-                && state.password.unicodeScalars.count >= Self.minimumPasswordLength
+            return !state.passwordTooShort && state.password == state.confirmation
         case .retrySave: return true
-        case .saveRecoveryKey: return state.savedRecoveryKey
         case .resume: return true
-        case .complete, .retired: return false
         }
     }
 
@@ -83,19 +103,20 @@ final class Authentication: ObservableObject {
     }
     func updateConfirmation(_ value: String) { edit { $0.confirmation = value } }
     func updateCode(_ value: String) {
-        edit { $0.code = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6)) }
+        guard value != state.code else { return }
+        edit { $0.code = value }
+        if value.count == 6 { submit() }
     }
-    func acknowledgeRecoveryKey(_ value: Bool) { edit { $0.savedRecoveryKey = value } }
 
     func resume(_ mode: Mode, id: String, email: String) {
         guard state.editable, state.step == .email else { return }
-        if mode == .login { resumedLoginID = id }
+        resumedID = id
         state = State(mode: mode, step: .resume(id: id), email: email)
         submit()
     }
 
     func submit() {
-        guard canSubmit else { return }
+        guard !state.busy, canSubmit else { return }
         let current = state
         if current.step == .email {
             state.email = current.email.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -109,15 +130,13 @@ final class Authentication: ObservableObject {
                 return try await flow.signup(email: state.email, server: server)
             case .resume(let id):
                 if state.mode == .login { return try await flow.reauthenticate(id: id) }
-                return try flow.resumeSignup(id: id)
+                return try await flow.resumeSignup(id: id)
             case .password, .newPassword:
                 return try await flow.submitPassword(password: state.password)
             case .emailCode, .secondFactor(true, _):
                 return try await flow.submitCode(code: state.code)
             case .secondFactor(false, _): return try await flow.pollPasskey()
             case .retrySave: return try await flow.retrySave()
-            case .saveRecoveryKey: return try await flow.finishSignup()
-            case .complete, .retired: throw AccountError.restartRequired
             }
         }
     }
@@ -133,7 +152,6 @@ final class Authentication: ObservableObject {
         next.busy = true
         next.error = nil
         next.code = ""
-        next.codeSent = false
         state = next
         task = Task {
             do {
@@ -141,7 +159,7 @@ final class Authentication: ObservableObject {
                 try Task.checkCancellation()
                 var next = state
                 next.busy = false
-                next.codeSent = true
+                next.codesResent += 1
                 state = next
             } catch {
                 guard !Task.isCancelled else { return }
@@ -154,10 +172,8 @@ final class Authentication: ObservableObject {
     }
 
     func retire() {
-        guard state.step != .retired else { return }
         task?.cancel()
         flow.cancel()
-        state = State(mode: mode, step: .retired)
     }
 
     private func edit(_ change: (inout State) -> Void) {
@@ -165,7 +181,6 @@ final class Authentication: ObservableObject {
         var next = state
         change(&next)
         next.error = nil
-        next.codeSent = false
         state = next
     }
 
@@ -173,7 +188,6 @@ final class Authentication: ObservableObject {
         var next = state
         next.busy = true
         next.error = nil
-        next.codeSent = false
         state = next
         task = Task {
             do {
@@ -187,11 +201,12 @@ final class Authentication: ObservableObject {
                     step = .secondFactor(
                         authenticator: totp, passkeyURL: url.flatMap(URL.init(string:)))
                 case .waiting: throw AccountError.verificationPending
-                case .recoveryKey(let words): step = .saveRecoveryKey(words)
                 case .retrySave: step = .retrySave
-                case .complete: step = .complete
+                case .complete:
+                    finish(self)
+                    return
                 }
-                state = State(mode: mode, step: step, email: step == .complete ? "" : state.email)
+                state = State(mode: mode, step: step, email: state.email)
             } catch {
                 guard !Task.isCancelled else { return }
                 var next = state
@@ -199,13 +214,14 @@ final class Authentication: ObservableObject {
                 next.error =
                     (error as? AuthenticationError)?.accountError
                     ?? (error as? AccountError) ?? .unavailable
+                if next.error == .incorrectCode { next.code = "" }
                 state = next
             }
         }
     }
 }
 
-private extension AuthenticationError {
+extension AuthenticationError {
     var accountError: AccountError {
         switch self {
         case .IdentityMismatch: .identityMismatch
@@ -219,6 +235,7 @@ private extension AuthenticationError {
         case .AccountExists: .accountExists
         case .NotRegistered: .notRegistered
         case .SignupIncomplete: .signupIncomplete
+        case .Offline: .offline
         case .Corrupt, .InvalidState, .Unavailable: .unavailable
         }
     }

@@ -11,24 +11,28 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.ente.accounts.bindings.AuthenticationException
@@ -38,14 +42,22 @@ import io.ente.components.ActionButton
 import io.ente.components.ActionVariant
 import io.ente.components.Avatar
 import io.ente.components.AvatarSize
+import io.ente.components.ConfirmDialog
 import io.ente.components.EnteDivider
+import io.ente.components.EnteSpacing
+import io.ente.components.EnteTypography
 import io.ente.components.InfoRow
+import io.ente.components.LocalEntePalette
 import io.ente.components.MenuGroup
+import io.ente.components.MenuItem
 import io.ente.components.MenuRow
+import io.ente.components.MessageDialog
+import io.ente.components.PopupMenu
+import io.ente.components.RowIcon
 import io.ente.components.ThemeMode
 import io.ente.components.settings.SettingsPage
-import io.ente.components.settings.SettingsSection
-import io.ente.photos.lab.authentication.RecoveryKeyScreen
+import io.ente.photos.lab.authentication.ProtectedRecoveryKey
+import io.ente.photos.lab.authentication.accountError
 import java.text.DateFormat
 import java.util.Date
 
@@ -57,7 +69,7 @@ internal fun AccountSettings(
     selectTheme: (ThemeMode) -> Unit,
     back: () -> Unit,
 ) {
-    var sessions by remember { mutableStateOf(false) }
+    var sessions by rememberSaveable { mutableStateOf(false) }
     var recovery by remember { mutableStateOf(false) }
     BackHandler(onBack = back)
     if (sessions) {
@@ -69,40 +81,81 @@ internal fun AccountSettings(
         return
     }
     SettingsPage(Strings.settings, Strings.back, back, identifier = login.email) {
-        SettingsSection(title = Strings.account) {
-            MenuGroup {
-                InfoRow(login.email, subtitle = login.server) {
-                    Avatar(login.email, size = AvatarSize.Large)
+        Row(
+            Modifier.padding(vertical = EnteSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(EnteSpacing.lg),
+        ) {
+            Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Contact)
+            Column {
+                Text(
+                    login.email,
+                    style = EnteTypography.heading2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                customServer(login.server)?.let {
+                    Text(
+                        it,
+                        style = EnteTypography.mini,
+                        color = LocalEntePalette.current.mutedText,
+                    )
                 }
-                EnteDivider()
-                MenuRow(Strings.activeSessions, { sessions = true }, showsChevron = true)
-                EnteDivider()
-                MenuRow(Strings.recoveryKey, { recovery = true }, showsChevron = true)
             }
         }
-        SettingsSection(title = Strings.appearance) {
-            MenuGroup {
-                ThemeMode.entries.forEach { mode ->
-                    val label =
-                        when (mode) {
-                            ThemeMode.System -> Strings.systemTheme
-                            ThemeMode.Light -> Strings.lightTheme
-                            ThemeMode.Dark -> Strings.darkTheme
-                        }
-                    MenuRow(label, { selectTheme(mode) }, selected = mode == theme)
-                }
+        MenuGroup {
+            MenuRow(Strings.activeSessions, { sessions = true }, showsChevron = true) {
+                RowIcon(painterResource(R.drawable.devices))
             }
+            EnteDivider()
+            MenuRow(Strings.recoveryKey, { recovery = true }, showsChevron = true) {
+                RowIcon(painterResource(R.drawable.key))
+            }
+            EnteDivider()
+            AppearanceRow(theme, selectTheme)
         }
         LogoutButton(model, login)
     }
 }
 
 @Composable
-internal fun LogoutButton(model: AccountModel, login: SavedLogin) {
+private fun AppearanceRow(theme: ThemeMode, selectTheme: (ThemeMode) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    Box {
+        MenuRow(Strings.appearance, { choosing = true }, subtitle = theme.label) {
+            RowIcon(painterResource(R.drawable.contrast))
+        }
+        Box(Modifier.align(Alignment.BottomEnd)) {
+            PopupMenu(choosing, { choosing = false }) {
+                ThemeMode.entries.forEach { mode ->
+                    MenuItem(
+                        mode.label,
+                        {
+                            choosing = false
+                            selectTheme(mode)
+                        },
+                        selected = mode == theme,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val ThemeMode.label
+    get() =
+        when (this) {
+            ThemeMode.System -> Strings.systemTheme
+            ThemeMode.Light -> Strings.lightTheme
+            ThemeMode.Dark -> Strings.darkTheme
+        }
+
+@Composable
+private fun LogoutButton(model: AccountModel, login: SavedLogin) {
     var logout by remember(login.id) { mutableStateOf(false) }
     ActionButton(Strings.logout, { logout = true }, variant = ActionVariant.CriticalText)
     if (logout) {
-        ConfirmRemoval(
+        ConfirmDialog(
             Strings.logOutOf(login.email),
             Strings.removeLoginDescription,
             Strings.logout,
@@ -134,17 +187,24 @@ private fun Sessions(model: AccountModel, login: SavedLogin, back: () -> Unit) {
                 Text(Strings.sessionExpired)
                 ActionButton(Strings.logInAgain, { model.reauthenticate(login) })
             }
-            failure != null ->
+            failure != null -> {
+                Text(checkNotNull(failure).accountError.message)
                 ActionButton(Strings.retry, { failure = null }, variant = ActionVariant.Secondary)
-            devices == null -> CircularProgressIndicator()
+            }
+            devices == null ->
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             else ->
-                devices.orEmpty().forEach { device ->
-                    MenuGroup {
+                MenuGroup {
+                    devices.orEmpty().forEachIndexed { index, device ->
+                        if (index > 0) EnteDivider()
                         InfoRow(
                             if (device.current) Strings.thisDevice else device.device,
-                            subtitle = date.format(Date(device.lastUsedMicros / 1_000)),
+                            subtitle =
+                                Strings.lastActive(
+                                    date.format(Date(device.lastUsedMicros / 1_000))
+                                ),
                         ) {
-                            Icon(Icons.Outlined.Phone, null)
+                            RowIcon(painterResource(R.drawable.devices))
                         }
                     }
                 }
@@ -217,14 +277,9 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
                 failure = error.storageMessage
             }
         }
-        words?.let { key -> Box(Modifier.safeDrawingPadding()) { RecoveryKeyScreen(key, back) } }
+        words?.let { key ->
+            SettingsPage(Strings.recoveryKey, Strings.back, back) { ProtectedRecoveryKey(key) }
+        }
     }
-    failure?.let { message ->
-        AlertDialog(
-            onDismissRequest = back,
-            title = { Text(Strings.recoveryKeyUnavailable) },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = back) { Text(Strings.ok) } },
-        )
-    }
+    failure?.let { message -> MessageDialog(Strings.recoveryKeyUnavailable, message, back) }
 }

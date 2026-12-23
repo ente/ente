@@ -38,6 +38,8 @@ pub enum AuthenticationError {
     Storage,
     #[error("Login cancelled")]
     Cancelled,
+    #[error("Unable to reach the server")]
+    Offline,
     #[error("Authentication service unavailable")]
     Unavailable,
 }
@@ -59,6 +61,7 @@ impl From<ente_accounts::Error> for AuthenticationError {
             Error::SignupIncomplete => Self::SignupIncomplete,
             Error::EmailVerificationRateLimited | Error::TotpRateLimited => Self::RateLimited,
             Error::InvalidInput(_) => Self::InvalidState,
+            Error::Http(ente_core::http::Error::Network(_)) => Self::Offline,
             _ => Self::Unavailable,
         }
     }
@@ -145,7 +148,6 @@ pub enum AuthenticationStep {
         passkey_url: Option<String>,
     },
     Waiting,
-    RecoveryKey(String),
     RetrySave,
     Complete,
 }
@@ -303,10 +305,6 @@ pub struct RustAuthentication(Arc<store::Authentication>);
 
 #[uniffi::export]
 impl RustAuthentication {
-    pub fn resume_signup(&self, id: String) -> Result<AuthenticationStep, AuthenticationError> {
-        let id = id.parse().map_err(|_| AuthenticationError::InvalidState)?;
-        Ok(self.0.resume_signup(id)?)
-    }
     pub fn cancel(&self) {
         self.0.cancel()
     }
@@ -335,6 +333,13 @@ impl RustAuthentication {
     ) -> Result<AuthenticationStep, AuthenticationError> {
         self.submit(Request::Signup { email, server }).await
     }
+    pub async fn resume_signup(
+        &self,
+        id: String,
+    ) -> Result<AuthenticationStep, AuthenticationError> {
+        let id = id.parse().map_err(|_| AuthenticationError::InvalidState)?;
+        self.submit(Request::ResumeSignup(id)).await
+    }
     pub async fn submit_password(
         &self,
         password: String,
@@ -355,9 +360,6 @@ impl RustAuthentication {
     }
     pub async fn retry_save(&self) -> Result<AuthenticationStep, AuthenticationError> {
         self.submit(Request::RetrySave).await
-    }
-    pub async fn finish_signup(&self) -> Result<AuthenticationStep, AuthenticationError> {
-        self.submit(Request::FinishSignup).await
     }
 }
 

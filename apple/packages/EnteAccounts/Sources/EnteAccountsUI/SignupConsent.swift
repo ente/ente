@@ -22,9 +22,9 @@ public struct SignupConsent: View {
     public var body: some View {
         HStack(spacing: 0) {
             Checkmark(isOn: $agreed, accessibilityLabel: String(message.characters))
+                .padding(.leading, -10)
             Text(enabled ? message : AttributedString(message.characters))
                 .font(EnteTypography.body)
-                .lineSpacing(3)
                 .foregroundStyle(enabled ? palette.mutedText : palette.disabledText)
                 .tint(palette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)

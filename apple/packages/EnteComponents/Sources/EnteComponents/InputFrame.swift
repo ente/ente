@@ -13,7 +13,7 @@ struct InputFrame<Field: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: EnteRadius.large, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: EnteRadius.button, style: .continuous)
         VStack(alignment: .leading, spacing: EnteSpacing.sm) {
             if let label {
                 HStack(spacing: 2) {
@@ -35,16 +35,15 @@ struct InputFrame<Field: View, Trailing: View>: View {
                 trailing.foregroundStyle(enabled ? palette.hintText : palette.disabledText)
             }
             .padding(.horizontal, EnteSpacing.lg)
-            .frame(minHeight: 52)
+            .frame(minHeight: 56)
             .background {
                 shape.fill(enabled ? palette.surface : palette.fill)
                     .onTapGesture(perform: focus)
             }
             .overlay {
                 shape.strokeBorder(
-                    state != .normal
-                        ? statusColor : focused ? palette.hintText : palette.faintBorder,
-                    lineWidth: 1)
+                    state == .error ? palette.danger : palette.primary,
+                    lineWidth: state != .normal || focused ? 2 : 0)
             }
             if let message {
                 Text(message).font(EnteTypography.mini).foregroundStyle(statusColor)

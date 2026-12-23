@@ -16,6 +16,7 @@ use std::{
 struct Items {
     values: HashMap<Item, Vec<u8>>,
     fail_publish: bool,
+    fail_login: bool,
     signup_locked: bool,
     fail_cleanup: bool,
 }
@@ -54,6 +55,9 @@ impl Storage for Memory {
             items.fail_publish = false;
             return Err(Error::Storage);
         }
+        if items.fail_login && matches!(item, Item::Login(_)) {
+            return Err(Error::Storage);
+        }
         items.values.insert(item, bytes.to_vec());
         Ok(())
     }
@@ -89,29 +93,42 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
             signup.submit(Request::RetrySave).await?,
             Step::Password
         ));
-        let Step::RecoveryKey(words) = signup
-            .submit(Request::Password(account_fixture::PASSWORD.into()))
-            .await?
-        else {
-            return Err("Expected a recovery key".into());
-        };
+        memory.0.lock().unwrap().fail_login = true;
+        assert!(matches!(
+            signup
+                .submit(Request::Password(account_fixture::PASSWORD.into()))
+                .await?,
+            Step::RetrySave
+        ));
         drop(signup);
         let store = memory.open();
         let snapshot = store.snapshot()?;
         assert!(snapshot.logins.is_empty() && snapshot.selected.is_none());
         let resumed = store.auth_flow();
-        assert!(
-            matches!(resumed.resume_signup(snapshot.signup.unwrap().id)?, Step::RecoveryKey(saved) if saved == words)
-        );
-        memory.0.lock().unwrap().signup_locked = true;
         assert!(matches!(
-            resumed.submit(Request::FinishSignup).await?,
+            resumed
+                .submit(Request::ResumeSignup(snapshot.signup.unwrap().id))
+                .await?,
             Step::RetrySave
         ));
+        {
+            let mut items = memory.0.lock().unwrap();
+            items.fail_login = false;
+            items.signup_locked = true;
+        }
+        assert!(matches!(
+            resumed.submit(Request::RetrySave).await,
+            Err(Error::Locked)
+        ));
         memory.0.lock().unwrap().signup_locked = false;
-        resumed.submit(Request::RetrySave).await?;
-        let first = store.snapshot()?.selected.unwrap();
-        assert!(store.snapshot()?.signup.is_none());
+        assert!(matches!(
+            resumed.submit(Request::RetrySave).await?,
+            Step::Complete
+        ));
+        let snapshot = store.snapshot()?;
+        let first = snapshot.selected.unwrap();
+        assert!(snapshot.signup.is_none());
+        let words = store.recovery_words(first)?;
         let first_items = memory
             .0
             .lock()

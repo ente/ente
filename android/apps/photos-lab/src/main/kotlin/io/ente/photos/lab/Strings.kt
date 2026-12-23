@@ -1,24 +1,23 @@
 package io.ente.photos.lab
 
 internal object Strings {
+    const val ente = "Ente"
+
     const val back = "Back"
-    const val cancel = "Cancel"
+    const val close = "Close"
     const val continueLabel = "Continue"
-    const val dismiss = "Dismiss"
-    const val done = "Done"
-    const val ok = "OK"
     const val retry = "Retry"
     const val tryAgain = "Try again"
     const val verify = "Verify"
-    const val discardChanges = "Discard"
     const val goBack = "Go back"
     const val startAgain = "Start again"
 
-    const val account = "Account"
     const val accounts = "Accounts"
     const val addAccount = "Add account"
-    const val openMenu = "Open menu"
-    const val closeMenu = "Close menu"
+    const val chooseAccount = "Choose an account"
+
+    fun moreOptions(email: String) = "More options for $email"
+
     const val emptyLibrary = "Your library is empty"
 
     fun signedInAs(email: String) = "Signed in as $email"
@@ -34,6 +33,9 @@ internal object Strings {
     const val darkTheme = "Dark"
     const val activeSessions = "Active sessions"
     const val thisDevice = "This device"
+
+    fun lastActive(date: String) = "Last active $date"
+
     const val sessionExpired = "Session expired"
     const val logInAgain = "Log in again"
     const val logout = "Log out"
@@ -52,18 +54,13 @@ internal object Strings {
     const val signUp = "Sign up"
     const val alreadyHaveAnAccount = "Already have an account?"
     const val dontHaveAnAccount = "Don't have an account?"
-    const val email = "Email"
     const val emailHint = "Enter your email address"
-    const val password = "Password"
     const val enterYourPasswordHint = "Enter your password"
     const val createAccountTitle = "Create an account"
     const val createAccount = "Create account"
     const val createPassword = "Create password"
 
     fun minimumPasswordLength(length: Int) = "Use at least $length characters."
-
-    const val accountReady = "Account ready"
-    const val allSet = "You're all set"
 
     const val verifyEmail = "Verify email"
     const val verificationCode = "Verification code"
@@ -95,8 +92,7 @@ internal object Strings {
         "This clears the saved setup on this device. It does not delete the account."
     const val saveAccount = "Save account"
     const val retrySaving = "Retry saving"
-    const val retrySavingDescription =
-        "We couldn’t save your account on this device. Try saving again."
+    const val retrySavingDescription = "We couldn't finish saving your account. Please try again."
 
     const val identityMismatch = "This account does not match the saved login."
     const val emailAlreadyRegistered = "An account with this email already exists. Please log in."
@@ -108,6 +104,7 @@ internal object Strings {
     const val verificationExpired = "Verification has expired. Please start again."
     const val rateLimited = "Too many attempts. Please try again later."
     const val verificationPending = "Verification is still pending"
+    const val offline = "Can't reach Ente. Check your connection and try again."
     const val somethingWentWrongPleaseTryAgain = "Something went wrong, please try again"
 
     const val unlockDevice = "Unlock your device and try again."

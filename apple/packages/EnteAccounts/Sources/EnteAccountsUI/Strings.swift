@@ -45,6 +45,7 @@ enum Strings {
         "If you forget your password, the only way you can recover your data is with this key."
     static let recoveryKeySaveDescription =
         "We don't store this key, please save this 24 word key in a safe place."
-    static let copyRecoveryKey = "Copy recovery key"
-    static let saveKey = "Save key"
+    static let copyKey = "Copy"
+    static let keyCopied = "Copied"
+    static let saveKey = "Save"
 }

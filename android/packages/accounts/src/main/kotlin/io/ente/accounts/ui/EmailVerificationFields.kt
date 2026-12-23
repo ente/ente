@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.ente.components.ActionButton
 import io.ente.components.ActionSize
@@ -34,20 +32,17 @@ public fun EmailVerificationFields(
     val palette = LocalEntePalette.current
     Column(
         modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm),
     ) {
         Text(
             Strings.weHaveSentCode(email),
             style = EnteTypography.body,
             color = palette.text,
-            textAlign = TextAlign.Center,
         )
         Text(
             Strings.checkInboxAndSpamFolder,
             style = EnteTypography.body,
             color = palette.mutedText,
-            textAlign = TextAlign.Center,
         )
         VerificationCodeField(
             Strings.verificationCode,
@@ -62,7 +57,6 @@ public fun EmailVerificationFields(
             if (resendInSeconds > 0) Strings.resendCodeInSeconds(resendInSeconds)
             else Strings.resendCode,
             onResend,
-            modifier = Modifier.align(Alignment.End),
             variant = ActionVariant.Link,
             size = ActionSize.Small,
             enabled = enabled && resendInSeconds <= 0,

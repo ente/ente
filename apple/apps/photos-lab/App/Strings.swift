@@ -1,36 +1,33 @@
 enum Strings {
-    static let appName = "Photos Lab"
+    static let ente = "Ente"
 
     static let back = "Back"
+    static let close = "Close"
     static let cancel = "Cancel"
     static let continueLabel = "Continue"
-    static let dismiss = "Dismiss"
-    static let done = "Done"
     static let ok = "OK"
     static let retry = "Retry"
     static let tryAgain = "Try again"
     static let verify = "Verify"
-    static let discardChanges = "Discard"
     static let goBack = "Go back"
     static let startAgain = "Start again"
 
-    static let account = "Account"
     static let accounts = "Accounts"
     static let addAccount = "Add account"
-    static let openMenu = "Open menu"
-    static let closeMenu = "Close menu"
+    static let chooseAccount = "Choose an account"
+    static func moreOptions(_ email: String) -> String { "More options for \(email)" }
     static let emptyLibrary = "Your library is empty"
     static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
     static func switchTo(_ email: String) -> String { "Switch to \(email)" }
     static func logInAgainAs(_ email: String) -> String { "Log in again as \(email)" }
 
-    static let settings = "Settings"
     static let appearance = "Appearance"
     static let systemTheme = "System"
     static let lightTheme = "Light"
     static let darkTheme = "Dark"
     static let activeSessions = "Active sessions"
     static let thisDevice = "This device"
+    static func lastActive(_ date: String) -> String { "Last active \(date)" }
     static let sessionExpired = "Session expired"
     static let logInAgain = "Log in again"
     static let logout = "Log out"
@@ -46,9 +43,7 @@ enum Strings {
     static let signUp = "Sign up"
     static let alreadyHaveAnAccount = "Already have an account?"
     static let dontHaveAnAccount = "Don't have an account?"
-    static let email = "Email"
     static let emailHint = "Enter your email address"
-    static let password = "Password"
     static let enterYourPasswordHint = "Enter your password"
     static let createAccountTitle = "Create an account"
     static let createAccount = "Create account"
@@ -56,8 +51,6 @@ enum Strings {
     static func minimumPasswordLength(_ length: Int) -> String {
         "Use at least \(length) characters."
     }
-    static let accountReady = "Account ready"
-    static let allSet = "You're all set"
 
     static let verifyEmail = "Verify email"
     static let verificationCode = "Verification code"
@@ -86,7 +79,7 @@ enum Strings {
     static let saveAccount = "Save account"
     static let retrySaving = "Retry saving"
     static let retrySavingDescription =
-        "We couldn’t save your account on this device. Try saving again."
+        "We couldn't finish saving your account. Please try again."
 
     static let identityMismatch = "This account does not match the saved login."
     static let emailAlreadyRegistered = "An account with this email already exists. Please log in."
@@ -98,6 +91,7 @@ enum Strings {
     static let verificationExpired = "Verification has expired. Please start again."
     static let rateLimited = "Too many attempts. Please try again later."
     static let verificationPending = "Verification is still pending"
+    static let offline = "Can't reach Ente. Check your connection and try again."
     static let somethingWentWrongPleaseTryAgain = "Something went wrong, please try again"
 
     static let unlockDevice = "Unlock your device and try again."

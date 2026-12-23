@@ -21,7 +21,7 @@ public struct EmailVerificationFields: View {
     }
 
     public var body: some View {
-        VStack(spacing: EnteSpacing.sm) {
+        VStack(alignment: .leading, spacing: EnteSpacing.sm) {
             Text(Strings.weHaveSentCode(email: email))
                 .foregroundStyle(palette.text)
             Text(Strings.checkInboxAndSpamFolder)
@@ -34,9 +34,7 @@ public struct EmailVerificationFields: View {
                 variant: .link, size: .small, action: onResend
             )
             .disabled(resendInSeconds > 0)
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .multilineTextAlignment(.center)
         .font(EnteTypography.body)
     }
 }

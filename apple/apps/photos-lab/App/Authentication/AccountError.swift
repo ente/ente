@@ -1,7 +1,7 @@
 enum AccountError: Error, Sendable {
     case accountExists, incorrectPassword, incorrectCode
     case notRegistered, signupIncomplete, identityMismatch
-    case unavailable, codeExpired, restartRequired, rateLimited
+    case unavailable, offline, codeExpired, restartRequired, rateLimited
     case storageLocked, saveFailed, verificationPending
 
     var message: String {
@@ -18,6 +18,7 @@ enum AccountError: Error, Sendable {
         case .storageLocked: Strings.unlockDevice
         case .saveFailed: Strings.saveAccountFailed
         case .verificationPending: Strings.verificationPending
+        case .offline: Strings.offline
         case .unavailable: Strings.somethingWentWrongPleaseTryAgain
         }
     }

@@ -1,32 +1,28 @@
 package io.ente.photos.lab.authentication
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import io.ente.accounts.ui.EmailVerificationFields
 import io.ente.accounts.ui.NewPasswordFields
 import io.ente.accounts.ui.PasswordExplanation
@@ -35,26 +31,27 @@ import io.ente.components.ActionButton
 import io.ente.components.ActionSize
 import io.ente.components.ActionVariant
 import io.ente.components.EnteSpacing
-import io.ente.components.EnteTypography
 import io.ente.components.InputField
+import io.ente.components.InputState
 import io.ente.components.LocalEntePalette
 import io.ente.components.PasswordField
 import io.ente.components.VerificationCodeField
+import io.ente.photos.lab.R
 import io.ente.photos.lab.Strings
+import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AuthenticationPage(
     authentication: Authentication,
+    dismissible: Boolean,
+    onBack: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val state by authentication.state.collectAsState()
     val palette = LocalEntePalette.current
     val uriHandler = LocalUriHandler.current
-    var confirmingSavedKey by remember { mutableStateOf(false) }
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val savingKey = state.step is Authentication.Step.SaveRecoveryKey
-    val submit = { if (savingKey) confirmingSavedKey = true else authentication.submit() }
+    var resendInSeconds by remember { mutableIntStateOf(0) }
     val title =
         when (state.step) {
             is Authentication.Step.Resume ->
@@ -67,10 +64,7 @@ internal fun AuthenticationPage(
             Authentication.Step.EmailCode -> Strings.verifyEmail
             is Authentication.Step.SecondFactor -> Strings.twoFactorAuthTitle
             Authentication.Step.NewPassword -> Strings.createPassword
-            is Authentication.Step.SaveRecoveryKey -> Strings.recoveryKey
             Authentication.Step.RetrySave -> Strings.saveAccount
-            Authentication.Step.Complete -> Strings.accountReady
-            Authentication.Step.Retired -> Strings.account
         }
     val action =
         when (val step = state.step) {
@@ -80,44 +74,61 @@ internal fun AuthenticationPage(
             is Authentication.Step.SecondFactor ->
                 if (step.authenticator) Strings.verify else Strings.checkStatus
             Authentication.Step.RetrySave -> Strings.retrySaving
-            is Authentication.Step.SaveRecoveryKey -> Strings.createAccount
-            else -> Strings.continueLabel
+            Authentication.Step.NewPassword -> Strings.createAccount
+            Authentication.Step.Email -> Strings.continueLabel
         }
     val showsModePrompt =
-        authentication.allowsSignup && state.step == Authentication.Step.Email && !keyboardVisible
+        authentication.allowsSignup &&
+            state.step == Authentication.Step.Email &&
+            !authentication.needsOtherMode
+    val illustration =
+        when (state.step) {
+            Authentication.Step.Email -> R.drawable.ducky_photo
+            Authentication.Step.EmailCode -> R.drawable.ducky_email
+            Authentication.Step.Password,
+            Authentication.Step.NewPassword -> R.drawable.ducky_password
+            is Authentication.Step.SecondFactor -> R.drawable.ducky_key
+            is Authentication.Step.Resume,
+            Authentication.Step.RetrySave -> R.drawable.ducky_wave
+        }
     AccountPage(
         title,
-        onClose,
-        modifier,
-        actionsBottomPadding = if (showsModePrompt) EnteSpacing.sm else EnteSpacing.lg,
+        illustration,
+        onBack.takeIf { authentication.returnsToEmail },
+        onClose.takeIf { dismissible || state.step != Authentication.Step.Email },
         actions = {
-            if (state.error == AccountError.RestartRequired) {
+            if (authentication.needsOtherMode) {
                 ActionButton(
-                    if (state.mode == Authentication.Mode.Signup) Strings.goBack
-                    else Strings.startAgain,
-                    onClose,
+                    if (authentication.mode == Authentication.Mode.Signup) Strings.logInLabel
+                    else Strings.signUp,
+                    {
+                        authentication.switchMode()
+                        authentication.submit()
+                    },
                 )
-            } else if (state.step == Authentication.Step.Complete) {
-                ActionButton(Strings.done, onClose)
+            } else if (state.error == AccountError.RestartRequired) {
+                ActionButton(
+                    if (authentication.returnsToEmail) Strings.startAgain else Strings.goBack,
+                    if (authentication.returnsToEmail) onBack else onClose,
+                )
             } else {
                 ActionButton(
                     action,
-                    submit,
-                    enabled = (authentication.canSubmit || savingKey) && state.editable,
-                    loading = state.busy,
+                    authentication::submit,
+                    enabled = authentication.canSubmit,
+                    loading = state.busy && authentication.canSubmit,
                 )
             }
             if (showsModePrompt) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = EnteSpacing.sm).heightIn(min = 28.dp),
+                FlowRow(
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         if (authentication.mode == Authentication.Mode.Signup)
                             Strings.alreadyHaveAnAccount
                         else Strings.dontHaveAnAccount,
-                        Modifier.weight(1f, fill = false).padding(end = EnteSpacing.xs),
+                        Modifier.align(Alignment.CenterVertically).padding(end = EnteSpacing.xs),
                         color = palette.mutedText,
                     )
                     ActionButton(
@@ -132,6 +143,7 @@ internal fun AuthenticationPage(
             }
         },
     ) {
+        val fieldState = if (state.fieldError == null) InputState.Normal else InputState.Error
         key(state.step, state.mode) {
             when (val step = state.step) {
                 is Authentication.Step.Resume -> Text(state.email)
@@ -139,11 +151,9 @@ internal fun AuthenticationPage(
                     InputField(
                         state.email,
                         authentication::updateEmail,
-                        label = Strings.email,
-                        required = true,
-                        placeholder =
-                            if (authentication.mode == Authentication.Mode.Signup) Strings.email
-                            else Strings.emailHint,
+                        placeholder = Strings.emailHint,
+                        message = state.fieldError,
+                        state = fieldState,
                         enabled = state.editable,
                         keyboardOptions =
                             KeyboardOptions(
@@ -151,7 +161,7 @@ internal fun AuthenticationPage(
                                 keyboardType = KeyboardType.Email,
                                 imeAction = ImeAction.Go,
                             ),
-                        keyboardActions = KeyboardActions(onGo = { submit() }),
+                        keyboardActions = KeyboardActions(onGo = { authentication.submit() }),
                     )
                     if (authentication.mode == Authentication.Mode.Signup) {
                         SignupConsent(
@@ -161,31 +171,42 @@ internal fun AuthenticationPage(
                         )
                     }
                 }
-                Authentication.Step.Password ->
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(EnteSpacing.md),
-                    ) {
-                        PasswordField(
-                            state.password,
-                            authentication::updatePassword,
-                            label = Strings.password,
-                            required = true,
-                            enabled = state.editable,
-                            placeholder = Strings.enterYourPasswordHint,
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
-                        )
+                Authentication.Step.Password -> {
+                    Text(state.email, color = palette.mutedText)
+                    PasswordField(
+                        state.password,
+                        authentication::updatePassword,
+                        message = state.fieldError,
+                        state = fieldState,
+                        enabled = state.editable,
+                        placeholder = Strings.enterYourPasswordHint,
+                        keyboardActions = KeyboardActions(onDone = { authentication.submit() }),
+                        autofocus = true,
+                    )
+                }
+                Authentication.Step.EmailCode -> {
+                    val resendAt =
+                        rememberSaveable(state.codesResent) {
+                            SystemClock.elapsedRealtime() + 30_000
+                        }
+                    LaunchedEffect(resendAt) {
+                        do {
+                            val left = resendAt - SystemClock.elapsedRealtime()
+                            resendInSeconds = ((left + 999) / 1_000).toInt().coerceAtLeast(0)
+                            delay(1_000)
+                        } while (resendInSeconds > 0)
                     }
-                Authentication.Step.EmailCode ->
                     EmailVerificationFields(
                         state.email,
                         state.code,
                         authentication::updateCode,
-                        submit,
+                        authentication::submit,
                         authentication::resendCode,
+                        error = state.fieldError,
+                        resendInSeconds = resendInSeconds,
                         enabled = state.editable,
                     )
+                }
                 is Authentication.Step.SecondFactor -> {
                     if (step.authenticator) {
                         Text(Strings.enterCodeHint)
@@ -193,8 +214,9 @@ internal fun AuthenticationPage(
                             Strings.verificationCode,
                             state.code,
                             authentication::updateCode,
+                            error = state.fieldError,
                             enabled = state.editable,
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
+                            keyboardActions = KeyboardActions(onDone = { authentication.submit() }),
                         )
                     }
                     step.passkeyURL?.let { url ->
@@ -217,46 +239,26 @@ internal fun AuthenticationPage(
                 }
                 Authentication.Step.NewPassword -> {
                     PasswordExplanation(isNewAccount = true)
-                    Text(Strings.minimumPasswordLength(Authentication.MinimumPasswordLength))
                     NewPasswordFields(
                         state.password,
                         authentication::updatePassword,
                         state.confirmation,
                         authentication::updateConfirmation,
-                        null,
-                        submit,
+                        requirement =
+                            Strings.minimumPasswordLength(Authentication.MinimumPasswordLength)
+                                .takeIf { state.passwordTooShort },
+                        strength = null,
+                        onSubmit = authentication::submit,
                         enabled = state.editable,
                     )
                 }
-                is Authentication.Step.SaveRecoveryKey -> ProtectedRecoveryKey(step.words)
                 Authentication.Step.RetrySave -> Text(Strings.retrySavingDescription)
-                Authentication.Step.Complete ->
-                    Text(Strings.allSet, style = EnteTypography.heading2)
-                Authentication.Step.Retired -> Unit
             }
         }
-        state.error?.let { Text(it.message, color = palette.danger) }
-        if (state.codeSent) Text(Strings.codeResent, color = palette.mutedText)
-    }
-    if (confirmingSavedKey) {
-        AlertDialog(
-            onDismissRequest = { confirmingSavedKey = false },
-            title = { Text(Strings.savedRecoveryKeyQuestion) },
-            text = { Text(Strings.recoveryKeyOnForgotPassword) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmingSavedKey = false
-                        authentication.acknowledgeRecoveryKey(true)
-                        authentication.submit()
-                    }
-                ) {
-                    Text(Strings.confirmSavedRecoveryKey)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingSavedKey = false }) { Text(Strings.cancel) }
-            },
-        )
+        if (state.fieldError == null) {
+            state.error?.let { Text(it.message, color = palette.danger) }
+        }
+        if (state.codesResent > 0 && resendInSeconds > 0)
+            Text(Strings.codeResent, color = palette.mutedText)
     }
 }

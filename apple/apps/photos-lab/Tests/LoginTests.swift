@@ -10,9 +10,10 @@ final class LoginTests: XCTestCase {
         let second = "mira@example.org"
         submitLogin(first)
         waitForAccount(first)
-        openMenu("Add account")
-        app.buttons["Sign up"].tap()
+        openAccounts("Add account")
         let email = app.textFields.firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        app.buttons["Sign up"].tap()
         email.tap()
         email.typeText(second)
         XCTAssertFalse(app.buttons["Continue"].isEnabled)
@@ -22,25 +23,26 @@ final class LoginTests: XCTestCase {
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         code.tap()
         code.typeText("123456")
-        app.buttons["Verify"].tap()
-        XCTAssertTrue(app.staticTexts["Create password"].waitForExistence(timeout: 10))
+        let createPassword = app.staticTexts["Create password"]
+        XCTAssertTrue(createPassword.waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launch()
+        waitForAccount(first)
+        openAccounts("Resume signup")
+        XCTAssertTrue(createPassword.waitForExistence(timeout: 10))
         for index in 0...1 {
             let field = app.secureTextFields.element(boundBy: index)
             field.tap()
             field.typeText("museum-account-fixture-password")
         }
-        app.buttons["Continue"].tap()
-        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 120))
-
-        app.terminate()
-        app.launch()
-        waitForAccount(first)
-        openMenu("Resume signup")
-        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10))
         app.buttons["Create account"].tap()
+        let recoveryKey = app.staticTexts["Recovery key"]
+        XCTAssertTrue(recoveryKey.waitForExistence(timeout: 120))
+        app.buttons["Continue"].tap()
         app.buttons["I have saved my recovery key"].tap()
         waitForAccount(second)
-        openMenu("Switch to \(first)")
+        openAccounts("Switch to \(first)")
         waitForAccount(first)
         app.terminate()
         let control = try controlURL()
@@ -50,13 +52,12 @@ final class LoginTests: XCTestCase {
         app.launchEnvironment["ENTE_API_ORIGIN"] = control.absoluteString
         app.launch()
         waitForAccount(first)
-        openMenu("Settings")
-        app.buttons["Active sessions"].tap()
+        openAccounts("Active sessions")
         let switchAccount = app.buttons["Switch to \(second)"]
         XCTAssertTrue(switchAccount.waitForExistence(timeout: 10))
         switchAccount.tap()
         waitForAccount(second)
-        openMenu("Log in again as \(first)")
+        openAccounts("Log in again as \(first)")
         submitPassword()
         waitForAccount(first)
         app.launchEnvironment["ENTE_API_ORIGIN"] = environment["ENTE_TEST_API_ORIGIN"]
@@ -68,8 +69,7 @@ final class LoginTests: XCTestCase {
         XCTAssertTrue(choose.waitForExistence(timeout: 10))
         choose.tap()
         waitForAccount(second)
-        openMenu("Settings")
-        app.buttons["Active sessions"].tap()
+        openAccounts("Active sessions")
         XCTAssertTrue(app.staticTexts["This device"].waitForExistence(timeout: 10))
         app.buttons["Back"].tap()
         confirmLogout()
@@ -80,13 +80,13 @@ final class LoginTests: XCTestCase {
         verifySignedOutAfterRelaunch()
     }
 
-    private func openMenu(_ action: String) {
-        app.buttons["Open menu"].tap()
+    private func openAccounts(_ action: String) {
+        app.buttons["Accounts"].tap()
         app.buttons[action].tap()
     }
 
     private func logout() {
-        openMenu("Settings")
+        app.buttons["Accounts"].tap()
         confirmLogout()
     }
 

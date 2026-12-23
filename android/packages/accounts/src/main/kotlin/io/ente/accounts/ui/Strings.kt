@@ -30,6 +30,7 @@ internal object Strings {
 
     const val password = "Password"
     const val confirmPassword = "Confirm password"
+
     const val passwordsMatch = "Passwords match"
     const val passwordsDontMatch = "Passwords don't match"
     const val weakStrength = "Weak"
@@ -53,6 +54,7 @@ internal object Strings {
         "If you forget your password, the only way you can recover your data is with this key."
     const val recoveryKeySaveDescription =
         "We don't store this key, please save this 24 word key in a safe place."
-    const val copyRecoveryKey = "Copy recovery key"
-    const val saveKey = "Save key"
+    const val copyKey = "Copy"
+    const val keyCopied = "Copied"
+    const val saveKey = "Save"
 }

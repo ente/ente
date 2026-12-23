@@ -8,8 +8,9 @@ final class AccountModel: ObservableObject {
         willSet { authentication?.retire() }
     }
     @Published private(set) var loading = false
-    @Published var error: Failure?
-    @Published var revocationFailed = false
+    @Published private(set) var error: Failure?
+    // TODO: Persist this in the app preference store once it is settled, not in the login store.
+    @Published private(set) var showsNewRecoveryKey = false
     private let store: LoginStore
     private let server: String?
 
@@ -19,6 +20,7 @@ final class AccountModel: ObservableObject {
     }
 
     var logins: [SavedLogin] { snapshot?.logins ?? [] }
+    var hasAccounts: Bool { !logins.isEmpty || snapshot?.signup != nil }
     var activeLogin: SavedLogin? {
         logins.first { $0.id == snapshot?.selected && !$0.paused }
     }
@@ -30,19 +32,27 @@ final class AccountModel: ObservableObject {
 
     func restore() async { await update() }
 
-    func finishAuthentication(_ form: Authentication) async {
+    private func finishAuthentication(_ form: Authentication) async {
         guard authentication === form else { return }
         await update {
-            if let id = form.resumedLoginID, id != snapshot?.selected {
+            if form.mode == .login, let id = form.resumedID, id != snapshot?.selected {
                 try await store.select(id)
             }
         }
+        showsNewRecoveryKey = form.mode == .signup
     }
 
     func closeForm() {
         authentication = nil
         Task { await restore() }
     }
+
+    func changeEmail() {
+        guard let form = authentication else { return }
+        startForm(mode: form.mode, email: form.state.email)
+    }
+
+    func dismissError() { error = nil }
 
     func devices(for login: SavedLogin) async throws -> [DeviceSession] {
         do {
@@ -59,11 +69,9 @@ final class AccountModel: ObservableObject {
         try await store.recoveryWords(login.id)
     }
 
-    func addAccount() {
-        error = nil
-        authentication = Authentication(
-            store: store, server: server, allowsSignup: snapshot?.signup == nil)
-    }
+    func dismissNewRecoveryKey() { showsNewRecoveryKey = false }
+
+    func addAccount() { startForm() }
 
     func reauthenticate(_ login: SavedLogin) {
         addAccount()
@@ -95,24 +103,36 @@ final class AccountModel: ObservableObject {
         await update {
             guard let revocation = try await store.logout(id) else { return }
             Task {
-                do { try await revocation.value } catch { revocationFailed = true }
+                do { try await revocation.value } catch {
+                    self.error = Failure(
+                        message: Strings.revocationFailed, damagedLogin: nil)
+                }
             }
         }
+    }
+
+    private func startForm(mode: Authentication.Mode = .login, email: String = "") {
+        authentication = Authentication(
+            store: store, server: server, allowsSignup: snapshot?.signup == nil, mode: mode,
+            email: email
+        ) { [weak self] form in Task { await self?.finishAuthentication(form) } }
     }
 
     private func update(_ operation: () async throws -> Void = {}) async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
-        authentication = nil
         error = nil
         do {
             try await operation()
-            snapshot = nil
-            let next = try await store.snapshot()
-            snapshot = next
-            if next.logins.isEmpty && next.signup == nil { addAccount() }
+            do { snapshot = try await store.snapshot() } catch {
+                snapshot = nil
+                throw error
+            }
+            authentication = nil
+            if !hasAccounts { addAccount() }
         } catch {
+            authentication = nil
             self.error = Failure(message: Self.storageMessage(error), damagedLogin: nil)
         }
     }

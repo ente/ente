@@ -20,8 +20,6 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
     var snapshot by mutableStateOf<AccountSnapshot?>(null)
         private set
 
-    var revocationFailed by mutableStateOf(false)
-
     var loading by mutableStateOf(false)
         private set
 
@@ -29,6 +27,13 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
 
     var error by mutableStateOf<Failure?>(null)
         private set
+
+    // TODO: Persist this in the app preference store once it is settled, not in the login store.
+    var showsNewRecoveryKey by mutableStateOf(false)
+        private set
+
+    val hasAccounts: Boolean
+        get() = snapshot?.let { it.logins.isNotEmpty() || it.signup != null } == true
 
     val activeLogin: SavedLogin?
         get() = snapshot?.let { state ->
@@ -41,11 +46,11 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
 
     fun restore() = update()
 
-    fun finishAuthentication(form: Authentication) {
-        if (authentication !== form) return
-        update {
-            val id = form.resumedLoginId
-            if (id != null && id != snapshot?.selected) store.select(id)
+    private fun finishAuthentication(form: Authentication) = update {
+        val id = form.resumedId
+        when {
+            form.mode == Authentication.Mode.Signup -> showsNewRecoveryKey = true
+            id != null && id != snapshot?.selected -> store.select(id)
         }
     }
 
@@ -59,15 +64,38 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
 
     suspend fun recoveryWords(login: SavedLogin): String = store.recoveryWords(login.id)
 
-    fun addAccount() {
+    fun dismissNewRecoveryKey() {
+        showsNewRecoveryKey = false
+    }
+
+    fun closeForm() {
         authentication?.retire()
-        error = null
+        authentication = null
+        restore()
+    }
+
+    fun changeEmail() {
+        val form = authentication ?: return
+        startForm(form.mode, form.state.value.email)
+    }
+
+    fun addAccount() = startForm()
+
+    private fun startForm(
+        mode: Authentication.Mode = Authentication.Mode.Login,
+        email: String = "",
+    ) {
+        if (loading) return
+        authentication?.retire()
         authentication =
             Authentication(
                 store,
                 viewModelScope,
                 server,
                 allowsSignup = snapshot?.signup == null,
+                mode,
+                email,
+                ::finishAuthentication,
             )
     }
 
@@ -99,7 +127,7 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
             try {
                 revocation.await()
             } catch (_: AuthenticationException) {
-                revocationFailed = true
+                error = Failure(Strings.revocationFailed)
             }
         }
     }
@@ -115,21 +143,24 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
     private fun update(operation: suspend () -> Unit = {}) {
         if (loading) return
         loading = true
-        authentication?.retire()
-        authentication = null
         error = null
         viewModelScope.launch {
             try {
                 operation()
-                snapshot = null
-                val next = store.snapshot()
-                snapshot = next
-                if (next.logins.isEmpty() && next.signup == null) addAccount()
+                snapshot =
+                    try {
+                        store.snapshot()
+                    } catch (failure: AuthenticationException) {
+                        snapshot = null
+                        throw failure
+                    }
             } catch (failure: AuthenticationException) {
                 error = Failure(failure.storageMessage)
-            } finally {
-                loading = false
             }
+            authentication?.retire()
+            authentication = null
+            loading = false
+            if (snapshot != null && !hasAccounts) addAccount()
         }
     }
 }
@@ -151,5 +182,6 @@ internal val AuthenticationException.storageMessage: String
             is AuthenticationException.IdentityMismatch,
             is AuthenticationException.Storage,
             is AuthenticationException.Cancelled,
+            is AuthenticationException.Offline,
             is AuthenticationException.Unavailable -> Strings.savedAccountsUnavailable
         }

@@ -142,13 +142,6 @@ impl Signup {
             .map(|keys| keys.attributes.public_key.as_str())
     }
 
-    pub fn recovery_key(&self) -> Result<Option<String>> {
-        self.keys
-            .as_ref()
-            .map(|keys| get_recovery_key(&Key::try_from_slice(&keys.master_key)?, &keys.attributes))
-            .transpose()
-    }
-
     pub async fn finish(&self, client: &AccountsClient) -> Result<AuthenticatedAccount> {
         let keys = self
             .keys

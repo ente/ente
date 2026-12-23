@@ -28,23 +28,21 @@ public struct Checkmark: View {
             isOn.toggle()
         } label: {
             LabeledControl(showsLabel ? label : nil, subtitle: subtitle) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                Circle()
                     .fill(fill)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(
-                                isOn ? fill : (enabled ? palette.mutedText : palette.faintBorder),
-                                lineWidth: 1,
-                            )
+                        Circle().strokeBorder(
+                            isOn ? fill : (enabled ? palette.hintText : palette.faintBorder),
+                            lineWidth: 1.5)
                     }
                     .overlay {
                         if isOn {
                             Glyph.checkRounded.image.resizable().scaledToFit()
-                                .frame(width: 12, height: 12)
+                                .frame(width: 14, height: 14)
                                 .foregroundStyle(palette.onPrimary)
                         }
                     }
-                    .frame(width: 16, height: 16)
+                    .frame(width: 24, height: 24)
             }
             .contentShape(Rectangle())
         }
