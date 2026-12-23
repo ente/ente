@@ -1,1 +1,0 @@
-- Made signup more reliable on unstable connections.
