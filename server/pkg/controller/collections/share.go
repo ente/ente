@@ -391,7 +391,7 @@ func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollec
 		role = ente.COLLABORATOR
 	}
 	_, joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey,
-		req.PQEncryptedKey, role, time.Microseconds(), collection.Owner.ID, false, true)
+		req.PQEncryptedKey, role, time.Microseconds(), userID, false, true)
 	if joinErr != nil {
 		return stacktrace.Propagate(joinErr, "")
 	}
