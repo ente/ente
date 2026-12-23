@@ -278,7 +278,7 @@ func TestCollectionShareDecisions(t *testing.T) {
 	authMiddleware := &middleware.AuthMiddleware{UserAuthRepo: userAuthRepo, Cache: cache.New(time.Minute, time.Minute)}
 	userRepo := &repo.UserRepository{DB: db, HashingKey: testutil.HashingKey(), SecretEncryptionKey: testutil.SecretEncryptionKey()}
 	h := &CollectionHandler{Controller: &collections.CollectionController{
-		CollectionRepo: collectionRepo, AccessCtrl: access.NewAccessController(collectionRepo, nil),
+		CollectionRepo: collectionRepo, UserRepo: userRepo, AccessCtrl: access.NewAccessController(collectionRepo, nil),
 		UserLookup: controller.NewUserLookupController(userRepo, nil), PushCtrl: &controller.PushController{},
 		CastRepo: &castrepo.Repository{DB: db},
 	}}
@@ -287,6 +287,8 @@ func TestCollectionShareDecisions(t *testing.T) {
 	storage.POST("/share", h.Share)
 	storage.POST("/unshare", h.UnShare)
 	storage.GET("/file", h.GetFile)
+	storage.POST("/leave/:collectionID", h.Leave)
+	storage.PUT("/sharee-magic-metadata", h.ShareeMagicMetadataUpdate)
 	storage.POST("/share-requests/accept", h.AcceptCollectionShareRequest)
 	storage.POST("/share-requests/decline", h.DeclineCollectionShareRequest)
 	storage.GET("/v2", h.GetV2)
@@ -304,15 +306,16 @@ func TestCollectionShareDecisions(t *testing.T) {
 		return recorder.Body.String()
 	}
 
+	type syncResponse struct {
+		Collections   []ente.Collection
+		PendingShares []ente.PendingCollectionShare
+	}
 	var since int64
 	checkSync := func(wantInviters map[int64]int64, wantDeleted map[int64]bool) {
 		t.Helper()
 		path := fmt.Sprintf("v2?sinceTime=%d&includePendingShares=true", since)
 		body := request(recipient, http.MethodGet, path, "", ente.Photos, http.StatusOK)
-		var sync struct {
-			Collections   []ente.Collection
-			PendingShares []ente.PendingCollectionShare
-		}
+		var sync syncResponse
 		require.NoError(t, json.Unmarshal([]byte(body), &sync))
 		require.NotNil(t, sync.PendingShares)
 		require.Len(t, sync.PendingShares, len(wantInviters))
@@ -346,6 +349,11 @@ func TestCollectionShareDecisions(t *testing.T) {
 	request(recipient, http.MethodGet, firstFile, "", ente.Photos, http.StatusForbidden)
 	request(recipient, http.MethodGet, secondFile, "", ente.Photos, http.StatusForbidden)
 
+	request(recipient, http.MethodPost, fmt.Sprintf("leave/%d", first), "", ente.Photos, http.StatusOK)
+	metadata := fmt.Sprintf(`{"id":%d,"magicMetadata":{"version":1,"count":1,"data":"data","header":"header"}}`, first)
+	request(recipient, http.MethodPut, "sharee-magic-metadata", metadata, ente.Photos, http.StatusNotFound)
+	checkSync(map[int64]int64{first: owner, second: admin}, map[int64]bool{})
+
 	locker, lockerFile := createAlbum(ente.Locker)
 	require.JSONEq(t, sharees, request(owner, http.MethodPost, "share", fmt.Sprintf(invite, locker), ente.Locker, http.StatusOK))
 	request(recipient, http.MethodGet, lockerFile, "", ente.Locker, http.StatusOK)
@@ -374,6 +382,29 @@ func TestCollectionShareDecisions(t *testing.T) {
 	request(recipient, http.MethodPost, "share-requests/decline", decision, ente.Locker, http.StatusForbidden)
 	request(recipient, http.MethodPost, "share-requests/accept", `{}`, ente.Photos, http.StatusBadRequest)
 	require.Empty(t, request(recipient, http.MethodPost, "share-requests/accept", accept, ente.Photos, http.StatusOK))
+
+	require.NoError(t, userRepo.SetKeyAttributes(recipient, ente.KeyAttributes{
+		KEKSalt: "salt", EncryptedKey: "key", KeyDecryptionNonce: "nonce", PublicKey: "public-key",
+		EncryptedSecretKey: "secret-key", SecretKeyDecryptionNonce: "secret-nonce", MemLimit: 1, OpsLimit: 1,
+	}))
+	_, publicKey := testutil.PQKeyPair(t)
+	_, err = userRepo.SetPQKeyAttributesIfAbsent(recipient, ente.PQKeyAttributes{
+		PublicKey: publicKey, EncryptedSecretKey: "pq-secret-key", SecretKeyDecryptionNonce: "pq-secret-nonce",
+	})
+	require.NoError(t, err)
+	path := fmt.Sprintf("v2?sinceTime=%d&includePendingShares=true&pq=true", since)
+	body := request(recipient, http.MethodGet, path, "", ente.Photos, http.StatusOK)
+	var sync syncResponse
+	require.NoError(t, json.Unmarshal([]byte(body), &sync))
+	require.Len(t, sync.Collections, 1)
+	require.Equal(t, first, sync.Collections[0].ID)
+	require.Empty(t, sync.Collections[0].EncryptedKey)
+	require.NotEmpty(t, sync.Collections[0].PQWrappedEncryptedKey)
+	require.Len(t, sync.PendingShares, 1)
+	require.Equal(t, second, sync.PendingShares[0].ID)
+	require.Empty(t, sync.PendingShares[0].EncryptedKey)
+	require.NotEmpty(t, sync.PendingShares[0].PQWrappedEncryptedKey)
+
 	require.Empty(t, request(recipient, http.MethodPost, "share-requests/decline", decision, ente.Photos, http.StatusOK))
 	checkSync(map[int64]int64{}, map[int64]bool{first: false, second: true})
 	request(recipient, http.MethodGet, firstFile, "", ente.Photos, http.StatusOK)

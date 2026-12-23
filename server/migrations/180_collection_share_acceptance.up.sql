@@ -10,3 +10,5 @@ CREATE TABLE collection_share_auto_accept (
     PRIMARY KEY (recipient_user_id, inviter_user_id),
     CHECK (recipient_user_id <> inviter_user_id)
 );
+
+CREATE INDEX collection_share_auto_accept_inviter_idx ON collection_share_auto_accept (inviter_user_id);

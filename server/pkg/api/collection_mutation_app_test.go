@@ -358,21 +358,21 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 	}
 
 	t.Run("photos/join_existing_share", func(t *testing.T) {
-		invite := func(status string) int64 {
+		invite := func(status string, role ente.CollectionParticipantRole) int64 {
 			t.Helper()
 			album, err := collectionRepo.Create(ente.Collection{Owner: ente.CollectionUser{ID: ownerID}, App: string(ente.Photos),
 				Type: "album", EncryptedKey: "key", KeyDecryptionNonce: "nonce", Name: "album", UpdationTime: 1})
 			require.NoError(t, err)
 			_, err = db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
 				acceptance_status, encrypted_key, role_type, shared_at, updation_time)
-				VALUES ($1, $2, $3, $4, $5, 'original-key', 'ADMIN', 1, 1)`, album.ID, ownerID, memberID, adminID, status)
+				VALUES ($1, $2, $3, $4, $5, 'original-key', $6, 1, 1)`, album.ID, ownerID, memberID, adminID, status, role)
 			require.NoError(t, err)
 			return album.ID
 		}
-		join := func(id int64) {
+		join := func(id int64, enableCollect bool) {
 			t.Helper()
 			token := fmt.Sprintf("link-%d", id)
-			require.NoError(t, linkRepo.Insert(t.Context(), id, token, 0, 1, false, false, nil))
+			require.NoError(t, linkRepo.Insert(t.Context(), id, token, 0, 1, enableCollect, false, nil))
 			body := fmt.Sprintf(`{"collectionID":%d,"encryptedKey":"%s"}`, id, key)
 			req := httptest.NewRequest(http.MethodPost, "/collections/join-link", strings.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
@@ -383,11 +383,11 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 			router.ServeHTTP(response, req)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
-		other := invite("PENDING")
+		other := invite("PENDING", ente.ADMIN)
 		before := snapshot(other)
 		for _, status := range []string{"PENDING", "ACCEPTED"} {
-			id := invite(status)
-			join(id)
+			id := invite(status, ente.ADMIN)
+			join(id, false)
 			role, err := collectionRepo.GetCollectionShareeRole(id, memberID)
 			require.NoError(t, err)
 			require.Equal(t, ente.ADMIN, *role)
@@ -401,10 +401,16 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 				require.Equal(t, ownerID, inviter)
 				require.Greater(t, sharedAt, int64(1))
 			}
+
+			viewer := invite(status, ente.VIEWER)
+			join(viewer, true)
+			role, err = collectionRepo.GetCollectionShareeRole(viewer, memberID)
+			require.NoError(t, err)
+			require.Equal(t, ente.COLLABORATOR, *role)
 		}
-		removed := invite("ACCEPTED")
+		removed := invite("ACCEPTED", ente.ADMIN)
 		require.NoError(t, collectionRepo.UnShare(removed, memberID))
-		join(removed)
+		join(removed, false)
 		role, err := collectionRepo.GetCollectionShareeRole(removed, memberID)
 		require.NoError(t, err)
 		require.Equal(t, ente.VIEWER, *role)

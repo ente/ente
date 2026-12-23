@@ -138,7 +138,10 @@ func TestGetPendingCollectionShares(t *testing.T) {
 
 	direct := invite(owner, owner, recipient)
 	byAdmin := invite(owner, admin, recipient)
-	_, err := db.Exec(`UPDATE collections SET name = NULL, encrypted_name = 'encrypted-name',
+	_, err := db.Exec(`UPDATE collections SET encrypted_name = 'old-name', name_decryption_nonce = 'old-nonce'
+		WHERE collection_id = $1`, direct)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE collections SET name = NULL, encrypted_name = 'encrypted-name',
 		name_decryption_nonce = 'nonce', updation_time = 4 WHERE collection_id = $1`, byAdmin)
 	require.NoError(t, err)
 	_, err = db.Exec(`UPDATE collection_shares SET encrypted_key = NULL, pq_encrypted_key = 'pq-key',

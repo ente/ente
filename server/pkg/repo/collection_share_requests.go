@@ -66,6 +66,10 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 			&share.Owner.ID, &ownerEmail, &ownerNonce, &share.InvitedBy.ID, &inviterEmail, &inviterNonce); err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
+		if share.Name != "" {
+			share.EncryptedName = ""
+			share.NameDecryptionNonce = ""
+		}
 		share.Owner.Email, err = crypto.Decrypt(ownerEmail, repo.SecretEncryptionKey, ownerNonce)
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "failed to decrypt owner email")
