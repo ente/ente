@@ -19,13 +19,18 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
     public static let defaultBatchSize = 500
 
     private let photoLibrary: PHPhotoLibrary
+    private let permissions: MediaPermissionManager
     private let workQueue = DispatchQueue(
         label: "io.ente.devicemedia.cloud-identifiers",
         qos: .utility
     )
 
-    public init(photoLibrary: PHPhotoLibrary = .shared()) {
+    public init(
+        photoLibrary: PHPhotoLibrary = .shared(),
+        permissions: MediaPermissionManager = MediaPermissionManager()
+    ) {
         self.photoLibrary = photoLibrary
+        self.permissions = permissions
     }
 
     public func resolveCloudIdentifiers(
@@ -47,6 +52,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 on: workQueue
             ) { cancel in
                 try cancel.throwIfCancelled()
+                try self.requireReadAccess()
                 let mappings = self.photoLibrary.cloudIdentifierMappings(forLocalIdentifiers: chunk)
                 var mapped: [String: CloudIdentifierLookup] = [:]
                 mapped.reserveCapacity(chunk.count)
@@ -68,6 +74,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 output[key] = value
             }
         }
+        try requireReadAccess()
         return output
     }
 
@@ -90,12 +97,22 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 on: workQueue
             ) { cancel in
                 try cancel.throwIfCancelled()
-                let objects = chunk.map { PHCloudIdentifier(stringValue: $0) }
-                let mappings = self.photoLibrary.localIdentifierMappings(for: objects)
+                try self.requireReadAccess()
                 var mapped: [String: LocalIdentifierLookup] = [:]
-                mapped.reserveCapacity(objects.count)
-                for cloudObject in objects {
-                    let key = cloudObject.stringValue
+                mapped.reserveCapacity(chunk.count)
+                var valid: [(String, PHCloudIdentifier)] = []
+                valid.reserveCapacity(chunk.count)
+                for key in chunk {
+                    if let identifier = Self.deserialize(key) {
+                        valid.append((key, identifier))
+                    } else {
+                        mapped[key] = .failed(
+                            .invalidInput(reason: "Invalid PhotoKit cloud identifier"))
+                    }
+                }
+                guard !valid.isEmpty else { return mapped }
+                let mappings = self.photoLibrary.localIdentifierMappings(for: valid.map(\.1))
+                for (key, cloudObject) in valid {
                     guard let result = mappings[cloudObject] else {
                         mapped[key] = .notFound
                         continue
@@ -113,7 +130,20 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 output[key] = value
             }
         }
+        try requireReadAccess()
         return output
+    }
+
+    private func requireReadAccess() throws {
+        let access = permissions.currentPermissions().readAccess
+        guard access.canRead else {
+            throw DeviceMediaError.permissionDenied(readAccess: access)
+        }
+    }
+
+    private static func deserialize(_ value: String) -> PHCloudIdentifier? {
+        // The legacy initializer can return nil despite its nonoptional signature.
+        return PHCloudIdentifier(stringValue: value)
     }
 
     private static func mapCloudFailure(_ error: Error) -> CloudIdentifierLookup {

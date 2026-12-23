@@ -36,7 +36,10 @@ public final class DeviceMediaLibrary: @unchecked Sendable {
         self.permissions = permissionManager
         self.scanner = LibraryScanner(photoLibrary: photoLibrary, permissions: permissionManager)
         self.observer = changeObserver
-        self.cloudIdentifiers = CloudIdentifierResolver(photoLibrary: photoLibrary)
+        self.cloudIdentifiers = CloudIdentifierResolver(
+            photoLibrary: photoLibrary,
+            permissions: permissionManager
+        )
         self.staging = stagingArea
         self.acquisition = ResourceAcquisition(
             stagingArea: stagingArea,
