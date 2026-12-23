@@ -87,6 +87,19 @@ public final class MediaPermissionManager: @unchecked Sendable {
         observeState(forceAdvanceOnLimited: false, forceAdvance: false)
     }
 
+    @discardableResult
+    func requireReadAccess(revision: UInt64? = nil) throws -> UInt64 {
+        let state = currentState()
+        let access = state.permissions.readAccess
+        guard access.canRead else {
+            throw DeviceMediaError.permissionDenied(readAccess: access)
+        }
+        if let revision, revision != state.visibilityRevision {
+            throw DeviceMediaError.cancelled
+        }
+        return state.visibilityRevision
+    }
+
     public func currentPermissions() -> MediaPermissions {
         currentState().permissions
     }

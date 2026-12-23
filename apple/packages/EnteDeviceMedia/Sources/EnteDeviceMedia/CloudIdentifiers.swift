@@ -39,6 +39,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
     ) async throws -> [String: CloudIdentifierLookup] {
         let unique = Array(Set(localIdentifiers))
         guard !unique.isEmpty else { return [:] }
+        let revision = try permissions.requireReadAccess()
         let chunkSize = max(1, batchSize)
 
         var output: [String: CloudIdentifierLookup] = [:]
@@ -52,7 +53,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 on: workQueue
             ) { cancel in
                 try cancel.throwIfCancelled()
-                try self.requireReadAccess()
+                try self.permissions.requireReadAccess(revision: revision)
                 let mappings = self.photoLibrary.cloudIdentifierMappings(forLocalIdentifiers: chunk)
                 var mapped: [String: CloudIdentifierLookup] = [:]
                 mapped.reserveCapacity(chunk.count)
@@ -74,7 +75,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 output[key] = value
             }
         }
-        try requireReadAccess()
+        try permissions.requireReadAccess(revision: revision)
         return output
     }
 
@@ -84,6 +85,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
     ) async throws -> [String: LocalIdentifierLookup] {
         let unique = Array(Set(cloudIdentifiers))
         guard !unique.isEmpty else { return [:] }
+        let revision = try permissions.requireReadAccess()
         let chunkSize = max(1, batchSize)
 
         var output: [String: LocalIdentifierLookup] = [:]
@@ -97,7 +99,7 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 on: workQueue
             ) { cancel in
                 try cancel.throwIfCancelled()
-                try self.requireReadAccess()
+                try self.permissions.requireReadAccess(revision: revision)
                 var mapped: [String: LocalIdentifierLookup] = [:]
                 mapped.reserveCapacity(chunk.count)
                 var valid: [(String, PHCloudIdentifier)] = []
@@ -130,15 +132,8 @@ public final class CloudIdentifierResolver: @unchecked Sendable {
                 output[key] = value
             }
         }
-        try requireReadAccess()
+        try permissions.requireReadAccess(revision: revision)
         return output
-    }
-
-    private func requireReadAccess() throws {
-        let access = permissions.currentPermissions().readAccess
-        guard access.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: access)
-        }
     }
 
     private static func deserialize(_ value: String) -> PHCloudIdentifier? {
