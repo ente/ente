@@ -91,7 +91,7 @@ public class ThumbnailLoader(
         }
         val strict = workload != MediaWorkload.INTERACTIVE
         if (!strict) {
-            // Grid hits use the caller's snapshot. Evict changed IDs when reconciling MediaStore.
+            // Grid cache hits trust the caller's snapshot.
             cachedThumbnail(asset, targetSize)?.let {
                 return it
             }

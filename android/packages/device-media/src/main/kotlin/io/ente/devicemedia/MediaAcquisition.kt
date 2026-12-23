@@ -101,7 +101,7 @@ public class MediaAcquisition(
     private class ReadCancelled(val reason: DeviceMediaException) :
         CancellationException(reason.message)
 
-    // The library closes the descriptor when the block returns.
+    // Leave the descriptor open for post-read checks.
     public suspend fun <T> withOwnedFileDescriptor(
         identity: DeviceAssetIdentity,
         options: MediaReadOptions = MediaReadOptions(),

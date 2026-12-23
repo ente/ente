@@ -100,7 +100,6 @@ public struct LibraryScanCheckpoint: Sendable, Codable, Hashable {
 }
 
 public enum ScanUnseenPolicy: String, Sendable, Codable, Hashable {
-    // Even with full access, Photos can hide assets from fetches.
     case markDeletedOrHidden
     case markAccessLost
 }

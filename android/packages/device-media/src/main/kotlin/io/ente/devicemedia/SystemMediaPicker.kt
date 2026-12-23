@@ -236,7 +236,6 @@ public class ExternalMediaReader(
             error is SQLiteException ||
             error is UnsupportedOperationException
 
-    // The library closes the descriptor when the block returns.
     public suspend fun <T> withExternalUriDescriptor(
         uri: Uri,
         requireSeekableWholeFile: Boolean = false,
@@ -409,9 +408,7 @@ internal suspend fun <T> withStagedDescriptor(
                             signal.setOnCancelListener {
                                 try {
                                     input.close()
-                                } catch (_: IOException) {
-                                    // Cancellation already owns this stream.
-                                }
+                                } catch (_: IOException) {}
                             }
                             copyBoundedStreamToFile(
                                 staging,

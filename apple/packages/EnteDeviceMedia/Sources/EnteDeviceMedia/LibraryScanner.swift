@@ -344,7 +344,7 @@ public final class LibraryScanner: @unchecked Sendable {
         guard startState.permissions.readAccess.canRead else {
             return .accessLost(readAccess: startState.permissions.readAccess)
         }
-        // .limited PHPersistentChangeToken misses selection swaps, so require full reconciliation.
+        // PhotoKit tokens can miss limited selection changes.
         guard startState.permissions.readAccess == .full else {
             return .requiresFullRescan(reason: .limitedAccessRequiresFullReconciliation)
         }
@@ -448,7 +448,6 @@ public final class LibraryScanner: @unchecked Sendable {
                 includeDerivableSmartAlbums: options.includeDerivableSmartAlbums
             )
 
-            // Chunk changes and revalidate before each emit so revocation cannot advance cursor.
             let assetQuery = AssetQueryOptions(
                 includeAllBurstAssets: options.includeAllBurstAssets,
                 includeHiddenAssets: options.includeHiddenAssets,

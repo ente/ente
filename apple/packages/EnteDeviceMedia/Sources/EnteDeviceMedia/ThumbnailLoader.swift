@@ -265,7 +265,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
         }
 
-        // Grid hits use the caller's snapshot. Refresh it when reconciling PhotoKit changes.
+        // Grid cache hits trust the caller's snapshot.
         if workload == .interactive, let knownSnapshot {
             let key = cacheKey(
                 localIdentifier: localIdentifier,
@@ -822,7 +822,7 @@ private final class SendablePHAsset: @unchecked Sendable {
     }
 }
 
-// PhotoKit may skip callbacks on cancellation. Resume to release the decode permit.
+// PhotoKit may skip callbacks on cancellation.
 private final class ImageRequestBridge<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, Error>?

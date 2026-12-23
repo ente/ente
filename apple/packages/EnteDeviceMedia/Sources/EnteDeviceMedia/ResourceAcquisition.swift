@@ -1004,7 +1004,6 @@ private actor ExportCoordinator {
         let key = entry.key
         var allocatedDir: URL?
 
-        // Promote queued background/AI wait to interactiveGate if an interactive waiter joins.
         var acquiredGate: AsyncConcurrencyGate?
         var slotWorkload = entry.highestWorkload
         while acquiredGate == nil {
