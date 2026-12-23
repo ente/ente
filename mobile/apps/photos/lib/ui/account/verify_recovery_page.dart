@@ -90,25 +90,29 @@ class _VerifyRecoveryPageState extends State<VerifyRecoveryPage> {
         if (!mounted) return;
         Navigator.of(context).pop();
       } else {
-        throw Exception("recovery key didn't match");
+        _logger.info("Recovery key verification input did not match");
+        await dialog.hide();
+        await _showInvalidRecoveryKeyDialog();
       }
     } catch (e, s) {
       _logger.severe("failed to verify recovery key", e, s);
       await dialog.hide();
-      if (!mounted) return;
-      final String errMessage = context.strings.invalidRecoveryKey;
-      if (!mounted) return;
-      final result = await showChoiceDialog(
-        context,
-        title: context.strings.invalidKey,
-        body: errMessage,
-        firstButtonLabel: context.strings.tryAgain,
-        secondButtonLabel: context.strings.viewRecoveryKey,
-        secondButtonAction: ButtonAction.second,
-      );
-      if (result?.action == ButtonAction.second) {
-        await _onViewRecoveryKeyClick();
-      }
+      await _showInvalidRecoveryKeyDialog();
+    }
+  }
+
+  Future<void> _showInvalidRecoveryKeyDialog() async {
+    if (!mounted) return;
+    final result = await showChoiceDialog(
+      context,
+      title: context.strings.invalidKey,
+      body: context.strings.invalidRecoveryKey,
+      firstButtonLabel: context.strings.tryAgain,
+      secondButtonLabel: context.strings.viewRecoveryKey,
+      secondButtonAction: ButtonAction.second,
+    );
+    if (result?.action == ButtonAction.second) {
+      await _onViewRecoveryKeyClick();
     }
   }
 
