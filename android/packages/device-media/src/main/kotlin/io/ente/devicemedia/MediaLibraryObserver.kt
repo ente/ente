@@ -15,6 +15,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
 public data class MediaChangeSignal(
@@ -41,7 +42,28 @@ public class MediaLibraryObserver(
 ) {
     private val contentResolver: ContentResolver = context.applicationContext.contentResolver
 
-    public fun changes(): Flow<MediaChangeSignal> = callbackFlow {
+    public fun changes(): Flow<MediaChangeSignal> = flow {
+        var expected = 0L
+        notifications().collect { (sequence, signal) ->
+            if (sequence != expected) {
+                // Dropped notifications may refer to any volume.
+                emit(
+                    MediaChangeSignal(
+                        uris = emptyList(),
+                        flags = 0,
+                        hintedMediaStoreIds = emptyList(),
+                        requiresVolumeRefresh = true,
+                        visibilityRevision = signal.visibilityRevision,
+                    )
+                )
+            }
+            expected = sequence + 1
+            emit(signal)
+        }
+    }
+
+    private fun notifications(): Flow<Pair<Long, MediaChangeSignal>> = callbackFlow {
+        var sequence = 0L
         val thread = HandlerThread("ente-device-media-observer").apply { start() }
         val handler = Handler(thread.looper)
         val observer =
@@ -73,13 +95,14 @@ public class MediaLibraryObserver(
                         }
                     }
                     trySend(
-                        MediaChangeSignal(
-                            uris = uris,
-                            flags = flags,
-                            hintedMediaStoreIds = hintedIds,
-                            requiresVolumeRefresh = requiresRefresh,
-                            visibilityRevision = revision,
-                        )
+                        sequence++ to
+                            MediaChangeSignal(
+                                uris = uris,
+                                flags = flags,
+                                hintedMediaStoreIds = hintedIds,
+                                requiresVolumeRefresh = requiresRefresh,
+                                visibilityRevision = revision,
+                            )
                     )
                 }
             }
