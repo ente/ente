@@ -11,6 +11,7 @@ extension PHPhotoLibrary {
     }
 
     func commitChanges(_ changes: @escaping () -> Void) async throws {
+        if Task.isCancelled { throw DeviceMediaError.cancelled }
         try await withCheckedThrowingContinuation {
             (continuation: CheckedContinuation<Void, Error>) in
             performChanges(changes) { success, error in

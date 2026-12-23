@@ -64,10 +64,7 @@ public final class LibraryScanner: @unchecked Sendable {
     public func fetchAlbums(options: AlbumQueryOptions = AlbumQueryOptions()) async throws
         -> [DeviceAlbum]
     {
-        let access = permissions.currentPermissions().readAccess
-        guard access.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: access)
-        }
+        let revision = try permissions.requireReadAccess()
         return try await runCancellableOffMain(on: workQueue) { cancel in
             try cancel.throwIfCancelled()
             let collections = try self.collectAssetCollections(options: options, cancel: cancel)
@@ -100,6 +97,7 @@ public final class LibraryScanner: @unchecked Sendable {
                     )
                 )
             }
+            try self.permissions.requireReadAccess(revision: revision)
             return albums
         }
     }
@@ -713,41 +711,33 @@ public final class LibraryScanner: @unchecked Sendable {
         options: AssetQueryOptions = AssetQueryOptions()
     ) async throws -> AssetReconciliationResult {
         let state = permissions.currentState()
-        let readAccess = state.permissions.readAccess
-        let unique = Array(Set(localIdentifiers))
-        guard !unique.isEmpty else {
-            return AssetReconciliationResult(
-                readAccess: readAccess,
-                visibilityRevision: state.visibilityRevision,
-                entries: [:]
+        let unique = Set(localIdentifiers)
+        let presentAssets: [String: DeviceAsset]?
+        do {
+            presentAssets = try await fetchAssets(
+                localIdentifiers: localIdentifiers, options: options
             )
+        } catch DeviceMediaError.permissionDenied {
+            presentAssets = nil
+        } catch DeviceMediaError.cancelled
+            where permissions.currentState().visibilityRevision != state.visibilityRevision
+        {
+            presentAssets = nil
         }
-        guard readAccess.canRead else {
-            var entries: [String: AssetReconciliationState] = [:]
-            entries.reserveCapacity(unique.count)
-            for id in unique {
-                entries[id] = .accessLostOrUnselected
-            }
-            return AssetReconciliationResult(
-                readAccess: readAccess,
-                visibilityRevision: state.visibilityRevision,
-                entries: entries
-            )
-        }
-
-        let presentAssets = try await fetchAssets(localIdentifiers: unique, options: options)
         try Task.checkCancellation()
         let endState = permissions.currentState()
         let accessTransitioned =
-            !endState.permissions.readAccess.canRead
-            || endState.permissions.readAccess != readAccess
+            !endState.permissions.canRead
+            || endState.permissions.readAccess != state.permissions.readAccess
             || endState.visibilityRevision != state.visibilityRevision
         var entries: [String: AssetReconciliationState] = [:]
         entries.reserveCapacity(unique.count)
         for id in unique {
-            if accessTransitioned {
+            guard let presentAssets, !accessTransitioned else {
                 entries[id] = .accessLostOrUnselected
-            } else if let asset = presentAssets[id] {
+                continue
+            }
+            if let asset = presentAssets[id] {
                 entries[id] = .present(asset)
             } else if endState.permissions.readAccess == .limited {
                 entries[id] = .accessLostOrUnselected

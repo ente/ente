@@ -84,8 +84,7 @@ public final class AssetLease: @unchecked Sendable {
     public let files: [LeasedResourceFile]
 
     private let lock = NSLock()
-    private var released = false
-    private let onRelease: @Sendable (UUID, UUID) -> Void
+    private var onRelease: (@Sendable (UUID, UUID) -> Void)?
 
     init(
         leaseId: UUID,
@@ -115,12 +114,10 @@ public final class AssetLease: @unchecked Sendable {
 
     public func release() {
         lock.lock()
-        let alreadyReleased = released
-        released = true
+        let release = onRelease
+        onRelease = nil
         lock.unlock()
-
-        guard !alreadyReleased else { return }
-        onRelease(exportId, leaseId)
+        release?(exportId, leaseId)
     }
 }
 

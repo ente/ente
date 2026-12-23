@@ -144,7 +144,7 @@ public final class MediaSaver: @unchecked Sendable {
             expectedByteCount: request.expectedByteCount
         )
 
-        let placeholderBox = LockedValue<String?>(nil)
+        let result = LockedValue<(String, AlbumPlacementOutcome)?>(nil)
         let (targetAlbum, placement) = await resolveAlbum(request.albumIdentifier)
 
         do {
@@ -161,21 +161,18 @@ public final class MediaSaver: @unchecked Sendable {
                     location: request.location
                 )
                 if let placeholder = creation.placeholderForCreatedAsset {
-                    placeholderBox.set(placeholder.localIdentifier)
-                    if let targetAlbum,
-                        let albumChange = PHAssetCollectionChangeRequest(
-                            for: targetAlbum.collection
-                        )
-                    {
-                        albumChange.addAssets([placeholder] as NSArray)
-                    }
+                    result.set(
+                        (
+                            placeholder.localIdentifier,
+                            Self.place(placeholder, in: targetAlbum, placement: placement)
+                        ))
                 }
             }
         } catch {
             throw DeviceMediaError.map(error)
         }
 
-        guard let localId = placeholderBox.get() else {
+        guard let (localId, outcome) = result.get() else {
             throw DeviceMediaError.osError(
                 domain: PHPhotosErrorDomain,
                 code: PHPhotosError.internalError.rawValue,
@@ -186,7 +183,7 @@ public final class MediaSaver: @unchecked Sendable {
         return SavedAssetResult(
             localIdentifier: localId,
             asset: asset,
-            albumPlacement: placement
+            albumPlacement: outcome
         )
     }
 
@@ -222,7 +219,7 @@ public final class MediaSaver: @unchecked Sendable {
             queue: workQueue
         )
 
-        let placeholderBox = LockedValue<String?>(nil)
+        let result = LockedValue<(String, AlbumPlacementOutcome)?>(nil)
         let (targetAlbum, placement) = await resolveAlbum(request.albumIdentifier)
 
         do {
@@ -258,21 +255,18 @@ public final class MediaSaver: @unchecked Sendable {
                     location: request.location
                 )
                 if let placeholder = creation.placeholderForCreatedAsset {
-                    placeholderBox.set(placeholder.localIdentifier)
-                    if let targetAlbum,
-                        let albumChange = PHAssetCollectionChangeRequest(
-                            for: targetAlbum.collection
-                        )
-                    {
-                        albumChange.addAssets([placeholder] as NSArray)
-                    }
+                    result.set(
+                        (
+                            placeholder.localIdentifier,
+                            Self.place(placeholder, in: targetAlbum, placement: placement)
+                        ))
                 }
             }
         } catch {
             throw DeviceMediaError.map(error)
         }
 
-        guard let localId = placeholderBox.get() else {
+        guard let (localId, outcome) = result.get() else {
             throw DeviceMediaError.osError(
                 domain: PHPhotosErrorDomain,
                 code: PHPhotosError.internalError.rawValue,
@@ -283,8 +277,21 @@ public final class MediaSaver: @unchecked Sendable {
         return SavedAssetResult(
             localIdentifier: localId,
             asset: asset,
-            albumPlacement: placement
+            albumPlacement: outcome
         )
+    }
+
+    private static func place(
+        _ placeholder: PHObjectPlaceholder,
+        in album: SendableAlbumCollection?,
+        placement: AlbumPlacementOutcome
+    ) -> AlbumPlacementOutcome {
+        guard let album else { return placement }
+        guard let change = PHAssetCollectionChangeRequest(for: album.collection) else {
+            return .albumNotEditable
+        }
+        change.addAssets([placeholder] as NSArray)
+        return placement
     }
 
     private func ensureCanAdd(override: (() -> Bool)?) throws {

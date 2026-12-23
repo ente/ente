@@ -1,40 +1,10 @@
 import Foundation
 import Photos
 
-public struct DeletionVerificationTarget: Sendable, Hashable {
-    public let localIdentifier: String
-    public let expectedMediaType: DeviceMediaType
-    public let expectedRevisionStamp: String
-    public let expectedResourceKinds: Set<AssetResourceKind>?
-
-    public init(
-        localIdentifier: String,
-        expectedMediaType: DeviceMediaType,
-        expectedRevisionStamp: String,
-        expectedResourceKinds: Set<AssetResourceKind>? = nil
-    ) {
-        self.localIdentifier = localIdentifier
-        self.expectedMediaType = expectedMediaType
-        self.expectedRevisionStamp = expectedRevisionStamp
-        self.expectedResourceKinds = expectedResourceKinds
-    }
-}
-
-public enum DeletionVerificationStatus: Sendable, Hashable {
-    case eligible(DeviceAsset)
-    case missing
-    case notDeletable
-    case sharedOrUncertainLibrary
-    case wrongAssetType(actual: DeviceMediaType)
-    case incompleteLivePhotoPair
-    case metadataDrifted(DeviceAsset)
-}
-
 public struct DeletionBatchOutcome: Sendable, Hashable {
     public let deletedIdentifiers: [String]
     public let missingIdentifiers: [String]
     public let skippedNotDeletableIdentifiers: [String]
-    public let skippedVerification: [String: DeletionVerificationStatus]
     public let remainingIdentifiers: [String]
     public let wasCancelled: Bool
     public let failedBatchError: DeviceMediaError?
@@ -43,7 +13,6 @@ public struct DeletionBatchOutcome: Sendable, Hashable {
         deletedIdentifiers: [String],
         missingIdentifiers: [String],
         skippedNotDeletableIdentifiers: [String],
-        skippedVerification: [String: DeletionVerificationStatus] = [:],
         remainingIdentifiers: [String] = [],
         wasCancelled: Bool,
         failedBatchError: DeviceMediaError? = nil
@@ -51,7 +20,6 @@ public struct DeletionBatchOutcome: Sendable, Hashable {
         self.deletedIdentifiers = deletedIdentifiers
         self.missingIdentifiers = missingIdentifiers
         self.skippedNotDeletableIdentifiers = skippedNotDeletableIdentifiers
-        self.skippedVerification = skippedVerification
         self.remainingIdentifiers = remainingIdentifiers
         self.wasCancelled = wasCancelled
         self.failedBatchError = failedBatchError
@@ -75,7 +43,6 @@ public struct AssetPropertyMutationOutcome: Sendable, Hashable {
 }
 
 public final class MediaMutations: @unchecked Sendable {
-    public static let isFreeUpSpaceEnabled = false
     private static let fetchChunkSize = 1_000
 
     private let photoLibrary: PHPhotoLibrary
@@ -122,20 +89,6 @@ public final class MediaMutations: @unchecked Sendable {
             resolveAlbum: { await self.resolveTargetAlbum(identifier: $0) },
             readbackAsset: { await self.readbackAssetIfAllowed(localIdentifier: $0) }
         )
-    }
-
-    public func verifyForFreeUpSpace(
-        _ targets: [DeletionVerificationTarget]
-    ) async throws -> [String: DeletionVerificationStatus] {
-        let access = permissions.currentPermissions().readAccess
-        guard access.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: access)
-        }
-        guard !targets.isEmpty else { return [:] }
-        return try await runCancellableOffMain(on: workQueue) { cancel in
-            try cancel.throwIfCancelled()
-            return self.verifyTargetsSync(targets)
-        }
     }
 
     public func deleteAssetsManually(
@@ -220,121 +173,6 @@ public final class MediaMutations: @unchecked Sendable {
                 missingIdentifiers: prepared.2,
                 skippedNotDeletableIdentifiers: prepared.3,
                 remainingIdentifiers: prepared.1,
-                wasCancelled: mapped == .cancelled,
-                failedBatchError: mapped == .cancelled ? nil : mapped
-            )
-        }
-    }
-
-    public func deleteVerifiedForFreeUpSpace(
-        targets: [DeletionVerificationTarget]
-    ) async throws -> DeletionBatchOutcome {
-        guard Self.isFreeUpSpaceEnabled else {
-            throw DeviceMediaError.freeUpSpaceNotEnabled
-        }
-        let access = permissions.currentPermissions().readAccess
-        guard access.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: access)
-        }
-        guard !targets.isEmpty else {
-            return DeletionBatchOutcome(
-                deletedIdentifiers: [],
-                missingIdentifiers: [],
-                skippedNotDeletableIdentifiers: [],
-                wasCancelled: false
-            )
-        }
-
-        var uniqueTargets: [DeletionVerificationTarget] = []
-        var seen = Set<String>()
-        for target in targets where seen.insert(target.localIdentifier).inserted {
-            uniqueTargets.append(target)
-        }
-
-        let targetsToVerify = uniqueTargets
-        let verification = try await runCancellableOffMain(on: workQueue) { cancel in
-            try cancel.throwIfCancelled()
-            return self.verifyTargetsSync(targetsToVerify)
-        }
-        var eligibleIds: [String] = []
-        var missing: [String] = []
-        var skippedNotDeletable: [String] = []
-        var skippedVerification: [String: DeletionVerificationStatus] = [:]
-        for target in uniqueTargets {
-            let id = target.localIdentifier
-            guard let status = verification[id] else { continue }
-            switch status {
-            case .eligible:
-                eligibleIds.append(id)
-            case .missing:
-                missing.append(id)
-            case .notDeletable:
-                skippedNotDeletable.append(id)
-            default:
-                skippedVerification[id] = status
-            }
-        }
-        guard !eligibleIds.isEmpty else {
-            return DeletionBatchOutcome(
-                deletedIdentifiers: [],
-                missingIdentifiers: missing,
-                skippedNotDeletableIdentifiers: skippedNotDeletable,
-                skippedVerification: skippedVerification,
-                wasCancelled: false
-            )
-        }
-
-        let idsToDelete = eligibleIds
-        let liveAssets = try await runCancellableOffMain(on: workQueue) {
-            cancel -> [SendableDeletionAsset] in
-            let fetchOptions = PHFetchOptions()
-            fetchOptions.includeAllBurstAssets = true
-            var list: [SendableDeletionAsset] = []
-            for start in stride(from: 0, to: idsToDelete.count, by: Self.fetchChunkSize) {
-                try cancel.throwIfCancelled()
-                let end = min(start + Self.fetchChunkSize, idsToDelete.count)
-                let chunk = Array(idsToDelete[start..<end])
-                let fetched = PHAsset.fetchAssets(
-                    withLocalIdentifiers: chunk,
-                    options: fetchOptions
-                )
-                fetched.enumerateObjects { asset, _, _ in
-                    list.append(SendableDeletionAsset(asset))
-                }
-            }
-            return list
-        }
-        guard !liveAssets.isEmpty else {
-            return DeletionBatchOutcome(
-                deletedIdentifiers: [],
-                missingIdentifiers: missing,
-                skippedNotDeletableIdentifiers: skippedNotDeletable,
-                skippedVerification: skippedVerification,
-                wasCancelled: false
-            )
-        }
-
-        let actualIds = liveAssets.map(\.asset.localIdentifier)
-        let rawAssets = liveAssets.map(\.asset)
-        do {
-            try await photoLibrary.commitChanges {
-                PHAssetChangeRequest.deleteAssets(rawAssets as NSArray)
-            }
-            return DeletionBatchOutcome(
-                deletedIdentifiers: actualIds,
-                missingIdentifiers: missing,
-                skippedNotDeletableIdentifiers: skippedNotDeletable,
-                skippedVerification: skippedVerification,
-                wasCancelled: false
-            )
-        } catch {
-            let mapped = DeviceMediaError.map(error)
-            return DeletionBatchOutcome(
-                deletedIdentifiers: [],
-                missingIdentifiers: missing,
-                skippedNotDeletableIdentifiers: skippedNotDeletable,
-                skippedVerification: skippedVerification,
-                remainingIdentifiers: actualIds,
                 wasCancelled: mapped == .cancelled,
                 failedBatchError: mapped == .cancelled ? nil : mapped
             )
@@ -427,13 +265,20 @@ public final class MediaMutations: @unchecked Sendable {
         }
 
         let rawAssets = fetched.0.map(\.asset)
+        let added = LockedValue(false)
         do {
             try await photoLibrary.commitChanges {
-                PHAssetCollectionChangeRequest(for: targetAlbum.collection)?
-                    .addAssets(rawAssets as NSArray)
+                guard let change = PHAssetCollectionChangeRequest(for: targetAlbum.collection)
+                else { return }
+                change.addAssets(rawAssets as NSArray)
+                added.set(true)
             }
         } catch {
             throw DeviceMediaError.map(error)
+        }
+        guard added.get() else {
+            throw DeviceMediaError.mutationNotSupported(
+                reason: "Album does not permit adding assets")
         }
         return AssetPropertyMutationOutcome(
             updatedIdentifiers: fetched.1,
@@ -514,70 +359,6 @@ public final class MediaMutations: @unchecked Sendable {
             missingIdentifiers: partitioned.2,
             skippedNotEditableIdentifiers: partitioned.3
         )
-    }
-
-    private func verifyTargetsSync(
-        _ targets: [DeletionVerificationTarget]
-    ) -> [String: DeletionVerificationStatus] {
-        let ids = Array(Set(targets.map(\.localIdentifier)))
-        let fetchOptions = PHFetchOptions()
-        fetchOptions.includeAllBurstAssets = true
-        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: fetchOptions)
-
-        var assetsById: [String: PHAsset] = [:]
-        assetsById.reserveCapacity(fetched.count)
-        fetched.enumerateObjects { asset, _, _ in
-            assetsById[asset.localIdentifier] = asset
-        }
-
-        var results: [String: DeletionVerificationStatus] = [:]
-        results.reserveCapacity(targets.count)
-        for target in targets {
-            guard let asset = assetsById[target.localIdentifier] else {
-                results[target.localIdentifier] = .missing
-                continue
-            }
-            let snapshot = DeviceAsset(asset: asset)
-            if !snapshot.capabilities.canDelete || snapshot.sourceType == .cloudShared {
-                results[target.localIdentifier] = .notDeletable
-                continue
-            }
-            if snapshot.sharedLibraryStatus == .sharedAlbum
-                || snapshot.sharedLibraryStatus == .unknown
-            {
-                results[target.localIdentifier] = .sharedOrUncertainLibrary
-                continue
-            }
-            if snapshot.mediaType != target.expectedMediaType {
-                results[target.localIdentifier] = .wrongAssetType(actual: snapshot.mediaType)
-                continue
-            }
-            var resourceSummary: AssetResourceSummary?
-            if snapshot.mediaType == .livePhoto || target.expectedResourceKinds != nil {
-                let summary = AssetResourceSummary(
-                    asset: asset,
-                    resources: PHAssetResource.assetResources(for: asset)
-                )
-                resourceSummary = summary
-                if snapshot.mediaType == .livePhoto && !summary.isLivePhotoComplete {
-                    results[target.localIdentifier] = .incompleteLivePhotoPair
-                    continue
-                }
-            }
-            if let expectedKinds = target.expectedResourceKinds, let summary = resourceSummary {
-                let actualKinds = Set(summary.resources.map(\.kind))
-                if actualKinds != expectedKinds {
-                    results[target.localIdentifier] = .metadataDrifted(snapshot)
-                    continue
-                }
-            }
-            if snapshot.revisionStamp != target.expectedRevisionStamp {
-                results[target.localIdentifier] = .metadataDrifted(snapshot)
-                continue
-            }
-            results[target.localIdentifier] = .eligible(snapshot)
-        }
-        return results
     }
 
     private func resolveTargetAlbum(

@@ -265,7 +265,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
         }
 
-        if let knownSnapshot {
+        if workload == .interactive, let knownSnapshot {
             let key = cacheKey(
                 localIdentifier: localIdentifier,
                 revisionStamp: knownSnapshot.revisionStamp,
@@ -280,8 +280,6 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             }
         }
 
-        let effectiveNetworkPolicy: MediaNetworkPolicy =
-            workload.allowsNetworkByPolicy ? networkPolicy : .localOnly
         let gate = workload == .onDeviceAI ? aiGate : interactiveGate
 
         try await gate.acquire()
@@ -337,9 +335,9 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         }
 
         let options = makeThumbnailOptions(
-            networkAllowed: effectiveNetworkPolicy.isNetworkAccessAllowed
+            networkAllowed: networkPolicy.isNetworkAccessAllowed
         )
-        if let progress = effectiveNetworkPolicy.progressHandler {
+        if let progress = networkPolicy.progressHandler {
             options.progressHandler = { fraction, _, _, _ in
                 progress(fraction)
             }
@@ -358,7 +356,8 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         }
 
         let needsPerAssetCheck =
-            endState.permissions.readAccess == .limited
+            workload != .interactive
+            || endState.permissions.readAccess == .limited
             || endState.visibilityRevision != gateState.visibilityRevision
         var cacheRevision: UInt64? = endState.visibilityRevision
         if needsPerAssetCheck {

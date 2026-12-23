@@ -177,8 +177,6 @@ public final class ResourceAcquisition: @unchecked Sendable {
         guard startState.permissions.canRead else {
             throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
         }
-        let effectiveNetworkPolicy: MediaNetworkPolicy =
-            options.workload.allowsNetworkByPolicy ? options.networkPolicy : .localOnly
         // Capture epochs before lookup so concurrent retirement or expiry rejects admission.
         let admission = await coordinator.captureAdmissionEpochs(scope: options.scope)
 
@@ -204,7 +202,7 @@ public final class ResourceAcquisition: @unchecked Sendable {
             key: key,
             selection: selection,
             workload: options.workload,
-            networkPolicy: effectiveNetworkPolicy,
+            networkPolicy: options.networkPolicy,
             diagnostics: options.diagnostics,
             expectedScopeEpoch: admission.scopeEpoch,
             expectedBackgroundEpoch: admission.backgroundEpoch
@@ -220,8 +218,6 @@ public final class ResourceAcquisition: @unchecked Sendable {
         guard startState.permissions.canRead else {
             throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
         }
-        let effectiveNetworkPolicy: MediaNetworkPolicy =
-            options.workload.allowsNetworkByPolicy ? options.networkPolicy : .localOnly
 
         return try await coordinator.runGovernedStream(
             scope: options.scope,
@@ -246,7 +242,7 @@ public final class ResourceAcquisition: @unchecked Sendable {
             do {
                 let bytes = try await Self.streamSingleResource(
                     resource: resource,
-                    networkPolicy: effectiveNetworkPolicy,
+                    networkPolicy: options.networkPolicy,
                     externalCancel: streamCancel,
                     onChunk: onChunk
                 )
@@ -309,8 +305,6 @@ public final class ResourceAcquisition: @unchecked Sendable {
         guard startState.permissions.canRead else {
             throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
         }
-        let effectiveNetworkPolicy: MediaNetworkPolicy =
-            options.workload.allowsNetworkByPolicy ? options.networkPolicy : .localOnly
 
         return try await coordinator.runGovernedStream(
             scope: options.scope,
@@ -329,7 +323,7 @@ public final class ResourceAcquisition: @unchecked Sendable {
             let videoResource = selection.resources[1]
             let stillBytes = try await Self.streamSingleResource(
                 resource: stillResource,
-                networkPolicy: effectiveNetworkPolicy,
+                networkPolicy: options.networkPolicy,
                 externalCancel: streamCancel,
                 onChunk: onStillChunk
             )
@@ -337,7 +331,7 @@ public final class ResourceAcquisition: @unchecked Sendable {
 
             let videoBytes = try await Self.streamSingleResource(
                 resource: videoResource,
-                networkPolicy: effectiveNetworkPolicy,
+                networkPolicy: options.networkPolicy,
                 externalCancel: streamCancel,
                 onChunk: onPairedVideoChunk
             )
@@ -923,7 +917,7 @@ private actor ExportCoordinator {
         }
 
         let waiterId = UUID()
-        let allowsNetwork = networkPolicy.isNetworkAccessAllowed && workload.allowsNetworkByPolicy
+        let allowsNetwork = networkPolicy.isNetworkAccessAllowed
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation {
@@ -1322,9 +1316,9 @@ private actor ExportCoordinator {
             resolvedRendition: record.resolvedRendition,
             directoryURL: record.directoryURL,
             files: record.files,
-            onRelease: { [weak self] exportId, releasedLeaseId in
+            onRelease: { [self] exportId, releasedLeaseId in
                 Task {
-                    await self?.releaseLease(exportId: exportId, leaseId: releasedLeaseId)
+                    await self.releaseLease(exportId: exportId, leaseId: releasedLeaseId)
                 }
             }
         )

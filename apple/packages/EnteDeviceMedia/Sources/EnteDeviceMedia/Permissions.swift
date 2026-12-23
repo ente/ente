@@ -177,6 +177,11 @@ public final class MediaPermissionManager: @unchecked Sendable {
 
     @MainActor
     public func presentLimitedLibraryPicker(from presenter: UIViewController) async -> [String] {
+        guard currentPermissions().readAccess == .limited,
+            presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed,
+            presenter.presentedViewController == nil
+        else { return [] }
+
         let addedIds: [String] = await withCheckedContinuation { continuation in
             PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: presenter) { added in
                 continuation.resume(returning: added)

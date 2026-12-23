@@ -36,10 +36,6 @@ public enum MediaWorkload: String, Sendable, Codable, Hashable {
     case backgroundUpload
     case onDeviceAI
 
-    public var allowsNetworkByPolicy: Bool {
-        self != .onDeviceAI
-    }
-
     var dispatchQoS: DispatchQoS {
         switch self {
         case .interactive: return .userInitiated
@@ -624,7 +620,6 @@ public enum DeviceMediaError: Error, Sendable, Hashable {
     case storageFull
     case scopeRetired
     case backgroundExpired
-    case freeUpSpaceNotEnabled
     case cancelled
     case backupExclusionFailed(path: String)
     case invalidCheckpoint
