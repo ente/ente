@@ -63,7 +63,7 @@ const _translations = {
     ),
     postQuantum: (
       "Post-quantum encryption",
-      "Sharing, sign-in and casting are now ready for quantum computers.",
+      "Sharing, sign-in and casting now use post-quantum encryption.",
     ),
     battery: ("Easier on your battery", "Ente uses less power when left open."),
   ),
@@ -87,7 +87,7 @@ const _translations = {
     ),
     postQuantum: (
       "Xifratge postquàntic",
-      "La compartició, l'inici de sessió i la transmissió ja estan preparats per als ordinadors quàntics.",
+      "La compartició, l'inici de sessió i la transmissió ara fan servir xifratge postquàntic.",
     ),
     battery: (
       "Gasta menys bateria",
@@ -117,7 +117,7 @@ const _translations = {
     ),
     postQuantum: (
       "Postkvantové šifrování",
-      "Sdílení, přihlašování a přenášení jsou nyní připravena na kvantové počítače.",
+      "Sdílení, přihlašování a přenášení nyní používají postkvantové šifrování.",
     ),
     battery: (
       "Šetří baterii",
@@ -147,7 +147,7 @@ const _translations = {
     ),
     postQuantum: (
       "Post-Quanten-Verschlüsselung",
-      "Teilen, Anmelden und Übertragen sind jetzt bereit für Quantencomputer.",
+      "Teilen, Anmelden und Übertragen nutzen jetzt Post-Quanten-Verschlüsselung.",
     ),
     battery: (
       "Schont deinen Akku",
@@ -177,7 +177,7 @@ const _translations = {
     ),
     postQuantum: (
       "Cifrado poscuántico",
-      "El uso compartido, el inicio de sesión y la transmisión ya están listos para la computación cuántica.",
+      "El uso compartido, el inicio de sesión y la transmisión ahora usan cifrado poscuántico.",
     ),
     battery: (
       "Gasta menos batería",
@@ -207,7 +207,7 @@ const _translations = {
     ),
     postQuantum: (
       "Chiffrement post-quantique",
-      "Le partage, la connexion et la diffusion sont désormais prêts pour les ordinateurs quantiques.",
+      "Le partage, la connexion et la diffusion utilisent désormais le chiffrement post-quantique.",
     ),
     battery: (
       "Ménage votre batterie",
@@ -234,7 +234,7 @@ const _translations = {
     ),
     postQuantum: (
       "Enkripsi pascakuantum",
-      "Fitur berbagi, masuk, dan transmisi kini siap untuk era komputer kuantum.",
+      "Fitur berbagi, masuk, dan transmisi kini menggunakan enkripsi pascakuantum.",
     ),
     battery: (
       "Lebih hemat baterai",
@@ -264,7 +264,7 @@ const _translations = {
     ),
     postQuantum: (
       "Crittografia post-quantistica",
-      "Condivisione, accesso e trasmissione sono ora pronti per i computer quantistici.",
+      "Condivisione, accesso e trasmissione ora usano la crittografia post-quantistica.",
     ),
     battery: (
       "Consuma meno batteria",
@@ -282,7 +282,7 @@ const _translations = {
     memoryVideos: ("思い出を動画に", "思い出を動画にして共有できます。"),
     placeMap: ("場所を地図で見る", "場所を開いて、地図ボタンをタップします。"),
     details: ("写真の詳細をスワイプ", "閉じなくても次の写真の詳細を見られます。"),
-    postQuantum: ("耐量子暗号", "共有、ログイン、キャストが量子コンピューターの時代に対応しました。"),
+    postQuantum: ("耐量子暗号", "共有、ログイン、キャストに耐量子暗号を使うようになりました。"),
     battery: ("バッテリーにやさしく", "開いたままのとき、Enteの電力消費を抑えます。"),
   ),
   "ko": ChangeLogStrings(
@@ -296,7 +296,7 @@ const _translations = {
     memoryVideos: ("추억을 동영상으로", "추억을 공유할 수 있는 동영상으로 만들어 보세요."),
     placeMap: ("장소를 지도에서 보기", "장소를 열고 지도 버튼을 탭하세요."),
     details: ("사진 세부 정보 넘겨 보기", "닫지 않고도 다음 사진의 세부 정보를 볼 수 있어요."),
-    postQuantum: ("양자 내성 암호화", "이제 공유, 로그인, 캐스트가 양자 컴퓨터 시대에 대비되어 있어요."),
+    postQuantum: ("양자 내성 암호화", "이제 공유, 로그인, 캐스트에 양자 내성 암호화를 사용해요."),
     battery: ("배터리를 더 적게 사용", "Ente를 열어 두었을 때 전력을 덜 써요."),
   ),
   "nl": ChangeLogStrings(
@@ -322,7 +322,7 @@ const _translations = {
     ),
     postQuantum: (
       "Post-quantumencryptie",
-      "Delen, inloggen en casten zijn nu klaar voor quantumcomputers.",
+      "Delen, inloggen en casten gebruiken nu post-quantumencryptie.",
     ),
     battery: (
       "Zuiniger met je batterij",
@@ -348,7 +348,7 @@ const _translations = {
     ),
     postQuantum: (
       "Postkvantekryptering",
-      "Deling, innlogging og casting er nå klare for kvantedatamaskiner.",
+      "Deling, innlogging og casting bruker nå postkvantekryptering.",
     ),
     battery: (
       "Sparer batteri",
@@ -378,7 +378,7 @@ const _translations = {
     ),
     postQuantum: (
       "Szyfrowanie postkwantowe",
-      "Udostępnianie, logowanie i przesyłanie na TV są już gotowe na erę komputerów kwantowych.",
+      "Udostępnianie, logowanie i przesyłanie na TV korzystają teraz z szyfrowania postkwantowego.",
     ),
     battery: (
       "Oszczędza baterię",
@@ -408,7 +408,7 @@ const _translations = {
     ),
     postQuantum: (
       "Criptografia pós-quântica",
-      "O compartilhamento, o login e a transmissão agora estão prontos para os computadores quânticos.",
+      "O compartilhamento, o login e a transmissão agora usam criptografia pós-quântica.",
     ),
     battery: (
       "Gasta menos bateria",
@@ -438,7 +438,7 @@ const _translations = {
     ),
     postQuantum: (
       "Encriptação pós-quântica",
-      "A partilha, o início de sessão e a transmissão estão agora prontos para os computadores quânticos.",
+      "A partilha, o início de sessão e a transmissão usam agora encriptação pós-quântica.",
     ),
     battery: (
       "Gasta menos bateria",
@@ -468,7 +468,7 @@ const _translations = {
     ),
     postQuantum: (
       "Criptare post-cuantică",
-      "Distribuirea, conectarea și difuzarea sunt acum pregătite pentru calculatoarele cuantice.",
+      "Distribuirea, conectarea și difuzarea folosesc acum criptare post-cuantică.",
     ),
     battery: (
       "Consumă mai puțină baterie",
@@ -498,7 +498,7 @@ const _translations = {
     ),
     postQuantum: (
       "Постквантовое шифрование",
-      "Обмен, вход и трансляция теперь готовы к появлению квантовых компьютеров.",
+      "Обмен, вход и трансляция теперь используют постквантовое шифрование.",
     ),
     battery: (
       "Бережёт батарею",
@@ -527,7 +527,7 @@ const _translations = {
     ),
     postQuantum: (
       "Postkvantkryptering",
-      "Delning, inloggning och castning är nu redo för kvantdatorer.",
+      "Delning, inloggning och castning använder nu postkvantkryptering.",
     ),
     battery: (
       "Snålare med batteriet",
@@ -557,7 +557,7 @@ const _translations = {
     ),
     postQuantum: (
       "Kuantum sonrası şifreleme",
-      "Paylaşım, giriş ve yayınlama artık kuantum bilgisayarlara hazır.",
+      "Paylaşım, giriş ve yayınlama artık kuantum sonrası şifreleme kullanıyor.",
     ),
     battery: (
       "Pilinizi daha az harcar",
@@ -587,7 +587,7 @@ const _translations = {
     ),
     postQuantum: (
       "Постквантове шифрування",
-      "Обмін, вхід і трансляція тепер готові до появи квантових комп’ютерів.",
+      "Обмін, вхід і трансляція тепер використовують постквантове шифрування.",
     ),
     battery: (
       "Береже батарею",
@@ -617,7 +617,7 @@ const _translations = {
     ),
     postQuantum: (
       "Mã hóa hậu lượng tử",
-      "Việc chia sẻ, đăng nhập và phát lên TV giờ đã sẵn sàng cho máy tính lượng tử.",
+      "Việc chia sẻ, đăng nhập và phát lên TV giờ đã dùng mã hóa hậu lượng tử.",
     ),
     battery: ("Đỡ tốn pin hơn", "Ente tiêu thụ ít năng lượng hơn khi để mở."),
   ),
@@ -632,7 +632,7 @@ const _translations = {
     memoryVideos: ("回忆视频", "把回忆变成视频，方便分享。"),
     placeMap: ("在地图上查看地点", "打开一个地点，然后点按地图按钮。"),
     details: ("滑动查看照片详情", "无需关闭当前详情，即可查看下一张。"),
-    postQuantum: ("后量子加密", "共享、登录和投放现已为量子计算机时代做好准备。"),
+    postQuantum: ("后量子加密", "共享、登录和投放现已采用后量子加密。"),
     battery: ("更省电", "保持打开状态时，Ente 耗电更少。"),
   ),
   "zh_TW": ChangeLogStrings(
@@ -646,7 +646,7 @@ const _translations = {
     memoryVideos: ("回憶影片", "把回憶變成影片，方便分享。"),
     placeMap: ("在地圖上查看地點", "開啟一個地點，然後點按地圖按鈕。"),
     details: ("滑動查看照片詳細資料", "無需關閉目前詳細資料，即可查看下一張。"),
-    postQuantum: ("後量子加密", "分享、登入和投放現已為量子電腦時代做好準備。"),
+    postQuantum: ("後量子加密", "分享、登入和投放現已採用後量子加密。"),
     battery: ("更省電", "保持開啟狀態時，Ente 耗電更少。"),
   ),
 };
