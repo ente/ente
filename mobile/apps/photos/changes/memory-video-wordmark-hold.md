@@ -1,1 +1,0 @@
-- (i) The Memories video end card shows ente.com for longer.

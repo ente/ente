@@ -1,1 +1,0 @@
-- (i) Memories now open with a title and end with a collage you can share on its own or with your photos.
