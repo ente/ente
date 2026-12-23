@@ -434,6 +434,16 @@ class SettingsSearchRegistry {
             isSubPage: true,
             keywords: ["curated", "smart", "memories"],
           ),
+        if (memoriesCacheService.showAnyMemories && !isLocalGallery)
+          SettingsSearchItem(
+            title: l10n.includeSharedPhotos,
+            subtitle: l10n.memories,
+            sectionPath: l10n.memories,
+            icon: HugeIcons.strokeRoundedSparkles,
+            routeBuilder: (_) => const MemoriesSettingsScreen(),
+            isSubPage: true,
+            keywords: ["shared", "hide", "exclude", "memories"],
+          ),
       ]);
     }
 

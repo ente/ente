@@ -34,6 +34,7 @@ import "package:photos/services/language_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
 import "package:photos/services/memories/memory_faces.dart";
+import "package:photos/services/memories/memory_sources.dart";
 import "package:photos/services/notification_service.dart";
 import "package:photos/services/search_service.dart";
 import "package:photos/services/sync/local_sync_service.dart";
@@ -180,6 +181,16 @@ class MemoriesCacheService {
     } else {
       queueUpdateCache();
     }
+  }
+
+  Future<void> setIncludeSharedPhotos(bool value) async {
+    await localSettings.setIncludeSharedPhotosInMemories(value);
+    // Persisted, so the refresh still happens if the app is closed midway.
+    queueUpdateCache();
+    await clearMemoriesCache(fromDisk: false);
+    // Drops shared photos from the current memories before recomputing.
+    await refreshCache();
+    await updateCache(forced: true);
   }
 
   bool get enableSmartMemories => localSettings.isSmartMemoriesEnabled;
@@ -856,7 +867,8 @@ class MemoriesCacheService {
       );
       final uploadedIdToFile = <int, EnteFile>{};
       for (final file in minimalFilesFromUploaded) {
-        if (file.uploadedFileID != null) {
+        // The cache can predate the setting, and trips are carried forward.
+        if (file.uploadedFileID != null && isAllowedInMemories(file)) {
           uploadedIdToFile[file.uploadedFileID!] = file;
         }
       }

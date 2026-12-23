@@ -89,6 +89,7 @@ class LocalSettings {
   static const kRateUsPromptThreshold = 2;
   static const shouldLoopVideoKey = "video.should_loop";
   static const isMutedKey = "video.is_muted";
+  static const _includeSharedInMemoriesKey = "memories.include_shared";
   static const _memoriesMusicMutedKey = "memories.audio_muted";
   static const _memoriesVideoMutedKey = "memories.video_muted";
   static const _rewindMusicMutedKey = "rewind.music_muted";
@@ -575,6 +576,13 @@ class LocalSettings {
 
   Future<void> setConfiguredLinksInAppPermissions(bool value) async {
     await _prefs.setBool(_hasConfiguredLinksInAppPermissionKey, value);
+  }
+
+  bool get includeSharedPhotosInMemories =>
+      _prefs.getBool(_includeSharedInMemoriesKey) ?? true;
+
+  Future<void> setIncludeSharedPhotosInMemories(bool value) async {
+    await _prefs.setBool(_includeSharedInMemoriesKey, value);
   }
 
   bool hasConfiguredInAppLinkPermissions() {

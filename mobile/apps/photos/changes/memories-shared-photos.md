@@ -1,0 +1,1 @@
+- Added a setting to leave photos shared with you out of your memories.

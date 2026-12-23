@@ -50,6 +50,22 @@ class _MemoriesSettingsScreenState extends State<MemoriesSettingsScreen> {
             ),
           ),
         ],
+        if (memoriesCacheService.showAnyMemories && !isLocalGalleryMode) ...[
+          const SizedBox(height: 8),
+          MenuComponent(
+            title: l10n.includeSharedPhotos,
+            trailing: ToggleSwitchComponent.async(
+              value: () => localSettings.includeSharedPhotosInMemories,
+              onChanged: () async {
+                unawaited(
+                  memoriesCacheService.setIncludeSharedPhotos(
+                    !localSettings.includeSharedPhotosInMemories,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -167,6 +167,7 @@ class RustMemoriesComputer implements MemoriesComputer {
       requireLocalId: isLocalGalleryMode,
       excludeScreenshots: true,
     );
+    files.removeWhere((_, file) => !isAllowedInMemories(file));
     final collectionIDsToExclude = await getCollectionIDsToExclude();
     final seenTimes = await memoriesDB.getSeenTimes();
     final allPersons = (!mlEnabled || isLocalGalleryMode)

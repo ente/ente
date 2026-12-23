@@ -932,6 +932,7 @@
   "crop": "Crop",
   "cropAndRotate": "Crop & rotate",
   "curatedMemories": "Curated memories",
+  "includeSharedPhotos": "Include shared photos",
   "currentBackupFolder": "Current backup folder:",
   "currentlyRunning": "currently running",
   "currentUsageNote": "Current usage: {amount}. Set to 0 for no limit.",

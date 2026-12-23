@@ -2,6 +2,7 @@ import "package:collection/collection.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/memories_db.dart";
 import "package:photos/db/offline_files_db.dart";
+import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/service_locator.dart";
@@ -12,6 +13,13 @@ import "package:photos/src/rust/api/memories_api.dart" as rust;
 
 MemoriesDB get memoriesDB =>
     isLocalGalleryMode ? MemoriesDB.localGalleryInstance : MemoriesDB.instance;
+
+/// Whether the user's settings allow [file] to appear in memories. Photos owned
+/// by someone else are left out when shared photos are turned off.
+bool isAllowedInMemories(EnteFile file) =>
+    isLocalGalleryMode ||
+    localSettings.includeSharedPhotosInMemories ||
+    file.isOwner;
 
 Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   bool useGeneratedIds = false,
