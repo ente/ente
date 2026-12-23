@@ -265,6 +265,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
         }
 
+        // Grid hits use the caller's snapshot. Refresh it when reconciling PhotoKit changes.
         if workload == .interactive, let knownSnapshot {
             let key = cacheKey(
                 localIdentifier: localIdentifier,
@@ -406,11 +407,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         includeHiddenAssets: Bool = false,
         includeCloudSharedAssets: Bool = false
     ) async throws -> ViewerImageData {
-        let startState = permissions.currentState()
-        guard startState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
-        }
-        let phAsset = try await fetchSinglePHAsset(
+        let phAsset = try await fetchViewerAsset(
             localIdentifier: localIdentifier,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
@@ -476,9 +473,8 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             }
         }
 
-        try await verifyPostViewerAccess(
+        _ = try await fetchViewerAsset(
             localIdentifier: localIdentifier,
-            since: startState,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
         )
@@ -492,11 +488,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         includeHiddenAssets: Bool = false,
         includeCloudSharedAssets: Bool = false
     ) async throws -> ViewerVideoAsset {
-        let startState = permissions.currentState()
-        guard startState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
-        }
-        let phAsset = try await fetchSinglePHAsset(
+        let phAsset = try await fetchViewerAsset(
             localIdentifier: localIdentifier,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
@@ -556,9 +548,8 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             }
         }
 
-        try await verifyPostViewerAccess(
+        _ = try await fetchViewerAsset(
             localIdentifier: localIdentifier,
-            since: startState,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
         )
@@ -576,11 +567,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         guard Self.isValidTargetSize(targetPixelSize) else {
             throw DeviceMediaError.invalidInput(reason: "Invalid target pixel size")
         }
-        let startState = permissions.currentState()
-        guard startState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
-        }
-        let phAsset = try await fetchSinglePHAsset(
+        let phAsset = try await fetchViewerAsset(
             localIdentifier: localIdentifier,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
@@ -638,48 +625,21 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             }
         }
 
-        try await verifyPostViewerAccess(
+        _ = try await fetchViewerAsset(
             localIdentifier: localIdentifier,
-            since: startState,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
         )
         return output
     }
 
-    private func verifyPostViewerAccess(
-        localIdentifier: String,
-        since startState: AccessStateSnapshot,
-        includeHiddenAssets: Bool,
-        includeCloudSharedAssets: Bool
-    ) async throws {
-        let endState = permissions.currentState()
-        guard endState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: endState.permissions.readAccess)
-        }
-        if endState.permissions.readAccess == .limited
-            || endState.visibilityRevision != startState.visibilityRevision
-        {
-            let stillVisible = try await runCancellableOffMain(on: fetchQueue) { cancel in
-                try cancel.throwIfCancelled()
-                return self.fetchSinglePHAssetSync(
-                    localIdentifier: localIdentifier,
-                    includeHiddenAssets: includeHiddenAssets,
-                    includeCloudSharedAssets: includeCloudSharedAssets
-                ) != nil
-            }
-            guard stillVisible else {
-                throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
-            }
-        }
-    }
-
-    private func fetchSinglePHAsset(
+    private func fetchViewerAsset(
         localIdentifier: String,
         includeHiddenAssets: Bool,
         includeCloudSharedAssets: Bool
     ) async throws -> SendablePHAsset {
-        try await runCancellableOffMain(on: fetchQueue) { cancel in
+        try permissions.requireReadAccess()
+        return try await runCancellableOffMain(on: fetchQueue) { cancel in
             try cancel.throwIfCancelled()
             guard
                 let asset = self.fetchSinglePHAssetSync(
