@@ -89,11 +89,12 @@ impl<'a> Specials<'a> {
         located: &[Located<'a>],
         places: &'a Places,
         signals: Option<&'a dyn PhotoSignals>,
+        file_ids_hidden_from_memories: Option<&HashSet<i64>>,
         trips: Option<&TripAnalysis<'a>>,
         surface_all: bool,
     ) -> Result<Self> {
-        let pairs = match signals {
-            Some(signals) => then_and_now::pairs(located, signals)?,
+        let pairs = match signals.zip(file_ids_hidden_from_memories) {
+            Some((signals, hidden)) => then_and_now::pairs(located, signals, hidden)?,
             None => Vec::new(),
         };
         let travel_days = trips.map(one_day::travel_days).unwrap_or_default();

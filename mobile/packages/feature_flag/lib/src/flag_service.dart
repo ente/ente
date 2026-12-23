@@ -80,7 +80,7 @@ class FlagService {
 
   bool get enableVectorDb => hasGrantedMLConsent;
 
-  bool get newMemories => internalUser;
+  bool get newMemories => true;
 
   bool get specialMemoriesViewerPreview => true;
 

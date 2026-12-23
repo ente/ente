@@ -45,6 +45,7 @@ fn load_ml_inputs<'s>(store: &'s MlStore, request: &MemoriesRequest) -> Result<M
     let NamedFaces {
         file_ids_by_person,
         face_ids,
+        file_ids_hidden_from_memories,
     } = named_faces(db, request)?;
     let (face_counts, face_weights) = face_counts_and_weights(db, &face_ids)?;
     drop(face_ids);
@@ -59,6 +60,7 @@ fn load_ml_inputs<'s>(store: &'s MlStore, request: &MemoriesRequest) -> Result<M
         people: PeopleInputs {
             face_counts,
             person_file_ids: file_ids_by_person,
+            file_ids_hidden_from_memories,
             unnamed_clusters,
         },
     })
@@ -67,6 +69,7 @@ fn load_ml_inputs<'s>(store: &'s MlStore, request: &MemoriesRequest) -> Result<M
 struct NamedFaces {
     file_ids_by_person: HashMap<String, HashSet<i64>>,
     face_ids: HashSet<String>,
+    file_ids_hidden_from_memories: HashSet<i64>,
 }
 
 fn named_faces(db: &MlDb, request: &MemoriesRequest) -> Result<NamedFaces> {
@@ -75,11 +78,22 @@ fn named_faces(db: &MlDb, request: &MemoriesRequest) -> Result<NamedFaces> {
         .iter()
         .map(|person| person.id.as_str())
         .collect();
+    let hidden_person_ids: HashSet<&str> = request
+        .people_hidden_from_memories
+        .iter()
+        .map(String::as_str)
+        .collect();
     let mut faces = NamedFaces {
         file_ids_by_person: HashMap::new(),
         face_ids: HashSet::new(),
+        file_ids_hidden_from_memories: HashSet::new(),
     };
     db.for_each_person_face_id(|person_id, face_id| {
+        if request.shows_specials && hidden_person_ids.contains(person_id.as_str()) {
+            faces
+                .file_ids_hidden_from_memories
+                .extend(try_file_id_from_face_id(&face_id));
+        }
         if person_ids.contains(person_id.as_str()) {
             faces
                 .file_ids_by_person
@@ -148,7 +162,7 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     use super::{compute_smart_memories_from_store, load_ml_inputs};
-    use crate::memories::tests::{file, files_on, period};
+    use crate::memories::tests::{file, files_on, located_file, micros, period};
     use crate::memories::{
         MemoriesRequest, Memory, MemoryKind, MemoryPerson, PeopleMemoryType, TimeMemory,
         UnnamedCluster,
@@ -191,6 +205,16 @@ mod tests {
         ClipEmbedding {
             file_id,
             embedding: vec![0.5; CLIP_EMBEDDING_DIMENSIONS],
+            version: 1,
+        }
+    }
+
+    fn scene(file_id: i64, degrees: f64) -> ClipEmbedding {
+        let mut embedding = vec![0.0; CLIP_EMBEDDING_DIMENSIONS];
+        (embedding[1], embedding[0]) = degrees.to_radians().sin_cos();
+        ClipEmbedding {
+            file_id,
+            embedding,
             version: 1,
         }
     }
@@ -267,6 +291,35 @@ mod tests {
         assert_eq!(on_this_day().unwrap().file_ids, [2, 3, 4, 5]);
         store.put_clip(&[2, 3, 4].map(same_scene)).unwrap();
         assert!(on_this_day().is_none());
+    }
+
+    #[test]
+    fn then_and_now_skips_photos_of_people_hidden_from_memories() {
+        let (_directory, store) = library();
+        store
+            .put_clip(&[scene(2, 0.0), scene(3, 15.0), scene(4, 25.0)])
+            .unwrap();
+        let beach = (52.3713, 4.5331);
+        let mut request = MemoriesRequest {
+            files: vec![
+                located_file(2, micros("2019-07-14T15:00:00"), beach),
+                located_file(3, micros("2025-08-02T12:00:00"), beach),
+                located_file(4, micros("2025-08-02T11:00:00"), beach),
+            ],
+            shows_specials: true,
+            ..MemoriesRequest::default()
+        };
+        let pairs = |request: &MemoriesRequest| -> Vec<Vec<i64>> {
+            memories(&store, request)
+                .into_iter()
+                .filter(|memory| matches!(memory.kind, MemoryKind::Special(_)))
+                .map(|memory| memory.file_ids)
+                .collect()
+        };
+
+        assert_eq!(pairs(&request), [[2, 3]]);
+        request.people_hidden_from_memories = vec!["bob".to_string()];
+        assert_eq!(pairs(&request), [[2, 4]]);
     }
 
     #[test]
