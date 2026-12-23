@@ -28,6 +28,7 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
     var error by mutableStateOf<Failure?>(null)
         private set
 
+    // TODO: Persist this in the app preference store once it is settled, not in the login store.
     var showsNewRecoveryKey by mutableStateOf(false)
         private set
 

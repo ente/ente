@@ -9,6 +9,7 @@ final class AccountModel: ObservableObject {
     }
     @Published private(set) var loading = false
     @Published private(set) var error: Failure?
+    // TODO: Persist this in the app preference store once it is settled, not in the login store.
     @Published private(set) var showsNewRecoveryKey = false
     private let store: LoginStore
     private let server: String?
