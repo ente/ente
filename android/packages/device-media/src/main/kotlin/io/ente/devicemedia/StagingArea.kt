@@ -61,7 +61,7 @@ private constructor(
     ): AcceptedImportRecord =
         withContext(ioDispatcher) {
             validateImportId(importId)
-            if (!importsDirectory.exists() && !importsDirectory.mkdirs()) {
+            if (!importsDirectory.mkdirs() && !importsDirectory.isDirectory) {
                 throw DeviceMediaException.OsError(
                     "Could not create imports directory: ${importsDirectory.absolutePath}"
                 )
@@ -241,7 +241,7 @@ private constructor(
     }
 
     private fun ensureOwnedRunDirectorySync() {
-        if (!currentRunDirectory.exists() && !currentRunDirectory.mkdirs()) {
+        if (!currentRunDirectory.mkdirs() && !currentRunDirectory.isDirectory) {
             throw DeviceMediaException.OsError(
                 "Could not create staging run directory: ${currentRunDirectory.absolutePath}"
             )
