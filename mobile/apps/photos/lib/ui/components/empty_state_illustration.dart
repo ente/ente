@@ -5,11 +5,13 @@ class EmptyStateIllustration extends StatefulWidget {
   const EmptyStateIllustration({
     required this.assetPath,
     required this.size,
+    this.startAt = 0,
     super.key,
   });
 
   final String assetPath;
   final Size size;
+  final double startAt;
 
   @override
   State<EmptyStateIllustration> createState() => _EmptyStateIllustrationState();
@@ -38,6 +40,7 @@ class _EmptyStateIllustrationState extends State<EmptyStateIllustration> {
         return;
       }
       final controller = rive.RiveWidgetController(file)..advance(0);
+      if (widget.startAt > 0) controller.advance(widget.startAt);
       setState(() {
         _file = file;
         _controller = controller;

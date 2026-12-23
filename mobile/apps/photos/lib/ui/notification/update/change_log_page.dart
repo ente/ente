@@ -14,6 +14,7 @@ import "package:photos/ente_theme_data.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/ui/components/empty_state_illustration.dart";
 import "package:photos/ui/notification/update/change_log_strings.dart";
+import "package:photos/ui/notification/update/kit/change_log_art.dart";
 import "package:photos/ui/notification/update/kit/change_log_kit.dart";
 import "package:photos/ui/notification/update/release/change_log_release.dart";
 
@@ -26,6 +27,46 @@ Future<void> showChangeLogPage(BuildContext context) async {
   await Navigator.of(
     context,
   ).push(ChangeLogPage.route(release: release, appTheme: lightThemeData));
+}
+
+class _StoryRoute extends PageRouteBuilder<void> {
+  _StoryRoute({required super.pageBuilder, required super.transitionsBuilder})
+    : super(
+        transitionDuration: const Duration(milliseconds: 460),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
+      );
+
+  @override
+  Simulation? createSimulation({required bool forward}) =>
+      forward && !MediaQuery.disableAnimationsOf(navigator!.context)
+      ? _SteadyFade(transitionDuration)
+      : null;
+}
+
+class _SteadyFade extends Simulation {
+  _SteadyFade(this.duration);
+
+  static const _longestStep = 1 / 30;
+
+  final Duration duration;
+  double _seenAt = 0;
+  double _shown = 0;
+
+  double get _seconds =>
+      duration.inMicroseconds / Duration.microsecondsPerSecond;
+
+  @override
+  double x(double time) {
+    _shown += math.min(time - _seenAt, _longestStep);
+    _seenAt = time;
+    return math.min(1, _shown / _seconds);
+  }
+
+  @override
+  double dx(double time) => 1 / _seconds;
+
+  @override
+  bool isDone(double time) => x(time) >= 1;
 }
 
 class ChangeLogPage extends StatefulWidget {
@@ -41,9 +82,7 @@ class ChangeLogPage extends StatefulWidget {
   static Route<void> route({
     required ChangeLogRelease release,
     required ThemeData appTheme,
-  }) => PageRouteBuilder<void>(
-    transitionDuration: const Duration(milliseconds: 460),
-    reverseTransitionDuration: const Duration(milliseconds: 260),
+  }) => _StoryRoute(
     pageBuilder: (_, _, _) =>
         ChangeLogPage(release: release, appTheme: appTheme),
     transitionsBuilder: (_, animation, _, child) => FadeTransition(
@@ -63,16 +102,13 @@ class ChangeLogPage extends StatefulWidget {
 }
 
 class _ChangeLogPageState extends State<ChangeLogPage>
-    with TickerProviderStateMixin {
-  static final _logger = Logger("ChangeLogPage");
+    with SingleTickerProviderStateMixin {
   static const _pageTurn = Duration(milliseconds: 520);
   static const _dwell = Duration(seconds: 5);
+  static const _illustration = Size(490, 367.5);
+  static const _illustrationArrival = 3.0;
 
   final _pageController = PageController();
-  late final _rays = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 90),
-  );
   late final _autoplay = AnimationController(vsync: this, duration: _dwell)
     ..addStatusListener((status) {
       final turning =
@@ -81,16 +117,16 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       if (status == AnimationStatus.completed && !turning) _goTo(_page + 1);
     });
   late final AppLifecycleListener _lifecycle;
-  final Set<int> _played = {};
-  final _samples = <(int, ChangeLogSampleShape), ui.Image>{};
-  ui.Image? _doodle;
-  int _page = 0;
+  final _art = ChangeLogArt();
+  final _current = ValueNotifier(0);
   int _target = 0;
   int _turn = 0;
   int _touches = 0;
   Duration _touchedAt = Duration.zero;
   bool _held = false;
   bool _openingAction = false;
+
+  int get _page => _current.value;
 
   List<ChangeLogStory> get _stories => widget.release.stories;
 
@@ -106,13 +142,12 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncAutoplay());
-    unawaited(_loadDoodle());
+    _preparePhotosAfter(0);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncRays();
     _syncAutoplay();
   }
 
@@ -157,38 +192,14 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     _syncAutoplay();
   }
 
-  void _syncRays() {
-    if (_page == 0 && _animates) {
-      if (!_rays.isAnimating) unawaited(_rays.repeat());
-    } else {
-      _rays.stop();
-    }
-  }
-
   @override
   void dispose() {
     _lifecycle.dispose();
     _pageController.dispose();
     _autoplay.dispose();
-    _rays.dispose();
-    _doodle?.dispose();
-    for (final sample in _samples.values) {
-      sample.dispose();
-    }
+    _current.dispose();
+    _art.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadDoodle() async {
-    try {
-      final image = await _DoodlePainter.rasterize();
-      if (mounted) {
-        setState(() => _doodle = image);
-      } else {
-        image.dispose();
-      }
-    } catch (e, s) {
-      _logger.warning("Failed to load the changelog texture", e, s);
-    }
   }
 
   double get _pageValue {
@@ -233,13 +244,14 @@ class _ChangeLogPageState extends State<ChangeLogPage>
 
   void _onPageChanged(int index) {
     unawaited(HapticFeedback.selectionClick());
-    setState(() {
-      _played.add(_page);
-      _page = index;
-    });
+    _current.value = index;
     _autoplay.value = 0;
-    _syncRays();
     _syncAutoplay();
+    _preparePhotosAfter(index);
+  }
+
+  void _preparePhotosAfter(int page) {
+    if (page < _stories.length) _art.prepare(_stories[page].photos);
   }
 
   void _close() {
@@ -285,7 +297,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       data: ComponentTheme.darkTheme(),
       child: ChangeLogTheme(
         appTheme: widget.appTheme,
-        samples: _samples,
+        art: _art,
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value:
               (lightBars
@@ -302,18 +314,15 @@ class _ChangeLogPageState extends State<ChangeLogPage>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                AnimatedBuilder(
-                  animation: _pageController,
-                  builder: (context, _) => _backdrop(context),
-                ),
-                IgnorePointer(
-                  child: RepaintBoundary(
-                    child: CustomPaint(painter: _DoodlePainter(_doodle)),
+                RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: _pageController,
+                    builder: (context, _) => _Doodle(backdrop: _backdrop()),
                   ),
                 ),
                 SafeArea(
                   top: _scrollable,
-                  bottom: _scrollable,
+                  bottom: false,
                   left: _scrollable,
                   right: _scrollable,
                   child: Column(
@@ -368,6 +377,8 @@ class _ChangeLogPageState extends State<ChangeLogPage>
         child: PageView.builder(
           physics: _openingAction ? const NeverScrollableScrollPhysics() : null,
           controller: _pageController,
+          allowImplicitScrolling: true,
+          scrollCacheExtent: ScrollCacheExtent.viewport(_pageCount.toDouble()),
           itemCount: _pageCount,
           onPageChanged: _onPageChanged,
           itemBuilder: _buildPage,
@@ -381,43 +392,37 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     return _stories[page - 1].tone;
   }
 
-  static ({Color inner, Color outer}) _colorsOf(
-    ChangeLogTone tone,
-    ColorTokens colors,
-  ) => switch (tone) {
-    ChangeLogTone.green => (inner: colors.primary, outer: colors.greenDark),
-    ChangeLogTone.blue => (inner: colors.blue, outer: colors.blueDarker),
-    ChangeLogTone.purple => (inner: colors.purple, outer: colors.purpleDarker),
-    ChangeLogTone.pink => (
-      inner: HSVColor.fromColor(
-        colors.accentPink,
-      ).withSaturation(0.9).toColor(),
-      outer: HSVColor.fromColor(
-        colors.accentPink,
-      ).withSaturation(0.9).withValue(0.55).toColor(),
-    ),
-  };
+  static ({Color inner, Color outer}) _colorsOf(ChangeLogTone tone) =>
+      switch (tone) {
+        ChangeLogTone.green => const (
+          inner: Color(0xff1fae3d),
+          outer: Color(0xff018232),
+        ),
+        ChangeLogTone.pink => const (
+          inner: Color(0xffea7d9e),
+          outer: Color(0xffa84075),
+        ),
+        ChangeLogTone.indigo => const (
+          inner: Color(0xffab90f9),
+          outer: Color(0xff6457c9),
+        ),
+      };
 
-  Widget _backdrop(BuildContext context) {
-    final colors = context.componentColors;
+  RadialGradient _backdrop() {
     final page = _pageValue.clamp(0.0, _pageCount - 1.0);
     final from = page.floor();
     final to = math.min(from + 1, _pageCount - 1);
     final t = page - from;
-    final a = _colorsOf(_toneOf(from), colors);
-    final b = _colorsOf(_toneOf(to), colors);
+    final a = _colorsOf(_toneOf(from));
+    final b = _colorsOf(_toneOf(to));
     final coverness = (1 - page).clamp(0.0, 1.0);
     final outer = Color.lerp(a.outer, b.outer, t)!;
     final inner = Color.lerp(a.inner, b.inner, t)!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: changeLogRadialGradient(
-          inner: inner,
-          outer: Color.lerp(outer, inner, coverness)!,
-          center: const Alignment(0, 0.48),
-          radius: 0.95,
-        ),
-      ),
+    return changeLogRadialGradient(
+      inner: inner,
+      outer: Color.lerp(outer, inner, coverness)!,
+      center: const Alignment(0, 0.48),
+      radius: 1.2,
     );
   }
 
@@ -485,8 +490,10 @@ class _ChangeLogPageState extends State<ChangeLogPage>
 
   Widget _buildPage(BuildContext context, int index) {
     final offset = _PageOffset(_pageController, index);
-    return TickerMode(
-      enabled: index == _page,
+    return ValueListenableBuilder(
+      valueListenable: _current,
+      builder: (context, current, child) =>
+          TickerMode(enabled: index == current, child: child!),
       child: AnimatedBuilder(
         animation: _pageController,
         builder: (context, child) {
@@ -494,8 +501,6 @@ class _ChangeLogPageState extends State<ChangeLogPage>
           return Opacity(opacity: 1 - distance, child: child);
         },
         child: _Entrance(
-          active: index == _page,
-          complete: _played.contains(index),
           builder: (context, entrance) {
             final content = index == 0
                 ? _cover(context, entrance)
@@ -506,6 +511,9 @@ class _ChangeLogPageState extends State<ChangeLogPage>
               return SingleChildScrollView(
                 key: PageStorageKey(index),
                 primary: false,
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom,
+                ),
                 child: content,
               );
             }
@@ -531,6 +539,13 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     final colors = context.componentColors;
     final strings = context.strings;
     final tint = ColorTokens.light.greenStroke;
+    final opening =
+        ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
+    final width =
+        MediaQuery.sizeOf(context).width / ChangeLogStage.scaleOf(context);
+    final margin = _animates
+        ? math.max(0.0, (width - ChangeLogStage.size.width) / 2)
+        : 0.0;
     Widget label(
       String text,
       TextStyle style, {
@@ -551,53 +566,28 @@ class _ChangeLogPageState extends State<ChangeLogPage>
       children: [
         if (!_scrollable) const SizedBox(height: 200),
         _visual(
-          _Reveal(
-            animation: entrance,
-            span: 0.6,
-            rise: 28,
-            scaleFrom: 0.96,
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                OverflowBox(
-                  maxWidth: _RaysPainter.extent,
-                  maxHeight: _RaysPainter.extent,
-                  child: IgnorePointer(
-                    child: RotationTransition(
-                      turns: _rays,
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          size: const Size.square(_RaysPainter.extent),
-                          painter: _RaysPainter(colors.specialWhite),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                IgnorePointer(
-                  child: SizedBox.square(
-                    dimension: 320,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          colors: [
-                            colors.specialWhite.withValues(alpha: 0.42),
-                            colors.specialWhite.withValues(alpha: 0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                TickerMode(
-                  enabled: _animates,
-                  child: const EmptyStateIllustration(
-                    assetPath: "assets/onboarding.riv",
-                    size: Size(340, double.infinity),
-                  ),
-                ),
-              ],
+          AnimatedBuilder(
+            animation: opening,
+            builder: (context, child) {
+              final opened =
+                  opening.isCompleted ||
+                  opening.status == AnimationStatus.reverse;
+              return Transform.translate(
+                offset: Offset(opened ? 0 : margin * (1 - opening.value), 0),
+                child: TickerMode(enabled: _animates && opened, child: child!),
+              );
+            },
+            child: OverflowBox(
+              minWidth: 0,
+              maxWidth: _illustration.width,
+              minHeight: 0,
+              maxHeight: _illustration.height,
+              child: EmptyStateIllustration(
+                key: ValueKey(_animates),
+                assetPath: "assets/captain_ducky.riv",
+                size: _illustration,
+                startAt: _animates ? 0 : _illustrationArrival,
+              ),
             ),
           ),
           height: 300,
@@ -946,14 +936,8 @@ class _Parallax extends StatelessWidget {
 }
 
 class _Entrance extends StatefulWidget {
-  const _Entrance({
-    required this.active,
-    required this.complete,
-    required this.builder,
-  });
+  const _Entrance({required this.builder});
 
-  final bool active;
-  final bool complete;
   final Widget Function(BuildContext context, Animation<double> entrance)
   builder;
 
@@ -966,25 +950,15 @@ class _EntranceState extends State<_Entrance>
   late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500),
-    value: widget.complete ? 1 : 0,
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(covariant _Entrance oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _sync();
-  }
-
-  void _sync() {
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.value = 1;
-    } else if (widget.active && _controller.isDismissed) {
+    } else if (TickerMode.valuesOf(context).enabled &&
+        _controller.isDismissed) {
       unawaited(_controller.forward());
     }
   }
@@ -1006,7 +980,6 @@ class _Reveal extends StatelessWidget {
     this.at = 0,
     this.span = 0.5,
     this.rise = 20,
-    this.scaleFrom = 1,
   });
 
   final Animation<double> animation;
@@ -1014,7 +987,6 @@ class _Reveal extends StatelessWidget {
   final double at;
   final double span;
   final double rise;
-  final double scaleFrom;
 
   @override
   Widget build(BuildContext context) {
@@ -1031,18 +1003,10 @@ class _Reveal extends StatelessWidget {
       child: AnimatedBuilder(
         animation: motion,
         child: child,
-        builder: (context, child) {
-          final t = motion.value;
-          return Transform.translate(
-            offset: Offset(0, rise * (1 - t)),
-            child: scaleFrom == 1
-                ? child
-                : Transform.scale(
-                    scale: scaleFrom + (1 - scaleFrom) * t,
-                    child: child,
-                  ),
-          );
-        },
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, rise * (1 - motion.value)),
+          child: child,
+        ),
       ),
     );
   }
@@ -1346,66 +1310,75 @@ class _ContinueButton extends StatelessWidget {
   }
 }
 
-class _RaysPainter extends CustomPainter {
-  const _RaysPainter(this.color);
+class _Doodle extends StatefulWidget {
+  const _Doodle({required this.backdrop});
 
-  static const extent = 900.0;
-  static const _count = 24;
-  static const _sweep = math.pi / 36;
-
-  final Color color;
+  final RadialGradient backdrop;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final rect = Rect.fromCircle(center: center, radius: size.width / 2);
-    final path = Path();
-    for (var index = 0; index < _count; index++) {
-      path
-        ..moveTo(center.dx, center.dy)
-        ..arcTo(rect, index * 2 * math.pi / _count, _sweep, false)
-        ..close();
+  State<_Doodle> createState() => _DoodleState();
+}
+
+class _DoodleState extends State<_Doodle> {
+  static final _logger = Logger("ChangeLogPage");
+  ui.Image? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final image = await _DoodlePainter.rasterize();
+      if (mounted) {
+        setState(() => _image = image);
+      } else {
+        image.dispose();
+      }
+    } catch (e, s) {
+      _logger.warning("Failed to load the changelog texture", e, s);
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.13),
-            color.withValues(alpha: 0.078),
-            color.withValues(alpha: 0),
-          ],
-          stops: const [0, 0.31, 0.74],
-        ).createShader(rect),
-    );
   }
 
   @override
-  bool shouldRepaint(_RaysPainter oldDelegate) => oldDelegate.color != color;
+  void dispose() {
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.infinite,
+    painter: _DoodlePainter(_image, widget.backdrop),
+  );
 }
 
 class _DoodlePainter extends CustomPainter {
-  const _DoodlePainter(this.image);
+  const _DoodlePainter(this.image, this.backdrop);
 
   static const _asset = "assets/onboarding_doodle.svg";
-  static const _size = Size(670, 1006);
-  static const _resolution = 1.5;
-  static const _opacity = 0.1;
+  static const _width = 1005;
+  static const _alpha = 26;
+  static const _cell = 48.0;
 
   final ui.Image? image;
+  final RadialGradient backdrop;
 
   static Future<ui.Image> rasterize() async {
     final info = await vg.loadPicture(const SvgAssetLoader(_asset), null);
     try {
+      final scale = _width / info.size.width;
       final recorder = ui.PictureRecorder();
       Canvas(recorder)
-        ..scale(_size.width * _resolution / info.size.width)
+        ..scale(scale)
         ..drawPicture(info.picture);
       final picture = recorder.endRecording();
       try {
         return await picture.toImage(
-          (_size.width * _resolution).ceil(),
-          (_size.height * _resolution).ceil(),
+          _width,
+          (info.size.height * scale).floor(),
         );
       } finally {
         picture.dispose();
@@ -1417,21 +1390,80 @@ class _DoodlePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.drawRect(bounds, Paint()..shader = backdrop.createShader(bounds));
     final image = this.image;
     if (image == null) return;
     final imageSize = Size(image.width.toDouble(), image.height.toDouble());
-    final fitted = applyBoxFit(BoxFit.cover, imageSize, size);
-    canvas.drawImageRect(
-      image,
-      Alignment.center.inscribe(fitted.source, Offset.zero & imageSize),
-      Alignment.center.inscribe(fitted.destination, Offset.zero & size),
-      Paint()
-        ..blendMode = BlendMode.softLight
-        ..color = const Color.fromRGBO(255, 255, 255, _opacity)
-        ..filterQuality = FilterQuality.medium,
+    final source = Alignment.center.inscribe(
+      applyBoxFit(BoxFit.cover, imageSize, size).source,
+      Offset.zero & imageSize,
     );
+    final columns = (size.width / _cell).ceil();
+    final rows = (size.height / _cell).ceil();
+    final positions = <Offset>[];
+    final texels = <Offset>[];
+    final colors = <Color>[];
+    final indices = <int>[];
+    final center = backdrop.center.resolve(null).alongSize(size);
+    final reach = backdrop.radius * size.shortestSide;
+    for (var row = 0; row <= rows; row++) {
+      for (var column = 0; column <= columns; column++) {
+        final x = column / columns;
+        final y = row / rows;
+        final at = Offset(size.width * x, size.height * y);
+        positions.add(at);
+        texels.add(
+          Offset(
+            source.left + source.width * x,
+            source.top + source.height * y,
+          ),
+        );
+        colors.add(_softLit((at - center).distance / reach));
+        if (row == rows || column == columns) continue;
+        final corner = row * (columns + 1) + column;
+        final below = corner + columns + 1;
+        indices.addAll([
+          corner, corner + 1, below, corner + 1, below + 1, below, //
+        ]);
+      }
+    }
+    final vertices = ui.Vertices(
+      VertexMode.triangles,
+      positions,
+      textureCoordinates: texels,
+      colors: colors,
+      indices: indices,
+    );
+    final shader = ImageShader(
+      image,
+      TileMode.clamp,
+      TileMode.clamp,
+      Matrix4.identity().storage,
+      filterQuality: FilterQuality.medium,
+    );
+    canvas.drawVertices(vertices, BlendMode.modulate, Paint()..shader = shader);
+    vertices.dispose();
+    shader.dispose();
+  }
+
+  Color _softLit(double distance) {
+    final stops = backdrop.stops!;
+    final next = stops.indexWhere((stop) => stop >= distance);
+    final color = next <= 0
+        ? backdrop.colors[next == 0 ? 0 : stops.length - 1]
+        : Color.lerp(
+            backdrop.colors[next - 1],
+            backdrop.colors[next],
+            (distance - stops[next - 1]) / (stops[next] - stops[next - 1]),
+          )!;
+    int lit(double c) =>
+        ((c <= 0.25 ? ((16 * c - 12) * c + 4) * c : math.sqrt(c)) * 255)
+            .round();
+    return Color.fromARGB(_alpha, lit(color.r), lit(color.g), lit(color.b));
   }
 
   @override
-  bool shouldRepaint(_DoodlePainter oldDelegate) => oldDelegate.image != image;
+  bool shouldRepaint(_DoodlePainter oldDelegate) =>
+      oldDelegate.image != image || oldDelegate.backdrop != backdrop;
 }
