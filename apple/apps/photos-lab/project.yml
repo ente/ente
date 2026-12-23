@@ -15,10 +15,10 @@ settings:
 packages:
   EnteAccounts:
     path: ../../packages/EnteAccounts
-  EnteComponents:
-    path: ../../packages/EnteComponents
   EnteKeychain:
     path: ../../packages/EnteKeychain
+  EnteComponents:
+    path: ../../packages/EnteComponents
 targets:
   PhotosLab:
     type: application
