@@ -602,6 +602,7 @@ public class MediaLibraryReader(
                 bucketId = c.stringOrNull(cols.bucketId),
                 bucketDisplayName = c.stringOrNull(cols.bucketDisplayName),
                 documentId = c.stringOrNull(cols.documentId),
+                instanceId = c.stringOrNull(cols.instanceId),
                 originalDocumentId = c.stringOrNull(cols.originalDocumentId),
                 dateTakenMillis = c.longOrNull(cols.dateTaken),
                 dateAddedSeconds = c.longOrNull(cols.dateAdded),
@@ -648,6 +649,7 @@ public class MediaLibraryReader(
             val bucketDisplayName =
                 cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
             val documentId = cursor.getColumnIndex(MediaStore.MediaColumns.DOCUMENT_ID)
+            val instanceId = cursor.getColumnIndex(MediaStore.MediaColumns.INSTANCE_ID)
             val originalDocumentId =
                 cursor.getColumnIndex(MediaStore.MediaColumns.ORIGINAL_DOCUMENT_ID)
             val dateTaken = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN)
@@ -679,6 +681,7 @@ public class MediaLibraryReader(
                 MediaStore.MediaColumns.BUCKET_ID,
                 MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
                 MediaStore.MediaColumns.DOCUMENT_ID,
+                MediaStore.MediaColumns.INSTANCE_ID,
                 MediaStore.MediaColumns.ORIGINAL_DOCUMENT_ID,
                 MediaStore.MediaColumns.DATE_TAKEN,
                 MediaStore.MediaColumns.DATE_ADDED,
@@ -708,6 +711,7 @@ public class MediaLibraryReader(
                 MediaStore.MediaColumns.BUCKET_ID,
                 MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
                 MediaStore.MediaColumns.DOCUMENT_ID,
+                MediaStore.MediaColumns.INSTANCE_ID,
                 MediaStore.MediaColumns.ORIGINAL_DOCUMENT_ID,
                 MediaStore.MediaColumns.DATE_TAKEN,
                 MediaStore.MediaColumns.DATE_ADDED,

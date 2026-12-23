@@ -84,6 +84,7 @@ public data class DeviceAsset(
     public val isFavorite: Boolean,
     public val isDrm: Boolean,
     public val captureFrameRate: Float?,
+    public val instanceId: String? = null,
 )
 
 public data class DeviceAlbum(
