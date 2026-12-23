@@ -17,7 +17,6 @@ class ChangeLogAlbumScreen extends StatelessWidget {
     ChangeLogPhoto.lakeDusk,
     ChangeLogPhoto.openSea,
   ];
-  static const List<ChangeLogPhoto> photos = [_cover, ..._grid];
   static const _coverHeight = 441.0;
   static const _action = 48.0;
   static const _actionGap = 6.0;

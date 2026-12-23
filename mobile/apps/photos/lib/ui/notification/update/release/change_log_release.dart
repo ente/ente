@@ -5,7 +5,6 @@ import "package:photos/ui/account/email_entry_page.dart";
 import "package:photos/ui/growth/referral_screen.dart";
 import "package:photos/ui/notification/update/change_log_strings.dart";
 import "package:photos/ui/notification/update/kit/change_log_kit.dart";
-import "package:photos/ui/notification/update/release/album_screen.dart";
 import "package:photos/ui/notification/update/release/post_quantum_demo.dart";
 import "package:photos/ui/notification/update/release/video_demo.dart";
 
@@ -19,14 +18,12 @@ ChangeLogRelease changeLogReleaseFor(Locale locale) {
         description: text.memoryVideos.$2,
         tone: ChangeLogTone.pink,
         visual: const ChangeLogVideoDemo(),
-        photos: ChangeLogVideoDemo.photos,
       ),
       ChangeLogStory(
         title: text.postQuantum.$1,
         description: text.postQuantum.$2,
         tone: ChangeLogTone.indigo,
         visual: const ChangeLogPostQuantumDemo(),
-        photos: ChangeLogAlbumScreen.photos,
       ),
     ],
     notes: [

@@ -142,7 +142,6 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncAutoplay());
-    _preparePhotosAfter(0);
   }
 
   @override
@@ -247,11 +246,6 @@ class _ChangeLogPageState extends State<ChangeLogPage>
     _current.value = index;
     _autoplay.value = 0;
     _syncAutoplay();
-    _preparePhotosAfter(index);
-  }
-
-  void _preparePhotosAfter(int page) {
-    if (page < _stories.length) _art.prepare(_stories[page].photos);
   }
 
   void _close() {

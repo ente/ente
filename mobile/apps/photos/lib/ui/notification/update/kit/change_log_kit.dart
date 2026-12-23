@@ -80,7 +80,6 @@ class ChangeLogStory {
     required this.description,
     required this.tone,
     required this.visual,
-    this.photos = const [],
     this.onTakeALook,
     this.audience = ChangeLogAudience.everyone,
   });
@@ -89,7 +88,6 @@ class ChangeLogStory {
   final String description;
   final ChangeLogTone tone;
   final Widget visual;
-  final List<ChangeLogPhoto> photos;
   final Future<void> Function(BuildContext context)? onTakeALook;
   final ChangeLogAudience audience;
 }
