@@ -15,10 +15,12 @@ settings:
 packages:
   EnteAccounts:
     path: ../../packages/EnteAccounts
-  EnteKeychain:
-    path: ../../packages/EnteKeychain
   EnteComponents:
     path: ../../packages/EnteComponents
+  EnteDeviceMedia:
+    path: ../../packages/EnteDeviceMedia
+  EnteKeychain:
+    path: ../../packages/EnteKeychain
 targets:
   PhotosLab:
     type: application
@@ -31,6 +33,7 @@ targets:
       - package: EnteAccounts
         product: EnteAccountsUI
       - package: EnteComponents
+      - package: EnteDeviceMedia
       - package: EnteKeychain
     preBuildScripts:
       - name: Build Accounts Rust library
