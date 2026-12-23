@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use super::{Format, History, special};
 use crate::memories::calendar::LocalDate;
@@ -55,12 +55,12 @@ impl Pair<'_> {
 pub(super) fn pairs<'p>(
     located: &[Located<'p>],
     signals: &dyn PhotoSignals,
+    file_ids_hidden_from_memories: &HashSet<i64>,
 ) -> Result<Vec<Pair<'p>>> {
     let mut pairs = Vec::new();
-    let candidates = located
-        .iter()
-        .copied()
-        .filter(|member| is_candidate(member.photo));
+    let candidates = located.iter().copied().filter(|member| {
+        is_candidate(member.photo) && !file_ids_hidden_from_memories.contains(&member.photo.id)
+    });
     for spot in cluster_by_location(candidates, SPOT_RADIUS_KM) {
         pairs.extend(best_pair(&spot.members, signals)?);
     }

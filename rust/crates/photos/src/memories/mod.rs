@@ -104,6 +104,7 @@ pub fn compute_smart_memories(
                 &located,
                 &places,
                 photo_signals,
+                ml.map(|ml| &ml.people.file_ids_hidden_from_memories),
                 analysis.as_ref(),
                 request.surface_all,
             )
