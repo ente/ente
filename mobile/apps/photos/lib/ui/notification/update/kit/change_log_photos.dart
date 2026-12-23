@@ -324,17 +324,15 @@ class _Easel {
     final transform = Matrix4.translationValues(at.dx, at.dy, 0)
       ..rotateZ(turn)
       ..scaleByDouble(scale.width / _texels, scale.height / _texels, 1, 1);
-    canvas.drawRect(
-      area ?? all,
-      Paint()
-        ..shader = ImageShader(
-          tinted,
-          TileMode.repeated,
-          TileMode.repeated,
-          transform.storage,
-          filterQuality: FilterQuality.low,
-        ),
+    final shader = ImageShader(
+      tinted,
+      TileMode.repeated,
+      TileMode.repeated,
+      transform.storage,
+      filterQuality: FilterQuality.low,
     );
+    canvas.drawRect(area ?? all, Paint()..shader = shader);
+    shader.dispose();
     tinted.dispose();
   }
 
