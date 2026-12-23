@@ -11,7 +11,8 @@ extension PHPhotoLibrary {
     }
 
     func commitChanges(_ changes: @escaping () -> Void) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<Void, Error>) in
             performChanges(changes) { success, error in
                 if success {
                     continuation.resume()
