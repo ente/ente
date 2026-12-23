@@ -116,64 +116,83 @@ public final class LibraryScanner: @unchecked Sendable {
         localIdentifiers: [String],
         options: AssetQueryOptions = AssetQueryOptions()
     ) async throws -> [String: DeviceAsset] {
-        let access = permissions.currentPermissions().readAccess
-        guard access.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: access)
-        }
-        guard !localIdentifiers.isEmpty else { return [:] }
-        return try await runCancellableOffMain(on: workQueue) { cancel in
-            try cancel.throwIfCancelled()
-            let fetchOptions = self.makeIdFetchOptions(
-                includeAllBurstAssets: options.includeAllBurstAssets,
-                includeHiddenAssets: options.includeHiddenAssets,
-                includeCloudSharedAssets: options.includeCloudSharedAssets
-            )
-            let result = PHAsset.fetchAssets(
-                withLocalIdentifiers: localIdentifiers,
-                options: fetchOptions
-            )
-            var mapped: [String: DeviceAsset] = [:]
-            mapped.reserveCapacity(result.count)
-            result.enumerateObjects { asset, _, stop in
-                if cancel.isCancelled {
-                    stop.pointee = true
-                    return
-                }
-                if self.matchesAssetFilter(asset, options: options) {
-                    mapped[asset.localIdentifier] = DeviceAsset(asset: asset)
-                }
-            }
-            try cancel.throwIfCancelled()
-            return mapped
-        }
+        try await fetchByIdentifier(localIdentifiers, options: options) { DeviceAsset(asset: $0) }
+    }
+
+    public func fetchAssetDetails(
+        localIdentifiers: [String],
+        options: AssetQueryOptions = AssetQueryOptions()
+    ) async throws -> [String: AssetDetails] {
+        try await fetchByIdentifier(
+            localIdentifiers, options: options, prefetchExtendedMetadata: true
+        ) { AssetDetails(asset: $0) }
     }
 
     public func inspectResources(
         for localIdentifier: String,
         options: AssetQueryOptions = AssetQueryOptions()
     ) async throws -> AssetResourceSummary {
-        let access = permissions.currentPermissions().readAccess
-        guard access.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: access)
+        let summaries = try await inspectResources(for: [localIdentifier], options: options)
+        guard let summary = summaries[localIdentifier] else {
+            throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
         }
-        return try await runCancellableOffMain(on: workQueue) { cancel in
-            try cancel.throwIfCancelled()
-            let fetchOptions = self.makeIdFetchOptions(
-                includeAllBurstAssets: options.includeAllBurstAssets,
-                includeHiddenAssets: options.includeHiddenAssets,
-                includeCloudSharedAssets: options.includeCloudSharedAssets
-            )
-            let result = PHAsset.fetchAssets(
-                withLocalIdentifiers: [localIdentifier],
-                options: fetchOptions
-            )
-            guard let asset = result.firstObject, self.matchesAssetFilter(asset, options: options)
-            else {
-                throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
+        return summary
+    }
+
+    public func inspectResources(
+        for localIdentifiers: [String],
+        options: AssetQueryOptions = AssetQueryOptions()
+    ) async throws -> [String: AssetResourceSummary] {
+        try await fetchByIdentifier(localIdentifiers, options: options) { asset in
+            AssetResourceSummary(
+                asset: asset, resources: PHAssetResource.assetResources(for: asset))
+        }
+    }
+
+    private func fetchByIdentifier<Value: Sendable>(
+        _ localIdentifiers: [String],
+        options: AssetQueryOptions,
+        prefetchExtendedMetadata: Bool = false,
+        transform: @escaping @Sendable (PHAsset) -> Value
+    ) async throws -> [String: Value] {
+        let revision = try permissions.requireReadAccess()
+        let ids = Array(Set(localIdentifiers))
+        var result: [String: Value] = [:]
+        result.reserveCapacity(ids.count)
+        let batchSize = 500
+        for start in stride(from: 0, to: ids.count, by: batchSize) {
+            try Task.checkCancellation()
+            let batch = Array(ids[start..<min(start + batchSize, ids.count)])
+            let page: [String: Value] = try await runCancellableOffMain(on: workQueue) { cancel in
+                try self.permissions.requireReadAccess(revision: revision)
+                let fetchOptions = self.makeIdFetchOptions(
+                    includeAllBurstAssets: options.includeAllBurstAssets,
+                    includeHiddenAssets: options.includeHiddenAssets,
+                    includeCloudSharedAssets: options.includeCloudSharedAssets
+                )
+                #if compiler(>=6.4)
+                    if #available(iOS 27.0, *) {
+                        fetchOptions.prefetchAssetExtendedMetadata = prefetchExtendedMetadata
+                    }
+                #endif
+                let assets = PHAsset.fetchAssets(withLocalIdentifiers: batch, options: fetchOptions)
+                var values: [String: Value] = [:]
+                values.reserveCapacity(assets.count)
+                for index in 0..<assets.count {
+                    try cancel.throwIfCancelled()
+                    autoreleasepool {
+                        let asset = assets.object(at: index)
+                        if self.matchesAssetFilter(asset, options: options) {
+                            values[asset.localIdentifier] = transform(asset)
+                        }
+                    }
+                }
+                return values
             }
-            let resources = PHAssetResource.assetResources(for: asset)
-            return AssetResourceSummary(asset: asset, resources: resources)
+            result.merge(page) { _, value in value }
         }
+        try permissions.requireReadAccess(revision: revision)
+        return result
     }
 
     @available(

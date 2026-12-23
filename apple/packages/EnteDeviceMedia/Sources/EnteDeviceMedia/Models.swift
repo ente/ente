@@ -405,6 +405,46 @@ public enum AssetResourceKind: String, Sendable, Codable, Hashable {
     }
 }
 
+public struct AssetDetails: Sendable, Hashable {
+    public enum Caption: Sendable, Hashable {
+        case unavailable
+        case available(String?)
+    }
+
+    public let originalFilename: String?
+    public let caption: Caption
+
+    init(asset: PHAsset) {
+        #if compiler(>=6.4)
+            if #available(iOS 27.0, *) {
+                let metadata = asset.extendedMetadata
+                self.caption = .available(metadata.caption)
+                if let name = metadata.originalFilename, !name.isEmpty {
+                    self.originalFilename = name
+                    return
+                }
+            } else {
+                self.caption = .unavailable
+            }
+        #else
+            self.caption = .unavailable
+        #endif
+        self.originalFilename = Self.originalFilename(
+            in: PHAssetResource.assetResources(for: asset))
+    }
+
+    static func originalFilename(in resources: [PHAssetResource]) -> String? {
+        for kind in [PHAssetResourceType.photo, .video, .alternatePhoto] {
+            if let resource = resources.first(where: {
+                $0.type == kind && !$0.originalFilename.isEmpty
+            }) {
+                return resource.originalFilename
+            }
+        }
+        return nil
+    }
+}
+
 public struct AssetResourceDescriptor: Sendable, Codable, Hashable {
     public let kind: AssetResourceKind
     public let originalFilename: String
@@ -508,13 +548,12 @@ public struct AssetResourceSummary: Sendable, Codable, Hashable {
         let hasCompleteCurrentPair =
             kinds.contains(.fullSizePhoto) && kinds.contains(.fullSizePairedVideo)
         let isLive = asset.mediaType == .image && asset.mediaSubtypes.contains(.photoLive)
-        let primaryOrder: [AssetResourceKind] = [
-            .photo, .video, .fullSizePhoto, .fullSizeVideo, .alternatePhoto,
-        ]
         let primaryFilename =
-            primaryOrder.lazy.compactMap { target in
-                descriptors.first(where: { $0.kind == target })?.originalFilename
-            }.first(where: { !$0.isEmpty }) ?? descriptors.first?.originalFilename
+            AssetDetails.originalFilename(in: resources)
+            ?? descriptors.first {
+                ($0.kind == .fullSizePhoto || $0.kind == .fullSizeVideo)
+                    && !$0.originalFilename.isEmpty
+            }?.originalFilename
 
         self.init(
             localIdentifier: asset.localIdentifier,
