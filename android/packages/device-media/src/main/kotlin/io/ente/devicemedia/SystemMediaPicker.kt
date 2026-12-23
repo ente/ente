@@ -245,7 +245,16 @@ public class ExternalMediaReader(
             withCancellationWatcher { signal, finishWatching ->
                 val afd =
                     try {
-                        contentResolver.openAssetFileDescriptor(uri, "r", signal)
+                        if (
+                            uri.scheme == ContentResolver.SCHEME_CONTENT &&
+                                uri.authority == MediaStore.AUTHORITY &&
+                                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA ||
+                                    SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 15)
+                        ) {
+                            MediaStore.openAssetFileDescriptor(contentResolver, uri, "r", signal)
+                        } else {
+                            contentResolver.openAssetFileDescriptor(uri, "r", signal)
+                        }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: OperationCanceledException) {
