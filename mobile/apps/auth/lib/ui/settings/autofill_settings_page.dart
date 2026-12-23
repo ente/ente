@@ -48,7 +48,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
   Widget build(BuildContext context) {
     final colors = context.componentColors;
     return AuthSettingsPageScaffold(
-      title: pendingTranslation("AutoFill"),
+      title: pendingTranslation("Autofill"),
       children: [
         if (_enabled case final enabled?) ...[
           MenuGroupComponent(
@@ -57,7 +57,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
                 padding: const EdgeInsets.all(Spacing.lg),
                 child: Text(
                   enabled
-                      ? pendingTranslation("AutoFill is on.")
+                      ? pendingTranslation("Autofill is on")
                       : pendingTranslation(
                           "Turn on AutoFill Passwords and Passkeys, then select Ente Auth under AutoFill From. "
                           "You can keep your password manager on.",
@@ -70,7 +70,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
           const SizedBox(height: Spacing.lg),
         ],
         ButtonComponent(
-          label: pendingTranslation("Open AutoFill settings"),
+          label: pendingTranslation("Open Autofill settings"),
           shouldShowSuccessState: false,
           onTap: () async {
             if (!await AutoFillService.openSettings() && context.mounted) {
@@ -90,7 +90,7 @@ class _AutoFillSettingsPageState extends State<AutoFillSettingsPage>
               padding: const EdgeInsets.all(Spacing.lg),
               child: Text(
                 pendingTranslation(
-                  "For suggestions, add a website under Edit → AutoFill suggestions.",
+                  "To enable suggestions for an entry, add the website under Autofill suggestions.",
                 ),
                 style: TextStyles.body.copyWith(color: colors.textLight),
               ),

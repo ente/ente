@@ -126,7 +126,7 @@ class SettingsSearchRegistry {
         l10n.language,
         if (AppIconSupport.isSupported) l10n.appIcon,
         if (WatchService.isSupported) pendingTranslation("Watch"),
-        if (AutoFillService.isSupported) pendingTranslation("AutoFill"),
+        if (AutoFillService.isSupported) pendingTranslation("Autofill"),
         l10n.showLargeIcons,
         pendingTranslation("Use website icons"),
         l10n.compactMode,

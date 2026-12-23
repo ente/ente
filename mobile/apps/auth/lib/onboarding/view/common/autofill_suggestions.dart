@@ -15,7 +15,7 @@ class AutoFillSuggestions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = pendingTranslation('AutoFill suggestions');
+    final title = pendingTranslation('Autofill suggestions');
     return MenuGroupComponent(
       items: [
         MenuComponent(
@@ -79,6 +79,11 @@ class _WebsiteSheetState extends State<_WebsiteSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.componentColors;
+    const inputHeight = 52.0;
+    final buttonStyle = IconButton.styleFrom(
+      minimumSize: const Size(kMinInteractiveDimension, inputHeight),
+      padding: const EdgeInsetsDirectional.only(start: Spacing.md),
+    );
     return BottomSheetComponent(
       title: widget.title,
       closeTooltip: context.strings.close,
@@ -87,6 +92,7 @@ class _WebsiteSheetState extends State<_WebsiteSheet> {
       shrinkWrap: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             pendingTranslation('Suggest this code on these websites.'),
@@ -94,6 +100,7 @@ class _WebsiteSheetState extends State<_WebsiteSheet> {
           ),
           const SizedBox(height: Spacing.lg),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: TextInputComponent(
@@ -114,6 +121,7 @@ class _WebsiteSheetState extends State<_WebsiteSheet> {
                 ),
               ),
               IconButton(
+                style: buttonStyle,
                 tooltip: context.strings.add,
                 onPressed: _add,
                 color: colors.primary,
@@ -131,6 +139,7 @@ class _WebsiteSheetState extends State<_WebsiteSheet> {
                   ),
                 ),
                 IconButton(
+                  style: buttonStyle,
                   tooltip: '${context.strings.remove} $host',
                   onPressed: () => setState(() => _websites.remove(host)),
                   icon: const Icon(Icons.remove_circle_outline),
