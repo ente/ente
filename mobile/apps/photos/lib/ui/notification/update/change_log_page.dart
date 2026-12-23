@@ -577,7 +577,6 @@ class _ChangeLogPageState extends State<ChangeLogPage>
               minHeight: 0,
               maxHeight: _illustration.height,
               child: EmptyStateIllustration(
-                key: ValueKey(_animates),
                 assetPath: "assets/captain_ducky.riv",
                 size: _illustration,
                 startAt: _animates ? 0 : _illustrationArrival,

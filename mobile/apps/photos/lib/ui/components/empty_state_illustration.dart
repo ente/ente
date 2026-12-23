@@ -27,6 +27,14 @@ class _EmptyStateIllustrationState extends State<EmptyStateIllustration> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(EmptyStateIllustration oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.startAt > oldWidget.startAt) {
+      _controller?.advance(widget.startAt);
+    }
+  }
+
   Future<void> _load() async {
     rive.File? file;
     try {
