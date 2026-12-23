@@ -405,7 +405,7 @@ internal suspend fun <T> withStagedDescriptor(
             try {
                 copied =
                     source.createInputStream().use { input ->
-                        withCancellationWatcher { signal, finishWatching ->
+                        val count = withCancellationWatcher { signal, _ ->
                             signal.setOnCancelListener {
                                 try {
                                     input.close()
@@ -413,21 +413,16 @@ internal suspend fun <T> withStagedDescriptor(
                                     // Cancellation already owns this stream.
                                 }
                             }
-                            try {
-                                val count =
-                                    copyBoundedStreamToFile(
-                                        staging,
-                                        input,
-                                        file,
-                                        classification.expectedSpoolLength,
-                                    )
-                                currentCoroutineContext().ensureActive()
-                                verifySource()
-                                count
-                            } finally {
-                                finishWatching()
-                            }
+                            copyBoundedStreamToFile(
+                                staging,
+                                input,
+                                file,
+                                classification.expectedSpoolLength,
+                            )
                         }
+                        currentCoroutineContext().ensureActive()
+                        verifySource()
+                        count
                     }
                 file.setReadOnly()
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
