@@ -89,19 +89,15 @@ class _VerifyRecoveryPageState extends State<VerifyRecoveryPage> {
         );
         if (!mounted) return;
         Navigator.of(context).pop();
+        return;
       } else {
         _logger.info("Recovery key verification input did not match");
         await dialog.hide();
-        await _showInvalidRecoveryKeyDialog();
       }
     } catch (e, s) {
       _logger.severe("failed to verify recovery key", e, s);
       await dialog.hide();
-      await _showInvalidRecoveryKeyDialog();
     }
-  }
-
-  Future<void> _showInvalidRecoveryKeyDialog() async {
     if (!mounted) return;
     final result = await showChoiceDialog(
       context,
