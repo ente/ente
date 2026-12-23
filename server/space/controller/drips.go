@@ -206,7 +206,7 @@ func (c *SpaceDripController) processSpaceDripStage(ctx context.Context, stage s
 			"space@ente.com",
 			stage.Subject,
 			spaceDripTemplate,
-			map[string]interface{}{
+			map[string]any{
 				"BodyLines": stage.BodyLines,
 				"CTAURL":    spaceAppURL(),
 				"CTALabel":  stage.CTALabel,

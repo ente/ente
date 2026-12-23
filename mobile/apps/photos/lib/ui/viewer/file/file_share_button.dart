@@ -27,7 +27,7 @@ class FileShareButton extends StatefulWidget {
   final FutureOr<void> Function() onSendLink;
   final bool shareOptionsEnabled;
   final ShareMode? Function()? getDefaultShareMode;
-  final Future<void> Function(ShareMode mode)? onSaveDefaultShareMode;
+  final Future<void> Function(ShareMode? mode)? onSaveDefaultShareMode;
 
   @override
   State<FileShareButton> createState() => _FileShareButtonState();

@@ -148,7 +148,7 @@ func (c *Controller) processClaimRequest(ctx context.Context, requestID string, 
 }
 
 func (c *Controller) sendCouponEmail(ctx context.Context, user ente.User, couponCode, providerName string) error {
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"CouponCode":   couponCode,
 		"ProviderName": providerName,
 	}

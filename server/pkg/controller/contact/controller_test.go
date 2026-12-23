@@ -296,7 +296,7 @@ func TestContactCRUDAndDiff(t *testing.T) {
 	}
 
 	diff, err := ctrl.GetDiff(ctx, contactmodel.DiffRequest{
-		SinceTime: ptrInt64(0),
+		SinceTime: new(int64(0)),
 		Limit:     10,
 	})
 	if err != nil {
@@ -703,7 +703,7 @@ func TestTouchContactsForContactUserRefreshesResolvedEmailInDiff(t *testing.T) {
 	}
 
 	diff, err := ctrl.GetDiff(ctx, contactmodel.DiffRequest{
-		SinceTime: ptrInt64(created.UpdatedAt),
+		SinceTime: new(created.UpdatedAt),
 		Limit:     10,
 	})
 	if err != nil {
@@ -1056,10 +1056,6 @@ func TestAttachmentDeletionLifecycle(t *testing.T) {
 	if !reflect.DeepEqual(deletedFrom, []string{"b2-eu-cen", "scw-eu-fr"}) {
 		t.Fatalf("deleted buckets = %v", deletedFrom)
 	}
-}
-
-func ptrInt64(v int64) *int64 {
-	return &v
 }
 
 func mustInsertAttachmentRow(

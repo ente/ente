@@ -1,0 +1,1 @@
+- Added Up and Down arrow key shortcuts to adjust video volume in 5% steps. - @y9ndra

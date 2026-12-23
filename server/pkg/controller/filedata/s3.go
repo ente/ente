@@ -76,7 +76,7 @@ func (c *Controller) getMultiPartUploadURL(ctx context.Context, object ente.Temp
 			PartNumber: &i,
 		}
 		if object.ContentLength != nil {
-			input.ContentLength = aws.Int64(min(partLength, *object.ContentLength-(i-1)*partLength))
+			input.ContentLength = new(min(partLength, *object.ContentLength-(i-1)*partLength))
 			input.ContentMD5 = &partMD5s[i-1]
 		}
 		partReq, _ := s3Client.UploadPartRequest(input)
@@ -106,7 +106,7 @@ func (c *Controller) signedUrlGet(dc string, objectKey string) (*ente.UploadURL,
 		Bucket: c.S3Config.GetBucket(dc),
 		Key:    &objectKey,
 	}
-	input.ResponseContentDisposition = aws.String("attachment")
+	input.ResponseContentDisposition = new("attachment")
 	r, _ := s3Client.GetObjectRequest(input)
 	url, err := r.Presign(PreSignedRequestValidityDuration)
 	if err != nil {
@@ -214,7 +214,7 @@ func (c *Controller) replicateObject(ctx context.Context, req *ReplicateObjectRe
 	file.Seek(0, io.SeekStart)
 	up := s3manager.UploadInput{
 		Bucket: c.S3Config.GetBucket(req.DestBucketID),
-		Key:    aws.String(req.ObjectKey),
+		Key:    new(req.ObjectKey),
 		Body:   file,
 	}
 	result, err := uploader.Upload(&up)

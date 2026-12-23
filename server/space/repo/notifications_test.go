@@ -37,13 +37,11 @@ func TestPostLikeNotificationLifecycle(t *testing.T) {
 	results := make(chan bool, 8)
 	errors := make(chan error, 8)
 	for range 8 {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			created, err := module.Posts.SetLikeWithCreated(ctx, postID, bob.SpaceID, true)
 			results <- created
 			errors <- err
-		}()
+		})
 	}
 	workers.Wait()
 	close(results)

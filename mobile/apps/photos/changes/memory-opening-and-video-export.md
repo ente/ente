@@ -1,0 +1,1 @@
+- (i) Memories have handwritten opening titles, and exported videos show the title and the selected dates from the first frame.

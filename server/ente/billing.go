@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/ente/stacktrace"
-	"github.com/stripe/stripe-go/v72"
-	"github.com/stripe/stripe-go/v72/client"
+	"github.com/stripe/stripe-go/v87"
 )
 
 const (
@@ -55,7 +54,7 @@ type BillingPlansPerCountry map[string][]BillingPlan
 
 type BillingPlansPerAccount map[StripeAccountCountry]BillingPlansPerCountry
 
-type StripeClientPerAccount map[StripeAccountCountry]*client.API
+type StripeClientPerAccount map[StripeAccountCountry]*stripe.Client
 
 const (
 	StripeIN StripeAccountCountry = "IN"
@@ -118,7 +117,7 @@ func (ca SubscriptionAttributes) Value() (driver.Value, error) {
 	return json.Marshal(ca)
 }
 
-func (ca *SubscriptionAttributes) Scan(value interface{}) error {
+func (ca *SubscriptionAttributes) Scan(value any) error {
 	b, ok := value.([]byte)
 	if !ok {
 		return stacktrace.NewError("type assertion to []byte failed")
@@ -131,6 +130,11 @@ type SubscriptionVerificationRequest struct {
 	PaymentProvider  PaymentProvider `json:"paymentProvider"`
 	ProductID        string          `json:"productID"`
 	VerificationData string          `json:"verificationData"`
+}
+
+type CheckoutSession struct {
+	ID  string `json:"sessionID"`
+	URL string `json:"url"`
 }
 
 type StripeUpdateRequest struct {

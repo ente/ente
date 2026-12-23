@@ -60,7 +60,7 @@ func (c *Controller) FetchMembersForAdminID(ctx context.Context, familyAdminID i
 		return ente.FamilyMemberResponse{}, err
 	}
 	var admin ente.UserUsageWithSubData
-	for i := 0; i < len(familyMembers); i++ {
+	for i := range familyMembers {
 		member := &familyMembers[i]
 		if member.Status == ente.ACCEPTED || member.Status == ente.SELF {
 			member.UserID = &member.MemberUserID

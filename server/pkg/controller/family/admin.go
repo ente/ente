@@ -246,7 +246,7 @@ func (c *Controller) sendNotification(ctx context.Context, adminUserID int64, me
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"MemberEmailID": memberUser.Email,
 		"AdminEmailID":  adminUser.Email,
 	}
@@ -258,8 +258,8 @@ func (c *Controller) sendNotification(ctx context.Context, adminUserID int64, me
 		templateData["FamilyInviteLink"] = fmt.Sprintf("%s/family#inviteToken=%s", accountsURL, url.QueryEscape(*inviteToken))
 	}
 	var templateName, emailTo, title string
-	var inlineImages []map[string]interface{}
-	inlineImage := make(map[string]interface{})
+	var inlineImages []map[string]any
+	inlineImage := make(map[string]any)
 	inlineImage["mime_type"] = "image/png"
 	inlineImage["cid"] = "header-image"
 

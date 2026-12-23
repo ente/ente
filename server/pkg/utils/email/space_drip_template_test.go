@@ -10,7 +10,7 @@ import (
 func TestSpaceDripTemplateRendersCTAAndBody(t *testing.T) {
 	testutil.WithServerRoot(t)
 
-	body, err := getMailBody("space_drip.html", map[string]interface{}{
+	body, err := getMailBody("space_drip.html", map[string]any{
 		"BodyLines": []string{
 			"Hey,",
 			"Your Ente Space profile is still unfinished.",
@@ -27,7 +27,7 @@ func TestSpaceDripTemplateRendersCTAAndBody(t *testing.T) {
 func TestSpaceDripTemplateOmitsCTAWithoutLabel(t *testing.T) {
 	testutil.WithServerRoot(t)
 
-	body, err := getMailBody("space_drip.html", map[string]interface{}{
+	body, err := getMailBody("space_drip.html", map[string]any{
 		"BodyLines": []string{
 			"Hey,",
 			"Reply to this email or drop a message on our Discord!",

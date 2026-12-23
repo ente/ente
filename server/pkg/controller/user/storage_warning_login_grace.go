@@ -57,7 +57,7 @@ func (c *UserController) sendStorageWarningLoginGraceEmail(userID int64, graceUn
 		return
 	}
 
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"AccountEmail": user.Email,
 		"GraceUntil":   formatStorageWarningLoginGraceUntil(graceUntil),
 		"GraceDays":    repo.StorageWarningLoginGraceDays,

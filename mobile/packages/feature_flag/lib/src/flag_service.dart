@@ -16,7 +16,6 @@ class FlagService {
   static const int _cfUploadWorkerRolloutPercent = 50;
 
   static const String _userIdKey = "user_id";
-  static const String _clusteringV2Key = "ls.clustering_v2";
 
   final SharedPreferences _prefs;
   final Dio _enteDio;
@@ -83,6 +82,8 @@ class FlagService {
 
   bool get newMemories => internalUser;
 
+  bool get specialMemoriesViewerPreview => internalUser;
+
   bool get rewind => true;
 
   String get castUrl => flags.castUrl;
@@ -125,17 +126,11 @@ class FlagService {
 
   bool get syncRecoveryDiagnostics => internalUser;
 
-  bool get mLHydrationStaleFileRecovery => internalUser;
-
   bool get continuousML => internalUser;
 
   bool get liteRtInference => internalUser;
 
-  bool get clusteringV2 =>
-      internalUser && (_prefs.getBool(_clusteringV2Key) ?? false);
-
-  Future<void> setClusteringV2(bool enabled) =>
-      _prefs.setBool(_clusteringV2Key, enabled);
+  bool get clusteringV2 => internalUser;
 
   bool get shareOptions => internalUser;
 

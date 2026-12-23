@@ -37,14 +37,15 @@ fn family_view_shows_storage_and_members() {
         .create();
     assert_eq!(
         home.json(&["account", "family", "view"]),
-        json!({"storageBytes": 210 * GB, "usedBytes": 53 * GB, "expiresAt": "2126-08-10T07:35:44.746699Z",
+        json!({"storageLimit": 210 * GB, "usedStorage": 53 * GB, "remainingStorage": 157 * GB,
+        "expiresAt": "2126-08-10T07:35:44.746699Z",
         "members": [
             {"id": "00000000-0000-4000-8000-00000000000a", "email": "fixture@example.org", "status": "admin",
-                "admin": true, "usedBytes": 50 * GB, "storageLimitBytes": null},
+                "admin": true, "usedStorage": 50 * GB, "storageLimit": null},
             {"id": "00000000-0000-4000-8000-00000000000b", "email": "bob@example.org", "status": "member",
-                "admin": false, "usedBytes": 3 * GB, "storageLimitBytes": 5 * GB},
+                "admin": false, "usedStorage": 3 * GB, "storageLimit": 5 * GB},
             {"id": "00000000-0000-4000-8000-00000000000c", "email": "carol@example.org", "status": "invited",
-                "admin": false, "usedBytes": 0, "storageLimitBytes": null}
+                "admin": false, "usedStorage": 0, "storageLimit": null}
         ]})
     );
     let plain = success(home.run(&["account", "family", "view"]));

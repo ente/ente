@@ -109,14 +109,26 @@ impl AccountDetails {
         self.plan_storage() + self.storage_bonus
     }
 
+    pub fn used_storage(&self) -> i64 {
+        self.family().map_or(self.usage, Family::usage)
+    }
+
+    pub fn user_storage_limit(&self) -> Option<i64> {
+        self.family_member().and_then(|member| member.storage_limit)
+    }
+
     pub fn free_storage(&self) -> i64 {
         free_storage(
             self.total_storage(),
-            self.family().map_or(self.usage, Family::usage),
+            self.used_storage(),
             self.usage,
-            self.family_member().and_then(|member| member.storage_limit),
+            self.user_storage_limit(),
         )
     }
+}
+
+pub fn remaining_storage(total_storage: i64, used_storage: i64) -> i64 {
+    (total_storage - used_storage).max(0)
 }
 
 pub fn free_storage(
@@ -125,12 +137,11 @@ pub fn free_storage(
     user_usage: i64,
     member_limit: Option<i64>,
 ) -> i64 {
-    let free = total_storage - used_storage;
+    let free = remaining_storage(total_storage, used_storage);
     match member_limit {
-        Some(limit) => free.min(limit - user_usage),
+        Some(limit) => free.min(remaining_storage(limit, user_usage)),
         None => free,
     }
-    .max(0)
 }
 
 impl AccountsClient {

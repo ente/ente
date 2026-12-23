@@ -130,7 +130,7 @@ func TestSendStorageWarningMailsHealthyFamilyMemberLoginGraceIntegration(t *test
 			sendCount := 0
 			originalSend := sendStorageWarningTemplatedEmail
 			t.Cleanup(func() { sendStorageWarningTemplatedEmail = originalSend })
-			sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]interface{}, _ []map[string]interface{}) error {
+			sendStorageWarningTemplatedEmail = func(_ []string, _ string, _ string, _ string, _ string, _ string, _ map[string]any, _ []map[string]any) error {
 				sendCount++
 				return nil
 			}

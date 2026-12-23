@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:ente_account_settings/account_settings.dart';
 import 'package:ente_accounts/services/user_service.dart';
+import 'package:ente_auth/app/startup.dart';
 import 'package:ente_auth/app/view/app.dart';
+import 'package:ente_auth/app/view/startup_error_app.dart';
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/core/constants.dart';
 import 'package:ente_auth/ente_theme_data.dart';
@@ -11,7 +13,6 @@ import 'package:ente_auth/locale.dart';
 import 'package:ente_auth/services/auth_theme_preferences.dart';
 import 'package:ente_auth/services/authenticator_service.dart';
 import 'package:ente_auth/services/autofill_service.dart';
-import 'package:ente_auth/services/billing_service.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/notification_service.dart';
 import 'package:ente_auth/services/preference_service.dart';
@@ -48,6 +49,7 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:tray_manager/tray_manager.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 final _logger = Logger("main");
@@ -148,32 +150,53 @@ Future<void> _runInForeground() async {
   final configuration = Configuration.instance;
   return await _runWithLogs(() async {
     _logger.info("Starting app in foreground");
-    try {
-      await _init();
-      await WatchService.initialize();
-    } catch (e, s) {
-      _logger.severe("Failed to init", e, s);
-      rethrow;
-    }
-    final Locale? locale = await getLocale(noFallback: true);
-    unawaited(UpdateService.instance.showUpdateNotification());
-    runApp(
-      AppLock(
-        builder: (args) => App(locale: locale, savedThemeMode: savedThemeMode),
-        debugShowCheckedModeBanner: false,
-        lockScreen: LockScreen(configuration),
-        onLockStateChanged: (locked) {
-          WatchService.appLockChanged(locked);
-          AutoFillService.appLockChanged(locked);
-        },
-        locale: locale,
-        lightTheme: lightThemeData,
-        darkTheme: darkThemeData,
-        savedThemeMode: savedThemeMode,
-        localeListResolutionCallback: localResolutionCallBack,
-        localizationsDelegates: StringsLocalizations.localizationsDelegates,
-        supportedLocales: appSupportedLocales,
-      ),
+    final logFile = SuperLogging.logFile;
+    await runAuthStartup(
+      initializer: StartupInitializer(_initSteps()),
+      runAppFn: runApp,
+      buildApp: () async {
+        final Locale? locale = await getLocale(noFallback: true);
+        unawaited(UpdateService.instance.showUpdateNotification());
+        return AppLock(
+          builder: (args) =>
+              App(locale: locale, savedThemeMode: savedThemeMode),
+          debugShowCheckedModeBanner: false,
+          lockScreen: LockScreen(configuration),
+          onLockStateChanged: (locked) {
+            WatchService.appLockChanged(locked);
+            AutoFillService.appLockChanged(locked);
+          },
+          locale: locale,
+          lightTheme: lightThemeData,
+          darkTheme: darkThemeData,
+          savedThemeMode: savedThemeMode,
+          localeListResolutionCallback: localResolutionCallBack,
+          localizationsDelegates: StringsLocalizations.localizationsDelegates,
+          supportedLocales: appSupportedLocales,
+        );
+      },
+      buildErrorApp: (error, stackTrace, retryFailures, onRetry) async {
+        final Locale? locale = await getLocale(noFallback: true);
+        return StartupErrorApp(
+          error: error,
+          stackTrace: stackTrace,
+          appVersion: SuperLogging.appVersion,
+          logFilePath: logFile?.path,
+          onOpenLogsFolder: PlatformDetector.isDesktop() && logFile != null
+              ? () async {
+                  await launchUrl(
+                    Uri.directory(logFile.parent.path),
+                    mode: LaunchMode.externalApplication,
+                  );
+                }
+              : null,
+          retryFailures: retryFailures,
+          locale: locale,
+          savedThemeMode: savedThemeMode,
+          onRetry: onRetry,
+        );
+      },
+      onError: (e, s) => _logger.severe("Failed to init", e, s),
     );
   });
 }
@@ -206,46 +229,52 @@ void _registerWindowsProtocol() {
   }
 }
 
-Future<void> _init() async {
-  _registerWindowsProtocol();
-  await CryptoUtil.init();
-  await EnteAuthRust.init();
-
-  await PreferenceService.instance.init();
-  await CodeStore.instance.init();
-  await CodeDisplayStore.instance.init();
-  await Configuration.instance.init([AuthenticatorDB.instance]);
-  await cleanupPickedImagesOnStartup(logger: _logger);
-  await Network.instance.init(Configuration.instance);
-  await UserService.instance.init(
+List<Future<void> Function()> _initSteps() => [
+  () async => _registerWindowsProtocol(),
+  CryptoUtil.init,
+  EnteAuthRust.init,
+  () => PreferenceService.instance.init(),
+  () => CodeStore.instance.init(),
+  () => CodeDisplayStore.instance.init(),
+  () => Configuration.instance.init([AuthenticatorDB.instance]),
+  () => cleanupPickedImagesOnStartup(logger: _logger),
+  () => Network.instance.init(Configuration.instance),
+  () => UserService.instance.init(
     Configuration.instance,
     const HomePage(),
     createAccountsClient: accounts.createAccountsClient,
-  );
-  final groups = await AutoFillService.lockKeychainGroups();
-  await LockScreenSettings.instance.init(
-    Configuration.instance,
-    hideAppContentDefault: true,
-    keychainStorage: groups == null
-        ? null
-        : (
-            shared: LockScreenSettings.lockStorage(groupId: groups.shared),
-            unshared: LockScreenSettings.lockStorage(groupId: groups.unshared),
-          ),
-  );
-  if (shouldAllowAuthScreenCapture) {
-    await LockScreenSettings.instance.setHideAppContent(false, persist: false);
-  }
-  AutoFillService.initialize();
-  await AuthenticatorService.instance.init();
-  await BillingService.instance.init();
-  await NotificationService.instance.init();
-  await UpdateService.instance.init();
-  await IconUtils.instance.init();
-  await AppIconSupport.init();
-  await RemoteIconService.instance.init();
-  AccountSettings.instance.init(host: Configuration.instance);
-  await LocalBackupService.instance.init(
+  ),
+  () async {
+    final groups = await AutoFillService.lockKeychainGroups();
+    await LockScreenSettings.instance.init(
+      Configuration.instance,
+      hideAppContentDefault: true,
+      keychainStorage: groups == null
+          ? null
+          : (
+              shared: LockScreenSettings.lockStorage(groupId: groups.shared),
+              unshared: LockScreenSettings.lockStorage(
+                groupId: groups.unshared,
+              ),
+            ),
+    );
+    if (shouldAllowAuthScreenCapture) {
+      await LockScreenSettings.instance.setHideAppContent(
+        false,
+        persist: false,
+      );
+    }
+  },
+  () async => AutoFillService.initialize(),
+  () => AuthenticatorService.instance.init(),
+  () => NotificationService.instance.init(),
+  () => UpdateService.instance.init(),
+  () => IconUtils.instance.init(),
+  AppIconSupport.init,
+  () => RemoteIconService.instance.init(),
+  () async => AccountSettings.instance.init(host: Configuration.instance),
+  () => LocalBackupService.instance.init(
     hasOptedForOfflineMode: Configuration.instance.hasOptedForOfflineMode(),
-  );
-}
+  ),
+  WatchService.initialize,
+];

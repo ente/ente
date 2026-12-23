@@ -4,7 +4,7 @@ use std::collections::{BinaryHeap, HashSet};
 use super::strong_links::Linked;
 use super::{Input, Neighbours, photo_rule_blocks, root, shared_photos, unit_vector};
 
-const AVERAGE_BAR: f64 = 0.6;
+pub(super) const AVERAGE_BAR: f64 = 0.6;
 const SINGLE_FACE_BAR: f64 = 0.8;
 const BAR_SIZE_POWER: f64 = 0.25;
 const SHARED_PHOTO_PENALTY: f64 = 0.05;

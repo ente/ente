@@ -205,10 +205,7 @@ func (r *PostsRepository) GetPost(ctx context.Context, postID int64, viewerSpace
 }
 
 func (r *PostsRepository) ListPostsBySpace(ctx context.Context, spaceID string, viewerSpaceID string, cursor string, limit int) ([]SpacePostRecord, string, error) {
-	limit = optionalInt(limit, 50)
-	if limit > MaxPostsPerSpace {
-		limit = MaxPostsPerSpace
-	}
+	limit = min(optionalInt(limit, 50), MaxPostsPerSpace)
 	args := []any{spaceID, viewerSpaceID}
 	query := postRecordSelectSQL(`
 			       EXISTS (
@@ -245,10 +242,7 @@ func (r *PostsRepository) ListPostsBySpace(ctx context.Context, spaceID string, 
 }
 
 func (r *PostsRepository) ListFeed(ctx context.Context, viewerSpaceID string, cursor string, limit int) ([]SpacePostRecord, string, error) {
-	limit = optionalInt(limit, 25)
-	if limit > 100 {
-		limit = 100
-	}
+	limit = min(optionalInt(limit, 25), 100)
 	args := []any{viewerSpaceID}
 	query := postRecordSelectSQL(`
 			       CASE WHEN p.space_id = $1 THEN FALSE ELSE EXISTS (

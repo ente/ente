@@ -357,7 +357,7 @@ func (c *UserController) UpdateEmail(ctx *gin.Context, userID int64, email strin
 	}
 	c.touchContactsAfterEmailUpdate(ctx, userID)
 	_ = emailUtil.SendTemplatedEmail([]string{user.Email}, "ente", "team@ente.com",
-		ente.EmailChangedSubject, ente.EmailChangedTemplate, map[string]interface{}{
+		ente.EmailChangedSubject, ente.EmailChangedTemplate, map[string]any{
 			"NewEmail": email,
 		}, nil)
 
@@ -508,7 +508,7 @@ func (c *UserController) notifyLogin(ctx *gin.Context, userID int64, app ente.Ap
 			log.WithError(userErr).Error("Failed to get user")
 			return
 		}
-		templateData := map[string]interface{}{
+		templateData := map[string]any{
 			"Date": t.Now().UTC().Format("02 Jan, 2006 15:04"),
 		}
 		normalizedEmail := emailUtil.NormalizeEmail(user.Email)
@@ -608,7 +608,7 @@ func emailOTT(app ente.App, to string, ott string, purpose string, mobile bool) 
 	}
 	subject := fmt.Sprintf("Verification code: %s", ott)
 	err := emailUtil.SendTemplatedEmail([]string{to}, "Ente", "verify@ente.com",
-		subject, templateName, map[string]interface{}{
+		subject, templateName, map[string]any{
 			"VerificationCode": ott,
 		}, nil)
 	if err != nil {

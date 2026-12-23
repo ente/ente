@@ -203,17 +203,6 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             onChanged: _onPetRecognitionChanged,
           ),
         ),
-        MenuItemWidgetNew(
-          title: "Clustering V2",
-          leadingIconWidget: _buildIconWidget(
-            context,
-            HugeIcons.strokeRoundedUserGroup,
-          ),
-          trailingWidget: ToggleSwitchWidget(
-            value: () => flagService.clusteringV2,
-            onChanged: _onGraphClusteringChanged,
-          ),
-        ),
       ],
     );
   }
@@ -935,13 +924,6 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       logger.warning('clustering failed ', e, s);
       if (!context.mounted) return;
       await showGenericErrorDialog(context: context, error: e);
-    }
-  }
-
-  Future<void> _onGraphClusteringChanged() async {
-    await flagService.setClusteringV2(!flagService.clusteringV2);
-    if (mounted) {
-      setState(() {});
     }
   }
 

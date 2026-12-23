@@ -1,0 +1,225 @@
+import Combine
+import EnteAccounts
+import Foundation
+
+@MainActor
+final class Authentication: ObservableObject {
+    enum Mode: Sendable { case login, signup }
+
+    enum Step: Equatable, Sendable {
+        case email, password, emailCode, resume(id: String)
+        case secondFactor(authenticator: Bool, passkeyURL: URL?)
+        case newPassword, saveRecoveryKey(String), retrySave, complete, retired
+    }
+
+    struct State: Sendable {
+        fileprivate(set) var mode: Mode = .login
+        fileprivate(set) var step: Step = .email
+        fileprivate(set) var email = ""
+        fileprivate(set) var password = ""
+        fileprivate(set) var confirmation = ""
+        fileprivate(set) var agreedToTerms = false
+        fileprivate(set) var code = ""
+        fileprivate(set) var savedRecoveryKey = false
+        fileprivate(set) var busy = false
+        fileprivate(set) var error: AccountError?
+        fileprivate(set) var codeSent = false
+
+        var passwordsMatch: Bool { !password.isEmpty && password == confirmation }
+        var editable: Bool {
+            !busy && error != .restartRequired && step != .complete
+                && step != .retired
+        }
+    }
+
+    static let minimumPasswordLength = 12
+    var mode: Mode { state.mode }
+    let allowsSignup: Bool
+    private(set) var resumedLoginID: String?
+    @Published private(set) var state: State
+    private let flow: RustAuthentication
+    private let server: String?
+    private var task: Task<Void, Never>?
+
+    init(store: LoginStore, server: String? = nil, allowsSignup: Bool = true) {
+        self.flow = store.authFlow()
+        self.server = server
+        self.allowsSignup = allowsSignup
+        self.state = State()
+    }
+
+    var canSubmit: Bool {
+        guard state.editable else { return false }
+        switch state.step {
+        case .email:
+            let email = state.email.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = email.split(separator: "@", omittingEmptySubsequences: false)
+            return parts.count == 2 && parts.allSatisfy { !$0.isEmpty }
+                && !email.contains(where: \.isWhitespace)
+                && (mode == .login || state.agreedToTerms)
+        case .password: return !state.password.isEmpty
+        case .emailCode: return state.code.count == 6
+        case .secondFactor(let authenticator, _): return !authenticator || state.code.count == 6
+        case .newPassword:
+            return state.passwordsMatch
+                && state.password.unicodeScalars.count >= Self.minimumPasswordLength
+        case .retrySave: return true
+        case .saveRecoveryKey: return state.savedRecoveryKey
+        case .resume: return true
+        case .complete, .retired: return false
+        }
+    }
+
+    func updateEmail(_ value: String) {
+        if state.step == .email { edit { $0.email = value } }
+    }
+    func updatePassword(_ value: String) {
+        edit { $0.password = value }
+    }
+    func agreeToTerms(_ value: Bool) { edit { $0.agreedToTerms = value } }
+    func switchMode() {
+        guard allowsSignup, state.editable, state.step == .email else { return }
+        state = State(mode: mode == .login ? .signup : .login, email: state.email)
+    }
+    func updateConfirmation(_ value: String) { edit { $0.confirmation = value } }
+    func updateCode(_ value: String) {
+        edit { $0.code = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6)) }
+    }
+    func acknowledgeRecoveryKey(_ value: Bool) { edit { $0.savedRecoveryKey = value } }
+
+    func resume(_ mode: Mode, id: String, email: String) {
+        guard state.editable, state.step == .email else { return }
+        if mode == .login { resumedLoginID = id }
+        state = State(mode: mode, step: .resume(id: id), email: email)
+        submit()
+    }
+
+    func submit() {
+        guard canSubmit else { return }
+        let current = state
+        if current.step == .email {
+            state.email = current.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        send { [flow, server, state] in
+            switch state.step {
+            case .email:
+                if state.mode == .login {
+                    return try await flow.login(email: state.email, server: server)
+                }
+                return try await flow.signup(email: state.email, server: server)
+            case .resume(let id):
+                if state.mode == .login { return try await flow.reauthenticate(id: id) }
+                return try flow.resumeSignup(id: id)
+            case .password, .newPassword:
+                return try await flow.submitPassword(password: state.password)
+            case .emailCode, .secondFactor(true, _):
+                return try await flow.submitCode(code: state.code)
+            case .secondFactor(false, _): return try await flow.pollPasskey()
+            case .retrySave: return try await flow.retrySave()
+            case .saveRecoveryKey: return try await flow.finishSignup()
+            case .complete, .retired: throw AccountError.restartRequired
+            }
+        }
+    }
+
+    func checkPasskey() {
+        guard state.editable, case .secondFactor(_, .some) = state.step else { return }
+        send { [flow] in try await flow.pollPasskey() }
+    }
+
+    func resendCode() {
+        guard state.editable, state.step == .emailCode else { return }
+        var next = state
+        next.busy = true
+        next.error = nil
+        next.code = ""
+        next.codeSent = false
+        state = next
+        task = Task {
+            do {
+                try await flow.resendCode()
+                try Task.checkCancellation()
+                var next = state
+                next.busy = false
+                next.codeSent = true
+                state = next
+            } catch {
+                guard !Task.isCancelled else { return }
+                var next = state
+                next.busy = false
+                next.error = (error as? AuthenticationError)?.accountError ?? .unavailable
+                state = next
+            }
+        }
+    }
+
+    func retire() {
+        guard state.step != .retired else { return }
+        task?.cancel()
+        flow.cancel()
+        state = State(mode: mode, step: .retired)
+    }
+
+    private func edit(_ change: (inout State) -> Void) {
+        guard state.editable else { return }
+        var next = state
+        change(&next)
+        next.error = nil
+        next.codeSent = false
+        state = next
+    }
+
+    private func send(_ operation: @escaping @Sendable () async throws -> AuthenticationStep) {
+        var next = state
+        next.busy = true
+        next.error = nil
+        next.codeSent = false
+        state = next
+        task = Task {
+            do {
+                let result = try await operation()
+                try Task.checkCancellation()
+                let step: Step
+                switch result {
+                case .emailCode: step = .emailCode
+                case .password: step = mode == .signup ? .newPassword : .password
+                case .secondFactor(let totp, let url):
+                    step = .secondFactor(
+                        authenticator: totp, passkeyURL: url.flatMap(URL.init(string:)))
+                case .waiting: throw AccountError.verificationPending
+                case .recoveryKey(let words): step = .saveRecoveryKey(words)
+                case .retrySave: step = .retrySave
+                case .complete: step = .complete
+                }
+                state = State(mode: mode, step: step, email: step == .complete ? "" : state.email)
+            } catch {
+                guard !Task.isCancelled else { return }
+                var next = state
+                next.busy = false
+                next.error =
+                    (error as? AuthenticationError)?.accountError
+                    ?? (error as? AccountError) ?? .unavailable
+                state = next
+            }
+        }
+    }
+}
+
+private extension AuthenticationError {
+    var accountError: AccountError {
+        switch self {
+        case .IdentityMismatch: .identityMismatch
+        case .IncorrectPassword: .incorrectPassword
+        case .IncorrectCode: .incorrectCode
+        case .CodeExpired: .codeExpired
+        case .Cancelled, .RestartRequired: .restartRequired
+        case .RateLimited: .rateLimited
+        case .Storage: .saveFailed
+        case .Locked: .storageLocked
+        case .AccountExists: .accountExists
+        case .NotRegistered: .notRegistered
+        case .SignupIncomplete: .signupIncomplete
+        case .Corrupt, .InvalidState, .Unavailable: .unavailable
+        }
+    }
+}

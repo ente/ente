@@ -77,7 +77,8 @@ class LibrarySharingController extends ChangeNotifier {
         recipient.userID,
       );
       await _reloadAlbums();
-    } catch (error) {
+    } catch (error, stackTrace) {
+      _logger.warning('Failed to load library sharing', error, stackTrace);
       _loadError = error;
     } finally {
       _isLoading = false;

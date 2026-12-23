@@ -16,6 +16,7 @@ import {
     getPrintBinding,
     getPrintExportError,
     getSpineTitle,
+    getSpineTitleError,
     PRINT_BINDINGS,
     PrintExportValidationError,
     type PrintBinding,
@@ -72,6 +73,9 @@ import ResetBookButton from "./ResetBookButton";
 
 type BookAction = "download" | "checkout";
 
+const spineTitleErrorMessage = "Emojis are not supported in the spine title";
+const mobileFooterBottomInset = "max(16px, env(safe-area-inset-bottom))";
+
 function ResultsPage({
     onEdit,
     sidebarOpen,
@@ -125,7 +129,10 @@ function ResultsPage({
     }>();
     const actionInProgress = useRef(false);
     const [exportProgress, setExportProgress] = useState<number | null>(null);
-    const [exportError, setExportError] = useState<string | null>(null);
+    const [exportError, setExportError] = useState({
+        message: "",
+        open: false,
+    });
     const [originalsProgress, setOriginalsProgress] = useState({
         done: 0,
         total: 0,
@@ -198,6 +205,13 @@ function ResultsPage({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isAtStart, isAtEnd]);
 
+    const showExportError = (message: string) =>
+        setExportError({ message, open: true });
+    const dismissExportError = () =>
+        setExportError((previous) => ({ ...previous, open: false }));
+    const mobileSpineTitleError =
+        mobile && exportError.message === spineTitleErrorMessage;
+
     const continueWithCover = (action: BookAction, cover: PrintBinding) => {
         const printSelection = getBindingPrintSelection(cover);
         const validationError = getPrintExportError(
@@ -214,6 +228,10 @@ function ResultsPage({
         }
         if (action === "checkout") {
             const title = getSpineTitle(book.title);
+            if (getSpineTitleError(title)) {
+                showExportError(spineTitleErrorMessage);
+                return;
+            }
             setDeliveryBook({ cover, title });
             if (deliveryDestination?.cover === cover)
                 void startCheckout(cover, title, deliveryDestination);
@@ -279,7 +297,7 @@ function ResultsPage({
     ) => {
         if (actionInProgress.current) return;
         actionInProgress.current = true;
-        setExportError(null);
+        dismissExportError();
         let attempt = checkoutAttempt.current;
         if (
             attempt?.pages !== pages ||
@@ -326,7 +344,7 @@ function ResultsPage({
                 delete attempt.uploaded;
             setCheckoutProgress(undefined);
             setDeliveryBook(undefined);
-            setExportError(
+            showExportError(
                 error instanceof Error
                     ? error.message
                     : "Checkout failed. Please try again.",
@@ -340,7 +358,7 @@ function ResultsPage({
         if (actionInProgress.current) return;
         actionInProgress.current = true;
         setExportProgress(0);
-        setExportError(null);
+        dismissExportError();
         try {
             const pdf = await preparePdf(
                 selection,
@@ -361,7 +379,7 @@ function ResultsPage({
                 });
             } else {
                 console.error("Export failed:", error);
-                setExportError("Export failed. Please try again.");
+                showExportError("Export failed. Please try again.");
             }
         } finally {
             actionInProgress.current = false;
@@ -455,7 +473,14 @@ function ResultsPage({
                         flexShrink: 0,
                     }}
                 >
-                    <BookTitleInput disabled={busy} />
+                    <BookTitleInput
+                        disabled={busy}
+                        onValidate={(valid) => {
+                            if (!valid) showExportError(spineTitleErrorMessage);
+                            else if (mobileSpineTitleError)
+                                dismissExportError();
+                        }}
+                    />
                     {primaryAction}
                 </Box>
             ) : (
@@ -572,6 +597,7 @@ function ResultsPage({
                 <Box
                     component="footer"
                     aria-label="Photobook actions"
+                    inert={mobileSpineTitleError && exportError.open}
                     sx={{
                         display: "flex",
                         justifyContent: "space-between",
@@ -579,7 +605,7 @@ function ResultsPage({
                         gap: 0.5,
                         px: 1,
                         pt: 1,
-                        pb: "max(16px, env(safe-area-inset-bottom))",
+                        pb: mobileFooterBottomInset,
                         flexShrink: 0,
                     }}
                 >
@@ -590,6 +616,7 @@ function ResultsPage({
 
             <DesktopEditingDialog
                 open={mobile && desktopEditingOpen}
+                fromPhotos={book.albumAccessExpiresAt !== undefined}
                 onClose={() => setDesktopEditingOpen(false)}
             />
 
@@ -659,26 +686,31 @@ function ResultsPage({
             </Dialog>
 
             <Snackbar
-                open={Boolean(exportError)}
+                open={exportError.open}
                 autoHideDuration={6000}
-                onClose={() => setExportError(null)}
+                onClose={dismissExportError}
                 anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
                 sx={{
-                    width: "max-content",
+                    width: mobileSpineTitleError ? "100%" : "max-content",
                     maxWidth: "calc(100% - 24px)",
                     left: "50%",
                     right: "auto",
-                    bottom: { xs: 16, sm: 24 },
+                    bottom: mobileSpineTitleError
+                        ? mobileFooterBottomInset
+                        : { xs: 16, sm: 24 },
                     transform: "translateX(-50%)",
                 }}
             >
                 <Alert
-                    onClose={() => setExportError(null)}
+                    onClose={dismissExportError}
                     severity="error"
                     variant="filled"
                     sx={{
                         ...dialogPaperSx,
                         width: "100%",
+                        minHeight: mobileSpineTitleError
+                            ? editorButtonSx.height
+                            : undefined,
                         maxWidth: "none",
                         m: 0,
                         px: 1.5,
@@ -703,7 +735,7 @@ function ResultsPage({
                         "& .MuiAlert-action": { pt: 0, pl: 1 },
                     }}
                 >
-                    {exportError}
+                    {exportError.message}
                 </Alert>
             </Snackbar>
         </Box>

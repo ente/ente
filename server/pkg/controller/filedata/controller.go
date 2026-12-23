@@ -278,7 +278,7 @@ func (c *Controller) fetchS3FileMetadata(ctx context.Context, row fileData.Row, 
 	objectKey := row.S3FileMetadataObjectKey()
 	totalAttempts := opt.RetryCount + 1
 	timeout := opt.InitialTimeout
-	for i := 0; i < totalAttempts; i++ {
+	for i := range totalAttempts {
 		if i > 0 {
 			timeout = min(timeout*2, opt.MaxTimeout)
 		}

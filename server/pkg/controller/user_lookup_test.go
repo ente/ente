@@ -65,7 +65,7 @@ func TestUserLookupNormalizesAndAlwaysQueriesRepository(t *testing.T) {
 	repository := &userLookupRepositoryStub{userID: 42}
 	controller := newUserLookupControllerForTest(repository, nil, func() time.Time { return now })
 
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		userID, err := controller.LookupUserID(1, "  Person@Example.COM ")
 		if err != nil {
 			t.Fatalf("lookup %d returned error: %v", i, err)
@@ -127,7 +127,7 @@ func TestUserLookupVerifyLimitsDistinctIDsForSameEmailAsMissingTargets(t *testin
 	repository := &userLookupRepositoryStub{userID: 42}
 	controller := newUserLookupControllerForTest(repository, nil, func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupNotFoundMinuteLimit; i++ {
+	for i := range defaultUserLookupNotFoundMinuteLimit {
 		err := controller.VerifyUserID(7, "known@example.com", int64(100+i))
 		if !errors.Is(err, ente.ErrRecipientIdentityMismatch) {
 			t.Fatalf("mismatch %d error = %v, want %v", i, err, ente.ErrRecipientIdentityMismatch)
@@ -163,7 +163,7 @@ func TestUserLookupDeniesBeforeRepositoryAndNotifiesWithoutTarget(t *testing.T) 
 	notifier := &userLookupNotifierStub{messages: make(chan string, 1)}
 	controller := newUserLookupControllerForTest(repository, notifier, func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupDayLimit; i++ {
+	for i := range defaultUserLookupDayLimit {
 		if _, err := controller.LookupUserID(7, fmt.Sprintf("target-%d@example.com", i)); err != nil {
 			t.Fatalf("seed lookup %d returned error: %v", i, err)
 		}
@@ -202,7 +202,7 @@ func TestUserLookupNotFoundLimitBlocksNewExistingUserBeforeRepository(t *testing
 	repository := &userLookupRepositoryStub{err: sql.ErrNoRows}
 	controller := newUserLookupControllerForTest(repository, nil, func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupNotFoundMinuteLimit; i++ {
+	for i := range defaultUserLookupNotFoundMinuteLimit {
 		_, err := controller.LookupUserID(7, fmt.Sprintf("missing-%d@example.com", i))
 		if !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("missing lookup %d error = %v, want %v", i, err, sql.ErrNoRows)

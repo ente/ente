@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/rust.dart';
 
 void main() {
-  group('AutoFill suggestions', () {
+  group('Autofill suggestions', () {
     setUpAll(initializeTestRust);
 
     testWidgets('edits website drafts and applies only on Done', (
@@ -35,12 +35,27 @@ void main() {
 
       await tap(find.text('Add website'));
       final input = find.byType(TextField);
+      final addIcon = find.byIcon(Icons.add_circle_outline);
+      final close = find.byTooltip('Close');
+      final description = find.text('Suggest this code on these websites.');
+      expect(
+        tester.getTopLeft(description).dx,
+        tester.getTopLeft(find.byType(TextInputComponent)).dx,
+      );
+      expect(tester.getCenter(addIcon).dx, tester.getCenter(close).dx);
+      expect(tester.getCenter(addIcon).dy, tester.getCenter(input).dy);
+
       await tester.enterText(input, 'co.uk');
       await tap(find.text('Done'));
       expect(find.text('Enter a valid website'), findsOneWidget);
+      expect(tester.getCenter(addIcon).dy, tester.getCenter(input).dy);
+
       await tester.enterText(input, 'https://GitHub.com/session?next=/');
       await tap(find.byTooltip('Add'));
       expect(find.text('Enter a valid website'), findsNothing);
+      final removeIcon = find.byIcon(Icons.remove_circle_outline);
+      expect(tester.getCenter(removeIcon).dx, tester.getCenter(close).dx);
+
       await tester.enterText(input, 'github.com.');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -52,7 +67,7 @@ void main() {
 
       await tap(find.text('github.com +1'));
       await tap(find.byTooltip('Remove github.com'));
-      await tap(find.byTooltip('Close'));
+      await tap(close);
       expect(websites, ['github.com', 'login.example.org']);
 
       await tap(find.text('github.com +1'));

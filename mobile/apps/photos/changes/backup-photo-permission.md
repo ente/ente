@@ -1,0 +1,1 @@
+- Fixed an issue on Android where backup could look stuck instead of showing the “Allow full photo access” banner with steps to resume.

@@ -59,6 +59,8 @@ For those interested in the specifics:
 
 These algorithms are implemented using [libsodium](https://libsodium.gitbook.io/doc/), an externally audited cryptographic library.
 
+Keys shared between accounts are also protected by a hybrid of X25519 and ML-KEM-768. Learn more about [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum).
+
 ## Related FAQs
 
 - [How is my data encrypted?](/locker/faq/security#locker-encryption-method)

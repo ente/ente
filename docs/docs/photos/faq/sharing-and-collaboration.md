@@ -722,9 +722,20 @@ Learn more about [public link encryption](/photos/faq/security-and-privacy#publi
 
 The information required to decrypt an album is encrypted with the recipient's public key such that only they can decrypt them.
 
-You can read more about this in our [architecture documentation](https://ente.com/architecture#sharing).
+You can read more about this in our [architecture documentation](https://ente.com/architecture#sharing). Learn more about how sharing is moving to [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum).
 
 In case of sharable links, the key to decrypt the album is appended by the client as a [fragment to the URL](https://en.wikipedia.org/wiki/URI_fragment), and is never sent to our servers.
+
+### How do I check that I am sharing with the right person? {#verification-id}
+
+Every Ente account has a Verification ID, 24 words made from its public keys. Compare the words you see for a person with the words they see for themselves, in person or over a channel you trust.
+
+**On mobile:**
+
+- Your own: open Settings and long-press your email address at the top.
+- Someone else's: while adding them to an album, long-press the person. While adding a trusted contact, tap **Verify**.
+
+If the IDs differ, update Ente on both devices and compare again.
 
 ### Can Ente see my shared photos? {#ente-see-shared}
 

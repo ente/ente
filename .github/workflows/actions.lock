@@ -56,11 +56,11 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934'
+        - 'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
     '.github/workflows/codex-review.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
-        - 'openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec'
+        - 'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11'
     '.github/workflows/copycat-db-release.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/dependabot-follow-up.yml':
@@ -69,7 +69,7 @@ workflows:
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec'
+        - 'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11'
     '.github/workflows/dependency-review.yml':
         - 'actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec'
     '.github/workflows/deploy-web-apps.yml':
@@ -170,11 +170,17 @@ workflows:
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         - 'ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
+    '.github/workflows/photos-lab-build.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
+        - 'android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd'
+        - 'apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c'
+        - 'r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5'
     '.github/workflows/pr-approval.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
-        - 'openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec'
+        - 'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11'
     '.github/workflows/repo-lint.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
@@ -330,9 +336,9 @@ dependencies:
         commit: 'sha1-c056ce8775da27bb0648edc1b2164349b2a25cc0'
         owner_id: 861398
         repo_id: 258521306
-    'github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934':
-        ref: 'v4.39.5'
-        commit: 'sha1-915412ff23e8b7659517e607487dbeae018f2934'
+    'github/codeql-action@536ab0cf61cdc964bbc218ac93b5274e7c297b2c':
+        ref: 'v4.39.7'
+        commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
     'ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd':
@@ -340,9 +346,9 @@ dependencies:
         commit: 'sha1-339a81892b84b4eeb0f6e744e4574d79d0d9b8dd'
         owner_id: 5712756
         repo_id: 204020546
-    'openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec':
-        ref: 'v1.14'
-        commit: 'sha1-306c6a196a99dcc6582530c396a19d2672d5e9ec'
+    'openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11':
+        ref: 'v1.16'
+        commit: 'sha1-72a8252ca7bc8723ad872daa57b92783c378dc11'
         owner_id: 14957082
         repo_id: 1068091251
         uses:

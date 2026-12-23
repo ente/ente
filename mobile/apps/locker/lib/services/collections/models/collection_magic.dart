@@ -49,14 +49,28 @@ class CollectionMagicMetadata {
 }
 
 class CollectionPubMagicMetadata {
+  static const _sortByFileName = "fileName";
+
   bool? asc;
+
+  String? sortBy;
+
+  bool get isNameAscending => sortBy != _sortByFileName || asc == true;
 
   int? coverID;
 
-  CollectionPubMagicMetadata({this.asc, this.coverID});
+  CollectionPubMagicMetadata({this.asc, this.sortBy, this.coverID});
+
+  static Map<String, dynamic> nameSortUpdate({required bool ascending}) => {
+    "asc": ascending,
+    "sortBy": _sortByFileName,
+  };
 
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> result = {"asc": asc ?? false};
+    if (sortBy != null) {
+      result["sortBy"] = sortBy!;
+    }
     if (coverID != null) {
       result["coverID"] = coverID!;
     }
@@ -72,6 +86,7 @@ class CollectionPubMagicMetadata {
   static CollectionPubMagicMetadata fromMap(Map<String, dynamic> map) {
     return CollectionPubMagicMetadata(
       asc: map["asc"] as bool?,
+      sortBy: map["sortBy"] as String?,
       coverID: map["coverID"],
     );
   }

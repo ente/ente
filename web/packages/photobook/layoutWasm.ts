@@ -13,6 +13,7 @@ export const {
     chooseBestVariantKey,
     currencyForCountry,
     defaultVariantKeyForCount,
+    flipPages,
     getMaxAutoLayoutPhotos,
     imageMimeType,
     isSupportedImage,

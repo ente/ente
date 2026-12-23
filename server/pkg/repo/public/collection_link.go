@@ -151,7 +151,7 @@ func (pcr *CollectionLinkRepo) GetActiveCollectionLinkRow(ctx context.Context, c
 }
 
 func (pcr *CollectionLinkRepo) UpdatePublicCollectionToken(ctx context.Context, pct ente.CollectionLinkRow) error {
-	var minRole interface{}
+	var minRole any
 	if pct.MinRole != nil {
 		minRole = string(*pct.MinRole)
 	}

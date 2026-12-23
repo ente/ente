@@ -9,7 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/aws/aws-sdk-go/service/s3/s3manager"
 	"github.com/ente/museum/ente"
@@ -194,9 +193,9 @@ func (c *Controller) GetAttachmentUploadURL(ctx *gin.Context, attachmentTypeRaw 
 	s3Client := c.S3Config.GetS3Client(dc)
 	putReq, _ := s3Client.PutObjectRequest(&s3.PutObjectInput{
 		Bucket:        c.S3Config.GetBucket(dc),
-		Key:           aws.String(objectKey),
-		ContentLength: aws.Int64(req.ContentLength),
-		ContentMD5:    aws.String(req.ContentMD5),
+		Key:           new(objectKey),
+		ContentLength: new(req.ContentLength),
+		ContentMD5:    new(req.ContentMD5),
 	})
 	url, err := putReq.Presign(ente.UploadURLValidity(&req.ContentLength))
 	if err != nil {
@@ -204,7 +203,7 @@ func (c *Controller) GetAttachmentUploadURL(ctx *gin.Context, attachmentTypeRaw 
 	}
 	var contentMD5 *string
 	if digest, err := base64.StdEncoding.DecodeString(req.ContentMD5); err == nil && len(digest) == md5.Size {
-		contentMD5 = aws.String(base64.StdEncoding.EncodeToString(digest))
+		contentMD5 = new(base64.StdEncoding.EncodeToString(digest))
 	}
 	if err := c.ObjectCleanupController.AddTempObject(ente.TempObject{
 		ObjectKey:     objectKey,
@@ -282,8 +281,8 @@ func (c *Controller) GetAttachmentURL(ctx *gin.Context, attachmentTypeRaw string
 	s3Client := c.S3Config.GetS3Client(attachment.LatestBucket)
 	input := &s3.GetObjectInput{
 		Bucket:                     c.S3Config.GetBucket(attachment.LatestBucket),
-		Key:                        aws.String(objectKey),
-		ResponseContentDisposition: aws.String("attachment"),
+		Key:                        new(objectKey),
+		ResponseContentDisposition: new("attachment"),
 	}
 	getReq, _ := s3Client.GetObjectRequest(input)
 	url, err := getReq.Presign(basecontroller.PreSignedRequestValidityDuration)
@@ -390,7 +389,7 @@ func (c *Controller) createTemporaryStorage() error {
 
 func (c *Controller) startReplicationWorkers(n int) {
 	log.Infof("Starting %d workers for contact attachment replication", n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		go c.replicate(i)
 		time.Sleep(time.Duration(2*i+1) * time.Second)
 	}
@@ -448,7 +447,7 @@ func (c *Controller) replicateAttachmentRow(ctx context.Context, row contactmode
 
 func (c *Controller) startDeleteWorkers(n int) {
 	log.Infof("Starting %d delete workers for contact attachments", n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		go c.delete(i)
 		time.Sleep(time.Duration(2*i+1) * time.Minute)
 	}
@@ -534,7 +533,7 @@ func (c *Controller) replicateAttachmentObject(ctx context.Context, row contactm
 	}
 	_, err = downloader.DownloadWithContext(ctx, file, &s3.GetObjectInput{
 		Bucket: c.S3Config.GetBucket(row.LatestBucket),
-		Key:    aws.String(row.ObjectKey()),
+		Key:    new(row.ObjectKey()),
 	})
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to download attachment from bucket %s", row.LatestBucket)
@@ -549,7 +548,7 @@ func (c *Controller) replicateAttachmentObject(ctx context.Context, row contactm
 	}
 	if _, err := uploader.Upload(&s3manager.UploadInput{
 		Bucket: c.S3Config.GetBucket(dstBucketID),
-		Key:    aws.String(row.ObjectKey()),
+		Key:    new(row.ObjectKey()),
 		Body:   file,
 	}); err != nil {
 		return stacktrace.Propagate(err, "failed to upload attachment to bucket %s", dstBucketID)
@@ -561,7 +560,7 @@ func (c *Controller) verifyAttachmentSize(bucketID string, objectKey string, exp
 	s3Client := c.S3Config.GetS3Client(bucketID)
 	res, err := s3Client.HeadObject(&s3.HeadObjectInput{
 		Bucket: c.S3Config.GetBucket(bucketID),
-		Key:    aws.String(objectKey),
+		Key:    new(objectKey),
 	})
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to fetch attachment info from bucket %s", bucketID)

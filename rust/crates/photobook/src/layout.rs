@@ -230,3 +230,30 @@ pub fn spreads(count: usize) -> Vec<Spread> {
     }
     spreads
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlipPage {
+    pub page_index: Option<usize>,
+    pub spread_index: usize,
+}
+
+pub fn flip_pages(count: usize) -> impl Iterator<Item = FlipPage> {
+    spreads(count)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(spread_index, spread)| {
+            [spread.left, spread.right]
+                .into_iter()
+                .filter_map(move |side| {
+                    let page_index = match side {
+                        Side::Outside => return None,
+                        Side::Blank => None,
+                        Side::Page(index) => Some(index),
+                    };
+                    Some(FlipPage {
+                        page_index,
+                        spread_index,
+                    })
+                })
+        })
+}

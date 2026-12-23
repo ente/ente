@@ -86,6 +86,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
+  "accountsWithoutTags": "Tài khoản không thẻ",
   "actionNotSupportedForSharedFiles": "{count, plural, other{Hành động không áp dụng với {count} tệp đã chia sẻ}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
@@ -676,6 +677,7 @@
   "clearBackupPassword": "Xóa mật khẩu sao lưu",
   "clearCaches": "Xóa bộ nhớ đệm",
   "clearingTrash": "Dang xoa thung rac...",
+  "clearSearch": "Xóa tìm kiếm",
   "clearSelection": "Bỏ chọn",
   "clickToInstallOurBestVersionYet": "Nhấn để cài đặt phiên bản tốt nhất",
   "close": "Đóng",
@@ -837,6 +839,8 @@
   },
   "copyEmbedHtml": "Sao chép mã nhúng HTML",
   "copyLink": "Sao chép liên kết",
+  "copyPageText": "Sao chép văn bản trang",
+  "copyText": "Sao chép văn bản",
   "copypasteThisCodentoYourAuthenticatorApp": "Chép & dán mã này\nvào ứng dụng xác thực của bạn",
   "couldNotBackUpTryLater": "Chúng tôi không thể sao lưu dữ liệu của bạn.\nChúng tôi sẽ thử lại sau.",
   "couldNotFreeUpSpace": "Không thể giải phóng dung lượng",
@@ -1376,6 +1380,7 @@
   "editsToLocationWillOnlyBeSeenWithinEnte": "Các chỉnh sửa vị trí sẽ chỉ thấy được trong Ente",
   "editStorageLimit": "Sửa dung lượng giới hạn",
   "editTag": "Sửa thẻ",
+  "editTags": "Chỉnh sửa thẻ",
   "editTime": "Chỉnh sửa thời gian",
   "eligible": "đủ điều kiện",
   "email": "Email",
@@ -2893,7 +2898,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "tiếp theo",
+  "nextTotpTitle": "Tiếp theo",
   "nHours": "{count} giờ",
   "@nHours": {
     "placeholders": {
@@ -3008,6 +3013,7 @@
   "nothingToSeeHere": "Ở đây không có gì để xem",
   "nothingToCleanUp": "Không có gì để dọn dẹp",
   "nothingToTidyUpHere": "Ở đây đã ngon lành rồi",
+  "noUntaggedCodes": "Toàn bộ mã của bạn có thẻ.",
   "notifications": "Thông báo",
   "notificationNewActivity": "Hoạt động mới",
   "notifyMe": "Thông báo cho tôi",
@@ -3029,6 +3035,7 @@
   "ocrModelsNetworkRequiredError": "Cần có kết nối mạng để tải xuống các mô hình OCR khi sử dụng lần đầu",
   "ocrModelsPrepareFailed": "Không thể chuẩn bị các mô hình OCR",
   "ocrNoTextDetected": "Không phát hiện văn bản",
+  "ocrRecognizingText": "Đang nhận dạng văn bản…",
   "of_": "của",
   "offlineEnableBackupTagLabel": "10 GB MIỄN PHÍ!",
   "offlineFacesBannerSubtitle": "Đăng ký để gắn thẻ mọi người và dễ dàng tìm họ sau.",
@@ -4005,6 +4012,7 @@
   "searchAllPeople": "Tìm kiếm tất cả mọi người",
   "searchAndDiscovery": "Tìm kiếm và khám phá",
   "searchAndDiscoveryDesc": "Gương mặt, địa điểm, miêu tả và nhiều hơn nữa",
+  "searchAuthCodes": "Tìm kiếm mã",
   "searchByAlbumNameHint": "Tên album",
   "searchDiscoverEmptySection": "Ảnh sẽ được hiển thị ở đây sau khi xử lý và đồng bộ hoàn tất",
   "searchEmptyDescription": "Thu tim kiem noi dung khac.",
@@ -4344,7 +4352,6 @@
   "setupYourLegacy": "Thiết lập Thừa kế",
   "share": "Chia sẻ",
   "shareALink": "Chia sẻ một liên kết",
-  "shareAsVideo": "Chia sẻ như video",
   "shareAnAlbum": "Chia sẻ một album",
   "shareCodeEarnStorage": "Nhân đôi dung lượng Ente của bạn",
   "shareCodes": "Chia sẻ mã",
@@ -4985,6 +4992,7 @@
   "unsavedNoteChangesDescription": "Ban co thay doi chua luu trong ghi chu nay. Neu quay lai bay gio, chung se bi mat.",
   "unsavedNoteChangesTitle": "Huy bo thay doi?",
   "unselectAll": "Bỏ chọn tất cả",
+  "untagged": "Bỏ gắn thẻ",
   "untitled": "Chua dat ten",
   "updateAvailable": "Có bản cập nhật mới",
   "updateBackupPassword": "Cập nhật mật khẩu sao lưu",

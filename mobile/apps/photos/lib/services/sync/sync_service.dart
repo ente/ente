@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:photos/core/configuration.dart';
@@ -30,8 +31,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SyncService {
   final _logger = Logger("SyncService");
   final largeBackupSessionTracker = LargeBackupSessionTracker();
-  final _localSyncService = LocalSyncService.instance;
-  final _remoteSyncService = RemoteSyncService.instance;
+  final LocalSyncService _localSyncService;
+  final RemoteSyncService _remoteSyncService;
   final _uploader = FileUploader.instance;
   bool _syncStopRequested = false;
   Completer<bool>? _existingSync;
@@ -42,7 +43,12 @@ class SyncService {
   static const kLastStorageLimitExceededNotificationPushTime =
       "last_storage_limit_exceeded_notification_push_time";
 
-  SyncService._privateConstructor();
+  SyncService._privateConstructor()
+    : _localSyncService = LocalSyncService.instance,
+      _remoteSyncService = RemoteSyncService.instance;
+
+  @visibleForTesting
+  SyncService.forTesting(this._localSyncService, this._remoteSyncService);
 
   static final SyncService instance = SyncService._privateConstructor();
 
@@ -132,7 +138,7 @@ class SyncService {
     _existingSync = Completer<bool>();
     bool successful = false;
     try {
-      await _doSync();
+      if (!await _doSync()) return false;
       if (_lastSyncStatusEvent != null &&
           _lastSyncStatusEvent!.status !=
               SyncStatus.completedFirstGalleryImport &&
@@ -164,11 +170,6 @@ class SyncService {
     } on UnauthorizedError {
       _logger.info("Logging user out");
       Bus.instance.fire(TriggerLogoutEvent());
-    } on NoMediaLocationAccessError {
-      _logger.severe("Not uploading due to no media location access");
-      Bus.instance.fire(
-        SyncStatusUpdate(SyncStatus.error, error: NoMediaLocationAccessError()),
-      );
     } catch (e) {
       if (isDeviceStorageFullError(e)) {
         _logger.warning("Device storage is full during sync", e);
@@ -243,7 +244,7 @@ class SyncService {
     }, UserCancelledUploadError());
   }
 
-  Future<void> _doSync() async {
+  Future<bool> _doSync() async {
     _logger.info("[SYNC] Starting local sync");
     await _localSyncService.sync();
     if (isLocalGalleryMode) {
@@ -264,7 +265,7 @@ class SyncService {
       _logger.info(
         "[SYNC] Local gallery mode${Platform.isAndroid ? '' : ' (non-Android, no metadata processing)'}, skipping remote sync",
       );
-      return;
+      return true;
     }
 
     final bool allowRemoteSync =
@@ -273,12 +274,12 @@ class SyncService {
 
     if (allowRemoteSync) {
       _logger.info("[SYNC] Starting remote sync");
-      await _remoteSyncService.sync();
+      if (!await _remoteSyncService.sync()) return false;
 
       final shouldSync = await _localSyncService.syncAll();
       if (shouldSync) {
         _logger.info("[SYNC] Starting second remote sync");
-        await _remoteSyncService.sync();
+        if (!await _remoteSyncService.sync()) return false;
       }
 
       if (!isProcessBg) {
@@ -287,6 +288,7 @@ class SyncService {
     } else {
       _logger.info("[SYNC] First import not completed, skipping remote");
     }
+    return true;
   }
 
   void _showStorageLimitExceededNotification() async {

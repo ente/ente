@@ -5,6 +5,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
+import 'package:http2/http2.dart' show ClientTransportConnection;
+// ignore: implementation_imports
+import 'package:http2/src/connection.dart' show ClientConnection;
 import 'package:logging/logging.dart';
 import 'package:native_dio_adapter/native_dio_adapter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -83,9 +86,11 @@ class NetworkClient {
     final fallbackAdapter = IOHttpClientAdapter();
     final fallbackPolicy = _http2FallbackPolicy;
     final http2Adapter = Http2Adapter(
-      ConnectionManager(
-        handshakeTimeout: connectTimeout,
-        supportedProtocols: const ['h2', 'http/1.1'],
+      _AdaptiveConnectionManager(
+        ConnectionManager(
+          handshakeTimeout: connectTimeout,
+          supportedProtocols: const ['h2', 'http/1.1'],
+        ),
       ),
       fallbackAdapter: fallbackAdapter,
       onNotSupported: (options, requestStream, cancelFuture, exception) {
@@ -151,6 +156,49 @@ class _HttpSchemeFallbackAdapter implements HttpClientAdapter {
     _primaryAdapter.close(force: force);
     _fallbackAdapter.close(force: force);
   }
+}
+
+// package:http2 does not send the HPACK table size update that a peer lowering
+// SETTINGS_HEADER_TABLE_SIZE requires, and such a peer then closes the
+// connection. Report HTTP/2 as unsupported for it. Its connection is checked
+// without asking the adapter for it again, which would keep it from idling
+// out, and is not closed here, which would drop its requests in flight.
+class _AdaptiveConnectionManager implements ConnectionManager {
+  _AdaptiveConnectionManager(this._inner);
+
+  final ConnectionManager _inner;
+  final _connections = <String, ClientTransportConnection>{};
+
+  @override
+  Future<ClientTransportConnection> getConnection(
+    RequestOptions options,
+    List<RedirectRecord> redirects,
+  ) async {
+    final uri = redirects.isEmpty
+        ? options.uri
+        : Http2Adapter.resolveRedirectUri(options.uri, redirects.last.location);
+    final origin = '${uri.scheme}://${uri.host}:${uri.port}';
+    final known = _connections[origin];
+    if (known is ClientConnection &&
+        known.peerSettings.headerTableSize < 4096) {
+      throw DioH2NotSupportedException(uri, 'h2');
+    }
+    return _connections[origin] = await _inner.getConnection(
+      options,
+      redirects,
+    );
+  }
+
+  @override
+  void removeConnection(ClientTransportConnection transport) =>
+      _inner.removeConnection(transport);
+
+  @override
+  void close({bool force = false}) => _inner.close(force: force);
+
+  @override
+  // ignore: invalid_use_of_visible_for_testing_member
+  int get cachedConnectionsCount => _inner.cachedConnectionsCount;
 }
 
 class _AdaptiveHttpClientAdapter implements HttpClientAdapter {

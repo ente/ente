@@ -2271,7 +2271,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "successivo",
+  "nextTotpTitle": "Successivo",
   "nightLights": "Notti al neon",
   "noAlbumsOnThisDevice": "Nessun album su questo dispositivo",
   "noAppToOpenFileDownloadInstead": "Nessuna applicazione è disponibile per visualizzare in anteprima questo file. Puoi scaricarlo e aprirlo in un'altra app.",

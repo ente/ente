@@ -169,7 +169,7 @@ func TestClientListSubscribers(t *testing.T) {
 }
 
 func TestClientAddAndRemoveConfirmedSubscribers(t *testing.T) {
-	var requests []map[string]interface{}
+	var requests []map[string]any
 	forbid := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPut, r.Method)
@@ -179,7 +179,7 @@ func TestClientAddAndRemoveConfirmedSubscribers(t *testing.T) {
 			_, _ = io.WriteString(w, `{"message":"forbidden"}`)
 			return
 		}
-		var parsed map[string]interface{}
+		var parsed map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&parsed))
 		requests = append(requests, parsed)
 		_, _ = io.WriteString(w, `{"data":true}`)
@@ -201,17 +201,17 @@ func TestClientAddAndRemoveConfirmedSubscribers(t *testing.T) {
 	require.NoError(t, client.RemoveConfirmedSubscribersFromList(context.Background(), []int{3, 4}, 15))
 	require.Len(t, requests, 2)
 
-	require.Equal(t, map[string]interface{}{
+	require.Equal(t, map[string]any{
 		"query":           "subscribers.id IN (1,2)",
 		"action":          "add",
-		"target_list_ids": []interface{}{float64(15)},
+		"target_list_ids": []any{float64(15)},
 		"status":          "confirmed",
 	}, requests[0])
-	require.Equal(t, map[string]interface{}{
+	require.Equal(t, map[string]any{
 		"query":               "subscribers.id IN (3,4)",
 		"action":              "remove",
-		"target_list_ids":     []interface{}{float64(15)},
-		"list_ids":            []interface{}{float64(15)},
+		"target_list_ids":     []any{float64(15)},
+		"list_ids":            []any{float64(15)},
 		"subscription_status": "confirmed",
 	}, requests[1])
 

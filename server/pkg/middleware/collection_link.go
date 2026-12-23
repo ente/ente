@@ -65,7 +65,7 @@ func (m *CollectionLinkMiddleware) Authenticate(urlSanitizer func(_ *gin.Context
 
 		lookupStarted := time.Now()
 		cacheKey := computeHashKeyForList([]string{accessToken, clientIP, userAgent, c.GetHeader("Origin")}, ":")
-		var cachedValue interface{}
+		var cachedValue any
 		cacheHit := false
 		if !shouldCheckDeviceLimit {
 			cachedValue, cacheHit = m.Cache.Get(accessToken, cacheKey)

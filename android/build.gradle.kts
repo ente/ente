@@ -28,7 +28,9 @@ allprojects {
     }
 
     tasks.withType<KtfmtBaseTask>().configureEach { exclude("**/io/ente/ensu/bindings/ensu.kt") }
-    tasks.withType<Detekt>().configureEach { exclude("**/io/ente/ensu/bindings/ensu.kt") }
+    tasks.withType<Detekt>().configureEach {
+        exclude("**/io/ente/ensu/bindings/ensu.kt", "**/io/ente/accounts/bindings/accounts.kt")
+    }
 
     listOf("com.android.application", "com.android.library").forEach { id ->
         pluginManager.withPlugin(id) {

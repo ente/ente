@@ -166,12 +166,12 @@ func (h *BillingHandler) GetCheckoutSession(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	sessionID, err := h.StripeController.GetCheckoutSession(productID, userID, redirectRootURL)
+	session, err := h.StripeController.GetCheckoutSession(productID, userID, redirectRootURL)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"sessionID": sessionID})
+	c.JSON(http.StatusOK, session)
 }
 
 func (h *BillingHandler) StripeINNotificationHandler(c *gin.Context) {

@@ -9,6 +9,7 @@ import {
     getBindingPrintSelection,
     getPrintBinding,
     getPrintExportError,
+    getSpineTitleError,
     NO_PHOTOS_ERROR,
     preparePrintExport,
     PRINT_PRODUCTS,
@@ -21,6 +22,26 @@ const pages = (count: number) =>
         ...makeBlankPage(),
         slots: index === 0 ? applyVariant("1-full", ["cover-photo"]) : [],
     }));
+
+test("spine titles reject emojis and allow ordinary text or an empty spine", () => {
+    for (const title of [
+        "Camp Journal 🏕️",
+        "Paris 🇫🇷",
+        "👩🏽‍🤝‍👩🏻",
+        "1️⃣",
+        "#\u20E3",
+        "❤️",
+    ])
+        assert.equal(getSpineTitleError(title), "Emojis are not supported");
+    for (const title of [
+        "",
+        "Camp Journal",
+        "Été à Zürich #1",
+        "結婚式 2026",
+        "A * B",
+    ])
+        assert.equal(getSpineTitleError(title), undefined);
+});
 
 test("bulk page additions respect the final print limit", () => {
     for (const [current, count, total] of [

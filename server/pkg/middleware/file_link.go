@@ -46,7 +46,7 @@ func (m *FileLinkMiddleware) Authenticate(urlSanitizer func(_ *gin.Context) stri
 
 		lookupStarted := time.Now()
 		cacheKey := computeHashKeyForList([]string{accessToken, clientIP, userAgent}, ":")
-		var cachedValue interface{}
+		var cachedValue any
 		cacheHit := false
 		if !shouldCheckDeviceLimit {
 			cachedValue, cacheHit = m.Cache.Get(accessToken, cacheKey)

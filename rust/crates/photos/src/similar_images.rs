@@ -124,6 +124,7 @@ pub fn extend_library_groups(
         .filter(|file_id| !checked.contains(file_id))
         .collect();
     if added.is_empty() {
+        release(store);
         return Ok(Extended {
             groups,
             regrouped: false,
@@ -197,6 +198,7 @@ fn grouped(
     among_photos: bool,
 ) -> Result<Vec<Group>> {
     if photos.newest_first.is_empty() {
+        release(store);
         return Ok(Vec::new());
     }
     let matches = neighbors(

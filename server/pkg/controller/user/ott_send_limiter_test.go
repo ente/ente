@@ -27,7 +27,7 @@ func TestOTTSendLimiterBlocksRepeatedIPInElevatedMode(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newOTTSendLimiter(func() time.Time { return now })
 
-	for i := 0; i < ottSendElevatedThreshold-1; i++ {
+	for i := range ottSendElevatedThreshold - 1 {
 		decision := limiter.Allow(fmt.Sprintf("203.0.113.%d", i+1))
 		if !decision.allowed || decision.alert != "" {
 			t.Fatalf("seed request %d decision=%+v, want allowed only", i, decision)
@@ -54,7 +54,7 @@ func TestOTTSendLimiterActivatesGlobalBlock(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newOTTSendLimiter(func() time.Time { return now })
 
-	for i := 0; i < ottSendSevereThreshold-1; i++ {
+	for i := range ottSendSevereThreshold - 1 {
 		decision := limiter.Allow(fmt.Sprintf("203.0.113.%d", i))
 		if !decision.allowed || decision.alert == ottSendSevereAlert {
 			t.Fatalf("seed request %d decision=%+v, want allowed without severe activation", i, decision)
@@ -74,7 +74,7 @@ func TestOTTSendLimiterGlobalBlockExpires(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newOTTSendLimiter(func() time.Time { return now })
 
-	for i := 0; i < ottSendSevereThreshold; i++ {
+	for i := range ottSendSevereThreshold {
 		limiter.Allow(fmt.Sprintf("203.0.113.%d", i))
 	}
 	if !limiter.IsGloballyBlocked() {

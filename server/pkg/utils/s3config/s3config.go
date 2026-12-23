@@ -127,15 +127,15 @@ func (config *S3Config) initialize() {
 		s3Config := aws.Config{
 			Credentials: credentials.NewStaticCredentials(viper.GetString("s3."+dc+".key"),
 				viper.GetString("s3."+dc+".secret"), ""),
-			Endpoint:   aws.String(viper.GetString("s3." + dc + ".endpoint")),
-			Region:     aws.String(viper.GetString("s3." + dc + ".region")),
+			Endpoint:   new(viper.GetString("s3." + dc + ".endpoint")),
+			Region:     new(viper.GetString("s3." + dc + ".region")),
 			HTTPClient: httpClient,
 		}
 		if usePathStyleURLs || viper.GetBool("s3."+dc+".use_path_style_urls") || areLocalBuckets {
-			s3Config.S3ForcePathStyle = aws.Bool(true)
+			s3Config.S3ForcePathStyle = new(true)
 		}
 		if areLocalBuckets || viper.GetBool("s3."+dc+".disable_ssl") {
-			s3Config.DisableSSL = aws.Bool(true)
+			s3Config.DisableSSL = new(true)
 		}
 		s3Session, err := session.NewSession(&s3Config)
 		if err != nil {

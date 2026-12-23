@@ -13,6 +13,7 @@ import (
 	"github.com/ente/museum/pkg/repo"
 	"github.com/gin-gonic/gin"
 	"github.com/patrickmn/go-cache"
+	"github.com/stretchr/testify/require"
 )
 
 type authRouteTestTokens struct {
@@ -189,6 +190,28 @@ func TestSessionBoundJWTAuthentication(t *testing.T) {
 	}
 	if recorder := performAuthRouteRequest(router, "/family/test", boundJWT, "io.ente.photos"); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session JWT status = %d, want %d; body=%s", recorder.Code, http.StatusUnauthorized, recorder.Body.String())
+	}
+}
+
+func TestAuthTokenInvalid(t *testing.T) {
+	router, tokens, controller := setupAuthRouteTest(t)
+	require.NoError(t, controller.TerminateSession(91001, tokens.auth))
+	_, err := controller.UserAuthRepo.DB.Exec(`UPDATE tokens SET last_used_at = 1 WHERE user_id = $1 AND app = $2`, 91001, ente.Photos)
+	require.NoError(t, err)
+
+	for _, tt := range []struct {
+		name, token, clientPkg, want string
+	}{
+		{"revoked", tokens.auth, "io.ente.auth", `{"error":"invalid token","code":"AUTH_TOKEN_INVALID"}`},
+		{"expired", tokens.photos, "io.ente.photos", `{"error":"token expired","code":"AUTH_TOKEN_INVALID"}`},
+		{"missing", "", "io.ente.photos", `{"error":"missing token"}`},
+		{"revoked parent JWT", tokens.family, "io.ente.photos", `{"error":"invalid token"}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := performAuthRouteRequest(router, "/family/test", tt.token, tt.clientPkg)
+			require.Equal(t, http.StatusUnauthorized, recorder.Code)
+			require.JSONEq(t, tt.want, recorder.Body.String())
+		})
 	}
 }
 

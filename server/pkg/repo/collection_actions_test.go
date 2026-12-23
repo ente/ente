@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -48,4 +49,35 @@ func TestCollectionActionsAppMigration(t *testing.T) {
 	var count int
 	require.NoError(t, tx.QueryRow(`SELECT count(*) FROM collection_actions`).Scan(&count))
 	require.Equal(t, 2, count)
+}
+
+func TestCollectionActionsRemoveFilesEmptyInput(t *testing.T) {
+	repository := &CollectionActionsRepository{}
+	collection := &ente.Collection{
+		ID:    1,
+		App:   string(ente.Photos),
+		Owner: ente.CollectionUser{ID: 10},
+	}
+	inputs := []struct {
+		name         string
+		ownerToFiles map[int64][]int64
+	}{
+		{name: "nil map", ownerToFiles: nil},
+		{name: "empty map", ownerToFiles: map[int64][]int64{}},
+		{name: "empty slices", ownerToFiles: map[int64][]int64{10: {}, 30: nil}},
+	}
+	for _, tc := range inputs {
+		for _, suggestDelete := range []bool{false, true} {
+			name := tc.name
+			if suggestDelete {
+				name += "/suggest_delete"
+			} else {
+				name += "/remove"
+			}
+			t.Run(name, func(t *testing.T) {
+				err := repository.RemoveFiles(t.Context(), collection, 20, tc.ownerToFiles, suggestDelete)
+				require.NoError(t, err)
+			})
+		}
+	}
 }

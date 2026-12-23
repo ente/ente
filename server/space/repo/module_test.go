@@ -90,10 +90,7 @@ func listTestConversations(ctx context.Context, module *Module, viewerSpaceID st
 		}
 		conversations = filtered
 	}
-	limit = optionalInt(limit, 50)
-	if limit > 100 {
-		limit = 100
-	}
+	limit = min(optionalInt(limit, 50), 100)
 	nextCursor := ""
 	if len(conversations) > limit {
 		last := conversations[limit-1]
@@ -181,7 +178,7 @@ func testConfirmFriendRequest(ctx context.Context, module *Module, _ int64, targ
 
 func addTestSpaceFriends(t *testing.T, ctx context.Context, module *Module, space *SpaceRecord, prefix string, count int) {
 	t.Helper()
-	for i := 0; i < count; i++ {
+	for i := range count {
 		suffix := strconv.Itoa(i)
 		friendID := insertSpaceUser(t, module, prefix+"-"+suffix+"@example.com", prefix+"-public-"+suffix)
 		friendSpace, err := testCreateSpace(ctx, module, friendID, prefix+"_"+suffix, "root", "public", "secret", "nonce", "profile")
@@ -465,7 +462,7 @@ func TestCreateFriendRequestsBeyondNine(t *testing.T) {
 	require.NoError(t, err)
 	addTestSpaceFriends(t, ctx, module, requester, "existing_friend", 12)
 
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		suffix := strconv.Itoa(i)
 		targetID := insertSpaceUser(t, module, "target-"+suffix+"@example.com", "target-public-"+suffix)
 		target, err := testCreateSpace(ctx, module, targetID, "target_"+suffix, "root", "public", "secret", "nonce", "profile")
@@ -1605,7 +1602,7 @@ func TestSpaceModuleLifecycle(t *testing.T) {
 		err = module.Assets.AddTempObject(ctx, tempObject)
 		require.NoError(t, err)
 	}
-	postID, err := testCreatePost(ctx, module, aliceID, aliceSpace.SpaceID, "post-key", ptr("caption"), rotatedSpace.CurrentVersion, []SpacePostAssetRecord{
+	postID, err := testCreatePost(ctx, module, aliceID, aliceSpace.SpaceID, "post-key", new("caption"), rotatedSpace.CurrentVersion, []SpacePostAssetRecord{
 		{
 			ObjectKey:      "space/alice/post1/full",
 			BucketID:       "b2-eu-cen",
@@ -1666,7 +1663,7 @@ func TestSpaceModuleLifecycle(t *testing.T) {
 	_, err = module.Posts.GetPost(ctx, postID, bobSpace.SpaceID)
 	require.Error(t, err)
 
-	err = testUpdateCaption(ctx, module, postID, aliceID, aliceSpace.SpaceID, ptr("edited-caption"))
+	err = testUpdateCaption(ctx, module, postID, aliceID, aliceSpace.SpaceID, new("edited-caption"))
 	require.ErrorIs(t, err, sql.ErrNoRows)
 
 	_, err = module.Assets.GetAssetBucketID(ctx, aliceSpace.SpaceID, "space/alice/post1/full")
@@ -1696,7 +1693,7 @@ func TestReserveTempObjectEnforcesCountAtomically(t *testing.T) {
 	start := make(chan struct{})
 	errs := make(chan error, MaxActiveUploadCount*2)
 	var wg sync.WaitGroup
-	for i := 0; i < MaxActiveUploadCount*2; i++ {
+	for i := range MaxActiveUploadCount * 2 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -2634,10 +2631,6 @@ func TestUnreadNotificationsTrackReadableActivityWithoutChangingLatestPreview(t 
 	notificationsUnread, err = module.Read.HasUnreadNotifications(ctx, aliceSpace.SpaceID)
 	require.NoError(t, err)
 	require.False(t, notificationsUnread)
-}
-
-func ptr(value string) *string {
-	return &value
 }
 
 func sqlNullInt64(value int64) sql.NullInt64 {

@@ -1,0 +1,1 @@
+- Fixed an issue where previously rejected faces remained hidden even after accepting a person suggestion.

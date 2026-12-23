@@ -171,7 +171,7 @@ pct.access_token, pct.valid_till, pct.device_limit, pct.created_at, pct.updated_
     LEFT JOIN public_collection_tokens pct
     ON (pct.collection_id = c.collection_id and pct.is_disabled=FALSE)
     WHERE c.owner_id = $1 AND c.updation_time > $2 and c.app = $3`
-	args := []interface{}{userID, updationTime, string(app)}
+	args := []any{userID, updationTime, string(app)}
 
 	if limit != nil {
 		query += " ORDER BY c.updation_time ASC LIMIT $4"
@@ -291,7 +291,7 @@ func (repo *CollectionRepository) GetCollectionsSharedWithUser(userID int64, upd
 				(collection_shares.is_deleted = FALSE AND (collection_shares.updation_time > $2 OR collections.updation_time > $2))
 				OR (collection_shares.is_deleted = TRUE AND collection_shares.updation_time > $2)
 			)`
-	args := []interface{}{userID, updationTime, string(app)}
+	args := []any{userID, updationTime, string(app)}
 	if limit != nil {
 		query += " ORDER BY effective_updation_time ASC LIMIT $4"
 		args = append(args, *limit)
@@ -840,10 +840,19 @@ func (repo *CollectionRepository) AddFiles(
 		return stacktrace.Propagate(&ente.ErrFileInTrash, "")
 	}
 	finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "check_app")
-	err = validateCollectionFilesApp(ctx, tx, collectionID, fileIDs)
+	app, dbCollectionOwnerID, err := validateCollectionFilesApp(ctx, tx, collectionID, fileIDs)
 	finishPhase(err)
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to validate collection app")
+	}
+	var filesBecomingActive int64
+	if dbCollectionOwnerID == fileOwnerID && len(fileIDs) > 0 {
+		finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "check_file_counts")
+		filesBecomingActive, err = inactiveOwnedFileCount(ctx, tx, fileOwnerID, fileIDs)
+		finishPhase(err)
+		if err != nil {
+			return stacktrace.Propagate(err, "failed to calculate file count transition")
+		}
 	}
 	finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "upsert_memberships")
 	err = upsertCollectionFiles(ctx, tx, collectionID, collectionOwnerID, files, fileOwnerID, updationTime)
@@ -857,6 +866,21 @@ func (repo *CollectionRepository) AddFiles(
 	finishPhase(err)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
+	}
+	if filesBecomingActive != 0 {
+		photosFileDelta, lockerFileDelta, ok := fileCountDelta(app, filesBecomingActive)
+		if !ok {
+			return stacktrace.Propagate(ente.ErrInvalidApp, "unsupported collection app %s", app)
+		}
+		finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "update_usage")
+		_, err = applyUsageChange(ctx, tx, fileOwnerID, usageChange{
+			PhotosFileDelta: photosFileDelta,
+			LockerFileDelta: lockerFileDelta,
+		})
+		finishPhase(err)
+		if err != nil {
+			return stacktrace.Propagate(err, "failed to update file counts")
+		}
 	}
 	finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "commit")
 	err = tx.Commit()
@@ -919,16 +943,20 @@ func upsertCollectionFiles(
 	return stacktrace.Propagate(err, "")
 }
 
-func validateCollectionFilesApp(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64) error {
+func validateCollectionFilesApp(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64) (ente.App, int64, error) {
 	var app ente.App
-	err := tx.QueryRowContext(ctx, `SELECT app FROM collections WHERE collection_id = $1`, collectionID).Scan(&app)
+	var ownerID int64
+	err := tx.QueryRowContext(ctx, `SELECT app, owner_id FROM collections WHERE collection_id = $1`, collectionID).Scan(&app, &ownerID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return stacktrace.Propagate(ente.ErrNotFound, "collection %d not found", collectionID)
+		return "", 0, stacktrace.Propagate(ente.ErrNotFound, "collection %d not found", collectionID)
 	}
 	if err != nil {
-		return stacktrace.Propagate(err, "")
+		return "", 0, stacktrace.Propagate(err, "")
 	}
-	return validateFilesForApp(ctx, tx, app, fileIDs)
+	if err := validateFilesForApp(ctx, tx, app, fileIDs); err != nil {
+		return "", 0, err
+	}
+	return app, ownerID, nil
 }
 
 func validateFilesForApp(ctx context.Context, tx *sql.Tx, app ente.App, fileIDs []int64) error {
@@ -1018,7 +1046,6 @@ func (repo *CollectionRepository) RestoreFiles(ctx context.Context, userID int64
 }
 
 func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collectionID int64, collectionOwnerID int64, fileIDs []int64) error {
-	updationTime := time.Microseconds()
 	ownerToFileIDs, err := repo.FileRepo.GetOwnerToFileIDsMap(context, fileIDs)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -1032,43 +1059,23 @@ func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collect
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(context, `UPDATE collection_files 
-		SET is_deleted = $1, updation_time = $2 WHERE collection_id = $3 AND file_id = ANY($4)`,
-		true, updationTime, collectionID, pq.Array(fileIDs))
-	if err != nil {
-		return stacktrace.Propagate(err, "")
+	if err := removeCollectionFiles(context, tx, collectionID, fileIDs, time.Microseconds()); err != nil {
+		return err
 	}
-	_, err = tx.ExecContext(context, `UPDATE collections SET updation_time = $1
-		WHERE collection_id = $2`, updationTime, collectionID)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	err = tx.Commit()
-	return stacktrace.Propagate(err, "")
+	return stacktrace.Propagate(tx.Commit(), "")
 }
 
-func (repo *CollectionRepository) SuggestAction(ctx context.Context, collectionID int64, actorUserID int64, fileIDs []int64, action string) error {
-	if len(fileIDs) == 0 {
-		return nil
+func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, updationTime int64) error {
+	if len(fileIDs) > 0 {
+		_, err := tx.ExecContext(ctx, `UPDATE collection_files
+            SET is_deleted = true, updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)`,
+			updationTime, collectionID, pq.Array(fileIDs))
+		if err != nil {
+			return stacktrace.Propagate(err, "")
+		}
 	}
-	updationTime := time.Microseconds()
-	tx, err := repo.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files
-            SET action_user = $1, action = $2, updation_time = $3
-            WHERE collection_id = $4 AND file_id = ANY($5)`,
-		actorUserID, action, updationTime, collectionID, pq.Array(fileIDs))
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, updationTime, collectionID)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	return tx.Commit()
+	_, err := tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, updationTime, collectionID)
+	return stacktrace.Propagate(err, "")
 }
 
 func (repo *CollectionRepository) MoveFiles(ctx context.Context,
@@ -1103,8 +1110,16 @@ func (repo *CollectionRepository) MoveFiles(ctx context.Context,
 	if len(trashedOrDeletedFileIDs) > 0 {
 		return stacktrace.Propagate(&ente.ErrFileInTrash, "")
 	}
-	if err := validateCollectionFilesApp(ctx, tx, toCollectionID, fileIDs); err != nil {
+	app, toCollectionOwnerID, err := validateCollectionFilesApp(ctx, tx, toCollectionID, fileIDs)
+	if err != nil {
 		return stacktrace.Propagate(err, "failed to validate destination collection app")
+	}
+	var filesBecomingActive int64
+	if toCollectionOwnerID == fileOwner && len(fileIDs) > 0 {
+		filesBecomingActive, err = inactiveOwnedFileCount(ctx, tx, fileOwner, fileIDs)
+		if err != nil {
+			return stacktrace.Propagate(err, "failed to calculate file count transition")
+		}
 	}
 	if err := upsertCollectionFiles(ctx, tx, toCollectionID, collectionOwner, fileItems, fileOwner, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
@@ -1119,6 +1134,18 @@ func (repo *CollectionRepository) MoveFiles(ctx context.Context,
 		 WHERE (collection_id = $2 or collection_id = $3 )`, updationTime, toCollectionID, fromCollectionID)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
+	}
+	if filesBecomingActive != 0 {
+		photosFileDelta, lockerFileDelta, ok := fileCountDelta(app, filesBecomingActive)
+		if !ok {
+			return stacktrace.Propagate(ente.ErrInvalidApp, "unsupported collection app %s", app)
+		}
+		if _, err := applyUsageChange(ctx, tx, fileOwner, usageChange{
+			PhotosFileDelta: photosFileDelta,
+			LockerFileDelta: lockerFileDelta,
+		}); err != nil {
+			return stacktrace.Propagate(err, "failed to update file counts")
+		}
 	}
 	return stacktrace.Propagate(tx.Commit(), "")
 }

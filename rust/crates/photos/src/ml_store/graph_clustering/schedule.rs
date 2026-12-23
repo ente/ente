@@ -8,10 +8,8 @@ const REGROUPED_AT_KEY: &str = "clustering.regrouped_at";
 const REGROUPED_CAUGHT_UP_KEY: &str = "clustering.regrouped_caught_up";
 const ADDED_FACES_KEY: &str = "clustering.added_faces";
 
-const SMALL_LIBRARY_MILESTONES: [usize; 5] = [50, 150, 400, 1_000, 2_500];
-const LARGE_LIBRARY_FACES: usize = 10_000;
-const SMALL_LIBRARY_GROWTH_PERCENT: usize = 50;
-const LARGE_LIBRARY_GROWTH_PERCENT: usize = 15;
+const FIRST_GROWTH_REGROUP_FACES: usize = 50;
+const GROWTH_PERCENT: usize = 15;
 const MAXIMUM_REGROUP_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,18 +102,7 @@ pub(super) fn after_regroup(
 }
 
 fn next_regroup_at(faces: usize) -> usize {
-    if let Some(&milestone) = SMALL_LIBRARY_MILESTONES
-        .iter()
-        .find(|&&milestone| milestone > faces)
-    {
-        return milestone;
-    }
-    let growth = if faces < LARGE_LIBRARY_FACES {
-        SMALL_LIBRARY_GROWTH_PERCENT
-    } else {
-        LARGE_LIBRARY_GROWTH_PERCENT
-    };
-    faces + (faces * growth).div_ceil(100)
+    (faces + (faces * GROWTH_PERCENT).div_ceil(100)).max(FIRST_GROWTH_REGROUP_FACES)
 }
 
 fn count(value: Option<i64>) -> usize {
@@ -149,33 +136,24 @@ mod tests {
     }
 
     #[test]
-    fn small_libraries_regroup_at_milestones_then_every_half_again() {
-        let steps: Vec<usize> = [0, 49, 50, 149, 150, 400, 1_000, 2_500, 3_750, 9_999]
+    fn regroups_wait_for_fifty_faces_then_follow_fifteen_percent_growth() {
+        let steps: Vec<usize> = [0, 43, 44, 50, 1_000, 10_000, 58_027]
             .into_iter()
             .map(next_regroup_at)
             .collect();
-        assert_eq!(
-            steps,
-            [50, 50, 150, 150, 400, 1_000, 2_500, 3_750, 5_625, 14_999]
-        );
-    }
-
-    #[test]
-    fn large_libraries_regroup_after_fifteen_percent_growth() {
-        assert_eq!(next_regroup_at(10_000), 11_500);
-        assert_eq!(next_regroup_at(58_027), 66_732);
+        assert_eq!(steps, [50, 50, 51, 58, 1_150, 11_500, 66_732]);
     }
 
     #[test]
     fn regroups_fall_due_on_growth_backlog_end_or_age_once_faces_were_added() {
         let settled = regrouped(1_000, true);
         assert_eq!(settled.due(0, true, i64::MAX), None);
-        assert_eq!(with_added(settled, 1_000).due(499, true, 2_000), None);
+        assert_eq!(with_added(settled, 100).due(49, true, 2_000), None);
         assert_eq!(
-            with_added(settled, 1_000).due(500, true, 2_000),
+            with_added(settled, 100).due(50, true, 2_000),
             Some(RegroupReason::Growth)
         );
-        assert_eq!(settled.due(1_500, true, 2_000), Some(RegroupReason::Growth));
+        assert_eq!(settled.due(150, true, 2_000), Some(RegroupReason::Growth));
         assert_eq!(
             settled.due(1, true, 1_000 + MAXIMUM_REGROUP_AGE_MS),
             Some(RegroupReason::Age)

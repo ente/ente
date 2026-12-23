@@ -303,8 +303,82 @@ async function photosAlbum(page: Page) {
         });
     });
     const url = `/app#${new URLSearchParams({ code: "fixture", key })}`;
-    return { url, expiresAt, requests, diff };
+    return { url, expiresAt, requests, diff, collectionKey, photo };
 }
+
+test("a pasted album link survives a full editor navigation on a slow connection", async ({
+    page,
+}) => {
+    const { diff, collectionKey, photo } = await photosAlbum(page);
+    const link = "https://albums.ente.com/?t=public_fixture";
+    const album = Promise.withResolvers<undefined>();
+    const requests: string[] = [];
+    await page.route("**/public-collection/info", async (route) => {
+        requests.push(route.request().headers()["x-auth-access-token"]!);
+        await album.promise;
+        await route.fulfill({
+            json: {
+                referralCode: "",
+                collection: {
+                    id: 3,
+                    owner: { id: 2 },
+                    type: "album",
+                    updationTime: 1,
+                    publicURLs: [
+                        {
+                            url: link,
+                            deviceLimit: 0,
+                            validTill: 0,
+                            enableDownload: true,
+                        },
+                    ],
+                },
+            },
+        });
+    });
+    await page.route("**/public-collection/diff?*", (route) =>
+        route.fulfill({ json: { diff, hasMore: false } }),
+    );
+    await page.route("https://public-albums.ente.com/**", (route) =>
+        route.fulfill({ body: Buffer.from(photo.encryptedData, "base64") }),
+    );
+    await page.route("**/public-collection/files/*/v3/1", (route) =>
+        route.fulfill({ json: { url: "https://storage.test/album/1" } }),
+    );
+    const editorNavigation = page.waitForRequest(
+        (req) =>
+            req.isNavigationRequest() && new URL(req.url()).pathname === "/app",
+    );
+    await page.route("**/_next/static/chunks/pages/app-*.js", async (route) => {
+        await editorNavigation;
+        await route.continue();
+    });
+    await page.goto("/");
+    await page
+        .getByRole("textbox", { name: "Ente album link" })
+        .first()
+        .fill(
+            link + "#" + Buffer.from(collectionKey, "base64").toString("hex"),
+        );
+    await page
+        .getByRole("button", { name: "Start", exact: true })
+        .first()
+        .click();
+    expect(new URL((await editorNavigation).url()).search).toBe("");
+    try {
+        await expect(
+            page.getByRole("progressbar", { name: "Import progress" }),
+        ).toBeVisible();
+        await expect(page).toHaveURL(/\/app$/);
+    } finally {
+        album.resolve(undefined);
+    }
+    await expect(page.locator('[data-workspace-view="edit"]')).toBeVisible();
+    await expect
+        .poll(async () => (await savedBook(page)).photos)
+        .toMatchObject([{ fileName: "Holiday.png", originalStatus: "ready" }]);
+    expect(requests).toEqual(["public_fixture"]);
+});
 
 test("unreadable album metadata counts as a skipped photo without a filename", async ({
     page,
@@ -568,12 +642,34 @@ test("expiry keeps the preview and blocks printing a missing original", async ({
 test.describe("mobile photobook preview", () => {
     test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
 
-    test("one tap opens the cover to the first spread", async ({ page }) => {
+    test("Edit points back to Ente Photos after reloading a book started from Photos", async ({
+        page,
+    }) => {
+        const { url } = await photosAlbum(page);
+        await page.goto(url);
+        const edit = page.getByRole("button", { name: "Edit", exact: true });
+        await expect(edit).toBeVisible();
+        await page.reload();
+        await edit.click();
+        await expect(
+            page.getByRole("dialog", { name: "Edit on desktop" }),
+        ).toHaveAccessibleDescription(
+            "Open Ente Photos on your computer, go to the album and make your photobook there to arrange photos, change layouts and edit page text.",
+        );
+    });
+
+    test("one tap opens the cover and Continue opens delivery", async ({
+        page,
+    }) => {
         const { url } = await photosAlbum(page);
         await page.clock.install();
         await page.goto(url);
         const preview = page.getByRole("main", { name: /Photobook preview/ });
         await expect(preview).toHaveAccessibleName("Photobook preview: Cover");
+        await page.clock.fastForward(10_000);
+        await expect(
+            page.getByRole("dialog", { name: "Check delivery" }),
+        ).toBeHidden();
         await expect(
             preview.getByRole("button", { name: "Previous spread" }),
         ).toBeDisabled();
@@ -587,5 +683,11 @@ test.describe("mobile photobook preview", () => {
         );
         await page.clock.runFor(1200);
         await expect(preview).toHaveAccessibleName("Photobook preview: 1");
+        await page.getByRole("button", { name: "Continue", exact: true }).tap();
+        await expect(
+            page
+                .getByRole("dialog", { name: "Choose a destination" })
+                .getByRole("combobox", { name: "Country or region" }),
+        ).toBeVisible();
     });
 });

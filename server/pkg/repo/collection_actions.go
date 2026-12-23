@@ -9,6 +9,7 @@ import (
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/base"
+	"github.com/ente/museum/pkg/utils/time"
 	"github.com/ente/stacktrace"
 	"github.com/lib/pq"
 )
@@ -17,7 +18,7 @@ type CollectionActionsRepository struct {
 	DB *sql.DB
 }
 
-func (r *CollectionActionsRepository) Create(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileID *int64, data map[string]interface{}, action string, isPending bool, now int64) (string, error) {
+func (r *CollectionActionsRepository) Create(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileID *int64, data map[string]any, action string, isPending bool, now int64) (string, error) {
 	id := base.MustNewID("cact")
 	payload, err := marshalCollectionActionData(data)
 	if err != nil {
@@ -28,29 +29,70 @@ func (r *CollectionActionsRepository) Create(ctx context.Context, userID int64, 
 	return id, stacktrace.Propagate(err, "")
 }
 
-func (r *CollectionActionsRepository) CreateBulk(ctx context.Context, userID int64, actorUserID int64, collectionID int64, app ente.App, fileIDs []int64, data map[string]interface{}, action string, isPending bool) error {
+func (r *CollectionActionsRepository) RemoveFiles(ctx context.Context, collection *ente.Collection, actorUserID int64, ownerToFiles map[int64][]int64, suggestDelete bool) error {
+	ownerID := collection.Owner.ID
+	ownerFiles := ownerToFiles[ownerID]
+	var others []int64
+	for uid, files := range ownerToFiles {
+		if uid != ownerID {
+			others = append(others, files...)
+		}
+	}
+	if len(ownerFiles) == 0 && len(others) == 0 {
+		return nil
+	}
+
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	defer tx.Rollback()
+
+	app := ente.App(collection.App)
+	now := time.Microseconds()
+	if len(ownerFiles) > 0 {
+		_, err = tx.ExecContext(ctx, `UPDATE collection_files
+            SET action_user = $1, action = $2, updation_time = $3
+            WHERE collection_id = $4 AND file_id = ANY($5)`, actorUserID, ente.ActionRemove, now, collection.ID, pq.Array(ownerFiles))
+		if err != nil {
+			return stacktrace.Propagate(err, "failed to set remove action for owner's files")
+		}
+		if err := createCollectionActions(ctx, tx, ownerID, actorUserID, collection.ID, app, ownerFiles, ente.ActionRemove); err != nil {
+			return stacktrace.Propagate(err, "failed to create collection action REMOVE")
+		}
+	}
+	if err := removeCollectionFiles(ctx, tx, collection.ID, others, now); err != nil {
+		return stacktrace.Propagate(err, "failed to remove files")
+	}
+	if suggestDelete {
+		for uid, files := range ownerToFiles {
+			if err := createCollectionActions(ctx, tx, uid, actorUserID, collection.ID, app, files, ente.ActionDeleteSuggested); err != nil {
+				return stacktrace.Propagate(err, "failed to create collection actions for owner files")
+			}
+		}
+	}
+	return stacktrace.Propagate(tx.Commit(), "")
+}
+
+func createCollectionActions(ctx context.Context, tx *sql.Tx, userID int64, actorUserID int64, collectionID int64, app ente.App, fileIDs []int64, action string) error {
 	if len(fileIDs) == 0 {
 		return nil
 	}
 	if actorUserID == userID {
 		return fmt.Errorf("actor %d and target user id %d should be different", actorUserID, userID)
 	}
-	payload, err := marshalCollectionActionData(data)
-	if err != nil {
-		return err
-	}
 	valueStrings := make([]string, 0, len(fileIDs))
-	args := make([]interface{}, 0, len(fileIDs)*9)
+	args := make([]any, 0, len(fileIDs)*9)
 	for i := range fileIDs {
 		id := base.MustNewID("cact")
 		fileID := fileIDs[i]
 		idx := i*9 + 1
 		valueStrings = append(valueStrings, fmt.Sprintf("($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
 			idx, idx+1, idx+2, idx+3, idx+4, idx+5, idx+6, idx+7, idx+8))
-		args = append(args, id, userID, actorUserID, collectionID, fileID, payload, action, isPending, app)
+		args = append(args, id, userID, actorUserID, collectionID, fileID, nil, action, true, app)
 	}
 	query := fmt.Sprintf(`INSERT INTO collection_actions(id, user_id, actor_user_id, collection_id, file_id, data, action, is_pending, app) VALUES %s`, strings.Join(valueStrings, ","))
-	_, err = r.DB.ExecContext(ctx, query, args...)
+	_, err := tx.ExecContext(ctx, query, args...)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -91,7 +133,7 @@ func (r *CollectionActionsRepository) ListPendingRemoveActions(ctx context.Conte
 			ca.FileID = &v
 		}
 		if len(data) > 0 {
-			var m map[string]interface{}
+			var m map[string]any
 			if err := json.Unmarshal(data, &m); err != nil {
 				return result, stacktrace.Propagate(err, "failed to unmarshal data")
 			}
@@ -166,7 +208,7 @@ func (r *CollectionActionsRepository) ListPendingDeleteSuggestions(ctx context.C
 			continue
 		}
 		if len(data) > 0 {
-			var m map[string]interface{}
+			var m map[string]any
 			if err := json.Unmarshal(data, &m); err != nil {
 				return result, stacktrace.Propagate(err, "failed to unmarshal data")
 			}
@@ -208,7 +250,7 @@ func (r *CollectionActionsRepository) RejectDeleteSuggestions(ctx context.Contex
 	return rowsAffected, stacktrace.Propagate(err, "")
 }
 
-func marshalCollectionActionData(data map[string]interface{}) (interface{}, error) {
+func marshalCollectionActionData(data map[string]any) (any, error) {
 	if data == nil {
 		return nil, nil
 	}

@@ -180,7 +180,7 @@ func TestWasabiTempCleanupMultipart(t *testing.T) {
 func TestWasabiTempCleanupRouting(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		bucket     interface{}
+		bucket     any
 		compliance bool
 		wantBucket string
 	}{

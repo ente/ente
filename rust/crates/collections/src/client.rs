@@ -173,6 +173,16 @@ pub async fn review_pending_files(
     review: Review,
     file_ids: &[i64],
 ) -> Result<()> {
+    review_pending_files_with_progress(session, collection_id, review, file_ids, |_| {}).await
+}
+
+pub async fn review_pending_files_with_progress(
+    session: &Session,
+    collection_id: i64,
+    review: Review,
+    file_ids: &[i64],
+    mut on_reviewed: impl FnMut(&[i64]),
+) -> Result<()> {
     #[derive(Serialize)]
     struct Request<'a> {
         #[serde(rename = "collectionID")]
@@ -196,6 +206,7 @@ pub async fn review_pending_files(
             .await?
             .error_for_code()
             .await?;
+        on_reviewed(batch);
     }
     Ok(())
 }
@@ -368,6 +379,17 @@ impl File {
         self.extra.get("collectionAddedAt")?.as_i64()
     }
 
+    pub fn thumbnail_decryption_header(&self) -> Option<&str> {
+        self.extra
+            .get("thumbnail")?
+            .get("decryptionHeader")?
+            .as_str()
+    }
+
+    pub fn file_size(&self) -> Option<i64> {
+        self.extra.get("info")?.get("fileSize")?.as_i64()
+    }
+
     pub fn open_key(&self, collection_key: &Key) -> Result<Key> {
         let bytes = secretbox::decrypt(
             &b64::decode(&self.encrypted_key)?,
@@ -396,6 +418,10 @@ pub struct EncryptedMetadata {
 }
 
 impl EncryptedMetadata {
+    pub fn version(&self) -> Option<i64> {
+        self.extra.get("version")?.as_i64()
+    }
+
     pub fn decrypt(&self, key: &Key) -> Result<Vec<u8>> {
         Ok(blob::decrypt(
             &b64::decode(&self.data)?,

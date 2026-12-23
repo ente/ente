@@ -28,7 +28,6 @@ import 'package:photos/app.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/core/error-reporting/super_logging.dart';
-import 'package:photos/core/errors.dart';
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/core/network/network.dart';
 import 'package:photos/db/files_db.dart';
@@ -704,9 +703,7 @@ Future<void> _sync(String caller) async {
   try {
     await SyncService.instance.sync();
   } catch (e, s) {
-    if (!isHandledSyncError(e)) {
-      _logger.warning("Sync error", e, s);
-    }
+    _logger.warning("Sync error", e, s);
   }
 }
 

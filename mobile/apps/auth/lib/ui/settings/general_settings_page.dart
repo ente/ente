@@ -57,7 +57,7 @@ class GeneralSettingsPage extends StatelessWidget {
         if (AutoFillService.isSupported) ...[
           const SizedBox(height: Spacing.sm),
           SettingsItem(
-            title: pendingTranslation("AutoFill"),
+            title: pendingTranslation("Autofill"),
             icon: HugeIcons.strokeRoundedKey01,
             onTap: () =>
                 pushAuthSettingsPage(context, const AutoFillSettingsPage()),

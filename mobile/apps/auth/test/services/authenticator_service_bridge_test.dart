@@ -109,7 +109,7 @@ void main() {
   });
 
   test(
-    'syncs past a full page with tombstones, preserves mid-sync edits on replay, pushes local changes, and deletes via FRB',
+    'syncs past a full page with tombstones, preserves mid-sync edits on subsequent pages, pushes local changes, and deletes via FRB',
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
@@ -159,7 +159,7 @@ void main() {
               jsonEncode({'diff': diff, 'timestamp': 9999}),
             );
           } else if (diffCall == 2) {
-            expect(request.uri.queryParameters['sinceTime'], '4999');
+            expect(request.uri.queryParameters['sinceTime'], '5000');
             final edgeRow = (await db.getAll()).firstWhere(
               (e) => e.id == _edgeId,
             );
@@ -170,7 +170,7 @@ void main() {
                   {
                     'id': _edgeId,
                     'createdAt': 10,
-                    'updatedAt': 5000,
+                    'updatedAt': 5001,
                     'isDeleted': false,
                     'encryptedData': 'remote-v1',
                     'header': 'h1',
@@ -267,7 +267,7 @@ void main() {
       );
       expect(requests, [
         'GET /authenticator/entity/diff?sinceTime=0&limit=5000',
-        'GET /authenticator/entity/diff?sinceTime=4999&limit=5000',
+        'GET /authenticator/entity/diff?sinceTime=5000&limit=5000',
         'POST /authenticator/entity?',
         'PUT /authenticator/entity?',
         'GET /authenticator/entity/diff?sinceTime=5001&limit=5000',

@@ -140,17 +140,23 @@ const buySubscription = async (
     redirectURL: string,
 ) => {
     try {
-        const accountCountry = await getUserStripeAccountCountry(paymentToken);
-        const stripe = await getStripe(redirectURL, accountCountry);
-        const sessionId = await createCheckoutSession(
+        const checkoutURL = await createCheckoutSession(
             productID,
             paymentToken,
             redirectURL,
         );
-        await stripe.redirectToCheckout({ sessionId });
+        window.location.href = checkoutURL.href;
     } catch (e) {
         redirectToApp(redirectURL, "fail", "server_error");
         throw ensureError(e);
+    }
+};
+
+const parseURL = (value: string): URL | null => {
+    try {
+        return new URL(value);
+    } catch {
+        return null;
     }
 };
 
@@ -158,15 +164,20 @@ const createCheckoutSession = async (
     productID: string,
     paymentToken: string,
     redirectURL: string,
-): Promise<string> => {
+): Promise<URL> => {
     const params = new URLSearchParams({ productID, redirectURL });
     const url = `${apiOrigin}/billing/stripe/checkout-session?${params.toString()}`;
     const res = await fetch(url, { headers: { "X-Auth-Token": paymentToken } });
     if (!res.ok) throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`);
     const json: unknown = await res.json();
-    if (json && typeof json == "object" && "sessionID" in json) {
-        const sid = json.sessionID;
-        if (typeof sid == "string") return sid;
+    if (json && typeof json == "object" && "url" in json) {
+        const checkoutURL = json.url;
+        if (typeof checkoutURL == "string") {
+            const parsed = parseURL(checkoutURL);
+            if (parsed?.protocol == "https:") {
+                return parsed;
+            }
+        }
     }
     throw new Error(`Unexpected response for ${url}: ${JSON.stringify(json)}`);
 };

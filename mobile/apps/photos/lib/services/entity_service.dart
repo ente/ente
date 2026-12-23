@@ -122,14 +122,7 @@ class EntityService {
     }
   }
 
-  Future<int> syncEntity(EntityType type) async {
-    try {
-      return await _remoteToLocalSync(type);
-    } catch (e) {
-      _logger.severe("Failed to sync entities", e);
-      return -1;
-    }
-  }
+  Future<int> syncEntity(EntityType type) => _remoteToLocalSync(type);
 
   int lastSyncTime(EntityType type) {
     return _prefs.getInt(_getEntityLastSyncTimePrefix(type)) ?? 0;
@@ -149,7 +142,7 @@ class EntityService {
     if (result.isEmpty) {
       return prevFetchCount;
     }
-    final bool hasMoreItems = result.length == fetchLimit;
+    final bool hasMoreItems = result.length >= fetchLimit;
     _logger.info("${result.length} entries of type $type fetched");
     final maxSyncTime = result.map((e) => e.updatedAt).reduce(max);
     final List<String> deletedIDs = result

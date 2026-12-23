@@ -118,14 +118,11 @@ fn page(
         return Err(Error::InvalidDiff("entity is not newer than the cursor"));
     }
     let has_more = entities.len() >= limit;
-    let next_cursor = match entities.iter().map(|entity| entity.updated_at).max() {
-        None => since,
-        Some(newest) if !has_more => newest,
-        Some(newest) if entities.iter().all(|entity| entity.updated_at == newest) => {
-            return Err(Error::InvalidDiff("a full page shares one timestamp"));
-        }
-        Some(newest) => newest - 1,
-    };
+    let next_cursor = entities
+        .iter()
+        .map(|entity| entity.updated_at)
+        .max()
+        .unwrap_or(since);
     Ok(DiffPage {
         entities,
         next_cursor,
@@ -227,14 +224,15 @@ mod tests {
     }
 
     #[test]
-    fn a_full_page_rereads_its_newest_timestamp() {
-        assert_eq!(cursor(&[1, 2, 3, 4], 0), (3, true));
-        assert_eq!(cursor(&[1, 2, 3, 1000], 0), (999, true));
+    fn a_full_or_tied_page_advances_to_its_newest_row() {
+        assert_eq!(cursor(&[1, 2, 3, 4], 0), (4, true));
+        assert_eq!(cursor(&[1, 2, 3, 4, 4], 0), (4, true));
+        assert_eq!(cursor(&[7, 7, 7, 7], 0), (7, true));
     }
 
     #[test]
-    fn rows_at_or_before_the_cursor_or_a_tied_full_page_are_invalid() {
-        for (stamps, since) in [(&[10][..], 10), (&[11, 9], 10), (&[7, 7, 7, 7], 0)] {
+    fn rows_at_or_before_the_cursor_are_invalid() {
+        for (stamps, since) in [(&[10][..], 10), (&[11, 9], 10)] {
             assert!(matches!(
                 page(tombstones(stamps), since, 4, None),
                 Err(Error::InvalidDiff(_))

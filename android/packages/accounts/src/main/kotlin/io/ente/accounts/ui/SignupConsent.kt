@@ -17,6 +17,23 @@ import io.ente.components.LocalEntePalette
 public fun SignupConsent(
     agreed: Boolean,
     onAgreedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    SignupConsent(
+        agreed,
+        onAgreedChange,
+        termsUrl = "https://ente.com/terms",
+        privacyUrl = "https://ente.com/privacy",
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+@Composable
+public fun SignupConsent(
+    agreed: Boolean,
+    onAgreedChange: (Boolean) -> Unit,
     termsUrl: String,
     privacyUrl: String,
     modifier: Modifier = Modifier,

@@ -131,8 +131,16 @@ func (c *CollectionController) MoveFiles(ctx *gin.Context, req ente.MoveFilesReq
 }
 
 func (c *CollectionController) RemoveFilesV3(ctx *gin.Context, actorUserID int64, req ente.RemoveFilesV3Request) error {
+	return c.removeFiles(ctx, actorUserID, req.CollectionID, req.FileIDs, false)
+}
+
+func (c *CollectionController) SuggestDeleteInSharedCollection(ctx *gin.Context, req ente.SuggestDeleteRequest) error {
+	return c.removeFiles(ctx, auth.GetUserID(ctx.Request.Header), req.CollectionID, req.FileIDs, true)
+}
+
+func (c *CollectionController) removeFiles(ctx *gin.Context, actorUserID, collectionID int64, fileIDs []int64, suggestDelete bool) error {
 	accessResp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
-		CollectionID: req.CollectionID,
+		CollectionID: collectionID,
 		ActorUserID:  actorUserID,
 		VerifyOwner:  false,
 	})
@@ -141,97 +149,29 @@ func (c *CollectionController) RemoveFilesV3(ctx *gin.Context, actorUserID int64
 	}
 	collectionOwnerID := accessResp.Collection.Owner.ID
 	role := accessResp.Role
+	if suggestDelete && (role == nil || (*role != ente.OWNER && *role != ente.ADMIN)) {
+		return stacktrace.Propagate(ente.ErrPermissionDenied, "role not allowed to suggest delete")
+	}
 
-	fileIDsToRemove, err := c.CollectionRepo.FilterActiveFileIDsInCollection(ctx, req.CollectionID, req.FileIDs)
+	fileIDsToRemove, err := c.CollectionRepo.FilterActiveFileIDsInCollection(ctx, collectionID, fileIDs)
 	if err != nil {
 		return stacktrace.Propagate(err, "file not found in collection")
 	}
 	if len(fileIDsToRemove) == 0 {
 		return nil
 	}
-	req.FileIDs = fileIDsToRemove
 
-	ownerToFilesMap, err := c.FileRepo.GetOwnerToFileIDsMap(ctx, req.FileIDs)
+	ownerToFilesMap, err := c.FileRepo.GetOwnerToFileIDsMap(ctx, fileIDsToRemove)
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to get owner to fileIDs map")
+	}
+	if _, ok := ownerToFilesMap[actorUserID]; suggestDelete && ok {
+		return stacktrace.Propagate(ente.ErrPermissionDenied, "can not suggest delete for actor-owned files")
 	}
 	if err := c.isRemoveAllowed(ctx, actorUserID, collectionOwnerID, role, ownerToFilesMap); err != nil {
 		return stacktrace.Propagate(err, "file removal check failed for others")
 	}
-	filesOwnedByCollectionOwner := ownerToFilesMap[collectionOwnerID]
-
-	ownerFilesSet := make(map[int64]struct{}, len(filesOwnedByCollectionOwner))
-	for _, fid := range filesOwnedByCollectionOwner {
-		ownerFilesSet[fid] = struct{}{}
-	}
-	others := make([]int64, 0, len(req.FileIDs)-len(filesOwnedByCollectionOwner))
-	for _, fid := range req.FileIDs {
-		if _, found := ownerFilesSet[fid]; !found {
-			others = append(others, fid)
-		}
-	}
-
-	if len(filesOwnedByCollectionOwner) > 0 {
-		if role != nil && *role == ente.ADMIN && actorUserID != collectionOwnerID {
-			if err := c.CollectionRepo.SuggestAction(ctx, req.CollectionID, actorUserID, filesOwnedByCollectionOwner, ente.ActionRemove); err != nil {
-				return stacktrace.Propagate(err, "failed to set remove action for owner's files")
-			}
-			if err := c.CollectionActionsRepo.CreateBulk(ctx, collectionOwnerID, actorUserID, req.CollectionID, ente.App(accessResp.Collection.App), filesOwnedByCollectionOwner, nil, ente.ActionRemove, true); err != nil {
-				return stacktrace.Propagate(err, "failed to create collection action REMOVE")
-			}
-		} else {
-			return stacktrace.NewError("actor %d with role %s is not allowed to remove files owned by collectionOwner %d", actorUserID, *role, collectionOwnerID)
-		}
-	}
-	if len(others) > 0 {
-		if err := c.CollectionRepo.RemoveFilesV3(ctx, req.CollectionID, collectionOwnerID, others); err != nil {
-			return stacktrace.Propagate(err, "failed to remove files")
-		}
-
-	}
-	return nil
-}
-
-func (c *CollectionController) SuggestDeleteInSharedCollection(ctx *gin.Context, req ente.SuggestDeleteRequest) error {
-	actorUserID := auth.GetUserID(ctx.Request.Header)
-	accessResp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
-		CollectionID: req.CollectionID,
-		ActorUserID:  actorUserID,
-		VerifyOwner:  false,
-	})
-	if err != nil {
-		return stacktrace.Propagate(err, "failed to verify collection access")
-	}
-	if accessResp.Role == nil || (*accessResp.Role != ente.OWNER && *accessResp.Role != ente.ADMIN) {
-		return stacktrace.Propagate(ente.ErrPermissionDenied, "role not allowed to suggest delete")
-	}
-	fileIDsToRemove, err := c.CollectionRepo.FilterActiveFileIDsInCollection(ctx, req.CollectionID, req.FileIDs)
-	if err != nil {
-		return stacktrace.Propagate(err, "file not found in collection")
-	}
-	if len(fileIDsToRemove) == 0 {
-		return nil
-	}
-	ownerMap, err := c.FileRepo.GetOwnerToFileIDsMap(ctx, fileIDsToRemove)
-	if err != nil {
-		return stacktrace.Propagate(err, "failed to get owner map")
-	}
-	if _, ok := ownerMap[actorUserID]; ok {
-		return stacktrace.Propagate(ente.ErrPermissionDenied, "can not suggest delete for actor-owned files")
-	}
-	if removeErr := c.RemoveFilesV3(ctx, actorUserID, ente.RemoveFilesV3Request{
-		CollectionID: req.CollectionID,
-		FileIDs:      fileIDsToRemove,
-	}); removeErr != nil {
-		return stacktrace.Propagate(removeErr, "failed to remove files")
-	}
-
-	for uid, fids := range ownerMap {
-		if err := c.CollectionActionsRepo.CreateBulk(ctx, uid, actorUserID, req.CollectionID, ente.App(accessResp.Collection.App), fids, nil, ente.ActionDeleteSuggested, true); err != nil {
-			return stacktrace.Propagate(err, "failed to create collection actions for owner files")
-		}
-	}
-	return nil
+	return c.CollectionActionsRepo.RemoveFiles(ctx.Request.Context(), &accessResp.Collection, actorUserID, ownerToFilesMap, suggestDelete)
 }
 
 func (c *CollectionController) isRemoveAllowed(ctx *gin.Context,

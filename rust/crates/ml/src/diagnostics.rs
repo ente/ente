@@ -196,7 +196,10 @@ fn log_analysis_error(
     );
 
     match error {
-        MlError::Decode(_) | MlError::Image(_) => log::warn!("{message}"),
+        MlError::Decode(_)
+        | MlError::UnsupportedImage(_)
+        | MlError::ImageTooLarge(_)
+        | MlError::Image(_) => log::warn!("{message}"),
         MlError::InvalidRequest(_)
         | MlError::Preprocess(_)
         | MlError::Ort(_)
@@ -209,7 +212,7 @@ fn log_analysis_error(
 fn error_kind(error: &MlError) -> &'static str {
     match error {
         MlError::InvalidRequest(_) => "invalid_request",
-        MlError::Decode(_) => "decode",
+        MlError::Decode(_) | MlError::UnsupportedImage(_) | MlError::ImageTooLarge(_) => "decode",
         MlError::Image(_) => "image",
         MlError::Preprocess(_) => "preprocess",
         MlError::Ort(_) => "ort",

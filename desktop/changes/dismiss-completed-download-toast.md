@@ -1,1 +1,1 @@
-- Download notifications now close automatically after a successful download.
+- Updated download notifications to close automatically after successful downloads.

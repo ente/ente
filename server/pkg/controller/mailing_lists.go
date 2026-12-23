@@ -63,7 +63,7 @@ func (c *MailingListsController) shouldSkipListmonk() bool {
 }
 
 func (c *MailingListsController) listmonkSubscribe(email string) error {
-	data := map[string]interface{}{
+	data := map[string]any{
 		"email": email,
 		"lists": c.listmonkListIDs,
 	}
@@ -89,7 +89,7 @@ func (c *MailingListsController) listmonkUnsubscribe(email string) error {
 	}
 
 	err = listmonk.SendRequest("DELETE", c.listmonkCredentials.BaseURL+"/api/subscribers/"+strconv.Itoa(id),
-		map[string]interface{}{}, c.listmonkCredentials.Username, c.listmonkCredentials.Password)
+		map[string]any{}, c.listmonkCredentials.Username, c.listmonkCredentials.Password)
 	if err != nil {
 		log.Errorf("Listmonk - Unsub failed to delete '%s': %s", email, err)
 		c.notifyListmonkFailure("Listmonk - Unsub failed to delete", err)

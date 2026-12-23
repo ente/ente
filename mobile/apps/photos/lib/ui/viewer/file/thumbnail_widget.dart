@@ -53,6 +53,7 @@ class ThumbnailWidget extends StatefulWidget {
   final bool shouldShowVideoDuration;
   final bool shouldShowVideoOverlayIcon;
   final VoidCallback? onLoadFailed;
+  final ValueChanged<ImageProvider>? onThumbnailLoaded;
 
   ThumbnailWidget(
     this.file, {
@@ -76,6 +77,7 @@ class ThumbnailWidget extends StatefulWidget {
     this.shouldShowVideoDuration = false,
     this.shouldShowVideoOverlayIcon = true,
     this.onLoadFailed,
+    this.onThumbnailLoaded,
   }) : super(key: key ?? Key(file.tag));
 
   @override
@@ -554,6 +556,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
         _hasLoadedThumbnail = true;
       });
       precacheImage(imageProvider, context);
+      widget.onThumbnailLoaded?.call(imageProvider);
     }
   }
 

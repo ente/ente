@@ -10,7 +10,7 @@ import (
 func TestStorageWarningTemplatesIncludeAccountEmail(t *testing.T) {
 	testutil.WithServerRoot(t)
 
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"AccountEmail":   "alerts@example.com",
 		"AutoDeleteDate": "April 1, 2026",
 		"ExpiryDate":     "March 1, 2026",
@@ -36,7 +36,7 @@ func TestInactiveUserDeletionFinalTemplateIncludesRecoveryLink(t *testing.T) {
 	testutil.WithServerRoot(t)
 
 	recoveryLink := "https://accounts.ente.com/recover-account#recoveryToken=test-token"
-	body, err := getMailBodyWithBase("ente_base.html", "inactive-user-deletion/confirm_13m.html", map[string]interface{}{
+	body, err := getMailBodyWithBase("ente_base.html", "inactive-user-deletion/confirm_13m.html", map[string]any{
 		"Email":               "inactive@example.com",
 		"DeletionDate":        "01 Apr 2026",
 		"AccountRecoveryLink": recoveryLink,

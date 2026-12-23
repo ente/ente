@@ -178,7 +178,7 @@ func (repo *UserAuthRepository) InsertOrUpdateSRPAuthAndKeyAttr(ctx context.Cont
 	var revokedTokens []RevokedToken
 	if clearTokens {
 		query := `UPDATE tokens SET is_deleted = true WHERE user_id = $1 AND is_deleted = false RETURNING app, token_hash`
-		args := []interface{}{userID}
+		args := []any{userID}
 		if len(currentTokenHash) != 0 {
 			query = `UPDATE tokens SET is_deleted = true WHERE user_id = $1 AND token_hash <> $2 AND is_deleted = false RETURNING app, token_hash`
 			args = append(args, currentTokenHash)

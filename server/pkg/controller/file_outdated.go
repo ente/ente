@@ -173,7 +173,7 @@ func (c *FileController) prepareOutdatedObjectForDeletion(qItem repo.QueueItem) 
 	}
 
 	complianceDC := c.S3Config.WasabiComplianceDC()
-	if complianceDC != "" {
+	if complianceDC != "" && c.S3Config.IsBucketActive(complianceDC) {
 		err = c.ObjectCleanupCtrl.disableConditionalHoldIfPresent(complianceDC, qItem.Item)
 		if err != nil {
 			ctxLogger.WithError(err).Error("Failed to disable object conditional hold")

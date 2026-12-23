@@ -9,7 +9,7 @@ import (
 	"github.com/ente/museum/pkg/utils/time"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
-	"github.com/stripe/stripe-go/v72/client"
+	"github.com/stripe/stripe-go/v87"
 )
 
 var ProviderToExpiryGracePeriodMap = map[ente.PaymentProvider]int64{
@@ -140,8 +140,6 @@ func GetDefaultPlanCountry() string {
 	return "US"
 }
 
-func getStripeClient(apiKey string) *client.API {
-	stripeClient := &client.API{}
-	stripeClient.Init(apiKey, nil)
-	return stripeClient
+func getStripeClient(apiKey string) *stripe.Client {
+	return stripe.NewClient(apiKey)
 }

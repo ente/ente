@@ -1,0 +1,147 @@
+name: "Build (Photos Lab)"
+
+on:
+    workflow_dispatch:
+
+env:
+    NDK_VERSION: "27.3.13750724"
+
+permissions:
+    contents: read
+
+concurrency:
+    group: photos-lab-build
+    cancel-in-progress: false
+
+jobs:
+    build-android:
+        runs-on: ubuntu-latest
+        environment:
+            name: production
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup JDK 17
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+              with:
+                  distribution: "temurin"
+                  java-version: "17"
+
+            - name: Setup Android SDK
+              uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+            - name: Install NDK
+              run: |
+                  echo "y" | sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
+                  echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
+
+            - name: Install Android Rust target and generate Accounts bindings
+              working-directory: rust
+              run: |
+                  rustup target add aarch64-linux-android
+                  cargo codegen native accounts
+
+            - name: Setup signing keys
+              working-directory: android/apps/photos-lab
+              env:
+                  SIGNING_KEY_PHOTOS_LAB: ${{ secrets.SIGNING_KEY_PHOTOS_LAB }}
+                  SIGNING_STORE_PASSWORD_PHOTOS_LAB: ${{ secrets.SIGNING_STORE_PASSWORD_PHOTOS_LAB }}
+                  SIGNING_KEY_ALIAS_PHOTOS_LAB: ${{ secrets.SIGNING_KEY_ALIAS_PHOTOS_LAB }}
+                  SIGNING_KEY_PASSWORD_PHOTOS_LAB: ${{ secrets.SIGNING_KEY_PASSWORD_PHOTOS_LAB }}
+              run: |
+                  : "${SIGNING_KEY_PHOTOS_LAB:?Missing SIGNING_KEY_PHOTOS_LAB secret}"
+                  : "${SIGNING_STORE_PASSWORD_PHOTOS_LAB:?Missing SIGNING_STORE_PASSWORD_PHOTOS_LAB secret}"
+                  : "${SIGNING_KEY_ALIAS_PHOTOS_LAB:?Missing SIGNING_KEY_ALIAS_PHOTOS_LAB secret}"
+                  : "${SIGNING_KEY_PASSWORD_PHOTOS_LAB:?Missing SIGNING_KEY_PASSWORD_PHOTOS_LAB secret}"
+
+                  keystore_path="${RUNNER_TEMP}/photos-lab-upload.keystore"
+                  printf '%s' "${SIGNING_KEY_PHOTOS_LAB}" | base64 -d > "${keystore_path}"
+                  cat > key.properties << EOF
+                  storeFile=${keystore_path}
+                  storePassword=${SIGNING_STORE_PASSWORD_PHOTOS_LAB}
+                  keyAlias=${SIGNING_KEY_ALIAS_PHOTOS_LAB}
+                  keyPassword=${SIGNING_KEY_PASSWORD_PHOTOS_LAB}
+                  EOF
+
+            - name: Build signed Android bundle
+              working-directory: android
+              run: ./gradlew -Pabi=arm64-v8a -PversionCode="$((1 + GITHUB_RUN_NUMBER))" :photos-lab:bundleRelease
+
+            # Draft apps on Play Internal Testing require status: draft; switch to completed once the app leaves Draft.
+            - name: Upload AAB to Play Store internal testing
+              uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+              with:
+                  serviceAccountJsonPlainText: ${{ secrets.SERVICE_ACCOUNT_JSON }}
+                  packageName: io.ente.photos.lab
+                  releaseFiles: android/apps/photos-lab/build/outputs/bundle/release/photos-lab-release.aab
+                  tracks: internal
+                  status: draft
+
+    build-ios:
+        runs-on: macos-latest
+        environment:
+            name: production
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Install iOS Rust target and generate Accounts bindings
+              working-directory: rust
+              run: |
+                  rustup target add aarch64-apple-ios
+                  cargo codegen native accounts
+
+            - name: Generate Xcode project
+              working-directory: apple/apps/photos-lab
+              run: |
+                  HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+                  xcodegen generate
+
+            - name: Import Apple Distribution certificate
+              uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+              with:
+                  p12-file-base64: ${{ secrets.APPLE_DISTRIBUTION_CERT_BASE64 }}
+                  p12-password: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+
+            - name: Archive and upload Photos Lab to TestFlight
+              working-directory: apple/apps/photos-lab
+              env:
+                  ASC_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+                  ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+                  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+              run: |
+                  key_path="${RUNNER_TEMP}/AuthKey_${ASC_KEY_ID}.p8"
+                  printf '%s' "${ASC_API_KEY_BASE64}" | base64 --decode > "${key_path}"
+
+                  xcodebuild archive \
+                      -project PhotosLab.xcodeproj \
+                      -scheme PhotosLab \
+                      -configuration Release \
+                      -destination 'generic/platform=iOS' \
+                      -archivePath build/PhotosLab.xcarchive \
+                      -allowProvisioningUpdates \
+                      -authenticationKeyPath "${key_path}" \
+                      -authenticationKeyID "${ASC_KEY_ID}" \
+                      -authenticationKeyIssuerID "${ASC_ISSUER_ID}" \
+                      CODE_SIGN_STYLE=Manual \
+                      CODE_SIGN_IDENTITY="Apple Distribution" \
+                      DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
+                      APP_STORE_PROFILE_SPECIFIER="Photos Lab App Store" \
+                      CURRENT_PROJECT_VERSION="$((1 + GITHUB_RUN_NUMBER))"
+
+                  xcodebuild -exportArchive \
+                      -archivePath build/PhotosLab.xcarchive \
+                      -exportPath build/Export \
+                      -exportOptionsPlist scripts/ExportOptions-AppStore-CI.plist \
+                      -allowProvisioningUpdates \
+                      -authenticationKeyPath "${key_path}" \
+                      -authenticationKeyID "${ASC_KEY_ID}" \
+                      -authenticationKeyIssuerID "${ASC_ISSUER_ID}"

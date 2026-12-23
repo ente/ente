@@ -24,6 +24,13 @@ class EndpointConfig {
     return endpoint == kDefaultProductionEndpoint;
   }
 
+  Uri? get photobookOrigin {
+    final origin = isProduction
+        ? "https://photobook.ente.com"
+        : const String.fromEnvironment("photobook-origin");
+    return origin.isEmpty ? null : Uri.parse(origin);
+  }
+
   Future<void> setEndpoint(String endpoint) async {
     await _preferences.setString(preferencesKey, endpoint);
     Bus.instance.fire(EndpointUpdatedEvent(this.endpoint));

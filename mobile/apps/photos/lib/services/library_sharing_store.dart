@@ -99,9 +99,7 @@ class LibrarySharingEntityStore {
   final _logger = Logger('LibrarySharingEntityStore');
 
   Future<void> sync() async {
-    if (await _entityService.syncEntity(_type) < 0) {
-      throw StateError('Could not sync library sharing state');
-    }
+    await _entityService.syncEntity(_type);
   }
 
   Future<LibrarySharingConfig?> read(

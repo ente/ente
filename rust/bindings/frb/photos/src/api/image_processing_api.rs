@@ -2,8 +2,18 @@ use ente_image::{
     BoundedDecodeOptions, DecodedImage, ImageError, ImageInput, decode::decode_image_from_path,
     decode_bounded,
 };
-use ente_ml::face::thumbnail::{FaceBox, generate_face_thumbnails_from_path};
+use ente_ml::{
+    error::MlError,
+    face::thumbnail::{FaceBox, generate_face_thumbnails_from_path},
+};
 use flutter_rust_bridge::frb;
+
+#[derive(Clone, Debug)]
+pub enum FaceThumbnailError {
+    Unsupported { message: String },
+    TooLarge { message: String },
+    Other { message: String },
+}
 
 #[derive(Clone, Debug)]
 pub enum RustImageDecodeError {
@@ -22,17 +32,18 @@ pub struct RustFaceBox {
 pub fn generate_face_thumbnails(
     image_path: String,
     face_boxes: Vec<RustFaceBox>,
-) -> Result<Vec<Vec<u8>>, String> {
+) -> Result<Vec<Vec<u8>>, FaceThumbnailError> {
     let face_boxes = face_boxes
         .into_iter()
         .enumerate()
         .map(|(index, face_box)| {
-            FaceBox::try_from(face_box)
-                .map_err(|e| format!("invalid face box at index {index}: {e}"))
+            FaceBox::try_from(face_box).map_err(|e| FaceThumbnailError::Other {
+                message: format!("invalid face box at index {index}: {e}"),
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    generate_face_thumbnails_from_path(&image_path, &face_boxes).map_err(|e| e.to_string())
+    generate_face_thumbnails_from_path(&image_path, &face_boxes).map_err(FaceThumbnailError::from)
 }
 
 #[frb(opaque)]
@@ -89,12 +100,25 @@ fn rgba_image(decoded: DecodedImage) -> RustRgbaImage {
     }
 }
 
+impl From<MlError> for FaceThumbnailError {
+    fn from(error: MlError) -> Self {
+        let message = error.to_string();
+        match error {
+            MlError::UnsupportedImage(_) => Self::Unsupported { message },
+            MlError::ImageTooLarge(_) => Self::TooLarge { message },
+            _ => Self::Other { message },
+        }
+    }
+}
+
 impl From<ImageError> for RustImageDecodeError {
     fn from(error: ImageError) -> Self {
         let message = error.to_string();
         match error {
             ImageError::TooLarge(_) => Self::TooLarge { message },
-            ImageError::Decode(_) | ImageError::Postprocess(_) => Self::Other { message },
+            ImageError::Decode(_) | ImageError::Unsupported(_) | ImageError::Postprocess(_) => {
+                Self::Other { message }
+            }
         }
     }
 }

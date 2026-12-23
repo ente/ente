@@ -43,7 +43,7 @@ Future<void> _pumpShareButton(
   bool canSendLink = true,
   bool shareOptionsEnabled = false,
   ShareMode? Function()? getDefaultShareMode,
-  Future<void> Function(ShareMode mode)? onSaveDefaultShareMode,
+  Future<void> Function(ShareMode? mode)? onSaveDefaultShareMode,
   double textScale = 1,
   bool longLabels = false,
   TextDirection direction = TextDirection.ltr,
@@ -214,6 +214,7 @@ void main() {
     "shareOptions merges copy modes and Send link when default is unset",
     (tester) async {
       ShareMode? savedDefault;
+      var saveCalls = 0;
       final sentModes = <ShareMode>[];
       var linksSent = 0;
       await _pumpShareButton(
@@ -221,7 +222,10 @@ void main() {
         shareOptionsEnabled: true,
         canSendLink: true,
         getDefaultShareMode: () => savedDefault,
-        onSaveDefaultShareMode: (mode) async => savedDefault = mode,
+        onSaveDefaultShareMode: (mode) async {
+          saveCalls++;
+          savedDefault = mode;
+        },
         onSendFile: (mode) {
           expect(find.byKey(_optionsSheetKey), findsNothing);
           sentModes.add(mode);
@@ -233,9 +237,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(_optionsSheetKey), findsOneWidget);
       expect(find.text("Share as (i)"), findsOneWidget);
-      expect(find.text("Recommended"), findsOneWidget);
+      expect(find.text("Recommended"), findsNothing);
       expect(find.text("Default"), findsNothing);
       expect(find.text("Use this every time"), findsOneWidget);
+      expect(
+        tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
+        isFalse,
+      );
       expect(
         find.text("Long-press Share to change this later."),
         findsOneWidget,
@@ -249,13 +257,14 @@ void main() {
 
       await tester.tap(find.byKey(_withoutMetadataKey));
       await tester.pumpAndSettle();
-      expect(savedDefault, ShareMode.withoutMetadata);
+      expect(saveCalls, 0);
+      expect(savedDefault, isNull);
       expect(sentModes, [ShareMode.withoutMetadata]);
       expect(linksSent, 0);
     },
   );
 
-  testWidgets("unticking Use this every time shares without saving default", (
+  testWidgets("ticking Use this every time when unset saves chosen default", (
     tester,
   ) async {
     ShareMode? savedDefault;
@@ -277,7 +286,7 @@ void main() {
     await tester.tap(find.byKey(_originalKey));
     await tester.pumpAndSettle();
 
-    expect(savedDefault, isNull);
+    expect(savedDefault, ShareMode.original);
     expect(sentModes, [ShareMode.original]);
   });
 
@@ -306,7 +315,7 @@ void main() {
   });
 
   testWidgets(
-    "saved default shares directly on tap and opens options on long press",
+    "saved default shares directly on tap, and long press can update or clear it",
     (tester) async {
       ShareMode? savedDefault = ShareMode.withoutMetadata;
       final sentModes = <ShareMode>[];
@@ -330,6 +339,49 @@ void main() {
       expect(find.byKey(_optionsSheetKey), findsOneWidget);
       expect(find.text("Default"), findsOneWidget);
       expect(find.text("Recommended"), findsNothing);
+      expect(
+        tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
+        isTrue,
+      );
+
+      // Dismissing after unchecking leaves the saved default untouched.
+      await tester.tap(find.byKey(_saveDefaultKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip("Close"));
+      await tester.pumpAndSettle();
+      expect(savedDefault, ShareMode.withoutMetadata);
+      expect(sentModes, [ShareMode.withoutMetadata]);
+
+      // Long-pressing and picking Original while checked updates the default.
+      await tester.longPress(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
+        isTrue,
+      );
+      await tester.tap(find.byKey(_originalKey));
+      await tester.pumpAndSettle();
+      expect(savedDefault, ShareMode.original);
+      expect(sentModes, [ShareMode.withoutMetadata, ShareMode.original]);
+
+      // Long-pressing, unchecking, and picking a mode clears the default.
+      await tester.longPress(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_saveDefaultKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_withoutMetadataKey));
+      await tester.pumpAndSettle();
+      expect(savedDefault, isNull);
+      expect(sentModes, [
+        ShareMode.withoutMetadata,
+        ShareMode.original,
+        ShareMode.withoutMetadata,
+      ]);
+
+      // Subsequent single tap reopens the options sheet.
+      await tester.tap(find.byType(FileShareButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_optionsSheetKey), findsOneWidget);
     },
   );
 
@@ -474,20 +526,20 @@ void main() {
 
     expect(
       tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
-      isTrue,
+      isFalse,
     );
     await tester.tapAt(emptyRight);
     await tester.pumpAndSettle();
     expect(
       tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
-      isFalse,
+      isTrue,
     );
 
     await tester.tapAt(emptyRight);
     await tester.pumpAndSettle();
     expect(
       tester.widget<CheckboxComponent>(find.byKey(_saveDefaultKey)).selected,
-      isTrue,
+      isFalse,
     );
   });
 }

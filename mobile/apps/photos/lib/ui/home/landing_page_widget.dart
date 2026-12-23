@@ -23,8 +23,7 @@ import "package:photos/ui/settings/developer_settings_widget.dart";
 import "package:rive/rive.dart" as rive;
 
 class LandingPageWidget extends StatefulWidget {
-  const LandingPageWidget({required this.onStartWithoutAccount, super.key});
-  final VoidCallback onStartWithoutAccount;
+  const LandingPageWidget({super.key});
 
   @override
   State<LandingPageWidget> createState() => _LandingPageWidgetState();
@@ -162,36 +161,7 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
                           ),
                         ),
                       ),
-                      if (localSettings.showLocalGalleryModeOption) ...[
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: TextButton(
-                              onPressed: _navigateWithoutAccount,
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                              ),
-                              child: Text(
-                                context.strings.continueWithoutAccount,
-                                style: TextStyles.bodyLink.copyWith(
-                                  color: Colors.white,
-                                  decorationColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      const SizedBox(height: Spacing.xxl),
                       const DeveloperSettingsWidget(),
                     ],
                   ),
@@ -252,10 +222,6 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
         );
       },
     );
-  }
-
-  void _navigateWithoutAccount() {
-    widget.onStartWithoutAccount();
   }
 
   void _navigateToAccount(Widget entryPage) {

@@ -294,9 +294,9 @@ func (c *ObjectCleanupController) disableConditionalHoldIfPresent(dc string, obj
 	bucket := c.S3Config.GetBucket(dc)
 	_, err := wasabi.PutObjectCompliance(&s3Client, &wasabi.PutObjectComplianceInput{
 		Bucket: bucket,
-		Key:    aws.String(objectKey),
+		Key:    new(objectKey),
 		ObjectComplianceConfiguration: &wasabi.ObjectComplianceConfiguration{
-			ConditionalHold: aws.Bool(false),
+			ConditionalHold: new(false),
 		},
 	})
 	if err != nil {

@@ -1,0 +1,1 @@
+- Made adding items to collections faster.

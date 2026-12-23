@@ -1,5 +1,6 @@
 mod calendar;
 mod clip;
+mod collage;
 mod filler;
 mod framing;
 mod geo;
@@ -20,12 +21,12 @@ mod time;
 mod trips;
 mod vectors;
 mod video_end_card;
-mod video_opening;
 
 use std::collections::HashSet;
 use std::time::Instant;
 
 pub use calendar::LocalDate;
+pub use collage::select_memory_collage_photos;
 pub use framing::{
     MemoryPhotoFraming, MemoryPhotoPose, memory_video_scale, plan_memory_photo_framing,
 };
@@ -44,7 +45,6 @@ pub use request::{
 };
 pub use store::compute_smart_memories_from_store;
 pub use video_end_card::select_memory_video_end_card_photos;
-pub use video_opening::{MemoryVideoOpeningPlan, plan_memory_video_opening};
 
 use clip::ClipHistory;
 use input::PhotoSignals;

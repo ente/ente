@@ -30,12 +30,15 @@ void main() {
     expect(saved.hidden, {3});
   });
 
-  test('fails when remote sync fails', () async {
-    final entityService = _ConflictEntityService()..syncResult = -1;
+  test('propagates remote sync failure', () async {
+    final error = DioException(
+      requestOptions: RequestOptions(path: '/user-entity/entity/diff'),
+    );
+    final entityService = _ConflictEntityService()..syncError = error;
 
     await expectLater(
       LibrarySharingEntityStore(entityService).sync(),
-      throwsStateError,
+      throwsA(same(error)),
     );
   });
 }
@@ -44,7 +47,7 @@ class _ConflictEntityService implements EntityService {
   _ConflictEntityService() : current = _entity(_base, 1);
 
   LocalEntityData current;
-  int syncResult = 1;
+  Object? syncError;
   var _writes = 0;
 
   @override
@@ -53,10 +56,11 @@ class _ConflictEntityService implements EntityService {
 
   @override
   Future<int> syncEntity(EntityType type) async {
-    if (syncResult >= 0) {
-      current = _entity(_remote, 2);
+    if (syncError != null) {
+      throw syncError!;
     }
-    return syncResult;
+    current = _entity(_remote, 2);
+    return 1;
   }
 
   @override

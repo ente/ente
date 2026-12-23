@@ -1,5 +1,3 @@
-pub use ente_photos::memories::MemoryVideoOpeningPlan;
-
 use super::location_api::LocationCoordinate;
 
 #[derive(Clone, Debug)]
@@ -22,21 +20,6 @@ pub struct CaptureDateTime {
     pub date_time: String,
     pub offset_time: Option<String>,
     pub timestamp_micros: Option<i64>,
-}
-
-#[flutter_rust_bridge::frb(mirror(MemoryVideoOpeningPlan))]
-pub struct _MemoryVideoOpeningPlan {
-    pub hold_ms: u32,
-    pub fade_ms: u32,
-    pub capture_day_micros: Option<i64>,
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn plan_memory_video_opening(
-    first_photo_duration_ms: Option<u32>,
-    local_time: i64,
-) -> Option<MemoryVideoOpeningPlan> {
-    ente_photos::memories::plan_memory_video_opening(first_photo_duration_ms, local_time)
 }
 
 #[flutter_rust_bridge::frb(sync)]

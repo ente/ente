@@ -124,7 +124,7 @@ func TestGetMaskedEmailForPublic(t *testing.T) {
 func TestInactiveUserDeletionTemplatesIncludeAccountEmail(t *testing.T) {
 	testutil.WithServerRoot(t)
 
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"Email":        "alice@example.com",
 		"DeletionDate": "April 1, 2026",
 	}

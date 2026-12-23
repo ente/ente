@@ -81,7 +81,7 @@ func (repo *QueueRepository) AddItems(ctx context.Context, tx *sql.Tx, queueName
 		slicedList := items[lb:ub]
 		query := "INSERT INTO queue(queue_name, item) VALUES "
 		var inserts []string
-		var params []interface{}
+		var params []any
 		for i, v := range slicedList {
 			inserts = append(inserts, `($`+strconv.Itoa(2*i+1)+`,$`+strconv.Itoa(2*i+2)+`)`)
 			params = append(params, queueName, v)

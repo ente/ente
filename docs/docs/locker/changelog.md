@@ -7,6 +7,18 @@ description: Release notes of recent updates to Ente Locker
 
 A short summary list of changes to Ente Locker.
 
+## v1.0.15 (mobile) - Dec 2026
+
+- Select and copy text from images and PDFs.
+- Search through notes, usernames, locations, and contact details.
+- Added support for Catalan.
+- Updated the app icon.
+- Faster collection filtering, loading, and note searches.
+- Added post-quantum encryption to sharing.
+- Fixed app lock attempt counting and countdown after returning to the app.
+- Fixed collections appearing empty when shared again.
+- Clarified public link device limits for free and paid plans.
+
 ## v1.0.14 (mobile) - Dec 2026
 
 - Open PDFs directly in Locker on iOS and Android.

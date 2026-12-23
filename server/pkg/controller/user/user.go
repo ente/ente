@@ -473,7 +473,7 @@ func (c *UserController) NotifyAccountDeletion(userID int64, userEmail string, i
 		return
 	}
 
-	templateData := make(map[string]interface{})
+	templateData := make(map[string]any)
 	templateData["AccountRecoveryLink"] = accountRecoveryLink
 	err = email.SendTemplatedEmail([]string{userEmail}, "ente", "team@ente.com",
 		AccountDeletedEmailSubject, template, templateData, nil)

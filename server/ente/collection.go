@@ -22,7 +22,7 @@ type Collection struct {
 	EncryptedName         string               `json:"encryptedName"`
 	NameDecryptionNonce   string               `json:"nameDecryptionNonce"`
 	Type                  string               `json:"type" binding:"required"`
-	Attributes            CollectionAttributes `json:"attributes,omitempty" binding:"required"`
+	Attributes            CollectionAttributes `json:"attributes" binding:"required"`
 	Sharees               []CollectionUser     `json:"sharees"`
 	PublicURLs            []PublicURL          `json:"publicURLs"`
 	UpdationTime          int64                `json:"updationTime"`
@@ -77,7 +77,7 @@ func (ca CollectionAttributes) Value() (driver.Value, error) {
 	return json.Marshal(ca)
 }
 
-func (ca *CollectionAttributes) Scan(value interface{}) error {
+func (ca *CollectionAttributes) Scan(value any) error {
 	b, ok := value.([]byte)
 	if !ok {
 		return stacktrace.NewError("type assertion to []byte failed")

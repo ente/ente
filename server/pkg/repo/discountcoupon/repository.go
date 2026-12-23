@@ -24,7 +24,7 @@ type DiscountCoupon struct {
 
 func (r *Repository) AddCoupons(ctx context.Context, providerName string, codes []string) error {
 	query := `INSERT INTO discount_coupons (provider_name, code) VALUES `
-	var values []interface{}
+	var values []any
 	var placeholders []string
 
 	for i, code := range codes {

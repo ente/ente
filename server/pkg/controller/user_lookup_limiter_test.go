@@ -31,7 +31,7 @@ func TestUserLookupLimiterCountsUniqueTargetsPerMinute(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newMinuteLookupLimiter(func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupMinuteLimit; i++ {
+	for i := range defaultUserLookupMinuteLimit {
 		if decision := userLookupDecision(limiter, 1, fmt.Sprintf("target-%d", i), false); !decision.allowed {
 			t.Fatalf("target %d decision = %+v, want allowed", i, decision)
 		}
@@ -56,7 +56,7 @@ func TestUserLookupLimiterCountsUniqueTargetsPerDay(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newUserLookupLimiterWithClock(defaultUserLookupLimits(), func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupDayLimit; i++ {
+	for i := range defaultUserLookupDayLimit {
 		if i > 0 && i%defaultUserLookupMinuteLimit == 0 {
 			now = now.Add(userLookupMinuteWindowDuration)
 		}
@@ -88,7 +88,7 @@ func TestUserLookupLimiterStopsNewTargetsAfterNotFoundLimit(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newUserLookupLimiterWithClock(defaultUserLookupLimits(), func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupNotFoundMinuteLimit; i++ {
+	for i := range defaultUserLookupNotFoundMinuteLimit {
 		if decision := userLookupDecision(limiter, 1, fmt.Sprintf("missing-%d", i), true); !decision.allowed {
 			t.Fatalf("missing target %d decision = %+v, want allowed", i, decision)
 		}
@@ -105,7 +105,7 @@ func TestUserLookupLimiterCountsNotFoundTargetsPerDay(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newUserLookupLimiterWithClock(defaultUserLookupLimits(), func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupNotFoundDayLimit; i++ {
+	for i := range defaultUserLookupNotFoundDayLimit {
 		if i > 0 && i%defaultUserLookupNotFoundMinuteLimit == 0 {
 			now = now.Add(userLookupMinuteWindowDuration)
 		}
@@ -131,7 +131,7 @@ func TestUserLookupLimiterEnforcesConcurrentRequestsAtomically(t *testing.T) {
 	var allowed atomic.Int64
 	var notifications atomic.Int64
 	var wg sync.WaitGroup
-	for i := 0; i < defaultUserLookupMinuteLimit*2; i++ {
+	for i := range defaultUserLookupMinuteLimit * 2 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -164,7 +164,7 @@ func TestUserLookupLimiterReservesNotFoundCapacityForConcurrentRequests(t *testi
 	var started sync.WaitGroup
 	var finished sync.WaitGroup
 	release := make(chan struct{})
-	for i := 0; i < defaultUserLookupMinuteLimit; i++ {
+	for i := range defaultUserLookupMinuteLimit {
 		started.Add(1)
 		finished.Add(1)
 		go func(i int) {
@@ -205,7 +205,7 @@ func TestUserLookupLimiterCoalescesNotificationsAcrossRequesters(t *testing.T) {
 	limiter := newMinuteLookupLimiter(func() time.Time { return now })
 
 	for requesterUserID := int64(1); requesterUserID <= 2; requesterUserID++ {
-		for i := 0; i < defaultUserLookupMinuteLimit; i++ {
+		for i := range defaultUserLookupMinuteLimit {
 			userLookupDecision(limiter, requesterUserID, fmt.Sprintf("target-%d", i), false)
 		}
 		decision := userLookupDecision(limiter, requesterUserID, "blocked-target", false)
@@ -222,7 +222,7 @@ func TestUserLookupLimiterRenotifiesDayDenialsAfterNotificationInterval(t *testi
 	now := time.Unix(1000, 0)
 	limiter := newUserLookupLimiterWithClock(defaultUserLookupLimits(), func() time.Time { return now })
 
-	for i := 0; i < defaultUserLookupDayLimit; i++ {
+	for i := range defaultUserLookupDayLimit {
 		if i > 0 && i%defaultUserLookupMinuteLimit == 0 {
 			now = now.Add(userLookupMinuteWindowDuration)
 		}

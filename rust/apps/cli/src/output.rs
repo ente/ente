@@ -5,7 +5,7 @@ use chrono::{DateTime, SecondsFormat};
 use dialoguer::console::{Alignment, measure_text_width, pad_str};
 use ente_accounts::{
     admin::{Subscription, User, UserDetails},
-    details::{AccountDetails, LockerUsage},
+    details::{AccountDetails, LockerUsage, remaining_storage},
     family::{Family, Member, MemberStatus},
     sessions::ActiveSession,
 };
@@ -361,7 +361,7 @@ impl AdminUserView {
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionView {
     product_id: String,
-    pub storage_bytes: i64,
+    pub storage: i64,
     pub expires_at: String,
 }
 
@@ -369,7 +369,7 @@ impl SubscriptionView {
     pub fn new(subscription: &Subscription) -> Result<Self> {
         Ok(Self {
             product_id: subscription.product_id.clone(),
-            storage_bytes: subscription.storage,
+            storage: subscription.storage,
             expires_at: timestamp(subscription.expiry_time)?,
         })
     }
@@ -909,7 +909,7 @@ pub fn admin_user(details: &UserDetails, as_json: bool) -> Result<()> {
     if let Some(subscription) = subscription {
         fields.extend([
             ("Plan", escape_controls(&subscription.product_id)),
-            ("Storage", storage_size(subscription.storage_bytes)),
+            ("Storage", storage_size(subscription.storage)),
             ("Expires", subscription.expires_at),
         ]);
     } else {
@@ -943,23 +943,26 @@ pub fn locker_usage(usage: &LockerUsage, as_json: bool) -> Result<()> {
 pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {
     let active = details.plan_active();
     if as_json {
+        let limit = details.total_storage();
+        let used = details.used_storage();
         let family = details.family().map(|family| {
             json_value!({
-                "usedBytes": family.usage(),
-                "storageBytes": details.total_storage(),
                 "members": family.members.iter().map(family_member).collect::<Vec<_>>(),
             })
         });
         return json(&json_value!({
             "email": details.email,
-            "totalBytes": details.total_storage(),
-            "usedBytes": details.usage,
-            "freeBytes": details.free_storage(),
-            "planBytes": details.plan_storage(),
-            "bonusBytes": details.storage_bonus,
+            "usedStorage": used,
+            "storageLimit": limit,
+            "remainingStorage": remaining_storage(limit, used),
+            "userStorage": details.usage,
+            "userStorageLimit": details.user_storage_limit(),
+            "userAvailableStorage": details.free_storage(),
+            "userFileCount": details.file_count,
+            "planStorage": details.plan_storage(),
+            "bonusStorage": details.storage_bonus,
             "planActive": active,
             "planExpiresAt": timestamp(details.plan_expiry_time())?,
-            "files": details.file_count,
             "family": family,
         }));
     }
@@ -1001,7 +1004,7 @@ pub fn usage(details: &AccountDetails, as_json: bool) -> Result<()> {
                 ("Family used", size(family.usage())),
                 ("Family storage", size(details.total_storage())),
             ]);
-            if let Some(limit) = details.family_member().and_then(|m| m.storage_limit) {
+            if let Some(limit) = details.user_storage_limit() {
                 fields.push(("Your limit", size(limit)));
             }
         }
@@ -1024,8 +1027,8 @@ fn family_member(member: &Member) -> serde_json::Value {
         "email": member.email,
         "status": member_status(member.status),
         "admin": member.is_admin,
-        "usedBytes": member.usage,
-        "storageLimitBytes": member.storage_limit,
+        "usedStorage": member.usage,
+        "storageLimit": member.storage_limit,
     })
 }
 
@@ -1038,9 +1041,12 @@ pub fn family(family: Option<&Family>, as_json: bool) -> Result<()> {
         };
     };
     if as_json {
+        let limit = family.total_storage();
+        let used = family.usage();
         return json(&json_value!({
-            "storageBytes": family.total_storage(),
-            "usedBytes": family.usage(),
+            "usedStorage": used,
+            "storageLimit": limit,
+            "remainingStorage": remaining_storage(limit, used),
             "expiresAt": timestamp(family.expiry_time)?,
             "members": family.members.iter().map(family_member).collect::<Vec<_>>(),
         }));

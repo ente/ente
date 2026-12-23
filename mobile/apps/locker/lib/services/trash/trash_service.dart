@@ -92,11 +92,7 @@ class TrashService {
         "/trash/v2/diff",
         queryParameters: {"sinceTime": sinceTime},
       );
-      final List<Collection> allCollections = await CollectionService.instance
-          .getCollections(includeDeleted: true);
-      final Map<int, Collection> collectionMap = {
-        for (final collection in allCollections) collection.id: collection,
-      };
+      Map<int, Collection>? collectionMap;
       int latestUpdatedAtTime = 0;
       final trashedFiles = <TrashFile>[];
       final deletedUploadIDs = <int>[];
@@ -127,6 +123,13 @@ class TrashService {
             item["file"]["thumbnail"]["decryptionHeader"];
         trash.metadataDecryptionHeader =
             item["file"]["metadata"]["decryptionHeader"];
+        if (collectionMap == null) {
+          final allCollections = await CollectionService.instance
+              .getCollections(includeDeleted: true);
+          collectionMap = {
+            for (final collection in allCollections) collection.id: collection,
+          };
+        }
         final Collection? collection = collectionMap[trash.collectionID];
         if (collection == null) {
           continue;
@@ -209,14 +212,11 @@ class TrashService {
   Future<void> emptyTrash() async {
     final params = <String, dynamic>{};
     params["lastUpdatedAt"] = _getSyncTime();
-    final trashFiles = await _db.getTrashFiles();
-    if (trashFiles.isEmpty) {
+    final fileIDs = await _db.getTrashFileIDs();
+    if (fileIDs.isEmpty) {
       _logger.info("Skipping empty trash because local trash is empty");
       return;
     }
-    final fileIDs = trashFiles
-        .map((trashFile) => trashFile.uploadedFileID!)
-        .toList();
 
     await _enteDio.post("/trash/empty", data: params);
 

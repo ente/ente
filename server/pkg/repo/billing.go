@@ -45,6 +45,16 @@ func (repo *BillingRepository) UpdateSubscriptionCancellationStatus(userID int64
 	return stacktrace.Propagate(err, "")
 }
 
+func (repo *BillingRepository) UpdateSubscriptionCancellationStatusForTransaction(transactionID string, paymentProvider ente.PaymentProvider, status bool) error {
+	_, err := repo.DB.Exec(
+		`UPDATE subscriptions SET attributes = jsonb_set(COALESCE(attributes, '{}'::jsonb), '{isCancelled}', $1::jsonb) WHERE original_transaction_id = $2 AND payment_provider = $3`,
+		status,
+		transactionID,
+		paymentProvider,
+	)
+	return stacktrace.Propagate(err, "")
+}
+
 func (repo *BillingRepository) GetUserSubscription(userID int64) (ente.Subscription, error) {
 	var s ente.Subscription
 	row := repo.DB.QueryRow(`SELECT subscription_id, user_id, product_id, storage, original_transaction_id, expiry_time, payment_provider, attributes FROM subscriptions WHERE user_id = $1`, userID)

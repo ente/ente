@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import type { SpaceKeyResponse } from "ente-space-wasm";
 import {
     keyRequests,
-    reopen,
     requestsOnReopen,
     savedSpace,
     signIn,
@@ -45,18 +44,18 @@ test("an older browser recovers Museum's key even after losing the first reply",
         },
         { times: 1 },
     );
-    await reopen(page);
-    await oldSession.dispose();
+    await page.goto("/app");
     await dropped;
+    await oldSession.dispose();
     const retry = page.waitForResponse(enrollment);
-    await reopen(page);
+    await page.goto("/app");
     const response = await retry;
     expect(response.ok()).toBe(true);
     const stored = (await response.json()) as SpaceKeyResponse;
     expect(stored.pqEncryptedSecretKey).toBe(alice.pqEncryptedSecretKey);
-    expect((await savedSpace(page))?.pqEncryptedSecretKey).toBe(
-        alice.pqEncryptedSecretKey,
-    );
+    await expect
+        .poll(async () => (await savedSpace(page))?.pqEncryptedSecretKey)
+        .toBe(alice.pqEncryptedSecretKey);
     const requests = await requestsOnReopen(page);
     expect(requests.filter((p) => p.endsWith("/pq-key"))).toEqual([]);
 });

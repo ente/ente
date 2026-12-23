@@ -3,11 +3,23 @@ import type { ReactNode } from "react";
 import { LARGE_DESKTOP_QUERY } from "./viewerStyles";
 
 const turnStart = (turn: number) => turn * (230 + 45 * turn);
+const closeDuration = 2000;
 
 const closeBook = keyframes({
     from: { transform: "translateX(50%) scale(var(--open-scale))" },
     to: { transform: "translateX(0) scale(1)" },
 });
+
+const closeSpread = keyframes({
+    from: {
+        width: "calc(200% * var(--open-scale))",
+        height: "calc(100% * var(--open-scale))",
+        transform: "scale(calc(1 / var(--open-scale)))",
+    },
+    to: { width: "100%", height: "100%", transform: "scale(1)" },
+});
+const fadeIn = keyframes({ from: { opacity: 0.35 }, to: { opacity: 1 } });
+const fadeOut = keyframes({ from: { opacity: 1 }, to: { opacity: 0 } });
 
 const turnLeft = keyframes({
     from: { transform: "rotateY(0deg)" },
@@ -26,6 +38,7 @@ const shade = keyframes({
 
 interface BookIntroProps {
     onEnd: () => void;
+    decoration?: ReactNode;
     pageSize: number;
     overhang: number;
     singlePage: boolean;
@@ -35,6 +48,7 @@ interface BookIntroProps {
 
 export function BookIntro({
     onEnd,
+    decoration,
     pageSize,
     overhang,
     singlePage,
@@ -44,6 +58,7 @@ export function BookIntro({
     const active = sheets.length > 0;
     const coverTurn = sheets.length / 2 - 1;
     const coverDelay = turnStart(coverTurn);
+    const closing = `${closeDuration}ms var(--close-easing) ${coverDelay}ms both`;
 
     const top = singlePage ? overhang : 0;
     const coverHeight = pageSize + overhang * 2;
@@ -55,11 +70,12 @@ export function BookIntro({
         perspectiveOrigin: "left center",
         transformOrigin: "left center",
         "--open-scale": singlePage ? 0.46 : 0.88,
-        animation: `${closeBook} 2000ms cubic-bezier(.39,0,.25,1) ${coverDelay}ms both`,
+        "--close-easing": "cubic-bezier(.39,0,.25,1)",
+        animation: `${closeBook} ${closing}`,
         [`@media ${LARGE_DESKTOP_QUERY} and (max-height: 1200px)`]: {
             "--open-scale": 0.8,
             perspective: pageSize * 9,
-            animationTimingFunction: "cubic-bezier(.5,0,.4,1)",
+            "--close-easing": "cubic-bezier(.5,0,.4,1)",
         },
     };
 
@@ -101,6 +117,26 @@ export function BookIntro({
             }}
             sx={active ? stage : { display: "contents" }}
         >
+            {active && decoration && (
+                <Box
+                    aria-hidden
+                    sx={{
+                        position: "absolute",
+                        top: "50%",
+                        right: 0,
+                        translate: "0 -50%",
+                        transformOrigin: "right center",
+                        pointerEvents: "none",
+                        animation: [
+                            `${closeSpread} ${closing}`,
+                            `${fadeIn} ${Math.min(180, coverDelay)}ms ease-out`,
+                            `${fadeOut} 900ms ease-in-out ${coverDelay}ms forwards`,
+                        ].join(", "),
+                    }}
+                >
+                    {decoration}
+                </Box>
+            )}
             {active && (
                 <Box
                     data-preview-board="right"

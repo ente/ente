@@ -245,13 +245,17 @@ class RewindVideoJob with WidgetsBindingObserver {
           rethrow;
         } catch (error, stackTrace) {
           if (!native || !(_foreground || _interrupted)) rethrow;
-          _logger.warning(
-            _interrupted
-                ? "Restarting the Rewind video after the app left the foreground"
-                : "Encoding the Rewind video with FFmpeg",
-            error,
-            stackTrace,
-          );
+          if (_interrupted) {
+            _logger.info(
+              "Restarting the Rewind video after the app left the foreground: $error",
+            );
+          } else {
+            _logger.warning(
+              "Encoding the Rewind video with FFmpeg",
+              error,
+              stackTrace,
+            );
+          }
           await sink.abort();
           sink = null;
           native = _interrupted;

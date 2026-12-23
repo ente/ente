@@ -264,7 +264,11 @@ impl Downloader {
 }
 
 fn build_client() -> Result<Client, Error> {
-    Client::builder()
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    let builder = Client::builder();
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    let builder = ente_core::http::client_builder();
+    builder
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
         .build()

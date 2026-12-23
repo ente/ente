@@ -19,6 +19,7 @@ crypto-file = ["crypto-blob", "dep:md-5"]
 legacy = ["session", "dep:ente-legacy", "dep:wasm-bindgen-futures"]
 location = ["dep:ente-location", "dep:serde", "dep:serde-wasm-bindgen", "dep:tsify"]
 locker = ["session", "dep:ente-locker"]
+photobook-import = ["collections", "dep:ente-photobook", "dep:wasm-bindgen-futures"]
 photos = ["session", "dep:ente-photos", "dep:serde", "dep:serde-wasm-bindgen", "dep:serde_json", "dep:tsify", "dep:wasm-bindgen-futures"]
 pq-key = ["session", "dep:wasm-bindgen-futures"]
 prelogin = ["accounts", "crypto", "dep:wasm-bindgen-futures"]
@@ -39,6 +40,7 @@ ente-core.workspace = true
 ente-legacy = { workspace = true, optional = true }
 ente-location = { workspace = true, optional = true }
 ente-locker = { workspace = true, optional = true }
+ente-photobook = { workspace = true, features = ["import"], optional = true }
 ente-photos = { workspace = true, optional = true }
 js-sys.workspace = true
 log.workspace = true

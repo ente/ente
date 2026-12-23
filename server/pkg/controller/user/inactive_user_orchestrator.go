@@ -437,7 +437,7 @@ func (c *InactiveUserOrchestrator) processCandidate(candidate repo.UserInactivit
 	}
 
 	deletionDate := formatDeletionDateForStage(stage, now)
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"Email":        user.Email,
 		"DeletionDate": deletionDate,
 	}

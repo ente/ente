@@ -157,20 +157,18 @@ class _WatchSettingsPageState extends State<WatchSettingsPage> {
         },
         body: switch (state.device) {
           WatchDevice.missing when Platform.isIOS => pendingTranslation(
-            "In the Watch app, tap My Watch, find Ente Auth under Available Apps and tap Install. Needs watchOS 10 or later.",
+            "Open your Watch app and install Ente Auth from Available Apps.",
           ),
           WatchDevice.missing when independent => pendingTranslation(
-            "Download the ente-watch APK for this version from GitHub and install it on your watch with adb. Needs Wear OS 3 or later.",
+            "Download the ente-watch APK for this version from GitHub and install it on your watch with adb.",
           ),
           WatchDevice.missing => pendingTranslation(
-            "Opens Ente Auth in Play Store on your watch. Needs Wear OS 3 or later.",
+            "Install Ente Auth from the Play Store on your watch.",
           ),
           _ when Platform.isIOS => pendingTranslation(
-            "Pair your watch with this iPhone in the Watch app. Needs watchOS 10 or later.",
+            "Pair your watch with this iPhone in the Watch app.",
           ),
-          _ => pendingTranslation(
-            "Connect a watch with Wear OS 3 or later to this phone.",
-          ),
+          _ => pendingTranslation("Connect your watch to this phone."),
         },
         action: state.device == WatchDevice.missing || Platform.isIOS
             ? ButtonComponent(

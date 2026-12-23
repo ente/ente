@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go/service/s3"
 )
 
-func newRequest(c *s3.S3, op *request.Operation, params, data interface{}) *request.Request {
+func newRequest(c *s3.S3, op *request.Operation, params, data any) *request.Request {
 	req := c.NewRequest(op, params, data)
 	return req
 }

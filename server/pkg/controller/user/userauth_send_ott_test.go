@@ -228,7 +228,7 @@ func TestSendEmailOTTBlockedBySendLimiterDoesNotStoreOTT(t *testing.T) {
 		return time.UnixMicro(now)
 	})
 	const ip = "198.51.100.10"
-	for i := 0; i < ottSendElevatedThreshold-1; i++ {
+	for i := range ottSendElevatedThreshold - 1 {
 		decision := limiter.Allow(fmt.Sprintf("203.0.113.%d", i))
 		if !decision.allowed || decision.alert == ottSendSevereAlert {
 			t.Fatalf("seed request %d decision=%+v, want allowed without severe activation", i, decision)
@@ -292,7 +292,7 @@ func TestSendEmailOTTActiveCapDoesNotTouchSendLimiter(t *testing.T) {
 		t.Fatalf("failed to hash email: %v", err)
 	}
 	userAuthRepo := &repo.UserAuthRepository{DB: db}
-	for i := 0; i < OTTActiveCodeLimit; i++ {
+	for i := range OTTActiveCodeLimit {
 		err := userAuthRepo.AddOTT(
 			emailHash,
 			ente.Photos,

@@ -59,7 +59,7 @@ func (c *PasskeyCredential) WebAuthnCredential() (cred *webauthn.Credential, err
 		return
 	}
 
-	authenticatorMap := map[string]interface{}{}
+	authenticatorMap := map[string]any{}
 
 	err = json.Unmarshal(
 		[]byte(c.Authenticator),

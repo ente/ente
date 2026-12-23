@@ -6,10 +6,6 @@ import "package:photos/src/rust/api/image_processing_api.dart"
     as rust_image_processing;
 import "package:synchronized/synchronized.dart";
 
-final _unsupportedImageFormatError = RegExp(
-  r'^decode error: (The file extension .+ was not recognized as an image format|The image format .+ is not supported)$',
-);
-
 class UnsupportedFaceThumbnailException implements Exception {
   final Object cause;
 
@@ -30,8 +26,9 @@ class FaceThumbnailGenerator {
 
   Future<List<Uint8List>> generateFaceThumbnails(
     String imagePath,
-    List<FaceBox> faceBoxes,
-  ) async {
+    List<FaceBox> faceBoxes, {
+    String? fileTag,
+  }) async {
     try {
       _logger.info(
         "Generating face thumbnails for ${faceBoxes.length} face boxes in $imagePath",
@@ -53,11 +50,20 @@ class FaceThumbnailGenerator {
       _logger.info("Generated face thumbnails");
       return faces;
     } catch (e, s) {
-      _logger.severe("Failed to generate face thumbnails", e, s);
-
-      if (e is String && _unsupportedImageFormatError.hasMatch(e)) {
+      final fileContext = fileTag == null ? "" : " for $fileTag";
+      if (e
+          case rust_image_processing.FaceThumbnailError_Unsupported(
+                :final message,
+              ) ||
+              rust_image_processing.FaceThumbnailError_TooLarge(
+                :final message,
+              )) {
+        _logger.info(
+          "Skipping face thumbnails for unsupported or oversized image$fileContext: $message",
+        );
         Error.throwWithStackTrace(UnsupportedFaceThumbnailException(e), s);
       }
+      _logger.severe("Failed to generate face thumbnails$fileContext", e, s);
       rethrow;
     }
   }

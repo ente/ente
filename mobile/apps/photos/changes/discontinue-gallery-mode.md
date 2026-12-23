@@ -1,0 +1,1 @@
+- Removed "Continue without an account" from the welcome screen. Gallery mode keeps working if you already use it.

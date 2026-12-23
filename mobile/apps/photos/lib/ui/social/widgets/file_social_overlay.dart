@@ -56,6 +56,7 @@ class FileSocialOverlay extends StatefulWidget {
   final VoidCallback? onInteractionStart;
   final VoidCallback? onInteractionEnd;
   final ValueChanged<bool>? onVisibilityChanged;
+  final double actionSpacing;
 
   const FileSocialOverlay({
     required this.file,
@@ -64,6 +65,7 @@ class FileSocialOverlay extends StatefulWidget {
     this.onInteractionStart,
     this.onInteractionEnd,
     this.onVisibilityChanged,
+    this.actionSpacing = 10,
     super.key,
   });
 
@@ -508,7 +510,7 @@ class _FileSocialOverlayState extends State<FileSocialOverlay> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: widget.actionSpacing),
               Tooltip(
                 message: context.strings.comments,
                 child: SizedBox.square(

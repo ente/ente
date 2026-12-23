@@ -205,7 +205,7 @@ class _ReviewUploadsPageState extends State<ReviewUploadsPage> {
         if (ids.isEmpty) continue;
         await for (final batch in _service.submit(
           widget.collection.id,
-          choice.name,
+          choice,
           ids,
         )) {
           final sent = batch.toSet();

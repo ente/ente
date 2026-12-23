@@ -54,7 +54,7 @@ export interface BookViewerProps {
     binding: PrintBinding | undefined;
     compact?: boolean;
     initialSpreadIndex?: number;
-    intro?: { playing: boolean; onEnd: () => void };
+    intro?: { playing: boolean; onEnd: () => void; decoration?: ReactNode };
     onSpreadChange?: (spreadIndex: number) => void;
     renderPage: (
         page: BookPage,
@@ -211,6 +211,7 @@ const BookViewer = forwardRef<BookViewerHandle, BookViewerProps>(
             return (
                 <BookIntro
                     onEnd={intro.onEnd}
+                    decoration={intro.decoration}
                     pageSize={pageSize}
                     overhang={overhang}
                     singlePage={singlePage}

@@ -2790,7 +2790,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "далее",
+  "nextTotpTitle": "Далее",
   "nHours": "{count} часов",
   "@nHours": {
     "placeholders": {
@@ -4198,7 +4198,6 @@
   "setupYourLegacy": "Настроить Наследие",
   "share": "Поделиться",
   "shareALink": "Поделиться ссылкой",
-  "shareAsVideo": "Поделиться в формате видео",
   "shareAnAlbum": "Поделиться альбомом",
   "shareCodeEarnStorage": "Удвойте объем вашего хранилища на Ente",
   "shareCodes": "Поделиться кодами",

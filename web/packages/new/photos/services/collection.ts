@@ -34,6 +34,7 @@ import {
 } from "ente-media/magic-metadata";
 import {
     ensureCollectionKeyShareable as ensureKeyShareable,
+    createPhotobookImportLink as importPhotobook,
     lockCollectionKey,
     openCollectionKey,
     sealCollectionKey,
@@ -215,6 +216,22 @@ export const ensureCollectionKeyShareable = async (
         collection.key,
         encryptedName,
         nameDecryptionNonce,
+    );
+};
+
+export const createPhotobookImportLink = async (
+    collection: ShareableCollection,
+    editorOrigin: string,
+) => {
+    const { encryptedName, nameDecryptionNonce } =
+        await encryptedCollectionName(collection);
+    return importPhotobook(
+        collectionSession(),
+        collection.id,
+        collection.key,
+        encryptedName,
+        nameDecryptionNonce,
+        editorOrigin,
     );
 };
 

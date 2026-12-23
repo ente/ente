@@ -5,6 +5,7 @@
 .kotlin/
 .settings/
 build/
+/packages/accounts-runtime/generated/
 local.properties
 key.properties
 *.keystore

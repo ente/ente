@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"net/http"
 
 	"github.com/ente/museum/ente"
@@ -48,13 +49,11 @@ func (h *EventHandler) CreateForUser(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "failed to read install event"))
 		return
 	}
-	data := map[string]interface{}{}
+	data := map[string]any{}
 	if found {
 		data = installData
 	}
-	for key, value := range request.Data {
-		data[key] = value
-	}
+	maps.Copy(data, request.Data)
 	data = enrichEventData(c, data)
 	if err := h.Repo.Insert(c, request.ID, request.Event, request.App, request.Platform, data, &userID); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "failed to create user event"))
@@ -80,7 +79,7 @@ func bindEventRequest(c *gin.Context) (ente.EventRequest, bool) {
 	return request, true
 }
 
-func enrichEventData(c *gin.Context, data map[string]interface{}) map[string]interface{} {
+func enrichEventData(c *gin.Context, data map[string]any) map[string]any {
 	delete(data, "app")
 	delete(data, "platform")
 	version := c.GetHeader("X-Client-Version")

@@ -267,7 +267,7 @@ func decodeListIDs(raw json.RawMessage) ([]int, error) {
 		return ids, nil
 	}
 
-	var generic []map[string]interface{}
+	var generic []map[string]any
 	if err := json.Unmarshal(raw, &generic); err == nil {
 		ids := make([]int, 0, len(generic))
 		for _, item := range generic {
@@ -293,7 +293,7 @@ func decodeListIDs(raw json.RawMessage) ([]int, error) {
 	return nil, errors.New("unsupported list ids format")
 }
 
-func SendRequest(method string, url string, data interface{}, username string, password string) error {
+func SendRequest(method string, url string, data any, username string, password string) error {
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -356,7 +356,7 @@ func (c *Client) baseURL() string {
 	return strings.TrimRight(strings.TrimSpace(c.Credentials.BaseURL), "/")
 }
 
-func (c *Client) doJSON(ctx context.Context, op string, method string, endpoint string, payload interface{}, out interface{}) error {
+func (c *Client) doJSON(ctx context.Context, op string, method string, endpoint string, payload any, out any) error {
 	var raw []byte
 	if payload != nil {
 		var err error

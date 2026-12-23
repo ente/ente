@@ -509,7 +509,11 @@ fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
         return Err(Error::InvalidDiff("status is not newer than the cursor"));
     }
     let has_more = statuses.len() >= DIFF_PAGE_SIZE;
-    let cursor = next_cursor(&statuses, since, has_more)?;
+    let cursor = statuses
+        .iter()
+        .map(|status| status.updated_at)
+        .max()
+        .unwrap_or(since);
     let changes = statuses
         .into_iter()
         .filter(|status| status.data_type == DATA_TYPE)
@@ -525,21 +529,6 @@ fn page(statuses: Vec<Status>, since: i64) -> Result<Page> {
         cursor,
         has_more,
     })
-}
-
-fn next_cursor(statuses: &[Status], since: i64, has_more: bool) -> Result<i64> {
-    let Some(newest) = statuses.iter().map(|status| status.updated_at).max() else {
-        return Ok(since);
-    };
-    if !has_more {
-        return Ok(newest);
-    }
-    if statuses.iter().all(|status| status.updated_at == newest) {
-        return Err(Error::InvalidDiff(
-            "a full page of statuses shares one timestamp",
-        ));
-    }
-    Ok(newest - 1)
 }
 
 struct RemoteFace {
@@ -1164,13 +1153,29 @@ pub(crate) mod tests {
         assert_eq!(full.changes.len(), DIFF_PAGE_SIZE);
         assert_eq!(
             (full.cursor, full.has_more),
-            (5 + DIFF_PAGE_SIZE as i64 - 1, true)
+            (5 + DIFF_PAGE_SIZE as i64, true)
+        );
+
+        let over_full: Vec<Status> = (0..DIFF_PAGE_SIZE as i64)
+            .map(|offset| status(offset, DATA_TYPE, 6 + offset, false))
+            .chain([status(
+                DIFF_PAGE_SIZE as i64,
+                DATA_TYPE,
+                5 + DIFF_PAGE_SIZE as i64,
+                false,
+            )])
+            .collect();
+        let over_full = page(over_full, 5).unwrap();
+        assert_eq!(
+            (over_full.cursor, over_full.has_more),
+            (5 + DIFF_PAGE_SIZE as i64, true)
         );
 
         let tied = (0..DIFF_PAGE_SIZE as i64)
             .map(|file_id| status(file_id, DATA_TYPE, 9, false))
             .collect();
-        assert!(matches!(page(tied, 5), Err(Error::InvalidDiff(_))));
+        let tied = page(tied, 5).unwrap();
+        assert_eq!((tied.cursor, tied.has_more), (9, true));
         assert!(matches!(
             page(vec![status(1, DATA_TYPE, 5, false)], 5),
             Err(Error::InvalidDiff(_))

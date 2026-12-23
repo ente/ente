@@ -1,6 +1,7 @@
 mod cluster_ids;
 mod joins;
 mod schedule;
+mod suggestions;
 #[cfg(test)]
 mod tests;
 
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use joins::JoinGroup;
 pub use schedule::RegroupReason;
+pub use suggestions::{GraphSuggestion, GraphSuggestionRequest};
 
 use super::clustering::{clusterable_embedding, is_clusterable, summaries};
 use super::face_graph::FACE_GRAPH_WIDTH;

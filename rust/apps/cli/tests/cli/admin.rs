@@ -229,7 +229,7 @@ fn admin_subscription_uses_one_snapshot_and_preserves_other_fields() {
         ];
         args.extend(flags);
         let result = home.json(&args);
-        assert_eq!(result["subscription"]["storageBytes"], storage);
+        assert_eq!(result["subscription"]["storage"], storage);
         if let Some(expiry) = expiry {
             assert_eq!(
                 result["subscription"]["expiresAt"],

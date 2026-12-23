@@ -117,6 +117,7 @@ dependencies:
   freezed_annotation: 3.1.0
   home_widget: 0.9.4
   http: 1.6.0
+  http2: 2.3.1
   image: 4.7.0
   in_app_purchase: 3.3.0
   in_app_purchase_storekit: 0.4.11+1

@@ -1,0 +1,1 @@
+- Fixed notifications covering buttons in dialogs.

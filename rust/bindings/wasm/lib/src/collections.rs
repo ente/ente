@@ -82,6 +82,35 @@ fn key(collection_key: &str) -> Result<Key, Error> {
     )?)
 }
 
+#[cfg(feature = "photobook-import")]
+#[wasm_bindgen(js_name = createPhotobookImportLink)]
+pub async fn create_photobook_import_link(
+    session: &Session,
+    collection_id: i64,
+    collection_key: &str,
+    encrypted_name: Option<String>,
+    name_decryption_nonce: Option<String>,
+    editor_origin: &str,
+) -> Result<String, JsValue> {
+    use ente_photobook::import;
+    let url = import::create_link(
+        session.inner(),
+        ShareableCollection {
+            id: collection_id,
+            key: &key(collection_key)?,
+            encrypted_name: encrypted_name.as_deref(),
+            name_decryption_nonce: name_decryption_nonce.as_deref(),
+        },
+        editor_origin,
+    )
+    .await
+    .map_err(|err| match err {
+        import::Error::Collection(error) => JsValue::from(Error::Collections(error)),
+        other => crate::js_error(&other, None),
+    })?;
+    Ok(url.into())
+}
+
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct LockedCollectionKey {

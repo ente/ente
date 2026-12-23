@@ -2,7 +2,7 @@ package social
 
 import (
 	"context"
-	"sort"
+	"slices"
 
 	"github.com/ente/museum/ente"
 	socialentity "github.com/ente/museum/ente/social"
@@ -168,9 +168,7 @@ func (c *Controller) LatestUpdates(ctx context.Context, userID int64, app ente.A
 	for id := range activityMap {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(i, j int) bool {
-		return ids[i] < ids[j]
-	})
+	slices.Sort(ids)
 
 	results := make([]CollectionLatestUpdate, 0, len(activityMap))
 	for _, id := range ids {

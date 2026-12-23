@@ -156,12 +156,6 @@ class _HomeWidgetState extends State<HomeWidget> {
 
   List<int> get _tabIndices => homeTabIndices(showFeed: !isLocalGalleryMode);
 
-  void _startWithoutAccountFlow() {
-    setState(() {
-      _startWithoutAccount = true;
-    });
-  }
-
   void _handleRecoveryKey() {
     final config = Configuration.instance;
     if (config.isMissingRecoveryKey) {
@@ -1066,9 +1060,7 @@ class _HomeWidgetState extends State<HomeWidget> {
         return const GrantPermissionsWidget(startWithoutAccount: true);
       }
       if (!shouldUseLocalGalleryEntryFlow) {
-        return LandingPageWidget(
-          onStartWithoutAccount: _startWithoutAccountFlow,
-        );
+        return const LandingPageWidget();
       }
     }
     _ensurePersonSync();

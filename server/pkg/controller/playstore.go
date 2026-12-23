@@ -113,7 +113,7 @@ func (c *PlayStoreController) HandleNotification(notification playstore.Develope
 			if storage == nil || *storage <= 0 {
 				err = email.SendTemplatedEmail([]string{user.Email}, "ente", "support@ente.com",
 					ente.SubscriptionEndedEmailSubject,
-					ente.SubscriptionEndedEmailTemplate, map[string]interface{}{}, nil)
+					ente.SubscriptionEndedEmailTemplate, map[string]any{}, nil)
 				if err != nil {
 					return stacktrace.Propagate(err, "")
 				}
@@ -129,7 +129,7 @@ func (c *PlayStoreController) HandleNotification(notification playstore.Develope
 		}
 		err = email.SendTemplatedEmail([]string{user.Email}, "ente", "support@ente.com",
 			ente.AccountOnHoldEmailSubject,
-			ente.OnHoldTemplate, map[string]interface{}{
+			ente.OnHoldTemplate, map[string]any{
 				"PaymentProvider": "PlayStore",
 			}, nil)
 		if err != nil {
