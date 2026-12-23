@@ -81,6 +81,7 @@ class _MemoryShareSelectionSheetState
       : _items[widget.initialIndex];
 
   bool get _canShareVideo => flagService.memoryVideoExportEnabled;
+  bool get _usesPreviewLayout => _canShareVideo || widget.collage != null;
   bool get _includeCollage =>
       _poster != null && _selectedFiles.files.contains(_poster);
   bool get _hasSelection => _selectedFiles.files.isNotEmpty;
@@ -88,9 +89,7 @@ class _MemoryShareSelectionSheetState
 
   bool get _compact {
     final size = MediaQuery.sizeOf(context);
-    return widget.collage != null &&
-        size.width > size.height &&
-        size.height < 560;
+    return _usesPreviewLayout && size.width > size.height && size.height < 560;
   }
 
   bool get _areAllSelected => _items.every(_selectedFiles.isFileSelected);
@@ -207,7 +206,7 @@ class _MemoryShareSelectionSheetState
         footer: const SizedBox.shrink(),
       ),
     );
-    if (_poster == null) return grid;
+    if (!_usesPreviewLayout) return grid;
     return LayoutBuilder(
       builder: (context, constraints) {
         final media = MediaQuery.of(context);

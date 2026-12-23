@@ -43,6 +43,7 @@ import "package:photos/ui/viewer/file/file_widget.dart";
 import "package:photos/ui/viewer/file/image_zoom/image_zoom_viewer.dart";
 import "package:photos/ui/viewer/file/image_zoom/viewer_jpeg_image.dart";
 import "package:photos/ui/viewer/gallery/component/gallery_file_widget.dart";
+import "package:photos/ui/viewer/gallery/gallery.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 void main() {
@@ -123,6 +124,7 @@ void main() {
 
   Future<void> openMemory(
     WidgetTester tester, {
+    String title = "Memory",
     bool isActive = true,
     ValueChanged<bool>? onLockChanged,
     VoidCallback? onNextMemory,
@@ -148,7 +150,7 @@ void main() {
             preloadThumbnail: (_) {},
             preloadVideos: (_) {},
             child: FullScreenMemory(
-              "Memory",
+              title,
               0,
               memoryID: "memory",
               personID: "person",
@@ -373,7 +375,7 @@ void main() {
     final photo = _PendingPhoto()
       ..localID = "pending"
       ..fileType = FileType.image;
-    await openMemory(tester, files: [photo]);
+    await openMemory(tester, title: "a day in new-york/NYC", files: [photo]);
     await tester.pump(const Duration(seconds: 7));
     expect(find.byTooltip("Share"), findsOneWidget);
     final screen = tester.getRect(find.byType(FullScreenMemory));
@@ -384,7 +386,7 @@ void main() {
     media(tester).onFinalFileLoad!(memoryDuration: 5);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1900));
-    expect(find.bySemanticsLabel("MEMORY"), findsOneWidget);
+    expect(find.bySemanticsLabel("A Day In New-York/NYC"), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.byTooltip("Share"), findsOneWidget);
@@ -392,10 +394,55 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   });
 
+  testWidgets("the loader stays centered until a framed photo shows", (
+    tester,
+  ) async {
+    addTearDown(() => rust.framing = _RustApi.still);
+    const pose = MemoryPhotoPose(scale: 3, dx: 0.4, dy: -0.3);
+    rust.framing = const MemoryPhotoFraming(
+      start: pose,
+      end: pose,
+      decodeScale: 3,
+      fills: true,
+    );
+    final photo = _PendingPhoto()
+      ..localID = "pending"
+      ..fileType = FileType.image;
+    final thumbnail = Uint8List.fromList(imageBytes);
+    ThumbnailInMemoryLruCache.put(photo, thumbnail, thumbnailLargeSize);
+    await openMemory(tester, files: [photo]);
+    await tester.pump(const Duration(milliseconds: 400));
+    final loader = find.byType(CircularProgressIndicator);
+    final memory = find.byType(FullScreenMemory);
+    expect(
+      tester.getRect(loader),
+      Rect.fromCenter(center: tester.getCenter(memory), width: 14, height: 14),
+    );
+    await tester.runAsync(
+      () => precacheImage(MemoryImage(thumbnail), tester.element(memory)),
+    );
+    await tester.pump();
+    expect(loader, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 20));
+  });
+
   Future<void> checkOpeningTitle(WidgetTester tester, String date) async {
     await tester.pump(const Duration(seconds: 1));
-    expect(find.bySemanticsLabel("MEMORY"), findsOneWidget);
+    final openingTitle = find.descendant(
+      of: find.byType(MemoryOpeningTitle),
+      matching: find.text("Memory"),
+    );
+    expect(openingTitle, findsOneWidget);
     expect(find.bySemanticsLabel(date), findsOneWidget);
+    expect(
+      tester.widget<Text>(openingTitle).style?.fontFamily,
+      "packages/${TextStyles.fontPackage}/Gochi Hand",
+    );
+    expect(
+      tester.widget<Text>(find.text(date)).style?.fontFamily,
+      TextStyles.mini.fontFamily,
+    );
   }
 
   testWidgets("rapid returns keep the active photo's zoom pausable", (
@@ -415,7 +462,7 @@ void main() {
     final screen = tester.getRect(find.byType(FullScreenMemory));
     await tester.tapAt(Offset(screen.width * 0.1, screen.center.dy));
     await tester.pump();
-    await checkOpeningTitle(tester, "1–4 JAN 2026");
+    await checkOpeningTitle(tester, "JAN 2026");
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.text("Memory"), findsOneWidget);
@@ -425,7 +472,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
     }
-    await checkOpeningTitle(tester, "1–4 JAN 2026");
+    await checkOpeningTitle(tester, "JAN 2026");
     await tester.tapAt(screen.center);
     await tester.pump();
     expect(find.text("First photo"), findsOneWidget);
@@ -540,11 +587,10 @@ void main() {
     await openMemory(tester, isActive: false);
     final viewer = find.byType(FullScreenMemory);
     final memories = [Memory(file, -1), Memory(laterPhoto(), -1)];
-    final collage = MemoryCollage(memories, landscape: true);
 
     for (final (label, action) in [
       ("Share private link", MemoryShareSheetAction.shareMemory),
-      ("Share 2 items", MemoryShareSheetAction.shareItems),
+      ("Originals", MemoryShareSheetAction.shareItems),
       ("Video", MemoryShareSheetAction.shareVideo),
     ]) {
       final result = showMemoryShareSelectionSheet(
@@ -552,10 +598,10 @@ void main() {
         memories: memories,
         initialIndex: 0,
         canShareMemoryLink: true,
-        collage: collage,
       );
       await tester.pumpAndSettle();
-      expect(find.text("3 selected"), findsOneWidget);
+      expect(tester.getSize(find.byType(Gallery)).height, greaterThan(0));
+      expect(find.text("2 selected"), findsOneWidget);
       await tester.tap(find.byType(GalleryFileWidget).first);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ButtonComponent, label));
@@ -564,10 +610,6 @@ void main() {
       final selection = (await result)!;
       expect(selection.action, action);
       expect(selection.selectedMemories, [memories.last]);
-      expect(
-        selection.collage,
-        action == MemoryShareSheetAction.shareItems ? same(collage) : isNull,
-      );
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
@@ -669,7 +711,6 @@ void main() {
     expect(steps(tester).totalSteps, 1);
     await tester.pump(const Duration(milliseconds: 5016));
     expect(advances, 1);
-    expect(find.byType(MemoryEndCard), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
   });
@@ -690,23 +731,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   });
 
-  testWidgets("the collage keeps music and pauses with the share sheet", (
-    tester,
-  ) async {
-    var locked = false;
-    await openMemory(tester, onLockChanged: (value) => locked = value);
-    media(tester).shouldDisableScroll!(true);
+  testWidgets("sharing pauses and resumes memory music", (tester) async {
+    await openMemory(tester);
     await checkOpeningTitle(tester, "1 JAN 2026");
-    expect(steps(tester).totalSteps, 2);
-    await tester.pump(const Duration(milliseconds: 4016));
-    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(MemoryEndCard), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 900));
     expect(find.byTooltip("Close"), findsOneWidget);
-    expect(locked, isFalse);
-    expect(steps(tester).currentIndex, 1);
-    expect(indexNotifier.value, 0);
-    expect(progress(tester), closeTo(0.2, 0.01));
     expect(player.playing, isTrue);
     expect(player.loads, 1);
     await tester.tap(find.byType(MemoryAudioMuteButton));
@@ -718,7 +748,11 @@ void main() {
 
     await tester.tap(find.byTooltip("Share"));
     await tester.pumpAndSettle();
-    expect(find.text("Share 2 items"), findsOneWidget);
+    expect(find.byType(GalleryFileWidget), findsOneWidget);
+    for (final label in ["Share private link", "Originals", "Video"]) {
+      final button = find.widgetWithText(ButtonComponent, label);
+      expect(tester.widget<ButtonComponent>(button).isDisabled, isFalse);
+    }
     expect(player.playing, isFalse);
     final paused = progress(tester);
     await tester.pump(const Duration(seconds: 6));
@@ -727,76 +761,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(player.playing, isTrue);
     expect(progress(tester), 1);
-    expect(find.byType(MemoryEndCard), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 20));
   });
 
-  testWidgets("the collage resumes music after a video", (tester) async {
+  testWidgets("video pauses music before the next memory", (tester) async {
     file.fileType = FileType.video;
-    await openMemory(tester);
+    var advances = 0;
+    await openMemory(tester, onNextMemory: () => advances++);
+    await tester.pump();
     final video = media(tester);
-    expect(player.playing, isFalse);
     video.onFinalFileLoad!(memoryDuration: 8);
     await tester.pump();
-    await tester.pump(const Duration(seconds: 9));
-    await tester.pump();
-    expect(find.byType(MemoryEndCard), findsOneWidget);
-    expect(player.playing, isTrue);
+    await tester.pump(const Duration(seconds: 7));
+    expect(advances, 0);
+    expect(player.playing, isFalse);
+    expect(video.isAudioMutedOverride, isFalse);
     expect(
       tester
           .widget<MemoryAudioMuteButton>(find.byType(MemoryAudioMuteButton))
           .mutesVideoAudio,
-      isFalse,
+      isTrue,
     );
-    video.onFinalFileLoad!(memoryDuration: 45);
-    await tester.pump(const Duration(seconds: 1));
-    expect(progress(tester), closeTo(0.2, 0.01));
+    await tester.pump(const Duration(seconds: 2));
+    expect(advances, 1);
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
-  testWidgets("the collage goes back to the last photo and advances once", (
-    tester,
-  ) async {
+  testWidgets("advancing past the last photo unlocks paging", (tester) async {
     final later = laterPhoto();
     var advances = 0;
+    var locked = false;
     await openMemory(
       tester,
       files: [file, later],
+      onLockChanged: (value) => locked = value,
       onNextMemory: () => advances++,
     );
     final screen = tester.getRect(find.byType(FullScreenMemory));
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 2; i++) {
       await tester.tapAt(screen.center);
       await tester.pump();
     }
-    expect(steps(tester).currentIndex, 2);
-    expect(find.text("Memory"), findsOneWidget);
-    expect(find.text("1–4 Jan 2026"), findsOneWidget);
-    expect(indexNotifier.value, 1);
-    await tester.tapAt(Offset(screen.width * 0.1, screen.center.dy));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 601));
     expect(media(tester).file, later);
     expect(steps(tester).currentIndex, 1);
+    expect(advances, 0);
+
+    media(tester).shouldDisableScroll!(true);
+    expect(locked, isTrue);
     await tester.tapAt(screen.center);
     await tester.pump();
-    final secondFinger = screen.center + const Offset(40, 0);
-    final touch = await tester.startGesture(screen.center);
-    await tester.tapAt(secondFinger);
-    await touch.up();
-    await tester.pump();
-    expect(advances, 0);
-    final hold = await tester.startGesture(screen.center);
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.tapAt(secondFinger);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 6));
-    expect(advances, 0);
-    await hold.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 5016));
     expect(advances, 1);
+    expect(locked, isFalse);
+    expect(indexNotifier.value, 1);
     await tester.pump(const Duration(milliseconds: 5016));
     expect(advances, 1);
     await tester.pumpWidget(const SizedBox());

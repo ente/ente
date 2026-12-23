@@ -48,6 +48,15 @@
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
+  "thenAndNowYearsApart": "{count, plural, one{{count} year apart} other{{count} years apart}}",
+  "@thenAndNowYearsApart": {
+    "description": "Time between the two photos in a Then & now memory",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "thenAndNowInPlace": "{place}, then & now",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",

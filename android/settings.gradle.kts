@@ -41,6 +41,10 @@ include(":components")
 
 project(":components").projectDir = file("packages/components")
 
+include(":device-media")
+
+project(":device-media").projectDir = file("packages/device-media")
+
 include(":ensu")
 
 project(":ensu").projectDir = file("apps/ensu")

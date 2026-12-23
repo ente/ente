@@ -6,6 +6,7 @@ const DETAIL: f64 = 1.15;
 const MAX_CROP: f64 = 2.4;
 const MAX_FACE_CROP: f64 = 4.2;
 const MAX_PAN: f64 = 1.5;
+const MAX_LANDSCAPE_PAN: f64 = 0.5;
 const MAX_HEADROOM_CROP: f64 = 1.25;
 const MAX_INSET: f64 = 0.3;
 const FACE_PADDING: f64 = 0.25;
@@ -117,7 +118,9 @@ pub fn plan_memory_photo_framing(
         (framing, seen)
     };
     let deep = cover > MAX_CROP;
-    if !deep || (cover <= MAX_FACE_CROP && down.longest * height * cover >= MIN_FACE_HEIGHT) {
+    let can_fill =
+        !deep || (cover <= MAX_FACE_CROP && down.longest * height * cover >= MIN_FACE_HEIGHT);
+    let candidate = if can_fill {
         let clear = clearance(top, down.faces.min * height)
             .max(clearance(bottom, (1.0 - down.faces.max) * height));
         let roomiest = fit(across.padded.len(), down.padded.len())
@@ -126,11 +129,27 @@ pub fn plan_memory_photo_framing(
             .max(cover);
         let (candidate, seen) = framing(clear.clamp(cover, roomiest));
         if seen || cover <= ZOOM {
-            return candidate;
+            candidate
+        } else {
+            framing((shown / ZOOM).max(1.0)).0
         }
-        return framing((shown / ZOOM).max(1.0)).0;
+    } else {
+        framing(1.0).0
+    };
+    if image_aspect > 1.0 && (candidate.start.dx - candidate.end.dx).abs() > MAX_LANDSCAPE_PAN {
+        let side_extent = width * (0.5 - across.faces.min).max(across.faces.max - 0.5);
+        let top_extent = height * (0.5 - down.faces.min).max(0.0);
+        let bottom_extent = height * (down.faces.max - 0.5).max(0.0);
+        let zoom = (0.5 / side_extent)
+            .min((0.5 - window.min) / top_extent)
+            .min((window.max - 0.5) / bottom_extent)
+            .clamp(1.0, ZOOM);
+        let mut centered = unframed(cover, 1.0, false, reverse);
+        centered.start.scale = centered.start.scale.min(zoom);
+        centered.end.scale = centered.end.scale.min(zoom);
+        return centered;
     }
-    framing(1.0).0
+    candidate
 }
 
 fn unframed(cover: f64, scale: f64, drifts: bool, reverse: bool) -> MemoryPhotoFraming {
@@ -389,7 +408,7 @@ mod tests {
     fn photos_fill_the_viewport_unless_the_crop_would_be_too_deep() {
         let person = [face(0.6, 0.3, 0.08, 0.11)];
         let distant = [face(0.8, 0.5, 0.02, 0.02)];
-        let row = [face(0.2, 0.3, 0.08, 0.11), face(0.7, 0.3, 0.08, 0.11)];
+        let row = [face(0.2, 0.3, 0.08, 0.11), face(0.58, 0.3, 0.08, 0.11)];
         let spread = [face(0.05, 0.3, 0.08, 0.11), face(0.87, 0.3, 0.08, 0.11)];
         let high = [face(0.6, 0.02, 0.08, 0.11)];
         for (image_aspect, faces, fills) in [
@@ -530,12 +549,48 @@ mod tests {
         let away = plan_for(0.75, PHONE, &known, Some("person"));
         assert_eq!((away.start, away.end), (framing.end, framing.start));
         assert_eq!(plan_for(0.75, PHONE, &known, Some("other")), framing);
+    }
 
-        let row = [face(0.2, 0.3, 0.08, 0.11), face(0.7, 0.3, 0.08, 0.11)];
-        let ratio = (4.0 / 3.0) / PHONE;
-        let across = plan(4.0 / 3.0, &row);
-        assert_eq!(across.start.scale, across.end.scale);
-        assert!(sees(across.start, ratio, &row[0]) && sees(across.end, ratio, &row[1]));
+    #[test]
+    fn wide_photos_fill_for_short_pans_and_fit_for_long_pans() {
+        let aspect = 4.0 / 3.0;
+        let ratio = aspect / PHONE;
+        let first = face(0.2, 0.3, 0.08, 0.11);
+        let nearby = face(0.58, 0.3, 0.08, 0.11);
+        let distant = face(0.7, 0.3, 0.08, 0.11);
+
+        let short = plan(aspect, &[first, nearby]);
+        assert!(short.fills);
+        let travel = (short.start.dx - short.end.dx).abs();
+        assert!(travel > 0.0 && travel <= 0.5);
+        assert!(sees(short.start, ratio, &first) && sees(short.end, ratio, &nearby));
+
+        let far_apart = found(&[first, distant]);
+        for viewport in [PHONE, 16.0 / 9.0] {
+            let long = plan_for(ratio * viewport, viewport, &far_apart, None);
+            assert_eq!(
+                (long.start.scale, long.start.dx, long.start.dy),
+                (1.0, 0.0, 0.0)
+            );
+            assert_eq!((long.end.scale, long.end.dx, long.end.dy), (1.08, 0.0, 0.0));
+            for pose in [long.start, long.end] {
+                assert!(sees(pose, ratio, &first) && sees(pose, ratio, &distant));
+            }
+        }
+
+        let edge = face(0.91, 0.3, 0.08, 0.11);
+        let capped = plan(aspect, &[first, edge]);
+        assert!(capped.end.scale > 1.0 && capped.end.scale < 1.08);
+        assert_eq!((capped.end.dx, capped.end.dy), (0.0, 0.0));
+        assert!(sees(capped.end, ratio, &edge));
+
+        let near_title = face(0.2, 0.064, 0.08, 0.05);
+        let faces = found(&[near_title, face(0.85, near_title.y, 0.08, 0.05)]);
+        let safe_top = 0.28;
+        let capped =
+            plan_memory_photo_framing(4.0, 2.0, Some(&faces), None, safe_top, BOTTOM, false);
+        assert_eq!((capped.end.dx, capped.end.dy), (0.0, 0.0));
+        assert!(close(on_screen(capped.end, 2.0, &near_title)[1], safe_top));
     }
 
     #[test]
@@ -696,7 +751,30 @@ mod tests {
                 }
             }
 
-            assert_ne!(framing.start, framing.end, "{case}");
+            if framing.start == framing.end {
+                assert!(image > 1.0 && !framing.fills, "{case}");
+                assert_eq!(
+                    (framing.start.scale, framing.start.dx, framing.start.dy),
+                    (1.0, 0.0, 0.0),
+                    "{case}"
+                );
+                let (across, down) =
+                    super::subjects(&known, person).expect("a static fit has framing subjects");
+                let bounds = face(
+                    across.faces.min,
+                    down.faces.min,
+                    across.faces.len(),
+                    down.faces.len(),
+                );
+                let [left, face_top, right, face_bottom] = on_screen(framing.start, ratio, &bounds);
+                let clearance = [
+                    left,
+                    face_top - super::inset(top),
+                    1.0 - right,
+                    1.0 - super::inset(bottom) - face_bottom,
+                ];
+                assert!(clearance.into_iter().any(|room| room <= 1e-9), "{case}");
+            }
             if !known_shape || round % 50 == 0 {
                 continue;
             }

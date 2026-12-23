@@ -65,7 +65,7 @@ class MemoryVideoExporter {
   static const crossfade = kMemorySlideCrossfade;
   static const musicFadeIn = Duration(milliseconds: 900);
   static const musicFadeOut = Duration(milliseconds: 1500);
-  static const musicDuckedVolume = 0.25;
+  static const musicDuckedVolume = 0.0;
   static const musicDuckFade = Duration(milliseconds: 500);
   static const _defaultVideoBitrate = 4_500_000;
   static const _photoTransitionBitrate = 7_500_000;
