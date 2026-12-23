@@ -185,7 +185,6 @@ internal fun AuthenticationPage(
                     )
                 }
                 Authentication.Step.EmailCode -> {
-                    // Museum accepts a resend within 25 seconds without sending another code.
                     val resendAt =
                         rememberSaveable(state.codesResent) {
                             SystemClock.elapsedRealtime() + 30_000

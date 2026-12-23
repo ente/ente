@@ -156,7 +156,6 @@ struct AuthenticationPage: View {
         Binding(get: { authentication.state.code }, set: { authentication.updateCode($0) })
     }
 
-    // Museum accepts a resend within 25 seconds without sending another code.
     private func countDownToResend() async {
         let end = Date.now.addingTimeInterval(30)
         repeat {

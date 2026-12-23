@@ -68,7 +68,6 @@ struct AccountRoot: View {
     }
 }
 
-// Changing the email replaces the form without dismissing its cover.
 private struct Form: Identifiable {
     let authentication: Authentication
     var id: Bool { true }
