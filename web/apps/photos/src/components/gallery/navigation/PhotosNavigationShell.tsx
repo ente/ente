@@ -11,6 +11,7 @@ import { TranslucentLoadingOverlay } from "ente-base/components/loaders";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { useModalVisibility } from "ente-base/components/utils/modal";
 import { ut } from "ente-base/i18n";
+import { appLockSnapshot } from "ente-new/photos/services/app-lock";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
 import type { SidebarActionID } from "ente-new/photos/services/search/types";
 import { t } from "i18next";
@@ -94,6 +95,15 @@ export const PhotosNavigationShell: React.FC<
         [],
     );
     useImperativeHandle(ref, () => ({ showSettings }), [showSettings]);
+    useEffect(() => {
+        // The desktop app's Settings menu item (Cmd+, on macOS).
+        const electron = globalThis.electron;
+        if (typeof electron?.onOpenSettings != "function") return;
+        electron.onOpenSettings(() => {
+            if (!appLockSnapshot().isLocked) showSettings();
+        });
+        return () => electron.onOpenSettings(undefined);
+    }, [showSettings]);
     const isOffline = useIsOffline();
     const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const [navigationCollapsed, setNavigationCollapsed] = useState(isHome);
