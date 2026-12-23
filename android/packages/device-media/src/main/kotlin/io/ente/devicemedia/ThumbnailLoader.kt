@@ -91,11 +91,9 @@ public class ThumbnailLoader(
         }
         val strict = workload != MediaWorkload.INTERACTIVE
         if (!strict) {
-            val cached = permissions.cachedState()
-            if (cached != null && cached.permissions.canRead(asset.mediaType)) {
-                cache.get(cacheKey(asset, cached.visibilityRevision, targetSize))?.let {
-                    return it
-                }
+            // Grid hits use the caller's snapshot. Evict changed IDs when reconciling MediaStore.
+            cachedThumbnail(asset, targetSize)?.let {
+                return it
             }
         }
 
@@ -155,6 +153,8 @@ public class ThumbnailLoader(
                         ) {
                             throw DeviceMediaException.AssetModifiedDuringRead(asset.identity)
                         }
+                    } else if (postAsset.status != asset.status) {
+                        throw DeviceMediaException.AssetModifiedDuringRead(asset.identity)
                     }
 
                     if (
