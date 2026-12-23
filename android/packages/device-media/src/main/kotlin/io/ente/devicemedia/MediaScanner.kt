@@ -465,6 +465,7 @@ public class MediaScanner(
     public suspend fun reconcileHints(
         volumeName: String,
         identities: Collection<DeviceAssetIdentity>,
+        expectedMediaType: DeviceMediaType? = null,
     ): Map<DeviceAssetIdentity, HintReconciliationState> =
         withContext(ioDispatcher) {
             val scoped = identities.filter { it.volumeName == volumeName }
@@ -539,7 +540,8 @@ public class MediaScanner(
 
                         actual != null -> HintReconciliationState.Replaced(actual)
 
-                        !endPermissions.hasFullReadAccess -> HintReconciliationState.AccessLost
+                        !endPermissions.hasFullReadAccessFor(expectedMediaType) ->
+                            HintReconciliationState.AccessLost
 
                         else -> HintReconciliationState.Missing
                     }

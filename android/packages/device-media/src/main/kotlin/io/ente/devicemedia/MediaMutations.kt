@@ -32,22 +32,6 @@ public data class MutationTarget(
     public val expectedDateModifiedSeconds: Long? = null,
 )
 
-public data class FreeUpSpaceTarget(
-    public val identity: DeviceAssetIdentity,
-    public val expectedMediaType: DeviceMediaType,
-    public val expectedGenerationModified: Long,
-    public val expectedSizeBytes: Long,
-) {
-    internal fun toMutationTarget(): MutationTarget =
-        MutationTarget(
-            identity = identity,
-            expectedMediaType = expectedMediaType,
-            expectedVolumeVersion = identity.mediaStoreVersion,
-            expectedGenerationModified = expectedGenerationModified,
-            expectedSizeBytes = expectedSizeBytes,
-        )
-}
-
 public sealed interface PreparedMediaMutation {
     public data class RequiresUserConfirmation(
         public val batchId: String,
@@ -137,36 +121,6 @@ public class MediaMutations(
 
     public suspend fun deletePendingIfStillPending(record: PendingSaveRecord): Boolean =
         saver.deletePendingIfStillPending(record)
-
-    public suspend fun prepareFreeUpSpaceDelete(
-        targets: List<FreeUpSpaceTarget>,
-        maxBatchSize: Int = MAX_MEDIA_STORE_BATCH_SIZE,
-    ): PreparedMediaMutation {
-        if (!IS_FREE_UP_SPACE_ENABLED) {
-            throw DeviceMediaException.FreeUpSpaceNotEnabled()
-        }
-        return prepareMutation(
-            action = MediaMutationAction.DELETE,
-            targets = targets.map { it.toMutationTarget() },
-            maxBatchSize = maxBatchSize,
-            requireExpectedVolumeVersion = true,
-        )
-    }
-
-    public suspend fun prepareFreeUpSpaceTrash(
-        targets: List<FreeUpSpaceTarget>,
-        maxBatchSize: Int = MAX_MEDIA_STORE_BATCH_SIZE,
-    ): PreparedMediaMutation {
-        if (!IS_FREE_UP_SPACE_ENABLED) {
-            throw DeviceMediaException.FreeUpSpaceNotEnabled()
-        }
-        return prepareMutation(
-            action = MediaMutationAction.MOVE_TO_TRASH,
-            targets = targets.map { it.toMutationTarget() },
-            maxBatchSize = maxBatchSize,
-            requireExpectedVolumeVersion = true,
-        )
-    }
 
     public suspend fun prepareMutation(
         action: MediaMutationAction,
@@ -262,8 +216,8 @@ public class MediaMutations(
                             permissions.currentReadState().permissions,
                             error,
                         )
-                    } catch (error: Exception) {
-                        if (error is IllegalArgumentException && !didRecheckCurrentBatch) {
+                    } catch (error: IllegalArgumentException) {
+                        if (!didRecheckCurrentBatch) {
                             didRecheckCurrentBatch = true
                             mounted.clear()
                             mounted.addAll(reader.mountedVolumes())
@@ -285,10 +239,9 @@ public class MediaMutations(
                                 continue
                             }
                         }
-                        throw DeviceMediaException.OsError(
-                            "Failed to prepare MediaStore mutation: ${error.message}",
-                            error,
-                        )
+                        throw mutationRequestError(error)
+                    } catch (error: Exception) {
+                        throw mutationRequestError(error)
                     }
 
                 return@withContext PreparedMediaMutation.RequiresUserConfirmation(
@@ -475,17 +428,7 @@ public class MediaMutations(
         }
 
         if (live == null) {
-            val expectedType = target.expectedMediaType
-            val hasFullReadForTarget =
-                if (expectedType != null) {
-                    when (expectedType) {
-                        DeviceMediaType.IMAGE -> permissions.images == MediaAccessLevel.FULL
-                        DeviceMediaType.VIDEO -> permissions.videos == MediaAccessLevel.FULL
-                    }
-                } else {
-                    permissions.hasFullReadAccess
-                }
-            if (!hasFullReadForTarget) {
+            if (!permissions.hasFullReadAccessFor(target.expectedMediaType)) {
                 return ReconciledItemOutcome.ACCESS_LOST
             }
             return if (userApproved && action == MediaMutationAction.DELETE) {
@@ -536,6 +479,12 @@ public class MediaMutations(
             MediaMutationAction.WRITE -> ReconciledItemOutcome.WRITE_GRANT_APPROVED
         }
     }
+
+    private fun mutationRequestError(error: Exception) =
+        DeviceMediaException.OsError(
+            "Failed to prepare MediaStore mutation: ${error.message}",
+            error,
+        )
 
     private fun createMediaStoreRequest(
         action: MediaMutationAction,
@@ -600,6 +549,7 @@ public class MediaMutations(
         }
 
         for ((volumeName, volumeTargets) in toQueryByVolume) {
+            val startState = permissions.currentReadState()
             val liveById =
                 try {
                     reader.fetchAssetsByIdsCancellable(
@@ -613,10 +563,16 @@ public class MediaMutations(
                     offline.addAll(volumeTargets.map { it.identity })
                     continue
                 }
+            val endState = permissions.currentReadState()
             for (target in volumeTargets) {
                 val expectedVersion = target.expectedVolumeVersion?.takeIf { it.isNotBlank() }
                 val live = liveById[target.identity.mediaStoreId]
                 when {
+                    startState.visibilityRevision != endState.visibilityRevision ->
+                        missingEvidence.add(target.identity)
+                    live == null &&
+                        !endState.permissions.hasFullReadAccessFor(target.expectedMediaType) ->
+                        missingEvidence.add(target.identity)
                     live == null -> missing.add(target.identity)
                     expectedVersion != null && live.identity.mediaStoreVersion == null ->
                         missingEvidence.add(target.identity)
@@ -674,7 +630,6 @@ public class MediaMutations(
     }
 
     public companion object {
-        public const val IS_FREE_UP_SPACE_ENABLED: Boolean = false
         public const val MAX_MEDIA_STORE_BATCH_SIZE: Int = 1_900
         private const val ID_QUERY_CHUNK_SIZE: Int = 500
     }

@@ -38,6 +38,13 @@ public data class MediaPermissions(
             DeviceMediaType.VIDEO -> videos != MediaAccessLevel.DENIED
         }
 
+    internal fun hasFullReadAccessFor(type: DeviceMediaType?): Boolean =
+        when (type) {
+            DeviceMediaType.IMAGE -> images == MediaAccessLevel.FULL
+            DeviceMediaType.VIDEO -> videos == MediaAccessLevel.FULL
+            null -> hasFullReadAccess
+        }
+
     public fun hasFullAccessFor(filter: MediaFilter): Boolean {
         val imagesOk = !filter.includeImages || images == MediaAccessLevel.FULL
         val videosOk = !filter.includeVideos || videos == MediaAccessLevel.FULL
@@ -152,17 +159,6 @@ public class MediaPermissionManager(context: Context) {
         }
         return requested
     }
-
-    public fun requiredBackupPermissions(
-        includeImages: Boolean = true,
-        includeVideos: Boolean = true,
-        includeMediaLocation: Boolean = false,
-    ): List<String> =
-        requiredReadPermissions(
-            includeImages = includeImages,
-            includeVideos = includeVideos,
-            includeMediaLocation = includeMediaLocation,
-        )
 
     public fun mediaLocationPermission(): String = Manifest.permission.ACCESS_MEDIA_LOCATION
 

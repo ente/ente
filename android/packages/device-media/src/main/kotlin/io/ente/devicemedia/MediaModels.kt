@@ -177,9 +177,6 @@ public sealed class DeviceMediaException(message: String, cause: Throwable? = nu
     public class BackgroundExpired :
         DeviceMediaException("Background media operation was cancelled for expiry")
 
-    public class FreeUpSpaceNotEnabled :
-        DeviceMediaException("Free Up Space deletion is explicitly disabled")
-
     public class InvalidCheckpoint(detail: String, cause: Throwable? = null) :
         DeviceMediaException("Invalid MediaStore checkpoint: $detail", cause)
 
