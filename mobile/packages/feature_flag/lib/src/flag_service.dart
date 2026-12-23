@@ -82,7 +82,7 @@ class FlagService {
 
   bool get newMemories => internalUser;
 
-  bool get specialMemoriesViewerPreview => internalUser;
+  bool get specialMemoriesViewerPreview => true;
 
   bool get rewind => true;
 
@@ -96,7 +96,7 @@ class FlagService {
 
   bool get videoEditorSpeedEnabled => internalUser;
 
-  bool get memoryVideoExportEnabled => internalUser;
+  bool get memoryVideoExportEnabled => true;
 
   bool get facesTimeline => true;
   bool get ritualsFlag => true;

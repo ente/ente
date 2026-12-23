@@ -380,7 +380,7 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
   bool _isViewerPaused = false;
   bool _isViewerActionPaused = false;
   bool _isPlaybackPaused = false;
-  final _viewerPreview = flagService.internalUser;
+  static const _viewerPreview = true;
   static const _posterCollageEnabled = false;
   bool get _includesPosterCollage => _viewerPreview && _posterCollageEnabled;
   final _intro = ValueNotifier(_Intro.hidden);

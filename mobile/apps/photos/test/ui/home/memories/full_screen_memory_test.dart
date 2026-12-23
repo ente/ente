@@ -672,49 +672,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
   });
 
-  testWidgets("the public share sheet retains its original actions", (
-    tester,
-  ) async {
-    await localSettings.setInternalUserDisabled(true);
-    addTearDown(() => localSettings.setInternalUserDisabled(false));
-    await openMemory(tester, isActive: false);
-    final viewer = find.byType(FullScreenMemory);
-    final memories = [Memory(file, -1), Memory(laterPhoto(), -1)];
-    final result = showMemoryShareSelectionSheet(
-      tester.element(viewer),
-      memories: memories,
-      initialIndex: 0,
-      canShareMemoryLink: true,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.widgetWithText(ButtonComponent, "Share memory"),
-      findsOneWidget,
-    );
-    await tester.tap(find.widgetWithText(ButtonComponent, "Share 2 items"));
-    await tester.pumpAndSettle();
-    expect((await result)!.selectedMemories, memories);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(milliseconds: 20));
-  });
-
-  testWidgets("the public viewer still goes straight to the next memory", (
-    tester,
-  ) async {
-    await localSettings.setInternalUserDisabled(true);
-    addTearDown(() => localSettings.setInternalUserDisabled(false));
-    var advances = 0;
-    await openMemory(tester, onNextMemory: () => advances++);
-    expect(find.byType(BottomIcons), findsOneWidget);
-    expect(find.byType(MemoryOpeningTitle), findsNothing);
-    expect(steps(tester).totalSteps, 1);
-    await tester.pump(const Duration(milliseconds: 5016));
-    expect(advances, 1);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(milliseconds: 20));
-  });
-
   testWidgets("sync can remove the last photo during the opening title", (
     tester,
   ) async {
