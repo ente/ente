@@ -183,7 +183,7 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            l10n.keepEnteOpenUntilVideoIsReady,
+            l10n.keepTheAppOpenUntilVideoIsReady,
             textAlign: TextAlign.center,
             style: TextStyles.body.copyWith(color: colors.textLight),
           ),

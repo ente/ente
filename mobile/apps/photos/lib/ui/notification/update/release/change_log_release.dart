@@ -5,10 +5,8 @@ import "package:photos/ui/account/email_entry_page.dart";
 import "package:photos/ui/growth/referral_screen.dart";
 import "package:photos/ui/notification/update/change_log_strings.dart";
 import "package:photos/ui/notification/update/kit/change_log_kit.dart";
-import "package:photos/ui/notification/update/release/approval_demo.dart";
-import "package:photos/ui/notification/update/release/map_demo.dart";
-import "package:photos/ui/notification/update/release/picture_in_picture_demo.dart";
-import "package:photos/ui/viewer/search/search_map_navigation.dart";
+import "package:photos/ui/notification/update/release/post_quantum_demo.dart";
+import "package:photos/ui/notification/update/release/video_demo.dart";
 
 ChangeLogRelease changeLogReleaseFor(Locale locale) {
   final text = ChangeLogStrings.of(locale);
@@ -16,46 +14,33 @@ ChangeLogRelease changeLogReleaseFor(Locale locale) {
     summary: text.summary,
     stories: [
       ChangeLogStory(
-        title: text.map.$1,
-        description: text.map.$2,
-        tone: ChangeLogTone.blue,
-        visual: const ChangeLogMapDemo(),
-        onTakeALook: openSearchMap,
-      ),
-      ChangeLogStory(
-        title: text.pictureInPicture.$1,
-        description: text.pictureInPicture.$2,
-        tone: ChangeLogTone.purple,
-        visual: const ChangeLogPictureInPictureDemo(),
-      ),
-      ChangeLogStory(
-        title: text.approval.$1,
-        description: text.approval.$2,
+        title: text.memoryVideos.$1,
+        description: text.memoryVideos.$2,
         tone: ChangeLogTone.pink,
-        visual: const ChangeLogApprovalDemo(),
+        visual: const ChangeLogVideoDemo(),
+      ),
+      ChangeLogStory(
+        title: text.postQuantum.$1,
+        description: text.postQuantum.$2,
+        tone: ChangeLogTone.indigo,
+        visual: const ChangeLogPostQuantumDemo(),
       ),
     ],
     notes: [
       ChangeLogNote(
-        title: text.sharedUploads.$1,
-        description: text.sharedUploads.$2,
-        icon: HugeIcons.strokeRoundedCloudUpload,
+        title: text.details.$1,
+        description: text.details.$2,
+        icon: HugeIcons.strokeRoundedInformationCircle,
       ),
       ChangeLogNote(
-        title: text.backupStatus.$1,
-        description: text.backupStatus.$2,
-        icon: HugeIcons.strokeRoundedCloudSavingDone01,
+        title: text.placeMap.$1,
+        description: text.placeMap.$2,
+        icon: HugeIcons.strokeRoundedMapsLocation02,
       ),
       ChangeLogNote(
-        title: text.subscriptionHelp.$1,
-        description: text.subscriptionHelp.$2,
-        icon: HugeIcons.strokeRoundedHelpCircle,
-      ),
-      ChangeLogNote(
-        title: text.freeUpSpace.$1,
-        description: text.freeUpSpace.$2,
-        icon: HugeIcons.strokeRoundedRocket01,
-        audience: const ChangeLogAudience(isAndroidOnly: true),
+        title: text.battery.$1,
+        description: text.battery.$2,
+        icon: HugeIcons.strokeRoundedBatteryFull,
       ),
     ],
     offer: isLocalGalleryMode

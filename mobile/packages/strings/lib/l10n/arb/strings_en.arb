@@ -2289,9 +2289,12 @@
   "@keep": {
     "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
   },
-  "keepEnteOpenUntilVideoIsReady": "Keep Ente open until your video is ready",
   "keepOffline": "Keep offline",
   "keepPhotos": "Keep photos",
+  "keepTheAppOpenUntilVideoIsReady": "Keep the app open until your video is ready",
+  "@keepTheAppOpenUntilVideoIsReady": {
+    "description": "Shown under 'Creating your video' while a memory is being turned into a video to share. The video is made on the device, so the person needs to stay in the app until it is ready. 'The app' means Ente Photos."
+  },
   "kiloMeterUnit": "km",
   "lakeside": "Lakeside calm",
   "language": "Language",
