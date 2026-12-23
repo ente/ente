@@ -1,1 +1,0 @@
-- Fixed an issue where Photos tried to schedule ritual reminders when notifications were turned off.

@@ -1,1 +1,0 @@
-- Fixed the order of photos in Guest view when dragging backwards across rows.

@@ -1,1 +1,0 @@
-- Fixed an issue opening the Change password screen after signing in.
