@@ -29,6 +29,7 @@ public enum MediaNetworkPolicy: Sendable {
 
 public struct StreamedResourceResult: Sendable, Hashable {
     public let asset: DeviceAsset
+    public let assetOriginalFilename: String?
     public let resolvedRendition: ResolvedMediaRendition
     public let resourceKind: AssetResourceKind
     public let originalFilename: String
@@ -41,9 +42,11 @@ public struct StreamedResourceResult: Sendable, Hashable {
         resourceKind: AssetResourceKind,
         originalFilename: String,
         uniformTypeIdentifier: String,
-        byteCount: Int64
+        byteCount: Int64,
+        assetOriginalFilename: String? = nil
     ) {
         self.asset = asset
+        self.assetOriginalFilename = assetOriginalFilename
         self.resolvedRendition = resolvedRendition
         self.resourceKind = resourceKind
         self.originalFilename = originalFilename
@@ -54,6 +57,7 @@ public struct StreamedResourceResult: Sendable, Hashable {
 
 public struct StreamedLivePhotoResult: Sendable, Hashable {
     public let asset: DeviceAsset
+    public let assetOriginalFilename: String?
     public let resolvedRendition: ResolvedMediaRendition
     public let stillFilename: String
     public let stillUniformTypeIdentifier: String
@@ -70,9 +74,11 @@ public struct StreamedLivePhotoResult: Sendable, Hashable {
         stillBytes: Int64,
         videoFilename: String,
         videoUniformTypeIdentifier: String,
-        videoBytes: Int64
+        videoBytes: Int64,
+        assetOriginalFilename: String? = nil
     ) {
         self.asset = asset
+        self.assetOriginalFilename = assetOriginalFilename
         self.resolvedRendition = resolvedRendition
         self.stillFilename = stillFilename
         self.stillUniformTypeIdentifier = stillUniformTypeIdentifier
@@ -271,7 +277,8 @@ public final class ResourceAcquisition: @unchecked Sendable {
                     resourceKind: resourceKind,
                     originalFilename: resource.originalFilename,
                     uniformTypeIdentifier: resource.uniformTypeIdentifier,
-                    byteCount: bytes
+                    byteCount: bytes,
+                    assetOriginalFilename: selection.assetOriginalFilename
                 )
             } catch {
                 let mapped = DeviceMediaError.map(error)
@@ -351,7 +358,8 @@ public final class ResourceAcquisition: @unchecked Sendable {
                 stillBytes: stillBytes,
                 videoFilename: videoResource.originalFilename,
                 videoUniformTypeIdentifier: videoResource.uniformTypeIdentifier,
-                videoBytes: videoBytes
+                videoBytes: videoBytes,
+                assetOriginalFilename: selection.assetOriginalFilename
             )
         }
     }
@@ -384,6 +392,7 @@ public final class ResourceAcquisition: @unchecked Sendable {
             )
             return ResolvedResourceSelection(
                 snapshot: snapshot,
+                assetOriginalFilename: AssetDetails.originalFilename(in: resources),
                 resources: selected,
                 resolvedRendition: resolvedRendition
             )
@@ -694,6 +703,7 @@ private struct ExportKey: Sendable, Hashable {
 
 private struct ResolvedResourceSelection: @unchecked Sendable {
     let snapshot: DeviceAsset
+    let assetOriginalFilename: String?
     let resources: [PHAssetResource]
     let resolvedRendition: ResolvedMediaRendition
 }
@@ -702,6 +712,7 @@ private struct CompletedExportRecord: Sendable {
     let exportId: UUID
     let key: ExportKey
     let asset: DeviceAsset
+    let assetOriginalFilename: String?
     let resolvedRendition: ResolvedMediaRendition
     let directoryURL: URL
     let files: [LeasedResourceFile]
@@ -1219,6 +1230,7 @@ private actor ExportCoordinator {
             exportId: entry.exportId,
             key: entry.key,
             asset: selection.snapshot,
+            assetOriginalFilename: selection.assetOriginalFilename,
             resolvedRendition: selection.resolvedRendition,
             directoryURL: directoryURL,
             files: files,
@@ -1307,6 +1319,7 @@ private actor ExportCoordinator {
             exportId: record.exportId,
             scope: record.key.scope,
             asset: record.asset,
+            assetOriginalFilename: record.assetOriginalFilename,
             resolvedRendition: record.resolvedRendition,
             directoryURL: record.directoryURL,
             files: record.files,

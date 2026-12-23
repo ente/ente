@@ -78,6 +78,7 @@ public final class AssetLease: @unchecked Sendable {
     public let exportId: UUID
     public let scope: AccessScopeId
     public let asset: DeviceAsset
+    public let assetOriginalFilename: String?
     public let resolvedRendition: ResolvedMediaRendition
     public let directoryURL: URL
     public let files: [LeasedResourceFile]
@@ -91,6 +92,7 @@ public final class AssetLease: @unchecked Sendable {
         exportId: UUID,
         scope: AccessScopeId,
         asset: DeviceAsset,
+        assetOriginalFilename: String?,
         resolvedRendition: ResolvedMediaRendition,
         directoryURL: URL,
         files: [LeasedResourceFile],
@@ -100,6 +102,7 @@ public final class AssetLease: @unchecked Sendable {
         self.exportId = exportId
         self.scope = scope
         self.asset = asset
+        self.assetOriginalFilename = assetOriginalFilename
         self.resolvedRendition = resolvedRendition
         self.directoryURL = directoryURL
         self.files = files
