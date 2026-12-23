@@ -233,7 +233,7 @@ class _BodyState extends State<_Body> {
   @override
   void initState() {
     super.initState();
-    _files = widget.config.files;
+    _files = List<EnteFile>.of(widget.config.files);
     _rebuildFileIndex();
 
     final configuredIndex = widget.config.selectedIndex;

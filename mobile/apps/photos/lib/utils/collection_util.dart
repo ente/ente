@@ -20,7 +20,11 @@ Future<void> requestPermissionToOpenLinksInApp(
       body: context.strings.allowAppToOpenSharedAlbumLinks,
       firstButtonLabel: context.strings.allow,
     );
-    if (choice!.action == ButtonAction.first) {
+    if (choice == null) {
+      logger.info("In-app links permission sheet dismissed");
+      return;
+    }
+    if (choice.action == ButtonAction.first) {
       final AndroidIntent intent;
       if (packageName == 'io.ente.photos.independent') {
         intent = const AndroidIntent(
