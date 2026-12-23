@@ -10,6 +10,27 @@ public enum DeviceMediaType: String, Sendable, Codable, Hashable {
     case other
 }
 
+public enum PlaybackStyle: String, Sendable, Codable, Hashable {
+    case image
+    case imageAnimated
+    case livePhoto
+    case video
+    case videoLooping
+    case unsupported
+
+    init(_ style: PHAsset.PlaybackStyle) {
+        switch style {
+        case .image: self = .image
+        case .imageAnimated: self = .imageAnimated
+        case .livePhoto: self = .livePhoto
+        case .video: self = .video
+        case .videoLooping: self = .videoLooping
+        case .unsupported: self = .unsupported
+        @unknown default: self = .unsupported
+        }
+    }
+}
+
 public enum MediaWorkload: String, Sendable, Codable, Hashable {
     case interactive
     case backgroundUpload
@@ -54,6 +75,8 @@ public struct DeviceMediaSubtypes: OptionSet, Sendable, Codable, Hashable {
     public static let videoHighFrameRate = Self(rawValue: 1 << 6)
     public static let videoTimelapse = Self(rawValue: 1 << 7)
     public static let videoCinematic = Self(rawValue: 1 << 8)
+    public static let spatialMedia = Self(rawValue: 1 << 9)
+    public static let videoScreenRecording = Self(rawValue: 1 << 10)
 
     init(photoKitSubtypes: PHAssetMediaSubtype) {
         var result: DeviceMediaSubtypes = []
@@ -66,6 +89,8 @@ public struct DeviceMediaSubtypes: OptionSet, Sendable, Codable, Hashable {
         if photoKitSubtypes.contains(.videoHighFrameRate) { result.insert(.videoHighFrameRate) }
         if photoKitSubtypes.contains(.videoTimelapse) { result.insert(.videoTimelapse) }
         if photoKitSubtypes.contains(.videoCinematic) { result.insert(.videoCinematic) }
+        if photoKitSubtypes.contains(.spatialMedia) { result.insert(.spatialMedia) }
+        if photoKitSubtypes.contains(.videoScreenRecording) { result.insert(.videoScreenRecording) }
         self = result
     }
 }
@@ -146,6 +171,9 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
     public let isHidden: Bool
     public let hasAdjustments: Bool
     public let capabilities: DeviceAssetCapabilities
+    public let adjustmentFormatIdentifier: String?
+    public let playbackStyle: PlaybackStyle?
+    public let addedDate: Date?
 
     public var revisionStamp: String {
         let modMillis = modificationDate.map {
@@ -173,7 +201,10 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
         isFavorite: Bool,
         isHidden: Bool,
         hasAdjustments: Bool,
-        capabilities: DeviceAssetCapabilities
+        capabilities: DeviceAssetCapabilities,
+        adjustmentFormatIdentifier: String? = nil,
+        playbackStyle: PlaybackStyle? = nil,
+        addedDate: Date? = nil
     ) {
         self.localIdentifier = localIdentifier
         self.mediaType = mediaType
@@ -192,6 +223,9 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
         self.isHidden = isHidden
         self.hasAdjustments = hasAdjustments
         self.capabilities = capabilities
+        self.adjustmentFormatIdentifier = adjustmentFormatIdentifier
+        self.playbackStyle = playbackStyle
+        self.addedDate = addedDate
     }
 
     init(asset: PHAsset) {
@@ -228,8 +262,20 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
                 canDelete: asset.canPerform(.delete),
                 canEditContent: asset.canPerform(.content),
                 canEditProperties: asset.canPerform(.properties)
-            )
+            ),
+            adjustmentFormatIdentifier: asset.adjustmentFormatIdentifier,
+            playbackStyle: PlaybackStyle(asset.playbackStyle),
+            addedDate: Self.readAddedDate(asset)
         )
+    }
+
+    private static func readAddedDate(_ asset: PHAsset) -> Date? {
+        #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                return asset.addedDate
+            }
+        #endif
+        return nil
     }
 }
 
@@ -364,6 +410,8 @@ public struct AssetResourceDescriptor: Sendable, Codable, Hashable {
     public let originalFilename: String
     public let uniformTypeIdentifier: String
     public let isRawImage: Bool
+    public let pixelWidth: Int?
+    public let pixelHeight: Int?
     /// PHAssetResource.dataSize on iOS 27+, or nil when unknown.
     public let sizeBytes: Int64?
 
@@ -372,13 +420,17 @@ public struct AssetResourceDescriptor: Sendable, Codable, Hashable {
         originalFilename: String,
         uniformTypeIdentifier: String,
         isRawImage: Bool? = nil,
-        sizeBytes: Int64? = nil
+        sizeBytes: Int64? = nil,
+        pixelWidth: Int? = nil,
+        pixelHeight: Int? = nil
     ) {
         self.kind = kind
         self.originalFilename = originalFilename
         self.uniformTypeIdentifier = uniformTypeIdentifier
         self.isRawImage = isRawImage ?? Self.detectRawImage(uti: uniformTypeIdentifier)
         self.sizeBytes = sizeBytes
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
     }
 
     init(resource: PHAssetResource) {
@@ -388,7 +440,9 @@ public struct AssetResourceDescriptor: Sendable, Codable, Hashable {
             originalFilename: resource.originalFilename,
             uniformTypeIdentifier: uti,
             isRawImage: Self.detectRawImage(uti: uti),
-            sizeBytes: Self.readResourceSizeBytes(resource)
+            sizeBytes: Self.readResourceSizeBytes(resource),
+            pixelWidth: resource.pixelWidth > 0 ? resource.pixelWidth : nil,
+            pixelHeight: resource.pixelHeight > 0 ? resource.pixelHeight : nil
         )
     }
 
