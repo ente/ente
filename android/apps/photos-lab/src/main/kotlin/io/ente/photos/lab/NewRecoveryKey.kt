@@ -1,8 +1,6 @@
 package io.ente.photos.lab
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +10,7 @@ import androidx.compose.runtime.setValue
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.SavedLogin
 import io.ente.components.ActionButton
+import io.ente.components.ActionVariant
 import io.ente.components.LocalEntePalette
 import io.ente.photos.lab.authentication.AccountPage
 import io.ente.photos.lab.authentication.ProtectedRecoveryKey
@@ -31,6 +30,7 @@ internal fun NewRecoveryKey(model: AccountModel, login: SavedLogin) {
     }
     AccountPage(
         Strings.recoveryKey,
+        R.drawable.ducky_key,
         onBack = null,
         onClose = null,
         actions = {
@@ -45,18 +45,17 @@ internal fun NewRecoveryKey(model: AccountModel, login: SavedLogin) {
         failure?.let { Text(it, color = LocalEntePalette.current.danger) }
     }
     if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(Strings.savedRecoveryKeyQuestion) },
-            text = { Text(Strings.recoveryKeyOnForgotPassword) },
-            confirmButton = {
-                TextButton(onClick = model::dismissNewRecoveryKey) {
-                    Text(Strings.confirmSavedRecoveryKey)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text(Strings.cancel) }
-            },
-        )
+        MessageDialog(
+            Strings.savedRecoveryKeyQuestion,
+            Strings.recoveryKeyOnForgotPassword,
+            { confirming = false },
+        ) {
+            ActionButton(Strings.confirmSavedRecoveryKey, model::dismissNewRecoveryKey)
+            ActionButton(
+                Strings.cancel,
+                { confirming = false },
+                variant = ActionVariant.Secondary,
+            )
+        }
     }
 }

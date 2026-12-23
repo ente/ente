@@ -113,5 +113,5 @@ public fun PropertyRow(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 public fun EnteDivider(modifier: Modifier = Modifier) {
-    HorizontalDivider(modifier, thickness = 3.dp, color = LocalEntePalette.current.background)
+    HorizontalDivider(modifier, color = LocalEntePalette.current.faintBorder)
 }

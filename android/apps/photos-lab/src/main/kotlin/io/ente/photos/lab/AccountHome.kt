@@ -1,10 +1,13 @@
 package io.ente.photos.lab
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -31,13 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.PendingSignup
 import io.ente.accounts.bindings.SavedLogin
@@ -82,9 +88,11 @@ internal fun AccountHome(
                 action()
             }
     }
-    Column(Modifier.safeDrawingPadding().padding(horizontal = EnteSpacing.xl)) {
+    Column(Modifier.safeDrawingPadding()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp),
+            Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(start = EnteSpacing.xl, end = EnteSpacing.md),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -97,18 +105,28 @@ internal fun AccountHome(
                 Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Large)
             }
         }
-        Hero(Modifier.padding(top = EnteSpacing.sm).weight(1f))
-        Text(
-            Strings.emptyLibrary,
-            Modifier.padding(top = 28.dp).semantics { heading() },
-            style = EnteTypography.display2.copy(fontSize = 46.sp, lineHeight = 50.sp),
-        )
-        Text(
-            Strings.signedInAs(login.email),
-            Modifier.padding(top = EnteSpacing.md, bottom = 28.dp),
-            style = EnteTypography.body,
-            color = palette.mutedText,
-        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            EmptyGrid(Modifier.matchParentSize())
+            Column(
+                Modifier.align(Alignment.Center)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(painterResource(R.drawable.ducky), null, Modifier.height(200.dp))
+                Text(
+                    Strings.emptyLibrary,
+                    Modifier.padding(top = 24.dp, bottom = EnteSpacing.sm).semantics { heading() },
+                    style = EnteTypography.display2,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    Strings.signedInAs(login.email),
+                    color = palette.mutedText,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
     if (accounts) {
         ModalBottomSheet(
@@ -140,6 +158,26 @@ internal fun AccountHome(
 }
 
 @Composable
+private fun EmptyGrid(modifier: Modifier) {
+    val tile = LocalEntePalette.current.fill
+    Canvas(modifier) {
+        val gap = 2.dp.toPx()
+        val side = (size.width - 3 * gap) / 4
+        val rows = 5
+        repeat(rows) { row ->
+            repeat(4) { column ->
+                drawRect(
+                    tile,
+                    Offset(column * (side + gap), row * (side + gap)),
+                    Size(side, side),
+                    alpha = 1f - row / rows.toFloat(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AccountChooser(model: AccountModel) {
     val pending = model.snapshot?.signup
     if (pending != null && model.snapshot?.logins.isNullOrEmpty()) {
@@ -148,6 +186,7 @@ internal fun AccountChooser(model: AccountModel) {
     }
     AccountPage(
         Strings.chooseAccount,
+        R.drawable.ducky_wave,
         onBack = null,
         onClose = null,
         actions = {},
@@ -268,9 +307,9 @@ private fun UnfinishedSignup(model: AccountModel, pending: PendingSignup) {
     var discard by remember { mutableStateOf(false) }
     AccountPage(
         Strings.finishSignup,
+        R.drawable.ducky_wave,
         onBack = null,
         onClose = null,
-        hero = true,
         actions = {
             ActionButton(Strings.resumeSignup, model::resumeSignup)
             ActionButton(Strings.logInInstead, model::addAccount, variant = ActionVariant.Secondary)

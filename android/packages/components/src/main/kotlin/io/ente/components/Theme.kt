@@ -190,9 +190,17 @@ private fun Palette.colorScheme(): ColorScheme =
 
 private fun palette(app: EnteApp, dark: Boolean): Palette =
     when (app) {
-        EnteApp.Photos -> photosPalette(dark)
+        EnteApp.Photos ->
+            palette(
+                dark,
+                primary = Color(if (dark) 0xFF08C225 else 0xFF057C18),
+                onPrimary = if (dark) Color.Black else Color.White,
+                primarySurface = Color(if (dark) 0xFF1C4122 else 0xFFDDEEDF),
+                primaryDark = Color(0xFF069D1E),
+                primaryDarker = Color(0xFF057C18),
+            )
         EnteApp.Auth ->
-            neutralPalette(
+            palette(
                 dark,
                 primary = Color(0xFF9610D6),
                 primarySurface = Color(if (dark) 0xFF271C32 else 0xFFF4E7FC),
@@ -200,7 +208,7 @@ private fun palette(app: EnteApp, dark: Boolean): Palette =
                 primaryDarker = Color(0xFF5D0884),
             )
         EnteApp.Locker ->
-            neutralPalette(
+            palette(
                 dark,
                 primary = Color(0xFF1071FF),
                 primarySurface = Color(if (dark) 0xFF292929 else 0xFFE7EFFA),
@@ -209,44 +217,18 @@ private fun palette(app: EnteApp, dark: Boolean): Palette =
             )
     }
 
-private fun photosPalette(dark: Boolean) =
-    Palette(
-        isDark = dark,
-        primary = Color(if (dark) 0xFF5BDC74 else 0xFF0A842B),
-        onPrimary = if (dark) Color(0xFF00390F) else Color.White,
-        primarySurface = Color(if (dark) 0xFF14401E else 0xFFC4EFC8),
-        primaryDark = Color(0xFF0A842B),
-        primaryDarker = Color(0xFF076A22),
-        text = Color(if (dark) 0xFFE1E8DE else 0xFF161D17),
-        mutedText = Color(if (dark) 0xFFA9B5A8 else 0xFF4F5B50),
-        hintText = Color(if (dark) 0xFF8B978B else 0xFF6B776B),
-        disabledText = Color(if (dark) 0xFF667066 else 0xFF98A398),
-        reverseText = Color(if (dark) 0xFF161D17 else 0xFFFFFFFF),
-        background = Color(if (dark) 0xFF0D140E else 0xFFF0F7ED),
-        inverseBackground = Color(if (dark) 0xFFF0F7ED else 0xFF0D140E),
-        surface = Color(if (dark) 0xFF1B251D else 0xFFFFFFFF),
-        fill = Color(if (dark) 0xFF232E25 else 0xFFDFE9DC),
-        fillDarker = Color(if (dark) 0xFF2B372D else 0xFFD5E0D2),
-        fillDarkest = Color(if (dark) 0xFF354237 else 0xFFC8D4C5),
-        border = Color(if (dark) 0xFF445046 else 0xFFBBC7B9),
-        faintBorder = Color(if (dark) 0xFF2B372D else 0xFFDFE9DC),
-        danger = Color(if (dark) 0xFFFF8A80 else 0xFFBA1A1A),
-        dangerDarker = Color(if (dark) 0xFFE57368 else 0xFF93000A),
-        caution = Color(0xFFF08A1E),
-        information = Color(0xFF1071FF),
-    )
-
-private fun neutralPalette(
+private fun palette(
     dark: Boolean,
     primary: Color,
     primarySurface: Color,
     primaryDark: Color,
     primaryDarker: Color,
+    onPrimary: Color = Color.White,
 ) =
     Palette(
         isDark = dark,
         primary = primary,
-        onPrimary = Color.White,
+        onPrimary = onPrimary,
         primarySurface = primarySurface,
         primaryDark = primaryDark,
         primaryDarker = primaryDarker,

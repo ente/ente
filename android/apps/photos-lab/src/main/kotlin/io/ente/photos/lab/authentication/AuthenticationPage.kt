@@ -2,10 +2,9 @@ package io.ente.photos.lab.authentication
 
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,9 +35,11 @@ import io.ente.components.InputState
 import io.ente.components.LocalEntePalette
 import io.ente.components.PasswordField
 import io.ente.components.VerificationCodeField
+import io.ente.photos.lab.R
 import io.ente.photos.lab.Strings
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AuthenticationPage(
     authentication: Authentication,
@@ -51,7 +51,6 @@ internal fun AuthenticationPage(
     val palette = LocalEntePalette.current
     val uriHandler = LocalUriHandler.current
     var resendInSeconds by remember { mutableIntStateOf(0) }
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val title =
         when (state.step) {
             is Authentication.Step.Resume ->
@@ -80,13 +79,22 @@ internal fun AuthenticationPage(
     val showsModePrompt =
         authentication.allowsSignup &&
             state.step == Authentication.Step.Email &&
-            !keyboardVisible &&
             !authentication.needsOtherMode
+    val illustration =
+        when (state.step) {
+            Authentication.Step.Email -> R.drawable.ducky_photo
+            Authentication.Step.EmailCode -> R.drawable.ducky_email
+            Authentication.Step.Password,
+            Authentication.Step.NewPassword -> R.drawable.ducky_password
+            is Authentication.Step.SecondFactor -> R.drawable.ducky_key
+            is Authentication.Step.Resume,
+            Authentication.Step.RetrySave -> R.drawable.ducky_wave
+        }
     AccountPage(
         title,
+        illustration,
         onBack.takeIf { authentication.returnsToEmail },
         onClose.takeIf { dismissible || state.step != Authentication.Step.Email },
-        hero = state.step == Authentication.Step.Email && !keyboardVisible,
         actions = {
             if (authentication.needsOtherMode) {
                 ActionButton(
@@ -111,16 +119,15 @@ internal fun AuthenticationPage(
                 )
             }
             if (showsModePrompt) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         if (authentication.mode == Authentication.Mode.Signup)
                             Strings.alreadyHaveAnAccount
                         else Strings.dontHaveAnAccount,
-                        Modifier.weight(1f, fill = false).padding(end = EnteSpacing.xs),
+                        Modifier.align(Alignment.CenterVertically).padding(end = EnteSpacing.xs),
                         color = palette.mutedText,
                     )
                     ActionButton(

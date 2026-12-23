@@ -3,12 +3,12 @@ package io.ente.photos.lab
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -16,7 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.ente.components.ActionButton
+import io.ente.components.ActionVariant
 import io.ente.components.EnteSpacing
+import io.ente.components.EnteTypography
+import io.ente.components.LocalEntePalette
 import io.ente.components.ThemeMode
 import io.ente.photos.lab.authentication.AuthenticationPage
 
@@ -60,11 +63,9 @@ internal fun AccountRoot(model: AccountModel, theme: ThemeMode, selectTheme: (Th
                 model.logout(damaged.id)
             }
         } else {
-            AlertDialog(
-                onDismissRequest = model::dismissError,
-                text = { Text(error.message) },
-                confirmButton = { TextButton(onClick = model::dismissError) { Text(Strings.ok) } },
-            )
+            MessageDialog(null, error.message, model::dismissError) {
+                ActionButton(Strings.ok, model::dismissError)
+            }
         }
     }
 }
@@ -77,11 +78,29 @@ internal fun ConfirmRemoval(
     dismiss: () -> Unit,
     confirm: () -> Unit,
 ) {
+    MessageDialog(title, message, dismiss) {
+        ActionButton(action, confirm, variant = ActionVariant.Critical)
+        ActionButton(Strings.cancel, dismiss, variant = ActionVariant.Secondary)
+    }
+}
+
+@Composable
+internal fun MessageDialog(
+    title: String?,
+    message: String,
+    dismiss: () -> Unit,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    val palette = LocalEntePalette.current
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = { TextButton(onClick = confirm) { Text(action) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(Strings.cancel) } },
+        title = title?.let { { Text(it, style = EnteTypography.heading2) } },
+        text = { Text(message, style = EnteTypography.body) },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm), content = actions)
+        },
+        containerColor = palette.background,
+        titleContentColor = palette.text,
+        textContentColor = palette.mutedText,
     )
 }

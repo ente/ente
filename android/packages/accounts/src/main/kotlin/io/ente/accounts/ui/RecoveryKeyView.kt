@@ -46,7 +46,7 @@ public fun RecoveryKeyView(
             words,
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(EnteRadius.extraLarge))
-                .background(palette.primaryDark)
+                .background(palette.primaryDarker)
                 .padding(24.dp),
             color = Color.White,
             style =

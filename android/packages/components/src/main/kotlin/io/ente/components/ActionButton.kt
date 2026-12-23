@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -98,6 +99,7 @@ public fun ActionButton(
             Text(
                 text = label,
                 modifier = Modifier.alpha(if (loading) 0f else 1f).clearAndSetSemantics {},
+                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style =
@@ -127,11 +129,15 @@ private fun actionColors(
 ): ActionColors {
     val plain = variant == ActionVariant.CriticalText || variant == ActionVariant.Link
     if (!enabled) {
-        return ActionColors(if (plain) Color.Transparent else palette.fill, palette.disabledText)
+        return ActionColors(if (plain) Color.Transparent else palette.fill, palette.hintText)
     }
     return when (variant) {
         ActionVariant.Primary -> ActionColors(palette.primary, palette.onPrimary)
-        ActionVariant.Secondary -> ActionColors(palette.fillDarker, palette.text)
+        ActionVariant.Secondary ->
+            ActionColors(
+                if (palette.isDark) palette.fillDarkest else palette.fillDarker,
+                palette.text,
+            )
         ActionVariant.Neutral -> ActionColors(palette.text, palette.reverseText)
         ActionVariant.Critical -> ActionColors(palette.danger, palette.reverseText)
         ActionVariant.CriticalText -> ActionColors(Color.Transparent, palette.danger)

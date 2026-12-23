@@ -19,13 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.ente.accounts.bindings.AuthenticationException
@@ -92,7 +91,12 @@ internal fun AccountSettings(
         ) {
             Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Contact)
             Column {
-                Text(login.email, style = EnteTypography.heading2)
+                Text(
+                    login.email,
+                    style = EnteTypography.heading2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 customServer(login.server)?.let {
                     Text(
                         it,
@@ -292,11 +296,8 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
         }
     }
     failure?.let { message ->
-        AlertDialog(
-            onDismissRequest = back,
-            title = { Text(Strings.recoveryKeyUnavailable) },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = back) { Text(Strings.ok) } },
-        )
+        MessageDialog(Strings.recoveryKeyUnavailable, message, back) {
+            ActionButton(Strings.ok, back)
+        }
     }
 }

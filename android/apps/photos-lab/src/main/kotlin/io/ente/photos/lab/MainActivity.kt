@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,10 +40,11 @@ class MainActivity : ComponentActivity() {
             }
             EnteTheme(app = EnteApp.Photos, mode = theme) {
                 val palette = LocalEntePalette.current
-                LaunchedEffect(palette.isDark) {
+                DisposableEffect(palette.isDark) {
                     val bars = WindowCompat.getInsetsController(window, window.decorView)
                     bars.isAppearanceLightStatusBars = !palette.isDark
                     bars.isAppearanceLightNavigationBars = !palette.isDark
+                    onDispose {}
                 }
                 Surface(Modifier.fillMaxSize(), color = palette.background) {
                     AccountRoot(model, theme) {

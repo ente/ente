@@ -3,6 +3,7 @@ package io.ente.components.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,7 +21,11 @@ public fun SettingsPage(
 ) {
     CollapsingPage(title, backLabel, back, modifier.safeDrawingPadding(), identifier) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm), content = content)
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(EnteSpacing.sm),
+                content = content,
+            )
         }
     }
 }
