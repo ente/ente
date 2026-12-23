@@ -863,7 +863,7 @@ private final class SendablePHAsset: @unchecked Sendable {
     }
 }
 
-/// PhotoKit may skip callbacks on cancel. Resume once so concurrency permits release.
+// PhotoKit may skip callbacks on cancellation. Resume to release the decode permit.
 private final class ImageRequestBridge<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, Error>?

@@ -952,7 +952,7 @@ public final class LibraryScanner: @unchecked Sendable {
     }
 }
 
-/// Task.isCancelled is not inherited across DispatchQueue.async hops.
+// DispatchQueue.async does not inherit task cancellation.
 final class DispatchCancellationFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false

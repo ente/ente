@@ -84,7 +84,6 @@ public struct SavedAssetResult: Sendable, Hashable {
     }
 }
 
-/// Uses only iOS .addOnly authorization (NSPhotoLibraryAddUsageDescription).
 public final class MediaSaver: @unchecked Sendable {
     private let photoLibrary: PHPhotoLibrary
     private let workQueue = DispatchQueue(
@@ -123,7 +122,7 @@ public final class MediaSaver: @unchecked Sendable {
         )
     }
 
-    /// Requires already-paired files with matching PhotoKit content identifiers.
+    // The files must already have matching Live Photo content identifiers.
     public func saveLivePhoto(_ request: SaveLivePhotoRequest) async throws -> SavedAssetResult {
         try await saveLivePhoto(
             request: request,

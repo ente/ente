@@ -72,7 +72,7 @@ public struct AcceptedImportRecord: Sendable, Codable, Hashable {
     }
 }
 
-/// Keep alive until all reads finish, or use withExportLease so ARC cannot delete files early.
+// Keep the lease alive until all reads finish. Releasing the last lease can delete the files.
 public final class AssetLease: @unchecked Sendable {
     public let leaseId: UUID
     public let exportId: UUID
@@ -195,7 +195,7 @@ public final class StagingArea: @unchecked Sendable {
         }
     }
 
-    /// Caller must persist (importId, scope) first. Refuses to overwrite existing imports.
+    // Persist the import ID and scope first so interrupted imports can be recovered.
     public func acceptImport(
         importId: UUID,
         from sourceURL: URL,

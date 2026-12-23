@@ -649,7 +649,6 @@ public class MediaMutations(
         return false
     }
 
-    /** O(1)-sliced immutable view so multi-batch loops deduplicate targets once. */
     private class DeduplicatedTargetSlice(
         private val backing: List<MutationTarget>,
         private val startIndex: Int,
@@ -676,7 +675,6 @@ public class MediaMutations(
 
     public companion object {
         public const val IS_FREE_UP_SPACE_ENABLED: Boolean = false
-        /** Below Android 16's 2,000-URI MediaStore cap. */
         public const val MAX_MEDIA_STORE_BATCH_SIZE: Int = 1_900
         private const val ID_QUERY_CHUNK_SIZE: Int = 500
     }

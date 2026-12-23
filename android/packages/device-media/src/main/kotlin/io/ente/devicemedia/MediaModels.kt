@@ -21,7 +21,6 @@ public enum class DeviceAssetStatus {
     AVAILABLE,
     TRASHED,
     PENDING,
-    /** IS_PENDING or IS_TRASHED is missing. Defer uploads and deletes. */
     UNKNOWN,
 }
 
@@ -226,7 +225,7 @@ internal fun contentUriFor(
 
 internal const val MAX_CONSECUTIVE_ZERO_READS: Int = 8
 
-/** Job.invokeOnCompletion alone does not fire until blocking provider IPC returns. */
+// Completion handlers run too late to interrupt blocking provider calls.
 internal suspend fun <T> withCancellationWatcher(
     signal: CancellationSignal = CancellationSignal(),
     block: suspend (signal: CancellationSignal, finishWatching: () -> Unit) -> T,

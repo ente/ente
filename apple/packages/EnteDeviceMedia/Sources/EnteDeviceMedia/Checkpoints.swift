@@ -100,7 +100,7 @@ public struct LibraryScanCheckpoint: Sendable, Codable, Hashable {
 }
 
 public enum ScanUnseenPolicy: String, Sendable, Codable, Hashable {
-    /// iOS 16+ hidden assets can disappear from fetches even under full access.
+    // Even with full access, Photos can hide assets from fetches.
     case markDeletedOrHidden
     case markAccessLost
 }
@@ -147,7 +147,6 @@ public struct IncrementalChangeBatch: Sendable, Hashable {
     public let unavailableAssetIdentifiers: [String]
     public let albumEvents: [IncrementalAlbumEvent]
     public let deletedAlbumIdentifiers: [String]
-    /// Set only on the final chunk of a boundary so partial chunks never advance the cursor.
     public let checkpoint: LibraryScanCheckpoint?
 
     public init(

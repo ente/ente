@@ -114,7 +114,6 @@ public enum DeviceAssetSourceType: String, Sendable, Codable, Hashable {
     }
 }
 
-/// PhotoKit has no public API distinguishing iOS 16.1+ Shared Photo Library from Personal items.
 public enum SharedLibraryStatus: String, Sendable, Codable, Hashable {
     case sharedAlbum
     case unknown
@@ -452,7 +451,6 @@ public struct AssetResourceDescriptor: Sendable, Codable, Hashable {
     public let isRawImage: Bool
     public let pixelWidth: Int?
     public let pixelHeight: Int?
-    /// PHAssetResource.dataSize on iOS 27+, or nil when unknown.
     public let sizeBytes: Int64?
 
     public init(

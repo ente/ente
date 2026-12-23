@@ -235,7 +235,7 @@ public class ExternalMediaReader(
             error is SQLiteException ||
             error is UnsupportedOperationException
 
-    /** The borrowed descriptor closes when [block] returns. Do not retain it past [block]. */
+    // The library closes the descriptor when the block returns.
     public suspend fun <T> withExternalUriDescriptor(
         uri: Uri,
         requireSeekableWholeFile: Boolean = false,

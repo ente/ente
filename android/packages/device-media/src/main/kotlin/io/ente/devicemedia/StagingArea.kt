@@ -52,7 +52,7 @@ private constructor(
     public suspend fun reclaimPriorRunsOnce(): Int =
         withContext(ioDispatcher) { reclaimPriorRunsOnceSync() }
 
-    /** Caller must persist (importId, scope) first. Refuses to overwrite existing imports. */
+    // Persist the import ID and scope first so interrupted imports can be recovered.
     public suspend fun acceptImport(
         importId: String,
         source: MediaSaveSource,
@@ -359,7 +359,6 @@ private constructor(
             }
         }
 
-        /** Injective encoding so distinct Android process names never share a staging root. */
         internal fun processDirectoryName(
             rawProcessName: String? = runCatching { Application.getProcessName() }.getOrNull()
         ): String {

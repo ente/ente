@@ -155,7 +155,6 @@ public final class ResourceAcquisition: @unchecked Sendable {
         await coordinator.retireScope(scope)
     }
 
-    /// Cancels all background/AI work on this instance. Cancel its Task to stop one job.
     public func cancelBackgroundWork() async {
         await coordinator.cancelBackgroundWork()
     }
@@ -1435,7 +1434,7 @@ private final class SendableFileHandle: @unchecked Sendable {
     }
 }
 
-/// PhotoKit may skip completion on cancel. Resume once after any active onChunk drains.
+// PhotoKit may skip completion on cancellation. Drain the active chunk before resuming.
 private final class RequestDataState: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Int64, Error>?

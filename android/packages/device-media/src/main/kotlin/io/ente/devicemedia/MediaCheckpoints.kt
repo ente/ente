@@ -127,10 +127,7 @@ public sealed interface VolumeFullScanOutcome {
 }
 
 public sealed interface VolumeIncrementalOutcome {
-    /**
-     * Generation deltas omit removals and hidden items. Pair with reconcileHints or
-     * streamLiveIdentities.
-     */
+    // Generation deltas omit removals. Reconcile hints or scan live identities.
     public data class Applied(
         public val checkpoint: AndroidVolumeCheckpoint,
         public val changedAssetCount: Int,

@@ -16,7 +16,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Main app process only for driving scans and advancing persisted checkpoints. */
 public class MediaScanner(
     context: Context,
     private val reader: MediaLibraryReader,

@@ -59,7 +59,6 @@ public class MediaPermissionManager(context: Context) {
     @Volatile private var cachedSnapshot: AccessStateSnapshot? = null
     private val listeners = ConcurrentHashMap<String, (AccessStateSnapshot) -> Unit>()
 
-    /** Lock-free UI read that avoids checkSelfPermission and AppOps binder IPC. */
     public fun cachedState(): AccessStateSnapshot? = cachedSnapshot
 
     public fun currentPermissions(): MediaPermissions = currentState().permissions
@@ -80,7 +79,7 @@ public class MediaPermissionManager(context: Context) {
 
     public fun currentVisibilityRevision(): Long = currentReadState().visibilityRevision
 
-    /** Advances visibilityRevision under partial access because selection can change silently. */
+    // Selections can change while the app is in the background.
     public fun refreshOnForegroundResume(): AccessStateSnapshot =
         refreshStateInternal(
             refreshManageMedia = true,

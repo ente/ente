@@ -89,7 +89,6 @@ public class MediaAcquisition(
         )
     }
 
-    /** Cancels all background/AI opens on this instance. Cancel its coroutine to stop one job. */
     public fun cancelBackgroundWork() {
         backgroundEpoch.incrementAndGet()
         cancelDirectDescriptors(
@@ -98,7 +97,7 @@ public class MediaAcquisition(
         )
     }
 
-    /** The borrowed descriptor closes when [block] returns. Do not retain it past [block]. */
+    // The library closes the descriptor when the block returns.
     public suspend fun <T> withOwnedFileDescriptor(
         identity: DeviceAssetIdentity,
         options: MediaReadOptions = MediaReadOptions(),

@@ -57,7 +57,6 @@ public sealed interface MediaSaveSource {
         }
 }
 
-/** DATE_TAKEN is read-only on API 30+ and indexed from embedded file metadata. */
 public data class SaveMediaRequest(
     public val displayName: String,
     public val mimeType: String,

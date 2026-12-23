@@ -108,7 +108,7 @@ public final class MediaPermissionManager: @unchecked Sendable {
         currentState().visibilityRevision
     }
 
-    /// Advances visibilityRevision under .limited because deselections are not notified.
+    // Photos can silently remove items from a limited selection.
     @discardableResult
     public func refreshOnForegroundResume() -> AccessStateSnapshot {
         observeState(forceAdvanceOnLimited: true, forceAdvance: false)
