@@ -13,15 +13,16 @@ import android.provider.MediaStore
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
-import java.io.File
 import java.io.FileDescriptor
 import java.io.FileNotFoundException
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 
@@ -77,25 +78,28 @@ public class MediaAcquisition(
     private val backgroundGate = Semaphore(permits = maxConcurrentBackground.coerceAtLeast(1))
     private val aiGate = Semaphore(permits = maxConcurrentAI.coerceAtLeast(1))
 
-    private val backgroundEpoch = AtomicLong(0L)
-    private val scopeEpochs = ConcurrentHashMap<AccessScopeId, AtomicLong>()
-    private val activeDirectDescriptors = ConcurrentHashMap<String, ActiveDirectDescriptor>()
+    private val activeDirectDescriptors = mutableMapOf<Job, MediaReadOptions>()
 
     public fun retireScope(scope: AccessScopeId) {
-        scopeEpochCounter(scope).incrementAndGet()
-        cancelDirectDescriptors(
-            predicate = { it.scope == scope },
-            reason = DeviceMediaException.ScopeRetired(),
-        )
+        cancelReads(DeviceMediaException.ScopeRetired()) { it.scope == scope }
     }
 
     public fun cancelBackgroundWork() {
-        backgroundEpoch.incrementAndGet()
-        cancelDirectDescriptors(
-            predicate = { it.workload != MediaWorkload.INTERACTIVE },
-            reason = DeviceMediaException.BackgroundExpired(),
-        )
+        cancelReads(DeviceMediaException.BackgroundExpired()) {
+            it.workload != MediaWorkload.INTERACTIVE
+        }
     }
+
+    private fun cancelReads(reason: DeviceMediaException, matches: (MediaReadOptions) -> Boolean) {
+        val jobs =
+            synchronized(activeDirectDescriptors) {
+                activeDirectDescriptors.filterValues(matches).keys
+            }
+        for (job in jobs) job.cancel(ReadCancelled(reason))
+    }
+
+    private class ReadCancelled(val reason: DeviceMediaException) :
+        CancellationException(reason.message)
 
     // The library closes the descriptor when the block returns.
     public suspend fun <T> withOwnedFileDescriptor(
@@ -103,247 +107,125 @@ public class MediaAcquisition(
         options: MediaReadOptions = MediaReadOptions(),
         block: suspend (OpenedMediaDescriptor) -> T,
     ): T =
-        withContext(ioDispatcher) {
-            val admissionScopeEpoch = currentScopeEpoch(options.scope)
-            val admissionBackgroundEpoch = backgroundEpoch.get()
-            val opId = UUID.randomUUID().toString()
-            val tracker = ActiveDirectDescriptor(scope = options.scope, workload = options.workload)
-            activeDirectDescriptors[opId] = tracker
-            try {
-                ensureAdmissionValid(
-                    scope = options.scope,
-                    workload = options.workload,
-                    admissionScopeEpoch = admissionScopeEpoch,
-                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                )
-                val gate = gateFor(options.workload)
-                gate.acquire()
-                var permitHeld = true
+        try {
+            coroutineScope {
+                val read = coroutineContext.job
+                synchronized(activeDirectDescriptors) { activeDirectDescriptors[read] = options }
                 try {
-                    tracker.throwIfExternallyCancelled()
-                    ensureAdmissionValid(
-                        scope = options.scope,
-                        workload = options.workload,
-                        admissionScopeEpoch = admissionScopeEpoch,
-                        admissionBackgroundEpoch = admissionBackgroundEpoch,
-                    )
-                    val startState = permissions.currentReadState()
-                    val asset = resolveVerifiedAsset(identity, options, startState.permissions)
-                    tracker.throwIfExternallyCancelled()
-                    ensureAdmissionValid(
-                        scope = options.scope,
-                        workload = options.workload,
-                        admissionScopeEpoch = admissionScopeEpoch,
-                        admissionBackgroundEpoch = admissionBackgroundEpoch,
-                    )
-                    val openUri = prepareUri(asset.contentUri, options)
-                    val locationAccess =
-                        when {
-                            options.requireUnredactedLocation ->
-                                LocationAccessState.REQUIRED_ORIGINAL
-                            startState.permissions.hasMediaLocation ->
-                                LocationAccessState.PERMISSION_GRANTED_DEFAULT
-                            else -> LocationAccessState.PERMISSION_NOT_GRANTED
-                        }
-                    val formatState = resolvedFormatState(options)
-
-                    withCancellationWatcher { signal, finishWatching ->
-                        tracker.attachSignal(signal)
-                        val afd =
-                            try {
-                                try {
-                                    tracker.throwIfExternallyCancelled()
-                                    openMediaStoreAssetFdSync(
-                                        identity,
-                                        openUri,
-                                        options,
-                                        signal,
-                                        tracker,
-                                    )
-                                } finally {
-                                    finishWatching()
-                                    tracker.detachSignal(signal)
-                                }
-                            } catch (error: FileNotFoundException) {
-                                throw classifyOpenFileNotFound(asset, options, error)
-                            }
-                        try {
-                            if (signal.isCanceled) {
-                                tracker.throwIfExternallyCancelled()
-                                throw CancellationException("Asset open cancelled")
-                            }
-                            tracker.throwIfExternallyCancelled()
-                            ensureAdmissionValid(
-                                scope = options.scope,
-                                workload = options.workload,
-                                admissionScopeEpoch = admissionScopeEpoch,
-                                admissionBackgroundEpoch = admissionBackgroundEpoch,
-                            )
-                            val classification = classifyAssetDescriptor(afd)
-                            if (classification.isWholeSeekableFile) {
-                                val pfd = afd.parcelFileDescriptor
-                                val length = pfd.statSize
-                                if (length <= 0L) {
-                                    throw DeviceMediaException.EmptyMedia(identity.stableKey)
-                                }
-                                val preStat = captureRegularFileStat(pfd.fileDescriptor)
-                                verifyLiveAssetAfterRead(asset = asset, options = options)
-                                tracker.throwIfExternallyCancelled()
-                                ensureAdmissionValid(
-                                    scope = options.scope,
-                                    workload = options.workload,
-                                    admissionScopeEpoch = admissionScopeEpoch,
-                                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                )
-                                // Release gate before block so we do not cap caller concurrency.
-                                gate.release()
-                                permitHeld = false
-                                val result =
-                                    block(
-                                        OpenedMediaDescriptor(
-                                            asset = asset,
-                                            descriptor = pfd,
-                                            lengthBytes = length,
-                                            locationAccess = locationAccess,
-                                            originalFormatState = formatState,
-                                            wasSpooledToStaging = false,
-                                        )
-                                    )
-                                verifyPostBlockConsistency(
-                                    fd = pfd.fileDescriptor,
-                                    preStat = preStat,
-                                    asset = asset,
-                                    options = options,
-                                )
-                                tracker.throwIfExternallyCancelled()
-                                ensureAdmissionValid(
-                                    scope = options.scope,
-                                    workload = options.workload,
-                                    admissionScopeEpoch = admissionScopeEpoch,
-                                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                )
-                                return@withCancellationWatcher result
-                            }
-
-                            if (
-                                !options.requireSeekableWholeFile &&
-                                    !classification.hasExactSubrange
-                            ) {
-                                val pfd = afd.parcelFileDescriptor
-                                val preStat = captureRegularFileStat(pfd.fileDescriptor)
-                                verifyLiveAssetAfterRead(asset = asset, options = options)
-                                tracker.throwIfExternallyCancelled()
-                                ensureAdmissionValid(
-                                    scope = options.scope,
-                                    workload = options.workload,
-                                    admissionScopeEpoch = admissionScopeEpoch,
-                                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                )
-                                gate.release()
-                                permitHeld = false
-                                val result =
-                                    block(
-                                        OpenedMediaDescriptor(
-                                            asset = asset,
-                                            descriptor = pfd,
-                                            lengthBytes = afd.declaredLength,
-                                            locationAccess = locationAccess,
-                                            originalFormatState = formatState,
-                                            wasSpooledToStaging = false,
-                                        )
-                                    )
-                                verifyPostBlockConsistency(
-                                    fd = pfd.fileDescriptor,
-                                    preStat = preStat,
-                                    asset = asset,
-                                    options = options,
-                                )
-                                tracker.throwIfExternallyCancelled()
-                                ensureAdmissionValid(
-                                    scope = options.scope,
-                                    workload = options.workload,
-                                    admissionScopeEpoch = admissionScopeEpoch,
-                                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                )
-                                return@withCancellationWatcher result
-                            }
-
-                            val exportId = UUID.randomUUID().toString()
-                            val exportDir = staging.allocateExportDirectorySync(exportId)
-                            try {
-                                val preStat = captureRegularFileStat(afd.fileDescriptor)
-                                val spooled =
-                                    spoolAssetFdToDirectory(
-                                        exportDir = exportDir,
-                                        asset = asset,
-                                        afd = afd,
-                                        classification = classification,
-                                        preStat = preStat,
-                                        externalCancelCheck = {
-                                            tracker.throwIfExternallyCancelled()
-                                            ensureAdmissionValid(
-                                                scope = options.scope,
-                                                workload = options.workload,
-                                                admissionScopeEpoch = admissionScopeEpoch,
-                                                admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                            )
-                                        },
-                                    )
-                                verifyLiveAssetAfterRead(asset = asset, options = options)
-                                tracker.throwIfExternallyCancelled()
-                                ensureAdmissionValid(
-                                    scope = options.scope,
-                                    workload = options.workload,
-                                    admissionScopeEpoch = admissionScopeEpoch,
-                                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                )
-                                gate.release()
-                                permitHeld = false
-                                val stagedPfd =
-                                    ParcelFileDescriptor.open(
-                                        spooled.file,
-                                        ParcelFileDescriptor.MODE_READ_ONLY,
-                                    )
-                                val result =
-                                    try {
-                                        block(
-                                            OpenedMediaDescriptor(
-                                                asset = asset,
-                                                descriptor = stagedPfd,
-                                                lengthBytes = spooled.byteCount,
-                                                locationAccess = locationAccess,
-                                                originalFormatState = formatState,
-                                                wasSpooledToStaging = true,
-                                            )
-                                        )
-                                    } finally {
-                                        stagedPfd.close()
-                                    }
-                                verifyLiveAssetAfterRead(asset = asset, options = options)
-                                tracker.throwIfExternallyCancelled()
-                                ensureAdmissionValid(
-                                    scope = options.scope,
-                                    workload = options.workload,
-                                    admissionScopeEpoch = admissionScopeEpoch,
-                                    admissionBackgroundEpoch = admissionBackgroundEpoch,
-                                )
-                                return@withCancellationWatcher result
-                            } finally {
-                                staging.removeExportDirectorySync(exportDir)
-                            }
-                        } finally {
-                            afd.close()
-                        }
-                    }
+                    withContext(ioDispatcher) { readDescriptor(identity, options, block) }
                 } finally {
-                    if (permitHeld) {
+                    synchronized(activeDirectDescriptors) { activeDirectDescriptors.remove(read) }
+                }
+            }
+        } catch (error: ReadCancelled) {
+            currentCoroutineContext().ensureActive()
+            throw error.reason
+        }
+
+    private suspend fun <T> readDescriptor(
+        identity: DeviceAssetIdentity,
+        options: MediaReadOptions,
+        block: suspend (OpenedMediaDescriptor) -> T,
+    ): T {
+        val gate = gateFor(options.workload)
+        gate.acquire()
+        var permitHeld = true
+        try {
+            val startState = permissions.currentReadState()
+            val asset = resolveVerifiedAsset(identity, options, startState.permissions)
+            val openUri = prepareUri(asset.contentUri, options)
+            val locationAccess =
+                when {
+                    options.requireUnredactedLocation -> LocationAccessState.REQUIRED_ORIGINAL
+                    startState.permissions.hasMediaLocation ->
+                        LocationAccessState.PERMISSION_GRANTED_DEFAULT
+                    else -> LocationAccessState.PERMISSION_NOT_GRANTED
+                }
+            val format = resolvedFormatState(options)
+
+            return withCancellationWatcher { signal, finishWatching ->
+                val afd =
+                    try {
+                        openMediaStoreAssetFdSync(identity, openUri, options, signal)
+                    } catch (error: FileNotFoundException) {
+                        throw classifyOpenFileNotFound(asset, options, error)
+                    } finally {
+                        finishWatching()
+                    }
+                afd.use {
+                    currentCoroutineContext().ensureActive()
+                    val classification = classifyAssetDescriptor(afd)
+                    val fd = afd.parcelFileDescriptor
+                    val preStat = captureRegularFileStat(fd.fileDescriptor)
+                    if (
+                        classification.isWholeSeekableFile ||
+                            (!options.requireSeekableWholeFile && !classification.hasExactSubrange)
+                    ) {
+                        val length =
+                            if (classification.isWholeSeekableFile) fd.statSize
+                            else afd.declaredLength
+                        if (classification.isWholeSeekableFile && length <= 0L) {
+                            throw DeviceMediaException.EmptyMedia(identity.stableKey)
+                        }
+                        verifyLiveAssetAfterRead(asset, options)
+                        currentCoroutineContext().ensureActive()
                         gate.release()
+                        permitHeld = false
+                        val result =
+                            block(
+                                OpenedMediaDescriptor(
+                                    asset,
+                                    fd,
+                                    length,
+                                    locationAccess,
+                                    format,
+                                    wasSpooledToStaging = false,
+                                )
+                            )
+                        verifyPostBlockConsistency(fd.fileDescriptor, preStat, asset, options)
+                        result
+                    } else {
+                        val ext = StagingArea.boundedExtension(asset.displayName)
+                        withStagedDescriptor(
+                            staging,
+                            afd,
+                            classification,
+                            if (ext.isEmpty()) "media" else "media.$ext",
+                            accessDenied = { error ->
+                                DeviceMediaException.PermissionDenied(
+                                    permissions.currentReadState().permissions,
+                                    error,
+                                )
+                            },
+                            verifySource = {
+                                verifyRegularFileUnchanged(afd.fileDescriptor, preStat, identity)
+                            },
+                        ) { staged, copied ->
+                            verifyLiveAssetAfterRead(asset, options)
+                            currentCoroutineContext().ensureActive()
+                            gate.release()
+                            permitHeld = false
+                            val result =
+                                block(
+                                    OpenedMediaDescriptor(
+                                        asset,
+                                        staged,
+                                        copied,
+                                        locationAccess,
+                                        format,
+                                        wasSpooledToStaging = true,
+                                    )
+                                )
+                            verifyLiveAssetAfterRead(asset, options)
+                            result
+                        }
                     }
                 }
-            } finally {
-                removeDirectDescriptor(opId)
             }
+        } finally {
+            if (permitHeld) gate.release()
         }
+    }
 
     public suspend fun <T> withExternalUriDescriptor(
         uri: Uri,
@@ -356,59 +238,11 @@ public class MediaAcquisition(
             block = block,
         )
 
-    private fun cancelDirectDescriptors(
-        predicate: (ActiveDirectDescriptor) -> Boolean,
-        reason: DeviceMediaException,
-    ) {
-        for (descriptor in activeDirectDescriptors.values) {
-            if (predicate(descriptor)) {
-                descriptor.cancelExternally(reason)
-            }
-        }
-    }
-
-    private fun removeDirectDescriptor(opId: String) {
-        activeDirectDescriptors.remove(opId)
-    }
-
-    private suspend fun spoolAssetFdToDirectory(
-        exportDir: File,
-        asset: DeviceAsset,
-        afd: AssetFileDescriptor,
-        classification: DescriptorClassification,
-        preStat: FileStatStamp?,
-        externalCancelCheck: (() -> Unit)?,
-    ): SpooledFile {
-        val ext = StagingArea.boundedExtension(asset.displayName)
-        val targetFile = File(exportDir, if (ext.isEmpty()) "media" else "media.$ext")
-        val copied =
-            afd.createInputStream().use { input ->
-                val written =
-                    copyBoundedStreamToFile(
-                        staging = staging,
-                        inputStream = input,
-                        targetFile = targetFile,
-                        expectedExactLength = classification.expectedSpoolLength,
-                        externalCancelCheck = externalCancelCheck,
-                    )
-                // Stat before use closes input (AutoCloseInputStream closes afd's underlying PFD).
-                verifyRegularFileUnchanged(
-                    fd = afd.fileDescriptor,
-                    preStat = preStat,
-                    identity = asset.identity,
-                )
-                written
-            }
-        targetFile.setReadOnly()
-        return SpooledFile(file = targetFile, byteCount = copied)
-    }
-
-    private fun openMediaStoreAssetFdSync(
+    private suspend fun openMediaStoreAssetFdSync(
         identity: DeviceAssetIdentity,
         openUri: Uri,
         options: MediaReadOptions,
         signal: CancellationSignal,
-        tracker: ActiveDirectDescriptor?,
     ): AssetFileDescriptor {
         val useTypedOriginal =
             options.requireOriginalFormat && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -424,7 +258,7 @@ public class MediaAcquisition(
                     contentResolver.openAssetFileDescriptor(openUri, "r", signal)
                 }
             } catch (error: OperationCanceledException) {
-                tracker?.throwIfExternallyCancelled()
+                currentCoroutineContext().ensureActive()
                 throw CancellationException("Asset open cancelled", error)
             } catch (error: FileNotFoundException) {
                 throw error
@@ -456,28 +290,6 @@ public class MediaAcquisition(
 
             else -> OriginalFormatState.PROVIDER_DIRECT_PRE_API_31
         }
-
-    private fun scopeEpochCounter(scope: AccessScopeId): AtomicLong =
-        scopeEpochs.computeIfAbsent(scope) { AtomicLong(0L) }
-
-    private fun currentScopeEpoch(scope: AccessScopeId): Long = scopeEpochs[scope]?.get() ?: 0L
-
-    private fun ensureAdmissionValid(
-        scope: AccessScopeId,
-        workload: MediaWorkload,
-        admissionScopeEpoch: Long,
-        admissionBackgroundEpoch: Long,
-    ) {
-        if (currentScopeEpoch(scope) != admissionScopeEpoch) {
-            throw DeviceMediaException.ScopeRetired()
-        }
-        if (
-            workload != MediaWorkload.INTERACTIVE &&
-                backgroundEpoch.get() != admissionBackgroundEpoch
-        ) {
-            throw DeviceMediaException.BackgroundExpired()
-        }
-    }
 
     private fun captureRegularFileStat(fd: FileDescriptor): FileStatStamp? {
         val stat =
@@ -683,52 +495,4 @@ public class MediaAcquisition(
         val mtimeSec: Long,
         val mtimeNsec: Long,
     )
-
-    private data class SpooledFile(val file: File, val byteCount: Long)
-
-    private class ActiveDirectDescriptor(
-        val scope: AccessScopeId,
-        val workload: MediaWorkload,
-    ) {
-        private val lock = Any()
-        private var reason: DeviceMediaException? = null
-        private var activeSignal: CancellationSignal? = null
-
-        fun attachSignal(signal: CancellationSignal) {
-            val shouldCancelNow =
-                synchronized(lock) {
-                    activeSignal = signal
-                    reason != null
-                }
-            if (shouldCancelNow) {
-                signal.cancel()
-            }
-        }
-
-        fun detachSignal(signal: CancellationSignal) {
-            synchronized(lock) {
-                if (activeSignal === signal) {
-                    activeSignal = null
-                }
-            }
-        }
-
-        fun cancelExternally(newReason: DeviceMediaException) {
-            val signalToCancel =
-                synchronized(lock) {
-                    if (reason == null) {
-                        reason = newReason
-                    }
-                    activeSignal
-                }
-            signalToCancel?.cancel()
-        }
-
-        fun throwIfExternallyCancelled() {
-            val current = synchronized(lock) { reason }
-            if (current != null) {
-                throw current
-            }
-        }
-    }
 }

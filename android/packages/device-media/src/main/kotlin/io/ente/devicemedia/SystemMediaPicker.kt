@@ -17,6 +17,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -304,40 +305,21 @@ public class ExternalMediaReader(
                             )
                         )
                     }
-                    val exportId = UUID.randomUUID().toString()
-                    val exportDir = staging.allocateExportDirectorySync(exportId)
-                    try {
-                        val targetFile = File(exportDir, "external")
-                        val copied =
-                            afd.createInputStream().use { input ->
-                                copyBoundedStreamToFile(
-                                    staging = staging,
-                                    inputStream = input,
-                                    targetFile = targetFile,
-                                    expectedExactLength = classification.expectedSpoolLength,
-                                    externalCancelCheck = null,
-                                )
-                            }
-                        targetFile.setReadOnly()
-                        val stagedPfd =
-                            ParcelFileDescriptor.open(
-                                targetFile,
-                                ParcelFileDescriptor.MODE_READ_ONLY,
+                    withStagedDescriptor(
+                        staging,
+                        afd,
+                        classification,
+                        "external",
+                        accessDenied = { DeviceMediaException.ExternalUriAccessDenied(uri, it) },
+                    ) { staged, copied ->
+                        block(
+                            OpenedExternalDescriptor(
+                                uri = uri,
+                                descriptor = staged,
+                                lengthBytes = copied,
+                                wasSpooledToStaging = true,
                             )
-                        try {
-                            return@withCancellationWatcher block(
-                                OpenedExternalDescriptor(
-                                    uri = uri,
-                                    descriptor = stagedPfd,
-                                    lengthBytes = copied,
-                                    wasSpooledToStaging = true,
-                                )
-                            )
-                        } finally {
-                            stagedPfd.close()
-                        }
-                    } finally {
-                        staging.removeExportDirectorySync(exportDir)
+                        )
                     }
                 } finally {
                     afd.close()
@@ -406,12 +388,71 @@ internal fun classifyAssetDescriptor(afd: AssetFileDescriptor): DescriptorClassi
     )
 }
 
-internal suspend fun copyBoundedStreamToFile(
+internal suspend fun <T> withStagedDescriptor(
+    staging: StagingArea,
+    source: AssetFileDescriptor,
+    classification: DescriptorClassification,
+    filename: String,
+    accessDenied: (SecurityException) -> DeviceMediaException,
+    verifySource: () -> Unit = {},
+    block: suspend (ParcelFileDescriptor, Long) -> T,
+): T {
+    val directory = staging.allocateExportDirectorySync(UUID.randomUUID().toString())
+    try {
+        val file = File(directory, filename)
+        val copied: Long
+        val descriptor =
+            try {
+                copied =
+                    source.createInputStream().use { input ->
+                        withCancellationWatcher { signal, finishWatching ->
+                            signal.setOnCancelListener {
+                                try {
+                                    input.close()
+                                } catch (_: IOException) {
+                                    // Cancellation already owns this stream.
+                                }
+                            }
+                            try {
+                                val count =
+                                    copyBoundedStreamToFile(
+                                        staging,
+                                        input,
+                                        file,
+                                        classification.expectedSpoolLength,
+                                    )
+                                currentCoroutineContext().ensureActive()
+                                verifySource()
+                                count
+                            } finally {
+                                finishWatching()
+                            }
+                        }
+                    }
+                file.setReadOnly()
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            } catch (error: IOException) {
+                currentCoroutineContext().ensureActive()
+                if (isStorageFullError(error)) throw DeviceMediaException.StorageFull(error)
+                throw DeviceMediaException.OsError("Failed to stage media", error)
+            } catch (error: SecurityException) {
+                currentCoroutineContext().ensureActive()
+                throw accessDenied(error)
+            }
+        return descriptor.use {
+            currentCoroutineContext().ensureActive()
+            block(it, copied)
+        }
+    } finally {
+        staging.removeExportDirectorySync(directory)
+    }
+}
+
+private suspend fun copyBoundedStreamToFile(
     staging: StagingArea,
     inputStream: InputStream,
     targetFile: File,
     expectedExactLength: Long?,
-    externalCancelCheck: (() -> Unit)?,
 ): Long {
     if (expectedExactLength != null && expectedExactLength <= 0L) {
         throw DeviceMediaException.EmptyMedia("declaredLength=$expectedExactLength")
@@ -425,7 +466,6 @@ internal suspend fun copyBoundedStreamToFile(
     FileOutputStream(targetFile).use { output ->
         while (true) {
             currentCoroutineContext().ensureActive()
-            externalCancelCheck?.invoke()
             val toRead =
                 if (expectedExactLength != null) {
                     minOf(buffer.size.toLong(), expectedExactLength - copied).toInt()
