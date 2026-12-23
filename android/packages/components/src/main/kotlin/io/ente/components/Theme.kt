@@ -69,6 +69,7 @@ public object EnteSpacing {
     public val md: Dp = 12.dp
     public val lg: Dp = 16.dp
     public val xl: Dp = 20.dp
+    public val xxl: Dp = 24.dp
 }
 
 public object EnteRadius {

@@ -32,9 +32,7 @@ struct AccountRoot: View {
         .foregroundStyle(palette.text)
         .background(palette.background.ignoresSafeArea())
         .disabled(account.loading)
-        .fullScreenCover(item: .constant(account.hasAccounts ? account.authentication : nil)) {
-            page(for: $0)
-        }
+        .fullScreenCover(item: .constant(form)) { page(for: $0.authentication) }
         .alert(
             Strings.accounts,
             isPresented: Binding(
@@ -57,11 +55,21 @@ struct AccountRoot: View {
         }
     }
 
+    private var form: Form? {
+        account.hasAccounts ? account.authentication.map(Form.init) : nil
+    }
+
     private func page(for form: Authentication) -> some View {
         AuthenticationPage(
             authentication: form, dismissible: account.hasAccounts, onBack: account.changeEmail,
             onClose: account.closeForm
         )
-        .id(form.id)
+        .id(ObjectIdentifier(form))
     }
+}
+
+// Changing the email replaces the form without dismissing its cover.
+private struct Form: Identifiable {
+    let authentication: Authentication
+    var id: Bool { true }
 }

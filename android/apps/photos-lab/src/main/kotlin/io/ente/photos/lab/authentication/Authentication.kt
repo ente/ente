@@ -127,7 +127,7 @@ class Authentication(
     val canSubmit: Boolean
         get() {
             val current = state.value
-            if (!current.editable) return false
+            if (current.error == AccountError.RestartRequired) return false
             return when (current.step) {
                 is Step.Resume -> true
                 Step.Email -> {
@@ -184,7 +184,7 @@ class Authentication(
     }
 
     fun submit() {
-        if (!canSubmit) return
+        if (state.value.busy || !canSubmit) return
         val current = state.value
         if (current.step == Step.Email) {
             mutableState.value = current.copy(email = current.email.trim())

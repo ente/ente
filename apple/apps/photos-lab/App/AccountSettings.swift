@@ -24,12 +24,12 @@ struct AccountSettings: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
-                Section {
+                ListSection {
                     NavigationLink {
                         Sessions(account: account, login: login, leave: leave)
                     } label: {
                         TileLabel(
-                            title: Strings.activeSessions, symbol: "laptopcomputer.and.iphone",
+                            Strings.activeSessions, symbol: "laptopcomputer.and.iphone",
                             color: .blue)
                     }
                     Button {
@@ -37,7 +37,7 @@ struct AccountSettings: View {
                     } label: {
                         HStack {
                             TileLabel(
-                                title: Strings.recoveryKey, symbol: "key.fill", color: .orange)
+                                Strings.recoveryKey, symbol: "key.fill", color: .orange)
                             Spacer()
                             Image(systemName: "chevron.forward")
                                 .font(.footnote.weight(.semibold))
@@ -52,16 +52,16 @@ struct AccountSettings: View {
                         Text(Strings.darkTheme).tag(ThemeMode.dark)
                     } label: {
                         TileLabel(
-                            title: Strings.appearance, symbol: "circle.lefthalf.filled",
+                            Strings.appearance, symbol: "circle.lefthalf.filled",
                             color: .purple)
                     }
                     .pickerStyle(.menu)
                     .tint(palette.mutedText)
                 }
-                .listRowBackground(palette.surface)
                 AccountList(account: account, leave: leave)
-                LogoutButton(account: account, login: login, leave: leave)
-                    .listRowBackground(palette.surface)
+                ListSection {
+                    LogoutButton(account: account, login: login, leave: leave)
+                }
             }
             .doodleList()
             .navigationBarTitleDisplayMode(.inline)
@@ -137,13 +137,9 @@ private struct LogoutButton: View {
         } label: {
             Text(Strings.logout).foregroundStyle(palette.danger).frame(maxWidth: .infinity)
         }
-        .confirmationDialog(
-            Strings.logOutOf(login.email), isPresented: $logout, titleVisibility: .visible
-        ) {
-            Button(Strings.logout, role: .destructive) {
-                leave { Task { await account.logout(login.id) } }
-            }
-        }
+        .confirmation(
+            Strings.logOutOf(login.email), isPresented: $logout, action: Strings.logout
+        ) { leave { Task { await account.logout(login.id) } } }
     }
 }
 
@@ -157,14 +153,14 @@ private struct Sessions: View {
 
     var body: some View {
         List {
-            Section {
+            ListSection {
                 if let devices {
                     ForEach(devices.indices, id: \.self) { index in
                         let device = devices[index]
                         let date = Date(
                             timeIntervalSince1970: Double(device.lastUsedMicros) / 1_000_000)
                         TileLabel(
-                            title: device.current ? Strings.thisDevice : device.device,
+                            device.current ? Strings.thisDevice : device.device,
                             subtitle: Strings.lastActive(
                                 date.formatted(date: .abbreviated, time: .shortened)),
                             symbol: device.current ? "iphone" : "rectangle.connected.to.line.below",
@@ -180,7 +176,6 @@ private struct Sessions: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }
-            .listRowBackground(palette.surface)
         }
         .doodleList()
         .navigationTitle(Strings.activeSessions)

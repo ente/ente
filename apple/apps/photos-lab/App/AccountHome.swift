@@ -12,20 +12,12 @@ struct AccountHome: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: EnteSpacing.sm) {
-                Spacer()
-                Image("Ducky").resizable().scaledToFit().frame(maxHeight: 200)
-                    .accessibilityHidden(true)
-                Text(Strings.emptyLibrary).font(EnteTypography.display2)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, EnteSpacing.lg)
-                Text(Strings.signedInAs(login.email)).foregroundStyle(palette.mutedText)
-                    .multilineTextAlignment(.center)
+            IllustratedPage(
+                Strings.emptyLibrary, message: Strings.signedInAs(login.email), alignment: .bottom
+            ) {
+                Image("Ducky").resizable().scaledToFit()
             }
-            .padding(.horizontal, EnteSpacing.xl)
-            .padding(.bottom, 56)
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, 40)
             .background { Mosaic().padding(.horizontal, 2.5).ignoresSafeArea(edges: .bottom) }
             .background(palette.background.ignoresSafeArea())
             .toolbar {
@@ -80,7 +72,7 @@ struct AccountList: View {
     let leave: (@escaping () -> Void) -> Void
 
     var body: some View {
-        Section {
+        ListSection {
             ForEach(account.logins.filter { $0.id != account.activeLogin?.id }, id: \.id) { login in
                 if login.paused {
                     AccountRow(
@@ -113,10 +105,9 @@ struct AccountList: View {
             Button {
                 leave(account.addAccount)
             } label: {
-                TileLabel(title: Strings.addAccount, symbol: "plus", color: palette.primaryDark)
+                TileLabel(Strings.addAccount, symbol: "plus", color: palette.primaryDark)
             }
         }
-        .listRowBackground(palette.surface)
     }
 
     private func details(_ status: String? = nil, server: String) -> String {
@@ -159,13 +150,9 @@ private struct AccountRow: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel(Strings.moreOptions(email))
-                .confirmationDialog(
-                    removal.question, isPresented: $confirming, titleVisibility: .visible
-                ) {
-                    Button(removal.action, role: .destructive, action: removal.perform)
-                } message: {
-                    if let message = removal.message { Text(message) }
-                }
+                .confirmation(
+                    removal.question, isPresented: $confirming, message: removal.message,
+                    action: removal.action, perform: removal.perform)
             }
         }
         .buttonStyle(.borderless)
@@ -217,16 +204,10 @@ private struct UnfinishedSignup: View {
             ActionButton(Strings.resumeSignup, action: account.resumeSignup)
             ActionButton(Strings.logInInstead, variant: .secondary, action: account.addAccount)
             ActionButton(Strings.discardSignup, variant: .criticalText) { discard = true }
-                .confirmationDialog(
-                    Strings.discardSignupFor(pending.email),
-                    isPresented: $discard, titleVisibility: .visible
-                ) {
-                    Button(Strings.discardSignup, role: .destructive) {
-                        Task { await account.logout(pending.id) }
-                    }
-                } message: {
-                    Text(Strings.discardSignupDescription)
-                }
+                .confirmation(
+                    Strings.discardSignupFor(pending.email), isPresented: $discard,
+                    message: Strings.discardSignupDescription, action: Strings.discardSignup
+                ) { Task { await account.logout(pending.id) } }
         }
     }
 }

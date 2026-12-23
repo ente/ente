@@ -104,48 +104,6 @@ struct Mosaic: View {
     ]
 }
 
-struct TileLabel: View {
-    @Environment(\.entePalette) private var palette
-    let title: String
-    var subtitle: String?
-    let symbol: String
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: EnteSpacing.md) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(
-                    color.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(palette.text)
-                if let subtitle {
-                    Text(subtitle).font(EnteTypography.mini).foregroundStyle(palette.mutedText)
-                }
-            }
-        }
-        .frame(minHeight: 40)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct PlainToolbarItem<Content: View>: ToolbarContent {
-    let placement: ToolbarItemPlacement
-    @ViewBuilder var content: Content
-
-    var body: some ToolbarContent {
-        if #available(iOS 26, *) {
-            ToolbarItem(placement: placement) { content }.sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: placement) { content }
-        }
-    }
-}
-
 extension LinearGradient {
     fileprivate static var fade: LinearGradient {
         LinearGradient(
@@ -155,21 +113,7 @@ extension LinearGradient {
 }
 
 extension View {
-    @ViewBuilder func doodleList() -> some View {
-        let list = scrollContentBackground(.hidden).background { Doodle() }
-        if #available(iOS 17, *) {
-            list.contentMargins(.top, EnteSpacing.sm, for: .scrollContent)
-                .listSectionSpacing(EnteSpacing.xl)
-        } else {
-            list
-        }
-    }
-
-    @ViewBuilder func glassCircle() -> some View {
-        if #available(iOS 26, *) {
-            glassEffect(.regular.interactive(), in: .circle)
-        } else {
-            background(.regularMaterial, in: Circle())
-        }
+    func doodleList() -> some View {
+        listBackdrop { Doodle() }
     }
 }

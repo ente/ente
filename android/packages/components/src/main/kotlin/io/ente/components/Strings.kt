@@ -5,4 +5,6 @@ internal object Strings {
     const val close = "Close"
     const val showPassword = "Show password"
     const val hidePassword = "Hide password"
+    const val ok = "OK"
+    const val cancel = "Cancel"
 }

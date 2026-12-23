@@ -74,7 +74,7 @@ public enum class AvatarSize(
 private fun avatarColors(palette: Palette) =
     listOf(
         palette.caution,
-        palette.primary,
+        palette.primaryDark,
         Color(0xFFF24822),
         Color(0xFFDF61BB),
         Color(0xFF9610D6),

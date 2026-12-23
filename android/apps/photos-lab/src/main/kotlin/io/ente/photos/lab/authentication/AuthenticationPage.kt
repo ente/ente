@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +116,7 @@ internal fun AuthenticationPage(
                     action,
                     authentication::submit,
                     enabled = authentication.canSubmit,
-                    loading = state.busy,
+                    loading = state.busy && authentication.canSubmit,
                 )
             }
             if (showsModePrompt) {
@@ -185,10 +186,13 @@ internal fun AuthenticationPage(
                 }
                 Authentication.Step.EmailCode -> {
                     // Museum accepts a resend within 25 seconds without sending another code.
-                    LaunchedEffect(state.codesResent) {
-                        val end = SystemClock.elapsedRealtime() + 30_000
+                    val resendAt =
+                        rememberSaveable(state.codesResent) {
+                            SystemClock.elapsedRealtime() + 30_000
+                        }
+                    LaunchedEffect(resendAt) {
                         do {
-                            val left = end - SystemClock.elapsedRealtime()
+                            val left = resendAt - SystemClock.elapsedRealtime()
                             resendInSeconds = ((left + 999) / 1_000).toInt().coerceAtLeast(0)
                             delay(1_000)
                         } while (resendInSeconds > 0)

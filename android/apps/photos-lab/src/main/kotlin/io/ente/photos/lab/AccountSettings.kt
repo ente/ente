@@ -16,13 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -49,14 +42,18 @@ import io.ente.components.ActionButton
 import io.ente.components.ActionVariant
 import io.ente.components.Avatar
 import io.ente.components.AvatarSize
+import io.ente.components.ConfirmDialog
 import io.ente.components.EnteDivider
-import io.ente.components.EnteRadius
 import io.ente.components.EnteSpacing
 import io.ente.components.EnteTypography
 import io.ente.components.InfoRow
 import io.ente.components.LocalEntePalette
 import io.ente.components.MenuGroup
+import io.ente.components.MenuItem
 import io.ente.components.MenuRow
+import io.ente.components.MessageDialog
+import io.ente.components.PopupMenu
+import io.ente.components.RowIcon
 import io.ente.components.ThemeMode
 import io.ente.components.settings.SettingsPage
 import io.ente.photos.lab.authentication.ProtectedRecoveryKey
@@ -123,32 +120,21 @@ internal fun AccountSettings(
 
 @Composable
 private fun AppearanceRow(theme: ThemeMode, selectTheme: (ThemeMode) -> Unit) {
-    val palette = LocalEntePalette.current
     var choosing by remember { mutableStateOf(false) }
     Box {
         MenuRow(Strings.appearance, { choosing = true }, subtitle = theme.label) {
             RowIcon(painterResource(R.drawable.contrast))
         }
         Box(Modifier.align(Alignment.BottomEnd)) {
-            DropdownMenu(
-                choosing,
-                { choosing = false },
-                shape = RoundedCornerShape(EnteRadius.button),
-                containerColor = palette.surface,
-            ) {
+            PopupMenu(choosing, { choosing = false }) {
                 ThemeMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        { Text(mode.label) },
+                    MenuItem(
+                        mode.label,
                         {
                             choosing = false
                             selectTheme(mode)
                         },
-                        Modifier.semantics { selected = mode == theme },
-                        trailingIcon = {
-                            if (mode == theme) {
-                                Icon(Icons.Outlined.Check, null, tint = palette.primary)
-                            }
-                        },
+                        selected = mode == theme,
                     )
                 }
             }
@@ -169,7 +155,7 @@ private fun LogoutButton(model: AccountModel, login: SavedLogin) {
     var logout by remember(login.id) { mutableStateOf(false) }
     ActionButton(Strings.logout, { logout = true }, variant = ActionVariant.CriticalText)
     if (logout) {
-        ConfirmRemoval(
+        ConfirmDialog(
             Strings.logOutOf(login.email),
             Strings.removeLoginDescription,
             Strings.logout,
@@ -295,9 +281,5 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
             SettingsPage(Strings.recoveryKey, Strings.back, back) { ProtectedRecoveryKey(key) }
         }
     }
-    failure?.let { message ->
-        MessageDialog(Strings.recoveryKeyUnavailable, message, back) {
-            ActionButton(Strings.ok, back)
-        }
-    }
+    failure?.let { message -> MessageDialog(Strings.recoveryKeyUnavailable, message, back) }
 }

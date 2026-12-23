@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 public fun IllustratedPage(
@@ -32,8 +31,8 @@ public fun IllustratedPage(
     message: String,
     modifier: Modifier = Modifier,
     illustration: @Composable () -> Unit,
-    actions: @Composable () -> Unit,
-    footer: @Composable () -> Unit,
+    actions: @Composable () -> Unit = {},
+    footer: @Composable () -> Unit = {},
 ) {
     val palette = LocalEntePalette.current
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -45,7 +44,7 @@ public fun IllustratedPage(
                 .heightIn(min = viewportHeight)
                 .padding(EnteSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(EnteSpacing.xxl, Alignment.CenterVertically),
         ) {
             CompositionLocalProvider(LocalContentColor provides palette.text) {
                 Box(
@@ -57,7 +56,7 @@ public fun IllustratedPage(
             }
             Text(
                 title,
-                style = pageTitleStyle,
+                style = EnteTypography.display2,
                 color = palette.text,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
@@ -76,5 +75,3 @@ public fun IllustratedPage(
         }
     }
 }
-
-private val pageTitleStyle = EnteTypography.display2.copy(fontSize = 32.sp, lineHeight = 40.sp)

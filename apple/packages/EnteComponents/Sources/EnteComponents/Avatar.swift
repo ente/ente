@@ -43,7 +43,7 @@ public struct Avatar: View {
     private var colour: Color {
         [
             palette.caution,
-            palette.primary,
+            palette.primaryDark,
             Color(hex: 0xF24822),
             Color(hex: 0xDF61BB),
             Color(hex: 0x9610D6),

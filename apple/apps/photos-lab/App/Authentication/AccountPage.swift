@@ -2,7 +2,7 @@ import EnteComponents
 import SwiftUI
 
 struct AccountPage<Content: View, Actions: View>: View {
-    @Environment(\.entePalette) private var palette
+    @Environment(\.verticalSizeClass) private var height
     let title: String
     let leading: Leading?
     var hero = false
@@ -23,24 +23,12 @@ struct AccountPage<Content: View, Actions: View>: View {
     }
 
     var body: some View {
+        let hero = hero && height != .compact
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: EnteSpacing.xl) {
-                    if hero { BrandHero().frame(height: 380).padding(.horizontal, -EnteSpacing.xl) }
-                    Text(title).font(EnteTypography.display2)
-                        .accessibilityAddTraits(.isHeader)
-                    content
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, EnteSpacing.xl)
-                .padding(.vertical, hero ? 0 : EnteSpacing.sm)
-            }
-            .ignoresSafeArea(.container, edges: hero ? .top : [])
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: EnteSpacing.md) { actions }
-                    .padding(.horizontal, EnteSpacing.xl)
-                    .padding(.vertical, EnteSpacing.md)
+            FormPage(title, header: hero ? BrandHero().frame(height: 380) : nil) {
+                content
+            } actions: {
+                actions
             }
             .background { Doodle() }
             .toolbar {
@@ -54,8 +42,6 @@ struct AccountPage<Content: View, Actions: View>: View {
             .toolbarBackground(hero ? .hidden : .automatic, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
         }
-        .font(EnteTypography.body)
-        .foregroundStyle(palette.text)
         .animation(.snappy, value: hero)
     }
 }

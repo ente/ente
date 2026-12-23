@@ -21,15 +21,11 @@ struct NewRecoveryKey: View {
             if failure == nil {
                 ActionButton(Strings.continueLabel) { confirming = true }
                     .disabled(words == nil)
-                    .confirmationDialog(
+                    .confirmation(
                         Strings.savedRecoveryKeyQuestion, isPresented: $confirming,
-                        titleVisibility: .visible
-                    ) {
-                        Button(
-                            Strings.confirmSavedRecoveryKey, action: account.dismissNewRecoveryKey)
-                    } message: {
-                        Text(Strings.recoveryKeyOnForgotPassword)
-                    }
+                        message: Strings.recoveryKeyOnForgotPassword,
+                        action: Strings.confirmSavedRecoveryKey, role: nil,
+                        perform: account.dismissNewRecoveryKey)
             } else {
                 ActionButton(Strings.retry) { failure = nil }
             }

@@ -11,6 +11,7 @@ import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.SavedLogin
 import io.ente.components.ActionButton
 import io.ente.components.ActionVariant
+import io.ente.components.ConfirmDialog
 import io.ente.components.LocalEntePalette
 import io.ente.photos.lab.authentication.AccountPage
 import io.ente.photos.lab.authentication.ProtectedRecoveryKey
@@ -45,17 +46,13 @@ internal fun NewRecoveryKey(model: AccountModel, login: SavedLogin) {
         failure?.let { Text(it, color = LocalEntePalette.current.danger) }
     }
     if (confirming) {
-        MessageDialog(
+        ConfirmDialog(
             Strings.savedRecoveryKeyQuestion,
             Strings.recoveryKeyOnForgotPassword,
+            Strings.confirmSavedRecoveryKey,
             { confirming = false },
-        ) {
-            ActionButton(Strings.confirmSavedRecoveryKey, model::dismissNewRecoveryKey)
-            ActionButton(
-                Strings.cancel,
-                { confirming = false },
-                variant = ActionVariant.Secondary,
-            )
-        }
+            variant = ActionVariant.Primary,
+            confirm = model::dismissNewRecoveryKey,
+        )
     }
 }

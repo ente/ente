@@ -3,7 +3,7 @@ import EnteAccounts
 import Foundation
 
 @MainActor
-final class Authentication: ObservableObject, Identifiable {
+final class Authentication: ObservableObject {
     enum Mode: Sendable { case login, signup }
 
     enum Step: Equatable, Sendable {
@@ -72,7 +72,7 @@ final class Authentication: ObservableObject, Identifiable {
     }
 
     var canSubmit: Bool {
-        guard state.editable else { return false }
+        guard state.error != .restartRequired else { return false }
         switch state.step {
         case .email:
             let email = state.email.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,7 +116,7 @@ final class Authentication: ObservableObject, Identifiable {
     }
 
     func submit() {
-        guard canSubmit else { return }
+        guard !state.busy, canSubmit else { return }
         let current = state
         if current.step == .email {
             state.email = current.email.trimmingCharacters(in: .whitespacesAndNewlines)

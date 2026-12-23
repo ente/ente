@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -116,9 +115,4 @@ internal fun BrandHeader(
             }
         }
     }
-}
-
-@Composable
-internal fun RowIcon(painter: Painter) {
-    Icon(painter, null, Modifier.size(24.dp), tint = LocalEntePalette.current.text)
 }

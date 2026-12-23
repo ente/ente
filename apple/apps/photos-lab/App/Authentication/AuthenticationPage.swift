@@ -44,8 +44,11 @@ struct AuthenticationPage: View {
                     authentication.returnsToEmail ? Strings.startAgain : Strings.goBack,
                     action: authentication.returnsToEmail ? onBack : onClose)
             } else {
-                ActionButton(actionTitle, loading: state.busy, action: authentication.submit)
-                    .disabled(!authentication.canSubmit)
+                ActionButton(
+                    actionTitle, loading: state.busy && authentication.canSubmit,
+                    action: authentication.submit
+                )
+                .disabled(!authentication.canSubmit)
             }
             if showsModePrompt {
                 HStack(spacing: EnteSpacing.xs) {
@@ -118,7 +121,7 @@ struct AuthenticationPage: View {
             if let url {
                 Link(destination: url) {
                     TileLabel(
-                        title: Strings.verifyWithPasskey, symbol: "person.badge.key.fill",
+                        Strings.verifyWithPasskey, symbol: "person.badge.key.fill",
                         color: .blue)
                 }
                 Text(Strings.passkeyInstructions).foregroundStyle(

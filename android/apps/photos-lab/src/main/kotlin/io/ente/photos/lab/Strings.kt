@@ -5,9 +5,7 @@ internal object Strings {
 
     const val back = "Back"
     const val close = "Close"
-    const val cancel = "Cancel"
     const val continueLabel = "Continue"
-    const val ok = "OK"
     const val retry = "Retry"
     const val tryAgain = "Try again"
     const val verify = "Verify"
