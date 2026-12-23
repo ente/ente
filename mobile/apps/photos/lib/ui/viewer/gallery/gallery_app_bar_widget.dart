@@ -397,7 +397,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
   VoidCallback? _photobookAction(BuildContext context) {
     final collection = widget.collection;
-    if (collection == null ||
+    if (!flagService.photobook ||
+        collection == null ||
         (galleryType != GalleryType.ownedCollection &&
             galleryType != GalleryType.sharedCollection &&
             galleryType != GalleryType.favorite) ||

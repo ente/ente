@@ -609,11 +609,8 @@ void main() {
   });
 
   testWidgets(
-    "shows the photobook button on regular albums and hides it on archived albums",
+    "shows photobook actions only to internal users on unarchived albums",
     (tester) async {
-      await localSettings.setInternalUserDisabled(true);
-      addTearDown(() => localSettings.setInternalUserDisabled(false));
-      expect(flagService.internalUser, isFalse);
       final file = _file(1);
       await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
       for (final collection in [
@@ -649,6 +646,18 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(PreviewBook), findsOneWidget);
+      await _disposeAlbum(tester);
+
+      await localSettings.setInternalUserDisabled(true);
+      addTearDown(() => localSettings.setInternalUserDisabled(false));
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file, count: 1);
+      expect(find.byTooltip("Slideshow"), findsOneWidget);
+      expect(find.byTooltip("Make a photobook"), findsNothing);
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.text("Guest view"), findsOneWidget);
+      expect(find.text("Make a photobook"), findsNothing);
       await _disposeAlbum(tester);
     },
   );
