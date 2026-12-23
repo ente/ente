@@ -239,15 +239,18 @@ impl Authentication {
         let mut attempt = self.begin(&request)?;
         let flow = Arc::clone(self);
         let (reply, waiter) = oneshot::channel();
+        let retrying = matches!(request, Request::RetrySave);
         tokio::spawn(async move {
             let mut result = attempt.advance(request).await;
             if matches!(attempt.flow, Flow::Prepared(_)) {
-                result = flow.save(&mut attempt, result, &reply);
+                result = flow
+                    .lock()
+                    .and_then(|state| flow.save(&state, &mut attempt, result, &reply));
                 if result.is_ok() {
                     result = attempt.upload_keys().await;
                 }
             }
-            let result = flow.finish(attempt, result, &reply);
+            let result = flow.finish(attempt, result, retrying, &reply);
             let _ = reply.send(result);
         });
         waiter.await.map_err(|_| Error::Cancelled)?
@@ -255,10 +258,14 @@ impl Authentication {
 
     fn save(
         &self,
+        state: &State,
         attempt: &mut Attempt,
         result: Result<AuthenticationStep>,
         reply: &oneshot::Sender<Result<AuthenticationStep>>,
     ) -> Result<AuthenticationStep> {
+        if matches!(state, State::Closed) || reply.is_closed() {
+            return Err(Error::Cancelled);
+        }
         self.store.access(|index, writer| {
             if reply.is_closed() {
                 return Err(Error::Cancelled);
@@ -274,14 +281,12 @@ impl Authentication {
         &self,
         mut attempt: Box<Attempt>,
         result: Result<AuthenticationStep>,
+        retrying: bool,
         reply: &oneshot::Sender<Result<AuthenticationStep>>,
     ) -> Result<AuthenticationStep> {
         let mut state = self.lock()?;
-        if matches!(*state, State::Closed) || reply.is_closed() {
-            *state = State::Closed;
-            return Err(Error::Cancelled);
-        }
-        let result = match self.save(&mut attempt, result, reply) {
+        let result = match self.save(&state, &mut attempt, result, reply) {
+            result if retrying => result,
             Err(Error::Locked | Error::Storage)
                 if matches!(
                     attempt.flow,
@@ -290,9 +295,7 @@ impl Authentication {
             {
                 Ok(AuthenticationStep::RetrySave)
             }
-            Err(Error::Auth(crate::Error::Http(error)))
-                if attempt.has_saved_keys() && error.status_code() != Some(401) =>
-            {
+            Err(Error::Auth(crate::Error::Http(_))) if attempt.has_saved_keys() => {
                 Ok(AuthenticationStep::RetrySave)
             }
             other => other,

@@ -51,11 +51,6 @@ async fn signup_checkpoint_is_resumable_but_not_a_login() {
     let pending = snapshot.signup.as_ref().unwrap();
     assert_eq!(pending.email, "user@example.org");
     assert_eq!(pending.server, server.url());
-    let form = restored.auth_flow();
-    assert!(matches!(
-        form.resume_signup(pending.id.clone()).await.unwrap(),
-        AuthenticationStep::Password
-    ));
     server
         .mock("GET", "/users/session-validity/v2")
         .with_body(r#"{"hasSetKeys":false}"#)
@@ -67,6 +62,17 @@ async fn signup_checkpoint_is_resumable_but_not_a_login() {
         .expect(2)
         .create_async()
         .await;
+    let closed = restored.auth_flow();
+    closed.resume_signup(pending.id.clone()).await.unwrap();
+    let (result, ()) = tokio::join!(closed.submit_password("password".into()), async {
+        closed.cancel()
+    });
+    assert!(matches!(result, Err(AuthenticationError::Cancelled)));
+    let form = restored.auth_flow();
+    assert!(matches!(
+        form.resume_signup(pending.id.clone()).await.unwrap(),
+        AuthenticationStep::Password
+    ));
     assert!(matches!(
         form.submit_password("password".into()).await.unwrap(),
         AuthenticationStep::RetrySave

@@ -117,8 +117,8 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
             items.signup_locked = true;
         }
         assert!(matches!(
-            resumed.submit(Request::RetrySave).await?,
-            Step::RetrySave
+            resumed.submit(Request::RetrySave).await,
+            Err(Error::Locked)
         ));
         memory.0.lock().unwrap().signup_locked = false;
         assert!(matches!(
