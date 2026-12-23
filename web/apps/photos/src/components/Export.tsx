@@ -31,7 +31,7 @@ import {
 import { RowCard } from "ente-base/components/v2/RowCard";
 import { useBaseContext } from "ente-base/context";
 import { ensureElectron } from "ente-base/electron";
-import { formattedNumber, ut } from "ente-base/i18n";
+import { formattedNumber } from "ente-base/i18n";
 import { formattedDateRelative, formattedDateTime } from "ente-base/i18n-date";
 import log from "ente-base/log";
 import type { EnteFile } from "ente-media/file";
@@ -201,7 +201,7 @@ export const Export: React.FC<ExportProps> = ({
             title={t("export_data")}
         >
             <Typography sx={{ px: 3, pb: 2, color: "text.muted" }}>
-                {ut("Keep a decrypted copy of your library on this computer.")}
+                {t("export_data_caption")}
             </Typography>
             <Box sx={{ px: 2, py: 1 }}>
                 <Stack sx={{ gap: 2 }}>
@@ -284,7 +284,7 @@ const ExportDirectory: React.FC<ExportDirectoryProps> = ({
         }}
     >
         <Typography variant="small" sx={{ color: "text.muted" }}>
-            {ut("Export folder")}
+            {t("export_folder")}
         </Typography>
         <Stack
             direction="row"
@@ -345,16 +345,16 @@ const ContinuousExport: React.FC<ContinuousExportProps> = ({
 }) => (
     <SpacedRow sx={{ gap: 2, px: 1, py: 1 }}>
         <Stack sx={{ gap: 0.5 }}>
-            <Typography>{ut("Continuous export")}</Typography>
+            <Typography>{t("continuous_export")}</Typography>
             <Typography variant="small" sx={{ color: "text.muted" }}>
-                {ut("Automatically export new photos as they sync")}
+                {t("continuous_export_hint")}
             </Typography>
         </Stack>
         <EnteSwitch
             color="accent"
             checked={enabled}
             onChange={onToggle}
-            slotProps={{ input: { "aria-label": ut("Continuous export") } }}
+            slotProps={{ input: { "aria-label": t("continuous_export") } }}
             sx={{ flexShrink: 0 }}
         />
     </SpacedRow>
@@ -422,7 +422,7 @@ const ExportInitDialogContent: React.FC<ExportInitDialogContentProps> = ({
 }) => (
     <Stack direction="row" sx={{ px: 2, py: 1, gap: 1 }}>
         <FocusVisibleButton fullWidth color="accent" onClick={onStartExport}>
-            {ut("Start export")}
+            {t("start_export")}
         </FocusVisibleButton>
     </Stack>
 );

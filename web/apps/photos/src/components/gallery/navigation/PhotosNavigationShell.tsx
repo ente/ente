@@ -10,7 +10,6 @@ import { Box, Stack, Tooltip, useMediaQuery, useTheme } from "@mui/material";
 import { TranslucentLoadingOverlay } from "ente-base/components/loaders";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { useModalVisibility } from "ente-base/components/utils/modal";
-import { ut } from "ente-base/i18n";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
 import type { SidebarActionID } from "ente-new/photos/services/search/types";
 import { t } from "i18next";
@@ -172,7 +171,7 @@ export const PhotosNavigationShell: React.FC<
                     >
                         <FocusVisibleButton
                             color="secondary"
-                            aria-label={ut("Go to Home")}
+                            aria-label={t("go_to_home")}
                             onClick={actions.goHome}
                             sx={{
                                 minWidth: 0,

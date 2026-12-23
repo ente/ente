@@ -170,7 +170,7 @@ const ShareTitlebar: React.FC<
         >
             {showBackButton && (
                 <IconButton
-                    aria-label="Back"
+                    aria-label={t("go_back")}
                     onClick={onClose}
                     sx={(theme) => ({
                         ...v2CloseButtonSx(theme),
