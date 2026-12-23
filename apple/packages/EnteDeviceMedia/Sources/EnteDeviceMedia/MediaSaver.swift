@@ -330,11 +330,20 @@ public final class MediaSaver: @unchecked Sendable {
         if let creationDate {
             request.creationDate = creationDate
         }
-        if let location {
+        guard let location else { return }
+        let coordinate = CLLocationCoordinate2D(
+            latitude: location.latitude, longitude: location.longitude)
+        if let altitude = location.altitude, altitude.isFinite {
             request.location = CLLocation(
-                latitude: location.latitude,
-                longitude: location.longitude
+                coordinate: coordinate,
+                altitude: altitude,
+                horizontalAccuracy: 0,
+                verticalAccuracy: 1,
+                timestamp: creationDate ?? Date()
             )
+        } else {
+            request.location = CLLocation(
+                latitude: coordinate.latitude, longitude: coordinate.longitude)
         }
     }
 }

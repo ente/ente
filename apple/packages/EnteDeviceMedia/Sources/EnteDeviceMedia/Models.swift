@@ -132,7 +132,7 @@ public struct DeviceLocation: Sendable, Codable, Hashable {
         guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
         self.latitude = coordinate.latitude
         self.longitude = coordinate.longitude
-        self.altitude = location.verticalAccuracy >= 0 ? location.altitude : nil
+        self.altitude = location.verticalAccuracy > 0 ? location.altitude : nil
     }
 }
 
