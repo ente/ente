@@ -105,7 +105,7 @@ func (repo *UserRepository) DeleteTx(ctx context.Context, tx *sql.Tx, userID int
 	_, err = tx.ExecContext(ctx, `WITH withdrawn AS (
 		UPDATE collection_shares
 		SET is_deleted = TRUE, updation_time = GREATEST(updation_time + 1, $2)
-		WHERE invited_by_user_id = $1 AND acceptance_status = 'PENDING' AND NOT is_deleted
+		WHERE inviter_user_id = $1 AND acceptance_status = 'PENDING' AND NOT is_deleted
 		RETURNING collection_id
 	)
 	UPDATE collections SET updation_time = GREATEST(updation_time + 1, $2)

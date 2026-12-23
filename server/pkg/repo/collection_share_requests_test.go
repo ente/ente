@@ -40,7 +40,7 @@ func TestCollectionShareAcceptanceMigration(t *testing.T) {
 		t.Helper()
 		var count int
 		require.NoError(t, tx.QueryRow(`SELECT count(*) FROM collection_shares
-			WHERE acceptance_status='ACCEPTED' AND invited_by_user_id IS NULL AND encrypted_key='key'`).Scan(&count))
+			WHERE acceptance_status='ACCEPTED' AND inviter_user_id IS NULL AND encrypted_key='key'`).Scan(&count))
 		require.Equal(t, want, count)
 	}
 	checkAcceptedShares(1)
@@ -129,7 +129,7 @@ func TestGetPendingCollectionShares(t *testing.T) {
 	invite := func(ownerID, inviterID, recipientID int64) int64 {
 		t.Helper()
 		album := insertObjectTestCollection(t, db, ownerID)
-		_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+		_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, inviter_user_id,
 			acceptance_status, encrypted_key, role_type, shared_at, updation_time)
 			VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album, ownerID, recipientID, inviterID)
 		require.NoError(t, err)
@@ -205,7 +205,7 @@ func TestRespondToCollectionShareRequest(t *testing.T) {
 	invite := func(inviterID, recipientID int64) int64 {
 		t.Helper()
 		album := insertObjectTestCollection(t, db, owner)
-		_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+		_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, inviter_user_id,
 			acceptance_status, encrypted_key, role_type, shared_at, updation_time)
 			VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album, owner, recipientID, inviterID)
 		require.NoError(t, err)
@@ -272,7 +272,7 @@ func TestAutoAcceptRequiresMatchingActiveShare(t *testing.T) {
 		t.Helper()
 		id := insertObjectTestCollection(t, db, owner)
 		insertObjectTestCollectionShare(t, db, id, owner, user)
-		_, err := db.Exec(`UPDATE collection_shares SET invited_by_user_id = $1 WHERE collection_id = $2`, inviter, id)
+		_, err := db.Exec(`UPDATE collection_shares SET inviter_user_id = $1 WHERE collection_id = $2`, inviter, id)
 		require.NoError(t, err)
 		return id
 	}
@@ -303,7 +303,7 @@ func TestRespondToCollectionShareRequestRollsBackBatch(t *testing.T) {
 	for _, id := range ids {
 		insertObjectTestCollectionShare(t, db, id, owner, recipient)
 	}
-	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1 WHERE to_user_id = $2`, owner, recipient)
+	_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', inviter_user_id = $1 WHERE to_user_id = $2`, owner, recipient)
 	require.NoError(t, err)
 	_, err = db.Exec(`UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, int64(math.MaxInt64), ids[1])
 	require.NoError(t, err)
@@ -368,7 +368,7 @@ func TestDeleteUserWithdrawsPendingInvitationsAndClearsPreferences(t *testing.T)
 	pending := insertObjectTestCollection(t, db, owner)
 	accepted := insertObjectTestCollection(t, db, owner)
 	direct := insertObjectTestCollection(t, db, owner)
-	_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+	_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, inviter_user_id,
 		acceptance_status, encrypted_key, role_type, shared_at, updation_time) VALUES
 		($1, $4, $5, $6, 'PENDING', 'key', 'VIEWER', 1, 1),
 		($2, $4, $5, $6, 'ACCEPTED', 'key', 'VIEWER', 1, 1),
@@ -449,7 +449,7 @@ func TestGetRecipientsRequiringAcceptance(t *testing.T) {
 	require.ErrorIs(t, err, sql.ErrTxDone)
 }
 
-func TestPhotoShareTrustUsesActualInviter(t *testing.T) {
+func TestPhotoShareTrustRequiresPreMigrationShare(t *testing.T) {
 	_, db, owner := setupCollectionMembershipTest(t)
 	admin := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "admin@example.com", CreationTime: 1})
 	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "recipient@example.com", CreationTime: 1})
@@ -472,25 +472,49 @@ func TestPhotoShareTrustUsesActualInviter(t *testing.T) {
 	check(recipient, owner, true)
 	check(admin, recipient, true)
 
-	_, err = tx.Exec(`UPDATE collection_shares SET invited_by_user_id = $1 WHERE to_user_id = $2`, admin, recipient)
+	_, err = tx.Exec(`UPDATE collection_shares SET inviter_user_id = $1 WHERE to_user_id = $2`, admin, recipient)
 	require.NoError(t, err)
-	check(admin, recipient, false)
+	check(admin, recipient, true)
 	check(owner, recipient, true)
 
-	_, err = tx.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING' WHERE to_user_id = $1`, recipient)
+	_, err = tx.Exec(`UPDATE collection_shares SET inviter_user_id = NULL, acceptance_status = 'PENDING' WHERE to_user_id = $1`, recipient)
 	require.NoError(t, err)
-	check(admin, recipient, true)
+	check(owner, recipient, true)
 	_, err = tx.Exec(`UPDATE collection_shares SET acceptance_status = 'ACCEPTED', is_deleted = TRUE WHERE to_user_id = $1`, recipient)
 	require.NoError(t, err)
-	check(admin, recipient, true)
+	check(owner, recipient, true)
 	_, err = tx.Exec(`UPDATE collection_shares SET is_deleted = FALSE WHERE to_user_id = $1`, recipient)
 	require.NoError(t, err)
 	_, err = tx.Exec(`UPDATE collections SET is_deleted = TRUE WHERE collection_id = $1`, album)
 	require.NoError(t, err)
-	check(admin, recipient, true)
+	check(owner, recipient, true)
 	_, err = tx.Exec(`UPDATE collections SET is_deleted = FALSE, app = 'locker' WHERE collection_id = $1`, album)
 	require.NoError(t, err)
-	check(admin, recipient, true)
+	check(owner, recipient, true)
+}
+
+func TestPhotoShareAutoAcceptFuture(t *testing.T) {
+	collections, db, owner := setupCollectionMembershipTest(t)
+	recipient := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 2, Email: "recipient@example.com", CreationTime: 1})
+	markInternalRecipient(t, db, recipient)
+	share := func(wantAccepted bool) int64 {
+		t.Helper()
+		album := insertObjectTestCollection(t, db, owner)
+		accepted, err := collections.Share(album, owner, recipient, "share-key", "", ente.VIEWER, 2, owner, true, false)
+		require.NoError(t, err)
+		require.Equal(t, wantAccepted, accepted)
+		return album
+	}
+
+	first := share(false)
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, owner, []int64{first}, true, false))
+	active, err := collections.GetCollectionIDsSharedWithUser(recipient)
+	require.NoError(t, err)
+	require.Equal(t, []int64{first}, active)
+
+	second := share(false)
+	require.NoError(t, collections.RespondToCollectionShareRequest(t.Context(), recipient, owner, []int64{second}, true, true))
+	share(true)
 }
 
 func markInternalRecipient(t *testing.T, db *sql.DB, userID int64) {

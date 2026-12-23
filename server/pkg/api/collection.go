@@ -70,12 +70,12 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 	readerPQPublicKey := h.Controller.ReaderPQPublicKey(userID)
 	response := gin.H{}
 	if app == ente.Photos && c.FullPath() == "/collections/v2" && c.Query("includePendingShares") == "true" {
-		pending, err := h.Controller.GetPendingCollectionShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
+		pendingShares, err := h.Controller.GetPendingCollectionShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
 		if err != nil {
 			handler.Error(c, stacktrace.Propagate(err, "Failed to get pending shares"))
 			return
 		}
-		response["pendingShares"] = pending
+		response["pendingShares"] = pendingShares
 	}
 	ownedCollections, err := h.Controller.GetOwnedV2(userID, sinceTime, app, nil)
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 )
 
 func getRecipientsRequiringAcceptance(ctx context.Context, tx *sql.Tx, inviterID int64, recipientIDs []int64) ([]int64, error) {
-	var pending pq.Int64Array
+	var pendingRecipientIDs pq.Int64Array
 	err := tx.QueryRowContext(ctx, `
 		SELECT ARRAY(
 			SELECT r.user_id FROM remote_store r
@@ -29,12 +29,12 @@ func getRecipientsRequiringAcceptance(ctx context.Context, tx *sql.Tx, inviterID
 			AND NOT EXISTS (
 				SELECT 1 FROM collection_shares cs
 				JOIN collections c USING (collection_id)
-				WHERE cs.to_user_id = r.user_id AND COALESCE(cs.invited_by_user_id, cs.from_user_id) = $1
+				WHERE cs.to_user_id = r.user_id AND cs.from_user_id = $1 AND cs.inviter_user_id IS NULL
 					AND cs.acceptance_status = 'ACCEPTED' AND NOT cs.is_deleted
 					AND c.app = 'photos' AND NOT c.is_deleted
 			)
-		)`, inviterID, pq.Array(recipientIDs), string(ente.IsInternalUser)).Scan(&pending)
-	return pending, stacktrace.Propagate(err, "")
+		)`, inviterID, pq.Array(recipientIDs), string(ente.IsInternalUser)).Scan(&pendingRecipientIDs)
+	return pendingRecipientIDs, stacktrace.Propagate(err, "")
 }
 
 func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context, recipientID int64) ([]ente.PendingCollectionShare, error) {
@@ -47,7 +47,7 @@ func (repo *CollectionRepository) GetPendingCollectionShares(ctx context.Context
 		FROM collection_shares cs
 		JOIN collections c ON c.collection_id = cs.collection_id
 		JOIN users owner ON owner.user_id = c.owner_id
-		JOIN users inviter ON inviter.user_id = cs.invited_by_user_id
+		JOIN users inviter ON inviter.user_id = cs.inviter_user_id
 		WHERE cs.to_user_id = $1 AND cs.acceptance_status = 'PENDING' AND NOT cs.is_deleted
 			AND EXISTS (SELECT 1 FROM remote_store WHERE user_id = $1 AND key_name = $2 AND key_value = 'true')
 			AND c.app = 'photos' AND NOT c.is_deleted
@@ -104,7 +104,7 @@ func (repo *CollectionRepository) RespondToCollectionShareRequest(
 			JOIN collections c USING (collection_id)
 			WHERE cs.to_user_id = $1
 				AND EXISTS (SELECT 1 FROM remote_store WHERE user_id = $1 AND key_name = $7 AND key_value = 'true')
-				AND cs.invited_by_user_id = $2
+				AND cs.inviter_user_id = $2
 				AND cs.collection_id = ANY($3)
 				AND (cs.acceptance_status = 'PENDING' OR ($6 AND cs.acceptance_status = 'ACCEPTED'))
 				AND NOT cs.is_deleted

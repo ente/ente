@@ -372,7 +372,7 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 		invite := func(status string, role ente.CollectionParticipantRole) int64 {
 			t.Helper()
 			id := createAlbum()
-			_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+			_, err := db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, inviter_user_id,
 				acceptance_status, encrypted_key, role_type, shared_at, updation_time)
 				VALUES ($1, $2, $3, $4, $5, 'original-key', $6, 1, 1)`, id, ownerID, memberID, adminID, status, role)
 			require.NoError(t, err)
@@ -408,7 +408,7 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, ente.ADMIN, *role)
 			var inviter, sharedAt int64
-			require.NoError(t, db.QueryRow(`SELECT invited_by_user_id, shared_at FROM collection_shares
+			require.NoError(t, db.QueryRow(`SELECT inviter_user_id, shared_at FROM collection_shares
 				WHERE collection_id = $1 AND to_user_id = $2`, id, memberID).Scan(&inviter, &sharedAt))
 			if status == "ACCEPTED" {
 				require.Equal(t, adminID, inviter)

@@ -179,7 +179,7 @@ func TestPendingShareKeysAndAccess(t *testing.T) {
 	classical := base64.StdEncoding.EncodeToString([]byte("album key"))
 	_, err = collectionRepo.Share(albumID, ownerID, shareeID, classical, "pq-key", ente.ADMIN, 2, ownerID, false, false)
 	require.NoError(t, err)
-	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
+	_, err = db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', inviter_user_id = $1
 		WHERE collection_id = $2`, ownerID, albumID)
 	require.NoError(t, err)
 

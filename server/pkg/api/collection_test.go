@@ -153,7 +153,7 @@ func TestGetV2PendingShareResponse(t *testing.T) {
 	const withPending = syncPath + "&includePendingShares=true"
 	require.JSONEq(t, `{"collections":[],"pendingShares":[]}`, get(withPending, ente.Photos))
 
-	_, err = db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, invited_by_user_id,
+	_, err = db.Exec(`INSERT INTO collection_shares(collection_id, from_user_id, to_user_id, inviter_user_id,
 		acceptance_status, encrypted_key, role_type, shared_at, updation_time)
 		VALUES ($1, $2, $3, $4, 'PENDING', 'share-key', 'VIEWER', 2, 3)`, album.ID, owner, recipient, admin)
 	require.NoError(t, err)

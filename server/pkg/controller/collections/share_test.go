@@ -446,7 +446,7 @@ func TestAutomaticShareLifecycle(t *testing.T) {
 	requireCollectionShareStatus(t, status, ente.CollectionShared, err)
 	var inviter int64
 	var acceptance string
-	require.NoError(t, db.QueryRow(`SELECT invited_by_user_id, acceptance_status FROM collection_shares
+	require.NoError(t, db.QueryRow(`SELECT inviter_user_id, acceptance_status FROM collection_shares
 		WHERE collection_id = $1 AND to_user_id = $2`, automaticCollectionID, shareeID).Scan(&inviter, &acceptance))
 	require.Equal(t, ownerID, inviter)
 	require.Equal(t, "ACCEPTED", acceptance)
@@ -593,7 +593,7 @@ func TestDirectSharePreservesInvitationOnRoleChange(t *testing.T) {
 		var sharedAt int64
 		require.NoError(t, db.QueryRow(`SELECT shared_at FROM collection_shares
 			WHERE collection_id = $1 AND from_user_id = $2 AND to_user_id = $3 AND NOT is_deleted
-			AND invited_by_user_id = $4 AND acceptance_status = $5 AND role_type = $6 AND encrypted_key = $7`,
+			AND inviter_user_id = $4 AND acceptance_status = $5 AND role_type = $6 AND encrypted_key = $7`,
 			id, owner, recipient, inviter, status, role, key).Scan(&sharedAt))
 		return sharedAt
 	}

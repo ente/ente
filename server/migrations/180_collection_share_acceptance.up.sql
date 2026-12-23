@@ -2,7 +2,7 @@ CREATE TYPE share_acceptance_status AS ENUM ('PENDING', 'ACCEPTED', 'DECLINED');
 
 ALTER TABLE collection_shares
     ADD COLUMN acceptance_status share_acceptance_status NOT NULL DEFAULT 'ACCEPTED',
-    ADD COLUMN invited_by_user_id BIGINT REFERENCES users(user_id) ON DELETE SET NULL;
+    ADD COLUMN inviter_user_id BIGINT REFERENCES users(user_id) ON DELETE SET NULL;
 
 CREATE TABLE collection_share_auto_accept (
     recipient_user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,

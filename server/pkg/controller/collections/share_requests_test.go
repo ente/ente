@@ -68,7 +68,7 @@ func TestAcceptCollectionShareRequestAutoAcceptFuture(t *testing.T) {
 		t.Helper()
 		id := createShareTestCollection(t, collectionRepo, owner)
 		addShareTestShare(t, collectionRepo, id, owner, recipient, ente.VIEWER)
-		_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', invited_by_user_id = $1
+		_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING', inviter_user_id = $1
 			WHERE collection_id = $2`, owner, id)
 		require.NoError(t, err)
 		return id

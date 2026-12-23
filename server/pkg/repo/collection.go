@@ -559,18 +559,18 @@ func (repo *CollectionRepository) Share(
 	defer tx.Rollback()
 	status := "ACCEPTED"
 	if checkInviterTrust {
-		pending, err := getRecipientsRequiringAcceptance(context, tx, inviterID, []int64{toUserID})
+		pendingRecipientIDs, err := getRecipientsRequiringAcceptance(context, tx, inviterID, []int64{toUserID})
 		if err != nil {
 			return false, stacktrace.Propagate(err, "")
 		}
-		if len(pending) > 0 {
+		if len(pendingRecipientIDs) > 0 {
 			status = "PENDING"
 		}
 	}
 	var accepted bool
 	err = tx.QueryRowContext(context, `INSERT INTO collection_shares AS cs
 			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key,
-			 role_type, updation_time, shared_at, invited_by_user_id, acceptance_status)
+			 role_type, updation_time, shared_at, inviter_user_id, acceptance_status)
 		VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $7, $8, $9)
 		ON CONFLICT (collection_id, from_user_id, to_user_id)
 		DO UPDATE SET
@@ -580,8 +580,8 @@ func (repo *CollectionRepository) Share(
 				THEN GREATEST(cs.role_type, EXCLUDED.role_type) ELSE EXCLUDED.role_type END,
 			shared_at = CASE WHEN cs.is_deleted OR ($10 AND cs.acceptance_status = 'PENDING')
 				THEN EXCLUDED.shared_at ELSE cs.shared_at END,
-			invited_by_user_id = CASE WHEN cs.is_deleted OR ($10 AND cs.acceptance_status = 'PENDING')
-				THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
+			inviter_user_id = CASE WHEN cs.is_deleted OR ($10 AND cs.acceptance_status = 'PENDING')
+				THEN EXCLUDED.inviter_user_id ELSE cs.inviter_user_id END,
 			acceptance_status = CASE WHEN cs.is_deleted OR $10 THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END
 		RETURNING acceptance_status = 'ACCEPTED'`,
 		collectionID, fromUserID, toUserID, encryptedKey, pqEncryptedKey, role, updationTime, inviterID, status, viaLink).Scan(&accepted)
@@ -632,18 +632,18 @@ func (repo *CollectionRepository) BatchShare(
 	}
 	defer tx.Rollback()
 
-	var pending []int64
+	var pendingRecipientIDs []int64
 	if checkInviterTrust {
-		pending, err = getRecipientsRequiringAcceptance(ctx, tx, inviterID, toUserIDs)
+		pendingRecipientIDs, err = getRecipientsRequiringAcceptance(ctx, tx, inviterID, toUserIDs)
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
 	}
-	var accepted pq.Int64Array
+	var acceptedRecipientIDs pq.Int64Array
 	err = tx.QueryRowContext(ctx, `WITH saved AS (
 		INSERT INTO collection_shares AS cs
 			(collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key,
-			 role_type, updation_time, shared_at, invited_by_user_id, acceptance_status)
+			 role_type, updation_time, shared_at, inviter_user_id, acceptance_status)
 		SELECT $1, $2, input.to_user_id, NULLIF(input.encrypted_key, ''), NULLIF(input.pq_encrypted_key, ''),
 			input.role, $3, $3, $8,
 			(CASE WHEN input.to_user_id = ANY($9) THEN 'PENDING' ELSE 'ACCEPTED' END)::share_acceptance_status
@@ -656,7 +656,7 @@ func (repo *CollectionRepository) BatchShare(
 			updation_time = EXCLUDED.updation_time,
 			role_type = EXCLUDED.role_type,
 			shared_at = CASE WHEN cs.is_deleted THEN EXCLUDED.shared_at ELSE cs.shared_at END,
-			invited_by_user_id = CASE WHEN cs.is_deleted THEN EXCLUDED.invited_by_user_id ELSE cs.invited_by_user_id END,
+			inviter_user_id = CASE WHEN cs.is_deleted THEN EXCLUDED.inviter_user_id ELSE cs.inviter_user_id END,
 			acceptance_status = CASE WHEN cs.is_deleted THEN EXCLUDED.acceptance_status ELSE cs.acceptance_status END
 		RETURNING to_user_id, acceptance_status
 	)
@@ -669,8 +669,8 @@ func (repo *CollectionRepository) BatchShare(
 		pq.Array(roles),
 		pq.Array(pqEncryptedKeys),
 		inviterID,
-		pq.Array(pending),
-	).Scan(&accepted)
+		pq.Array(pendingRecipientIDs),
+	).Scan(&acceptedRecipientIDs)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -690,7 +690,7 @@ func (repo *CollectionRepository) BatchShare(
 	if err := tx.Commit(); err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	return accepted, nil
+	return acceptedRecipientIDs, nil
 }
 
 // ShareAutomatically creates a share without modifying a prior share.
@@ -715,7 +715,7 @@ func (repo *CollectionRepository) ShareAutomatically(
 
 	result, err := tx.ExecContext(ctx, `INSERT INTO collection_shares(
 			collection_id, from_user_id, to_user_id, encrypted_key, pq_encrypted_key, updation_time,
-			role_type, shared_at, invited_by_user_id, acceptance_status
+			role_type, shared_at, inviter_user_id, acceptance_status
 		) VALUES($1, $2, $3, NULLIF($4, ''), NULLIF($8, ''), $5, $6, $7, $2, 'ACCEPTED')
 		ON CONFLICT (collection_id, from_user_id, to_user_id)
 		DO NOTHING
