@@ -1,5 +1,13 @@
 {
   "allCleanedUp": "Alles aufgeräumt!",
+  "collectionCount": "{count, plural, one{{count} Sammlung} other{{count} Sammlungen}}",
+  "@collectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "bringMemoriesTogether": "Führe deine Erinnerungen zusammen",
   "@bringMemoriesTogether": {
     "description": "Title on the Local Gallery photo permission screen"
@@ -40,6 +48,15 @@
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
+  "thenAndNowYearsApart": "{count, plural, one{{count} Jahr Abstand} other{{count} Jahre Abstand}}",
+  "@thenAndNowYearsApart": {
+    "description": "Time between the two photos in a Then & now memory",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "thenAndNowInPlace": "{place}, damals & heute",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
@@ -74,7 +91,7 @@
     }
   },
   "accountRecovery": "Kontowiederherstellung",
-  "accountSetupIncompleteCreateAccount": "Kontoeinrichtung unvollständig. Erstellen Sie ein Konto, um die Einrichtung abzuschließen.",
+  "accountSetupIncompleteCreateAccount": "Kontoeinrichtung unvollständig. Erstelle ein Konto, um die Einrichtung abzuschließen.",
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
@@ -344,8 +361,8 @@
     "description": "Description of app lock feature"
   },
   "appLockNotEnabled": "App-Sperre nicht aktiviert",
-  "appLockNotEnabledDescription": "Bitte aktivieren Sie die App-Sperre über Sicherheit > App-Sperre",
-  "appLockOfflineModeWarning": "Sie haben sich dazu entschieden, ohne Sicherungen fortzufahren. Wenn Sie Ihre App-Sperre vergessen, können Sie nicht mehr auf Ihre Daten zugreifen.",
+  "appLockNotEnabledDescription": "Bitte aktiviere die App-Sperre über Sicherheit > App-Sperre",
+  "appLockOfflineModeWarning": "Du hast dich dazu entschieden, ohne Sicherungen fortzufahren. Wenn du deine App-Sperre vergisst, kannst du nicht mehr auf deine Daten zugreifen.",
   "apply": "Anwenden",
   "applyCodeTitle": "Code nutzen",
   "appstoreSubscription": "AppStore Abo",
@@ -416,6 +433,10 @@
       }
     }
   },
+  "authStartupErrorMessage": "Beim Starten von Ente Auth ist ein Fehler aufgetreten. Bitte versuche es erneut. Falls das Problem weiterhin besteht, kopiere die Fehlerdetails und sende sie an support@ente.com.",
+  "authStartupErrorTitle": "Ente Auth konnte nicht gestartet werden",
+  "authStartupKeyringErrorMessage": "Ente Auth konnte nicht auf den Schlüsselbund deines Systems zugreifen. Entsperre oder starte deinen Schlüsselbunddienst (z. B. GNOME Keyring oder KWallet) oder überprüfe die App, die den Secret Service deines Desktops bereitstellt, und versuche es dann erneut.",
+  "authStartupRetryFailed": "Start weiterhin nicht möglich. Bitte versuche es erneut.",
   "authToChangeEmailVerificationSetting": "Bitte authentifiziere dich, um die E-Mail-Verifizierung zu ändern",
   "authToChangeLockscreenSetting": "Bitte authentifiziere dich, um die Sperrbildschirmeinstellung zu ändern",
   "authToChangeYourEmail": "Bitte authentifiziere dich, um deine E-Mail-Adresse zu ändern",
@@ -429,7 +450,7 @@
   "authToSetBackupPassword": "Authentifizieren, um Sicherungskennwort zu setzen",
   "authToUpdateBackupPassword": "Authentifizieren, um Sicherungspasswort zu aktualisieren",
   "authToViewPasskey": "Bitte authentifizieren, um deinen Passkey zu sehen",
-  "authToViewPasskeyGeneric": "Bitte authentifizieren, um Ihren Passkey zu sehen",
+  "authToViewPasskeyGeneric": "Bitte authentifiziere dich, um deinen Passkey zu sehen",
   "authToViewSecrets": "Bitte authentifizieren, um deine Geheimnisse anzuzeigen",
   "@authToViewSecrets": {
     "description": "Message prompting authentication to view secrets"
@@ -479,7 +500,7 @@
   "@backupLatestPhotos": {
     "description": "Button on the photo permission screen that backs up only recent photos"
   },
-  "backupLocationChoiceDescription": "Wo möchten sie ihre Backups speichern?",
+  "backupLocationChoiceDescription": "Wo möchtest du deine Sicherungen speichern?",
   "backupMode": "Sicherungsmodus",
   "backupModeBackingUpItems": "{count, plural, one{Sichere ein Element} other{Sichere {formattedCount} Elemente}}",
   "@backupModeBackingUpItems": {
@@ -598,7 +619,7 @@
   "canNotOpenTitle": "Album kann nicht geöffnet werden",
   "cannotUpdateRecoveryTime": "Wiederherstellungszeit kann nicht aktualisiert werden",
   "cannotUpdateRecoveryTimeMessage": "Wiederherstellungszeit kann nicht geändert werden, während eine aktive Wiederherstellungssitzung existiert. Bitte ablehnen oder warten, bis die Wiederherstellung abgeschlossen ist.",
-  "canOnlyCreateLinkForFilesOwnedByYou": "Sie können nur Links für Dateien erstellen, die Ihnen gehören",
+  "canOnlyCreateLinkForFilesOwnedByYou": "Du kannst nur Links für Dateien erstellen, die dir gehören",
   "canOnlyRemoveFilesOwnedByYou": "Du kannst nur Dateien entfernen, die dir gehören",
   "castAlbum": "Album übertragen",
   "castInstruction": "Besuche {castUrl} auf dem Gerät, das du verbinden möchtest.",
@@ -789,7 +810,7 @@
   },
   "confirmPlanChange": "Aboänderungen bestätigen",
   "confirmRecoveryKey": "Wiederherstellungsschlüssel bestätigen",
-  "confirmUpdatingkey": "Sind Sie sich sicher, dass Sie den geheimen Schlüssel bearbeiten wollen?",
+  "confirmUpdatingkey": "Bist du sicher, dass du den geheimen Schlüssel aktualisieren möchtest?",
   "confirmYourRecoveryKey": "Wiederherstellungsschlüssel bestätigen",
   "congratulations": "Herzlichen Glückwunsch!",
   "connectToDevice": "Mit Gerät verbinden",
@@ -830,6 +851,7 @@
     "description": "Button to copy email address to clipboard"
   },
   "copyEmbedHtml": "Einzubettendes HTML kopieren",
+  "copyErrorDetails": "Fehlerdetails kopieren",
   "copyLink": "Link kopieren",
   "copyPageText": "Text der Seite kopieren",
   "copyText": "Text kopieren",
@@ -1023,7 +1045,7 @@
   "deleteAlbumsDialogBody": "Damit werden alle leeren Alben gelöscht. Dies ist nützlich, wenn du das Durcheinander in deiner Albenliste verringern möchtest.",
   "deleteAll": "Alle löschen",
   "deleteCodeAuthMessage": "Authentifizieren, um Code zu löschen",
-  "deleteCodeMessage": "Sind Sie sicher, dass Sie diesen Code löschen wollen? Diese Aktion ist unumkehrbar.",
+  "deleteCodeMessage": "Bist du sicher, dass du diesen Code löschen möchtest? Diese Aktion ist unumkehrbar.",
   "deleteCodeTitle": "Code löschen?",
   "deleteCollectionDialogBody": "{collectionName} wird endgültig gelöscht.",
   "@deleteCollectionDialogBody": {
@@ -1152,7 +1174,7 @@
   "deleteSuggestions": "Vorschläge löschen",
   "deleteSuggestionsDesc": "Zur Löschung vorgeschlagene Elemente anzeigen",
   "deleteSuggestionSent": "Löschvorschlag gesendet",
-  "deleteTagMessage": "Sind Sie sicher, dass Sie dieses Tag löschen wollen? Diese Aktion ist unumkehrbar.",
+  "deleteTagMessage": "Bist du sicher, dass du dieses Tag löschen möchtest? Diese Aktion ist unumkehrbar.",
   "deleteTagTitle": "Tag löschen?",
   "deleteUnparseableCodeMessage": "Dadurch wird dieser Code dauerhaft aus Auth gelöscht. Er wird nicht in den Papierkorb verschoben.",
   "deleteUnparseableCodeTitle": "Nicht verarbeitbaren Code löschen?",
@@ -1195,7 +1217,7 @@
   "digits": "Ziffern",
   "disableBackup": "Sicherung deaktivieren",
   "disableDownloadWarningBody": "Zuschauer können weiterhin Screenshots oder mit anderen externen Programmen Kopien der Bilder machen.",
-  "disableDownloadWarningTitle": "Bitte beachten Sie:",
+  "disableDownloadWarningTitle": "Bitte beachte",
   "disableLinkMessage": "Der öffentliche Link zum Zugriff auf \"{albumName}\" wird entfernt.",
   "@disableLinkMessage": {
     "placeholders": {
@@ -1248,7 +1270,7 @@
   },
   "dontHaveAnAccount": "Kein Konto vorhanden?",
   "dontSave": "Nicht speichern",
-  "doubleTapToViewHiddenCode": "Sie können auf einen Eintrag doppelt tippen, um den Code anzuzeigen",
+  "doubleTapToViewHiddenCode": "Du kannst doppelt auf einen Eintrag tippen, um den Code anzuzeigen",
   "download": "Herunterladen",
   "downloadApplicationUpdate": "Aktualisierung herunterladen",
   "downloadDecryptionFailedMessage": "Dieses Element konnte nicht heruntergeladen werden. Bitte kontaktiere uns, damit wir helfen können.",
@@ -1421,7 +1443,7 @@
   "@emailNotRegistered": {
     "description": "Error message when email is not registered"
   },
-  "emailUsMessage": "Bitte senden Sie uns eine E-Mail an {email}",
+  "emailUsMessage": "Bitte sende uns eine E-Mail an {email}",
   "@emailUsMessage": {
     "placeholders": {
       "email": {
@@ -1429,7 +1451,7 @@
       }
     }
   },
-  "emailVerificationEnableWarning": "Um zu vermeiden, versehentlich aus Ihrem Konto ausgesperrt zu werden, stellen Sie sicher, dass Sie den Zwei-Faktor-Authentifizierungscode für Ihr E-Mail-Konto außerhalb von Ente Auth speichern, bevor Sie die E-Mail-Verifizierung aktivieren.",
+  "emailVerificationEnableWarning": "Um zu vermeiden, dass du aus deinem Konto ausgesperrt wirst, speichere eine Kopie des 2FA-Codes für dein E-Mail-Konto außerhalb von Ente Auth, bevor du die E-Mail-Verifizierung aktivierst.",
   "emailVerificationToggle": "E-Mail-Verifizierung",
   "emailYourLogs": "Deine Protokolle per E-Mail senden",
   "@emailYourLogs": {
@@ -1448,7 +1470,7 @@
   "emptyTrashQuestion": "Papierkorb leeren?",
   "enable": "Aktivieren",
   "enableAutomaticBackups": "Automatische Sicherungen",
-  "enableBackupsIosInstruction": "Um Sicherungen auf iOS zu aktivieren, wählen Sie einen Ordner in Dateien (zum Beispiel \"Auf meinem iPhone\").",
+  "enableBackupsIosInstruction": "Um Sicherungen auf iOS zu aktivieren, wähle einen Ordner in Dateien (zum Beispiel \"Auf meinem iPhone\").",
   "enableComment": "Kommentare und Reaktionen",
   "enableDownloadsToAllowJoining": "Aktiviere Downloads, um das Beitreten zu ermöglichen.",
   "enabled": "Aktiviert",
@@ -1491,7 +1513,7 @@
   "enterAValidEmailAddress": "Gib eine gültige E-Mail-Adresse ein",
   "enterCode": "Code eingeben",
   "enterCodeDescription": "Gib den Code deines Freundes ein, damit sie beide kostenlosen Speicherplatz erhalten",
-  "enterCodeHint": "Geben Sie den 6-stelligen Code \naus Ihrer Authentifikator-App ein.",
+  "enterCodeHint": "Gib den 6-stelligen Code\naus deiner Authentifikator-App ein.",
   "@enterCodeHint": {
     "description": "Hint for entering 2FA code"
   },
@@ -1522,7 +1544,7 @@
   "@enterPasswordToEncrypt": {
     "description": "Prompt to enter password for encryption"
   },
-  "enterRecoveryKeyHint": "Geben Sie Ihren Wiederherstellungsschlüssel ein",
+  "enterRecoveryKeyHint": "Gib deinen Wiederherstellungsschlüssel ein",
   "@enterRecoveryKeyHint": {
     "description": "Hint for entering recovery key"
   },
@@ -1534,7 +1556,7 @@
   },
   "enterValidEmail": "Bitte gib eine gültige E-Mail-Adresse ein.",
   "enterValidEmailDetailed": "Diese E-Mail-Adresse scheint nicht gültig zu sein. Bitte gib eine gültige E-Mail-Adresse ein",
-  "enterYourNewEmailAddress": "Geben Sie Ihre neue E-Mail-Adresse ein",
+  "enterYourNewEmailAddress": "Gib deine neue E-Mail-Adresse ein",
   "enterYourPassword": "Dein Kennwort eingeben",
   "enterYourPasswordHint": "Gib dein Kennwort ein",
   "@enterYourPasswordHint": {
@@ -2052,7 +2074,7 @@
       "name": {}
     }
   },
-  "hintForDesktop": "Klicken Sie mit der rechten Maustaste auf einen Code zum Bearbeiten oder Entfernen.",
+  "hintForDesktop": "Klicke mit der rechten Maustaste auf einen Code, um ihn zu bearbeiten oder zu entfernen.",
   "hintForMobile": "Lange auf einen Code drücken, um ihn zu bearbeiten oder zu entfernen.",
   "historicSites": "Echos der Geschichte",
   "homeEmptyStateLegacyDescription": "Richte dein digitales Erbe ein, damit deine Liebsten in deiner Abwesenheit auf wichtige Informationen zugreifen können",
@@ -2124,10 +2146,10 @@
   "importAndOTPGuide": "Exportiere deine Datensicherung aus andOTP über die Option \"Datensicherung\" in den Einstellungen. \n\nWenn deine Datensicherung verschlüsselt ist, musst du das Datensicherungs-Kennwort eingeben, um sie zu entschlüsseln.",
   "important": "Wichtig",
   "importantNotSupportedForSharedFiles": "Wichtig wird für geteilte Dateien nicht unterstützt",
-  "importBitwardenGuide": "Verwenden Sie die Option \"Tresor exportieren\" innerhalb der Bitwarden Tools und importieren Sie die unverschlüsselte JSON-Datei.",
+  "importBitwardenGuide": "Verwende die Option \"Tresor exportieren\" innerhalb der Bitwarden Tools und importiere die unverschlüsselte JSON-Datei.",
   "importCodeDelimiterInfo": "Codes können in einer neuen Zeile stehen oder durch ein Komma getrennt sein",
   "importCodes": "Codes importieren",
-  "importEnteEncGuide": "Wählen Sie die von Ente exportierte, verschlüsselte JSON-Datei",
+  "importEnteEncGuide": "Wähle die von Ente exportierte, verschlüsselte JSON-Datei",
   "importEnterSetupKey": "Einen Setup-Schlüssel eingeben",
   "importFailureDesc": "Die ausgewählte Datei konnte nicht verarbeitet werden.",
   "importFileTooLarge": "Die ausgewählte Datei ist zu groß. Maximale Größe: {size}.",
@@ -2151,13 +2173,13 @@
     }
   },
   "importGoogleAuthGuide": "Exportiere deine Konten aus Google Authenticator über die Option \"Konten übertragen\" in einen QR-Code. Scanne dann den QR-Code oder importiere ihn aus einem Bild.",
-  "importInstruction": "Bitte wählen Sie eine Datei die Codes in folgendem Format beinhaltet",
+  "importInstruction": "Bitte wähle eine Datei, die eine Liste deiner Codes im folgenden Format enthält",
   "importLabel": "Importieren",
-  "importLastpassGuide": "Verwenden Sie die Option \"Konten übertragen → Konten in Datei exportieren\" in den Lastpass Authenticator Einstellungen. \nImportieren Sie anschließend die heruntergeladene JSON-Datei.",
+  "importLastpassGuide": "Verwende die Option \"Konten übertragen → Konten in Datei exportieren\" in den Lastpass Authenticator Einstellungen.\nImportiere anschließend die heruntergeladene JSON-Datei.",
   "importOpenAuthenticatorGuide": "Verwende die Optionen unter \"Backups\" in den Einstellungen von Open Authenticator, um eine Sicherung zu erstellen, und teile oder exportiere sie dann.\n\nDu musst das Sicherungspasswort eingeben, das du beim Erstellen festgelegt hast.",
   "importOtpAuthGuide": "Exportiere eine verschlüsselte Sicherung aus OTP Auth und wähle dann die .otpauthdb- oder .otpauthdp-Datei aus. Exporte einzelner Konten als .otpauth werden ebenfalls unterstützt.",
   "importProtonAuthGuide": "Verwende die Option \"Exportieren\" in den Einstellungen von Proton Authenticator, um deine Codes zu exportieren.\n\nWenn dein Export passwortgeschützt ist, musst du das Passwort zum Entschlüsseln eingeben.",
-  "importRaivoGuide": "Verwenden Sie die Option \"Export OTPs to Zip archive\" in den Einstellungen von Raivo.\n\nEntpacken Sie die Zip-Datei und importieren Sie die JSON-Datei.",
+  "importRaivoGuide": "Verwende die Option \"Export OTPs to Zip archive\" in den Einstellungen von Raivo.\n\nEntpacke die Zip-Datei und importiere die JSON-Datei.",
   "importSelectAppExport": "{appName} Exportdatei auswählen",
   "@importSelectAppExport": {
     "placeholders": {
@@ -2165,7 +2187,7 @@
     }
   },
   "importSelectJsonFile": "JSON-Datei auswählen",
-  "importSuccessDesc": "Sie haben {count} Codes importiert!",
+  "importSuccessDesc": "Du hast {count} Codes importiert!",
   "@importSuccessDesc": {
     "placeholders": {
       "count": {
@@ -2204,7 +2226,7 @@
     "description": "Insecure device warning title"
   },
   "invalidEmailAddress": "Ungültige E-Mail-Adresse",
-  "invalidEmailMessage": "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
+  "invalidEmailMessage": "Bitte gib eine gültige E-Mail-Adresse ein.",
   "@invalidEmailMessage": {
     "description": "Message for invalid email error dialog"
   },
@@ -2245,7 +2267,7 @@
   "@ok": {
     "description": "Generic OK button label"
   },
-  "iosOnMyDeviceNotSupported": "\"Auf meinem iPhone\" kann nicht direkt verwendet werden. Bitte wählen oder erstellen Sie einen Ordner darin.",
+  "iosOnMyDeviceNotSupported": "\"Auf meinem iPhone\" kann nicht direkt verwendet werden. Bitte wähle oder erstelle einen Ordner darin.",
   "itemCount": "{count, plural, one{{count} Objekt} other{{count} Objekte}}",
   "@itemCount": {
     "placeholders": {
@@ -2297,6 +2319,10 @@
   "keepEnteOpenUntilVideoIsReady": "Halte Ente offen, bis dein Video fertig ist",
   "keepOffline": "Offline behalten",
   "keepPhotos": "Fotos behalten",
+  "keepTheAppOpenUntilVideoIsReady": "Lass die App geöffnet, bis dein Video fertig ist",
+  "@keepTheAppOpenUntilVideoIsReady": {
+    "description": "Shown under 'Creating your video' while a memory is being turned into a video to share. The video is made on the device, so the person needs to stay in the app until it is ready. 'The app' means Ente Photos."
+  },
   "kiloMeterUnit": "km",
   "lakeside": "Ruhe am See",
   "language": "Sprache",
@@ -2567,7 +2593,7 @@
   "loadingGallery": "Lade Galerie …",
   "loadingModel": "Lade Modelle herunter...",
   "loadingYourPhotos": "Lade deine Fotos...",
-  "localBackupDailyManualCopy": "Erstellt eine lokale Sicherung pro Tag, wenn Sie die App öffnen. Verwenden Sie \"Jetzt sichern\", um eine manuelle Sicherung durchzuführen. Sicherungen bleiben bis zu 5 Dateien erhalten.",
+  "localBackupDailyManualCopy": "Erstellt eine lokale Sicherung pro Tag, wenn du die App öffnest. Verwende \"Jetzt sichern\", um eine manuelle Sicherung durchzuführen. Es werden bis zu 5 Sicherungsdateien aufbewahrt.",
   "localBackupSidebarTitle": "Lokale Sicherung",
   "localGallery": "Lokale Galerie",
   "localIndexing": "Lokale Verarbeitung",
@@ -2616,14 +2642,14 @@
   },
   "loginToEnte": "Bei Ente anmelden",
   "loginToExistingAccount": "Bei bestehendem Konto anmelden",
-  "loginWithAuthAccount": "Mit Ihrem Auth Account anmelden",
+  "loginWithAuthAccount": "Mit deinem Auth-Konto anmelden",
   "loginWithTOTP": "Mit TOTP anmelden",
   "@loginWithTOTP": {
     "description": "Login with TOTP button label"
   },
   "logout": "Ausloggen",
   "logs": "Protokolle",
-  "logsDialogBody": "Dies wird über Logs gesendet, um uns zu helfen, Ihr Problem zu beheben. Bitte beachten Sie, dass Dateinamen aufgenommen werden, um Probleme mit bestimmten Dateien zu beheben.",
+  "logsDialogBody": "Dies sendet Protokolle, um uns bei der Behebung deines Problems zu helfen. Bitte beachte, dass Dateinamen enthalten sind, um Probleme mit bestimmten Dateien nachvollziehen zu können.",
   "@logsDialogBody": {
     "description": "Body text for the logs dialog explaining what will be sent"
   },
@@ -2648,6 +2674,8 @@
   "@magic": {
     "description": "Section header for magic search results"
   },
+  "makeAPhotobook": "Fotobuch erstellen",
+  "makeYourBook": "Erstelle dein Buch",
   "manageDeviceStorage": "Geräte-Cache verwalten",
   "manageDeviceStorageDesc": "Lokalen Speicher überprüfen und leeren",
   "manageFamily": "Familiengruppe verwalten",
@@ -2690,6 +2718,7 @@
   "memoriesReadyNotificationTitle": "Entdecke deine Erinnerungen wieder ✨",
   "memoriesReadyNotificationBody": "Für dich zusammengestellt, auf deinem Handy",
   "memoriesWidgetDesc": "Wähle die Arten von Erinnerungen, die du auf der Startseite sehen möchtest.",
+  "memoryCollage": "Erinnerungscollage",
   "memoryCount": "{count, plural, =0{keine Erinnerungen} one{{formattedCount} Erinnerung} other{{formattedCount} Erinnerungen}}",
   "@memoryCount": {
     "description": "The text to display the number of memories",
@@ -2849,7 +2878,7 @@
       "count": {}
     }
   },
-  "moveMultipleToTrashMessage": "Sind Sie sich sicher, dass Sie {count} Item(s) in den Papierkorb verschieben möchten?",
+  "moveMultipleToTrashMessage": "Bist du sicher, dass du {count} Element(e) in den Papierkorb verschieben möchtest?",
   "@moveMultipleToTrashMessage": {
     "placeholders": {
       "count": {}
@@ -2871,11 +2900,11 @@
       }
     }
   },
-  "networkConnectionRefusedErr": "Ente ist im Moment nicht erreichbar. Bitte versuchen Sie es später erneut. Sollte das Problem bestehen bleiben, wenden Sie sich bitte an den Support.",
+  "networkConnectionRefusedErr": "Ente ist im Moment nicht erreichbar. Bitte versuche es später erneut. Sollte das Problem bestehen bleiben, wende dich bitte an den Support.",
   "@networkConnectionRefusedErr": {
     "description": "Error message shown when the app cannot connect to Ente due to connection refused"
   },
-  "networkHostLookUpErr": "Ente ist im Moment nicht erreichbar. Bitte überprüfen Sie Ihre Netzwerkeinstellungen. Sollte das Problem bestehen bleiben, wenden Sie sich bitte an den Support.",
+  "networkHostLookUpErr": "Ente ist im Moment nicht erreichbar. Bitte überprüfe deine Netzwerkeinstellungen. Sollte das Problem bestehen bleiben, wende dich bitte an den Support.",
   "@networkHostLookUpErr": {
     "description": "Error message shown when the app cannot connect to Ente due to network host lookup failure"
   },
@@ -3036,7 +3065,7 @@
   "offlineHomeSignupBannerDescription": "Verschlüsselte Sicherungen an zwei Orten, um deine Erinnerungen sicher zu halten.",
   "offlineHomeSignupBannerTitle": "Schütze deine Erinnerungen für immer",
   "offlineKeyUnavailableMessage": "Ente Auth hat keinen Zugriff auf den Schlüssel für deine Offline-Codes.",
-  "offlineModeWarning": "Sie haben sich dafür entschieden, ohne Sicherungen fortzufahren. Bitte führen Sie manuelle Sicherungen durch, um sicherzustellen, dass Ihre Codes sicher sind.",
+  "offlineModeWarning": "Du hast dich dafür entschieden, ohne Sicherungen fortzufahren. Bitte führe manuelle Sicherungen durch, um sicherzustellen, dass deine Codes sicher sind.",
   "offlineNameFaceBannerSubtitle": "Melde dich an, sie zu markieren und ihre Fotos später leicht zu finden.",
   "offlineNameFaceBannerTitle": "Gib diesem Gesicht einen Namen",
   "offlineSettingsBannerDesc": "Zero-Knowledge-Verschlüsselung bedeutet, dass deine Erinnerung deine bleiben.",
@@ -3086,11 +3115,13 @@
   "openFile": "Datei öffnen",
   "openInAnotherApp": "In einer anderen App öffnen",
   "openLink": "Link öffnen",
+  "openLogsFolder": "Protokollordner öffnen",
   "openSettings": "Einstellungen öffnen",
   "openstreetmapContributors": "OpenStreetMap-Beitragende",
   "optionalAsShortAsYouLike": "Bei Bedarf auch so kurz wie du willst...",
   "organization": "Organisation",
   "organizationDesc": "Sammlungen, Favoriten, Suche und Möglichkeiten, Elemente geordnet zu halten",
+  "originals": "Originale",
   "orRemoveYourself": "Oder entferne dich als vertrauenswürdigen Kontakt von {email}",
   "@orRemoveYourself": {
     "description": "Text shown before remove contact button in ready state",
@@ -3099,6 +3130,10 @@
         "type": "String"
       }
     }
+  },
+  "orShare": "oder teilen",
+  "@orShare": {
+    "description": "Divider label above the buttons that share originals or a video"
   },
   "otherDetectedFaces": "Andere erkannte Gesichter",
   "others": "Sonstige",
@@ -3175,7 +3210,7 @@
   "pending": "Ausstehend",
   "pendingSync": "Synchronisation anstehend",
   "pendingSyncs": "Warnung",
-  "pendingSyncsWarningBody": "Einige Codes wurden nicht gesichert.\n\nBitte gehen Sie sicher, dass Sie einen Backupcode für diese Codes haben bevor Sie sich ausloggen.",
+  "pendingSyncsWarningBody": "Einige deiner Codes wurden nicht gesichert.\n\nBitte stelle sicher, dass du eine Sicherung dieser Codes hast, bevor du dich abmeldest.",
   "people": "Personen",
   "peopleAutoAddDesc": "Fotos der ausgewählten Personen automatisch zu diesem Album hinzufügen",
   "@peopleAutoAddDesc": {
@@ -3216,8 +3251,10 @@
     }
   },
   "pets": "Pelzige Begleiter",
+  "photobookPreviewAddPhotos": "Füge Fotos hinzu, um eine Vorschau deines Fotobuchs zu sehen",
+  "photobookPreviewCaption": "Deine schönsten Momente, in einem Buch",
   "photoGridSize": "Fotorastergröße",
-  "photoLibraryAddPermissionRequired": "Ente benötigt die Berechtigung, um Fotos und Videos in Apple Fotos zu speichern. Sie können den Zugriff in den Einstellungen erlauben.",
+  "photoLibraryAddPermissionRequired": "Ente benötigt die Berechtigung, um Fotos und Videos in Apple Fotos zu speichern. Du kannst den Zugriff in den Einstellungen erlauben.",
   "photoLibraryAddPermissionRestricted": "Der Zugriff auf die Fotobibliothek ist auf diesem Gerät eingeschränkt.",
   "photoOrder": "Fotoreihenfolge",
   "photoViewerFilmstripLabel": "Fotoauswahl",
@@ -3320,7 +3357,7 @@
     "description": "Message asking user to check internet connection"
   },
   "pleaseContactSupportAndWeWillBeHappyToHelp": "Bitte kontaktiere support@ente.com und wir helfen dir gerne!",
-  "pleaseContactSupportIfTheProblemPersists": "Bitte wenden Sie sich an den Support, falls das Problem weiterhin besteht",
+  "pleaseContactSupportIfTheProblemPersists": "Bitte wende dich an den Support, falls das Problem weiterhin besteht",
   "pleaseEmailUsAt": "Bitte sende uns eine E-Mail an {toEmail}",
   "@pleaseEmailUsAt": {
     "placeholders": {
@@ -3350,8 +3387,8 @@
   "@pleaseTryAgain": {
     "description": "Message asking user to try again"
   },
-  "pleaseVerifyDetails": "Bitte überprüfen Sie die Angaben und versuchen Sie es erneut",
-  "pleaseVerifyTheCodeYouHaveEntered": "Bitte bestätigen Sie den eingegebenen Code",
+  "pleaseVerifyDetails": "Bitte überprüfe die Angaben und versuche es erneut",
+  "pleaseVerifyTheCodeYouHaveEntered": "Bitte überprüfe den eingegebenen Code",
   "pleaseWait": "Bitte warten...",
   "@pleaseWait": {
     "description": "Please wait message"
@@ -3520,7 +3557,7 @@
   "@recoveryKeySaved": {
     "description": "Recovery key saved confirmation message"
   },
-  "recoveryKeySaveDescription": "Wir speichern diesen Schlüssel nicht. Sichern Sie diesen Schlüssel bestehend aus 24 Wörtern an einem sicheren Platz.",
+  "recoveryKeySaveDescription": "Wir speichern diesen Schlüssel nicht. Bitte bewahre diesen Schlüssel aus 24 Wörtern an einem sicheren Ort auf.",
   "@recoveryKeySaveDescription": {
     "description": "Recovery key save description"
   },
@@ -3904,7 +3941,7 @@
     }
   },
   "ritualPickEmojiTitle": "Emoji auswählen",
-  "ritualSearchEmpty": "Bauen Sie ein Ritual auf, um Ihre Foto-Gewohnheit beizubehalten.",
+  "ritualSearchEmpty": "Baue ein Ritual auf, um deine Foto-Gewohnheit beizubehalten.",
   "ritualSelectAlbumTitle": "Album auswählen",
   "ritualSendReminderLabel": "Erinnerung senden",
   "ritualSetAlbumToLaunchCamera": "Lege ein Album für dieses Ritual fest, um die Kamera zu starten.",
@@ -4028,7 +4065,7 @@
   "searchHint4": "Ort",
   "searchHint5": "Demnächst: Gesichter & magische Suche ✨",
   "searchLocationEmptySection": "Gruppiere Fotos, die innerhalb des Radius eines bestimmten Fotos aufgenommen wurden",
-  "searchPeopleEmptySection": "Laden Sie Personen ein, damit Sie geteilte Fotos hier einsehen können",
+  "searchPeopleEmptySection": "Lade Personen ein, damit du hier alle von ihnen geteilten Fotos siehst",
   "searchPersonsEmptySection": "Personen werden hier angezeigt, sobald Verarbeitung und Synchronisierung abgeschlossen sind",
   "searchPhotosPeoplePlaces": "Suche nach Fotos, Personen, Orten...",
   "searchResultCameraMake": "Kamerahersteller",
@@ -4197,7 +4234,7 @@
       }
     }
   },
-  "selectedPhotosWithYours": "{count} ausgewählt ({yourCount} von Ihnen)",
+  "selectedPhotosWithYours": "{count} ausgewählt ({yourCount} von dir)",
   "@selectedPhotosWithYours": {
     "description": "Display the number of selected photos, including the number of selected photos owned by the user",
     "type": "text",
@@ -4271,7 +4308,7 @@
   },
   "sendInvite": "Einladung senden",
   "sendLink": "Link senden",
-  "sendLogsDescription": "Dadurch werden Protokolle übermittelt, die uns bei der Behebung Ihres Problems helfen. Obwohl wir Vorkehrungen treffen, um sicherzustellen, dass keine sensiblen Informationen protokolliert werden, empfehlen wir Ihnen, diese Protokolle anzusehen, bevor Sie sie weitergeben.",
+  "sendLogsDescription": "Dadurch werden Protokolle übermittelt, die uns bei der Behebung deines Problems helfen. Obwohl wir Vorkehrungen treffen, um sicherzustellen, dass keine sensiblen Informationen protokolliert werden, empfehlen wir dir, diese Protokolle anzusehen, bevor du sie weitergibst.",
   "sendPhoto": "Foto senden",
   "@sendPhoto": {
     "description": "Share a copy of the current photo using the system share sheet, as opposed to sending a viewing link"
@@ -4335,7 +4372,7 @@
   "setSelectedPhoto": "Ausgewähltes Foto verwenden",
   "settings": "Einstellungen",
   "setupComplete": "Einrichtung abgeschlossen",
-  "setupFirstAccount": "Richten Sie Ihr erstes\nKonto ein",
+  "setupFirstAccount": "Richte dein erstes\nKonto ein",
   "setupLegacy": "Nachlass einrichten",
   "@setupLegacy": {
     "description": "Short action label on the home banner that opens Legacy setup"
@@ -4347,7 +4384,7 @@
   "shareAnAlbum": "Ein Album teilen",
   "shareCodeEarnStorage": "Verdopple deinen Speicherplatz auf Ente",
   "shareCodes": "Codes teilen",
-  "shareCodesDuration": "Wählen Sie die Dauer aus, für die Sie die Codes teilen möchten.",
+  "shareCodesDuration": "Wähle die Dauer aus, für die du die Codes teilen möchtest.",
   "shareCollection": "Sammlung freigeben",
   "shared": "Geteilt",
   "sharedAlbumsLabel": "Geteilt",
@@ -4401,6 +4438,7 @@
     }
   },
   "shareNotSupportedForSharedFiles": "Freigabe wird für freigegebene Dateien nicht unterstützt",
+  "sharePrivateLink": "Privaten Link teilen",
   "shareStorageWith5Members": "Teile Speicher mit 5 Mitgliedern",
   "shareTextConfirmOthersVerificationID": "Hey, kannst du bestätigen, dass dies deine ente.com Verifizierungs-ID ist: {verificationID}",
   "@shareTextConfirmOthersVerificationID": {
@@ -4450,7 +4488,7 @@
   "showTextOnWidget": "Text auf Widget anzeigen",
   "shuffle": "Zufällig",
   "sigInBackupReminder": "Ente wird die Codes automatisch nach einer Anmeldung sichern.\n\nWir empfehlen aber, als ein extra Backup, die Codes zu exportieren.",
-  "signInToBackup": "Melden Sie sich an, um Ihre Codes zu sichern",
+  "signInToBackup": "Melde dich an, um deine Codes zu sichern",
   "signOutFromOtherDevices": "Von anderen Geräten abmelden",
   "@signOutFromOtherDevices": {
     "description": "Sign out from other devices title"
@@ -4508,7 +4546,7 @@
     "description": "Delete confirmation message for selected items that exist both on the device and in Ente."
   },
   "somethingWentWrong": "Irgendetwas ging schief",
-  "somethingWentWrongMessage": "Ein Fehler ist aufgetreten, bitte versuchen Sie es erneut",
+  "somethingWentWrongMessage": "Ein Fehler ist aufgetreten, bitte versuche es erneut",
   "somethingWentWrongParsingCode": "Wir konnten {x} Codes nicht parsen.",
   "@somethingWentWrongParsingCode": {
     "placeholders": {
@@ -4576,7 +4614,7 @@
   "storageAndPlans": "Speicher und Tarife",
   "storageAndPlansDesc": "Tarife, Rechnungen und Speicher-Nutzung",
   "storageBreakupFamily": "Familie",
-  "storageBreakupYou": "Sie",
+  "storageBreakupYou": "Du",
   "@storageBreakupYou": {
     "description": "Label to indicate how much storage you are using when you are part of a family plan"
   },
@@ -4734,7 +4772,7 @@
       }
     }
   },
-  "tellUsWhatYouThink": "Sagen Sie uns, was Sie denken",
+  "tellUsWhatYouThink": "Sag uns, was du denkst",
   "tempErrorContactSupportIfPersists": "Es sieht so aus, als sei etwas schiefgelaufen. Bitte versuche es nach einiger Zeit erneut. Wenn der Fehler weiterhin besteht, wende dich bitte an unsere Kundenbetreuung.",
   "terminate": "Beenden",
   "@terminate": {
@@ -4793,7 +4831,7 @@
       "count": {}
     }
   },
-  "thisWillLogYouOutOfTheFollowingDevice": "Dadurch werden Sie von folgendem Gerät abgemeldet:",
+  "thisWillLogYouOutOfTheFollowingDevice": "Dadurch wirst du von folgendem Gerät abgemeldet:",
   "@thisWillLogYouOutOfTheFollowingDevice": {
     "description": "Warning message for logging out of another device"
   },
@@ -4833,7 +4871,7 @@
   "restoreOrPermanentlyDeleteItems": "Elemente wiederherstellen oder dauerhaft löschen",
   "trashClearedSuccessfully": "Papierkorb erfolgreich geleert",
   "trashCode": "Code löschen?",
-  "trashCodeMessage": "Sind Sie sicher, dass Sie den Code für {account} löschen wollen?",
+  "trashCodeMessage": "Bist du sicher, dass du den Code für {account} in den Papierkorb verschieben möchtest?",
   "@trashCodeMessage": {
     "placeholders": {
       "account": {}
@@ -5107,7 +5145,7 @@
       "endDate": {}
     }
   },
-  "verificationFailedPleaseTryAgain": "Verifizierung fehlgeschlagen, bitte versuchen Sie es erneut",
+  "verificationFailedPleaseTryAgain": "Verifizierung fehlgeschlagen, bitte versuche es erneut",
   "@verificationFailedPleaseTryAgain": {
     "description": "Verification failed error message"
   },
@@ -5126,6 +5164,7 @@
   "@verifyPassword": {
     "description": "Verify password button label"
   },
+  "video": "Video",
   "videoAlreadyInQueue": "Videodatei existiert bereits in der Warteschlange",
   "videoExportFailed": "Erstellung des Videos fehlgeschlagen. Bitte versuche es erneut.",
   "videoExportSuccess": "Video erfolgreich unter {path} erstellt",
@@ -5302,7 +5341,7 @@
     }
   },
   "yourMap": "Deine Karte",
-  "yourPhotosAreReady": "Ihre Fotos sind fertig",
+  "yourPhotosAreReady": "Deine Fotos sind fertig",
   "@yourPhotosAreReady": {
     "description": "Title on the first-import screen once the device library has been processed"
   },
@@ -5315,7 +5354,7 @@
   "yourSubscriptionHasExpired": "Dein Abonnement ist abgelaufen",
   "yourSubscriptionWasUpdatedSuccessfully": "Dein Abonnement wurde erfolgreich aktualisiert.",
   "yourTrashIsEmpty": "Dein Papierkorb ist leer",
-  "yourVerificationCodeHasExpired": "Ihr Bestätigungscode ist abgelaufen",
+  "yourVerificationCodeHasExpired": "Dein Bestätigungscode ist abgelaufen",
   "@yourVerificationCodeHasExpired": {
     "description": "Error message when verification code has expired"
   },
@@ -5558,5 +5597,7 @@
     }
   },
   "notEnoughStorageTitle": "Zu wenig Speicherplatz",
-  "notEnoughStorageBody": "Du hast nicht genug freien Speicherplatz auf Ente, um neue Fotos hinzuzufügen. Gib Speicherplatz frei oder führe ein Upgrade durch, um weitere hinzuzufügen."
+  "notEnoughStorageBody": "Du hast nicht genug freien Speicherplatz auf Ente, um neue Fotos hinzuzufügen. Gib Speicherplatz frei oder führe ein Upgrade durch, um weitere hinzuzufügen.",
+  "allowFullPhotoAccess": "Vollen Fotozugriff erlauben",
+  "backupPausedAllowFullPhotoAccess": "Die Sicherung ist pausiert. Wähle in den Berechtigungen unter „Fotos und Videos“ die Option „Alle zulassen“, um fortzufahren."
 }
