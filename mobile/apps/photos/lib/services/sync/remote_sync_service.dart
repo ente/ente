@@ -451,10 +451,6 @@ class RemoteSyncService {
       _logger.info("Found ${newerLocalIDs.length} newer files");
     }
 
-    final rawImageLocalIDs = backupSettings.shouldBackupRawPhotos()
-        ? const <String>{}
-        : await _db.getRawImageLocalIDs();
-
     var remainingIfMissingFolders = deviceCollections
         .where((folder) => folder.uploadStrategy == UploadStrategy.ifMissing)
         .length;
@@ -493,7 +489,9 @@ class RemoteSyncService {
       if (backNewPhotosOnly) {
         localIDsToSync.retainAll(newerLocalIDs);
       }
-      localIDsToSync.removeAll(rawImageLocalIDs);
+      if (!backupSettings.shouldBackupRawPhotos()) {
+        localIDsToSync.removeAll(await _db.getRawImageLocalIDs(localIDsToSync));
+      }
 
       if (localIDsToSync.isEmpty) {
         if (flagService.syncRecoveryDiagnostics) {

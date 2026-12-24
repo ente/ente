@@ -1693,18 +1693,19 @@ class FilesDB with SqlDbBase {
     return rows.map((row) => row[columnLocalID] as String).toSet();
   }
 
-  Future<Set<String>> getRawImageLocalIDs() async {
+  Future<Set<String>> getRawImageLocalIDs(Set<String> localIDs) async {
+    if (localIDs.isEmpty) return {};
+    final inParam = localIDs.map((id) => "'$id'").join(',');
+    final isRaw = rawImageExtensions
+        .map((extension) => "$columnTitle LIKE '%.$extension'")
+        .join(' OR ');
     final db = await instance.sqliteAsyncDB;
     final rows = await db.getAll('''
-      SELECT DISTINCT $columnLocalID, $columnTitle
+      SELECT DISTINCT $columnLocalID
       FROM $filesTable
-      WHERE $columnLocalID IS NOT NULL AND $columnTitle IS NOT NULL
+      WHERE $columnLocalID IN ($inParam) AND ($isRaw)
     ''');
-    return {
-      for (final row in rows)
-        if (isRawImageName(row[columnTitle] as String))
-          row[columnLocalID] as String,
-    };
+    return rows.map((row) => row[columnLocalID] as String).toSet();
   }
 
   Future<void> deleteUnSyncedLocalFiles(List<String> localIDs) async {

@@ -527,7 +527,8 @@ class PreparationDatabase extends Fake implements FilesDB {
   Future<Set<String>> getAllLocalIDsNewerThan(int time) =>
       real.getAllLocalIDsNewerThan(time);
   @override
-  Future<Set<String>> getRawImageLocalIDs() => real.getRawImageLocalIDs();
+  Future<Set<String>> getRawImageLocalIDs(Set<String> localIDs) =>
+      real.getRawImageLocalIDs(localIDs);
   @override
   Future<List<EnteFile>> getLocalFiles(
     List<String> ids, {
