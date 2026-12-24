@@ -455,6 +455,7 @@ class RemoteSyncService {
         .where((folder) => folder.uploadStrategy == UploadStrategy.ifMissing)
         .length;
     Set<String>? claimedLocalIDs;
+    final rawImageLocalIDs = <String>{};
     bool moreFilesMarkedForBackup = false;
     for (final deviceCollection in deviceCollections) {
       final Set<String> localIDsToSync =
@@ -490,7 +491,9 @@ class RemoteSyncService {
         localIDsToSync.retainAll(newerLocalIDs);
       }
       if (!backupSettings.shouldBackupRawPhotos()) {
-        localIDsToSync.removeAll(await _db.getRawImageLocalIDs(localIDsToSync));
+        localIDsToSync.removeAll(rawImageLocalIDs);
+        rawImageLocalIDs.addAll(await _db.getRawImageLocalIDs(localIDsToSync));
+        localIDsToSync.removeAll(rawImageLocalIDs);
       }
 
       if (localIDsToSync.isEmpty) {

@@ -164,10 +164,12 @@ void registerPreparationTests({
       await fixture.file('original', extension: 'dng');
       await fixture.file('picked', extension: 'DNG', collection: 9000);
       await fixture.folder('camera', 1000, ['cover', 'original', 'picked']);
+      await fixture.folder('album', 1001, ['original']);
 
       await backupSettings.setBackupRawPhotos(false);
       await fixture.prepare();
       expect(await fixture.pendingIDs(), ['cover', 'picked']);
+      expect(fixture.db.rawLookupIDs, unorderedEquals(['cover', 'original']));
 
       await backupSettings.setBackupRawPhotos(true);
       await fixture.prepare();
@@ -400,6 +402,7 @@ class PreparationFixture {
     db.cleanupCalls = 0;
     db.mappingCalls = 0;
     db.trackedMappings = 0;
+    db.rawLookupIDs.clear();
     db.claimedQueryMs = 0;
     final watch = Stopwatch()..start();
     await service.syncDeviceCollectionFilesForUpload();
@@ -473,6 +476,7 @@ class PreparationDatabase extends Fake implements FilesDB {
   int cleanupCalls = 0;
   int mappingCalls = 0;
   int trackedMappings = 0;
+  final rawLookupIDs = <String>[];
   bool failCleanupBeforeDelete = false;
   bool failCleanupOnce = false;
   Future<void> Function(int, Set<String>)? beforeMapping;
@@ -527,8 +531,11 @@ class PreparationDatabase extends Fake implements FilesDB {
   Future<Set<String>> getAllLocalIDsNewerThan(int time) =>
       real.getAllLocalIDsNewerThan(time);
   @override
-  Future<Set<String>> getRawImageLocalIDs(Set<String> localIDs) =>
-      real.getRawImageLocalIDs(localIDs);
+  Future<Set<String>> getRawImageLocalIDs(Set<String> localIDs) {
+    rawLookupIDs.addAll(localIDs);
+    return real.getRawImageLocalIDs(localIDs);
+  }
+
   @override
   Future<List<EnteFile>> getLocalFiles(
     List<String> ids, {
