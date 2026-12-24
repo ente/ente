@@ -1202,6 +1202,12 @@ func TestPendingSharesDoNotNotify(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []ente.BulkCollectionShareResult{{CollectionID: id, Status: ente.CollectionShared}}, results)
+	requests, err := r.GetPendingCollectionShares(t.Context(), recipient)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	require.Equal(t, id, requests[0].ID)
+	require.Equal(t, owner, requests[0].InvitedBy.ID)
+	require.Equal(t, role, requests[0].Role)
 	require.Never(t, func() bool { return calls.Load() > 0 }, 50*time.Millisecond, time.Millisecond)
 }
 
