@@ -116,9 +116,9 @@ EXPOSE 3010
 
 ENV ENTE_API_ORIGIN=http://localhost:8080
 
-COPY <<EOF /docker-entrypoint.d/90-replace-ente-env.sh
+COPY <<'EOF' /docker-entrypoint.d/90-replace-ente-env.sh
 find /out -name '*.js' |
-    xargs sed -i'' "s#ENTE_API_ORIGIN_PLACEHOLDER#\$ENTE_API_ORIGIN#g"
+    xargs sed -i'' "s#ENTE_API_ORIGIN_PLACEHOLDER#$ENTE_API_ORIGIN#g"
 EOF
 
 RUN chmod +x /docker-entrypoint.d/90-replace-ente-env.sh
