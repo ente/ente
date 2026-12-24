@@ -2,6 +2,7 @@ package collections
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/ente/museum/ente"
@@ -41,18 +42,22 @@ func (c *CollectionController) GetPendingCollectionShares(ctx context.Context, u
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	for i := range shares {
-		share := &shares[i]
+	readableShares := shares[:0]
+	for _, share := range shares {
 		sealed, err := crypto.SealedCopyForReader(acceptsPQ, share.EncryptedKey, share.PQEncryptedKey,
 			readerPQPublicKey, crypto.PQInfoCollectionKeyWrapped, crypto.PQAAD(share.ID))
+		if errors.Is(err, ente.ErrClientUpdateRequired) {
+			continue
+		}
 		if err != nil {
 			return nil, stacktrace.Propagate(err, "")
 		}
 		share.EncryptedKey = sealed.Classical
 		share.PQEncryptedKey = sealed.PQ
 		share.PQWrappedEncryptedKey = sealed.PQWrapped
+		readableShares = append(readableShares, share)
 	}
-	return shares, nil
+	return readableShares, nil
 }
 
 func shareKeyForReader(collection *ente.Collection, acceptsPQ bool, readerPQPublicKey func() (string, error)) error {

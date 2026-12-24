@@ -174,9 +174,26 @@ func TestGetV2PendingShareResponse(t *testing.T) {
 	require.JSONEq(t, ordinary, get(syncPath+"&includePendingShares=false", ente.Photos))
 	require.JSONEq(t, ordinary, get("/collections?sinceTime=10&includePendingShares=true", ente.Photos))
 	require.JSONEq(t, ordinary, get(withPending, ente.Locker))
+
+	pqAlbum, err := collectionRepo.Create(ente.Collection{
+		Owner: ente.CollectionUser{ID: owner}, App: string(ente.Photos), Type: "album",
+		EncryptedKey: "owner-key", KeyDecryptionNonce: "nonce", Name: "PQ album", UpdationTime: 1,
+	})
+	require.NoError(t, err)
+	_, err = collectionRepo.Share(pqAlbum.ID, owner, recipient, "", "pq-key", ente.VIEWER, 4, owner, true, false)
+	require.NoError(t, err)
 	require.JSONEq(t, fmt.Sprintf(`{"collections":[],"pendingShares":[{
 		"id":%d,"type":"favorites","attributes":{},"name":"Favorites","encryptedKey":"share-key",
 		"owner":{"id":1,"email":"owner@example.com"},"invitedBy":{"id":3,"email":"admin@example.com"},
 		"role":"VIEWER","sharedAt":2,"updationTime":3
 	}]}`, album.ID), get(withPending, ente.Photos))
+
+	_, err = db.Exec(`UPDATE collection_shares SET is_deleted = TRUE WHERE collection_id = $1`, album.ID)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"collections":[],"pendingShares":[]}`, get(withPending, ente.Photos))
+	var response struct{ PendingShares []ente.PendingCollectionShare }
+	require.NoError(t, json.Unmarshal([]byte(get(withPending+"&pq=true", ente.Photos)), &response))
+	require.Len(t, response.PendingShares, 1)
+	require.Equal(t, pqAlbum.ID, response.PendingShares[0].ID)
+	require.Equal(t, "pq-key", response.PendingShares[0].PQEncryptedKey)
 }

@@ -63,6 +63,19 @@ func TestCollectionShareAcceptanceMigration(t *testing.T) {
 	_, err = tx.Exec(string(up))
 	require.NoError(t, err)
 	checkAcceptedShares(2)
+
+	_, err = tx.Exec("UPDATE collection_shares SET acceptance_status = 'PENDING', role_type = 'ADMIN'")
+	require.NoError(t, err)
+	_, err = tx.Exec("SAVEPOINT pending")
+	require.NoError(t, err)
+	_, err = tx.Exec(string(down))
+	require.ErrorContains(t, err, "Cannot roll back while pending album invitations exist")
+	_, err = tx.Exec("ROLLBACK TO pending")
+	require.NoError(t, err)
+	_, err = tx.Exec("UPDATE collection_shares SET is_deleted = TRUE")
+	require.NoError(t, err)
+	_, err = tx.Exec(string(down))
+	require.NoError(t, err)
 }
 
 func TestCollectionShareMembership(t *testing.T) {
