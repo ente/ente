@@ -14,6 +14,9 @@ bool _reduceMotionOf(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context) ||
     MediaQuery.reduceMotionOf(context);
 
+double _opacityOf(double turn) =>
+    ((cos(turn * pi / 2) - 0.12) * 1.5).clamp(0.0, 1.0);
+
 class WhatsNewHeader extends StatefulWidget {
   const WhatsNewHeader({required this.child, super.key});
 
@@ -28,6 +31,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
   static const _startDelay = Duration(milliseconds: 1200);
   static const _leaveAt = 7.3;
   static const _endAt = 8.0;
+  static const _confettiTime = Duration(milliseconds: 2200);
   static const _rollIn = Cubic(0.2, 0.9, 0.25, 1);
   static const _rollAway = Cubic(0.5, 0, 0.35, 1);
 
@@ -35,6 +39,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
   final _confetti = OverlayPortalController();
   late final AppLifecycleListener _lifecycle;
   Timer? _startTimer;
+  Timer? _confettiTimer;
 
   @override
   void initState() {
@@ -48,7 +53,6 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
         )..addStatusListener((status) {
           if (status == AnimationStatus.completed) {
             updateService.hideChangeLog().ignore();
-            _confetti.hide();
             _controller.reset();
           }
         });
@@ -64,14 +68,15 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
   @override
   void dispose() {
     _startTimer?.cancel();
+    _confettiTimer?.cancel();
     _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
   }
 
-  void _scheduleStart() {
+  void _scheduleStart([VoidCallback? check]) {
     _startTimer?.cancel();
-    _startTimer = Timer(_startDelay, _startIfUnseen);
+    _startTimer = Timer(_startDelay, check ?? _startIfUnseen);
   }
 
   Future<void> _startIfUnseen() async {
@@ -85,9 +90,14 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
       updateService.hideChangeLog().ignore();
       return;
     }
+    _startWhenVisible();
+  }
+
+  void _startWhenVisible() {
     if (!_isHomeActive || !_controller.isDismissed) return;
-    if (_isHeaderHidden) return _scheduleStart();
+    if (_isHeaderHidden) return _scheduleStart(_startWhenVisible);
     _confetti.show();
+    _confettiTimer = Timer(_confettiTime, _confetti.hide);
     unawaited(_controller.forward());
   }
 
@@ -107,6 +117,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
   Future<void> _open() async {
     if (!_controller.isAnimating) return;
     _controller.stop();
+    _confetti.hide();
     updateService.hideChangeLog().ignore();
     await showChangeLogPage(context);
     if (!mounted) return;
@@ -140,7 +151,11 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
           child: widget.child,
           builder: (context, child) {
             final time = _controller.value;
-            final showing = !_controller.isDismissed;
+            final title = context.strings.whatsNew;
+            final showing = Iterable.generate(
+              title.split(" ").length,
+              (index) => _opacityOf(_wordTurn(time, index)),
+            ).any((opacity) => opacity > 0);
             return Stack(
               alignment: Alignment.center,
               fit: StackFit.passthrough,
@@ -152,7 +167,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
                     child: _Roll(turn: _childTurn(time), child: child!),
                   ),
                 ),
-                if (showing) _buildTitle(context, time),
+                if (showing) _buildTitle(context, title, time),
               ],
             );
           },
@@ -161,8 +176,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
     );
   }
 
-  Widget _buildTitle(BuildContext context, double time) {
-    final title = context.strings.whatsNew;
+  Widget _buildTitle(BuildContext context, String title, double time) {
     final colors = context.componentColors;
     final shine = (time - 0.8) % 2 / 0.75;
     final words = Row(
@@ -261,11 +275,11 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
-            final covered =
+            final hidden =
                 _isDrawerOpen ||
-                _controller.isAnimating &&
-                    !TickerMode.valuesOf(context).enabled;
-            return covered || _reduceMotionOf(context)
+                !TickerMode.valuesOf(context).enabled ||
+                _reduceMotionOf(context);
+            return hidden
                 ? const SizedBox.shrink()
                 : CustomPaint(
                     painter: _ConfettiPainter(
@@ -306,7 +320,7 @@ class _Roll extends StatelessWidget {
         ..translateByDouble(0, 0, _drumRadius, 1);
     }
     return Opacity(
-      opacity: ((cos(angle) - 0.12) * 1.5).clamp(0.0, 1.0),
+      opacity: _opacityOf(turn),
       child: Transform(
         alignment: alignment,
         transform: transform,
@@ -345,28 +359,62 @@ class _ConfettiPainter extends CustomPainter {
     };
   }
 
+  static final _pieces = () {
+    final range = _seededRange(41);
+    return [
+      for (var i = 0; i < 34; i++)
+        (
+          lean: -1.32 + 2.64 * (i * 0.618 % 1),
+          depth: range(0.62, 1),
+          speed: range(230, 620),
+          start: Offset(range(-5, 5), range(-2, 2)),
+          drag: range(4.2, 5.4),
+          drop: range(42, 68),
+          delay: range(0, 0.04),
+          life: range(1.15, 1.9),
+          width: range(5.5, 8),
+          height: range(3, 4.4),
+          sway: range(3, 9),
+          swayRate: range(2.4, 4),
+          phase: range(0, 6.28),
+          flipStart: range(0, 6.28),
+          flipRate: range(4, 8),
+          flipThrow: range(10, 24),
+          turnStart: range(0, 6.28),
+          turnRate: range(-1.2, 1.2),
+          turnThrow: range(-10, 10),
+        ),
+    ];
+  }();
+
   @override
   void paint(Canvas canvas, Size size) {
-    final range = _seededRange(41);
-    for (var i = 0; i < 34; i++) {
-      final depth = range(0.62, 1);
-      final speed = range(230, 620);
-      final lean = -1.32 + 2.64 * (i * 0.618 % 1);
-      final start = Offset(range(-5, 5), range(-2, 2));
-      final drag = range(4.2, 5.4);
-      final fall = range(42, 68) * (0.7 + 0.3 * depth);
-      final age = time - range(0, 0.04);
-      final life = range(1.15, 1.9);
-      final width = range(5.5, 8), height = range(3, 4.4);
-      final sway = range(3, 9),
-          swayRate = range(2.4, 4),
-          phase = range(0, 6.28);
-      final flipStart = range(0, 6.28), flipRate = range(4, 8);
-      final flipThrow = range(10, 24);
-      final turnStart = range(0, 6.28), turnRate = range(-1.2, 1.2);
-      final turnThrow = range(-10, 10);
+    for (final (i, piece) in _pieces.indexed) {
+      final (
+        :lean,
+        :depth,
+        :speed,
+        :start,
+        :drag,
+        :drop,
+        :delay,
+        :life,
+        :width,
+        :height,
+        :sway,
+        :swayRate,
+        :phase,
+        :flipStart,
+        :flipRate,
+        :flipThrow,
+        :turnStart,
+        :turnRate,
+        :turnThrow,
+      ) = piece;
+      final age = time - delay;
       if (age <= 0 || age >= life) continue;
 
+      final fall = drop * (0.7 + 0.3 * depth);
       final carried = (1 - exp(-drag * age)) / drag;
       final settled = 1 - exp(-2.2 * age);
       final flip = cos(flipStart + flipRate * age + flipThrow * carried);

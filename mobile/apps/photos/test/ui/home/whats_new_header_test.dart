@@ -1,5 +1,6 @@
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
+import "package:flutter_svg/flutter_svg.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
@@ -11,6 +12,7 @@ import "package:photos/services/update_service.dart";
 import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/home/backup_status_indicator.dart";
 import "package:photos/ui/home/status_bar_widget.dart";
+import "package:photos/ui/home/whats_new_header.dart";
 import "package:photos/ui/notification/update/change_log_page.dart";
 
 import "../account/accounts_test_support.dart";
@@ -22,6 +24,19 @@ void main() {
     (widget) => widget is Semantics && widget.properties.label == "What's new",
   );
   final status = find.byType(BackupStatusIndicator);
+  final logo = find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      SvgPicture(
+        bytesLoader: SvgAssetLoader(assetName: "assets/ente-branding.svg"),
+      ) =>
+        true,
+      _ => false,
+    },
+  );
+  final confetti = find.byWidgetPredicate(
+    (widget) =>
+        widget is CustomPaint && "${widget.painter}".contains("Confetti"),
+  );
 
   setUpAll(() async {
     await initializeAccountsTest(FakeAccountsClient());
@@ -63,9 +78,9 @@ void main() {
     }
   }
 
-  double statusOpacity(WidgetTester tester) => tester
+  double opacityOf(WidgetTester tester, Finder finder) => tester
       .widgetList<Opacity>(
-        find.ancestor(of: status, matching: find.byType(Opacity)),
+        find.ancestor(of: finder, matching: find.byType(Opacity)),
       )
       .fold(1, (value, opacity) => value * opacity.opacity);
 
@@ -77,15 +92,39 @@ void main() {
     expect(title, findsNothing);
     await pass(tester, 600);
     expect(title, findsOneWidget);
+    expect(confetti, findsOneWidget);
 
     await pass(tester, 6300);
     expect(title, findsOneWidget);
+    expect(confetti, findsNothing);
+    expect(opacityOf(tester, logo), 0);
     await pass(tester, 1800);
     expect(title, findsNothing);
+    expect(logo, findsOneWidget);
+    expect(opacityOf(tester, logo), 1);
     expect(ServiceLocator.instance.prefs.getInt(key), current);
 
     await pass(tester, 8000);
     expect(title, findsNothing);
+  });
+
+  testWidgets("the confetti layer is removed after leaving Home too", (
+    tester,
+  ) async {
+    await show(tester);
+    await pass(tester, 1700);
+    expect(confetti, findsOneWidget);
+
+    await show(tester, onScreen: false);
+    await pass(tester, 2000);
+    final layer = find.descendant(
+      of: find.byType(WhatsNewHeader),
+      matching: find.byType(OverlayPortal),
+    );
+    expect(
+      tester.widget<OverlayPortal>(layer.first).controller.isShowing,
+      isFalse,
+    );
   });
 
   testWidgets("a new install or a seen changelog keeps the logo", (
@@ -95,6 +134,8 @@ void main() {
       await show(tester, seen: seen);
       await pass(tester, 3000);
       expect(title, findsNothing);
+      expect(logo, findsOneWidget);
+      expect(opacityOf(tester, logo), 1);
       expect(ServiceLocator.instance.prefs.getInt(key), current);
       await tester.pumpWidget(const SizedBox());
     }
@@ -145,6 +186,7 @@ void main() {
     await show(tester);
     await pass(tester, 1500);
     expect(title, findsOneWidget);
+    expect(confetti, findsOneWidget);
     await tester.pumpWidget(const SizedBox());
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -153,6 +195,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await pass(tester, 1500);
     expect(title, findsOneWidget);
+    expect(confetti, findsOneWidget);
   });
 
   for (final (reason, hide, reveal) in [
@@ -185,6 +228,7 @@ void main() {
       reveal(tester);
       await pass(tester, 1800);
       expect(title, findsOneWidget);
+      expect(confetti, findsOneWidget);
     });
   }
 
@@ -200,12 +244,31 @@ void main() {
     );
     await pass(tester, 500);
     expect(title, findsOneWidget);
-    expect(statusOpacity(tester), 0);
+    expect(opacityOf(tester, status), 0);
 
     await pass(tester, 7300);
     expect(title, findsNothing);
     expect(find.text("Waiting for WiFi..."), findsOneWidget);
-    expect(statusOpacity(tester), 1);
+    expect(opacityOf(tester, status), 1);
+  });
+
+  testWidgets("a status takes taps whenever the message is not visible", (
+    tester,
+  ) async {
+    final tappable = find.text("Waiting for WiFi...").hitTestable();
+    await show(tester);
+    Bus.instance.fire(SyncStatusUpdate(SyncStatus.applyingRemoteDiff));
+    await pass(tester, 500);
+    Bus.instance.fire(
+      SyncStatusUpdate(SyncStatus.paused, reason: "Waiting for WiFi..."),
+    );
+    await pass(tester, 800);
+    expect(tappable, findsOneWidget);
+    await pass(tester, 700);
+    expect(title, findsOneWidget);
+    expect(tappable, findsNothing);
+    await pass(tester, 6800);
+    expect(tappable, findsOneWidget);
   });
 
   for (final (platform, features) in [
@@ -222,13 +285,15 @@ void main() {
       await show(tester);
       await pass(tester, 1700);
       expect(title, findsOneWidget);
+      expect(confetti, findsNothing);
       for (final transform in tester.widgetList<Transform>(
         find.descendant(of: title, matching: find.byType(Transform)),
       )) {
         expect(transform.transform, Matrix4.identity());
       }
+      await pass(tester, 500);
       expect(find.byType(ShaderMask), findsNothing);
-      await pass(tester, 5800);
+      await pass(tester, 5300);
       expect(title, findsOneWidget);
       await pass(tester, 2000);
       expect(title, findsNothing);
