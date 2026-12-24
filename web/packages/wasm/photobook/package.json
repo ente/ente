@@ -19,6 +19,6 @@
     },
     "devDependencies": {
         "ente-build-config": "*",
-        "wasm-pack": "0.15.1"
+        "wasm-pack": "0.15.2"
     }
 }

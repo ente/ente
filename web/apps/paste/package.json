@@ -7,15 +7,15 @@
         "test": "vitest --run"
     },
     "dependencies": {
-        "@fontsource/gochi-hand": "5.3.0",
-        "@hugeicons/core-free-icons": "4.4.0",
-        "@hugeicons/react": "1.1.10",
+        "@fontsource/gochi-hand": "5.3.1",
+        "@hugeicons/core-free-icons": "4.5.0",
+        "@hugeicons/react": "1.1.11",
         "ente-base": "*",
         "ente-paste-wasm": "*",
         "qr-code-styling": "1.9.2"
     },
     "devDependencies": {
         "ente-build-config": "*",
-        "vitest": "5.1.0"
+        "vitest": "5.1.2"
     }
 }

@@ -6,8 +6,8 @@
         "build:post": "rm -f out/404.html"
     },
     "dependencies": {
-        "@hugeicons/core-free-icons": "4.4.0",
-        "@hugeicons/react": "1.1.10",
+        "@hugeicons/core-free-icons": "4.5.0",
+        "@hugeicons/react": "1.1.11",
         "ente-base": "*"
     },
     "devDependencies": {
