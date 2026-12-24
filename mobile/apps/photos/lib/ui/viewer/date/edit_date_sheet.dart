@@ -14,12 +14,16 @@ Future<DateTime?> showEditDateSheet(
   BuildContext context,
   Iterable<EnteFile> enteFiles, {
   bool showHeader = true,
+  bool showSuccessToast = true,
 }) async {
   final newDate = await showModalBottomSheet<DateTime?>(
     context: context,
     isScrollControlled: true,
-    builder: (context) =>
-        EditDateSheet(enteFiles: enteFiles, showHeader: showHeader),
+    builder: (context) => EditDateSheet(
+      enteFiles: enteFiles,
+      showHeader: showHeader,
+      showSuccessToast: showSuccessToast,
+    ),
   );
   return newDate;
 }
@@ -27,11 +31,13 @@ Future<DateTime?> showEditDateSheet(
 class EditDateSheet extends StatefulWidget {
   final Iterable<EnteFile> enteFiles;
   final bool showHeader;
+  final bool showSuccessToast;
 
   const EditDateSheet({
     super.key,
     required this.enteFiles,
     this.showHeader = true,
+    this.showSuccessToast = true,
   });
 
   @override
@@ -196,6 +202,7 @@ class _EditDateSheetState extends State<EditDateSheet> {
                         widget.enteFiles,
                         selectedDate,
                         selectSingleDate ? null : startDate,
+                        widget.showSuccessToast,
                       );
                       if (!context.mounted) return;
                       Navigator.of(context).pop(newDate);
@@ -220,12 +227,14 @@ class _EditDateSheetState extends State<EditDateSheet> {
   }
 }
 
-Future<DateTime> _editDates(
+Future<DateTime?> _editDates(
   BuildContext context,
   Iterable<EnteFile> enteFiles,
   DateTime newDate,
   DateTime? firstDateForShift,
+  bool showSuccessToast,
 ) async {
+  final bool didEdit;
   if (firstDateForShift != null) {
     final firstDateDiff = newDate.difference(firstDateForShift);
     final filesToNewDates = <EnteFile, DateTime>{};
@@ -235,7 +244,11 @@ Future<DateTime> _editDates(
       }
       filesToNewDates[file] = file.captureDateTime.add(firstDateDiff);
     }
-    await editTime(context, filesToNewDates);
+    didEdit = await editTime(
+      context,
+      filesToNewDates,
+      showSuccessToast: showSuccessToast,
+    );
   } else {
     final filesToNewDates = <EnteFile, DateTime>{};
     for (final file in enteFiles) {
@@ -244,9 +257,13 @@ Future<DateTime> _editDates(
       }
       filesToNewDates[file] = newDate;
     }
-    await editTime(context, filesToNewDates);
+    didEdit = await editTime(
+      context,
+      filesToNewDates,
+      showSuccessToast: showSuccessToast,
+    );
   }
-  return localFieldsOf(newDate);
+  return didEdit ? localFieldsOf(newDate) : null;
 }
 
 class DateAndTimeWidget extends StatelessWidget {

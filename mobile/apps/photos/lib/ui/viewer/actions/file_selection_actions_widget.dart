@@ -537,17 +537,22 @@ class _FileSelectionActionsWidgetState
       if (widget.type.showBulkEditTime()) {
         items.add(
           SelectionSheetAction(
-            shouldShow: widget.selectedFiles.files.every(
+            shouldShow: widget.selectedFiles.files.any(
               (element) => (element.ownerID == currentUserID),
             ),
             labelText: context.strings.editTime,
             hugeIcon: HugeIcons.strokeRoundedClock01,
             onTap: () async {
+              final skipped = split.skippedFilesMessage(context.strings);
               final newDate = await showEditDateSheet(
                 context,
-                widget.selectedFiles.files,
+                split.ownedByCurrentUser,
+                showSuccessToast: skipped.isEmpty,
               );
               if (newDate != null) {
+                if (skipped.isNotEmpty && context.mounted) {
+                  showToast(context, skipped, iosLongToastLengthInSec: 4);
+                }
                 widget.selectedFiles.clearAll();
               }
             },
