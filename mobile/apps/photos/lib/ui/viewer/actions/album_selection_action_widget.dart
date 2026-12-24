@@ -352,12 +352,14 @@ class _AlbumSelectionActionWidgetState
   }
 
   Future<void> _onPinClick() async {
-    for (final collection in widget.selectedAlbums.albums) {
+    final selectedAlbums = widget.selectedAlbums.albums.toList(growable: false);
+    for (final collection in selectedAlbums) {
       if (collection.type == CollectionType.favorites || collection.isPinned) {
         continue;
       }
 
       await updateOrder(context, collection, collection.isPinned ? 1 : 1);
+      if (!mounted) return;
     }
     if (hasFavorites) {
       _showFavToast();
@@ -366,12 +368,14 @@ class _AlbumSelectionActionWidgetState
   }
 
   Future<void> _onUnpinClick() async {
-    for (final collection in widget.selectedAlbums.albums) {
+    final selectedAlbums = widget.selectedAlbums.albums.toList(growable: false);
+    for (final collection in selectedAlbums) {
       if (collection.type == CollectionType.favorites || !collection.isPinned) {
         continue;
       }
 
       await updateOrder(context, collection, collection.isPinned ? 0 : 0);
+      if (!mounted) return;
     }
     if (hasFavorites) {
       _showFavToast();
