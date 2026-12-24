@@ -661,7 +661,7 @@ class _MemoryLanePageState extends State<MemoryLanePage>
                         if (_showShareAction)
                           _buildAppBarActionButton(
                             context: context,
-                            icon: Icons.share,
+                            icon: Icons.adaptive.share,
                             tooltip: l10n.shareLink,
                             onTap: () async {
                               _pausePlayback();

@@ -28,6 +28,7 @@ import "package:photos/ui/home/memories/memory_progress_indicator.dart";
 import "package:photos/ui/home/memories/memory_viewer_cards.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/ui/home/memories/specials/special_memory_chrome.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/viewer/gallery/jump_to_date_gallery.dart";
 import "package:photos/ui/viewer/people/memory_lane_caption.dart";
 import "package:photos/ui/viewer/people/memory_lane_scrubber.dart";
@@ -561,8 +562,8 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                                 alpha: 0.08,
                               ),
                             ),
-                            icon: const HugeIcon(
-                              icon: HugeIcons.strokeRoundedShare08,
+                            icon: HugeIcon(
+                              icon: sharePlatformHugeIcon,
                               color: Colors.white,
                             ),
                             onPressed: _onShareTap,
