@@ -44,7 +44,8 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 	if err := validateShareRecipient(fromUserID, collection.Owner.ID, toUserID); err != nil {
 		return nil, err
 	}
-	err = c.CollectionRepo.Share(
+	isPhotos := collection.App == string(ente.Photos)
+	accepted, err := c.CollectionRepo.Share(
 		req.CollectionID,
 		collection.Owner.ID,
 		toUserID,
@@ -52,11 +53,14 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 		req.PQEncryptedKey,
 		role,
 		time.Microseconds(),
+		fromUserID,
+		isPhotos,
+		false,
 	)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if collection.App == string(ente.Photos) {
+	if isPhotos && accepted {
 		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{toUserID}, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, req.CollectionID, fromUserID)
@@ -109,22 +113,21 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 		})
 	}
 
-	err = c.CollectionRepo.BatchShare(
+	isPhotos := collection.App == string(ente.Photos)
+	acceptedRecipientIDs, err := c.CollectionRepo.BatchShare(
 		ctx.Request.Context(),
 		collection.ID,
 		collection.Owner.ID,
 		resolvedShares,
 		time.Microseconds(),
+		fromUserID,
+		isPhotos,
 	)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if collection.App == string(ente.Photos) {
-		recipients := make([]int64, len(resolvedShares))
-		for i, share := range resolvedShares {
-			recipients[i] = share.ToUserID
-		}
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), recipients, []int64{collection.ID})
+	if isPhotos && len(acceptedRecipientIDs) > 0 {
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), acceptedRecipientIDs, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, collection.ID, fromUserID)
 	if err != nil {
@@ -261,7 +264,8 @@ func (c *CollectionController) shareCollectionWithUserID(
 	}
 	updationTime := time.Microseconds()
 	if source == ente.ManualShare {
-		err := c.CollectionRepo.Share(
+		isPhotos := collection.App == string(ente.Photos)
+		accepted, err := c.CollectionRepo.Share(
 			item.CollectionID,
 			collection.Owner.ID,
 			toUserID,
@@ -269,8 +273,11 @@ func (c *CollectionController) shareCollectionWithUserID(
 			item.PQEncryptedKey,
 			item.Role,
 			updationTime,
+			fromUserID,
+			isPhotos,
+			false,
 		)
-		return ente.CollectionShared, collection.App == string(ente.Photos), err
+		return ente.CollectionShared, isPhotos && accepted, err
 	}
 	status, err := c.CollectionRepo.ShareAutomatically(
 		ctx,
@@ -383,7 +390,8 @@ func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollec
 	if collectionLinkToken.EnableCollect {
 		role = ente.COLLABORATOR
 	}
-	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey, req.PQEncryptedKey, role, time.Microseconds())
+	_, joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey,
+		req.PQEncryptedKey, role, time.Microseconds(), userID, false, true)
 	if joinErr != nil {
 		return stacktrace.Propagate(joinErr, "")
 	}
@@ -397,7 +405,7 @@ func (c *CollectionController) UnShare(ctx *gin.Context, cID int64, fromUserID i
 		return nil, err
 	}
 
-	sharees, err := c.CollectionRepo.GetSharees(cID)
+	sharees, err := c.CollectionRepo.GetSharees(cID, true)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -654,14 +662,14 @@ func (c *CollectionController) DisableSharedURL(ctx *gin.Context, userID int64, 
 }
 
 func (c *CollectionController) GetSharees(ctx *gin.Context, cID int64, userID int64) ([]ente.CollectionUser, error) {
-	_, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
+	resp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
 		CollectionID: cID,
 		ActorUserID:  userID,
 	})
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "Access check failed")
 	}
-	sharees, err := c.CollectionRepo.GetSharees(cID)
+	sharees, err := c.CollectionRepo.GetSharees(cID, canModerate(*resp.Role))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}

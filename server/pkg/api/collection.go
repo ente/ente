@@ -66,12 +66,23 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
 	sinceTime, _ := strconv.ParseInt(c.Query("sinceTime"), 10, 64)
 	app := auth.GetApp(c)
+	acceptsPQ := auth.AcceptsPQ(c)
+	readerPQPublicKey := h.Controller.ReaderPQPublicKey(userID)
+	response := gin.H{}
+	if app == ente.Photos && c.FullPath() == "/collections/v2" && c.Query("includePendingShares") == "true" {
+		pendingShares, err := h.Controller.GetPendingCollectionShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
+		if err != nil {
+			handler.Error(c, stacktrace.Propagate(err, "Failed to get pending shares"))
+			return
+		}
+		response["pendingShares"] = pendingShares
+	}
 	ownedCollections, err := h.Controller.GetOwnedV2(userID, sinceTime, app, nil)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil, auth.AcceptsPQ(c))
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil, acceptsPQ, readerPQPublicKey)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return
@@ -81,7 +92,8 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 		collections = append(collections, collection)
 	}
 	collections = append(collections, sharedCollectionResponses(sharedCollections)...)
-	c.JSON(http.StatusOK, gin.H{"collections": collections})
+	response["collections"] = collections
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *CollectionHandler) GetWithLimit(c *gin.Context) {
@@ -101,7 +113,7 @@ func (h *CollectionHandler) GetWithLimit(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit, auth.AcceptsPQ(c))
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit, auth.AcceptsPQ(c), h.Controller.ReaderPQPublicKey(userID))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return
@@ -192,6 +204,32 @@ func (h *CollectionHandler) BulkShare(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"results": results})
+}
+
+func (h *CollectionHandler) AcceptCollectionShareRequest(c *gin.Context) {
+	var request ente.AcceptCollectionShareRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.Controller.AcceptCollectionShareRequest(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
+func (h *CollectionHandler) DeclineCollectionShareRequest(c *gin.Context) {
+	var request ente.DeclineCollectionShareRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.Controller.DeclineCollectionShareRequest(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
 }
 
 func (h *CollectionHandler) JoinLink(c *gin.Context) {

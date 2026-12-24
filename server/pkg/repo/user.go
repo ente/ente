@@ -102,6 +102,22 @@ func (repo *UserRepository) DeleteTx(ctx context.Context, tx *sql.Tx, userID int
 	if err != nil {
 		return "", nil, err
 	}
+	_, err = tx.ExecContext(ctx, `WITH withdrawn AS (
+		UPDATE collection_shares
+		SET is_deleted = TRUE, updation_time = GREATEST(updation_time + 1, $2)
+		WHERE inviter_user_id = $1 AND acceptance_status = 'PENDING' AND NOT is_deleted
+		RETURNING collection_id
+	)
+	UPDATE collections SET updation_time = GREATEST(updation_time + 1, $2)
+	WHERE collection_id IN (SELECT collection_id FROM withdrawn)`, userID, time.Microseconds())
+	if err != nil {
+		return "", nil, stacktrace.Propagate(err, "failed to withdraw pending album invitations")
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM collection_share_auto_accept
+		WHERE recipient_user_id = $1 OR inviter_user_id = $1`, userID)
+	if err != nil {
+		return "", nil, stacktrace.Propagate(err, "failed to delete album auto-accept preferences")
+	}
 	return emailHash, revokedTokens, deleteUser(ctx, tx, userID)
 }
 

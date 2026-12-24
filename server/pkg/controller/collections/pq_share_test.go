@@ -33,7 +33,8 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	share := func(classical, pq string, role ente.CollectionParticipantRole) {
 		t.Helper()
 		updationTime++
-		require.NoError(t, collectionRepo.Share(collectionID, ownerID, shareeID, classical, pq, role, updationTime))
+		_, err := collectionRepo.Share(collectionID, ownerID, shareeID, classical, pq, role, updationTime, ownerID, false, false)
+		require.NoError(t, err)
 	}
 	unshare := func() {
 		t.Helper()
@@ -52,7 +53,7 @@ func TestShareStoresAndServesClassicalAndPQCopies(t *testing.T) {
 	}
 	served := func(acceptsPQ bool) (ente.Collection, error) {
 		t.Helper()
-		collections, err := controller.GetSharedWith(shareeID, 0, ente.Photos, nil, acceptsPQ)
+		collections, err := controller.GetSharedWith(shareeID, 0, ente.Photos, nil, acceptsPQ, controller.ReaderPQPublicKey(shareeID))
 		if err != nil {
 			return ente.Collection{}, err
 		}

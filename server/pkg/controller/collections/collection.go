@@ -102,7 +102,7 @@ func (c *CollectionController) GetCollection(ctx *gin.Context, userID int64, cID
 	if err != nil {
 		return ente.Collection{}, stacktrace.Propagate(err, "")
 	}
-	collection, err := c.CollectionRepo.WithSharingDetailsForUser(resp.Collection, userID)
+	collection, err := c.CollectionRepo.WithSharingDetailsForUser(resp.Collection, userID, canModerate(*resp.Role))
 	if err != nil {
 		return ente.Collection{}, stacktrace.Propagate(err, "")
 	}
