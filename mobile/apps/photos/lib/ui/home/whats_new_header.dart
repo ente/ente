@@ -26,8 +26,8 @@ class WhatsNewHeader extends StatefulWidget {
 class _WhatsNewHeaderState extends State<WhatsNewHeader>
     with SingleTickerProviderStateMixin {
   static const _startDelay = Duration(milliseconds: 1200);
-  static const _leaveAt = 5.5;
-  static const _endAt = 6.2;
+  static const _leaveAt = 7.3;
+  static const _endAt = 8.0;
   static const _rollIn = Cubic(0.2, 0.9, 0.25, 1);
   static const _rollAway = Cubic(0.5, 0, 0.35, 1);
 
@@ -43,7 +43,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
         AnimationController(
           vsync: this,
           upperBound: _endAt,
-          duration: const Duration(milliseconds: 6200),
+          duration: const Duration(seconds: 8),
           animationBehavior: AnimationBehavior.preserve,
         )..addStatusListener((status) {
           if (status == AnimationStatus.completed) {
@@ -197,7 +197,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
             fit: BoxFit.scaleDown,
             child:
                 time < 0.8 ||
-                    time >= _leaveAt ||
+                    time >= _leaveAt - 0.5 ||
                     shine >= 1 ||
                     _reduceMotionOf(context)
                 ? words

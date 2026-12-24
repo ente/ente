@@ -79,7 +79,7 @@ void main() {
     expect(title, findsOneWidget);
     expect(ServiceLocator.instance.prefs.getInt(key), current);
 
-    await pass(tester, 4500);
+    await pass(tester, 6300);
     expect(title, findsOneWidget);
     await pass(tester, 1800);
     expect(title, findsNothing);
@@ -189,7 +189,7 @@ void main() {
     expect(title, findsOneWidget);
     expect(statusOpacity(tester), 0);
 
-    await pass(tester, 5500);
+    await pass(tester, 7300);
     expect(title, findsNothing);
     expect(find.text("Waiting for WiFi..."), findsOneWidget);
     expect(statusOpacity(tester), 1);
@@ -215,7 +215,7 @@ void main() {
         expect(transform.transform, Matrix4.identity());
       }
       expect(find.byType(ShaderMask), findsNothing);
-      await pass(tester, 4000);
+      await pass(tester, 5800);
       expect(title, findsOneWidget);
       await pass(tester, 2000);
       expect(title, findsNothing);
