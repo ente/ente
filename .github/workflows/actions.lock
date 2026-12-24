@@ -93,7 +93,7 @@ workflows:
         - 'ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd'
         - 'r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5'
         - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
-        - 'tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f'
+        - 'tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb'
     '.github/workflows/ensu-desktop-build.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -354,8 +354,8 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f':
-        ref: 'v1.0.0'
-        commit: 'sha1-1deb371b0cd8bd54025b384f1cd735e725c4060f'
+    'tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb':
+        ref: 'v1.0.1'
+        commit: 'sha1-2bdb93444bec41549fade7826d20ae1631b599eb'
         owner_id: 54536011
         repo_id: 277927923
