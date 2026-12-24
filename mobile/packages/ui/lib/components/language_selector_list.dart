@@ -1,7 +1,7 @@
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LanguageSelectorList extends StatefulWidget {
   const LanguageSelectorList(
@@ -48,16 +48,19 @@ class _LanguageSelectorListState extends State<LanguageSelectorList> {
     );
   }
 
-  MenuComponent _menuItemForPicker(Locale locale) {
+  Widget _menuItemForPicker(Locale locale) {
     final selected = currentLocale == locale;
-    return MenuComponent(
+    return Semantics(
       key: ValueKey(locale.toString()),
-      title: getLocaleDisplayName(locale) + (kDebugMode ? ' ($locale)' : ''),
-      trailing: selected
-          ? Icon(Icons.check, color: context.componentColors.primary)
-          : null,
-      showOnlyLoadingState: true,
-      onTap: () => _selectLocale(locale),
+      selected: selected,
+      child: MenuComponent(
+        title: getLocaleDisplayName(locale) + (kDebugMode ? ' ($locale)' : ''),
+        trailing: selected
+            ? Icon(Icons.check, color: context.componentColors.primary)
+            : null,
+        showOnlyLoadingState: true,
+        onTap: () => _selectLocale(locale),
+      ),
     );
   }
 

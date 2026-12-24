@@ -1,6 +1,8 @@
 PODS:
   - app_links (6.4.1):
     - Flutter
+  - AuthCore (1.0.0):
+    - ente_auth_watch_uniffi
   - backup_exclusion (1.0.0):
     - Flutter
   - connectivity_plus (0.0.1):
@@ -38,8 +40,10 @@ PODS:
   - DKPhotoGallery/Resource (0.0.19):
     - SDWebImage
     - SwiftyGif
+  - ente_auth_autofill_uniffi (0.1.0)
   - ente_auth_frb (0.0.1):
     - Flutter
+  - ente_auth_watch_uniffi (0.1.0)
   - ente_mail (0.0.1):
     - Flutter
   - ente_qr (0.0.1):
@@ -47,6 +51,8 @@ PODS:
   - ente_qr_scanner (0.0.1):
     - Flutter
   - ente_screen_cover (0.0.1):
+    - Flutter
+  - ente_secure_storage (0.0.1):
     - Flutter
   - file_picker (0.0.1):
     - DKImagePickerController/PhotoGallery
@@ -76,11 +82,11 @@ PODS:
   - SDWebImage (5.21.5):
     - SDWebImage/Core (= 5.21.5)
   - SDWebImage/Core (5.21.5)
-  - Sentry/HybridSDK (8.52.1)
-  - sentry_flutter (9.6.0):
+  - Sentry/HybridSDK (8.58.4)
+  - sentry_flutter (9.30.2):
     - Flutter
     - FlutterMacOS
-    - Sentry/HybridSDK (= 8.52.1)
+    - Sentry/HybridSDK (= 8.58.4)
   - share_plus (0.0.1):
     - Flutter
   - shared_preferences_foundation (0.0.1):
@@ -125,14 +131,18 @@ PODS:
 
 DEPENDENCIES:
   - app_links (from `.symlinks/plugins/app_links/ios`)
+  - AuthCore (from `AuthCore`)
   - backup_exclusion (from `.symlinks/plugins/backup_exclusion/ios`)
   - connectivity_plus (from `.symlinks/plugins/connectivity_plus/ios`)
   - device_info_plus (from `.symlinks/plugins/device_info_plus/ios`)
+  - ente_auth_autofill_uniffi (from `AutoFillRust`)
   - ente_auth_frb (from `.symlinks/plugins/ente_auth_frb/ios`)
+  - ente_auth_watch_uniffi (from `AuthWatchRust`)
   - ente_mail (from `.symlinks/plugins/ente_mail/ios`)
   - ente_qr (from `.symlinks/plugins/ente_qr/ios`)
   - ente_qr_scanner (from `.symlinks/plugins/ente_qr_scanner/ios`)
   - ente_screen_cover (from `.symlinks/plugins/ente_screen_cover/ios`)
+  - ente_secure_storage (from `.symlinks/plugins/ente_secure_storage/ios`)
   - file_picker (from `.symlinks/plugins/file_picker/ios`)
   - file_saver (from `.symlinks/plugins/file_saver/ios`)
   - Flutter (from `Flutter`)
@@ -166,14 +176,20 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   app_links:
     :path: ".symlinks/plugins/app_links/ios"
+  AuthCore:
+    :path: AuthCore
   backup_exclusion:
     :path: ".symlinks/plugins/backup_exclusion/ios"
   connectivity_plus:
     :path: ".symlinks/plugins/connectivity_plus/ios"
   device_info_plus:
     :path: ".symlinks/plugins/device_info_plus/ios"
+  ente_auth_autofill_uniffi:
+    :path: AutoFillRust
   ente_auth_frb:
     :path: ".symlinks/plugins/ente_auth_frb/ios"
+  ente_auth_watch_uniffi:
+    :path: AuthWatchRust
   ente_mail:
     :path: ".symlinks/plugins/ente_mail/ios"
   ente_qr:
@@ -182,6 +198,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ente_qr_scanner/ios"
   ente_screen_cover:
     :path: ".symlinks/plugins/ente_screen_cover/ios"
+  ente_secure_storage:
+    :path: ".symlinks/plugins/ente_secure_storage/ios"
   file_picker:
     :path: ".symlinks/plugins/file_picker/ios"
   file_saver:
@@ -225,31 +243,35 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   app_links: 3dbc685f76b1693c66a6d9dd1e9ab6f73d97dc0a
+  AuthCore: 5b95877cc5a0a2eae25d60b7cb4cd3822fbe8569
   backup_exclusion: 4d22d4efd0f5bc0190c41502ed47ffa84eca0edb
   connectivity_plus: cb623214f4e1f6ef8fe7403d580fdad517d2f7dd
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
   DKImagePickerController: 946cec48c7873164274ecc4624d19e3da4c1ef3c
   DKPhotoGallery: b3834fecb755ee09a593d7c9e389d8b5d6deed60
+  ente_auth_autofill_uniffi: a59e8153bc3a76f90c9f458307cb09e3cf55908f
   ente_auth_frb: 2f9fe254c3faed407bda0b0fbb89d810a291411e
+  ente_auth_watch_uniffi: c1a4606790754266ef69cc60ba3cfc76006395c9
   ente_mail: f0569c7ea17e8324ef28f36a93c49fa1f3de724f
   ente_qr: 86beaf5d2644705db9b565b32dd8b82c05fb36af
   ente_qr_scanner: 91ee1a2245149fb91f00b5b688285a7c94bb9caa
   ente_screen_cover: 6792566774f1c83939f9c1d03ed0a1f1ded45ae4
+  ente_secure_storage: f130d898a5a6b2e13286b58aa0d583a4ad679ba8
   file_picker: a0560bc09d61de87f12d246fc47d2119e6ef37be
   file_saver: 6cdbcddd690cb02b0c1a0c225b37cd805c2bf8b6
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   flutter_local_notifications: a5a732f069baa862e728d839dd2ebb904737effb
   flutter_native_splash: c32d145d68aeda5502d5f543ee38c192065986cf
   flutter_secure_storage: 2c2ff13db9e0a5647389bff88b0ecac56e3f3418
-  fluttertoast: 2c67e14dce98bbdb200df9e1acf610d7a6264ea1
+  fluttertoast: 1a1c71b9fbdf68f5fef34d2c548d5038ac51c0ea
   launcher_icon_switcher: 84c218d233505aa7d8655d8fa61a3ba802c022da
   local_auth_darwin: c3ee6cce0a8d56be34c8ccb66ba31f7f180aaebb
   move_to_background: 7e3467dd2a1d1013e98c9c1cb93fd53cd7ef9d84
   package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
   scoped_dir_access: 3906ef4dd37b506647f3adbe7bb172d5d8d5d655
   SDWebImage: e9c98383c7572d713c1a0d7dd2783b10599b9838
-  Sentry: 2cbbe3592f30050c60e916c63c7f5a2fa584005e
-  sentry_flutter: 9b1e3e6934cb7040ffb71383c95a35f73523180c
+  Sentry: 5321d74bdd28d6f6f8beaa1ca06f1fdc746bff49
+  sentry_flutter: e376a1d10df21c352898bfcfcf4650e50c7aed05
   share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   sodium_libs: 650f802d77b08c737ca4fed4ed68e822fa560c5a
@@ -260,6 +282,6 @@ SPEC CHECKSUMS:
   ua_client_hints: 64dff09b3f846e425fc1a8d174f264a64c5b76c6
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
 
-PODFILE CHECKSUM: a65747ad82de7c2358d8a738a8ac05e680f531aa
+PODFILE CHECKSUM: f19e4ef20ddea8ee1cd76e63f719360af0251a21
 
 COCOAPODS: 1.17.0

@@ -196,12 +196,12 @@ private fun PackMetadataLine(
             Text(
                 text = attribution.licenseLabel,
                 style = EnsuTypography.mini,
-                color = EnsuColor.accent(),
+                color = EnsuColor.action(),
             )
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = "View attribution for ${pack.config.label}",
-                tint = EnsuColor.accent(),
+                tint = EnsuColor.action(),
                 modifier = Modifier.size(14.dp),
             )
         }

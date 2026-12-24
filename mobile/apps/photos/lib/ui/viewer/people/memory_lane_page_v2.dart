@@ -4,13 +4,15 @@ import "dart:typed_data";
 import "dart:ui";
 
 import "package:collection/collection.dart";
+import "package:ente_components/ente_components.dart" show Spacing;
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart" show SystemUiOverlayStyle;
 import "package:intl/intl.dart" show DateFormat;
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
+import "package:photos/core/constants.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";
@@ -23,7 +25,10 @@ import "package:photos/services/memory_share_service.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
 import "package:photos/ui/home/memories/memory_progress_indicator.dart";
+import "package:photos/ui/home/memories/memory_viewer_cards.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
+import "package:photos/ui/home/memories/specials/special_memory_chrome.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/viewer/gallery/jump_to_date_gallery.dart";
 import "package:photos/ui/viewer/people/memory_lane_caption.dart";
 import "package:photos/ui/viewer/people/memory_lane_scrubber.dart";
@@ -39,6 +44,7 @@ Future<void> openMemoryLanePage(
 }) async {
   if (!context.mounted || (!isCluster && person == null)) return;
 
+  memoriesCacheService.onMemoriesOpened();
   await routeToPage(
     context,
     MemoryLanePageV2(personId: personId, isCluster: isCluster, person: person),
@@ -70,6 +76,7 @@ class MemoryLanePageV2 extends StatefulWidget {
 }
 
 class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
+  late final _viewerPreview = flagService.specialMemoriesViewerPreview;
   late final _playbackInterval = Duration(
     seconds: widget.isFromMemoriesStrip ? 3 : 1,
   );
@@ -82,6 +89,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
   int? _photoPointer;
   bool _useFastTransition = false;
   late final Future<void> _memoryLaneLoaded;
+  late final _photoKey = _viewerPreview ? GlobalKey() : null;
   Key _currentEntryKey = UniqueKey();
   MemoryLanePersonTimeline? _timeline;
   final List<MemoryLaneEntry> _entries = [];
@@ -224,10 +232,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
     final token = Object();
     setState(() {
       _playbackTimer?.cancel();
-      _playbackElapsed
-        ..stop()
-        ..reset();
-      _progressAnimationController?.reset();
+      _resetProgress();
       _selectEntry(index, fastTransition: fastTransition);
       _playbackToken = token;
     });
@@ -254,10 +259,18 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
     });
   }
 
+  void _resetProgress() {
+    _playbackElapsed
+      ..stop()
+      ..reset();
+    _progressAnimationController?.reset();
+  }
+
   void _seekToIndex(int index) {
     setState(() {
       _playbackTimer?.cancel();
       _playbackToken = null;
+      if (_viewerPreview) _resetProgress();
       _selectEntry(index, fastTransition: true);
     });
   }
@@ -265,6 +278,7 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
   void _onPhotoPointerEnd(PointerEvent event) {
     if (event.pointer != _photoPointer) return;
     _photoPointer = null;
+    if (ModalRoute.of(context)?.isActive == false) return;
     _setMusicPausedByPointer(false);
     unawaited(_play(i, fastTransition: true));
   }
@@ -367,9 +381,10 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
     final screenSize = MediaQuery.sizeOf(context);
     final safePadding = MediaQuery.paddingOf(context);
     final memoryAudio = MemoryAudioScope.maybeOf(context);
-    final toolbarTopPadding = widget.isFromMemoriesStrip
-        ? math.max(40.0 - safePadding.top, 0.0) + 16
-        : 16.0;
+    final fromMemoriesStrip = widget.isFromMemoriesStrip;
+    final toolbarTopPadding = fromMemoriesStrip
+        ? math.max(40.0 - safePadding.top, 0.0) + Spacing.lg
+        : Spacing.lg;
     return FutureBuilder<void>(
       future: _memoryLaneLoaded,
       builder: (context, snapshot) {
@@ -383,10 +398,17 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
         }
         final file = _files.isEmpty ? null : _files[i];
         final entry = _entries.isEmpty ? null : _chunkinator!.get(_entries[i]);
-        final creationTime = file?.creationTime;
-        final creationDate = creationTime == null
+        final creationDate = file?.creationTime == null
             ? null
-            : DateTime.fromMicrosecondsSinceEpoch(creationTime);
+            : file!.captureDateTime;
+        final canShare = !isLocalGalleryMode;
+        final showPreviewActions =
+            _viewerPreview && file != null && (canShare || memoryAudio != null);
+        final isLandscape = screenSize.width > screenSize.height;
+        final reserveActionsHeight = showPreviewActions && !isLandscape;
+        final compactLandscape =
+            _viewerPreview && SpecialMemoryHeader.useCompactLandscape(context);
+        final titleHeroTag = 'memory-lane-title-${widget.personId}';
         const captionPlaceholder = MemoryLaneCaption.timePlaceholder;
         final captionName = name == null || name.isEmpty
             ? ""
@@ -424,6 +446,133 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
           }
           caption = caption.trim();
         }
+        final laneCaption = caption == null
+            ? null
+            : MemoryLaneCaption(
+                caption: caption,
+                name: name ?? "",
+                value: captionValue,
+              );
+        final progress =
+            _entries.isEmpty || (!fromMemoriesStrip && !_viewerPreview)
+            ? null
+            : MemoryProgressIndicator(
+                totalSteps: _entries.length,
+                currentIndex: i,
+                duration: _playbackInterval,
+                unselectedColor: Colors.white.withValues(alpha: 0.4),
+                animationController: (controller) {
+                  _progressAnimationController = controller;
+                  controller.value =
+                      (_playbackElapsed.elapsedMicroseconds /
+                              _playbackInterval.inMicroseconds)
+                          .clamp(0.0, 1.0);
+                  if (_playbackElapsed.isRunning) controller.forward();
+                },
+                onAnimationControllerDisposed: (controller) {
+                  if (_progressAnimationController == controller) {
+                    _progressAnimationController = null;
+                  }
+                },
+              );
+        final appBar = _viewerPreview
+            ? null
+            : PreferredSize(
+                preferredSize: Size.fromHeight(
+                  kToolbarHeight + toolbarTopPadding,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(top: toolbarTopPadding),
+                  child: AppBar(
+                    centerTitle: false,
+                    backgroundColor: Colors.transparent,
+                    foregroundColor: Colors.white,
+                    iconTheme: const IconThemeData(color: Colors.white),
+                    actionsIconTheme: const IconThemeData(color: Colors.white),
+                    systemOverlayStyle: SystemUiOverlayStyle.light,
+                    title: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Hero(
+                          tag: titleHeroTag,
+                          child: Text(
+                            title,
+                            style: darkTheme.textTheme.large.copyWith(
+                              inherit: false,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (file != null && creationDate != null)
+                          GestureDetector(
+                            onTap: () => _onDateTap(file),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  DateFormat.yMMMMd(
+                                    Localizations.localeOf(
+                                      context,
+                                    ).toLanguageTag(),
+                                  ).format(creationDate),
+                                  style: darkTheme.textTheme.small,
+                                ),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    leadingWidth: 48 + screenSize.width * 0.04,
+                    actionsPadding: EdgeInsets.only(
+                      right: screenSize.width * 0.04,
+                    ),
+                    // TODO: Replace with an Ente component when it supports this pressed overlay.
+                    leading: Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: context.strings.close,
+                          style: IconButton.styleFrom(
+                            overlayColor: Colors.white.withValues(alpha: 0.08),
+                          ),
+                          icon: const HugeIcon(
+                            icon: HugeIcons.strokeRoundedCancel01,
+                            color: Colors.white,
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      if (canShare)
+                        // TODO: Replace with an Ente component when it supports this pressed overlay.
+                        SizedBox.square(
+                          dimension: 48,
+                          child: IconButton(
+                            tooltip: context.strings.shareLink,
+                            style: IconButton.styleFrom(
+                              overlayColor: Colors.white.withValues(
+                                alpha: 0.08,
+                              ),
+                            ),
+                            icon: HugeIcon(
+                              icon: sharePlatformHugeIcon,
+                              color: Colors.white,
+                            ),
+                            onPressed: _onShareTap,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
         return Stack(
           children: [
             Positioned.fill(
@@ -462,136 +611,46 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                 ),
               ),
             ),
-            if (widget.isFromMemoriesStrip && _entries.isNotEmpty)
+            if (showPreviewActions) memoryViewerBottomScrim(screenSize.height),
+            if (!_viewerPreview && progress != null)
               Positioned(
                 top: math.max(safePadding.top, 40),
-                left: safePadding.left + 16,
-                right: safePadding.right + 16,
-                child: MemoryProgressIndicator(
-                  totalSteps: _entries.length,
-                  currentIndex: i,
-                  duration: _playbackInterval,
-                  unselectedColor: Colors.white.withValues(alpha: 0.4),
-                  animationController: (controller) {
-                    _progressAnimationController = controller;
-                    controller.value =
-                        (_playbackElapsed.elapsedMicroseconds /
-                                _playbackInterval.inMicroseconds)
-                            .clamp(0.0, 1.0);
-                    if (_playbackElapsed.isRunning) controller.forward();
-                  },
-                  onAnimationControllerDisposed: (controller) {
-                    if (_progressAnimationController == controller) {
-                      _progressAnimationController = null;
-                    }
-                  },
-                ),
+                left: safePadding.left + Spacing.lg,
+                right: safePadding.right + Spacing.lg,
+                child: progress,
               ),
             Scaffold(
               backgroundColor: Colors.transparent,
-              appBar: PreferredSize(
-                preferredSize: Size.fromHeight(
-                  kToolbarHeight + toolbarTopPadding,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.only(top: toolbarTopPadding),
-                  child: AppBar(
-                    centerTitle: false,
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: Colors.white,
-                    iconTheme: const IconThemeData(color: Colors.white),
-                    actionsIconTheme: const IconThemeData(color: Colors.white),
-                    systemOverlayStyle: SystemUiOverlayStyle.light,
-                    title: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Hero(
-                          tag: 'memory-lane-title-${widget.personId}',
-                          child: Text(
-                            title,
-                            style: darkTheme.textTheme.large.copyWith(
-                              inherit: false,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (file != null && creationTime != null)
-                          GestureDetector(
-                            onTap: () => _onDateTap(file),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  DateFormat.yMMMMd(
-                                    Localizations.localeOf(
-                                      context,
-                                    ).toLanguageTag(),
-                                  ).format(
-                                    DateTime.fromMicrosecondsSinceEpoch(
-                                      creationTime,
-                                    ),
-                                  ),
-                                  style: darkTheme.textTheme.small,
-                                ),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  size: 16,
-                                  color: Colors.white,
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    leadingWidth: 48 + screenSize.width * 0.04,
-                    actionsPadding: EdgeInsets.only(
-                      right: screenSize.width * 0.04,
-                    ),
-                    // TODO: Replace with an Ente component when it supports this pressed overlay.
-                    leading: Align(
-                      alignment: Alignment.centerRight,
-                      child: SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: context.strings.close,
-                          style: IconButton.styleFrom(
-                            overlayColor: Colors.white.withValues(alpha: 0.08),
-                          ),
-                          icon: const HugeIcon(
-                            icon: HugeIcons.strokeRoundedCancel01,
-                            color: Colors.white,
-                          ),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ),
-                    ),
-                    actions: [
-                      if (!isLocalGalleryMode)
-                        // TODO: Replace with an Ente component when it supports this pressed overlay.
-                        SizedBox.square(
-                          dimension: 48,
-                          child: IconButton(
-                            tooltip: context.strings.shareLink,
-                            style: IconButton.styleFrom(
-                              overlayColor: Colors.white.withValues(
-                                alpha: 0.08,
-                              ),
-                            ),
-                            icon: const HugeIcon(
-                              icon: HugeIcons.strokeRoundedShare08,
-                              color: Colors.white,
-                            ),
-                            onPressed: _onShareTap,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+              appBar: appBar,
               body: SafeArea(
+                top: !_viewerPreview,
+                left: !_viewerPreview,
+                right: !_viewerPreview,
                 child: Column(
                   children: [
+                    if (_viewerPreview)
+                      AnnotatedRegion<SystemUiOverlayStyle>(
+                        value: SystemUiOverlayStyle.light,
+                        child: SpecialMemoryHeader(
+                          memoryID: "memoryLane_${widget.personId}",
+                          title: title,
+                          titleHeroTag: titleHeroTag,
+                          useAppBarSemantics: true,
+                          subtitle: file == null || creationDate == null
+                              ? null
+                              : DateFormat.yMMMd(
+                                  specialMemoryDateLocale(
+                                    context,
+                                  ).toLanguageTag(),
+                                ).format(creationDate),
+                          onDateTap: file == null || creationDate == null
+                              ? null
+                              : () => _onDateTap(file),
+                          progress:
+                              progress ??
+                              const SizedBox(height: kMemoryProgressHeight),
+                        ),
+                      ),
                     Expanded(
                       child: Listener(
                         onPointerDown: (event) {
@@ -622,13 +681,40 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                             }
                           },
                           onLongPress: () {},
+                          onLongPressMoveUpdate: widget.isFromMemoriesStrip
+                              ? (details) {
+                                  final offset = details.offsetFromOrigin;
+                                  if (offset.dy >
+                                          kMemoryHoldSwipeDownDistance &&
+                                      offset.dy > offset.dx.abs() &&
+                                      ModalRoute.of(context)?.isCurrent ==
+                                          true) {
+                                    unawaited(Navigator.maybePop(context));
+                                  }
+                                }
+                              : null,
+                          onVerticalDragUpdate: widget.isFromMemoriesStrip
+                              ? (details) {
+                                  if (details.delta.dy > dragSensitivity &&
+                                      ModalRoute.of(context)?.isCurrent ==
+                                          true) {
+                                    unawaited(Navigator.maybePop(context));
+                                  }
+                                }
+                              : null,
                           child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: screenSize.width * 0.08,
-                              vertical: screenSize.height * 0.02,
+                            padding: EdgeInsets.fromLTRB(
+                              screenSize.width * 0.08 +
+                                  (_viewerPreview ? safePadding.left : 0),
+                              screenSize.height * 0.02,
+                              screenSize.width * 0.08 +
+                                  (_viewerPreview ? safePadding.right : 0),
+                              screenSize.height * 0.02,
                             ),
-                            child: Align(
-                              child: AspectRatio(
+                            child: _layoutPhoto(
+                              caption: compactLandscape ? laneCaption : null,
+                              photo: AspectRatio(
+                                key: _photoKey,
                                 aspectRatio: 3 / 4,
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(16),
@@ -743,46 +829,60 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
                         ),
                       ),
                     ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: screenSize.height * 0.1,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          if (caption != null) ...[
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Align(
-                                alignment: Alignment.bottomCenter,
-                                child: MemoryLaneCaption(
-                                  caption: caption,
-                                  name: name ?? "",
-                                  value: captionValue,
+                    SafeArea(
+                      top: false,
+                      bottom: false,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: screenSize.height * 0.1,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            if (laneCaption != null && !compactLandscape) ...[
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: kMinInteractiveDimension,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: laneCaption,
                                 ),
                               ),
+                              SizedBox(height: screenSize.height * 0.01),
+                            ],
+                            if (_entries.isNotEmpty)
+                              MemoryLaneScrubber(
+                                totalEntries: _entries.length,
+                                currentIndex: i,
+                                onTap: (index) => unawaited(
+                                  _play(index, fastTransition: true),
+                                ),
+                                onSeek: _seekToIndex,
+                                onSeekEnd: () => unawaited(_play(i)),
+                              ),
+                            SizedBox(
+                              height: reserveActionsHeight
+                                  ? kSpecialMemoryActionsHeight
+                                  : screenSize.height * 0.055,
                             ),
-                            SizedBox(height: screenSize.height * 0.01),
                           ],
-                          if (_entries.isNotEmpty)
-                            MemoryLaneScrubber(
-                              totalEntries: _entries.length,
-                              currentIndex: i,
-                              onTap: (index) =>
-                                  unawaited(_play(index, fastTransition: true)),
-                              onSeek: _seekToIndex,
-                              onSeekEnd: () => unawaited(_play(i)),
-                            ),
-                          SizedBox(height: screenSize.height * 0.055),
-                        ],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (memoryAudio != null && _entries.isNotEmpty)
+            if (showPreviewActions)
+              SpecialMemoryActions(
+                audio: memoryAudio,
+                onShare: canShare ? _onShareTap : null,
+              )
+            else if (!_viewerPreview &&
+                memoryAudio != null &&
+                _entries.isNotEmpty)
               Positioned(
                 left: safePadding.left + kMemoryOverlayHorizontalInset,
                 bottom: safePadding.bottom + kMemoryOverlayBottomInset,
@@ -791,6 +891,26 @@ class _MemoryLanePageV2State extends State<MemoryLanePageV2> {
           ],
         );
       },
+    );
+  }
+
+  Widget _layoutPhoto({required Widget photo, Widget? caption}) {
+    final centeredPhoto = Align(child: photo);
+    if (caption == null) return centeredPhoto;
+    return Row(
+      spacing: Spacing.lg,
+      children: [
+        const Spacer(),
+        Expanded(child: centeredPhoto),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(width: constraints.maxWidth, child: caption),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -9,9 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_localizations:
-    sdk: flutter
   intl: 0.20.3
+  material_ui: 1.14.0
 
 dev_dependencies:
   flutter_lints: 6.0.0

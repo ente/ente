@@ -102,12 +102,28 @@ func (repo *UserRepository) DeleteTx(ctx context.Context, tx *sql.Tx, userID int
 	if err != nil {
 		return "", nil, err
 	}
+	_, err = tx.ExecContext(ctx, `WITH withdrawn AS (
+		UPDATE collection_shares
+		SET is_deleted = TRUE, updation_time = GREATEST(updation_time + 1, $2)
+		WHERE inviter_user_id = $1 AND acceptance_status = 'PENDING' AND NOT is_deleted
+		RETURNING collection_id
+	)
+	UPDATE collections SET updation_time = GREATEST(updation_time + 1, $2)
+	WHERE collection_id IN (SELECT collection_id FROM withdrawn)`, userID, time.Microseconds())
+	if err != nil {
+		return "", nil, stacktrace.Propagate(err, "failed to withdraw pending album invitations")
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM collection_share_auto_accept
+		WHERE recipient_user_id = $1 OR inviter_user_id = $1`, userID)
+	if err != nil {
+		return "", nil, stacktrace.Propagate(err, "failed to delete album auto-accept preferences")
+	}
 	return emailHash, revokedTokens, deleteUser(ctx, tx, userID)
 }
 
 func deleteUser(ctx context.Context, executor userMutationExecutor, userID int64) error {
 	deletedEmailHash := fmt.Sprintf(DELETED_EMAIL_HASH_FORMAT, userID)
-	_, err := executor.ExecContext(ctx, `UPDATE users SET encrypted_email = null, email_decryption_nonce = null, email_hash = $1 WHERE user_id = $2`, deletedEmailHash, userID)
+	_, err := executor.ExecContext(ctx, `UPDATE users SET encrypted_email = NULL, email_decryption_nonce = NULL, email_hash = $1 WHERE user_id = $2`, deletedEmailHash, userID)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -279,11 +295,11 @@ func (repo *UserRepository) GetLatestActivity(userID int64) (int64, bool, error)
 }
 
 func (repo *UserRepository) GetUserUsageWithSubData(ctx context.Context, userIds []int64) ([]ente.UserUsageWithSubData, error) {
-	rows, err := repo.DB.QueryContext(ctx, `select encrypted_email, email_decryption_nonce, u.user_id, coalesce(storage_consumed , 0) as storage_used, storage, expiry_time 
+	rows, err := repo.DB.QueryContext(ctx, `select encrypted_email, email_decryption_nonce, u.user_id, coalesce(storage_consumed , 0) as storage_used, storage, expiry_time, payment_provider
 	from users as u
 	left join (select storage_consumed, user_id from usage where user_id = ANY($1)) as us 
 	    on us.user_id=u.user_id
-	left join (select user_id,expiry_time, storage from subscriptions where user_id = ANY($1)) as s 
+	left join (select user_id,expiry_time, storage, payment_provider from subscriptions where user_id = ANY($1)) as s
 	    on s.user_id = u.user_id
 			where u.user_id = ANY($1)`, pq.Array(userIds))
 	if err != nil {
@@ -296,7 +312,7 @@ func (repo *UserRepository) GetUserUsageWithSubData(ctx context.Context, userIds
 			usageData             ente.UserUsageWithSubData
 			encryptedEmail, nonce []byte
 		)
-		err = rows.Scan(&encryptedEmail, &nonce, &usageData.UserID, &usageData.StorageConsumed, &usageData.Storage, &usageData.ExpiryTime)
+		err = rows.Scan(&encryptedEmail, &nonce, &usageData.UserID, &usageData.StorageConsumed, &usageData.Storage, &usageData.ExpiryTime, &usageData.PaymentProvider)
 		if err != nil {
 			return result, stacktrace.Propagate(err, "")
 		}
@@ -318,6 +334,11 @@ func (repo *UserRepository) CreateTx(ctx context.Context, tx *sql.Tx, encryptedE
 		return -1, stacktrace.Propagate(err, "")
 	}
 	return userID, nil
+}
+
+func (repo *UserRepository) SetSourceIfEmpty(ctx context.Context, userID int64, source string) error {
+	_, err := repo.DB.ExecContext(ctx, `UPDATE users SET source = $1 WHERE user_id = $2 AND (source IS NULL OR source = '')`, source, userID)
+	return stacktrace.Propagate(err, "failed to set source")
 }
 
 func (repo *UserRepository) UpdateDeleteFeedback(userID int64, feedback map[string]string) error {
@@ -360,13 +381,16 @@ func (repo *UserRepository) GetUserIDWithEmailUnrestricted(email string) (int64,
 }
 
 func (repo *UserRepository) GetKeyAttributes(userID int64) (ente.KeyAttributes, error) {
-	row := repo.DB.QueryRow(`SELECT kek_salt, encrypted_key, key_decryption_nonce, public_key, encrypted_secret_key, secret_key_decryption_nonce, mem_limit, ops_limit, master_key_encrypted_with_recovery_key, master_key_decryption_nonce, recovery_key_encrypted_with_master_key, recovery_key_decryption_nonce FROM key_attributes WHERE user_id = $1`, userID)
+	row := repo.DB.QueryRow(`SELECT kek_salt, encrypted_key, key_decryption_nonce, public_key, encrypted_secret_key, secret_key_decryption_nonce, mem_limit, ops_limit, master_key_encrypted_with_recovery_key, master_key_decryption_nonce, recovery_key_encrypted_with_master_key, recovery_key_decryption_nonce, pq_public_key, pq_encrypted_secret_key, pq_secret_key_decryption_nonce FROM key_attributes WHERE user_id = $1`, userID)
 	var (
 		keyAttributes                     ente.KeyAttributes
 		masterKeyEncryptedWithRecoveryKey sql.NullString
 		masterKeyDecryptionNonce          sql.NullString
 		recoveryKeyEncryptedWithMasterKey sql.NullString
 		recoveryKeyDecryptionNonce        sql.NullString
+		pqPublicKey                       sql.NullString
+		pqEncryptedSecretKey              sql.NullString
+		pqSecretKeyDecryptionNonce        sql.NullString
 	)
 	err := row.Scan(&keyAttributes.KEKSalt,
 		&keyAttributes.EncryptedKey,
@@ -380,9 +404,19 @@ func (repo *UserRepository) GetKeyAttributes(userID int64) (ente.KeyAttributes, 
 		&masterKeyDecryptionNonce,
 		&recoveryKeyEncryptedWithMasterKey,
 		&recoveryKeyDecryptionNonce,
+		&pqPublicKey,
+		&pqEncryptedSecretKey,
+		&pqSecretKeyDecryptionNonce,
 	)
 	if err != nil {
 		return ente.KeyAttributes{}, stacktrace.Propagate(err, "")
+	}
+	if pqPublicKey.Valid {
+		keyAttributes.PQKeyAttributes = &ente.PQKeyAttributes{
+			PublicKey:                pqPublicKey.String,
+			EncryptedSecretKey:       pqEncryptedSecretKey.String,
+			SecretKeyDecryptionNonce: pqSecretKeyDecryptionNonce.String,
+		}
 	}
 	if masterKeyEncryptedWithRecoveryKey.Valid {
 		keyAttributes.MasterKeyEncryptedWithRecoveryKey = masterKeyEncryptedWithRecoveryKey.String
@@ -401,13 +435,18 @@ func (repo *UserRepository) GetKeyAttributes(userID int64) (ente.KeyAttributes, 
 }
 
 func (repo *UserRepository) SetKeyAttributes(userID int64, keyAttributes ente.KeyAttributes) error {
-	_, err := repo.DB.Exec(`INSERT INTO key_attributes(user_id, kek_salt, encrypted_key, key_decryption_nonce, public_key, encrypted_secret_key, secret_key_decryption_nonce, mem_limit, ops_limit, master_key_encrypted_with_recovery_key, master_key_decryption_nonce, recovery_key_encrypted_with_master_key, recovery_key_decryption_nonce) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+	pq := keyAttributes.PQKeyAttributes
+	if pq == nil {
+		pq = &ente.PQKeyAttributes{}
+	}
+	_, err := repo.DB.Exec(`INSERT INTO key_attributes(user_id, kek_salt, encrypted_key, key_decryption_nonce, public_key, encrypted_secret_key, secret_key_decryption_nonce, mem_limit, ops_limit, master_key_encrypted_with_recovery_key, master_key_decryption_nonce, recovery_key_encrypted_with_master_key, recovery_key_decryption_nonce, pq_public_key, pq_encrypted_secret_key, pq_secret_key_decryption_nonce) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, ''), NULLIF($15, ''), NULLIF($16, ''))`,
 		userID, keyAttributes.KEKSalt,
 		keyAttributes.EncryptedKey, keyAttributes.KeyDecryptionNonce,
 		keyAttributes.PublicKey, keyAttributes.EncryptedSecretKey,
 		keyAttributes.SecretKeyDecryptionNonce, keyAttributes.MemLimit, keyAttributes.OpsLimit,
 		keyAttributes.MasterKeyEncryptedWithRecoveryKey, keyAttributes.MasterKeyDecryptionNonce,
-		keyAttributes.RecoveryKeyEncryptedWithMasterKey, keyAttributes.RecoveryKeyDecryptionNonce)
+		keyAttributes.RecoveryKeyEncryptedWithMasterKey, keyAttributes.RecoveryKeyDecryptionNonce,
+		pq.PublicKey, pq.EncryptedSecretKey, pq.SecretKeyDecryptionNonce)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -417,14 +456,36 @@ func (repo *UserRepository) SetRecoveryKeyAttributes(userID int64, keys ente.Set
 	return stacktrace.Propagate(err, "")
 }
 
-func (repo *UserRepository) GetPublicKey(userID int64) (string, error) {
-	row := repo.DB.QueryRow(`SELECT public_key FROM key_attributes WHERE user_id = $1`, userID)
-	var publicKey string
-	err := row.Scan(&publicKey)
-	return publicKey, stacktrace.Propagate(err, "")
+func (repo *UserRepository) SetPQKeyAttributesIfAbsent(userID int64, keys ente.PQKeyAttributes) (ente.PQKeyAttributes, error) {
+	var stored ente.PQKeyAttributes
+	err := repo.DB.QueryRow(`UPDATE key_attributes SET
+			pq_public_key = COALESCE(pq_public_key, $1),
+			pq_encrypted_secret_key = COALESCE(pq_encrypted_secret_key, $2),
+			pq_secret_key_decryption_nonce = COALESCE(pq_secret_key_decryption_nonce, $3)
+		WHERE user_id = $4
+		RETURNING pq_public_key, pq_encrypted_secret_key, pq_secret_key_decryption_nonce`,
+		keys.PublicKey, keys.EncryptedSecretKey, keys.SecretKeyDecryptionNonce, userID).
+		Scan(&stored.PublicKey, &stored.EncryptedSecretKey, &stored.SecretKeyDecryptionNonce)
+	return stored, stacktrace.Propagate(err, "")
+}
+
+func (repo *UserRepository) GetPublicKeys(userID int64) (ente.PublicKeys, error) {
+	row := repo.DB.QueryRow(`SELECT public_key, COALESCE(pq_public_key, '') FROM key_attributes WHERE user_id = $1`, userID)
+	var keys ente.PublicKeys
+	err := row.Scan(&keys.PublicKey, &keys.PQPublicKey)
+	return keys, stacktrace.Propagate(err, "")
+}
+
+func (repo *UserRepository) GetPQPublicKey(userID int64) (string, error) {
+	keys, err := repo.GetPublicKeys(userID)
+	return keys.PQPublicKey, err
 }
 
 func (repo *UserRepository) GetUsersWithIndividualPlanWhoHaveExceededStorageQuota() ([]ente.User, error) {
+	refBonus, addOnBonus, bonusErr := repo.StorageBonusRepo.GetAllUsersSurplusBonus(context.Background())
+	if bonusErr != nil {
+		return nil, stacktrace.Propagate(bonusErr, "failed to fetch bonusInfo")
+	}
 	rows, err := repo.DB.Query(`
 		SELECT users.user_id, users.encrypted_email, users.email_decryption_nonce, users.email_hash, usage.storage_consumed, subscriptions.storage
 		FROM users 
@@ -436,10 +497,6 @@ func (repo *UserRepository) GetUsersWithIndividualPlanWhoHaveExceededStorageQuot
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	refBonus, addOnBonus, bonusErr := repo.StorageBonusRepo.GetAllUsersSurplusBonus(context.Background())
-	if bonusErr != nil {
-		return nil, stacktrace.Propagate(bonusErr, "failed to fetch bonusInfo")
-	}
 	defer rows.Close()
 	users := make([]ente.User, 0)
 	for rows.Next() {
@@ -450,7 +507,7 @@ func (repo *UserRepository) GetUsersWithIndividualPlanWhoHaveExceededStorageQuot
 		if err != nil {
 			return users, stacktrace.Propagate(err, "")
 		}
-		if strings.EqualFold(user.Hash, fmt.Sprintf(DELETED_EMAIL_HASH_FORMAT, &user.ID)) || len(encryptedEmail) == 0 {
+		if strings.EqualFold(user.Hash, fmt.Sprintf(DELETED_EMAIL_HASH_FORMAT, user.ID)) || len(encryptedEmail) == 0 {
 			continue
 		}
 		if refBonusStorage, ok := refBonus[user.ID]; ok {
@@ -468,6 +525,9 @@ func (repo *UserRepository) GetUsersWithIndividualPlanWhoHaveExceededStorageQuot
 		}
 		user.Email = email
 		users = append(users, user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "")
 	}
 	return users, nil
 }

@@ -1,11 +1,12 @@
 import 'package:email_validator/email_validator.dart';
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/divider_widget.dart";
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import "package:photos/emergency/components/recovery_date_selector.dart";
 import "package:photos/emergency/model.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import "package:photos/services/account/user_service.dart";
 import "package:photos/services/authenticated_session.dart";
@@ -51,6 +52,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   final Set<String> _selectedEmails = <String>{};
   String _email = "";
   bool _emailIsValid = false;
+  final _recipientKeys = <String, PublicKeys>{};
   int _selectedRecoveryDays = 14;
   late final Logger _logger = Logger("AddContactSheet");
 
@@ -194,6 +196,15 @@ class _AddContactSheetState extends State<AddContactSheet> {
     );
   }
 
+  Future<PublicKeys?> _recipientKey(String email) async {
+    final address = email.trim().toLowerCase();
+    final existing = _recipientKeys[address];
+    if (existing != null) return existing;
+    final key = await UserService.instance.getPublicKey(address);
+    if (key == null) return null;
+    return _recipientKeys.putIfAbsent(address, () => key);
+  }
+
   Future<bool> _addContact(String email, int recoveryNoticeInDays) async {
     if (!isValidEmail(email)) {
       if (!mounted) return false;
@@ -215,9 +226,17 @@ class _AddContactSheetState extends State<AddContactSheet> {
       return false;
     }
     try {
+      final key = await _recipientKey(email);
+      if (key == null) {
+        throw const LegacyError.contactNotOnEnte(
+          message: "Contact not on Ente",
+        );
+      }
       await legacy.addContact(
         session: authenticatedSession(),
         email: email,
+        publicKey: key.publicKey,
+        pqPublicKey: key.pqPublicKey,
         recoveryNoticeInDays: recoveryNoticeInDays,
       );
       return true;
@@ -311,7 +330,12 @@ class _AddContactSheetState extends State<AddContactSheet> {
       return;
     }
 
-    await showVerifyIdentitySheet(context, self: false, email: emailToAdd);
+    await showVerifyIdentitySheet(
+      context,
+      self: false,
+      email: emailToAdd,
+      lookupPublicKey: _recipientKey,
+    );
   }
 
   List<UserSuggestion> _getSuggestedUser() {

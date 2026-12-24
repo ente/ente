@@ -1,3 +1,4 @@
+pub mod calendar;
 pub mod collections;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod db;
@@ -12,13 +13,27 @@ pub mod location;
 pub mod memories;
 pub mod metadata;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod ml_carry_over;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ml_commit;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ml_consent;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ml_data;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ml_db;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ml_store;
 pub mod motion_photo;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod people;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod rewind;
+pub mod share;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod similar_images;
 pub mod source;
+pub mod sync;
 
 pub use motion_photo::{
     MotionPhotoError, VideoIndex, extract_motion_video_file_from_path,

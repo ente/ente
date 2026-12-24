@@ -59,6 +59,7 @@ impl Error {
             Self::Space(ente_space::Error::InvalidSpaceSlug) => Some("invalid_space_slug"),
             Self::Space(ente_space::Error::PostLimitReached) => Some("post_limit_reached"),
             Self::Space(ente_space::Error::ProfileNotFound) => Some("profile_not_found"),
+            Self::Space(ente_space::Error::FriendNotReady) => Some("friend_not_ready"),
             Self::Space(ente_space::Error::SelfFriendship) => Some("self_friendship"),
             Self::Space(ente_space::Error::FriendRequestLimitReached) => {
                 Some("friend_request_limit_reached")
@@ -149,6 +150,8 @@ pub struct SpaceKeyResponse {
     #[serde(default)]
     encrypted_secret_key: String,
     #[serde(default)]
+    pq_encrypted_secret_key: String,
+    #[serde(default)]
     encrypted_profile: String,
     key_version: i32,
 }
@@ -161,6 +164,7 @@ impl From<SpaceKeyResponse> for ente_space::SpaceKeyResponse {
             root_wrapped_space_key: value.root_wrapped_space_key,
             public_key: value.public_key,
             encrypted_secret_key: value.encrypted_secret_key,
+            pq_encrypted_secret_key: value.pq_encrypted_secret_key,
             encrypted_profile: value.encrypted_profile,
             key_version: value.key_version,
         }
@@ -175,6 +179,7 @@ impl From<ente_space::SpaceKeyResponse> for SpaceKeyResponse {
             root_wrapped_space_key: value.root_wrapped_space_key,
             public_key: value.public_key,
             encrypted_secret_key: value.encrypted_secret_key,
+            pq_encrypted_secret_key: value.pq_encrypted_secret_key,
             encrypted_profile: value.encrypted_profile,
             key_version: value.key_version,
         }
@@ -1042,6 +1047,11 @@ impl SpaceAccountCtxHandle {
         .map_err(Into::into)
     }
 
+    #[wasm_bindgen(js_name = upgradeSpaceKeys)]
+    pub async fn upgrade_space_keys(&self) -> Result<(), Error> {
+        Ok(self.inner.upgrade_space_keys().await?)
+    }
+
     #[wasm_bindgen(js_name = listOwnedSpaces)]
     pub async fn list_owned_spaces(
         &self,
@@ -1695,6 +1705,20 @@ impl SpaceAccountCtxHandle {
             .delete_post(&space_id, post_id)
             .await
             .map_err(Into::into)
+    }
+
+    #[wasm_bindgen(js_name = deletePostMedia)]
+    pub async fn delete_post_media(
+        &self,
+        space_id: String,
+        post_id: i64,
+        object_key: String,
+    ) -> Result<<PostResponse as Tsify>::JsType, Error> {
+        let post = self
+            .inner
+            .delete_post_media(&space_id, post_id, &object_key)
+            .await?;
+        PostResponse::from(post).into_js().map_err(Into::into)
     }
 
     #[wasm_bindgen(js_name = listSpaceFriends)]

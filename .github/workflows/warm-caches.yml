@@ -6,6 +6,19 @@ name: "Warm caches"
 on:
     schedule:
         - cron: "17 18 * * *"
+    push:
+        branches: [main]
+        paths:
+            - ".github/actions/restore-frb-outputs/**"
+            - ".github/actions/setup-flutter/**"
+            - ".github/scripts/ci/paths.json"
+            - ".github/workflows/mobile-lint.yml"
+            - ".github/workflows/warm-caches.yml"
+            - "mobile/apps/*/flutter_rust_bridge.yaml"
+            - "mobile/apps/*/pubspec.yaml"
+            - "mobile/packages/frb/pubspec.yaml"
+            - "mobile/pubspec.lock"
+            - "rust/**"
     # Dispatch only on main or caches will be saved against the wrong ref.
     workflow_dispatch:
 
@@ -14,7 +27,7 @@ permissions:
 
 jobs:
     rust-workspace:
-        # For rust-lint.yml and rust-test.yml.
+        if: github.event_name != 'push'
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -26,7 +39,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Setup go
-              uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version-file: server/go.mod
                   cache: false
@@ -52,9 +65,23 @@ jobs:
             - name: Reset ML test cache
               run: rm -rf .cache
 
-            - run: cargo install cargo-audit --version 0.22.2 --locked
+            - run: cargo install cargo-audit --version 0.23.0 --locked
 
             - run: ./scripts/lint.sh
+
+            - run: cargo test --locked --workspace --exclude ente-cli --features museum,ente-ml/ml-assets --no-run
+
+            - run: cargo test --locked -p ente-cli --features museum --no-run
+
+            - run: node .github/actions/restore-rust-target/mtimes.mjs save
+              working-directory: ${{ github.workspace }}
+
+            - name: Save Rust target
+              if: steps.rust-target.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  key: ${{ steps.rust-target.outputs.cache-key }}
+                  path: rust/target
 
             - name: Cache Museum
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -70,7 +97,37 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ github.token }}
 
-            - run: cargo test --locked -p ente-cli --features museum --no-run
+    rust-apple:
+        if: github.event_name != 'push'
+        runs-on: macos-latest
+        defaults:
+            run:
+                working-directory: rust
+        env:
+            RUSTFLAGS: -D warnings
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Setup Rust cache
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              with:
+                  workspaces: rust
+                  shared-key: rust-apple
+                  cache-targets: false
+                  cache-directories: rust/.cache
+
+            - name: Check Rust target cache
+              id: rust-target
+              uses: $/.github/actions/restore-rust-target
+              with:
+                  lookup-only: true
+                  shared-key: rust-apple
+
+            - name: Reset ML test cache
+              run: rm -rf .cache
+
+            - run: cargo test --locked -p ente-image -p ente-ml --features ente-ml/apple-decoder,ente-ml/ml-assets --no-run
 
             - run: node .github/actions/restore-rust-target/mtimes.mjs save
               working-directory: ${{ github.workspace }}
@@ -82,8 +139,10 @@ jobs:
                   key: ${{ steps.rust-target.outputs.cache-key }}
                   path: rust/target
 
+            - run: cargo test --locked -p ente-image -p ente-ml --features ente-ml/apple-decoder,ente-ml/ml-assets
+
     rust-cli:
-        # For rust-cli-test.yml.
+        if: github.event_name != 'push'
         strategy:
             matrix:
                 os: [macos-latest, windows-latest]
@@ -124,7 +183,6 @@ jobs:
                   path: rust/target
 
     rust-flutter:
-        # For mobile-lint.yml.
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -140,6 +198,12 @@ jobs:
             - name: Install Flutter
               uses: $/.github/actions/setup-flutter
 
+            - name: Cache pub packages
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  key: mobile-pub-${{ hashFiles('mobile/pubspec.lock') }}
+                  path: ~/.pub-cache
+
             - name: Setup Rust cache
               uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
@@ -151,26 +215,14 @@ jobs:
               id: rust-target
               uses: $/.github/actions/restore-rust-target
               with:
-                  lookup-only: true
+                  lookup-only: ${{ github.event_name != 'push' }}
                   shared-key: rust-flutter
 
-            - run: cargo codegen frb
-
-            - run: cargo clippy -p ente-auth-frb --features flutter --all-targets --locked
-
-            - run: cargo clippy -p ente-photos-frb --features flutter --all-targets --locked
-
-            - run: cargo clippy -p ente-locker-frb --features flutter --all-targets --locked
-
-            - run: node .github/actions/restore-rust-target/mtimes.mjs save
-              working-directory: ${{ github.workspace }}
-
-            - name: Save Rust target
-              if: steps.rust-target.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - name: Check FRB outputs cache
+              id: frb
+              uses: $/.github/actions/restore-frb-outputs
               with:
-                  key: ${{ steps.rust-target.outputs.cache-key }}
-                  path: rust/target
+                  lookup-only: true
 
             - name: Cache localizations
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -184,8 +236,42 @@ jobs:
             - run: flutter pub get --enforce-lockfile
               working-directory: mobile
 
+            - run: cargo codegen frb
+
+            - run: cargo clippy -p ente-auth-frb --features flutter --all-targets --locked
+
+            - run: cargo clippy -p ente-photos-frb --features flutter --all-targets --locked
+
+            - run: cargo clippy -p ente-locker-frb --features flutter --all-targets --locked
+
+            - name: Build Rust libraries for tests
+              run: cargo build -p ente-auth-frb -p ente-photos-frb --features flutter --locked
+
+            - name: Save FRB outputs
+              if: steps.frb.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  key: ${{ steps.frb.outputs.cache-key }}
+                  path: |
+                      mobile/apps/auth/lib/src/rust
+                      mobile/apps/locker/lib/src/rust
+                      mobile/apps/photos/lib/src/rust
+                      mobile/packages/frb/lib
+                      rust/target/debug/libente_auth_frb.so
+                      rust/target/debug/libente_photos_frb.so
+
+            - run: node .github/actions/restore-rust-target/mtimes.mjs save
+              working-directory: ${{ github.workspace }}
+
+            - name: Save Rust target
+              if: github.event_name != 'push' && steps.rust-target.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  key: ${{ steps.rust-target.outputs.cache-key }}
+                  path: rust/target
+
     web:
-        # For web-lint.yml.
+        if: github.event_name != 'push'
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -195,7 +281,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Setup node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24
                   cache: "npm"
@@ -230,14 +316,17 @@ jobs:
                   path: |
                       web/apps/photos/.next/cache
                       web/apps/*/*.tsbuildinfo
+                      web/e2e/*.tsbuildinfo
                       web/packages/*/*.tsbuildinfo
                       web/packages/wasm/*/*.tsbuildinfo
 
             - run: npm ci
 
-            - run: _ENTE_IS_DESKTOP=1 npm run build:photos
-
             - run: npm run build:wasm
+
+            - run: _ENTE_IS_DESKTOP=1 npm exec --workspace photos -- next build --webpack
+
+            - run: cargo build --locked --manifest-path ../rust/Cargo.toml -p ente-test-support --bin with-museum
 
             - run: npm exec --workspaces -- tsc --incremental
 
@@ -252,16 +341,22 @@ jobs:
                   path: rust/target
 
     photos-desktop-ensu-android:
-        # For desktop-lint.yml and android-lint.yml.
+        if: github.event_name != 'push'
         runs-on: ubuntu-latest
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Setup node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24
+
+            - name: Setup JDK 17
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+              with:
+                  distribution: "temurin"
+                  java-version: "17"
 
             - run: npm ci
               working-directory: desktop
@@ -306,7 +401,7 @@ jobs:
             - name: Build Ensu
               working-directory: android
               run: |
-                  ./gradlew --build-cache :ensu:app:assembleDebug
+                  ./gradlew --build-cache :lint :ensu:app:assembleDebug
                   ./gradlew --stop
 
             - run: node .github/actions/restore-rust-target/mtimes.mjs save
@@ -320,7 +415,7 @@ jobs:
                   path: rust/target
 
     ensu-ios:
-        # For apple-lint.yml.
+        if: github.event_name != 'push'
         runs-on: macos-latest
         steps:
             - name: Checkout
@@ -358,7 +453,7 @@ jobs:
                   path: rust/target
 
     go-server:
-        # For server-lint.yml.
+        if: github.event_name != 'push'
         runs-on: ubuntu-latest
         defaults:
             run:
@@ -368,7 +463,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Setup go
-              uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version-file: server/go.mod
                   cache-dependency-path: server/go.sum

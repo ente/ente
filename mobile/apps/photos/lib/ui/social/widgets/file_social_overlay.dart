@@ -5,8 +5,8 @@ import "package:ente_components/theme/text_styles.dart" as component;
 import "package:ente_icons/ente_icons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/social_data_updated_event.dart";
 import "package:photos/models/api/collection/user.dart";
@@ -56,6 +56,7 @@ class FileSocialOverlay extends StatefulWidget {
   final VoidCallback? onInteractionStart;
   final VoidCallback? onInteractionEnd;
   final ValueChanged<bool>? onVisibilityChanged;
+  final double actionSpacing;
 
   const FileSocialOverlay({
     required this.file,
@@ -64,6 +65,7 @@ class FileSocialOverlay extends StatefulWidget {
     this.onInteractionStart,
     this.onInteractionEnd,
     this.onVisibilityChanged,
+    this.actionSpacing = 10,
     super.key,
   });
 
@@ -508,7 +510,7 @@ class _FileSocialOverlayState extends State<FileSocialOverlay> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: widget.actionSpacing),
               Tooltip(
                 message: context.strings.comments,
                 child: SizedBox.square(

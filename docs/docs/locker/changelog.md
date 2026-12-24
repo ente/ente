@@ -7,6 +7,36 @@ description: Release notes of recent updates to Ente Locker
 
 A short summary list of changes to Ente Locker.
 
+## v1.0.15 (mobile) - Dec 2026
+
+- Select and copy text from images and PDFs.
+- Search through notes, usernames, locations, and contact details.
+- Added support for Catalan.
+- Updated the app icon.
+- Faster collection filtering, loading, and note searches.
+- Added post-quantum encryption to sharing.
+- Fixed app lock attempt counting and countdown after returning to the app.
+- Fixed collections appearing empty when shared again.
+- Clarified public link device limits for free and paid plans.
+
+## v1.0.14 (mobile) - Dec 2026
+
+- Open PDFs directly in Locker on iOS and Android.
+- Collection and contact names with accents now sort alongside their base letters.
+- Screen readers now announce the Home menu button and the selected language in the language picker.
+- Corrected translations for passkeys, recovery keys, Legacy kits, sharing, and security prompts.
+- Fixed sign-in on iOS for self-hosted servers that use a private certificate authority trusted by your device.
+
+## v1.0.13 (mobile) - Nov 2026
+
+- Fix unlocking with existing desktop PINs containing letters or symbols.
+- Hid app content earlier during iOS app-lock transitions.
+- Fixed singular item counts and localized the Add item button's accessibility label.
+- Added Indonesian, Swedish, and Simplified Chinese language support.
+- Improved screen reader labels and announcements for buttons, menus, and scanner controls.
+- Added search filters and multi-selection for items and collections.
+- Removed item and collection selection counts below the search filters.
+
 ## v1.0.12 (mobile) - Nov 2026
 
 - Fixed deleted collections remaining selected.

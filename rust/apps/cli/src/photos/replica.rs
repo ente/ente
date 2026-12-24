@@ -1,14 +1,12 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result};
-use ente_core::{
-    Session, b64,
-    crypto::{Key, hash},
-};
+use ente_core::{Session, b64, crypto::Key};
 use ente_photos::{
     collections::{self, Collection, RemoteCollection},
     files::{self, File, RemoteFile},
     source::Documents,
+    sync::{self, Metadata},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -16,6 +14,8 @@ use crate::core_db::{
     self, Db, OptionalExtension, Row, SqliteError, SqliteResult, params, params_from_iter,
     types::{Type, Value},
 };
+
+const FILE_KEY_LOOKUP_BATCH: usize = 500;
 
 pub const SCHEMA: &str = "
     CREATE TABLE photos_sync (id INTEGER PRIMARY KEY CHECK(id=1), cursor INTEGER NOT NULL);
@@ -46,66 +46,39 @@ pub struct Record<R> {
 pub type AlbumRecord = Record<RemoteCollection>;
 pub type FileRecord = Record<RemoteFile>;
 
-impl<R: Serialize> Record<R> {
-    fn receive<E: RecordError>(
+impl<R> Record<R> {
+    fn receive(
         remote: R,
         previous: Option<Self>,
-        parent_key: &[u8],
         failed_inputs: &mut HashSet<String>,
-        decrypt: impl FnOnce(&R) -> std::result::Result<(Key, Documents), E>,
+        decode: impl FnOnce(&R, Option<&str>) -> Result<Metadata, sync::Error>,
     ) -> Result<Self> {
-        let mut input = serde_json::to_value(&remote)?;
-        if let Some(object) = input.as_object_mut() {
-            object.retain(|name, _| {
-                [
-                    "encryptedKey",
-                    "keyDecryptionNonce",
-                    "name",
-                    "encryptedName",
-                    "nameDecryptionNonce",
-                    "metadata",
-                    "magicMetadata",
-                    "pubMagicMetadata",
-                    "sharedMagicMetadata",
-                ]
-                .contains(&name.as_str())
-            });
-            for name in [
-                "metadata",
-                "magicMetadata",
-                "pubMagicMetadata",
-                "sharedMagicMetadata",
-            ] {
-                if let Some(object) = object
-                    .get_mut(name)
-                    .and_then(serde_json::Value::as_object_mut)
-                {
-                    object.retain(|name, _| {
-                        ["encryptedData", "decryptionHeader", "data", "header"]
-                            .contains(&name.as_str())
-                    });
-                }
+        let cached = previous
+            .as_ref()
+            .filter(|record| {
+                record.documents.is_some() || failed_inputs.contains(&record.input_hash)
+            })
+            .map(|record| record.input_hash.as_str());
+        let (key, documents, input_hash, failure) = match decode(&remote, cached)? {
+            Metadata::Cached => {
+                let mut previous = previous.context("missing cached record")?;
+                previous.remote = remote;
+                return Ok(previous);
             }
-        }
-        let input_hash = b64::encode(&hash::hash(
-            &serde_json::to_vec(&input)?,
-            Some(32),
-            Some(parent_key),
-        )?);
-        if let Some(mut previous) = previous
-            && previous.input_hash == input_hash
-            && (previous.documents.is_some() || failed_inputs.contains(&input_hash))
-        {
-            previous.remote = remote;
-            return Ok(previous);
-        }
-        let (key, documents, failure) = match decrypt(&remote) {
-            Ok((key, documents)) => (Some(b64::encode(key.as_bytes())), Some(documents), None),
-            Err(error) if error.is_record_failure() => {
+            Metadata::Opened {
+                key,
+                documents,
+                input_hash,
+            } => (
+                Some(b64::encode(key.as_bytes())),
+                Some(documents),
+                input_hash,
+                None,
+            ),
+            Metadata::Unreadable { error, input_hash } => {
                 failed_inputs.insert(input_hash.clone());
-                (None, None, Some(error.to_string()))
+                (None, None, input_hash, Some(error.to_string()))
             }
-            Err(error) => return Err(error.into()),
         };
         Ok(Self {
             remote,
@@ -126,48 +99,6 @@ impl<R: Serialize> Record<R> {
             self.key.as_deref().context("decrypted record has no key")?,
         )?)?;
         Ok((key, documents))
-    }
-}
-
-trait RecordError: std::error::Error + Send + Sync + 'static {
-    fn is_record_failure(&self) -> bool;
-}
-
-fn decryption_failure(error: &ente_core::crypto::Error) -> bool {
-    use ente_core::crypto::Error::*;
-    matches!(
-        error,
-        InvalidKeyLength { .. }
-            | InvalidNonceLength { .. }
-            | InvalidHeaderLength { .. }
-            | CiphertextTooShort { .. }
-            | DecryptionFailed
-            | StreamPullFailed
-            | StreamTruncated
-            | StreamTrailingData
-            | SealedBoxOpenFailed
-    )
-}
-
-impl RecordError for ente_collections::Error {
-    fn is_record_failure(&self) -> bool {
-        use ente_collections::Error::*;
-        match self {
-            Decode(_) | MissingKeyDecryptionNonce | InvalidCollection { .. } => true,
-            Crypto(error) => decryption_failure(error),
-            _ => false,
-        }
-    }
-}
-
-impl RecordError for files::Error {
-    fn is_record_failure(&self) -> bool {
-        match self {
-            Self::Base64(_) => true,
-            Self::Crypto(error) => decryption_failure(error),
-            Self::Collections(error) => error.is_record_failure(),
-            _ => false,
-        }
     }
 }
 
@@ -198,6 +129,7 @@ pub struct AlbumEntry {
 
 pub struct Entry {
     pub id: i64,
+    pub owner_id: i64,
     pub name: Option<String>,
     pub file: Result<File>,
     pub album_ids: Vec<i64>,
@@ -224,19 +156,14 @@ impl<'a> Replica<'a> {
         let mut changes = Vec::with_capacity(page.collections.len());
         for remote in page.collections {
             let id = remote.id;
-            if remote.is_deleted == Some(true) {
+            if remote.is_deleted() {
                 changes.push((id, None));
                 continue;
             }
             let previous = self.album_record(id)?;
-            let parent_key = if remote.owner.id == session.user_id {
-                session.master_key.as_bytes().as_slice()
-            } else {
-                session.secret_key.as_bytes().as_slice()
-            };
             let record =
-                Record::receive(remote, previous, parent_key, &mut self.failed_inputs, |r| {
-                    collections::decrypt(r, session)
+                Record::receive(remote, previous, &mut self.failed_inputs, |r, cached| {
+                    sync::collection(session, r, cached)
                 })?;
             changes.push((id, Some(record)));
         }
@@ -281,17 +208,11 @@ impl<'a> Replica<'a> {
         if previous.documents.is_some() && previous.failure.is_none() {
             return Ok(());
         }
-        let parent_key = if previous.remote.owner.id == session.user_id {
-            session.master_key.as_bytes().as_slice()
-        } else {
-            session.secret_key.as_bytes().as_slice()
-        };
         let record = Record::receive(
             previous.remote.clone(),
             Some(previous),
-            parent_key,
             &mut self.failed_inputs,
-            |r| collections::decrypt(r, session),
+            |r, cached| sync::collection(session, r, cached),
         )?;
         self.db.write(|tx| save_album(tx, record, self.user_id))?;
         Ok(())
@@ -309,7 +230,7 @@ impl<'a> Replica<'a> {
     }
 
     pub async fn sync_album_files(&mut self, session: &Session, album: &Collection) -> Result<()> {
-        let (mut cursor, synced_to): (i64, Option<i64>) = self.db.read(|db| {
+        let (cursor, synced_to): (i64, Option<i64>) = self.db.read(|db| {
             Ok(db.query_row(
                 "SELECT files_cursor,files_synced_to FROM photos_collections WHERE id=?1",
                 [album.id],
@@ -317,8 +238,8 @@ impl<'a> Replica<'a> {
             )?)
         })?;
         if synced_to.is_none_or(|time| time < album.updated_at_micros) {
-            loop {
-                let page = ente_collections::client::files_diff(session, album.id, cursor).await?;
+            let mut pages = ente_collections::client::file_pages(session, album.id, cursor);
+            while let Some(page) = pages.next().await? {
                 let mut changes = Vec::with_capacity(page.files.len());
                 for remote in page.files {
                     let id = remote.id;
@@ -327,13 +248,10 @@ impl<'a> Replica<'a> {
                         continue;
                     }
                     let previous = self.file_record(album.id, id)?;
-                    let record = Record::receive(
-                        remote,
-                        previous,
-                        album.key.as_bytes(),
-                        &mut self.failed_inputs,
-                        |r| files::decrypt(r, &album.key),
-                    )?;
+                    let record =
+                        Record::receive(remote, previous, &mut self.failed_inputs, |r, cached| {
+                            sync::file(&album.key, r, cached)
+                        })?;
                     changes.push((id, Some(record)));
                 }
                 self.db.write(|tx| {
@@ -353,10 +271,6 @@ impl<'a> Replica<'a> {
                     )?;
                     Ok(())
                 })?;
-                cursor = page.cursor;
-                if !page.has_more {
-                    break;
-                }
             }
         }
         let mut after = 0;
@@ -373,9 +287,8 @@ impl<'a> Replica<'a> {
                 let record = Record::receive(
                     previous.remote.clone(),
                     Some(previous),
-                    album.key.as_bytes(),
                     &mut self.failed_inputs,
-                    |r| files::decrypt(r, &album.key),
+                    |r, cached| sync::file(&album.key, r, cached),
                 )?;
                 self.db
                     .write(|tx| save_file(tx, album.id, record, self.user_id))?;
@@ -387,11 +300,8 @@ impl<'a> Replica<'a> {
     pub fn album_record(&self, id: i64) -> Result<Option<AlbumRecord>> {
         Ok(self.db.read(|db| {
             Ok(db
-                .query_row(
-                    "SELECT record FROM photos_collections WHERE id=?1",
-                    [id],
-                    |r| read_json(r, 0),
-                )
+                .prepare_cached("SELECT record FROM photos_collections WHERE id=?1")?
+                .query_row([id], |r| read_json(r, 0))
                 .optional()?)
         })?)
     }
@@ -399,11 +309,8 @@ impl<'a> Replica<'a> {
     pub fn file_record(&self, album: i64, id: i64) -> Result<Option<FileRecord>> {
         Ok(self.db.read(|db| {
             Ok(db
-                .query_row(
-                    "SELECT record FROM photos_files WHERE collection_id=?1 AND id=?2",
-                    params![album, id],
-                    |r| read_json(r, 0),
-                )
+                .prepare_cached("SELECT record FROM photos_files WHERE collection_id=?1 AND id=?2")?
+                .query_row(params![album, id], |r| read_json(r, 0))
                 .optional()?)
         })?)
     }
@@ -446,6 +353,26 @@ impl<'a> Replica<'a> {
         limit: Option<i64>,
         read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
     ) -> Result<T> {
+        self.select_files(album, selector, None, limit, read)
+    }
+
+    pub fn files_with_ids<T>(
+        &self,
+        album: Option<i64>,
+        ids: &HashSet<i64>,
+        read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
+    ) -> Result<T> {
+        self.select_files(album, None, Some(ids), None, read)
+    }
+
+    fn select_files<T>(
+        &self,
+        album: Option<i64>,
+        selector: Option<&str>,
+        ids: Option<&HashSet<i64>>,
+        limit: Option<i64>,
+        read: impl FnOnce(&mut dyn Iterator<Item = SqliteResult<Entry>>) -> Result<T>,
+    ) -> Result<T> {
         let mut sql = "SELECT record,(SELECT json_group_array(collection_id ORDER BY collection_id) FROM photos_files m WHERE m.id=f.id".to_owned();
         let mut parameters = Vec::new();
         if let Some(album) = album {
@@ -462,6 +389,10 @@ impl<'a> Replica<'a> {
             sql.push_str(" AND (id=? OR name=?)");
             parameters.extend([canonical_id(selector), Value::Text(selector.into())]);
         }
+        if let Some(ids) = ids {
+            sql.push_str(" AND id IN (SELECT value FROM json_each(?))");
+            parameters.push(Value::Text(serde_json::to_string(ids)?));
+        }
         sql.push_str(" ORDER BY id");
         if let Some(limit) = limit {
             sql.push_str(" LIMIT ?");
@@ -473,6 +404,7 @@ impl<'a> Replica<'a> {
                 let record: FileRecord = read_json(row, 0)?;
                 Ok(Entry {
                     id: record.remote.id,
+                    owner_id: record.remote.owner_id,
                     name: row.get(2)?,
                     file: record.file(self.user_id),
                     album_ids: read_json(row, 1)?,
@@ -480,6 +412,42 @@ impl<'a> Replica<'a> {
             })?;
             Ok(read(&mut rows))
         })?
+    }
+
+    pub fn file_ids(&self, album: Option<i64>) -> core_db::Result<HashSet<i64>> {
+        self.db.read(|db| {
+            let mut statement = db.prepare(
+                "SELECT DISTINCT id FROM photos_files WHERE ?1 IS NULL OR collection_id=?1",
+            )?;
+            Ok(statement
+                .query_map([album], |row| row.get(0))?
+                .collect::<SqliteResult<_>>()?)
+        })
+    }
+
+    pub fn file_keys(&self, ids: &HashSet<i64>) -> Result<HashMap<i64, Key>> {
+        let ids: Vec<i64> = ids.iter().copied().collect();
+        let rows: Vec<(i64, String)> = self.db.read(|db| {
+            let mut rows = Vec::new();
+            for chunk in ids.chunks(FILE_KEY_LOOKUP_BATCH) {
+                let mut statement = db.prepare(&format!(
+                    "SELECT DISTINCT id,json_extract(record,'$.key') FROM photos_files
+                     WHERE id IN ({}) AND json_extract(record,'$.key') IS NOT NULL",
+                    vec!["?"; chunk.len()].join(",")
+                ))?;
+                rows.extend(
+                    statement
+                        .query_map(params_from_iter(chunk), |row| {
+                            Ok((row.get(0)?, row.get(1)?))
+                        })?
+                        .collect::<SqliteResult<Vec<_>>>()?,
+                );
+            }
+            Ok(rows)
+        })?;
+        rows.into_iter()
+            .map(|(id, key)| Ok((id, Key::try_from_slice(&b64::decode(&key)?)?)))
+            .collect()
     }
 
     pub fn files_synced_to(&self, id: i64) -> core_db::Result<Option<i64>> {
@@ -519,10 +487,15 @@ fn save_album(
         }
     };
     let json = encode(&record)?;
-    tx.execute(
+    let mut upsert = tx.prepare_cached(
         "INSERT INTO photos_collections(id,name,updated_at,record) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET name=coalesce(excluded.name,photos_collections.name),updated_at=excluded.updated_at,record=excluded.record WHERE excluded.record!=photos_collections.record OR coalesce(excluded.name,photos_collections.name) IS NOT photos_collections.name",
-        params![record.remote.id, name, record.remote.updation_time, json],
     )?;
+    upsert.execute(params![
+        record.remote.id,
+        name,
+        record.remote.updation_time,
+        json
+    ])?;
     Ok(())
 }
 
@@ -543,17 +516,17 @@ fn save_file(
         }
     };
     let json = encode(&record)?;
-    tx.execute(
+    let mut upsert = tx.prepare_cached(
         "INSERT INTO photos_files VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(collection_id,id) DO UPDATE SET name=coalesce(excluded.name,photos_files.name),updated_at=excluded.updated_at,record=excluded.record,failed=excluded.failed WHERE excluded.updated_at>=photos_files.updated_at AND (excluded.record!=photos_files.record OR coalesce(excluded.name,photos_files.name) IS NOT photos_files.name OR excluded.failed!=photos_files.failed)",
-        params![
-            album,
-            record.remote.id,
-            name,
-            record.remote.updation_time,
-            json,
-            record.failure.is_some()
-        ],
     )?;
+    upsert.execute(params![
+        album,
+        record.remote.id,
+        name,
+        record.remote.updation_time,
+        json,
+        record.failure.is_some()
+    ])?;
     Ok(())
 }
 

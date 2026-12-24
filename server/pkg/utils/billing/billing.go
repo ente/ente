@@ -9,7 +9,7 @@ import (
 	"github.com/ente/museum/pkg/utils/time"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
-	"github.com/stripe/stripe-go/v72/client"
+	"github.com/stripe/stripe-go/v87"
 )
 
 var ProviderToExpiryGracePeriodMap = map[ente.PaymentProvider]int64{
@@ -19,21 +19,18 @@ var ProviderToExpiryGracePeriodMap = map[ente.PaymentProvider]int64{
 	ente.Stripe:    time.MicroSecondsInOneHour * 336, // 14 days
 }
 
-var CountriesInEU = []string{
+var CountriesUsingEUR = []string{
 	"AT",
 	"BE",
 	"BG",
 	"CY",
-	"CZ",
 	"DE",
-	"DK",
 	"EE",
 	"ES",
 	"FI",
 	"FR",
 	"GR",
 	"HR",
-	"HU",
 	"IE",
 	"IT",
 	"LT",
@@ -41,10 +38,7 @@ var CountriesInEU = []string{
 	"LV",
 	"MT",
 	"NL",
-	"PL",
 	"PT",
-	"RO",
-	"SE",
 	"SI",
 	"SK",
 }
@@ -146,8 +140,6 @@ func GetDefaultPlanCountry() string {
 	return "US"
 }
 
-func getStripeClient(apiKey string) *client.API {
-	stripeClient := &client.API{}
-	stripeClient.Init(apiKey, nil)
-	return stripeClient
+func getStripeClient(apiKey string) *stripe.Client {
+	return stripe.NewClient(apiKey)
 }

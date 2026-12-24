@@ -43,7 +43,7 @@ public struct Avatar: View {
     private var colour: Color {
         [
             palette.caution,
-            palette.primary,
+            palette.primaryDark,
             Color(hex: 0xF24822),
             Color(hex: 0xDF61BB),
             Color(hex: 0x9610D6),
@@ -90,7 +90,8 @@ public enum AvatarSize: Sendable {
         switch self {
         case .extraSmall: EnteTypography.avatarExtraSmall
         case .small: EnteTypography.avatarSmall
-        case .regular, .medium, .large: EnteTypography.mini
+        case .regular, .medium: EnteTypography.mini
+        case .large: EnteTypography.bodyBold
         case .contact: EnteTypography.heading2
         }
     }

@@ -57,18 +57,18 @@ public fun Checkmark(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(16.dp)
-                .clip(RoundedCornerShape(4.dp))
+            Modifier.size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
                 .background(fill)
-                .border(1.dp, stroke, RoundedCornerShape(4.dp)),
+                .border(2.dp, stroke, RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
                 Icon(
                     painterResource(R.drawable.component_check_rounded),
                     null,
-                    Modifier.size(12.dp),
-                    tint = Color.White,
+                    Modifier.size(14.dp),
+                    tint = palette.onPrimary,
                 )
             }
         }
@@ -133,7 +133,7 @@ public fun Toggle(
         )
     val thumb by
         animateColorAsState(
-            if (checked) Color.White else palette.primary,
+            if (checked) palette.onPrimary else palette.primary,
             tween(EnteMotion.quick),
             label = "toggleThumb",
         )

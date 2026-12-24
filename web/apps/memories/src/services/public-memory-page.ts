@@ -1,6 +1,7 @@
 import { isHTTPErrorWithStatus } from "ente-base/http";
 import log from "ente-base/log";
 import type { EnteFile } from "ente-media/file";
+import { FileType } from "ente-media/file-type";
 import { alignLaneFilesWithMetadata } from "../utils/lane";
 import {
     extractAccessTokenFromURL,
@@ -14,7 +15,8 @@ import {
     type PublicMemoryShareMetadata,
 } from "./public-memory";
 
-export type PublicMemoryViewerVariant = "share" | "lane";
+export type PublicMemoryViewerVariant =
+    "share" | "lane" | "thenAndNow" | "yearInAFlash";
 
 interface LoadedPublicMemoryPageData {
     accessToken: string;
@@ -59,7 +61,7 @@ export const loadPublicMemoryPage = async (
             );
         }
 
-        const viewerVariant: PublicMemoryViewerVariant =
+        let viewerVariant: PublicMemoryViewerVariant =
             info.type === "lane" || memoryMetadata?.kind === "lane"
                 ? "lane"
                 : "share";
@@ -67,6 +69,20 @@ export const loadPublicMemoryPage = async (
         const publicFiles = await getPublicMemoryFiles(accessToken, shareKey);
         const isLaneShare = viewerVariant === "lane";
 
+        const special = memoryMetadata?.special;
+        if (
+            !isLaneShare &&
+            special &&
+            publicFiles.length &&
+            publicFiles.every(
+                ({ file }) =>
+                    file.metadata.fileType === FileType.image ||
+                    file.metadata.fileType === FileType.livePhoto,
+            ) &&
+            (special.format !== "thenAndNow" || publicFiles.length === 2)
+        ) {
+            viewerVariant = special.format;
+        }
         if (isLaneShare && memoryMetadata?.frames.length) {
             const aligned = alignLaneFilesWithMetadata(
                 publicFiles,
@@ -92,7 +108,13 @@ export const loadPublicMemoryPage = async (
                 files: publicFiles.map(({ file }) => file),
                 laneFrames: undefined,
                 memoryMetadata,
-                memoryName: memoryMetadata?.name ?? "",
+                memoryName:
+                    memoryMetadata?.name ||
+                    (special?.format === "yearInAFlash"
+                        ? `${special.year} in a flash`
+                        : special?.format === "thenAndNow"
+                          ? "Then & now"
+                          : ""),
                 viewerVariant,
             },
         };

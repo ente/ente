@@ -1,7 +1,7 @@
+import "package:flutter_test/flutter_test.dart";
 import "package:photos/models/api/collection/user.dart";
 import "package:photos/models/social/comment.dart";
 import "package:photos/models/social/comment_author_utils.dart";
-import "package:test/test.dart";
 
 void main() {
   group("CommentAuthorResolver", () {

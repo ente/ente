@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import io.ente.ensu.assets.AssetStore
 import io.ente.ensu.bindings.Asset
+import io.ente.ensu.bindings.ConversationPreparation
 import io.ente.ensu.bindings.DictationStopReason
 import io.ente.ensu.bindings.DictationStream
 import io.ente.ensu.bindings.DictationStreamCallback
@@ -19,10 +20,10 @@ import io.ente.ensu.bindings.LlmExecutionMemory
 import io.ente.ensu.bindings.LlmExecutionParams
 import io.ente.ensu.bindings.LlmGenerationEvent
 import io.ente.ensu.bindings.LlmGenerationEventCallback
-import io.ente.ensu.bindings.LlmGenerationSummary as NativeSummary
 import io.ente.ensu.bindings.LlmMemoryOperation
 import io.ente.ensu.bindings.LlmModel
 import io.ente.ensu.bindings.LlmModelLoadParams
+import io.ente.ensu.bindings.LlmSampling
 import io.ente.ensu.bindings.ModelRuntimeSurface
 import io.ente.ensu.bindings.Transcriber
 import io.ente.ensu.bindings.knowledgeEmbeddingModelAsset
@@ -55,6 +56,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val BACKGROUND_CACHE_RETENTION_MILLIS = 60_000L
+
+internal enum class EmbeddingUse {
+    Retrieval,
+    AutomaticIndexing,
+    ManualIndexing,
+}
 
 internal class ModelMemoryDeferred : Exception()
 
@@ -449,7 +456,7 @@ class LlmProvider(
         temperature: Float,
         maxTokens: Int?,
         onToken: (String) -> Unit,
-    ): GenerationSummary {
+    ): Long? {
         deviceCapabilityProvider.chatCapability().requireChatSupported()
         currentJobId = null
         val mmprojPath = assetStore.llmMmprojPath(chatAsset(selection))?.absolutePath
@@ -468,13 +475,8 @@ class LlmProvider(
                 maxTokens,
             )
 
-        try {
-            val summary = generateStreamWithCallback(context, request, onToken)
-            return GenerationSummary(
-                summary.jobId,
-                summary.generatedTokens ?: 0,
-                summary.totalTimeMs,
-            )
+        return try {
+            generateStreamWithCallback(context, request, onToken)
         } finally {
             releaseProjector()
         }
@@ -545,21 +547,32 @@ class LlmProvider(
         }
     }
 
-    internal fun generatePreparedChat(
-        context: LlmContext,
-        messages: List<NativeChatMessage>,
-        maxTokens: UInt,
+    internal fun generateTurn(
+        preparation: ConversationPreparation,
         temperature: Float,
         onToken: (String) -> Unit,
-    ): GenerationSummary {
-        val summary =
-            generateStreamWithCallback(
-                context,
-                chatRequest(messages, emptyList(), null, temperature, maxTokens.toInt()),
-                onToken,
-            )
-        return GenerationSummary(summary.jobId, summary.generatedTokens ?: 0, summary.totalTimeMs)
+    ): Long? {
+        if (!appForeground) updateExecutionPolicy()
+        val callback =
+            object : LlmGenerationEventCallback {
+                override fun onEvent(event: LlmGenerationEvent) {
+                    if (event is LlmGenerationEvent.Text && event.text.isNotEmpty()) {
+                        onToken(event.text)
+                    }
+                }
+            }
+        return preparation.generate(chatSampling(temperature), callback).totalTimeMs
     }
+
+    private fun chatSampling(temperature: Float) =
+        LlmSampling(
+            temperature = temperature.coerceIn(0.35f, 0.7f),
+            topP = 0.9f,
+            topK = 50,
+            repeatPenalty = 1.18f,
+            frequencyPenalty = 0f,
+            presencePenalty = 0f,
+        )
 
     private fun chatRequest(
         messages: List<NativeChatMessage>,
@@ -567,8 +580,9 @@ class LlmProvider(
         mmprojPath: String?,
         temperature: Float,
         maxTokens: Int?,
-    ) =
-        LlmChatRequest(
+    ): LlmChatRequest {
+        val sampling = chatSampling(temperature)
+        return LlmChatRequest(
             messages = messages,
             templateOverride = null,
             addAssistant = true,
@@ -576,22 +590,23 @@ class LlmProvider(
             mmprojPath = mmprojPath,
             mediaMarker = null,
             maxTokens = maxTokens,
-            temperature = temperature.coerceIn(0.35f, 0.7f),
-            topP = 0.9f,
-            topK = 50,
-            repeatPenalty = 1.18f,
-            frequencyPenalty = 0f,
-            presencePenalty = 0f,
-            seed = null,
+            temperature = sampling.temperature,
+            topP = sampling.topP,
+            topK = sampling.topK,
+            repeatPenalty = sampling.repeatPenalty,
+            frequencyPenalty = sampling.frequencyPenalty,
+            presencePenalty = sampling.presencePenalty,
+            seed = sampling.seed,
             stopSequences = null,
             grammar = null,
         )
+    }
 
     suspend fun <T> withRetrievalContext(
         queryBytes: Int,
         block: suspend (embed: (String) -> List<Float>) -> T,
     ): T = withModelContext {
-        withEmbeddingContext(maintenance = false, queryBytes = queryBytes) { embedding ->
+        withEmbeddingContext(use = EmbeddingUse.Retrieval, queryBytes = queryBytes) { embedding ->
             block { text ->
                 if (!appForeground) {
                     updateExecutionPolicy()
@@ -603,7 +618,7 @@ class LlmProvider(
     }
 
     internal suspend fun <T> withEmbeddingContext(
-        maintenance: Boolean = true,
+        use: EmbeddingUse,
         queryBytes: Int = 0,
         checkCancellation: () -> Unit = {},
         block: suspend (LlmContext) -> T,
@@ -613,21 +628,27 @@ class LlmProvider(
                 checkCancellation()
                 deviceCapabilityProvider.chatCapability().requireChatSupported()
                 if (!isEmbeddingModelReady()) throw EmbeddingAssetInvalid()
-                if (maintenance && memoryPressure.suppressesOptionalWork())
+                if (
+                    use == EmbeddingUse.AutomaticIndexing && memoryPressure.suppressesOptionalWork()
+                )
                     throw ModelMemoryDeferred()
                 unloadTranscriptionModelIfLoaded()
                 releaseProjector()
                 if (
                     !canAllocate(
                         LlmMemoryOperation.EMBEDDING,
-                        queryBytes.takeUnless { maintenance },
+                        queryBytes.takeIf { use == EmbeddingUse.Retrieval },
                     )
                 ) {
-                    if (maintenance && chatForeground && loadedModel != null)
+                    if (
+                        use == EmbeddingUse.AutomaticIndexing &&
+                            chatForeground &&
+                            loadedModel != null
+                    )
                         throw ModelMemoryDeferred()
                     unloadModel()
                     if (!hasRequiredWorkReserve()) {
-                        if (maintenance) throw ModelMemoryDeferred()
+                        if (use == EmbeddingUse.AutomaticIndexing) throw ModelMemoryDeferred()
                         throw ModelMemoryUnavailable()
                     }
                 }
@@ -860,7 +881,7 @@ class LlmProvider(
         request: LlmChatRequest,
         onToken: (String) -> Unit,
         isCancelled: () -> Boolean = { false },
-    ): NativeSummary {
+    ): Long? {
         if (!appForeground) updateExecutionPolicy()
         val callback =
             object : LlmGenerationEventCallback {
@@ -882,7 +903,7 @@ class LlmProvider(
             }
 
         try {
-            return context.generateChatStream(request, callback)
+            return context.generateChatStream(request, callback).totalTimeMs
         } finally {
             currentJobId = null
         }

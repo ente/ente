@@ -50,7 +50,7 @@ func (t *TrashRepository) InsertItems(ctx context.Context, tx *sql.Tx, userID in
 		slicedList := items[lb:ub]
 
 		var inserts []string
-		var params []interface{}
+		var params []any
 		updatedAt := time.Microseconds()
 		query := "INSERT INTO trash(file_id, collection_id, user_id, delete_by, updated_at) VALUES "
 		for i, v := range slicedList {
@@ -115,7 +115,7 @@ func (t *TrashRepository) GetFilesWithVersion(userID int64, updateAtTime int64, 
 	return convertRowsToTrash(rows)
 }
 
-func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash ente.TrashRequest) error {
+func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash ente.TrashRequest, pendingStatus string) error {
 	fileIDs := make([]int64, 0, len(trash.TrashItems))
 	for _, item := range trash.TrashItems {
 		fileIDs = append(fileIDs, item.FileID)
@@ -154,8 +154,10 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 		cIDs = append(cIDs, cID)
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE collection_files 
-			SET is_deleted = $1, updation_time = $2 WHERE file_id = ANY($3)`,
-		true, updationTime, pq.Array(fileIDs))
+			SET is_deleted = $1, updation_time = $2,
+				moderation_status = CASE WHEN moderation_status = $4 THEN $5::collection_file_moderation ELSE moderation_status END
+			WHERE file_id = ANY($3)`,
+		true, updationTime, pq.Array(fileIDs), ente.ModerationPending, pendingStatus)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -172,11 +174,10 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to disable file links for files being trashed")
 	}
-	if photosFileDelta != 0 || lockerFileDelta != 0 || ambiguousFileApp {
+	if photosFileDelta != 0 || lockerFileDelta != 0 {
 		if _, err := applyUsageChange(ctx, tx, userID, usageChange{
-			PhotosFileDelta:      photosFileDelta,
-			LockerFileDelta:      lockerFileDelta,
-			InvalidateFileCounts: ambiguousFileApp,
+			PhotosFileDelta: photosFileDelta,
+			LockerFileDelta: lockerFileDelta,
 		}); err != nil {
 			return stacktrace.Propagate(err, "failed to update file counts")
 		}
@@ -189,22 +190,35 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 }
 
 func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context, fileIDs []int64, userID int64) error {
-	err := t.verifyFilesAreDeleted(ctx, userID, fileIDs)
-	if err != nil {
-		return stacktrace.Propagate(err, "deleted files check failed")
-	}
 	tx, err := t.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
+	if err := lockFiles(ctx, tx, userID, fileIDs); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if err := t.verifyFilesAreDeleted(ctx, tx, userID, fileIDs); err != nil {
+		return stacktrace.Propagate(err, "deleted files check failed")
+	}
+	photosFileDelta, lockerFileDelta, ambiguousFileApp, err := activeOwnedFileCountDeltas(ctx, tx, userID, fileIDs)
+	if err != nil {
+		return stacktrace.Propagate(err, "failed to calculate file count transition")
+	}
+	if ambiguousFileApp {
+		logrus.WithFields(logrus.Fields{
+			"user_id":    userID,
+			"file_count": len(fileIDs),
+		}).Error("found cross-app or invalid app memberships while cleaning deleted files")
+	}
 	updationTime := time.Microseconds()
 	rows, err := tx.QueryContext(ctx, `UPDATE collection_files AS cf
-		SET is_deleted = TRUE, updation_time = $2
+		SET is_deleted = TRUE, updation_time = $2,
+			moderation_status = CASE WHEN cf.moderation_status = $4 THEN $5::collection_file_moderation ELSE cf.moderation_status END
 		FROM collections AS c
 		WHERE cf.file_id = ANY($1) AND cf.is_deleted = FALSE
 			AND c.collection_id = cf.collection_id
-		RETURNING cf.collection_id, c.owner_id = $3`, pq.Array(fileIDs), updationTime, userID)
+		RETURNING cf.collection_id, c.owner_id = $3`, pq.Array(fileIDs), updationTime, userID, ente.ModerationPending, ente.ModerationRejected)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -228,9 +242,12 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if removedOwnedMembership {
-		if _, err := applyUsageChange(ctx, tx, userID, usageChange{InvalidateFileCounts: true}); err != nil {
-			return stacktrace.Propagate(err, "failed to invalidate file counts")
+	if photosFileDelta != 0 || lockerFileDelta != 0 {
+		if _, err := applyUsageChange(ctx, tx, userID, usageChange{
+			PhotosFileDelta: photosFileDelta,
+			LockerFileDelta: lockerFileDelta,
+		}); err != nil {
+			return stacktrace.Propagate(err, "failed to update file counts")
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -327,8 +344,8 @@ func (t *TrashRepository) getFilesInTrashOrDeleted(ctx context.Context, tx *sql.
 	return fileIDsInTrash, nil
 }
 
-func (t *TrashRepository) verifyFilesAreDeleted(ctx context.Context, userID int64, fileIDs []int64) error {
-	rows, err := t.DB.QueryContext(ctx, `SELECT file_id FROM trash 
+func (t *TrashRepository) verifyFilesAreDeleted(ctx context.Context, tx *sql.Tx, userID int64, fileIDs []int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT file_id FROM trash 
 			WHERE user_id = $1 AND file_id = ANY ($2) 
 			AND is_deleted = TRUE AND is_restored = FALSE`, userID, pq.Array(fileIDs))
 	if err != nil {
@@ -349,7 +366,7 @@ func (t *TrashRepository) verifyFilesAreDeleted(ctx context.Context, userID int6
 		return stacktrace.NewError("all file ids are not deleted from trash")
 	}
 
-	row := t.DB.QueryRowContext(ctx, `SELECT EXISTS (
+	row := tx.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM object_keys WHERE file_id = ANY($1) AND is_deleted = FALSE
 	)`, pq.Array(fileIDs))
 	var hasLiveObjects bool
@@ -480,16 +497,6 @@ func (t *TrashRepository) EmptyTrash(ctx context.Context, userID int64, lastUpda
 		queueName = TrashEmptyLockerQueue
 	}
 	return t.QueueRepo.InsertItem(ctx, queueName, itemID)
-}
-
-func (t *TrashRepository) GetTrashUpdatedAt(userID int64) (int64, error) {
-	row := t.DB.QueryRow(`SELECT coalesce(max(updated_at),0) FROM trash WHERE user_id = $1`, userID)
-	var updatedAt int64
-	err := row.Scan(&updatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	return updatedAt, stacktrace.Propagate(err, "")
 }
 
 func convertRowsToTrash(rows *sql.Rows) ([]ente.Trash, error) {

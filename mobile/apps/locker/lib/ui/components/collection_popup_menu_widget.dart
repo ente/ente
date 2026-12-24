@@ -1,11 +1,12 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/collections/models/collection_view_type.dart";
 import "package:locker/services/configuration.dart";
+import "package:locker/ui/components/collection_sort_sheet.dart";
 import "package:locker/utils/collection_actions.dart";
+import "package:material_ui/material_ui.dart";
 
 class CollectionPopupMenuWidget extends StatelessWidget {
   final Collection collection;
@@ -35,6 +36,27 @@ class CollectionPopupMenuWidget extends StatelessWidget {
     );
 
     final options = <EntePopupMenuOption<String>>[];
+
+    if (!collectionViewType.isIncomingShare) {
+      options.add(
+        EntePopupMenuOption(
+          value: 'sort',
+          label: context.strings.sort,
+          secondaryLabel: collectionSortLabel(
+            context.strings,
+            ascending: collection.pubMagicMetadata.isNameAscending,
+          ),
+          leadingWidget: const HugeIcon(
+            icon: HugeIcons.strokeRoundedSorting01,
+            size: IconSizes.small,
+          ),
+          trailingWidget: const HugeIcon(
+            icon: HugeIcons.strokeRoundedArrowRight01,
+            size: IconSizes.small,
+          ),
+        ),
+      );
+    }
 
     if (collectionViewType == CollectionViewType.ownedCollection ||
         collectionViewType == CollectionViewType.hiddenOwnedCollection ||
@@ -84,6 +106,9 @@ class CollectionPopupMenuWidget extends StatelessWidget {
 
   void _handleMenuAction(BuildContext context, String action) {
     switch (action) {
+      case 'sort':
+        _sortCollection(context);
+        break;
       case 'edit':
         _editCollection(context);
         break;
@@ -94,6 +119,10 @@ class CollectionPopupMenuWidget extends StatelessWidget {
         _leaveCollection(context);
         break;
     }
+  }
+
+  Future<void> _sortCollection(BuildContext context) async {
+    await CollectionActions.sortCollection(context, collection);
   }
 
   Future<void> _editCollection(BuildContext context) async {

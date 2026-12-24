@@ -4,11 +4,16 @@ import "dart:math" as math;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/memories/memory_music_track.dart";
+import "package:photos/service_locator.dart";
+import "package:photos/services/memories/memory_video_ending.dart";
 import "package:photos/services/memories/memory_video_exporter.dart";
+import "package:photos/services/memories/memory_video_opening.dart";
+import "package:photos/services/video_preview_service.dart";
+import "package:photos/services/wake_lock_service.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 
 Future<File?> showMemoryVideoExportSheet(
@@ -16,7 +21,14 @@ Future<File?> showMemoryVideoExportSheet(
   required List<EnteFile> files,
   required MemoryMusicTrack? musicTrack,
   required bool muteVideos,
+  required MemoryVideoLayout layout,
+  required MemoryVideoOpening opening,
 }) async {
+  final textDirection = Directionality.of(context);
+  final ending = MemoryVideoEnding(
+    headline: context.strings.memoryVideoEndCardHeadline,
+    textDirection: textDirection,
+  );
   final result = await showBottomSheetComponent<_MemoryVideoExportResult>(
     context: context,
     isDismissible: false,
@@ -25,6 +37,9 @@ Future<File?> showMemoryVideoExportSheet(
       files: files,
       musicTrack: musicTrack,
       muteVideos: muteVideos,
+      layout: layout,
+      opening: opening,
+      ending: ending,
     ),
   );
   if (result == null) return null;
@@ -52,11 +67,17 @@ class _MemoryVideoExportSheet extends StatefulWidget {
   final List<EnteFile> files;
   final MemoryMusicTrack? musicTrack;
   final bool muteVideos;
+  final MemoryVideoLayout layout;
+  final MemoryVideoOpening opening;
+  final MemoryVideoEnding ending;
 
   const _MemoryVideoExportSheet({
     required this.files,
     required this.musicTrack,
     required this.muteVideos,
+    required this.layout,
+    required this.opening,
+    required this.ending,
   });
 
   @override
@@ -68,6 +89,7 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
   final _exporter = MemoryVideoExporter();
   double _progress = 0;
   bool _isClosed = false;
+  bool _holdsExportGuards = false;
 
   @override
   void initState() {
@@ -75,12 +97,30 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
     unawaited(_export());
   }
 
+  @override
+  void dispose() {
+    if (!_isClosed) {
+      unawaited(_exporter.cancel().whenComplete(_releaseExportGuards));
+    }
+    super.dispose();
+  }
+
   Future<void> _export() async {
+    _holdsExportGuards = true;
+    wakeLockService.updateWakeLock(
+      enable: true,
+      wakeLockFor: WakeLockFor.memoryVideoExport,
+    );
     try {
+      await VideoPreviewService.instance.pauseForExport();
       final video = await _exporter.export(
         files: widget.files,
         musicTrack: widget.musicTrack,
         muteVideos: widget.muteVideos,
+        title: widget.opening.title,
+        layout: widget.layout,
+        opening: widget.opening,
+        ending: widget.ending,
         onProgress: _setProgress,
       );
       _close(_MemoryVideoExportResult.succeeded(video));
@@ -88,7 +128,19 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
       _close();
     } catch (e, s) {
       _close(_MemoryVideoExportResult.failed(e, s));
+    } finally {
+      _releaseExportGuards();
     }
+  }
+
+  void _releaseExportGuards() {
+    if (!_holdsExportGuards) return;
+    _holdsExportGuards = false;
+    VideoPreviewService.instance.resumeAfterExport();
+    wakeLockService.updateWakeLock(
+      enable: false,
+      wakeLockFor: WakeLockFor.memoryVideoExport,
+    );
   }
 
   void _setProgress(double progress) {
@@ -98,13 +150,20 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
 
   Future<void> _cancel() async {
     await _exporter.cancel();
+    _releaseExportGuards();
     _close();
   }
 
   void _close([_MemoryVideoExportResult? result]) {
     if (_isClosed || !mounted) return;
     _isClosed = true;
-    Navigator.of(context).pop(result);
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context)!;
+    if (route.isCurrent) {
+      navigator.pop(result);
+    } else {
+      navigator.removeRoute(route, result);
+    }
   }
 
   @override
@@ -113,7 +172,10 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
     final colors = context.componentColors;
     return BottomSheetComponent(
       title: l10n.creatingVideo,
-      illustration: _MemoryVideoPreview(files: widget.files),
+      illustration: _MemoryVideoPreview(
+        files: widget.files,
+        aspectRatio: widget.layout.viewport.aspectRatio,
+      ),
       showCloseButton: false,
       isScrollable: true,
       shrinkWrap: true,
@@ -121,7 +183,7 @@ class _MemoryVideoExportSheetState extends State<_MemoryVideoExportSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            l10n.keepEnteOpenUntilVideoIsReady,
+            l10n.keepTheAppOpenUntilVideoIsReady,
             textAlign: TextAlign.center,
             style: TextStyles.body.copyWith(color: colors.textLight),
           ),
@@ -186,8 +248,9 @@ class _MemoryVideoProgressBar extends StatelessWidget {
 
 class _MemoryVideoPreview extends StatefulWidget {
   final List<EnteFile> files;
+  final double aspectRatio;
 
-  const _MemoryVideoPreview({required this.files});
+  const _MemoryVideoPreview({required this.files, required this.aspectRatio});
 
   @override
   State<_MemoryVideoPreview> createState() => _MemoryVideoPreviewState();
@@ -225,10 +288,7 @@ class _MemoryVideoPreviewState extends State<_MemoryVideoPreview> {
       MediaQuery.sizeOf(context).height * _maxScreenHeightFraction,
     );
     return Container(
-      width:
-          height *
-          MemoryVideoExporter.frameWidth /
-          MemoryVideoExporter.frameHeight,
+      width: height * widget.aspectRatio,
       height: height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(

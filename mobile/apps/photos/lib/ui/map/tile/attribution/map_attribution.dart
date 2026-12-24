@@ -3,8 +3,8 @@
 import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter_map/flutter_map.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/components/buttons/icon_button_widget.dart";
@@ -32,6 +32,8 @@ class MapAttributionWidget extends StatefulWidget {
   final Duration popupInitialDisplayDuration;
 
   final double iconSize;
+
+  final Color? iconColor;
   const MapAttributionWidget({
     super.key,
     required this.attributions,
@@ -45,6 +47,7 @@ class MapAttributionWidget extends StatefulWidget {
     this.animationConfig = const FadeRAWA(),
     this.popupInitialDisplayDuration = Duration.zero,
     this.iconSize = 20,
+    this.iconColor,
   });
 
   @override
@@ -127,7 +130,7 @@ class MapAttributionWidgetState extends State<MapAttributionWidget> {
                     onTap: open,
                     icon: Icons.info_outlined,
                     iconButtonType: IconButtonType.primary,
-                    iconColor: strokeBaseLight,
+                    iconColor: widget.iconColor ?? strokeBaseLight,
                   ))(context, () {
                 setState(() => popupExpanded = true);
                 mapEventSubscription = MapController().mapEventStream.listen((

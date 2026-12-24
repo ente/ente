@@ -35,6 +35,20 @@ class DownloadManager {
     return _streams[fileId]!.stream;
   }
 
+  Future<T> observeDownload<T>(
+    int fileId,
+    void Function(DownloadTask) onProgress,
+    Future<T> Function() action,
+  ) async {
+    final subscription = watchDownload(fileId).listen(onProgress);
+    try {
+      return await action();
+    } finally {
+      await subscription.cancel();
+      if (!_completers.containsKey(fileId)) _closeUnusedStream(fileId);
+    }
+  }
+
   bool enableResumableDownload(int? size) {
     if (size == null) return false;
     //todo: Use FileUrlType.direct instead of FileUrlType.directDownload
@@ -74,6 +88,9 @@ class DownloadManager {
         );
         _updateTask(updatedTask);
         final result = DownloadResult(updatedTask, false);
+        if (identical(_completers[fileId], completer)) {
+          _completers.remove(fileId);
+        }
         completer.complete(result);
         return result;
       } else {
@@ -81,6 +98,9 @@ class DownloadManager {
           'Download already completed for ${task.filename} (${task.bytesDownloaded}/${task.totalBytes} bytes)',
         );
         final result = DownloadResult(task, true);
+        if (identical(_completers[fileId], completer)) {
+          _completers.remove(fileId);
+        }
         completer.complete(result);
         return result;
       }
@@ -145,7 +165,8 @@ class DownloadManager {
       final cancelToken = CancelToken();
       _cancelTokens[task.id] = cancelToken;
 
-      final basePath = encryptedFilePath(task.id);
+      final directory = Configuration.instance.getTempDirectory();
+      final basePath = '$directory${task.id}.encrypted';
 
       final baseFile = File(basePath);
       if (await baseFile.exists()) {
@@ -249,10 +270,7 @@ class DownloadManager {
     }
   }
 
-  static String encryptedFilePath(int fileId) =>
-      '${Configuration.instance.getTempDirectory()}$fileId.encrypted';
-
-  static String chunkFilePath(String basePath, int part) {
+  String _getChunkPath(String basePath, int part) {
     return '$basePath.${part}_part';
   }
 
@@ -264,7 +282,7 @@ class DownloadManager {
     final existingChunks = List.filled(totalChunks, false);
 
     for (int i = 0; i < totalChunks; i++) {
-      final chunkFile = File(chunkFilePath(basePath, i + 1));
+      final chunkFile = File(_getChunkPath(basePath, i + 1));
       if (!await chunkFile.exists()) continue;
 
       final expectedSize = i == totalChunks - 1
@@ -316,7 +334,7 @@ class DownloadManager {
     CancelToken cancelToken,
     String downloadUrl,
   ) async {
-    final chunkPath = chunkFilePath(basePath, chunkIndex + 1);
+    final chunkPath = _getChunkPath(basePath, chunkIndex + 1);
     final startByte = chunkIndex * downloadChunkSize;
     final endByte = chunkIndex == totalChunks - 1
         ? task.totalBytes - 1
@@ -387,7 +405,7 @@ class DownloadManager {
     final sink = finalFile.openWrite();
     try {
       for (int i = 1; i <= totalChunks; i++) {
-        final chunkFile = File(chunkFilePath(basePath, i));
+        final chunkFile = File(_getChunkPath(basePath, i));
         await sink.addStream(chunkFile.openRead());
         await chunkFile.delete();
       }
@@ -399,13 +417,14 @@ class DownloadManager {
 
   Future<void> _deleteFiles(DownloadTask task) async {
     try {
-      final basePath = encryptedFilePath(task.id);
+      final directory = Configuration.instance.getTempDirectory();
+      final basePath = '$directory${task.id}.encrypted';
       final finalFile = File(basePath);
       if (await finalFile.exists()) await finalFile.delete();
 
       final totalChunks = (task.totalBytes / downloadChunkSize).ceil();
       for (int i = 1; i <= totalChunks; i++) {
-        final chunkFile = File(chunkFilePath(basePath, i));
+        final chunkFile = File(_getChunkPath(basePath, i));
         if (await chunkFile.exists()) await chunkFile.delete();
       }
     } catch (e) {
@@ -428,11 +447,14 @@ class DownloadManager {
   void _cleanup(int fileId) {
     _completers.remove(fileId);
     _cancelTokens.remove(fileId);
+    _closeUnusedStream(fileId);
+  }
 
+  void _closeUnusedStream(int fileId) {
     final stream = _streams[fileId];
     if (stream != null && !stream.hasListener) {
-      stream.close();
       _streams.remove(fileId);
+      unawaited(stream.close());
     }
   }
 

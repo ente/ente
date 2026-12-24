@@ -20,13 +20,22 @@ pub struct ClusterSummary {
     pub count: i64,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct ClusteringWrite {
+    pub(crate) assignments: HashMap<String, String>,
+    pub(crate) summaries: HashMap<String, ClusterSummary>,
+    pub(crate) removed_summaries: Vec<String>,
+    pub(crate) stale_covers: Vec<String>,
+    pub(crate) meta: Vec<(&'static str, String)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClusterCentroidRow {
     pub cluster_id: String,
     pub avg: Vec<u8>,
 }
 
-const UPSERT_FACE_CLUSTER: &str = r#"
+pub(super) const UPSERT_FACE_CLUSTER: &str = r#"
     INSERT INTO face_clusters (face_id, cluster_id)
     VALUES (?, ?)
     ON CONFLICT (face_id) DO UPDATE SET
@@ -291,6 +300,36 @@ impl MlDb {
             let mut summarize = transaction.prepare_cached(UPSERT_CLUSTER_SUMMARY)?;
             for (cluster_id, summary) in summary {
                 summarize.execute((cluster_id, &summary.avg, summary.count))?;
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn write_clustering(&self, write: &ClusteringWrite) -> Result<()> {
+        self.write_transaction(|transaction| {
+            let mut assign = transaction.prepare_cached(UPSERT_FACE_CLUSTER)?;
+            for assignment in &write.assignments {
+                assign.execute(assignment)?;
+            }
+            let mut summarize = transaction.prepare_cached(UPSERT_CLUSTER_SUMMARY)?;
+            for (cluster_id, summary) in &write.summaries {
+                summarize.execute((cluster_id, &summary.avg, summary.count))?;
+            }
+            let mut unsummarize =
+                transaction.prepare_cached("DELETE FROM cluster_summary WHERE cluster_id = ?")?;
+            for cluster_id in &write.removed_summaries {
+                unsummarize.execute([cluster_id])?;
+            }
+            let mut uncover = transaction
+                .prepare_cached("DELETE FROM face_cache WHERE person_or_cluster_id = ?")?;
+            for cluster_id in &write.stale_covers {
+                uncover.execute([cluster_id])?;
+            }
+            let mut remember = transaction.prepare_cached(
+                "INSERT OR REPLACE INTO ml_store_meta (key, value) VALUES (?, ?)",
+            )?;
+            for (key, value) in &write.meta {
+                remember.execute((key, value))?;
             }
             Ok(())
         })

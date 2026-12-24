@@ -98,7 +98,6 @@
   },
   "backedUpFolders": "Sikkerhedskopierede mapper",
   "backupStatusDescription": "Elementer, der er blevet sikkerhedskopieret, vil blive vist her",
-  "bothIssuerAndAccountCanNotBeEmpty": "Både udsteder og konto kan ikke være tomme",
   "cannotAddMoreFilesAfterBecomingViewer": "{name} vil ikke længere kunne tilføje elementer til samlingen efter at blive en seer.",
   "@cannotAddMoreFilesAfterBecomingViewer": {
     "description": "Warning message when changing a collaborator to viewer",
@@ -674,7 +673,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "næste",
+  "nextTotpTitle": "Næste",
   "no": "Nej",
   "noChangesWereMade": "Ingen ændringer blev foretaget",
   "noCollections": "Ingen samlinger",
@@ -726,7 +725,7 @@
     "description": "Oops error title"
   },
   "oopsSomethingWentWrong": "Ups, noget gik galt",
-  "passkeyAuthTitle": "Bekræftelse af adgangskode",
+  "passkeyAuthTitle": "Bekræftelse af passkey",
   "@passkeyAuthTitle": {
     "description": "Passkey authentication title"
   },
@@ -916,7 +915,6 @@
   "searchHint": "Søg...",
   "searchHint1": "Hurtig, søgning på enheden",
   "secret": "Hemmelighed",
-  "secretCanNotBeEmpty": "Hemmelighed kan ikke være tom",
   "security": "Sikkerhed",
   "seeAllCollections": "Se alle samlinger",
   "selectAll": "Vælg alle",
@@ -1184,7 +1182,7 @@
   },
   "weAreOpenSource": "Vi er open source!",
   "yes": "Ja",
-  "yesConvertToViewer": "Ja, konverter til præsentation",
+  "yesConvertToViewer": "Ja, konverter til seer",
   "yesLogout": "Ja, log ud",
   "@yesLogout": {
     "description": "Confirmation button for logout"

@@ -231,6 +231,7 @@ func (c *PostsController) Get(ctx *gin.Context, postID int64, req models.GetPost
 	if err := c.auth.canViewSpace(ctx, viewer, space); err != nil {
 		return nil, err
 	}
+	post.Author.PQKey = space.PQKey
 	return c.postResponse(ctx, post, true)
 }
 
@@ -276,6 +277,26 @@ func (c *PostsController) SetLike(ctx context.Context, actorSpace *repo.SpaceRec
 
 func (c *PostsController) Delete(ctx context.Context, space *repo.SpaceRecord, postID int64) error {
 	return c.PostsRepo.DeletePost(ctx, postID, space.SpaceID)
+}
+
+func (c *PostsController) DeleteMedia(ctx context.Context, space *repo.SpaceRecord, postID int64, objectKey string) (*models.PostResponse, error) {
+	if strings.TrimSpace(objectKey) == "" {
+		return nil, ente.NewBadRequestWithMessage("objectKey is required")
+	}
+	if err := validateSpaceTextFieldBytes("objectKey", objectKey, maxSpaceObjectKeyBytes); err != nil {
+		return nil, err
+	}
+	if err := c.PostsRepo.DeletePostMedia(ctx, postID, space.SpaceID, objectKey); err != nil {
+		if errors.Is(err, repo.ErrLastPostMedia) {
+			return nil, ente.NewConflictError("the post must contain at least one photo or video")
+		}
+		return nil, err
+	}
+	post, err := c.PostsRepo.GetPost(ctx, postID, space.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	return c.postResponse(ctx, post, true)
 }
 
 func (c *PostsController) ListLikes(ctx context.Context, space *repo.SpaceRecord, postID int64) ([]models.SpaceActorResponse, error) {

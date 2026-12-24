@@ -36,46 +36,62 @@ Future<List<EnteFile>> applyDBFilters(
   if (options == null) {
     return files;
   }
-  final List<Filter> filters = [];
-  if (options.ignoreSharedItems) {
-    filters.add(SkipSharedFileFilter());
-  }
-  if (options.hideIgnoredForUpload) {
-    final Map<String, String> idToReasonMap =
-        await IgnoredFilesService.instance.idToIgnoreReasonMap;
-    if (idToReasonMap.isNotEmpty) {
-      filters.add(UploadIgnoreFilter(idToReasonMap));
+  return (await DBFilter.resolve(options)).apply(files);
+}
+
+class DBFilter {
+  final DBFilterOptions options;
+  final Map<String, String> idToIgnoreReason;
+  final int userID;
+
+  DBFilter._(this.options, this.idToIgnoreReason, this.userID);
+
+  static Future<DBFilter> resolve(DBFilterOptions options) async => DBFilter._(
+    options,
+    options.hideIgnoredForUpload
+        ? await IgnoredFilesService.instance.idToIgnoreReasonMap
+        : const {},
+    Configuration.instance.getUserID() ?? 0,
+  );
+
+  List<EnteFile> apply(List<EnteFile> files) {
+    final List<Filter> filters = [];
+    if (options.ignoreSharedItems) {
+      filters.add(SkipSharedFileFilter(userID));
     }
-  }
-  if (options.dedupeUploadID) {
-    filters.add(DedupeUploadIDFilter());
-  }
-
-  if ((options.ignoredCollectionIDs ?? <int>{}).isNotEmpty ||
-      options.ignoreSavedFiles) {
-    final collectionIgnoreFilter = CollectionsAndSavedFileFilter(
-      options.ignoredCollectionIDs ?? <int>{},
-      Configuration.instance.getUserID() ?? 0,
-      files,
-      options.ignoreSavedFiles,
-    );
-    filters.add(collectionIgnoreFilter);
-  }
-
-  if (options.onlyUploadedFiles) {
-    filters.add(OnlyUploadedFilesFilter());
-  }
-
-  final List<EnteFile> filterFiles = [];
-  for (final file in files) {
-    if (filters.every((f) => f.filter(file))) {
-      filterFiles.add(file);
+    if (idToIgnoreReason.isNotEmpty) {
+      filters.add(UploadIgnoreFilter(idToIgnoreReason));
     }
+    if (options.dedupeUploadID) {
+      filters.add(DedupeUploadIDFilter());
+    }
+
+    if ((options.ignoredCollectionIDs ?? <int>{}).isNotEmpty ||
+        options.ignoreSavedFiles) {
+      final collectionIgnoreFilter = CollectionsAndSavedFileFilter(
+        options.ignoredCollectionIDs ?? <int>{},
+        userID,
+        files,
+        options.ignoreSavedFiles,
+      );
+      filters.add(collectionIgnoreFilter);
+    }
+
+    if (options.onlyUploadedFiles) {
+      filters.add(OnlyUploadedFilesFilter());
+    }
+
+    final List<EnteFile> filterFiles = [];
+    for (final file in files) {
+      if (filters.every((f) => f.filter(file))) {
+        filterFiles.add(file);
+      }
+    }
+    if (options.dedupeUploadID) {
+      return _hidePendingLocalDuplicates(filterFiles);
+    }
+    return filterFiles;
   }
-  if (options.dedupeUploadID) {
-    return _hidePendingLocalDuplicates(filterFiles);
-  }
-  return filterFiles;
 }
 
 List<EnteFile> _hidePendingLocalDuplicates(List<EnteFile> files) {

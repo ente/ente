@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,13 +39,18 @@ public fun InfoRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
+            .heightIn(min = 64.dp)
             .padding(horizontal = EnteSpacing.md, vertical = 9.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides palette.mutedText) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { leading() }
+            Box(
+                Modifier.size(40.dp).clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                leading()
+            }
         }
         Spacer(Modifier.width(EnteSpacing.md))
         Column(Modifier.weight(1f)) {
@@ -68,13 +76,18 @@ public fun InfoRow(
 }
 
 @Composable
+public fun RowIcon(painter: Painter) {
+    Icon(painter, null, Modifier.size(24.dp), tint = LocalEntePalette.current.text)
+}
+
+@Composable
 public fun MenuGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val palette = LocalEntePalette.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = palette.surface,
         contentColor = palette.text,
-        shape = RoundedCornerShape(EnteRadius.button),
+        shape = RoundedCornerShape(EnteRadius.extraLarge),
     ) {
         Column { content() }
     }

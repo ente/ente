@@ -10,23 +10,27 @@ import (
 var ValidCollectionTypes = []string{"album", "folder", "favorites", "uncategorized"}
 
 type Collection struct {
-	ID                  int64                `json:"id"`
-	Owner               CollectionUser       `json:"owner"`
-	EncryptedKey        string               `json:"encryptedKey" binding:"required"`
-	KeyDecryptionNonce  string               `json:"keyDecryptionNonce,omitempty" binding:"required"`
-	Name                string               `json:"name"`
-	EncryptedName       string               `json:"encryptedName"`
-	NameDecryptionNonce string               `json:"nameDecryptionNonce"`
-	Type                string               `json:"type" binding:"required"`
-	Attributes          CollectionAttributes `json:"attributes,omitempty" binding:"required"`
-	Sharees             []CollectionUser     `json:"sharees"`
-	PublicURLs          []PublicURL          `json:"publicURLs"`
-	UpdationTime        int64                `json:"updationTime"`
-	SharedAt            *int64               `json:"sharedAt,omitempty"`
-	IsDeleted           bool                 `json:"isDeleted,omitempty"`
-	MagicMetadata       *MagicMetadata       `json:"magicMetadata,omitempty"`
-	App                 string               `json:"app"`
-	PublicMagicMetadata *MagicMetadata       `json:"pubMagicMetadata,omitempty"`
+	ID                    int64                `json:"id"`
+	Owner                 CollectionUser       `json:"owner"`
+	EncryptedKey          string               `json:"encryptedKey,omitempty" binding:"required"`
+	KeyDecryptionNonce    string               `json:"keyDecryptionNonce,omitempty" binding:"required"`
+	KEKEncryptedKey       string               `json:"kekEncryptedKey,omitempty"`
+	KEKKeyDecryptionNonce string               `json:"kekKeyDecryptionNonce,omitempty"`
+	PQEncryptedKey        string               `json:"pqEncryptedKey,omitempty"`
+	PQWrappedEncryptedKey string               `json:"pqWrappedEncryptedKey,omitempty"`
+	Name                  string               `json:"name"`
+	EncryptedName         string               `json:"encryptedName"`
+	NameDecryptionNonce   string               `json:"nameDecryptionNonce"`
+	Type                  string               `json:"type" binding:"required"`
+	Attributes            CollectionAttributes `json:"attributes" binding:"required"`
+	Sharees               []CollectionUser     `json:"sharees"`
+	PublicURLs            []PublicURL          `json:"publicURLs"`
+	UpdationTime          int64                `json:"updationTime"`
+	SharedAt              *int64               `json:"sharedAt,omitempty"`
+	IsDeleted             bool                 `json:"isDeleted,omitempty"`
+	MagicMetadata         *MagicMetadata       `json:"magicMetadata,omitempty"`
+	App                   string               `json:"app"`
+	PublicMagicMetadata   *MagicMetadata       `json:"pubMagicMetadata,omitempty"`
 	// Per-sharee settings such as timeline visibility.
 	SharedMagicMetadata *MagicMetadata `json:"sharedMagicMetadata,omitempty"`
 }
@@ -63,6 +67,23 @@ type CollectionUser struct {
 	Role CollectionParticipantRole `json:"role"`
 }
 
+type PendingCollectionShare struct {
+	ID                    int64                     `json:"id"`
+	Owner                 BasicUser                 `json:"owner"`
+	InvitedBy             BasicUser                 `json:"invitedBy"`
+	Role                  CollectionParticipantRole `json:"role"`
+	Type                  string                    `json:"type"`
+	Attributes            struct{}                  `json:"attributes"`
+	Name                  string                    `json:"name,omitempty"`
+	EncryptedName         string                    `json:"encryptedName,omitempty"`
+	NameDecryptionNonce   string                    `json:"nameDecryptionNonce,omitempty"`
+	EncryptedKey          string                    `json:"encryptedKey,omitempty"`
+	PQEncryptedKey        string                    `json:"pqEncryptedKey,omitempty"`
+	PQWrappedEncryptedKey string                    `json:"pqWrappedEncryptedKey,omitempty"`
+	SharedAt              *int64                    `json:"sharedAt"`
+	UpdationTime          int64                     `json:"updationTime"`
+}
+
 type CollectionAttributes struct {
 	EncryptedPath       string `json:"encryptedPath,omitempty"`
 	PathDecryptionNonce string `json:"pathDecryptionNonce,omitempty"`
@@ -73,7 +94,7 @@ func (ca CollectionAttributes) Value() (driver.Value, error) {
 	return json.Marshal(ca)
 }
 
-func (ca *CollectionAttributes) Scan(value interface{}) error {
+func (ca *CollectionAttributes) Scan(value any) error {
 	b, ok := value.([]byte)
 	if !ok {
 		return stacktrace.NewError("type assertion to []byte failed")
@@ -83,10 +104,11 @@ func (ca *CollectionAttributes) Scan(value interface{}) error {
 }
 
 type AlterShareRequest struct {
-	CollectionID int64                      `json:"collectionID" binding:"required"`
-	Email        string                     `json:"email" binding:"required"`
-	EncryptedKey string                     `json:"encryptedKey"`
-	Role         *CollectionParticipantRole `json:"role"`
+	CollectionID   int64                      `json:"collectionID" binding:"required"`
+	Email          string                     `json:"email" binding:"required"`
+	EncryptedKey   string                     `json:"encryptedKey"`
+	PQEncryptedKey string                     `json:"pqEncryptedKey"`
+	Role           *CollectionParticipantRole `json:"role"`
 }
 
 const MaxBatchShareSize = 10
@@ -117,9 +139,10 @@ const (
 const MaxCollectionShareBatchSize = 100
 
 type BulkCollectionShareItem struct {
-	CollectionID int64                     `json:"collectionID" binding:"required"`
-	EncryptedKey string                    `json:"encryptedKey" binding:"required"`
-	Role         CollectionParticipantRole `json:"role" binding:"required"`
+	CollectionID   int64                     `json:"collectionID" binding:"required"`
+	EncryptedKey   string                    `json:"encryptedKey"`
+	PQEncryptedKey string                    `json:"pqEncryptedKey"`
+	Role           CollectionParticipantRole `json:"role" binding:"required"`
 }
 
 type BulkCollectionShareRequest struct {
@@ -140,9 +163,21 @@ type BulkCollectionShareResult struct {
 	Status       CollectionShareStatus `json:"status"`
 }
 
+type AcceptCollectionShareRequest struct {
+	InviterUserID    int64   `json:"inviterUserID" binding:"required"`
+	CollectionIDs    []int64 `json:"collectionIDs" binding:"required"`
+	AutoAcceptFuture bool    `json:"autoAcceptFuture"`
+}
+
+type DeclineCollectionShareRequest struct {
+	InviterUserID int64   `json:"inviterUserID" binding:"required"`
+	CollectionIDs []int64 `json:"collectionIDs" binding:"required"`
+}
+
 type JoinCollectionViaLinkRequest struct {
-	CollectionID int64  `json:"collectionID" binding:"required"`
-	EncryptedKey string `json:"encryptedKey" binding:"required"`
+	CollectionID   int64  `json:"collectionID" binding:"required"`
+	EncryptedKey   string `json:"encryptedKey"`
+	PQEncryptedKey string `json:"pqEncryptedKey"`
 }
 
 type AddFilesRequest struct {
@@ -172,6 +207,11 @@ type RemoveFilesV3Request struct {
 }
 
 type SuggestDeleteRequest struct {
+	CollectionID int64   `json:"collectionID" binding:"required"`
+	FileIDs      []int64 `json:"fileIDs" binding:"required"`
+}
+
+type PendingFilesRequest struct {
 	CollectionID int64   `json:"collectionID" binding:"required"`
 	FileIDs      []int64 `json:"fileIDs" binding:"required"`
 }

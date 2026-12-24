@@ -1,7 +1,8 @@
 import "dart:async";
 import "dart:io";
 
-import "package:computer/computer.dart";
+import "package:ente_pure_utils/ente_pure_utils.dart"
+    show deleteFileSystemEntityIfPresent;
 import 'package:exif_reader/exif_reader.dart';
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
@@ -12,6 +13,7 @@ import "package:photos/models/metadata/file_magic.dart";
 import 'package:photos/module/download/file.dart';
 import "package:photos/services/location_service.dart";
 import 'package:random_access_source/random_access_source.dart';
+import "package:worker_pool/worker_pool.dart";
 
 const kDateTimeOriginal = "EXIF DateTimeOriginal";
 const _imageDateTime = "Image DateTime";
@@ -48,11 +50,24 @@ Future<Map<String, IfdTag>> getExif(EnteFile file) async {
     }
     final exif = await readExifAsync(originFile);
     if (!file.isRemoteOnlyFile && Platform.isIOS) {
-      await originFile.delete();
+      try {
+        final deleted = await deleteFileSystemEntityIfPresent(originFile);
+        if (!deleted) {
+          _logger.info(
+            "Origin file was already removed after reading EXIF: ${originFile.path}",
+          );
+        }
+      } catch (e, s) {
+        _logger.warning(
+          "Failed to delete origin file after reading EXIF: ${originFile.path}",
+          e,
+          s,
+        );
+      }
     }
     return exif;
-  } catch (e) {
-    _logger.severe("failed to getExif", e);
+  } catch (e, s) {
+    _logger.severe("failed to getExif", e, s);
     rethrow;
   }
 }
@@ -322,11 +337,9 @@ Future<Map<String, IfdTag>> _readExifArgs(Map<String, dynamic> args) async {
 }
 
 Future<Map<String, IfdTag>> readExifAsync(File file) {
-  return Computer.shared().compute(
-    _readExifArgs,
-    param: {"file": file},
-    taskName: "readExifAsync",
-  );
+  return WorkerPool.shared.run(_readExifArgs, {
+    "file": file,
+  }, name: "readExifAsync");
 }
 
 Map<String, IfdTag> _normalizeExifResult(dynamic result) {

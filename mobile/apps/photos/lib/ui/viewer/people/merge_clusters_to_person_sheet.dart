@@ -1,14 +1,13 @@
 import "dart:async";
 
-import "package:collection/collection.dart";
 import "package:dotted_border/dotted_border.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/people_sort_order_change_event.dart";
 import "package:photos/models/ml/face/person.dart";
@@ -613,7 +612,7 @@ class _MergeClustersToPersonPageState extends State<MergeClustersToPersonPage> {
       if (compareValue != 0) {
         return compareValue;
       }
-      return compareAsciiLowerCaseNatural(a.name(), b.name());
+      return compareNames(a.name(), b.name());
     });
   }
 

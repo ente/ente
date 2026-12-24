@@ -19,6 +19,10 @@ This means that the same file appears to take up less "storage" on Ente compared
 
 Storage usage in the mobile app is rounded for display, so a small upload may not visibly change the total. To check pending uploads, see [Backup status](/photos/faq/backup-and-sync#check-backup-status).
 
+### Why does Ente show more storage used than my original files? {#storage-includes-thumbnails}
+
+Along with each original, Ente stores a small encrypted thumbnail so your library loads quickly. Each photo thumbnail is typically about 100 KB. A detailed photo or a video thumbnail can be a little larger, and thumbnails count toward your storage. With thousands of photos, this can add a few hundred MB to your usage. Your originals are stored as they are, without compression.
+
 ### How does Ente deduplicate photos? {#deduplication}
 
 Ente automatically detects and handles duplicate files during backup to save storage space:
@@ -130,7 +134,7 @@ No. We keep a single price globally because our infrastructure and payment costs
 
 ### Is there a forever-free plan? {#free-plan}
 
-Yes, we offer 10 GB of storage for free, forever.
+Yes, we offer 10 GB of storage for free, forever. The 10 GB is your total storage, not a monthly allowance, so it doesn't reset each month. Everything you back up counts toward it, including items in Trash.
 
 ### Does Ente offer a lifetime plan? {#lifetime-plan}
 
@@ -306,6 +310,8 @@ Common reasons and solutions:
 
 - Make sure the email address is correct
 - The person must have an Ente account already (ask them to sign up first at [ente.com](https://ente.com))
+- If they say they have already signed up, ask them to open Ente Photos and check the email address shown at the top of Settings. Invite them using exactly that address
+- If they did not finish signing up, including entering the verification code sent to their email, they need to complete sign-up first
 - Free accounts can be invited to family plans
 
 **Problem 4: Family plan not available**
@@ -361,6 +367,17 @@ However, users can set up a trusted Legacy contact for emergency access.
 Open `Settings > Legacy > Add trusted contact`.
 
 Learn more in the [Legacy contact guide](https://ente.com/help/photos/features/account/legacy/#legacy).
+
+### Can a family admin delete photos from a family member's account? {#family-admin-delete-photos}
+
+No. A family plan only shares storage. Each member's photos stay in their own account, and only the person who uploaded a photo can delete it.
+
+If you share an album with family members and make yourself an admin, you can:
+
+- Remove photos from that album. This doesn't delete them from the owner's account.
+- Use [Suggest deletion](/photos/faq/sharing-and-collaboration#suggest-deletion) on mobile to ask the owner to delete them.
+
+To free up family storage, ask each member to delete the photos they no longer need from their own account.
 
 ### Are duplicate photos deduplicated across family members? {#family-plan-deduplication}
 
@@ -442,6 +459,20 @@ Unfortunately, we cannot apply discount codes retroactively. However, you can:
 
 Contact [support@ente.com](mailto:support@ente.com) if you have questions about your specific situation.
 
+### Do Ente subscribers get discounts on other privacy apps? {#friends-perks}
+
+Yes. Through [Ente Friends](https://ente.com/friends), paid Ente subscribers can get discounts or free trials from partner services, such as a three-month trial of Kagi's Professional plan or a discount on Tuta. The page lists the current partners and offers.
+
+To claim an offer:
+
+1. Open [ente.com/friends](https://ente.com/friends)
+2. Under the offer you want, enter the email address of your Ente account
+3. Click **Get coupon**
+
+The code is sent to that email address if the account is on an active paid plan. If you're part of a family plan, the plan admin can claim offers. If you don't receive an email, check your spam folder and make sure you used the email address of your Ente account. Requesting the same offer again resends the same code.
+
+Redeem the code on the partner's website. For help with a partner's service, contact that partner.
+
 ## Referral Program
 
 ### How can I earn free storage? {#earn-storage-referrals}
@@ -464,7 +495,7 @@ Learn more in the [Referral program](/photos/features/account/referral-program/)
 
 ### For how long do I have access to referred storage? {#referral-duration}
 
-Earned storage will be accessible as long as your subscription is active, provided there has been no abuse.
+Referral bonus storage has no set expiry date, provided there has been no abuse. If you apply a referral code on the free plan, you keep the full 20 GB (10 GB free plus 10 GB referral bonus) without needing a paid subscription, as long as your account stays active. Additional storage earned by referring paid customers remains accessible as long as your plan is active.
 
 ### What happens if I refer more people than my plan allows? {#referral-overflow}
 
@@ -535,6 +566,12 @@ Stripe has been audited by a PCI-certified auditor and is certified to [PCI Serv
 
 All of this said, if you would still like to pay without sharing your card details, you can pay using PayPal.
 
+### Why does checkout ask for my phone number (Link)? {#stripe-link-phone}
+
+On web, desktop and Android, card payments are processed by Stripe. Stripe may offer **Link**, Stripe's own autofill service for saved payment details, which asks for a phone number to save or verify your Link profile.
+
+Ente does not require your phone number to subscribe. You can skip Link and enter your card details directly on the checkout form.
+
 ## Managing Your Subscription
 
 ### What happens when my subscription expires? {#subscription-expires}
@@ -565,6 +602,8 @@ The date in the email is several months after your plan expires.
 - ❌ Recovery is not possible once the data is deleted
 
 This applies to Ente Photos and Ente Locker data. Ente Auth codes stored in the same account are not deleted when a Photos subscription expires.
+
+If you can't sign in to renew after your plan expired, email support@ente.com from your account's email address. Support can check your account and help you renew or export your data if it is still available.
 
 If you need more time or are having trouble paying, reply to a warning email if you received one, or contact [support@ente.com](mailto:support@ente.com) as soon as possible.
 
@@ -636,7 +675,7 @@ You're 15 days into a 50 GB monthly plan ($2.99/month) and upgrade to 200 GB mon
 
 Plan changes made through the App Store follow Apple's rules. Some changes, such as switching to a plan with a different billing period, start on your next renewal date instead of immediately. The app shows the new plan with the date it starts. You can check the pending change in your Apple subscription settings.
 
-If you'd rather start the new plan now, see [Switching from Apple to direct billing](#update-payment).
+If you'd rather start the new plan now, see [Switching from Apple to direct billing](#apple-direct-billing).
 
 ### What happens when I downgrade my plan? {#downgrade-plan}
 
@@ -704,6 +743,14 @@ Yes! Switching between monthly and yearly billing works the same as upgrading or
 
 The same prorating calculation applies as described above.
 
+### Can I choose the day my subscription renews? {#choose-renewal-date}
+
+Your subscription renews on its current billing date, each month for a monthly plan or each year for a yearly plan. That date starts when you subscribe and can change after a plan change. You can't set a different renewal day for an active subscription.
+
+If you want to subscribe on a particular day, cancel your current subscription and contact [support@ente.com](mailto:support@ente.com). For plans billed directly by Ente, we can help you move to the free plan so you can subscribe again on the day you choose. If you are subscribing for the first time, subscribe on that day.
+
+For plans billed directly by Ente, upgrading or switching from monthly to yearly starts a new renewal date when the change takes effect. Changes to a subscription billed through the Apple App Store follow Apple's rules and may start at the next renewal instead. See [What happens when I upgrade my plan?](#upgrade-plan).
+
 ### If I subscribed to a plan with a reference code and a discount, and then need to upgrade/downgrade, what happens to my discount and bonus? {#upgrade-discount-referral}
 
 The referral bonus remains, and the discount stays valid for 12 months even on an upgraded/downgraded plan. The amount is prorated.
@@ -722,7 +769,7 @@ You will be able to see all of your previous invoices, with details regarding th
 
 If you would like to change your payment method entirely (for example, switch between an app store, card, PayPal, or crypto), please contact [support@ente.com](mailto:support@ente.com).
 
-**Switching from Apple to direct billing**
+### Switching from Apple to direct billing {#apple-direct-billing}
 
 1. Cancel renewal in your Apple subscription settings. Cancelling renewal can leave your current paid period active until the end date shown by Apple.
 2. Contact [support@ente.com](mailto:support@ente.com) about switching the same Ente account to direct billing. Support can check when your account can be moved to the free plan so you can purchase directly.
@@ -760,11 +807,19 @@ For a subscription purchased directly from Ente, open `Settings > Storage/Subscr
 
 For a subscription billed through an app store, cancel renewal in that store's subscription settings. Check the end date shown by the store; cancelling renewal does not necessarily end the current paid period immediately.
 
-If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#update-payment).
+If you want to switch from Apple to direct billing, follow the [payment-provider transition steps](#apple-direct-billing).
 
 Cancelling renewal does not delete your Ente account. Your paid plan continues until its expiry date. See [What happens when my subscription expires?](#subscription-expires) for what happens next. If you want to keep your photos, export them promptly and before any deletion date in a warning email.
 
 If support helps move your account back to the free plan, the [inactive free-account policy](#inactive-free-account) applies if the account is not used for 12 consecutive months. We will notify you, any family plan members, and any Legacy trusted contacts multiple times before any account deletion.
+
+### I cancelled my plan or it expired. How do I go back to the free plan? {#return-to-free-plan}
+
+When a paid plan is cancelled and runs out, or expires, your account doesn't move to the free plan by itself. Until it does, new backups stay blocked, even if you use less than 10 GB.
+
+To go back to the free plan, email support@ente.com from your account's email address and ask to be moved to the free plan. Support will switch your account. You can then back up again within the free 10 GB, or subscribe again at any time.
+
+If you use more than 10 GB, delete files you no longer need and empty Trash, or ask support about your options. Before removing anything, keep a verified export of the files you want to keep.
 
 ## Storage
 

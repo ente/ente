@@ -5,13 +5,13 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_components/hugeicons.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/configuration.dart';
 import 'package:locker/ui/components/collection_selection_widget.dart';
 import 'package:locker/ui/components/text_input_sheet.dart';
 import 'package:locker/utils/bottom_sheet_illustration.dart';
 import 'package:locker/utils/file_icon_utils.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 class FileUploadScreenResult {

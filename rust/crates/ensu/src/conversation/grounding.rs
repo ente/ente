@@ -508,9 +508,7 @@ pub(super) fn fit_grounding_with_history(
     mut measure: impl FnMut(&[ChatMessage]) -> Result<usize, PrepareError>,
 ) -> Result<FittedGrounding, PrepareError> {
     let recovered = match history.map(|history| history.prepend_required(current)) {
-        Some(recovered)
-            if measure(&answer_messages(system, None, &[], &recovered))? <= input_budget =>
-        {
+        Some(recovered) if measure(&answer_messages(system, &[], &recovered))? <= input_budget => {
             Some(recovered)
         }
         _ => None,
@@ -535,13 +533,13 @@ fn fit_grounding(
     placement: GroundingPlacement,
     mut measure: impl FnMut(&[ChatMessage]) -> Result<usize, PrepareError>,
 ) -> Result<FittedGrounding, PrepareError> {
-    let base = measure(&answer_messages(system, None, &[], current))?;
+    let base = measure(&answer_messages(system, &[], current))?;
     let room = input_budget
         .checked_sub(base)
         .ok_or(PrepareError::CurrentInputTooLarge)?;
     let mut count_context = |context: Option<&GroundedPromptContext>| {
         let (system, current) = placement.apply(system, current, context);
-        measure(&answer_messages(&system, None, &[], &current))
+        measure(&answer_messages(&system, &[], &current))
     };
     let mut selected = candidates
         .slots

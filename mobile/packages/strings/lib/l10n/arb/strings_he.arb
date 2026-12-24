@@ -258,7 +258,6 @@
   "backupSettings": "הגדרות גיבוי",
   "backupVideos": "גבה סרטונים",
   "blog": "בלוג",
-  "bothIssuerAndAccountCanNotBeEmpty": "גם המנפיק והחשבון לא יכולים להיות ריקים",
   "cachedData": "נתונים מוטמנים",
   "cancel": "בטל",
   "@cancel": {
@@ -892,7 +891,7 @@
   "optionalAsShortAsYouLike": "אופציונלי, קצר ככל שתרצה...",
   "parsingError": "שגיאת ניתוח",
   "passkey": "מפתח גישה",
-  "passkeyAuthTitle": "אימות באמצעות סיסמה",
+  "passkeyAuthTitle": "אימות באמצעות מפתח גישה",
   "@passkeyAuthTitle": {
     "description": "Passkey authentication title"
   },
@@ -1120,7 +1119,6 @@
   "searchByAlbumNameHint": "שם האלבום",
   "searchHint": "חיפוש...",
   "secret": "סוד",
-  "secretCanNotBeEmpty": "סוד לא יכול להיות ריק",
   "security": "אבטחה",
   "selectAll": "בחר הכל",
   "selectBackupFolder": "נא לבחור תיקיית גיבוי",

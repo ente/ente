@@ -10,5 +10,14 @@
             android:label="@string/wallpaper"
             android:theme="@style/WallpaperTheme">
         </activity>
+        <activity
+            android:name="io.ente.photos.platform.pip.PipActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}.pip"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

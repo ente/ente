@@ -4,10 +4,17 @@ pub mod client;
 pub mod deletion;
 pub mod details;
 pub mod error;
+pub mod family;
 pub mod lifecycle;
 pub mod login;
 pub mod models;
+pub mod pq;
+pub mod referrals;
+pub mod security;
+pub mod sessions;
 pub mod signup;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod store;
 pub mod types;
 
 #[cfg(test)]

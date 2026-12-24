@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/spf13/viper"
 )
 
 func TestOTTSendLimiterAllowsRepeatedIPBelowElevatedThreshold(t *testing.T) {
@@ -25,7 +27,7 @@ func TestOTTSendLimiterBlocksRepeatedIPInElevatedMode(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newOTTSendLimiter(func() time.Time { return now })
 
-	for i := 0; i < ottSendElevatedThreshold-1; i++ {
+	for i := range ottSendElevatedThreshold - 1 {
 		decision := limiter.Allow(fmt.Sprintf("203.0.113.%d", i+1))
 		if !decision.allowed || decision.alert != "" {
 			t.Fatalf("seed request %d decision=%+v, want allowed only", i, decision)
@@ -52,7 +54,7 @@ func TestOTTSendLimiterActivatesGlobalBlock(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newOTTSendLimiter(func() time.Time { return now })
 
-	for i := 0; i < ottSendSevereThreshold-1; i++ {
+	for i := range ottSendSevereThreshold - 1 {
 		decision := limiter.Allow(fmt.Sprintf("203.0.113.%d", i))
 		if !decision.allowed || decision.alert == ottSendSevereAlert {
 			t.Fatalf("seed request %d decision=%+v, want allowed without severe activation", i, decision)
@@ -72,7 +74,7 @@ func TestOTTSendLimiterGlobalBlockExpires(t *testing.T) {
 	now := time.Unix(1000, 0)
 	limiter := newOTTSendLimiter(func() time.Time { return now })
 
-	for i := 0; i < ottSendSevereThreshold; i++ {
+	for i := range ottSendSevereThreshold {
 		limiter.Allow(fmt.Sprintf("203.0.113.%d", i))
 	}
 	if !limiter.IsGloballyBlocked() {
@@ -114,4 +116,48 @@ func TestOTTSendLimiterPrunesExpiredAttemptsAndIPCooldowns(t *testing.T) {
 	if _, ok := limiter.ipNextAllowed["198.51.100.10"]; !ok {
 		t.Fatal("fresh IP cooldown should remain")
 	}
+}
+
+func TestOTTSendLimiterDisabledOnlyInLocalEnvironment(t *testing.T) {
+	t.Run("local", func(t *testing.T) {
+		t.Setenv("ENVIRONMENT", "local")
+		viper.Set("internal.disable-rate-limit", true)
+		t.Cleanup(func() {
+			viper.Set("internal.disable-rate-limit", false)
+		})
+
+		limiter := NewOTTSendLimiter()
+		if limiter.IsGloballyBlocked() {
+			t.Fatal("disabled limiter should not report global block")
+		}
+		for i := range ottSendElevatedThreshold + 5 {
+			decision := limiter.Allow("127.0.0.1")
+			if !decision.allowed || decision.alert != "" {
+				t.Fatalf("request %d decision=%+v, want allowed without alert", i, decision)
+			}
+		}
+		if limiter.IsGloballyBlocked() {
+			t.Fatal("disabled limiter should remain unblocked")
+		}
+	})
+
+	t.Run("production", func(t *testing.T) {
+		t.Setenv("ENVIRONMENT", "production")
+		viper.Set("internal.disable-rate-limit", true)
+		t.Cleanup(func() {
+			viper.Set("internal.disable-rate-limit", false)
+		})
+
+		limiter := NewOTTSendLimiter()
+		for i := range ottSendElevatedThreshold - 1 {
+			decision := limiter.Allow("127.0.0.1")
+			if !decision.allowed {
+				t.Fatalf("request %d unexpectedly rejected", i)
+			}
+		}
+		decision := limiter.Allow("127.0.0.1")
+		if decision.allowed {
+			t.Fatal("production limiter should enforce cooldown once elevated threshold is reached")
+		}
+	})
 }

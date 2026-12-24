@@ -6,8 +6,8 @@ import "package:ente_lock_screen/ui/custom_pin_keypad.dart";
 import 'package:ente_lock_screen/ui/lock_screen_app_bar_logo.dart';
 import "package:ente_lock_screen/ui/lock_screen_pin_input.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:material_ui/material_ui.dart";
 
 class LockScreenConfirmPin extends StatefulWidget {
   const LockScreenConfirmPin({super.key, required this.pin});
@@ -84,6 +84,7 @@ class _LockScreenConfirmPinState extends State<LockScreenConfirmPin> {
       body: SingleChildScrollView(
         child: LockScreenPinInput(
           title: context.strings.reEnterPin,
+          length: _lockscreenSetting.newPinLength,
           controller: _confirmPinController,
           useNativeKeyboard: isPlatformDesktop,
           forceErrorState: isConfirmPinValid,

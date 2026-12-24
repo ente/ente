@@ -1,20 +1,23 @@
+import 'dart:async';
+
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import "package:locker/extensions/collection_extension.dart";
 import "package:locker/models/selected_files.dart";
-import 'package:locker/services/collections/collections_service.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/files/sync/models/file.dart';
 import "package:locker/ui/components/empty_state_widget.dart";
 import 'package:locker/ui/components/item_list_view.dart';
 import 'package:locker/ui/pages/all_collections_page.dart';
+import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RecentsSectionWidget extends StatefulWidget {
   final List<Collection> collections;
   final List<EnteFile> recentFiles;
+  final Future<Map<int, Set<int>>> Function() loadCollectionIDsByFileID;
   final SelectedFiles? selectedFiles;
   final ValueNotifier<List<EnteFile>>? displayedFilesNotifier;
 
@@ -22,6 +25,7 @@ class RecentsSectionWidget extends StatefulWidget {
     super.key,
     required this.collections,
     required this.recentFiles,
+    required this.loadCollectionIDsByFileID,
     this.selectedFiles,
     this.displayedFilesNotifier,
   });
@@ -31,57 +35,36 @@ class RecentsSectionWidget extends StatefulWidget {
 }
 
 class _RecentsSectionWidgetState extends State<RecentsSectionWidget> {
-  final Set<Collection> _selectedCollections = {};
-  final List<Collection> _selectionOrder = [];
-  List<EnteFile> _filteredFiles = [];
-  List<Collection> _availableCollections = [];
-  late List<Collection> _originalCollectionOrder;
+  final _logger = Logger('RecentsSectionWidget');
+  final _selectedCollectionIds = <int>{};
+  Set<int> _appliedCollectionIds = {};
   int _filtersComputationId = 0;
-  final Map<int, List<Collection>> _fileCollectionsCache = {};
-  final Map<int, Future<List<Collection>>> _fileCollectionsRequests = {};
+  late List<EnteFile> _displayedFiles;
+  late List<Collection> _orderedCollections;
 
   @override
   void initState() {
     super.initState();
-    _originalCollectionOrder = List.from(widget.collections);
-    _availableCollections = List.from(widget.collections);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _updateDisplayedFilesNotifier();
-    });
-  }
-
-  void _updateDisplayedFilesNotifier() {
-    if (!mounted) return;
-    widget.displayedFilesNotifier?.value = _displayedFiles;
+    _showAllFiles();
   }
 
   @override
   void didUpdateWidget(RecentsSectionWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.collections != widget.collections &&
+        _selectedCollectionIds.isNotEmpty) {
+      final currentIds = widget.collections.map((c) => c.id).toSet();
+      _selectedCollectionIds.retainAll(currentIds);
+      _appliedCollectionIds.retainAll(currentIds);
+      _orderedCollections = _orderedCollections
+          .where((c) => currentIds.contains(c.id))
+          .toList();
+    }
     if (oldWidget.recentFiles != widget.recentFiles ||
         oldWidget.collections != widget.collections) {
-      _handleCollectionUpdates();
-      _fileCollectionsCache.clear();
-      _fileCollectionsRequests.clear();
-      setState(() {
-        _originalCollectionOrder = List.from(widget.collections);
-        if (!_hasActiveFilters) {
-          _availableCollections = List.from(widget.collections);
-        }
-      });
       _updateFilteredFiles();
-      if (!_hasActiveFilters) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _updateDisplayedFilesNotifier();
-        });
-      }
     }
   }
-
-  bool get _hasActiveFilters => _selectedCollections.isNotEmpty;
-
-  List<EnteFile> get _displayedFiles =>
-      _hasActiveFilters ? _filteredFiles : widget.recentFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -100,14 +83,12 @@ class _RecentsSectionWidgetState extends State<RecentsSectionWidget> {
   }
 
   Widget? _buildFilterChipsRow() {
-    final orderedFilters = _getOrderedCollections();
-
-    if (orderedFilters.isEmpty) {
+    if (_orderedCollections.isEmpty) {
       return null;
     }
 
     return _FilterChipsRow(
-      chips: _buildFilterChipModels(context, orderedFilters),
+      chips: _buildFilterChipModels(context, _orderedCollections),
       onFilterIconTapped: () => _showFilterBottomSheet(context),
     );
   }
@@ -120,12 +101,10 @@ class _RecentsSectionWidgetState extends State<RecentsSectionWidget> {
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setBottomSheetState) {
-            final orderedFilters = _getOrderedCollections();
-
             return _FilterBottomSheet(
               chips: _buildFilterChipModels(
                 context,
-                orderedFilters,
+                _orderedCollections,
                 afterTap: () => setBottomSheetState(() {}),
               ),
               onSeeAllCollections: () {
@@ -136,8 +115,8 @@ class _RecentsSectionWidgetState extends State<RecentsSectionWidget> {
                   ),
                 );
               },
-              onClearAllFilters: () async {
-                await _clearAllFilters();
+              onClearAllFilters: () {
+                _clearAllFilters();
                 setBottomSheetState(() {});
               },
             );
@@ -157,10 +136,12 @@ class _RecentsSectionWidgetState extends State<RecentsSectionWidget> {
           (collection) => _FilterChipViewModel(
             key: 'c_${collection.id}',
             label: _collectionLabel(context, collection),
-            isSelected: _selectedCollections.contains(collection),
+            isSelected: _appliedCollectionIds.contains(collection.id),
             onTap: () async {
-              await _onCollectionSelected(collection);
-              afterTap?.call();
+              await _onCollectionSelected(collection.id);
+              if (context.mounted) {
+                afterTap?.call();
+              }
             },
           ),
         )
@@ -192,250 +173,86 @@ class _RecentsSectionWidgetState extends State<RecentsSectionWidget> {
     );
   }
 
-  Future<void> _onCollectionSelected(Collection collection) async {
-    await HapticFeedback.lightImpact();
-
-    setState(() {
-      if (_selectedCollections.contains(collection)) {
-        _selectedCollections.remove(collection);
-        _selectionOrder.remove(collection);
-      } else {
-        _selectedCollections.add(collection);
-        _selectionOrder.add(collection);
-      }
-    });
-
-    await _updateFilteredFiles();
-  }
-
-  Future<void> _clearAllFilters() async {
-    await HapticFeedback.lightImpact();
-
-    setState(() {
-      _selectedCollections.clear();
-      _selectionOrder.clear();
-    });
-
-    await _updateFilteredFiles();
-  }
-
-  void _handleCollectionUpdates() {
-    final updatedCollectionIds = widget.collections.map((c) => c.id).toSet();
-    final removedCollections = _selectedCollections
-        .where((collection) => !updatedCollectionIds.contains(collection.id))
-        .toList();
-
-    if (removedCollections.isEmpty) {
+  Future<void> _onCollectionSelected(int collectionId) async {
+    if (!mounted || !widget.collections.any((c) => c.id == collectionId)) {
       return;
     }
+    unawaited(HapticFeedback.lightImpact());
+    if (!_selectedCollectionIds.remove(collectionId)) {
+      _selectedCollectionIds.add(collectionId);
+    }
+    await _updateFilteredFiles();
+  }
 
-    setState(() {
-      for (final collection in removedCollections) {
-        _selectedCollections.remove(collection);
-        _selectionOrder.remove(collection);
-      }
-    });
+  void _clearAllFilters() {
+    if (!mounted) {
+      return;
+    }
+    unawaited(HapticFeedback.lightImpact());
+    _selectedCollectionIds.clear();
+    _updateFilteredFiles();
   }
 
   Future<void> _updateFilteredFiles() async {
-    final int computationId = ++_filtersComputationId;
-    final hasCollectionFilters = _selectedCollections.isNotEmpty;
-
-    if (!hasCollectionFilters) {
-      if (!mounted || computationId != _filtersComputationId) {
-        return;
-      }
-
-      setState(() {
-        _filteredFiles = [];
-        _availableCollections = List.from(widget.collections);
-      });
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _updateDisplayedFilesNotifier();
-      });
+    final computationId = ++_filtersComputationId;
+    if (_selectedCollectionIds.isEmpty) {
+      setState(_showAllFiles);
       return;
     }
 
-    final fileCollections = await _ensureCollectionsForFiles(
-      widget.recentFiles,
-      refresh: true,
-    );
-
+    final Map<int, Set<int>> collectionIDsByFileID;
+    try {
+      collectionIDsByFileID = await widget.loadCollectionIDsByFileID();
+    } catch (error, stack) {
+      _logger.warning('Failed to load collection membership', error, stack);
+      if (mounted && computationId == _filtersComputationId) {
+        _selectedCollectionIds
+          ..clear()
+          ..addAll(_appliedCollectionIds);
+      }
+      return;
+    }
     if (!mounted || computationId != _filtersComputationId) {
       return;
     }
 
-    final filteredFiles = <EnteFile>[];
-    final filteredFileCollections = <int, List<Collection>>{};
-    final selectedCollectionIds = _selectedCollections
-        .map((collection) => collection.id)
-        .toSet();
-
-    for (final file in widget.recentFiles) {
-      final fileId = file.uploadedFileID;
-      final collectionsForFile = fileId != null
-          ? (fileCollections[fileId] ?? const <Collection>[])
-          : const <Collection>[];
-
-      final collectionIdsForFile = collectionsForFile
-          .map((collection) => collection.id)
-          .toSet();
-
-      if (!selectedCollectionIds.every(collectionIdsForFile.contains)) {
-        continue;
-      }
-
-      filteredFiles.add(file);
-      if (fileId != null) {
-        filteredFileCollections[fileId] = collectionsForFile;
-      }
-    }
-
-    final availableCollections = _computeAvailableCollections(
-      filteredFiles: filteredFiles,
-      fileCollections: filteredFileCollections,
-    );
-
-    if (!mounted || computationId != _filtersComputationId) {
-      return;
-    }
-
-    setState(() {
-      _filteredFiles = filteredFiles;
-      _availableCollections = availableCollections;
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _updateDisplayedFilesNotifier();
-    });
-  }
-
-  Future<Map<int, List<Collection>>> _ensureCollectionsForFiles(
-    List<EnteFile> files, {
-    bool refresh = false,
-  }) async {
-    final List<Future<void>> pending = [];
-
-    for (final file in files) {
-      final fileId = file.uploadedFileID;
-      if (fileId == null) {
-        continue;
-      }
-
-      if (refresh) {
-        _fileCollectionsCache.remove(fileId);
-        final _ = _fileCollectionsRequests.remove(fileId);
-      }
-
-      if (_fileCollectionsCache.containsKey(fileId)) {
-        continue;
-      }
-
-      final existingRequest = _fileCollectionsRequests[fileId];
-      if (existingRequest != null) {
-        pending.add(
-          existingRequest
-              .then((collections) {
-                _fileCollectionsCache[fileId] = collections;
-              })
-              .whenComplete(() {
-                _fileCollectionsRequests.remove(fileId);
-              }),
-        );
-        continue;
-      }
-
-      final request = CollectionService.instance.getCollectionsForFile(file);
-      _fileCollectionsRequests[fileId] = request;
-      pending.add(
-        request
-            .then((collections) {
-              _fileCollectionsCache[fileId] = collections;
-            })
-            .whenComplete(() {
-              _fileCollectionsRequests.remove(fileId);
-            }),
-      );
-    }
-
-    if (pending.isNotEmpty) {
-      try {
-        await Future.wait(pending);
-      } catch (_) {
-        // Ignore individual failures; missing entries default to empty lists.
-      }
-    }
-
-    final result = <int, List<Collection>>{};
-    for (final file in files) {
-      final fileId = file.uploadedFileID;
-      if (fileId == null) {
-        continue;
-      }
-      result[fileId] = _fileCollectionsCache[fileId] ?? const [];
-    }
-
-    return result;
-  }
-
-  List<Collection> _computeAvailableCollections({
-    required List<EnteFile> filteredFiles,
-    required Map<int, List<Collection>> fileCollections,
-  }) {
+    final collectionsById = {for (final c in widget.collections) c.id: c};
     final availableIds = <int>{};
-
-    for (final file in filteredFiles) {
-      final fileId = file.uploadedFileID;
-      if (fileId == null) {
-        continue;
-      }
-      for (final collection in fileCollections[fileId] ?? const []) {
-        availableIds.add(collection.id);
+    final filteredFiles = <EnteFile>[];
+    for (final file in widget.recentFiles) {
+      final ids = collectionIDsByFileID[file.uploadedFileID];
+      if (ids != null && ids.containsAll(_selectedCollectionIds)) {
+        filteredFiles.add(file);
+        availableIds.addAll(ids);
       }
     }
-
-    if (availableIds.isEmpty && _selectedCollections.isNotEmpty) {
-      for (final collection in _selectedCollections) {
-        availableIds.add(collection.id);
-      }
-    }
-
-    final ordered = <Collection>[];
-    final seen = <int>{};
-
-    for (final collection in widget.collections) {
-      if (availableIds.contains(collection.id) && seen.add(collection.id)) {
-        ordered.add(collection);
-      }
-    }
-
-    for (final collection in _selectedCollections) {
-      if (seen.add(collection.id)) {
-        ordered.add(collection);
-      }
-    }
-
-    return ordered;
+    setState(() {
+      _appliedCollectionIds = _selectedCollectionIds.toSet();
+      _displayedFiles = filteredFiles;
+      _orderedCollections = [
+        for (final id in _selectedCollectionIds) ?collectionsById[id],
+        for (final collection in widget.collections)
+          if (availableIds.contains(collection.id) &&
+              !_selectedCollectionIds.contains(collection.id))
+            collection,
+      ];
+    });
+    _notifyAfterFrame();
   }
 
-  List<Collection> _getOrderedCollections() {
-    final orderedCollections = <Collection>[];
+  void _showAllFiles() {
+    _appliedCollectionIds = {};
+    _displayedFiles = widget.recentFiles;
+    _orderedCollections = widget.collections;
+    _notifyAfterFrame();
+  }
 
-    for (final collection in _selectionOrder) {
-      if (_availableCollections.contains(collection)) {
-        orderedCollections.add(collection);
+  void _notifyAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.displayedFilesNotifier?.value = _displayedFiles;
       }
-    }
-
-    for (final collection in _originalCollectionOrder) {
-      if (_availableCollections.contains(collection) &&
-          !_selectedCollections.contains(collection)) {
-        orderedCollections.add(collection);
-      }
-    }
-
-    return orderedCollections;
+    });
   }
 
   String _collectionLabel(BuildContext context, Collection collection) {

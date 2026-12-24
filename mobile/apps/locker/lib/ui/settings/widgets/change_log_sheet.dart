@@ -1,8 +1,8 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:locker/ui/settings/widgets/change_log_strings.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showChangeLogSheet(BuildContext context) {
   final strings = ChangeLogStrings.forLocale(Localizations.localeOf(context));

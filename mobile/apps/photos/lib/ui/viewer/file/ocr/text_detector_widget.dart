@@ -2,14 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:ente_ui/ocr/text_overlay_widget.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/services/machine_learning/ocr/ocr_models.dart'
     show TextBlock;
 import 'package:photos/services/machine_learning/ocr_service.dart';
 import 'package:photos/theme/colors.dart';
 import 'package:photos/theme/ente_theme.dart';
 import 'package:photos/ui/notification/toast.dart';
-import 'package:photos/ui/viewer/file/ocr/text_overlay_widget.dart';
 
 const double _enteSelectionHighlightOpacity = 0.28;
 
@@ -68,6 +68,7 @@ class TextDetectorController extends ChangeNotifier {
 class TextDetectorWidget extends StatefulWidget {
   final String imagePath;
   final VoidCallback? onTextCopied;
+  final VoidCallback? onLongPressSelection;
   final TextDetectorController controller;
   final Offset? initialInteractionPosition;
   final bool isImageZoomed;
@@ -82,6 +83,7 @@ class TextDetectorWidget extends StatefulWidget {
     required this.uiScale,
     required this.uiOffset,
     this.onTextCopied,
+    this.onLongPressSelection,
     this.initialInteractionPosition,
   });
 
@@ -369,10 +371,14 @@ class _TextDetectorWidgetState extends State<TextDetectorWidget> {
         imageSize: imageSize,
         textBlocks: textBlocks,
         onTextCopied: widget.onTextCopied,
+        onLongPressSelection: widget.onLongPressSelection,
         controller: _textOverlayController,
         isImageZoomed: widget.isImageZoomed,
         uiScale: widget.uiScale,
         uiOffset: widget.uiOffset,
+        toolbarButtonTextStyle: getEnteTextTheme(
+          context,
+        ).small.copyWith(color: textBaseDark),
       ),
     );
   }

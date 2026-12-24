@@ -38,8 +38,8 @@ import (
 )
 
 type AdminHandler struct {
-	QueueRepo              *repo.QueueRepository
 	UserRepo               *repo.UserRepository
+	EmailSubscriptionRepo  *repo.EmailSubscriptionRepository
 	CollectionRepo         *repo.CollectionRepository
 	AuthenticatorRepo      *authenticator.Repository
 	UserAuthRepo           *repo.UserAuthRepository
@@ -53,6 +53,7 @@ type AdminHandler struct {
 	FamilyController       *family.Controller
 	RemoteStoreController  *remotestore.Controller
 	MailingListsController *controller.MailingListsController
+	DynamicListsController DynamicListSyncer
 	DiscordController      *discord.DiscordController
 	HashingKey             []byte
 	PasskeyController      *controller.PasskeyController
@@ -79,16 +80,6 @@ func (h *AdminHandler) SendMail(c *gin.Context) {
 func (h *AdminHandler) SubscribeMail(c *gin.Context) {
 	email := c.Query("email")
 	err := h.MailingListsController.Subscribe(email)
-	if err != nil {
-		handler.Error(c, stacktrace.Propagate(err, ""))
-		return
-	}
-	c.Status(http.StatusOK)
-}
-
-func (h *AdminHandler) UnsubscribeMail(c *gin.Context) {
-	email := c.Query("email")
-	err := h.MailingListsController.Unsubscribe(email)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
@@ -505,23 +496,6 @@ func (h *AdminHandler) ChangeEmail(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{})
 }
 
-func (h *AdminHandler) ReQueueItem(c *gin.Context) {
-	var r ente.ReQueueItemRequest
-	if err := handler.BindJSON(c, &r); err != nil {
-		handler.Error(c, stacktrace.Propagate(err, "Bad request"))
-		return
-	}
-	adminID := auth.GetUserID(c.Request.Header)
-	h.notifyAdminAction(adminID, "requeueing item %d for queue: %s", r.ID, r.QueueName)
-	err := h.QueueRepo.RequeueItem(c, r.QueueName, r.ID)
-	if err != nil {
-		logrus.WithError(err).Error("Failed to re-queue item")
-		handler.Error(c, stacktrace.Propagate(err, ""))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{})
-}
-
 func (h *AdminHandler) RepairDeletedCollectionShare(c *gin.Context) {
 	var request ente.RepairDeletedCollectionShareRequest
 	if err := handler.BindJSON(c, &request); err != nil {
@@ -540,29 +514,6 @@ func (h *AdminHandler) RepairDeletedCollectionShare(c *gin.Context) {
 		"updated":       updated,
 	}).Info("repaired deleted collection share")
 	c.JSON(http.StatusOK, gin.H{"updated": updated})
-}
-
-func (h *AdminHandler) InitializeFileCounts(c *gin.Context) {
-	var r ente.AdminOpsForUserRequest
-	if err := handler.BindJSON(c, &r); err != nil {
-		handler.Error(c, stacktrace.Propagate(err, "Bad request"))
-		return
-	}
-	initialized, err := h.UsageRepo.InitializeFileCounts(c.Request.Context(), r.UserID)
-	logrus.WithFields(logrus.Fields{
-		"admin_id":    auth.GetUserID(c.Request.Header),
-		"user_id":     r.UserID,
-		"initialized": initialized,
-	}).WithError(err).Info("file count initialization")
-	if err != nil && !errors.Is(err, repo.ErrFileCountIneligible) {
-		handler.Error(c, stacktrace.Propagate(err, "failed to initialize file counts"))
-		return
-	}
-	response := gin.H{"initialized": initialized}
-	if err != nil {
-		response["reason"] = err.Error()
-	}
-	c.JSON(http.StatusOK, response)
 }
 
 func (h *AdminHandler) UpdateBonus(c *gin.Context) {
@@ -673,7 +624,7 @@ type adminAlertContext struct {
 	HasTOTP     bool
 }
 
-func (h *AdminHandler) notifyAdminAction(adminID int64, format string, args ...interface{}) {
+func (h *AdminHandler) notifyAdminAction(adminID int64, format string, args ...any) {
 	adminCtx, err := h.getAdminAlertContext(adminID)
 	adminIdentifier := fmt.Sprintf("%d", adminID)
 	if err != nil {
@@ -748,7 +699,7 @@ func (h *AdminHandler) attachSubscription(ctx *gin.Context, userID int64, respon
 	if err == nil {
 		response["subscription"] = subscription
 	}
-	details, err := h.UserController.GetDetailsV2(ctx, userID, false, ente.Photos)
+	details, err := h.UserController.GetDetailsV2(ctx, userID, ente.Photos)
 	if err == nil {
 		response["details"] = details
 	}

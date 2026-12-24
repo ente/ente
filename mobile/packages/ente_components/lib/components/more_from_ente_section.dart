@@ -2,8 +2,8 @@ import 'package:ente_components/components/ente_app_icon.dart';
 import 'package:ente_components/theme/colors.dart';
 import 'package:ente_components/theme/text_styles.dart';
 import 'package:ente_components/theme/theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MoreFromEnteSection extends StatelessWidget {
   const MoreFromEnteSection({

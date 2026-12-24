@@ -17,29 +17,39 @@ type ObjectCopiesRepository struct {
 	nextReplicationDestination atomic.Uint32
 }
 
-func (repo *ObjectCopiesRepository) GetAndLockUnreplicatedObject(ctx context.Context) (*ente.ObjectCopies, error) {
+func (repo *ObjectCopiesRepository) GetAndLockUnreplicatedObject(ctx context.Context, includeScaleway bool) (*ente.ObjectCopies, error) {
 	tx, err := repo.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
 
-	predicates := [...]string{
-		"b2 IS NULL AND want_b2 = true",
-		"wasabi IS NULL AND want_wasabi = true",
-		"scw IS NULL AND want_scw = true",
+	type destination struct {
+		column    string
+		predicate string
 	}
-	start := (repo.nextReplicationDestination.Add(1) - 1) % uint32(len(predicates))
-	for i := range predicates {
-		predicate := predicates[(int(start)+i)%len(predicates)]
+	destinations := []destination{
+		{column: "b2", predicate: "b2 IS NULL AND want_b2 = true"},
+		{column: "wasabi", predicate: "wasabi IS NULL AND want_wasabi = true"},
+	}
+	if includeScaleway {
+		destinations = append(destinations, destination{
+			column:    "scw",
+			predicate: "scw IS NULL AND want_scw = true",
+		})
+	}
+	start := (repo.nextReplicationDestination.Add(1) - 1) % uint32(len(destinations))
+	for i := range destinations {
+		destination := destinations[(int(start)+i)%len(destinations)]
 		row := tx.QueryRowContext(ctx, fmt.Sprintf(`
 	SELECT object_key, want_b2, b2, want_wasabi, wasabi, want_scw, scw
 	FROM object_copies
 	WHERE %s
 		AND last_attempt < (now_utc_micro_seconds() - (24::BIGINT * 60 * 60 * 1000 * 1000))
+	ORDER BY %s DESC
 	LIMIT 1
 	FOR UPDATE SKIP LOCKED
-	`, predicate))
+	`, destination.predicate, destination.column))
 
 		var r ente.ObjectCopies
 		err = row.Scan(&r.ObjectKey, &r.WantB2, &r.B2, &r.WantWasabi, &r.Wasabi,

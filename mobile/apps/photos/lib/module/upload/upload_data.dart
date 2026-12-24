@@ -3,6 +3,7 @@ import "dart:io";
 import 'dart:typed_data';
 
 import 'package:ente_crypto/ente_crypto.dart';
+import 'package:ente_photos_platform/ente_photos_platform.dart';
 import "package:ente_pure_utils/ente_pure_utils.dart"
     show deleteFileSystemEntityIfPresent;
 import "package:exif_reader/exif_reader.dart";
@@ -10,7 +11,9 @@ import 'package:logging/logging.dart';
 import 'package:native_video_editor/native_video_editor.dart';
 import 'package:path/path.dart';
 import 'package:photo_manager/photo_manager.dart';
+import "package:photos/core/configuration.dart";
 import 'package:photos/core/constants.dart';
+import 'package:photos/core/error-reporting/super_logging.dart';
 import 'package:photos/core/errors.dart';
 import "package:photos/models/ffmpeg/ffprobe_props.dart";
 import "package:photos/models/file/extensions/file_props.dart";
@@ -24,14 +27,19 @@ import "package:photos/module/metadata/exif.dart";
 import 'package:photos/module/metadata/location.dart';
 import "package:photos/module/metadata/video.dart";
 import 'package:photos/module/upload/model/media_upload_data.dart';
+import "package:photos/module/upload/upload_artifact.dart";
 import "package:photos/module/upload/video_dimensions.dart";
 import "package:photos/services/sync/origin_fetch_tracker.dart";
 import "package:photos/src/rust/api/motion_photo_api.dart";
 import "package:photos/utils/apple_photos_errors.dart";
 import "package:photos/utils/device_storage_error.dart";
 import "package:photos/utils/image_util.dart";
+import 'package:sentry_flutter/sentry_flutter.dart';
+import "package:uuid/uuid.dart";
 
 final _logger = Logger("UploadData");
+var _reportedOriginStageFailure = false;
+var _reportedOriginStageSuccess = false;
 
 Future<MediaUploadData> getUploadDataFromEnteFile(EnteFile file) async {
   if (file.isSharedMediaToAppSandbox) {
@@ -64,8 +72,17 @@ Future<String> getFileContentIdentity(EnteFile file) async {
     }
     return sourceHash;
   } finally {
-    if (Platform.isIOS) {
-      await deleteFileSystemEntityIfPresent(sourceFile);
+    if (Platform.isIOS ||
+        isStagedOriginArtifactPath(
+          sourceFile.path,
+          tempDirectory: Configuration.instance.getTempDirectory(),
+        )) {
+      final deleted = await deleteFileSystemEntityIfPresent(sourceFile);
+      if (!deleted) {
+        _logger.info(
+          "Origin file was already removed after content identity check: ${sourceFile.path}",
+        );
+      }
     }
   }
 }
@@ -78,6 +95,7 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
   Map<String, IfdTag>? exifData;
   String? cameraMake;
   String? cameraModel;
+  FFProbeProps? videoProps;
 
   final asset = await _getAsset(file);
   file.fileSubType = asset.subtype;
@@ -93,7 +111,10 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
         cameraModel = extractPrintableExifValue(exifData['Image Model']);
       }
     }
-    await _decorateEnteFileData(file, asset, sourceFile, exifData);
+    if (file.fileType == FileType.video) {
+      videoProps = await getVideoProps(sourceFile);
+    }
+    await _decorateEnteFileData(file, asset, sourceFile, exifData, videoProps);
     fileHash = CryptoUtil.bin2base64(await CryptoUtil.getHash(sourceFile));
 
     if (file.fileType == FileType.livePhoto && Platform.isIOS) {
@@ -145,11 +166,21 @@ Future<MediaUploadData> _getMediaUploadDataFromAssetFile(EnteFile file) async {
         cameraModel: cameraModel,
         motionPhotoStartIndex: motionPhotoStartingIndex,
         exifData: exifData,
+        videoCaptureTime: videoCaptureTime(videoProps),
       ),
     );
   } catch (_) {
-    if (Platform.isIOS) {
-      await deleteFileSystemEntityIfPresent(sourceFile!);
+    if (Platform.isIOS ||
+        isStagedOriginArtifactPath(
+          sourceFile!.path,
+          tempDirectory: Configuration.instance.getTempDirectory(),
+        )) {
+      final deleted = await deleteFileSystemEntityIfPresent(sourceFile!);
+      if (!deleted) {
+        _logger.info(
+          "Origin file was already removed after upload prep failure: ${sourceFile.path}",
+        );
+      }
     }
     rethrow;
   }
@@ -169,6 +200,9 @@ Future<AssetEntity> _getAsset(EnteFile file) async {
       });
   if (asset == null) {
     throw InvalidFileError("", InvalidReason.assetDeleted);
+  }
+  if (asset.isTrashed) {
+    throw InvalidFileError("id: ${file.localID}", InvalidReason.assetTrashed);
   }
   _assertFileType(asset, file);
   return asset;
@@ -210,7 +244,64 @@ Future<File> _getOriginFile(AssetEntity asset, EnteFile file) async {
       InvalidReason.sourceFileMissing,
     );
   }
-  return sourceFile;
+  if (!Platform.isAndroid) {
+    return sourceFile;
+  }
+  try {
+    final handle = await sourceFile.open(mode: FileMode.read);
+    await handle.close();
+    return sourceFile;
+  } on PathAccessException catch (originalError, originalStack) {
+    final localID = asset.id;
+    final uniqueID = '${const Uuid().v4()}_${file.generatedID ?? 'local'}';
+    final stagedPath = join(
+      Configuration.instance.getTempDirectory(),
+      '$uploadTempFilePrefix$uniqueID$uploadStagedOriginSuffix',
+    );
+    final String? stagedFilePath;
+    try {
+      stagedFilePath = await LocalMediaClient.instance.stageOriginFile(
+        localID: localID,
+        targetPath: stagedPath,
+      );
+    } catch (stageError, stageStack) {
+      if ('$stageError'.contains('ENOSPC') ||
+          '$stageError'.contains('No space left on device')) {
+        throw const DeviceStorageFullException();
+      }
+      _logOriginStageFailure(localID, stageError, stageStack);
+      Error.throwWithStackTrace(originalError, originalStack);
+    }
+    if (stagedFilePath == null) {
+      Error.throwWithStackTrace(originalError, originalStack);
+    }
+    _logger.info('Staged origin file via ContentResolver for localID=$localID');
+    if (!_reportedOriginStageSuccess) {
+      _reportedOriginStageSuccess = true;
+      if (SuperLogging.sentryIsEnabled) {
+        Sentry.captureMessage(
+          'Staged origin file via ContentResolver',
+          level: SentryLevel.info,
+        ).ignore();
+      }
+    }
+    return File(stagedFilePath);
+  }
+}
+
+void _logOriginStageFailure(String localID, Object error, StackTrace stack) {
+  if (!_reportedOriginStageFailure) {
+    _reportedOriginStageFailure = true;
+    _logger.severe(
+      'ContentResolver origin staging failed for localID=$localID',
+      error,
+      stack,
+    );
+  } else {
+    _logger.info(
+      'ContentResolver origin staging failed for localID=$localID: $error',
+    );
+  }
 }
 
 Future<Uint8List?> _getThumbnailForUpload(
@@ -277,6 +368,7 @@ Future<void> _decorateEnteFileData(
   AssetEntity asset,
   File sourceFile,
   Map<String, IfdTag>? exifData,
+  FFProbeProps? videoProps,
 ) async {
   // Fetch missing Android Q+ location data lazily during upload.
   if (!file.hasLocation) {
@@ -288,7 +380,11 @@ Future<void> _decorateEnteFileData(
       );
     }
   }
-  await updateLocationFromEmbeddedMetadata(file, sourceFile, exifData);
+  if (file.isVideo) {
+    _applyVideoLocation(file, videoProps);
+  } else {
+    await updateLocationFromEmbeddedMetadata(file, sourceFile, exifData);
+  }
   if (Platform.isIOS) {
     final originalTitle = await asset.titleAsync;
     if (originalTitle.isNotEmpty) {
@@ -308,6 +404,7 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
   Map<String, IfdTag>? exifData;
   String? cameraMake;
   String? cameraModel;
+  FFProbeProps? videoProps;
   const bool isDeleted = false;
   final localPath = getSharedMediaFilePath(file);
   sourceFile = File(localPath);
@@ -340,13 +437,8 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
       sourceFile,
       sourceVideoInfo: thumbnailResult.videoInfo,
     );
-  }
-
-  if (!file.hasLocation && file.isVideo && Platform.isAndroid) {
-    final FFProbeProps? props = await getVideoProps(sourceFile);
-    if (props?.location != null) {
-      file.location = props!.location;
-    }
+    videoProps = await getVideoProps(sourceFile);
+    _applyVideoLocation(file, videoProps);
   }
   return MediaUploadData(
     sourceFile: sourceFile,
@@ -359,8 +451,16 @@ Future<MediaUploadData> _getMediaUploadDataFromAppCache(EnteFile file) async {
       cameraMake: cameraMake,
       cameraModel: cameraModel,
       exifData: exifData,
+      videoCaptureTime: videoCaptureTime(videoProps),
     ),
   );
+}
+
+void _applyVideoLocation(EnteFile file, FFProbeProps? videoProps) {
+  final location = videoProps?.location;
+  if (Platform.isAndroid && !file.hasLocation && location != null) {
+    file.location = location;
+  }
 }
 
 Future<({Uint8List? data, NativeVideoInfo? videoInfo})>

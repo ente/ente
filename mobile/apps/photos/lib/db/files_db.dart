@@ -3,23 +3,27 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
-import "package:computer/computer.dart";
+import "package:collection/collection.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
+import "package:photos/core/constants.dart";
 import "package:photos/db/common/base.dart";
 import "package:photos/db/common/conflict_algo.dart";
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
+import "package:photos/models/file/local_date_time.dart";
 import 'package:photos/models/file_load_result.dart';
 import 'package:photos/models/freeable_space_info.dart';
 import 'package:photos/models/location/location.dart';
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
+import "package:sqlite_async/sqlite3_common.dart";
 import 'package:sqlite_async/sqlite_async.dart';
+import "package:worker_pool/worker_pool.dart";
 
 class FilesDB with SqlDbBase {
   /*
@@ -32,6 +36,14 @@ class FilesDB with SqlDbBase {
   static const _databaseName = "ente.files.db";
 
   static const int _maxMaterializationPageSize = 2000;
+  static const int _localDateTimeBackfillBatchSize = 500;
+  static const _pubDateTime = 'pub_date_time';
+  static const _localDateTimeInputs =
+      "$columnGeneratedID, $columnCreationTime, "
+      "CASE WHEN json_valid($columnPubMMdEncodedJson) "
+      "THEN json_extract($columnPubMMdEncodedJson, '\$.$dateTimeKey') "
+      "END AS $_pubDateTime";
+  bool _ordersByLocalDateTime = false;
 
   static final Logger _logger = Logger("FilesDB");
 
@@ -74,6 +86,7 @@ class FilesDB with SqlDbBase {
 
   // JSON fields become columns only when needed for queries.
   static const columnMMdVisibility = 'mmd_visibility';
+  static const columnLocalDateTime = 'local_datetime';
 
   // When columns change, also update _columnNames,
   // _generateColumnsAndPlaceholdersForInsert, and
@@ -93,6 +106,8 @@ class FilesDB with SqlDbBase {
     ...createEntityDataTable(),
     ...addAddedTime(),
     ...addFileMaterializationOrderIndex(),
+    ...addLocalDateTime(),
+    ...addLocalDateTimeOrderIndex(),
   ];
 
   static const List<String> _columnNames = [
@@ -126,20 +141,28 @@ class FilesDB with SqlDbBase {
     columnPubMMdVersion,
     columnFileSize,
     columnAddedTime,
+    columnLocalDateTime,
   ];
 
   FilesDB._privateConstructor();
 
   static final FilesDB instance = FilesDB._privateConstructor();
 
-  Future<SqliteDatabase> get sqliteAsyncDB => getOrOpenDatabase(
-    () => openMigratedDatabase(
+  Future<SqliteDatabase> get sqliteAsyncDB => getOrOpenDatabase(_openDatabase);
+
+  Future<SqliteDatabase> _openDatabase() async {
+    final db = await openMigratedDatabase(
       _databaseName,
       _migrationScripts,
       maxReaders: 5,
       logPath: (path) => _logger.info("DB path " + path),
-    ),
-  );
+    );
+    final filesWithoutLocalDateTime = await db.getAll(
+      'SELECT 1 FROM $filesTable WHERE $columnLocalDateTime IS NULL LIMIT 1',
+    );
+    _ordersByLocalDateTime = filesWithoutLocalDateTime.isEmpty;
+    return db;
+  }
 
   static List<String> createTable(String tableName) {
     return [
@@ -419,9 +442,31 @@ class FilesDB with SqlDbBase {
     ];
   }
 
+  static List<String> addLocalDateTime() {
+    return [
+      '''
+        ALTER TABLE $filesTable ADD COLUMN $columnLocalDateTime INTEGER;
+      ''',
+    ];
+  }
+
+  static List<String> addLocalDateTimeOrderIndex() {
+    return [
+      '''
+        CREATE INDEX IF NOT EXISTS local_datetime_order_index
+        ON $filesTable(
+          $columnLocalDateTime,
+          $columnModificationTime,
+          $columnGeneratedID
+        );
+      ''',
+    ];
+  }
+
   Future<void> clearTable() async {
     final db = await instance.sqliteAsyncDB;
     await db.execute('DELETE FROM $filesTable');
+    _ordersByLocalDateTime = true;
     await db.execute('DELETE FROM device_files');
     await db.execute('DELETE FROM device_collections');
     await db.execute('DELETE FROM entities');
@@ -550,14 +595,36 @@ class FilesDB with SqlDbBase {
 
   Future<EnteFile?> getUploadedFile(int uploadedID, int collectionID) async {
     final db = await instance.sqliteAsyncDB;
-    final results = await db.getAll(
-      'SELECT * FROM $filesTable WHERE $columnUploadedFileID = ? AND $columnCollectionID = ?',
-      [uploadedID, collectionID],
-    );
+    var query =
+        'SELECT * FROM $filesTable WHERE $columnUploadedFileID = ? AND $columnCollectionID = ?';
+    if (uploadedID != -1 && collectionID != -1) {
+      // Match cid_uid's partial predicate so SQLite can use the pair index.
+      query += ' AND $columnCollectionID != -1 AND $columnUploadedFileID != -1';
+    }
+    final results = await db.getAll(query, [uploadedID, collectionID]);
     if (results.isEmpty) {
       return null;
     }
     return convertToFiles(results)[0];
+  }
+
+  @visibleForTesting
+  static String uploadedFileInCollectionsQuery(Iterable<int> collectionIDs) =>
+      'SELECT * FROM $filesTable '
+      'WHERE $columnCollectionID IN (${collectionIDs.join(',')}) '
+      'AND $columnUploadedFileID = ? '
+      'AND $columnCollectionID != -1 AND $columnUploadedFileID != -1';
+
+  Future<List<EnteFile>> getUploadedFileInCollections(
+    int uploadedID,
+    Iterable<int> collectionIDs,
+  ) async {
+    final db = await instance.sqliteAsyncDB;
+    final results = await db.getAll(
+      uploadedFileInCollectionsQuery(collectionIDs),
+      [uploadedID],
+    );
+    return convertToFiles(results);
   }
 
   Future<EnteFile?> getAnyUploadedFile(int uploadedID) async {
@@ -570,6 +637,28 @@ class FilesDB with SqlDbBase {
       return null;
     }
     return convertToFiles(results)[0];
+  }
+
+  Future<Set<int>> getExistingUploadIDs(
+    int collectionID,
+    List<int> uploadedIDs,
+  ) async {
+    if (uploadedIDs.isEmpty) return {};
+    final db = await instance.sqliteAsyncDB;
+    final existing = <int>{};
+    for (final ids in uploadedIDs.slices(900)) {
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await db.getAll(
+        'SELECT $columnUploadedFileID FROM $filesTable '
+        'WHERE $columnCollectionID = ? AND $columnUploadedFileID IN ($placeholders) '
+        'AND $columnCollectionID != -1 AND $columnUploadedFileID != -1',
+        [collectionID, ...ids],
+      );
+      for (final row in rows) {
+        existing.add(row[columnUploadedFileID] as int);
+      }
+    }
+    return existing;
   }
 
   Future<Set<int>> getUploadedFileIDs(int collectionID) async {
@@ -684,19 +773,27 @@ class FilesDB with SqlDbBase {
     int visibility = visibleVisibility,
     DBFilterOptions? filterOptions,
     bool applyOwnerCheck = false,
+    bool localDateTimeRange = false,
   }) async {
+    final order = await _galleryOrder(
+      asc,
+      startTime,
+      endTime,
+      localDateTimeRange: localDateTimeRange,
+    );
+    final time = order.rangeColumn(localDateTimeRange);
     final where = <String>[];
     final args = <Object?>[startTime, endTime];
     if (applyOwnerCheck) {
       where.add(
-        '$columnCreationTime >= ? AND $columnCreationTime <= ? '
+        '$time >= ? AND $time <= ? '
         'AND ($columnOwnerID IS NULL OR $columnOwnerID = ?) '
         'AND ($columnCollectionID IS NOT NULL AND $columnCollectionID IS NOT -1)',
       );
       args.add(ownerID);
     } else {
       where.add(
-        '$columnCreationTime >= ? AND $columnCreationTime <= ? '
+        '$time >= ? AND $time <= ? '
         'AND ($columnCollectionID IS NOT NULL AND $columnCollectionID IS NOT -1)',
       );
     }
@@ -712,12 +809,9 @@ class FilesDB with SqlDbBase {
     return _loadMaterializedFiles(
       whereClause: where.join(' AND '),
       whereArguments: args,
-      order: asc ?? false
-          ? _MaterializedFileOrder.creationThenModificationThenIdAscending
-          : _MaterializedFileOrder.creationThenModificationThenIdDescending,
+      order: order,
       limit: limit,
       filterOptions: filterOptions,
-      convertPage: _convertPageOnCallerIsolate,
     );
   }
 
@@ -728,10 +822,18 @@ class FilesDB with SqlDbBase {
     int? limit,
     bool? asc,
     required DBFilterOptions filterOptions,
+    bool localDateTimeRange = false,
   }) async {
+    final order = await _galleryOrder(
+      asc,
+      startTime,
+      endTime,
+      localDateTimeRange: localDateTimeRange,
+    );
+    final time = order.rangeColumn(localDateTimeRange);
     final args = <Object?>[startTime, endTime, visibleVisibility];
     final where = <String>[
-      '$columnCreationTime >= ? AND $columnCreationTime <= ?',
+      '$time >= ? AND $time <= ?',
       '($columnMMdVisibility IS NULL OR $columnMMdVisibility = ?)',
       '($columnLocalID IS NOT NULL OR '
           '($columnCollectionID IS NOT NULL AND $columnCollectionID IS NOT -1))',
@@ -745,12 +847,9 @@ class FilesDB with SqlDbBase {
     return _loadMaterializedFiles(
       whereClause: where.join(' AND '),
       whereArguments: args,
-      order: asc ?? false
-          ? _MaterializedFileOrder.creationThenModificationThenIdAscending
-          : _MaterializedFileOrder.creationThenModificationThenIdDescending,
+      order: order,
       limit: limit,
       filterOptions: filterOptions,
-      convertPage: _convertPageOnCallerIsolate,
     );
   }
 
@@ -780,9 +879,9 @@ class FilesDB with SqlDbBase {
     int visibility = visibleVisibility,
   }) async {
     final db = await instance.sqliteAsyncDB;
-    final order = (asc ?? false ? 'ASC' : 'DESC');
+    final order = await _galleryOrder(asc, startTime, endTime);
     String query =
-        'SELECT * FROM $filesTable WHERE $columnCollectionID = ? AND $columnCreationTime >= ? AND $columnCreationTime <= ? ORDER BY $columnCreationTime $order, $columnModificationTime $order';
+        'SELECT * FROM $filesTable WHERE $columnCollectionID = ? AND $columnCreationTime >= ? AND $columnCreationTime <= ? ORDER BY ${order.timeAndModificationOrderBy}';
     final List<Object> args = [collectionID, startTime, endTime];
     if (limit != null) {
       query += ' LIMIT ?';
@@ -908,7 +1007,7 @@ class FilesDB with SqlDbBase {
     final inParam = collectionIDs.map((id) => "'$id'").join(',');
 
     final db = await instance.sqliteAsyncDB;
-    final order = (asc ?? false ? 'ASC' : 'DESC');
+    final order = await _galleryOrder(asc, startTime, endTime);
     final String whereClause =
         '$columnCollectionID  IN ($inParam) AND $columnCreationTime >= ? AND '
         '$columnCreationTime <= ? AND $columnOwnerID = ?';
@@ -916,7 +1015,7 @@ class FilesDB with SqlDbBase {
 
     String query =
         'SELECT * FROM $filesTable WHERE $whereClause ORDER BY '
-        '$columnCreationTime $order, $columnModificationTime $order';
+        '${order.timeAndModificationOrderBy}';
     if (limit != null) {
       query += ' LIMIT ?';
       whereArgs.add(limit);
@@ -1061,7 +1160,7 @@ class FilesDB with SqlDbBase {
     }
 
     final db = await instance.sqliteAsyncDB;
-    const batchSize = 10000;
+    const batchSize = 500;
     int totalRemoved = 0;
     final localIDsList = localIDs.toList();
 
@@ -1072,14 +1171,29 @@ class FilesDB with SqlDbBase {
       final batch = localIDsList.sublist(i, endIndex);
       final placeholders = List.filled(batch.length, '?').join(',');
 
-      final result = await db.execute('''
-      SELECT DISTINCT $columnLocalID
+      final result = await db.getAll(
+        '''
+      SELECT $columnLocalID
       FROM $filesTable
-      WHERE 
-      $columnOwnerID = $ownerID
-      AND $columnLocalID IN ($placeholders)
-      AND ($columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1)
-    ''', batch);
+      WHERE $columnLocalID IN ($placeholders)
+      GROUP BY $columnLocalID
+      HAVING MAX(
+        CASE
+          WHEN $columnOwnerID = ?
+            AND $columnUploadedFileID IS NOT NULL
+            AND $columnUploadedFileID != -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+      AND MAX(
+        CASE
+          WHEN $columnUploadedFileID IS NULL OR $columnUploadedFileID = -1
+          THEN 1 ELSE 0
+        END
+      ) = 1
+    ''',
+        [...batch, ownerID],
+      );
 
       if (result.isNotEmpty) {
         final alreadyUploadedLocalIDs = result
@@ -1171,29 +1285,33 @@ class FilesDB with SqlDbBase {
   ) async {
     final db = await instance.sqliteAsyncDB;
 
-    await db.execute(
-      '''
-      UPDATE $filesTable
-      SET  $columnTitle = ?,
-            $columnLatitude = ?,
-            $columnLongitude = ?,
-            $columnCreationTime = ?,
-            $columnModificationTime = ?,
-            $columnUpdationTime = NULL,
-            $columnFileType = ?
-      WHERE $columnLocalID = ? AND ($columnOwnerID = ? OR $columnOwnerID IS NULL);
-    ''',
-      [
-        title,
-        location?.latitude,
-        location?.longitude,
-        creationTime,
-        modificationTime,
-        getInt(fileType),
-        localID,
-        ownerID,
-      ],
-    );
+    await db.writeTransaction((tx) async {
+      final rows = await tx.execute(
+        '''
+        UPDATE $filesTable
+        SET  $columnTitle = ?,
+              $columnLatitude = ?,
+              $columnLongitude = ?,
+              $columnCreationTime = ?,
+              $columnModificationTime = ?,
+              $columnUpdationTime = NULL,
+              $columnFileType = ?
+        WHERE $columnLocalID = ? AND ($columnOwnerID = ? OR $columnOwnerID IS NULL)
+        RETURNING $_localDateTimeInputs;
+      ''',
+        [
+          title,
+          location?.latitude,
+          location?.longitude,
+          creationTime,
+          modificationTime,
+          getInt(fileType),
+          localID,
+          ownerID,
+        ],
+      );
+      await _writeLocalDateTimes(tx, rows);
+    });
   }
 
   Future<void> refreshModifiedLocalFiles(List<EnteFile> files) async {
@@ -1239,39 +1357,121 @@ class FilesDB with SqlDbBase {
     int? motionVideoIndex,
   }) async {
     final db = await instance.sqliteAsyncDB;
-    final result = await db.execute(
-      '''
-      UPDATE $filesTable
-      SET  $columnCreationTime = COALESCE(?, $columnCreationTime),
-            $columnLatitude = COALESCE(?, $columnLatitude),
-            $columnLongitude = COALESCE(?, $columnLongitude),
-            $columnFileSize = COALESCE(?, $columnFileSize),
-            $columnPubMMdEncodedJson = json_patch(COALESCE($columnPubMMdEncodedJson, '{}'), ?),
-            $columnMetadataVersion = ?
-      WHERE $columnLocalID = ? AND $columnModificationTime = ?
-        AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
-      RETURNING $columnLocalID;
-    ''',
+    return db.writeTransaction((tx) async {
+      final rows = await tx.execute(
+        '''
+        UPDATE $filesTable
+        SET  $columnCreationTime = COALESCE(?, $columnCreationTime),
+              $columnLatitude = COALESCE(?, $columnLatitude),
+              $columnLongitude = COALESCE(?, $columnLongitude),
+              $columnFileSize = COALESCE(?, $columnFileSize),
+              $columnPubMMdEncodedJson = json_patch(COALESCE($columnPubMMdEncodedJson, '{}'), ?),
+              $columnMetadataVersion = ?
+        WHERE $columnLocalID = ? AND $columnModificationTime = ?
+          AND ($columnUploadedFileID IS NULL OR $columnUploadedFileID = -1)
+        RETURNING $_localDateTimeInputs;
+      ''',
+        [
+          creationTime,
+          location?.latitude,
+          location?.longitude,
+          fileSize,
+          jsonEncode({
+            if (dimensions != null) ...{
+              widthKey: dimensions.width,
+              heightKey: dimensions.height,
+            },
+            mediaTypeKey: ?mediaType,
+            if (mediaType != null || motionVideoIndex != null)
+              motionVideoIndexKey: motionVideoIndex,
+          }),
+          processingVersion,
+          localID,
+          modificationTime,
+        ],
+      );
+      await _writeLocalDateTimes(tx, rows);
+      return rows.isNotEmpty;
+    });
+  }
+
+  Future<void> backfillLocalDateTimes() async {
+    final db = await instance.sqliteAsyncDB;
+    int? lastGeneratedID;
+    while (true) {
+      final afterGeneratedID = lastGeneratedID;
+      final rows = await db.writeTransaction((tx) async {
+        final rows = await tx.getAll(
+          'SELECT $_localDateTimeInputs FROM $filesTable NOT INDEXED '
+          'WHERE $columnLocalDateTime IS NULL '
+          '${afterGeneratedID == null ? '' : 'AND $columnGeneratedID > ? '}'
+          'ORDER BY $columnGeneratedID LIMIT ?',
+          [?afterGeneratedID, _localDateTimeBackfillBatchSize],
+        );
+        await _writeLocalDateTimes(tx, rows);
+        return rows;
+      });
+      if (rows.length < _localDateTimeBackfillBatchSize) {
+        _ordersByLocalDateTime = true;
+        return;
+      }
+      lastGeneratedID = rows.last[columnGeneratedID] as int;
+    }
+  }
+
+  Future<void> _writeLocalDateTimes(
+    SqliteWriteContext tx,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    await tx.executeBatch(
+      'UPDATE $filesTable SET $columnLocalDateTime = ? '
+      'WHERE $columnGeneratedID = ?',
       [
-        creationTime,
-        location?.latitude,
-        location?.longitude,
-        fileSize,
-        jsonEncode({
-          if (dimensions != null) ...{
-            widthKey: dimensions.width,
-            heightKey: dimensions.height,
-          },
-          mediaTypeKey: ?mediaType,
-          if (mediaType != null || motionVideoIndex != null)
-            motionVideoIndexKey: motionVideoIndex,
-        }),
-        processingVersion,
-        localID,
-        modificationTime,
+        for (final row in rows)
+          [_localDateTimeForRow(row), row[columnGeneratedID]],
       ],
     );
-    return result.isNotEmpty;
+  }
+
+  int _localDateTimeForRow(Map<String, dynamic> row) {
+    final dateTime = row[_pubDateTime];
+    return localDateTimeOf(
+      row[columnCreationTime] as int,
+      dateTime is String ? dateTime : null,
+    );
+  }
+
+  Future<bool> ordersByLocalDateTime() async {
+    await sqliteAsyncDB;
+    return _ordersByLocalDateTime;
+  }
+
+  Future<bool> ordersRangeByLocalDateTime(int startTime, int endTime) async =>
+      startTime <= galleryLoadStartTime &&
+      endTime >= galleryLoadEndTime &&
+      await ordersByLocalDateTime();
+
+  Future<_MaterializedFileOrder> _galleryOrder(
+    bool? asc,
+    int startTime,
+    int endTime, {
+    bool localDateTimeOrder = true,
+    bool localDateTimeRange = false,
+  }) async {
+    final ascending = asc ?? false;
+    if (localDateTimeOrder &&
+        (localDateTimeRange
+            ? await ordersByLocalDateTime()
+            : await ordersRangeByLocalDateTime(startTime, endTime))) {
+      return ascending
+          ? _MaterializedFileOrder.localDateTimeThenModificationThenIdAscending
+          : _MaterializedFileOrder
+                .localDateTimeThenModificationThenIdDescending;
+    }
+    return ascending
+        ? _MaterializedFileOrder.creationThenModificationThenIdAscending
+        : _MaterializedFileOrder.creationThenModificationThenIdDescending;
   }
 
   Future<List<EnteFile>> getUnlinkedLocalMatchesForRemoteFile(
@@ -1605,11 +1805,14 @@ class FilesDB with SqlDbBase {
     return result;
   }
 
-  Future<Map<int, int>> getCollectionIDToMaxCreationTime() async {
-    final enteWatch = EnteWatch("getCollectionIDToMaxCreationTime")..start();
+  Future<Map<int, int>> getCollectionIDToNewestFileTime() async {
+    final enteWatch = EnteWatch("getCollectionIDToNewestFileTime")..start();
     final db = await instance.sqliteAsyncDB;
+    final time = await ordersByLocalDateTime()
+        ? columnLocalDateTime
+        : columnCreationTime;
     final rows = await db.getAll('''
-      SELECT $columnCollectionID, MAX($columnCreationTime) AS max_creation_time
+      SELECT $columnCollectionID, MAX($time) AS newest_file_time
       FROM $filesTable
       WHERE 
       ($columnCollectionID IS NOT NULL AND $columnCollectionID IS NOT -1
@@ -1619,7 +1822,7 @@ class FilesDB with SqlDbBase {
     ''');
     final result = <int, int>{};
     for (final row in rows) {
-      result[row[columnCollectionID] as int] = row['max_creation_time'] as int;
+      result[row[columnCollectionID] as int] = row['newest_file_time'] as int;
     }
     enteWatch.log("query done");
     return result;
@@ -1645,13 +1848,17 @@ class FilesDB with SqlDbBase {
     bool sortAsc,
   ) async {
     final db = await instance.sqliteAsyncDB;
-    final order = sortAsc ? 'ASC' : 'DESC';
+    final order = await _galleryOrder(
+      sortAsc,
+      galleryLoadStartTime,
+      galleryLoadEndTime,
+    );
     final rows = await db.getAll(
       '''
       SELECT * FROM $filesTable
       WHERE $columnCollectionID = ? AND ($columnUploadedFileID IS NOT NULL
       AND $columnUploadedFileID IS NOT -1)
-      ORDER BY $columnCreationTime $order, $columnModificationTime $order
+      ORDER BY ${order.timeAndModificationOrderBy}
       LIMIT 1;
     ''',
       [collectionID],
@@ -1697,16 +1904,22 @@ class FilesDB with SqlDbBase {
     bool asc = false,
     bool dedupeByUploadId = false,
     Set<int> collectionsToIgnore = const {},
+    bool localDateTimeOrder = false,
   }) async {
-    final order = (asc ? 'ASC' : 'DESC');
     if (ids.isEmpty) {
       return [];
     }
 
+    final order = await _galleryOrder(
+      asc,
+      galleryLoadStartTime,
+      galleryLoadEndTime,
+      localDateTimeOrder: localDateTimeOrder,
+    );
     final inParam = ids.map((id) => "'$id'").join(',');
     final db = await instance.sqliteAsyncDB;
     final results = await db.getAll(
-      'SELECT * FROM $filesTable WHERE $columnUploadedFileID IN ($inParam) ORDER BY $columnCreationTime $order',
+      'SELECT * FROM $filesTable WHERE $columnUploadedFileID IN ($inParam) ORDER BY ${order.orderByClause}',
     );
     final files = convertToFiles(results);
     final result = await applyDBFilters(
@@ -1718,6 +1931,19 @@ class FilesDB with SqlDbBase {
     );
 
     return result;
+  }
+
+  Future<List<EnteFile>> getAllRowsForUploadedFileIDs(
+    List<int> uploadedFileIDs,
+  ) async {
+    if (uploadedFileIDs.isEmpty) {
+      return [];
+    }
+    final db = await instance.sqliteAsyncDB;
+    final results = await db.getAll(
+      'SELECT * FROM $filesTable WHERE $columnUploadedFileID IN (${uploadedFileIDs.join(',')})',
+    );
+    return convertToFiles(results);
   }
 
   Future<Map<int, List<EnteFile>>> getAllFilesGroupByCollectionID(
@@ -1917,7 +2143,9 @@ class FilesDB with SqlDbBase {
   List<EnteFile> convertToFiles(List<Map<String, dynamic>> results) {
     final List<EnteFile> files = [];
     for (final result in results) {
-      files.add(_getFileFromRow(result));
+      files.add(
+        _getFileFromRow(result, withLocalDateTime: _ordersByLocalDateTime),
+      );
     }
     return files;
   }
@@ -1999,40 +2227,154 @@ class FilesDB with SqlDbBase {
     final result = await _loadMaterializedFiles(
       whereClause: '1 = 1',
       whereArguments: const [],
-      order: _MaterializedFileOrder.creationThenIdDescending,
+      order: await _galleryOrder(
+        false,
+        galleryLoadStartTime,
+        galleryLoadEndTime,
+      ),
       filterOptions: DBFilterOptions(
         ignoredCollectionIDs: collectionsToIgnore,
         dedupeUploadID: dedupeByUploadId,
       ),
-      convertPage: _convertPageInWorkerIsolate,
     );
     return result.files;
+  }
+
+  Future<List<OwnedFileDate>> getOwnedFileDates(int userID) async {
+    final files = <OwnedFileDate>[];
+    final seen = <int>{};
+    final order = await _galleryOrder(
+      false,
+      galleryLoadStartTime,
+      galleryLoadEndTime,
+    );
+    await _readFilePages(
+      columns:
+          '$columnGeneratedID, $columnUploadedFileID, $columnCreationTime, '
+          '$columnLocalDateTime, $columnModificationTime, $columnFileType, '
+          '$columnPubMMdEncodedJson',
+      whereClause:
+          '$columnOwnerID = ? AND $columnUploadedFileID IS NOT NULL '
+          'AND $columnUploadedFileID != -1 AND $columnCreationTime IS NOT NULL',
+      whereArguments: [userID],
+      order: order,
+      onPage: (rows) {
+        for (final row in rows) {
+          final id = row[columnUploadedFileID] as int;
+          if (!seen.add(id)) continue;
+          files.add((
+            id: id,
+            localTime:
+                (order.usesLocalDateTime
+                    ? row[columnLocalDateTime] as int?
+                    : null) ??
+                localDateTimeOf(
+                  row[columnCreationTime] as int,
+                  PubMagicMetadata.fromEncodedJson(
+                    row[columnPubMMdEncodedJson] as String? ?? '{}',
+                  ).dateTime,
+                ),
+            fileType: getFileType(row[columnFileType] as int),
+          ));
+        }
+      },
+    );
+    return files;
+  }
+
+  Future<List<UploadedFileRow>> getUploadedFileRows() async {
+    final files = <UploadedFileRow>[];
+    await _readFilePages(
+      columns:
+          '$columnGeneratedID, $columnCreationTime, $columnUploadedFileID, '
+          '$columnCollectionID, $columnFileType, $columnOwnerID',
+      whereClause:
+          '$columnUploadedFileID IS NOT NULL AND $columnUploadedFileID != -1',
+      whereArguments: const [],
+      order: _MaterializedFileOrder.creationThenIdDescending,
+      onPage: (rows) {
+        for (final row in rows) {
+          files.add((
+            generatedID: row[columnGeneratedID] as int,
+            uploadedFileID: row[columnUploadedFileID] as int,
+            collectionID: row[columnCollectionID] == -1
+                ? null
+                : row[columnCollectionID] as int?,
+            fileType: getFileType(row[columnFileType] as int),
+            ownerID: row[columnOwnerID] as int?,
+          ));
+        }
+      },
+    );
+    return files;
+  }
+
+  Future<List<EnteFile>> getFilesByGeneratedIDs(List<int> generatedIDs) async {
+    final db = await instance.sqliteAsyncDB;
+    final files = <EnteFile>[];
+    for (
+      var start = 0;
+      start < generatedIDs.length;
+      start += _maxMaterializationPageSize
+    ) {
+      final page = generatedIDs.sublist(
+        start,
+        min(start + _maxMaterializationPageSize, generatedIDs.length),
+      );
+      final rows = await db.getAll(
+        'SELECT * FROM $filesTable WHERE $columnGeneratedID IN (${page.join(',')})',
+      );
+      files.addAll(await _convertPageInWorkerIsolate(rows));
+    }
+    return files;
   }
 
   Future<List<EnteFile>> _convertPageInWorkerIsolate(
     List<Map<String, dynamic>> rows,
   ) {
-    return Computer.shared().compute(
-      _convertFilesDBRowsForIsolate,
-      param: {"result": rows},
-    );
-  }
-
-  Future<List<EnteFile>> _convertPageOnCallerIsolate(
-    List<Map<String, dynamic>> rows,
-  ) async {
-    return convertToFiles(rows);
+    return WorkerPool.shared.run(_convertFilesDBRowsForIsolate, {
+      "result": rows,
+    }, name: "convertFilesDBRows");
   }
 
   Future<FileLoadResult> _loadMaterializedFiles({
     required String whereClause,
     required List<Object?> whereArguments,
     required _MaterializedFileOrder order,
-    required _FilePageConverter convertPage,
     DBFilterOptions? filterOptions,
     int? limit,
   }) async {
-    final files = <EnteFile>[];
+    final normalizedLimit = limit != null && limit >= 0 ? limit : null;
+    final filter = filterOptions == null
+        ? null
+        : await DBFilter.resolve(filterOptions);
+    final database = await sqliteAsyncDB;
+    final loaded = await database.readTransaction(
+      (transaction) => transaction.computeWithDatabase(
+        _readMaterializedFilesInDatabase(
+          whereClause: whereClause,
+          whereArguments: List<Object?>.of(whereArguments),
+          order: order,
+          withLocalDateTime: _ordersByLocalDateTime,
+          limit: normalizedLimit,
+          filter: filter,
+        ),
+      ),
+    );
+    return FileLoadResult(
+      loaded.files,
+      normalizedLimit != null && loaded.rawRowCount == normalizedLimit,
+    );
+  }
+
+  Future<int> _readFilePages({
+    String columns = '*',
+    required String whereClause,
+    required List<Object?> whereArguments,
+    required _MaterializedFileOrder order,
+    required FutureOr<void> Function(List<Map<String, dynamic>>) onPage,
+    int? limit,
+  }) async {
     final normalizedLimit = limit != null && limit >= 0 ? limit : null;
     var rawRowCount = 0;
 
@@ -2048,6 +2390,7 @@ class FilesDB with SqlDbBase {
 
         final rows = await transaction.getAll(
           _buildMaterializedFileQuery(
+            columns: columns,
             whereClause: whereClause,
             order: order,
             hasPageBoundary: pageBoundary != null,
@@ -2072,8 +2415,7 @@ class FilesDB with SqlDbBase {
         }
 
         pageBoundary = order.boundaryFrom(rows.last);
-        final convertedPage = await convertPage(rows);
-        files.addAll(convertedPage);
+        await onPage(rows);
 
         if (remaining != null) {
           remaining -= rows.length;
@@ -2084,11 +2426,11 @@ class FilesDB with SqlDbBase {
       }
     });
 
-    final filteredFiles = await applyDBFilters(files, filterOptions);
-    return FileLoadResult(filteredFiles, limit != null && rawRowCount == limit);
+    return rawRowCount;
   }
 
-  String _buildMaterializedFileQuery({
+  static String _buildMaterializedFileQuery({
+    required String columns,
     required String whereClause,
     required _MaterializedFileOrder order,
     required bool hasPageBoundary,
@@ -2097,7 +2439,7 @@ class FilesDB with SqlDbBase {
         ? ' AND (${order.columns.join(', ')}) ${order.comparison} '
               '(${List.filled(order.columns.length, '?').join(', ')})'
         : '';
-    return 'SELECT * FROM $filesTable '
+    return 'SELECT $columns FROM $filesTable '
         'WHERE ($whereClause)$pageBoundaryClause '
         'ORDER BY ${order.orderByClause} LIMIT ?';
   }
@@ -2116,16 +2458,17 @@ class FilesDB with SqlDbBase {
     required DBFilterOptions? filterOptions,
   }) async {
     final db = await instance.sqliteAsyncDB;
-    final order = (asc ?? false ? 'ASC' : 'DESC');
+    final order = await _galleryOrder(asc, startTime, endTime);
+    final time = order.creationTimeRangeColumn;
     String query =
         '''
       SELECT * FROM $filesTable 
       WHERE $columnLatitude IS NOT NULL AND $columnLongitude IS NOT NULL AND
       ($columnLatitude IS NOT 0 OR $columnLongitude IS NOT 0) AND 
-      $columnCreationTime >= ? AND $columnCreationTime <= ? AND
+      $time >= ? AND $time <= ? AND
       ($columnLocalID IS NOT NULL OR ($columnCollectionID IS NOT NULL AND 
       $columnCollectionID IS NOT -1)) 
-      ORDER BY $columnCreationTime $order, $columnModificationTime $order
+      ORDER BY ${order.timeAndModificationOrderBy}
       ''';
 
     final args = [startTime, endTime];
@@ -2144,17 +2487,54 @@ class FilesDB with SqlDbBase {
     return FileLoadResult(filteredFiles, files.length == limit);
   }
 
-  Future<int> remoteFileCount() async {
+  Future<int> countOwnedFilesUpdatedSince(
+    int ownerID,
+    int time, {
+    required int capturedBefore,
+  }) async {
     final db = await instance.sqliteAsyncDB;
-    final results = await db.getAll('''
-      SELECT DISTINCT $columnUploadedFileID FROM $filesTable
-      WHERE  $columnUploadedFileID IS NOT NULL AND $columnUploadedFileID IS NOT -1
-    ''');
-    final ids = <int>{};
-    for (final result in results) {
-      ids.add(result[columnUploadedFileID] as int);
-    }
-    return ids.length;
+    final row = await db.get(
+      'SELECT COUNT(DISTINCT $columnUploadedFileID) AS count FROM $filesTable '
+      'WHERE $columnOwnerID = ? AND $columnUploadedFileID IS NOT NULL '
+      'AND $columnUploadedFileID IS NOT -1 AND $columnUpdationTime > ? '
+      'AND $columnCreationTime < ?',
+      [ownerID, time, capturedBefore],
+    );
+    return row['count'] as int;
+  }
+
+  Future<int> countProcessedOfflineFiles(
+    int processingVersion, {
+    required int capturedBefore,
+  }) async {
+    final db = await instance.sqliteAsyncDB;
+    final row = await db.get(
+      'SELECT COUNT(DISTINCT $columnLocalID) AS count FROM $filesTable '
+      'WHERE ($columnUploadedFileID IS NULL OR $columnUploadedFileID IS -1) '
+      'AND $columnLocalID IS NOT NULL AND $columnLocalID IS NOT -1 '
+      'AND $columnMetadataVersion >= ? AND $columnCreationTime < ?',
+      [processingVersion, capturedBefore],
+    );
+    return row['count'] as int;
+  }
+
+  Future<({int total, int unread})> countOfflineFilesCapturedBetween(
+    int processingVersion, {
+    required int capturedFrom,
+    required int capturedBefore,
+  }) async {
+    final db = await instance.sqliteAsyncDB;
+    final row = await db.get(
+      'SELECT COUNT(DISTINCT $columnLocalID) AS total, '
+      'COUNT(DISTINCT CASE WHEN $columnMetadataVersion IS NULL OR '
+      '$columnMetadataVersion < ? THEN $columnLocalID END) AS unread '
+      'FROM $filesTable '
+      'WHERE ($columnUploadedFileID IS NULL OR $columnUploadedFileID IS -1) '
+      'AND $columnLocalID IS NOT NULL AND $columnLocalID IS NOT -1 '
+      'AND $columnCreationTime >= ? AND $columnCreationTime < ?',
+      [processingVersion, capturedFrom, capturedBefore],
+    );
+    return (total: row['total'] as int, unread: row['unread'] as int);
   }
 
   Future<List<EnteFile>> getHiddenFilesWithLocalCopy(
@@ -2319,6 +2699,9 @@ class FilesDB with SqlDbBase {
       file.pubMmdVersion,
       file.fileSize,
       file.addedTime ?? -1,
+      creationTime == null
+          ? null
+          : localDateTimeOf(creationTime, file.pubMagicMetadata?.dateTime),
     ]);
 
     return values;
@@ -2337,7 +2720,10 @@ class FilesDB with SqlDbBase {
                                   ''', parameterSets);
   }
 
-  EnteFile _getFileFromRow(Map<String, dynamic> row) {
+  static EnteFile _getFileFromRow(
+    Map<String, dynamic> row, {
+    bool withLocalDateTime = false,
+  }) {
     final file = EnteFile();
     file.generatedID = row[columnGeneratedID];
     file.localID = row[columnLocalID];
@@ -2378,12 +2764,22 @@ class FilesDB with SqlDbBase {
 
     file.pubMmdVersion = row[columnPubMMdVersion] ?? 0;
     file.pubMmdEncodedJson = row[columnPubMMdEncodedJson] ?? '{}';
+    if (withLocalDateTime) {
+      file.localDateTime = row[columnLocalDateTime];
+    }
     return file;
   }
 }
 
-typedef _FilePageConverter =
-    Future<List<EnteFile>> Function(List<Map<String, dynamic>> rows);
+typedef OwnedFileDate = ({int id, int localTime, FileType fileType});
+
+typedef UploadedFileRow = ({
+  int generatedID,
+  int uploadedFileID,
+  int? collectionID,
+  FileType fileType,
+  int? ownerID,
+});
 
 enum _MaterializedFileOrder {
   creationThenIdDescending([
@@ -2399,12 +2795,40 @@ enum _MaterializedFileOrder {
     FilesDB.columnCreationTime,
     FilesDB.columnModificationTime,
     FilesDB.columnGeneratedID,
+  ], true),
+  localDateTimeThenModificationThenIdDescending([
+    FilesDB.columnLocalDateTime,
+    FilesDB.columnModificationTime,
+    FilesDB.columnGeneratedID,
+  ], false),
+  localDateTimeThenModificationThenIdAscending([
+    FilesDB.columnLocalDateTime,
+    FilesDB.columnModificationTime,
+    FilesDB.columnGeneratedID,
   ], true);
 
   final List<String> columns;
   final bool ascending;
 
   const _MaterializedFileOrder(this.columns, this.ascending);
+
+  bool get usesLocalDateTime => columns.first == FilesDB.columnLocalDateTime;
+
+  String get timeColumn => columns.first;
+
+  String get timeAndModificationOrderBy =>
+      '$timeColumn $direction, ${FilesDB.columnModificationTime} $direction';
+
+  String get direction => ascending ? 'ASC' : 'DESC';
+
+  String get creationTimeRangeColumn => usesLocalDateTime
+      ? '+${FilesDB.columnCreationTime}'
+      : FilesDB.columnCreationTime;
+
+  String rangeColumn(bool localDateTimeRange) =>
+      localDateTimeRange && usesLocalDateTime
+      ? FilesDB.columnLocalDateTime
+      : creationTimeRangeColumn;
 
   String get comparison => ascending ? '>' : '<';
 
@@ -2425,3 +2849,68 @@ class _FilePageBoundary {
 
 List<EnteFile> _convertFilesDBRowsForIsolate(Map<dynamic, dynamic> arguments) =>
     FilesDB.instance.convertToFilesForIsolate(arguments);
+
+Future<({List<EnteFile> files, int rawRowCount})> Function(CommonDatabase)
+_readMaterializedFilesInDatabase({
+  required String whereClause,
+  required List<Object?> whereArguments,
+  required _MaterializedFileOrder order,
+  required bool withLocalDateTime,
+  int? limit,
+  DBFilter? filter,
+}) {
+  return (CommonDatabase database) async {
+    final files = <EnteFile>[];
+    var rawRowCount = 0;
+    _FilePageBoundary? pageBoundary;
+    var remaining = limit;
+
+    while (remaining == null || remaining > 0) {
+      final requestedRows = remaining == null
+          ? FilesDB._maxMaterializationPageSize
+          : min(FilesDB._maxMaterializationPageSize, remaining);
+
+      final rows = database.select(
+        FilesDB._buildMaterializedFileQuery(
+          columns: '*',
+          whereClause: whereClause,
+          order: order,
+          hasPageBoundary: pageBoundary != null,
+        ),
+        <Object?>[
+          ...whereArguments,
+          if (pageBoundary != null) ...pageBoundary.values,
+          requestedRows,
+        ],
+      );
+
+      rawRowCount += rows.length;
+      if (rows.length > requestedRows ||
+          rows.length > FilesDB._maxMaterializationPageSize) {
+        throw StateError(
+          'FilesDB materialization page exceeded its configured bound',
+        );
+      }
+
+      if (rows.isEmpty) {
+        break;
+      }
+
+      pageBoundary = order.boundaryFrom(rows.last);
+      for (final row in rows) {
+        files.add(
+          FilesDB._getFileFromRow(row, withLocalDateTime: withLocalDateTime),
+        );
+      }
+
+      if (remaining != null) {
+        remaining -= rows.length;
+      }
+      if (rows.length < requestedRows) {
+        break;
+      }
+    }
+
+    return (files: filter?.apply(files) ?? files, rawRowCount: rawRowCount);
+  };
+}

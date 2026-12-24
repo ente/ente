@@ -27,7 +27,7 @@ const MAX_LOOKUP_TABLE_CHANNELS: u8 = 4;
 type U8Transform = Arc<dyn InPlaceTransformExecutor<u8> + Send + Sync>;
 type TransformCache<T> = Vec<(Layout, Result<Arc<T>, String>)>;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct IccTransforms {
     u8_in_place: TransformCache<dyn InPlaceTransformExecutor<u8> + Send + Sync>,
     u8_out_of_place: TransformCache<Transform8BitExecutor>,
@@ -35,6 +35,7 @@ struct IccTransforms {
     f32: TransformCache<TransformF32Executor>,
 }
 
+#[derive(Clone)]
 pub(crate) struct IccConverter<'a> {
     source_profile: Option<Arc<ColorProfile>>,
     encoded_profile: &'a [u8],
@@ -48,6 +49,10 @@ impl<'a> IccConverter<'a> {
             encoded_profile: icc_profile.unwrap_or_default(),
             transforms: IccTransforms::default(),
         }
+    }
+
+    pub(crate) fn is_active(&self) -> bool {
+        self.source_profile.is_some()
     }
 
     pub(crate) fn apply(&mut self, image: DynamicImage) -> DynamicImage {
@@ -65,6 +70,26 @@ impl<'a> IccConverter<'a> {
                 log::warn!("failed to convert embedded ICC profile to sRGB: {err}");
                 self.source_profile = None;
                 image
+            }
+        }
+    }
+
+    pub(crate) fn apply_to_rgb8(&mut self, rgb: &mut [u8]) {
+        let Some(source_profile) = &self.source_profile else {
+            return;
+        };
+        match u8::transform_to_srgb(
+            rgb,
+            source_profile,
+            self.encoded_profile,
+            &mut self.transforms,
+            Layout::Rgb,
+        ) {
+            Ok(Some(transformed)) => rgb.copy_from_slice(&transformed),
+            Ok(None) => {}
+            Err(err) => {
+                log::warn!("failed to convert embedded ICC profile to sRGB: {err}");
+                self.source_profile = None;
             }
         }
     }

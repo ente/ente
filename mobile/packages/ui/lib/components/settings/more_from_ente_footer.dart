@@ -2,7 +2,7 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/settings/app_version_widget.dart';
 import 'package:ente_ui/components/settings/social_icons_row.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 class MoreFromEnteFooter extends StatelessWidget {

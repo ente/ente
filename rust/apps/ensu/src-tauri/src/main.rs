@@ -87,6 +87,7 @@ fn main() {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 commands::voice::clear_for_window(window.app_handle(), Some(window.label()));
+                commands::conversation::clear_for_window(window.app_handle(), window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -107,6 +108,14 @@ fn main() {
             commands::secure_storage::secure_storage_get,
             commands::secure_storage::secure_storage_set,
             commands::secure_storage::secure_storage_delete,
+            commands::todo::todo_list,
+            commands::todo::todo_create,
+            commands::todo::todo_update,
+            commands::todo::todo_set_completed,
+            commands::todo::todo_delete,
+            commands::todo::tool_turn_confirm,
+            commands::todo::tool_turn_undo,
+            commands::todo::tool_turn_statuses,
             commands::chat_db::chat_db_list_sessions,
             commands::chat_db::chat_db_list_sessions_with_preview,
             commands::chat_db::chat_db_get_session,
@@ -128,6 +137,9 @@ fn main() {
             commands::llm::llm_prewarm_multimodal_context,
             commands::llm::llm_generate_chat_stream,
             commands::conversation::conversation_prepare,
+            commands::llm::conversation_generate,
+            commands::conversation::conversation_stop,
+            commands::conversation::conversation_finish,
             commands::followup::conversation_resolve_followup,
             commands::llm::llm_cancel,
             commands::llm::llm_retrieval_epoch,

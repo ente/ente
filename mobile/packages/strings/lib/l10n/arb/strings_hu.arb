@@ -90,7 +90,7 @@
     "description": "App lock setting title"
   },
   "appLockNotEnabled": "Az alkalmazászár nincs engedélyezve",
-  "appLockNotEnabledDescription": "A passkey megtekintéséhez kérjük, hitelesítsd magad",
+  "appLockNotEnabledDescription": "Kérjük, engedélyezd az alkalmazászárat a Biztonság > Alkalmazás zárolása menüpontban",
   "appLockOfflineModeWarning": "Úgy döntöttél, hogy biztonsági mentés nélkül folytatod. Ha elfelejted az alkalmazászárat, akkor többé nem férhetsz hozzá adataidhoz.",
   "apply": "Alkalmaz",
   "applyCodeTitle": "Kód alkalmazása",
@@ -123,7 +123,7 @@
   "authToManageLegacy": "Kerem, hitelesitse magat a megbizotto kapcsolatok kezelesehez",
   "authToSetBackupPassword": "Hitelesíts magad a biztonsági jelszó beállításához",
   "authToUpdateBackupPassword": "Hitelesíts magad a biztonsági jelszó frissítéséhez",
-  "authToViewPasskeyGeneric": "A jelszó megtekintéséhez kérjük, hitelesítsd magad",
+  "authToViewPasskeyGeneric": "A passkey megtekintéséhez kérjük, hitelesítsd magad",
   "authToViewSecrets": "A titkos kulcsok megtekintéséhez hitelesítse magát",
   "@authToViewSecrets": {
     "description": "Message prompting authentication to view secrets"
@@ -166,7 +166,6 @@
   "backupStatusDescription": "Azok az elemek jelennek meg itt, amelyekről biztonsági másolat készült",
   "backupToEnte": "Mentés az Entébe",
   "backupVideos": "Tartalék videók",
-  "bothIssuerAndAccountCanNotBeEmpty": "A kibocsátó és a fiók mezője nem lehet üres",
   "bringYourFamilyAlong": "Hozd magaddal a családodat",
   "browseHelpPages": "Súgó böngészése",
   "cancel": "Mégse",
@@ -995,7 +994,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "következő",
+  "nextTotpTitle": "Következő",
   "no": "Nem",
   "noChangesWereMade": "Nem tortent valtozas",
   "noCollections": "Nincsenek gyujtemenyek",
@@ -1302,7 +1301,6 @@
   },
   "searchHint": "Keresés...",
   "secret": "Titok",
-  "secretCanNotBeEmpty": "A titkos kulcs nem lehet üres",
   "security": "Biztonság",
   "seeAllCollections": "Osszes gyujtemeny megtekintese",
   "selectAlbumsToBackUpToEnte": "Válaszd ki azokat az albumokat, amelyeket az Entébe szeretnél menteni",

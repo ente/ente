@@ -1,7 +1,7 @@
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/language_selector_list.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LanguageSelectorPage extends StatelessWidget {
   final List<Locale> supportedLocales;

@@ -5,22 +5,20 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
-import "package:photos/core/network/network.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
+import "package:photos/src/rust/api/cast_api.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/relative_time_formatter.dart";
 
 Future<void> openCastSettingsPage(BuildContext context) async {
-  late final List<CastInfo> sessions;
+  late final List<CastSession> sessions;
   try {
-    sessions = await CastGateway(
-      NetworkClient.instance.enteDio,
-    ).getAllCastSessions();
+    sessions = await const CastGateway().getAllCastSessions();
   } catch (error) {
     if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
       return;
@@ -35,7 +33,7 @@ Future<void> openCastSettingsPage(BuildContext context) async {
 class _CastSettingsPage extends StatelessWidget {
   const _CastSettingsPage({required this.initialSessions});
 
-  final List<CastInfo> initialSessions;
+  final List<CastSession> initialSessions;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +67,8 @@ class CastSessionsList extends StatefulWidget {
   const CastSessionsList({
     required this.showTitle,
     required this.fallback,
-    this.initialSessions,
+    required this.initialSessions,
+    this.gateway = const CastGateway(),
     super.key,
   });
 
@@ -77,84 +76,56 @@ class CastSessionsList extends StatefulWidget {
 
   final Widget fallback;
 
-  final List<CastInfo>? initialSessions;
+  final List<CastSession> initialSessions;
+  final CastGateway gateway;
 
   @override
   State<CastSessionsList> createState() => _CastSessionsListState();
 }
 
 class _CastSessionsListState extends State<CastSessionsList> {
-  late Future<List<CastInfo>> _sessionsFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    final gw = CastGateway(NetworkClient.instance.enteDio);
-    _sessionsFuture = widget.initialSessions == null
-        ? gw.getAllCastSessions()
-        : Future.value(widget.initialSessions!);
-  }
+  final _logger = Logger("CastSessionsList");
+  late List<CastSession>? _sessions = widget.initialSessions;
+  bool _refreshing = false;
 
   @override
   Widget build(BuildContext context) {
+    if (_refreshing) return const Center(child: EnteLoadingWidget());
+    final sessions = _sessions;
     final l10n = context.strings;
     final colors = context.componentColors;
-    final logger = Logger("CastSessionsList");
-    return FutureBuilder(
-      future: _sessionsFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: EnteLoadingWidget());
-        }
-        if (snapshot.hasError) {
-          logger.severe(
-            "Failed to load Cast sessions",
-            snapshot.error,
-            snapshot.stackTrace,
-          );
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 80),
-            child: Center(
-              child: Text(
-                l10n.oopsSomethingWentWrong,
-                style: TextStyles.body.copyWith(color: colors.textLight),
-              ),
-            ),
-          );
-        }
-        if (!snapshot.hasData || snapshot.data == null) {
-          logger.severe("No data returned by get all cast sessions.");
-          showGenericErrorDialog(context: context, error: null);
-          return const Column(children: []);
-        }
-        if (snapshot.data!.isEmpty) {
-          return widget.fallback;
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.showTitle) ...[
-              const SizedBox(height: Spacing.xxl),
-              Text(
-                l10n.activeSessions,
-                style: TextStyles.h2.copyWith(color: colors.textBase),
-              ),
-              const SizedBox(height: Spacing.lg),
-            ],
-            for (final session in snapshot.data!) ...[
-              _CastSessionItem(
-                session: session,
-                onRevokeSession: (session) => _revokeSession(session, logger),
-              ),
-              const SizedBox(height: Spacing.sm),
-            ],
-          ],
-        );
-      },
+    if (sessions == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 80),
+        child: Center(
+          child: Text(
+            l10n.oopsSomethingWentWrong,
+            style: TextStyles.body.copyWith(color: colors.textLight),
+          ),
+        ),
+      );
+    }
+    if (sessions.isEmpty) return widget.fallback;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.showTitle) ...[
+          const SizedBox(height: Spacing.xxl),
+          Text(
+            l10n.activeSessions,
+            style: TextStyles.h2.copyWith(color: colors.textBase),
+          ),
+          const SizedBox(height: Spacing.lg),
+        ],
+        for (final session in sessions) ...[
+          _CastSessionItem(session: session, onRevokeSession: _revokeSession),
+          const SizedBox(height: Spacing.sm),
+        ],
+      ],
     );
   }
 
-  Future<void> _revokeSession(CastInfo session, Logger logger) async {
+  Future<void> _revokeSession(CastSession session) async {
     final l10n = context.strings;
     await showBottomSheetComponent<void>(
       context: context,
@@ -169,14 +140,14 @@ class _CastSessionsListState extends State<CastSessionsList> {
             onTap: () async {
               Navigator.of(sheetContext).pop();
               try {
-                await autoCastService.stopServerSession(session.deviceID);
+                await autoCastService.stopServerSession(session.deviceId);
               } catch (e, s) {
-                logger.severe('Failed to revoke cast session: ', e, s);
+                _logger.severe("Failed to revoke Cast session", e, s);
                 if (!mounted) return;
                 await showGenericErrorDialog(context: context, error: e);
                 return;
               }
-              _refresh();
+              if (mounted) await _refresh();
             },
           ),
         ],
@@ -184,11 +155,15 @@ class _CastSessionsListState extends State<CastSessionsList> {
     );
   }
 
-  void _refresh() {
-    final gw = CastGateway(NetworkClient.instance.enteDio);
-    setState(() {
-      _sessionsFuture = gw.getAllCastSessions();
-    });
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    try {
+      _sessions = await widget.gateway.getAllCastSessions();
+    } catch (e, s) {
+      _logger.severe("Failed to refresh Cast sessions", e, s);
+      _sessions = null;
+    }
+    if (mounted) setState(() => _refreshing = false);
   }
 }
 
@@ -198,18 +173,20 @@ class _CastSessionItem extends StatelessWidget {
     required this.onRevokeSession,
   });
 
-  final CastInfo session;
-  final Future<void> Function(CastInfo session) onRevokeSession;
+  final CastSession session;
+  final Future<void> Function(CastSession session) onRevokeSession;
 
   @override
   Widget build(BuildContext context) {
     final collection = CollectionsService.instance.getCollectionByID(
-      session.collectionID,
+      session.collectionId,
     );
-    final title = collection?.displayName ?? session.collectionID.toString();
+    final title = collection?.displayName ?? session.collectionId.toString();
     return SettingsItem(
-      title: "$title on ${session.deviceName ?? session.deviceIP}",
-      subtitle: formatTimeAgo(session.lastUsedAt),
+      title: "$title on ${session.deviceName ?? session.deviceIp}",
+      subtitle: formatTimeAgo(
+        DateTime.fromMicrosecondsSinceEpoch(session.lastUsedAt),
+      ),
       icon: HugeIcons.strokeRoundedTvSmart,
       showChevron: false,
       showOnlyLoadingState: true,

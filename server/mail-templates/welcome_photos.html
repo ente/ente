@@ -1,0 +1,24 @@
+{{define "content"}}
+<p style="{{template "bodyTextStyle"}}; padding-top: 18px">Hi there,</p>
+<p style="{{template "bodyTextStyle"}}">Welcome to Ente, and thank you for trusting us. We built Ente Photos so your memories always stay yours. Everything is end-to-end encrypted, so only you can see it.</p>
+<p style="{{template "bodyTextStyle"}}"><strong>Let's get started</strong></p>
+<ul style="{{template "bodyTextStyle"}}">
+  {{if .UseWebCopy}}
+  <li><strong>Back up your phone:</strong> get the app for <a href="https://apps.apple.com/app/id1542026904" target="_blank" rel="noopener">iPhone</a> or <a href="https://play.google.com/store/apps/details?id=io.ente.photos" target="_blank" rel="noopener">Android</a>, and your photos back up automatically in the background.</li>
+  <li><strong>Back up folders from your computer:</strong> in our <a href="https://ente.com/download/desktop" target="_blank" rel="noopener">desktop app</a>, choose folders to watch, and new photos upload on their own.</li>
+  {{else}}
+  <li><strong>Turn on backup:</strong> your photos back up automatically in the background.</li>
+  {{end}}
+  <li><strong>Find any photo:</strong> turn on <a href="https://ente.com/help/photos/features/search-and-discovery/machine-learning" target="_blank" rel="noopener">machine learning</a>{{if .UseWebCopy}} in the desktop or mobile app{{end}} to search by face, place or thing. It all runs privately on your device.</li>
+  <li><strong>Share albums:</strong> invite family to add photos, or share a link with anyone.</li>
+</ul>
+<p style="{{template "bodyTextStyle"}}"><strong>Your storage</strong></p>
+<p style="{{template "bodyTextStyle"}}">You get 10 GB free, forever. Need more? <a href="https://ente.com/#pricing" target="_blank" rel="noopener">Upgrade anytime</a>, or invite friends from Settings → Referrals to earn 10 GB for each one who upgrades.</p>
+<p style="{{template "bodyTextStyle"}}"><strong>Explore our other apps</strong></p>
+<ul style="{{template "bodyTextStyle"}}">
+  <li><a href="https://ente.com/locker/" target="_blank" rel="noopener">Ente Locker</a>: store and organize your important documents</li>
+  <li><a href="https://ente.com/auth/" target="_blank" rel="noopener">Ente Auth</a>: keep your two-factor authentication codes safe</li>
+</ul>
+<p style="{{template "bodyTextStyle"}}">Questions? Write to us at <a href="mailto:support@ente.com">support@ente.com</a>.</p>
+<p style="{{template "bodyTextStyle"}}">Welcome aboard,<br />Team Ente</p>
+{{end}}

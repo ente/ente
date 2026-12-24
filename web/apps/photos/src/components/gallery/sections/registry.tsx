@@ -6,6 +6,8 @@ import {
     User02Icon,
 } from "@hugeicons/core-free-icons";
 import type { HugeiconsIcon } from "@hugeicons/react";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
+import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
 import { isMLSupported } from "ente-new/photos/services/ml";
 import { t } from "i18next";
@@ -49,6 +51,7 @@ export interface GallerySectionDefinition {
     rail?: {
         label: () => string;
         icon: ComponentProps<typeof HugeiconsIcon>["icon"];
+        selectedIcon?: ComponentType;
         available?: () => boolean;
         select?: (entry: SectionEntry) => void;
         selected?: (
@@ -86,15 +89,12 @@ const peopleEntry: NonNullable<GallerySectionDefinition["enter"]> = (actions) =>
 const peopleSelection: NonNullable<
     NonNullable<GallerySectionDefinition["rail"]>["select"]
 > = ({ navigation, mobile, open, closeDrawer, togglePanel, openPanel }) => {
-    if (!mobile) {
+    if (!navigation.overlay && navigation.destination.section === "people") {
+        togglePanel();
+    } else if (!mobile) {
         closeDrawer();
         open();
-    } else if (
-        !navigation.overlay &&
-        navigation.destination.section === "people"
-    )
-        togglePanel();
-    else if (open()) openPanel();
+    } else if (open()) openPanel();
 };
 const linksEntry: NonNullable<GallerySectionDefinition["enter"]> = (actions) =>
     actions.changeMode("links");
@@ -106,9 +106,14 @@ const placesEntry: NonNullable<GallerySectionDefinition["enter"]> = (
 };
 const placesSelection: NonNullable<
     NonNullable<GallerySectionDefinition["rail"]>["select"]
-> = ({ open, openPanel }) => {
-    open();
-    openPanel();
+> = ({ navigation, mobile, open, openPanel, togglePanel }) => {
+    if (
+        !mobile &&
+        !navigation.overlay &&
+        navigation.destination.section === "places"
+    )
+        togglePanel();
+    else if (open()) openPanel();
 };
 const placesSelected: NonNullable<
     NonNullable<GallerySectionDefinition["rail"]>["selected"]
@@ -180,7 +185,13 @@ export const gallerySections = {
         resolve: resolveLinksDestination,
         hasNavigation: true,
         enter: linksEntry,
-        rail: { label: () => t("links"), icon: Link04Icon },
+        rail: {
+            label: () => t("links"),
+            icon: Link04Icon,
+            selectedIcon: () => (
+                <LinkRoundedIcon sx={{ transform: "rotate(-45deg)" }} />
+            ),
+        },
     },
     places: {
         View: PlacesSection,
@@ -189,6 +200,7 @@ export const gallerySections = {
         rail: {
             label: () => t("map"),
             icon: Location01Icon,
+            selectedIcon: PlaceRoundedIcon,
             select: placesSelection,
             selected: placesSelected,
         },

@@ -5,6 +5,7 @@ struct SessionDrawerView: View {
     let currentSessionId: UUID?
     let onSelectSession: (ChatSession) -> Void
     let onDeleteSession: (ChatSession) -> Void
+    let onOpenTodos: () -> Void
     let onOpenSettings: () -> Void
 
     @State private var searchQuery: String = ""
@@ -14,9 +15,9 @@ struct SessionDrawerView: View {
             drawerHeader
 
             ScrollView {
-                VStack(alignment: .leading, spacing: EnsuSpacing.lg) {
+                VStack(alignment: .leading, spacing: EnsuSpacing.sm) {
                     ForEach(sectionedSessions) { section in
-                        VStack(alignment: .leading, spacing: EnsuSpacing.sm) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(section.title)
                                 .font(EnsuTypography.tiny)
                                 .foregroundStyle(EnsuColor.textMuted)
@@ -29,7 +30,7 @@ struct SessionDrawerView: View {
                         }
                     }
                 }
-                .padding(.vertical, EnsuSpacing.lg)
+                .padding(.vertical, EnsuSpacing.md)
             }
 
             Divider()
@@ -104,43 +105,50 @@ struct SessionDrawerView: View {
     private func sessionTile(_ session: ChatSession) -> some View {
         let title = ChatViewModel.sessionTitle(from: session.title, fallback: "New chat")
 
-        return HStack(alignment: .center, spacing: EnsuSpacing.sm) {
-            VStack(alignment: .leading, spacing: 4) {
+        let isSelected = session.id == currentSessionId
+        return HStack(spacing: EnsuSpacing.sm) {
+            Button {
+                hapticTap()
+                onSelectSession(session)
+            } label: {
                 Text(title)
-                    .font(EnsuTypography.small)
+                    .font(
+                        isSelected ? EnsuTypography.small.weight(.semibold) : EnsuTypography.small
+                    )
                     .foregroundStyle(EnsuColor.textPrimary)
-                Text(session.lastMessage.isEmpty ? "Nothing here" : session.lastMessage)
-                    .font(EnsuTypography.mini)
-                    .foregroundStyle(EnsuColor.textMuted)
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
-            Spacer()
-            ActionButton(icon: "Delete01Icon", color: EnsuColor.textMuted) {
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+            ActionButton(
+                icon: "Delete01Icon", tooltip: "Delete", color: EnsuColor.textMuted, size: 44
+            ) {
                 onDeleteSession(session)
             }
         }
         .padding(.horizontal, EnsuSpacing.lg)
-        .padding(.vertical, EnsuSpacing.sm)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            hapticTap()
-            onSelectSession(session)
-        }
     }
 
     private var footer: some View {
-        HStack {
-            Button {
-                hapticTap()
-                onOpenSettings()
-            } label: {
-                footerButtonLabel(title: "Settings")
-            }
-            .buttonStyle(.plain)
-            .contentShape(Rectangle())
-            Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            footerButton(title: "To Do", action: onOpenTodos)
+            footerButton(title: "Settings", action: onOpenSettings)
         }
         .padding(EnsuSpacing.lg)
+    }
+
+    private func footerButton(title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            hapticTap()
+            action()
+        } label: {
+            footerButtonLabel(title: title)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 
     private func footerButtonLabel(title: String) -> some View {

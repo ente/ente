@@ -5,14 +5,11 @@ import 'package:dots_indicator/dots_indicator.dart';
 import 'package:ente_accounts/pages/developer_settings_page.dart';
 import 'package:ente_accounts/pages/email_entry_page.dart';
 import 'package:ente_accounts/pages/login_page.dart';
-import 'package:ente_accounts/pages/password_entry_page.dart';
 import 'package:ente_accounts/pages/password_reentry_page.dart';
 import 'package:ente_auth/app/view/app.dart';
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/events/trigger_logout_event.dart';
 import 'package:ente_auth/locale.dart';
-import 'package:ente_auth/theme/colors.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/account/logout_dialog.dart';
 import 'package:ente_auth/ui/components/dialog_widget.dart';
 import 'package:ente_auth/ui/home/widgets/rounded_action_buttons.dart';
@@ -27,14 +24,13 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:ente_ui/components/alert_bottom_sheet.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
 import 'package:ente_ui/components/buttons/models/button_type.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:material_ui/material_ui.dart';
 
 class OnboardingPage extends StatefulWidget {
   final bool showOfflineKeyUnavailableDialog;
@@ -97,14 +93,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
   Widget build(BuildContext context) {
     debugPrint("Building OnboardingPage");
     final l10n = context.strings;
-    final textTheme = getEnteTextTheme(context);
+    final colors = context.componentColors;
 
     return Scaffold(
-      backgroundColor: accentColor,
+      backgroundColor: colors.primary,
       appBar: AppBar(
         leading: const SizedBox(),
         title: SvgPicture.asset("assets/svg/app-logo.svg"),
-        backgroundColor: accentColor,
+        backgroundColor: colors.primary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
@@ -174,7 +170,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                             Expanded(
                               child: RoundedButton(
                                 label: l10n.signUp,
-                                onPressed: _navigateToSignUpPage,
+                                onPressed: () => _navigateToAccount(
+                                  EmailEntryPage(Configuration.instance),
+                                ),
                                 type: RoundedButtonType.secondaryInverse,
                               ),
                             ),
@@ -182,7 +180,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                             Expanded(
                               child: RoundedButton(
                                 label: l10n.logInLabel,
-                                onPressed: _navigateToSignInPage,
+                                onPressed: () => _navigateToAccount(
+                                  LoginPage(Configuration.instance),
+                                ),
                                 type: RoundedButtonType.primaryInverse,
                               ),
                             ),
@@ -195,7 +195,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       onPressed: _optForOfflineMode,
                       child: Text(
                         l10n.useOffline,
-                        style: textTheme.bodyBold.copyWith(
+                        style: TextStyles.bodyBold.copyWith(
                           color: Colors.white.withValues(alpha: 0.85),
                           decoration: TextDecoration.underline,
                           decorationColor: Colors.white,
@@ -218,36 +218,39 @@ class _OnboardingPageState extends State<OnboardingPage> {
     _developerModeTapCount++;
     if (_developerModeTapCount >= kDeveloperModeTapCountThreshold) {
       _developerModeTapCount = 0;
-      await showAlertBottomSheet(
-        context,
-        title: context.strings.developerSettings,
-        message: context.strings.developerSettingsWarning,
-        assetPath: 'assets/warning-grey.png',
+      await showBottomSheetComponent<void>(
+        context: context,
         isDismissible: false,
-        showCloseButton: false,
-        buttons: [
-          ButtonComponent(
-            label: context.strings.yes,
-            onTap: () async {
-              Navigator.of(context).pop();
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (BuildContext context) {
-                    return DeveloperSettingsPage(
-                      getCurrentEndpoint: () =>
-                          Configuration.instance.getHttpEndpoint(),
-                      setEndpoint: (url) async =>
-                          Configuration.instance.setHttpEndpoint(url),
-                    );
-                  },
-                ),
-              );
-              if (mounted) {
-                setState(() {});
-              }
-            },
-          ),
-        ],
+        enableDrag: false,
+        builder: (sheetContext) => BottomSheetComponent(
+          title: sheetContext.strings.developerSettings,
+          message: sheetContext.strings.developerSettingsWarning,
+          illustration: Image.asset('assets/warning-grey.png'),
+          showCloseButton: false,
+          actions: [
+            ButtonComponent(
+              label: sheetContext.strings.yes,
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (BuildContext context) {
+                      return DeveloperSettingsPage(
+                        getCurrentEndpoint: () =>
+                            Configuration.instance.getHttpEndpoint(),
+                        setEndpoint: (url) async =>
+                            Configuration.instance.setHttpEndpoint(url),
+                      );
+                    },
+                  ),
+                );
+                if (mounted) {
+                  setState(() {});
+                }
+              },
+            ),
+          ],
+        ),
       );
     }
   }
@@ -456,56 +459,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  void _navigateToSignUpPage() {
-    Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
-      page = EmailEntryPage(Configuration.instance);
-    } else {
-      if (Configuration.instance.getKeyAttributes() == null) {
-        page = PasswordEntryPage(
-          Configuration.instance,
-          PasswordEntryMode.set,
-          const HomePage(),
-        );
-      } else if (Configuration.instance.getKey() == null) {
-        page = PasswordReentryPage(Configuration.instance, const HomePage());
-      } else {
-        page = const HomePage();
-      }
+  void _navigateToAccount(Widget entryPage) {
+    final config = Configuration.instance;
+    Widget page = entryPage;
+    if (config.hasEncryptedToken() && config.getKeyAttributes() != null) {
+      page = config.getKey() == null
+          ? PasswordReentryPage(config, const HomePage())
+          : const HomePage();
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return page;
-        },
-      ),
-    );
-  }
-
-  void _navigateToSignInPage() {
-    Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
-      page = LoginPage(Configuration.instance);
-    } else {
-      if (Configuration.instance.getKeyAttributes() == null) {
-        page = PasswordEntryPage(
-          Configuration.instance,
-          PasswordEntryMode.set,
-          const HomePage(),
-        );
-      } else if (Configuration.instance.getKey() == null) {
-        page = PasswordReentryPage(Configuration.instance, const HomePage());
-      } else {
-        page = const HomePage();
-      }
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return page;
-        },
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 }
 
@@ -527,9 +489,10 @@ class _FeatureItemWidget extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: Text(
             title,
-            style: getEnteTextTheme(
-              context,
-            ).largeBold.copyWith(color: Colors.white),
+            style: TextStyles.large.copyWith(
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
             textAlign: TextAlign.center,
           ),
         ),

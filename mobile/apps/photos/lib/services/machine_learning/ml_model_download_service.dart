@@ -6,6 +6,7 @@ import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
 import "package:photos/service_locator.dart"
     show flagService, hasGrantedMLConsent, isLocalGalleryMode, localSettings;
+import "package:photos/services/machine_learning/litert_inference_policy.dart";
 import "package:photos/services/machine_learning/ml_exceptions.dart";
 import "package:photos/src/rust/api/ml_indexing_api.dart" as rust_ml;
 import "package:photos/utils/network_util.dart";
@@ -35,21 +36,23 @@ class MLModelDownloadService {
   static final instance = MLModelDownloadService._privateConstructor();
   factory MLModelDownloadService() => instance;
 
-  bool get areIndexingModelsDownloaded => _areIndexingModelsDownloaded;
-
   bool areModelsDownloaded({required bool onlyIndexingModels}) {
     return _areIndexingModelsDownloaded &&
         (onlyIndexingModels || _areNonIndexingModelsDownloaded);
   }
 
-  Future<bool> canLoadClipTextModel() async {
-    if (await rust_ml.isClipTextDownloaded(
+  Future<rust_ml.MlModelReadiness> _readModelReadinessFromDisk() async {
+    return rust_ml.mlModelReadiness(
       assetsDir: await getAssetsDirectory(),
-      includeVocab: true,
-    )) {
-      return true;
-    }
-    return isLocalGalleryMode || await canUseHighBandwidth();
+      runPets: _shouldDownloadPetModels,
+      useLitert: useLiteRtInference,
+    );
+  }
+
+  Future<void> syncDownloadStateFromDisk() async {
+    final readiness = await _readModelReadinessFromDisk();
+    _areIndexingModelsDownloaded = readiness.indexing;
+    _areNonIndexingModelsDownloaded = readiness.clipText;
   }
 
   void invalidateModelDownloadCache({bool includeNonIndexingModels = false}) {
@@ -75,10 +78,14 @@ class MLModelDownloadService {
   Future<void> ensureModelsDownloaded({
     required bool onlyIndexingModels,
   }) async {
-    return _downloadModelLock.synchronized(() async {
-      if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
+    if (onlyIndexingModels) {
+      final readiness = await _readModelReadinessFromDisk();
+      if (readiness.indexing) {
+        _areIndexingModelsDownloaded = true;
         return;
       }
+    }
+    return _downloadModelLock.synchronized(() async {
       if (!hasGrantedMLConsent) {
         _logger.info("Skipping ML model download because ML consent is off");
         await _cancelModelDownloadRetry();
@@ -89,6 +96,11 @@ class MLModelDownloadService {
           "Skipping ML model download because local indexing is disabled",
         );
         await _cancelModelDownloadRetry();
+        return;
+      }
+      await syncDownloadStateFromDisk();
+      if (areModelsDownloaded(onlyIndexingModels: onlyIndexingModels)) {
+        await _cancelModelDownloadRetryIfComplete();
         return;
       }
       final goodInternet = isLocalGalleryMode || await canUseHighBandwidth();
@@ -112,10 +124,10 @@ class MLModelDownloadService {
       try {
         await for (final update in rust_ml.preloadMlModels(
           assetsDir: await getAssetsDirectory(),
-          runFaces: downloadIndexing,
-          runClip: downloadIndexing,
-          runPets: downloadIndexing && _shouldDownloadPetModels,
-          includeClipText: downloadText,
+          indexing: downloadIndexing,
+          clipText: downloadText,
+          runPets: _shouldDownloadPetModels,
+          useLitert: useLiteRtInference,
         )) {
           switch (update) {
             case rust_ml.ModelDownloadEvent_Progress():

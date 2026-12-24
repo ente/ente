@@ -66,12 +66,23 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
 	sinceTime, _ := strconv.ParseInt(c.Query("sinceTime"), 10, 64)
 	app := auth.GetApp(c)
+	acceptsPQ := auth.AcceptsPQ(c)
+	readerPQPublicKey := h.Controller.ReaderPQPublicKey(userID)
+	response := gin.H{}
+	if app == ente.Photos && c.FullPath() == "/collections/v2" && c.Query("includePendingShares") == "true" {
+		pendingShares, err := h.Controller.GetPendingCollectionShares(c.Request.Context(), userID, acceptsPQ, readerPQPublicKey)
+		if err != nil {
+			handler.Error(c, stacktrace.Propagate(err, "Failed to get pending shares"))
+			return
+		}
+		response["pendingShares"] = pendingShares
+	}
 	ownedCollections, err := h.Controller.GetOwnedV2(userID, sinceTime, app, nil)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil)
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sinceTime, app, nil, acceptsPQ, readerPQPublicKey)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return
@@ -81,7 +92,8 @@ func (h *CollectionHandler) GetV2(c *gin.Context) {
 		collections = append(collections, collection)
 	}
 	collections = append(collections, sharedCollectionResponses(sharedCollections)...)
-	c.JSON(http.StatusOK, gin.H{"collections": collections})
+	response["collections"] = collections
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *CollectionHandler) GetWithLimit(c *gin.Context) {
@@ -101,7 +113,7 @@ func (h *CollectionHandler) GetWithLimit(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get owned collections"))
 		return
 	}
-	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit)
+	sharedCollections, err := h.Controller.GetSharedWith(userID, sharedSinceTime, app, &limit, auth.AcceptsPQ(c), h.Controller.ReaderPQPublicKey(userID))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Failed to get shared collections"))
 		return
@@ -192,6 +204,32 @@ func (h *CollectionHandler) BulkShare(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"results": results})
+}
+
+func (h *CollectionHandler) AcceptCollectionShareRequest(c *gin.Context) {
+	var request ente.AcceptCollectionShareRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.Controller.AcceptCollectionShareRequest(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
+func (h *CollectionHandler) DeclineCollectionShareRequest(c *gin.Context) {
+	var request ente.DeclineCollectionShareRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.Controller.DeclineCollectionShareRequest(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
 }
 
 func (h *CollectionHandler) JoinLink(c *gin.Context) {
@@ -388,11 +426,37 @@ func (h *CollectionHandler) SuggestDeleteInSharedCollection(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+func (h *CollectionHandler) ApprovePendingFiles(c *gin.Context) {
+	h.moderatePendingFiles(c, h.Controller.ApprovePendingFiles)
+}
+
+func (h *CollectionHandler) RejectPendingFiles(c *gin.Context) {
+	h.moderatePendingFiles(c, h.Controller.RejectPendingFiles)
+}
+
+func (h *CollectionHandler) moderatePendingFiles(c *gin.Context, moderate func(*gin.Context, ente.PendingFilesRequest) error) {
+	var request ente.PendingFilesRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if len(request.FileIDs) > DefaultMaxBatchSize {
+		handler.Error(c, stacktrace.Propagate(ente.ErrBatchSizeTooLarge, ""))
+		return
+	}
+	if err := moderate(c, request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
 func (h *CollectionHandler) GetDiffV2(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
 	cID, _ := strconv.ParseInt(c.Query("collectionID"), 10, 64)
 	sinceTime, _ := strconv.ParseInt(c.Query("sinceTime"), 10, 64)
-	files, hasMore, err := h.Controller.GetDiffV2(c, cID, userID, sinceTime)
+	includePending := c.Query("includePending") == "true"
+	files, hasMore, err := h.Controller.GetDiffV2(c, cID, userID, sinceTime, includePending)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
@@ -404,9 +468,14 @@ func (h *CollectionHandler) GetDiffV2(c *gin.Context) {
 }
 
 func (h *CollectionHandler) GetFile(c *gin.Context) {
-	cID, _ := strconv.ParseInt(c.Query("collectionID"), 10, 64)
-	fileID, _ := strconv.ParseInt(c.Query("fileID"), 10, 64)
-	file, err := h.Controller.GetFile(c, cID, fileID)
+	cID, collectionErr := strconv.ParseInt(c.Query("collectionID"), 10, 64)
+	fileID, fileErr := strconv.ParseInt(c.Query("fileID"), 10, 64)
+	if collectionErr != nil || fileErr != nil || cID <= 0 || fileID <= 0 {
+		handler.Error(c, ente.ErrBadRequest)
+		return
+	}
+	includePending := c.Query("includePending") == "true"
+	file, err := h.Controller.GetFile(c, cID, fileID, includePending)
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return

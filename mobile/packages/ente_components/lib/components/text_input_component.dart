@@ -7,8 +7,8 @@ import 'package:ente_components/theme/radii.dart';
 import 'package:ente_components/theme/spacing.dart';
 import 'package:ente_components/theme/text_styles.dart';
 import 'package:ente_components/theme/theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum TextInputComponentMessageType { helper, error, alert, success }
 
@@ -237,9 +237,11 @@ class _TextInputComponentState extends State<TextInputComponent> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                widget.label!,
-                style: TextStyles.body.copyWith(color: _labelColor(colors)),
+              Flexible(
+                child: Text(
+                  widget.label!,
+                  style: TextStyles.body.copyWith(color: _labelColor(colors)),
+                ),
               ),
               if (widget.isRequired) ...[
                 const SizedBox(width: 2),

@@ -30,34 +30,16 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
     let client =
         AccountsClient::new(AccountsClientConfig::new("io.ente.locker").with_origin(server.url()))
             .unwrap();
-    let empty = server
-        .mock("GET", "/users/session-validity/v2")
-        .match_header(
-            "x-auth-token",
-            b64::encode_url_safe(b"session-token").as_str(),
-        )
-        .with_body(json!({"hasSetKeys": false}).to_string())
-        .create_async()
-        .await;
     let verified = restore(&verified());
-    assert!(verified.recovery_key().unwrap().is_none());
     assert!(matches!(
         verified.finish(&client).await,
         Err(Error::InvalidInput(_))
     ));
     let prepared = verified
-        .prepare_with_strength(
-            &client,
-            "signup-password",
-            KeyDerivationStrength::Interactive,
-        )
-        .await
+        .prepare_with_strength("signup-password", KeyDerivationStrength::Interactive)
         .unwrap();
     let recovered = restore(&prepared);
-    assert_eq!(
-        prepared.recovery_key().unwrap(),
-        recovered.recovery_key().unwrap()
-    );
+    assert!(serde_json::to_vec(&prepared).unwrap() == serde_json::to_vec(&recovered).unwrap());
     assert!(matches!(
         recovered.prepare(&client, "different-password").await,
         Err(Error::IncorrectPassword)
@@ -65,10 +47,12 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
     let retried = recovered.prepare(&client, "signup-password").await.unwrap();
     assert!(serde_json::to_vec(&retried).unwrap() == serde_json::to_vec(&recovered).unwrap());
     let keys = recovered.keys.as_ref().unwrap();
-    empty.assert_async().await;
-    empty.remove_async().await;
     let accepted = server
         .mock("GET", "/users/session-validity/v2")
+        .match_header(
+            "x-auth-token",
+            b64::encode_url_safe(b"session-token").as_str(),
+        )
         .with_body(json!({"hasSetKeys": true, "keyAttributes": keys.attributes}).to_string())
         .create_async()
         .await;
@@ -92,10 +76,8 @@ async fn checkpoints_preserve_keys_and_reconcile_an_accepted_upload() {
     let account = restore(&recovered).finish(&client).await.unwrap();
     assert_eq!(account.secrets.master_key, keys.master_key);
     assert_eq!(account.secrets.secret_key, keys.secret_key);
-    assert_eq!(
-        account.recovery_key,
-        recovered.recovery_key().unwrap().unwrap()
-    );
+    let master_key = Key::try_from_slice(&keys.master_key).unwrap();
+    assert!(account.recovery_key == get_recovery_key(&master_key, &keys.attributes).unwrap());
     accepted.assert_async().await;
     accepted.remove_async().await;
     let mut different = keys.attributes.clone();
@@ -142,12 +124,14 @@ fn checkpoints_resume_signup_against_museum() -> ente_test_support::TestResult {
                 .await?,
         );
         let keys = prepared.keys.as_ref().unwrap();
-        client
+        prepared
+            .authorized_client(&client)
             .set_user_key_attributes(keys.attributes.clone())
             .await?;
         let account = restore(&prepared).finish(&client).await?;
         let resumed = restore(&prepared).finish(&client).await?;
         assert_eq!(account.secrets.master_key, keys.master_key);
+        assert!(account.key_attributes == keys.attributes);
         assert_eq!(resumed.secrets.master_key, account.secrets.master_key);
         assert_eq!(resumed.recovery_key, account.recovery_key);
         assert!(matches!(
@@ -198,7 +182,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .await;
 
     let verify_email = server
-        .mock("POST", "/users/verify-email")
+        .mock("POST", "/users/verify-email?pq=true")
         .match_body(Matcher::PartialJson(serde_json::json!({
             "email": email,
             "ott": "123456",
@@ -215,17 +199,18 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .create_async()
         .await;
 
+    let state = Arc::clone(&signup_state);
     let session_validity = server
         .mock("GET", "/users/session-validity/v2")
         .match_header("x-auth-token", signup_token.as_str())
         .match_header("x-client-package", "io.ente.photos")
         .with_status(200)
-        .with_body(
-            serde_json::json!({
-                "hasSetKeys": false,
-            })
-            .to_string(),
-        )
+        .with_body_from_request(move |_| {
+            let stored = state.lock().unwrap().uploaded_key_attributes.clone();
+            serde_json::json!({"hasSetKeys": stored.is_some(), "keyAttributes": stored})
+                .to_string()
+                .into_bytes()
+        })
         .expect(2)
         .create_async()
         .await;
@@ -254,7 +239,11 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
                     .is_some()
             );
 
-            state.lock().unwrap().uploaded_key_attributes = Some(key_attributes);
+            assert!(key_attributes.pq_key_attributes.is_some());
+            state.lock().unwrap().uploaded_key_attributes = Some(KeyAttributes {
+                pq_key_attributes: None,
+                ..key_attributes
+            });
             Vec::new()
         })
         .create_async()
@@ -350,8 +339,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
         .unwrap();
     let created = Signup::verified(email.into(), verification)
         .unwrap()
-        .prepare(&client, "CorrectHorseBatteryStaple!")
-        .await
+        .prepare_keys("CorrectHorseBatteryStaple!")
         .unwrap()
         .finish(&client)
         .await
@@ -360,6 +348,7 @@ async fn create_account_uploads_keys_and_completes_srp_setup() {
     assert_eq!(created.user_id, 99);
     assert_eq!(created.secrets.token, signup_token_bytes);
     assert!(!created.recovery_key.is_empty());
+    assert!(created.key_attributes.pq_key_attributes.is_none());
 
     send_otp.assert_async().await;
     verify_email.assert_async().await;

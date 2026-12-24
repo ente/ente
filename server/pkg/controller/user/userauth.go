@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	t "time"
 
@@ -111,14 +113,15 @@ func (c *UserController) SendEmailOTT(context *gin.Context, email string, purpos
 		return stacktrace.Propagate(err, "")
 	}
 	app := auth.GetApp(context)
-	otts, err := c.UserAuthRepo.GetValidOTTs(emailHash, app)
+	otts, latest, err := c.UserAuthRepo.GetRecentOTTs(emailHash, app)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
+	if latest > time.Microseconds()-OTTResendCooldownInMicroSeconds {
+		return nil
+	}
 	if len(otts) >= OTTActiveCodeLimit {
-		alertMsg := fmt.Sprintf("Too many OTT requests for %s in %d minutes",
-			emailUtil.GetMaskedEmailWithHint(email),
-			OTTValidityDurationInMicroSeconds/(60*1000000))
+		alertMsg := fmt.Sprintf("Too many OTT requests for %s in the last 24 hours", emailUtil.GetMaskedEmailWithHint(email))
 		go c.DiscordController.NotifyPotentialAbuse(alertMsg)
 		return stacktrace.Propagate(ente.ErrTooManyBadRequest, "too many OTT requests")
 	}
@@ -153,6 +156,12 @@ func (c *UserController) SendEmailOTT(context *gin.Context, email string, purpos
 		}
 		err = emailOTT(app, email, ott, purpose, mobile)
 		if err != nil {
+			var opErr *net.OpError
+			if errors.As(err, &opErr) && opErr.Op == "dial" && !slices.Contains(otts, ott) {
+				if _, removeErr := c.UserAuthRepo.RemoveOTT(emailHash, ott, app); removeErr != nil {
+					log.WithError(removeErr).Warn("Failed to remove unsent OTT")
+				}
+			}
 			return stacktrace.Propagate(err, "")
 		}
 	} else {
@@ -348,7 +357,7 @@ func (c *UserController) UpdateEmail(ctx *gin.Context, userID int64, email strin
 	}
 	c.touchContactsAfterEmailUpdate(ctx, userID)
 	_ = emailUtil.SendTemplatedEmail([]string{user.Email}, "ente", "team@ente.com",
-		ente.EmailChangedSubject, ente.EmailChangedTemplate, map[string]interface{}{
+		ente.EmailChangedSubject, ente.EmailChangedTemplate, map[string]any{
 			"NewEmail": email,
 		}, nil)
 
@@ -499,7 +508,7 @@ func (c *UserController) notifyLogin(ctx *gin.Context, userID int64, app ente.Ap
 			log.WithError(userErr).Error("Failed to get user")
 			return
 		}
-		templateData := map[string]interface{}{
+		templateData := map[string]any{
 			"Date": t.Now().UTC().Format("02 Jan, 2006 15:04"),
 		}
 		normalizedEmail := emailUtil.NormalizeEmail(user.Email)
@@ -599,7 +608,7 @@ func emailOTT(app ente.App, to string, ott string, purpose string, mobile bool) 
 	}
 	subject := fmt.Sprintf("Verification code: %s", ott)
 	err := emailUtil.SendTemplatedEmail([]string{to}, "Ente", "verify@ente.com",
-		subject, templateName, map[string]interface{}{
+		subject, templateName, map[string]any{
 			"VerificationCode": ott,
 		}, nil)
 	if err != nil {
@@ -693,8 +702,7 @@ func (c *UserController) onVerificationSuccess(context *gin.Context, email strin
 		return ente.EmailAuthorizationResponse{ID: userID, Token: token}, nil
 	}
 	token := generateAuthToken()
-	var encryptedToken string
-	encryptedToken, err = crypto.GetEncryptedToken(token, keyAttributes.PublicKey)
+	encryptedToken, pqEncryptedToken, err := sealForUser(context, userID, *keyAttributes, crypto.PQInfoSessionToken, token, false)
 	if err != nil {
 		return ente.EmailAuthorizationResponse{}, stacktrace.Propagate(err, "")
 	}
@@ -711,9 +719,10 @@ func (c *UserController) onVerificationSuccess(context *gin.Context, email strin
 		return ente.EmailAuthorizationResponse{}, stacktrace.Propagate(err, "")
 	}
 	return ente.EmailAuthorizationResponse{
-		ID:             userID,
-		KeyAttributes:  keyAttributes,
-		EncryptedToken: encryptedToken,
+		ID:               userID,
+		KeyAttributes:    keyAttributes,
+		EncryptedToken:   encryptedToken,
+		PQEncryptedToken: pqEncryptedToken,
 	}, nil
 
 }

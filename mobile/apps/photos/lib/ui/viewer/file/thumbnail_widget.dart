@@ -3,8 +3,8 @@ import "dart:math";
 import "dart:typed_data";
 
 import 'package:ente_pure_utils/ente_pure_utils.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/cache/thumbnail_in_memory_cache.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/core/errors.dart';
@@ -27,6 +27,7 @@ import "package:photos/ui/sharing/user_avatar_widget.dart";
 import 'package:photos/ui/viewer/file/file_icons_widget.dart';
 import 'package:photos/ui/viewer/gallery/component/group/type.dart';
 import 'package:photos/ui/viewer/gallery/state/gallery_context_state.dart';
+import 'package:photos/ui/viewer/gallery/state/selection_state.dart';
 import "package:photos/utils/avatar_util.dart";
 
 class ThumbnailWidget extends StatefulWidget {
@@ -51,6 +52,8 @@ class ThumbnailWidget extends StatefulWidget {
 
   final bool shouldShowVideoDuration;
   final bool shouldShowVideoOverlayIcon;
+  final VoidCallback? onLoadFailed;
+  final ValueChanged<ImageProvider>? onThumbnailLoaded;
 
   ThumbnailWidget(
     this.file, {
@@ -73,6 +76,8 @@ class ThumbnailWidget extends StatefulWidget {
     this.placeholderColor,
     this.shouldShowVideoDuration = false,
     this.shouldShowVideoOverlayIcon = true,
+    this.onLoadFailed,
+    this.onThumbnailLoaded,
   }) : super(key: key ?? Key(file.tag));
 
   @override
@@ -130,10 +135,12 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
     }
   }
 
-  static final TaskQueue<String> smallLocalThumbnailQueue = _initSmallQueue();
-  static final TaskQueue<String> largeLocalThumbnailQueue = _initLargeQueue();
+  static final TaskQueue<String, Uint8List?> smallLocalThumbnailQueue =
+      _initSmallQueue();
+  static final TaskQueue<String, Uint8List?> largeLocalThumbnailQueue =
+      _initLargeQueue();
 
-  static TaskQueue<String> _initSmallQueue() {
+  static TaskQueue<String, Uint8List?> _initSmallQueue() {
     final maxConcurrent = flagService.internalUser ? 45 : 15;
     const timeoutSeconds = 60;
     const maxSize = 200;
@@ -143,14 +150,14 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       "MaxConcurrent: $maxConcurrent, Timeout: ${timeoutSeconds}s, MaxSize: $maxSize",
     );
 
-    return TaskQueue<String>(
+    return TaskQueue<String, Uint8List?>(
       maxConcurrentTasks: maxConcurrent,
       taskTimeout: const Duration(seconds: timeoutSeconds),
       maxQueueSize: maxSize,
     );
   }
 
-  static TaskQueue<String> _initLargeQueue() {
+  static TaskQueue<String, Uint8List?> _initLargeQueue() {
     final maxConcurrent = flagService.internalUser ? 15 : 5;
     const timeoutSeconds = 60;
     const maxSize = 200;
@@ -160,7 +167,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       "MaxConcurrent: $maxConcurrent, Timeout: ${timeoutSeconds}s, MaxSize: $maxSize",
     );
 
-    return TaskQueue<String>(
+    return TaskQueue<String, Uint8List?>(
       maxConcurrentTasks: maxConcurrent,
       taskTimeout: const Duration(seconds: timeoutSeconds),
       maxQueueSize: maxSize,
@@ -349,6 +356,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
   }
 
   Future _getThumbnailFromDisk() async {
+    final selectedFiles = SelectionState.maybeOf(context)?.selectedFiles;
     return _loadWithRetry()
         .then((thumbData) async {
           if (thumbData == null) {
@@ -362,7 +370,15 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
                   );
                 }
               } else {
-                widget.file.localID = null;
+                if (selectedFiles?.dedupeByUploadID ?? false) {
+                  if (!mounted) return;
+                  selectedFiles!.mutateFile(
+                    widget.file,
+                    () => widget.file.localID = null,
+                  );
+                } else {
+                  widget.file.localID = null;
+                }
                 unawaited(FilesDB.instance.update(widget.file));
               }
               _loadNetworkImage();
@@ -407,6 +423,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
               "Could not load thumbnail from disk for localID: ${widget.file.localID}",
               e,
             );
+            if (mounted) widget.onLoadFailed?.call();
           }
         });
   }
@@ -456,9 +473,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       return null;
     }
 
-    final completer = Completer<Uint8List?>();
-
-    late TaskQueue<String> relevantTaskQueue;
+    late TaskQueue<String, Uint8List?> relevantTaskQueue;
     if (widget.thumbnailSize == thumbnailLargeSize) {
       relevantTaskQueue = largeLocalThumbnailQueue;
       _localThumbnailQueueTaskId = [localID, "-large"].join();
@@ -472,20 +487,10 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       );
     }
 
-    await relevantTaskQueue.addTask(_localThumbnailQueueTaskId!, () async {
-      late final Uint8List? thumbnailBytes;
-      try {
-        thumbnailBytes = await getThumbnailFromLocal(
-          widget.file,
-          size: widget.thumbnailSize,
-        );
-        completer.complete(thumbnailBytes);
-      } catch (e) {
-        completer.completeError(e);
-      }
-    });
-
-    return completer.future;
+    return relevantTaskQueue.runTask(
+      _localThumbnailQueueTaskId!,
+      () => getThumbnailFromLocal(widget.file, size: widget.thumbnailSize),
+    );
   }
 
   void _loadNetworkImage() {
@@ -539,6 +544,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
       } else {
         _logger.severe("Could not load image " + widget.file.toString(), e);
         _errorLoadingRemoteThumbnail = true;
+        if (mounted) widget.onLoadFailed?.call();
       }
     }
   }
@@ -550,6 +556,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
         _hasLoadedThumbnail = true;
       });
       precacheImage(imageProvider, context);
+      widget.onThumbnailLoaded?.call(imageProvider);
     }
   }
 

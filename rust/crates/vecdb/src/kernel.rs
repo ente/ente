@@ -97,25 +97,27 @@ pub(crate) enum StoredVector {
     I8 { scale: f32, values: Vec<i8> },
 }
 
+pub fn quantize_i8(values: &[f32]) -> (f32, Vec<i8>) {
+    let finite = values.iter().all(|value| value.is_finite());
+    let max_abs = values
+        .iter()
+        .fold(0.0f32, |acc, value| acc.max(value.abs()));
+    let scale = if finite { max_abs / I8_LIMIT } else { f32::NAN };
+    let quantized = if scale > 0.0 {
+        values
+            .iter()
+            .map(|value| (value / scale).round().clamp(-I8_LIMIT, I8_LIMIT) as i8)
+            .collect()
+    } else {
+        vec![0; values.len()]
+    };
+    (scale, quantized)
+}
+
 impl StoredVector {
     pub(crate) fn quantize(values: &[f32]) -> Self {
-        let finite = values.iter().all(|value| value.is_finite());
-        let max_abs = values
-            .iter()
-            .fold(0.0f32, |acc, value| acc.max(value.abs()));
-        let scale = if finite { max_abs / I8_LIMIT } else { f32::NAN };
-        let quantized = if scale > 0.0 {
-            values
-                .iter()
-                .map(|value| (value / scale).round().clamp(-I8_LIMIT, I8_LIMIT) as i8)
-                .collect()
-        } else {
-            vec![0; values.len()]
-        };
-        Self::I8 {
-            scale,
-            values: quantized,
-        }
+        let (scale, values) = quantize_i8(values);
+        Self::I8 { scale, values }
     }
 
     pub(crate) fn as_payload(&self) -> VectorPayload<'_> {
@@ -144,12 +146,24 @@ pub(crate) fn dequantize(scale: f32, values: &[i8]) -> Vec<f32> {
 }
 
 pub(crate) fn validate_dims(dims: usize, storage: StorageKind) -> Result<(), VecDbError> {
+    validate_dims_up_to(dims, storage, storage.max_dims())
+}
+
+pub(crate) fn validate_dims_up_to(
+    dims: usize,
+    storage: StorageKind,
+    max_dims: usize,
+) -> Result<(), VecDbError> {
     if dims == 0
         || !dims.is_multiple_of(storage.lane_width())
         || u32::try_from(dims).is_err()
-        || dims > storage.max_dims()
+        || dims > max_dims
     {
-        return Err(VecDbError::InvalidDimensions { dims, storage });
+        return Err(VecDbError::InvalidDimensions {
+            dims,
+            storage,
+            max_dims,
+        });
     }
     Ok(())
 }
@@ -388,7 +402,7 @@ mod tests {
             validate_dims(MAX_DIMS_I8 + LANE_WIDTH_I8, StorageKind::I8),
             Err(VecDbError::InvalidDimensions {
                 dims,
-                storage: StorageKind::I8
+                storage: StorageKind::I8, ..
             }) if dims == MAX_DIMS_I8 + LANE_WIDTH_I8
         ));
         let saturated_product = i64::from(I8_LIMIT as i32) * i64::from(I8_LIMIT as i32);

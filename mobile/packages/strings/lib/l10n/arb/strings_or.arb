@@ -42,7 +42,7 @@
   "@contactSupport": {
     "description": "Contact support button label"
   },
-  "continueInMailApp": "ପାସୱାର୍ଡ ସଫଳପୂର୍ବକ ପରିବର୍ତ୍ତନ ହୋଇଛି",
+  "continueInMailApp": "ଇମେଲ ଆପ୍ଲିକେସନରେ ଜାରି ରଖନ୍ତୁ",
   "continueLabel": "ଜାରି ରଖ |",
   "@continueLabel": {
     "description": "Continue button label"
@@ -290,7 +290,7 @@
   "@thisDevice": {
     "description": "Label for current device"
   },
-  "thisWillLogYouOutOfTheFollowingDevice": "ଏହା ଆପଣଙ୍କୁ ଏହି ଡିଭାଇସରୁ ଲଗ ଆଉଟ କରିବ:",
+  "thisWillLogYouOutOfTheFollowingDevice": "ଏହା ଆପଣଙ୍କୁ ନିମ୍ନଲିଖିତ ଡିଭାଇସରୁ ଲଗ ଆଉଟ କରିବ:",
   "@thisWillLogYouOutOfTheFollowingDevice": {
     "description": "Warning message for logging out of another device"
   },

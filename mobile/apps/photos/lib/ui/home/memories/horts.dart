@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class PhaseOffset extends Animatable<double> {
   const PhaseOffset(this.offset) : assert(offset >= 0 && offset < 1);
@@ -37,7 +37,7 @@ class _HortsState extends State<Horts> with SingleTickerProviderStateMixin {
         TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 1),
       ]),
     );
-    _controller.repeat();
+    _controller.forward();
   }
 
   @override

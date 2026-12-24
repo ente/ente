@@ -1,0 +1,1 @@
+- Fixed watch sync for single-character secrets. Tap the skipped account count in Watch settings to see which accounts were left out.

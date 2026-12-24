@@ -1,0 +1,1 @@
+- On iOS, Ente Auth now suggests codes only for websites you add under Edit → Autofill suggestions.

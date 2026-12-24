@@ -54,7 +54,7 @@ The desktop apps auto-update on macOS, Linux, and Windows, so once installed you
 
 No sign-in is required, and setting up packs or notes is optional. Each app keeps a sidebar of your previous chat sessions on the left, grouped by recency. Start a new chat at any time from the sidebar.
 
-You can attach images and, on iOS and Android, dictate your message instead of typing. Learn more in [Features](/ensu/features/).
+You can attach images and, in the iOS, Android, and desktop apps, dictate your message instead of typing. Learn more in [Features](/ensu/features/).
 
 ## What to try
 

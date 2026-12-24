@@ -19,6 +19,7 @@ import (
 	"github.com/ente/museum/pkg/utils/crypto"
 	timeUtil "github.com/ente/museum/pkg/utils/time"
 	"github.com/gin-gonic/gin"
+	"github.com/spf13/viper"
 )
 
 func TestShouldSwallowSendOTTDisclosureErrorAfterLimiter(t *testing.T) {
@@ -198,7 +199,7 @@ func TestSendEmailOTTDoesNotStoreOTTWhenDisclosureErrorSwallowed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to hash email: %v", err)
 	}
-	otts, err := userAuthRepo.GetValidOTTs(emailHash, ente.Photos)
+	otts, _, err := userAuthRepo.GetRecentOTTs(emailHash, ente.Photos)
 	if err != nil {
 		t.Fatalf("failed to get valid otts: %v", err)
 	}
@@ -227,7 +228,7 @@ func TestSendEmailOTTBlockedBySendLimiterDoesNotStoreOTT(t *testing.T) {
 		return time.UnixMicro(now)
 	})
 	const ip = "198.51.100.10"
-	for i := 0; i < ottSendElevatedThreshold-1; i++ {
+	for i := range ottSendElevatedThreshold - 1 {
 		decision := limiter.Allow(fmt.Sprintf("203.0.113.%d", i))
 		if !decision.allowed || decision.alert == ottSendSevereAlert {
 			t.Fatalf("seed request %d decision=%+v, want allowed without severe activation", i, decision)
@@ -268,7 +269,7 @@ func TestSendEmailOTTBlockedBySendLimiterDoesNotStoreOTT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to hash email: %v", err)
 	}
-	otts, err := userAuthRepo.GetValidOTTs(emailHash, ente.Photos)
+	otts, _, err := userAuthRepo.GetRecentOTTs(emailHash, ente.Photos)
 	if err != nil {
 		t.Fatalf("failed to get valid otts: %v", err)
 	}
@@ -291,7 +292,7 @@ func TestSendEmailOTTActiveCapDoesNotTouchSendLimiter(t *testing.T) {
 		t.Fatalf("failed to hash email: %v", err)
 	}
 	userAuthRepo := &repo.UserAuthRepository{DB: db}
-	for i := 0; i < OTTActiveCodeLimit; i++ {
+	for i := range OTTActiveCodeLimit {
 		err := userAuthRepo.AddOTT(
 			emailHash,
 			ente.Photos,
@@ -301,6 +302,11 @@ func TestSendEmailOTTActiveCapDoesNotTouchSendLimiter(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to seed active OTT %d: %v", i, err)
 		}
+	}
+	twoHours := (2 * time.Hour).Microseconds()
+	if _, err := db.Exec(`UPDATE otts SET creation_time = creation_time - $2, expiration_time = expiration_time - $2 WHERE email_hash = $1`,
+		emailHash, twoHours); err != nil {
+		t.Fatalf("failed to age seeded OTTs: %v", err)
 	}
 
 	limiter := NewOTTSendLimiter()
@@ -325,6 +331,81 @@ func TestSendEmailOTTActiveCapDoesNotTouchSendLimiter(t *testing.T) {
 	}
 	if got := len(limiter.ipNextAllowed); got != 0 {
 		t.Fatalf("active-code-cap failure should not affect IP cooldowns, got %d", got)
+	}
+}
+
+func TestSendEmailOTTResendCooldown(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() {
+		testutil.ResetTables(t, db)
+	})
+
+	const email = "resend-cooldown@example.com"
+	emailHash, err := crypto.GetHash(email, testutil.HashingKey())
+	if err != nil {
+		t.Fatalf("failed to hash email: %v", err)
+	}
+	userAuthRepo := &repo.UserAuthRepository{DB: db}
+	controller := &UserController{
+		UserRepo: &repo.UserRepository{
+			DB:                  db,
+			SecretEncryptionKey: testutil.SecretEncryptionKey(),
+			HashingKey:          testutil.HashingKey(),
+		},
+		UserAuthRepo:   userAuthRepo,
+		HashingKey:     testutil.HashingKey(),
+		OTTSendLimiter: NewOTTSendLimiter(),
+	}
+	send := func(code string, wantStored int) {
+		t.Helper()
+		controller.HardCodedOTT = HardCodedOTT{Emails: []HardCodedOTTEmail{{Email: email, Value: code}}}
+		if err := controller.SendEmailOTT(newSendOTTTestContext(), email, ente.SignUpOTTPurpose, false); err != nil {
+			t.Fatalf("SendEmailOTT with %s failed: %v", code, err)
+		}
+		otts, _, err := userAuthRepo.GetRecentOTTs(emailHash, ente.Photos)
+		if err != nil || len(otts) != wantStored {
+			t.Fatalf("after sending %s stored = (%v, %v), want %d codes", code, otts, err, wantStored)
+		}
+	}
+
+	send("111111", 1)
+	send("222222", 1)
+	if _, err := db.Exec(`UPDATE otts SET creation_time = creation_time - $2 WHERE email_hash = $1`,
+		emailHash, (26 * time.Second).Microseconds()); err != nil {
+		t.Fatalf("failed to age OTT: %v", err)
+	}
+	send("333333", 2)
+}
+
+func TestRemoveExpiredOTTsKeepsCodesForADay(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() {
+		testutil.ResetTables(t, db)
+	})
+
+	const emailHash = "cleanup-hash"
+	userAuthRepo := &repo.UserAuthRepository{DB: db}
+	ages := map[string]time.Duration{"000001": 2 * time.Hour, "000002": 25 * time.Hour}
+	for ott, age := range ages {
+		if err := userAuthRepo.AddOTT(emailHash, ente.Photos, ott, timeUtil.Microseconds()); err != nil {
+			t.Fatalf("failed to seed OTT %s: %v", ott, err)
+		}
+		if _, err := db.Exec(`UPDATE otts SET creation_time = creation_time - $3, expiration_time = expiration_time - $3 WHERE email_hash = $1 AND ott = $2`,
+			emailHash, ott, age.Microseconds()); err != nil {
+			t.Fatalf("failed to age OTT %s: %v", ott, err)
+		}
+	}
+
+	if err := userAuthRepo.RemoveExpiredOTTs(); err != nil {
+		t.Fatalf("RemoveExpiredOTTs failed: %v", err)
+	}
+	var remaining string
+	if err := db.QueryRow(`SELECT string_agg(ott, ',') FROM otts WHERE email_hash = $1`, emailHash).Scan(&remaining); err != nil || remaining != "000001" {
+		t.Fatalf("remaining OTTs = (%q, %v), want 000001", remaining, err)
 	}
 }
 
@@ -361,7 +442,7 @@ func TestSendEmailOTTReturnsValidOTTLookupError(t *testing.T) {
 		t.Fatalf("SendEmailOTT error = %v, want database is closed", err)
 	}
 	if got := len(limiter.attempts); got != 0 {
-		t.Fatalf("GetValidOTTs failure should not affect limiter attempts, got %d", got)
+		t.Fatalf("GetRecentOTTs failure should not affect limiter attempts, got %d", got)
 	}
 }
 
@@ -376,6 +457,54 @@ func TestSendEmailOTTGlobalBlockShortCircuits(t *testing.T) {
 	err := controller.SendEmailOTT(newSendOTTTestContext(), "global-block@example.com", ente.SignUpOTTPurpose, false)
 	if !errors.Is(err, ente.ErrTooManyBadRequest) {
 		t.Fatalf("SendEmailOTT error = %v, want %v", err, ente.ErrTooManyBadRequest)
+	}
+}
+
+func TestSendEmailOTTBypassesSendLimiterWhenDisabledLocally(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() {
+		testutil.ResetTables(t, db)
+	})
+
+	t.Setenv("ENVIRONMENT", "local")
+	viper.Set("internal.disable-rate-limit", true)
+	t.Cleanup(func() {
+		viper.Set("internal.disable-rate-limit", false)
+	})
+
+	controller := &UserController{
+		UserRepo: &repo.UserRepository{
+			DB:                  db,
+			SecretEncryptionKey: testutil.SecretEncryptionKey(),
+			HashingKey:          testutil.HashingKey(),
+		},
+		UserAuthRepo:      &repo.UserAuthRepository{DB: db},
+		HashingKey:        testutil.HashingKey(),
+		DiscordController: newSendOTTTestDiscordController(),
+		OTTSendLimiter:    NewOTTSendLimiter(),
+		HardCodedOTT: HardCodedOTT{
+			LocalDomainSuffix: "@example.org",
+			LocalDomainValue:  "123456",
+		},
+	}
+
+	for i := range ottSendElevatedThreshold + 5 {
+		email := fmt.Sprintf("user-%d@example.org", i)
+		if err := controller.SendEmailOTT(newSendOTTTestContextWithIP("127.0.0.1"), email, ente.SignUpOTTPurpose, false); err != nil {
+			t.Fatalf("SendEmailOTT(%q) failed on iteration %d: %v", email, i, err)
+		}
+		if i >= ottSendElevatedThreshold {
+			emailHash, err := crypto.GetHash(email, controller.HashingKey)
+			if err != nil {
+				t.Fatalf("failed to hash email %q: %v", email, err)
+			}
+			otts, _, err := controller.UserAuthRepo.GetRecentOTTs(emailHash, ente.Photos)
+			if err != nil || len(otts) != 1 || otts[0] != "123456" {
+				t.Fatalf("GetRecentOTTs(%q) = (%v, %v), want ([123456], nil)", email, otts, err)
+			}
+		}
 	}
 }
 

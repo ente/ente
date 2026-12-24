@@ -1,5 +1,5 @@
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/models/memories/smart_memory.dart";
 import "package:photos/theme/colors.dart";

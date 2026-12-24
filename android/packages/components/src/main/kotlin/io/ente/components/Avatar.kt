@@ -67,14 +67,14 @@ public enum class AvatarSize(
     Small(20.dp, 1.dp, EnteTypography.avatarSmall),
     Regular(24.dp, 1.dp, EnteTypography.mini),
     Medium(28.dp, 1.dp, EnteTypography.mini),
-    Large(32.dp, 2.dp, EnteTypography.mini),
-    Contact(56.dp, 2.dp, EnteTypography.heading2),
+    Large(40.dp, 2.dp, EnteTypography.bodyBold),
+    Contact(64.dp, 2.dp, EnteTypography.heading2),
 }
 
 private fun avatarColors(palette: Palette) =
     listOf(
         palette.caution,
-        palette.primary,
+        palette.primaryDark,
         Color(0xFFF24822),
         Color(0xFFDF61BB),
         Color(0xFF9610D6),

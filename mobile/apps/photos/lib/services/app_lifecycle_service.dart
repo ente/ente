@@ -11,6 +11,7 @@ class AppLifecycleService {
   final _logger = Logger("AppLifecycleService");
 
   bool isForeground = false;
+  DateTime foregroundedAt = DateTime.now();
   MediaExtentionAction mediaExtensionAction = MediaExtentionAction(
     action: IntentAction.main,
   );
@@ -33,6 +34,7 @@ class AppLifecycleService {
   void onAppInForeground(String reason) {
     _logger.info("App in foreground via $reason");
     isForeground = true;
+    foregroundedAt = DateTime.now();
   }
 
   void onAppInBackground(String reason) {

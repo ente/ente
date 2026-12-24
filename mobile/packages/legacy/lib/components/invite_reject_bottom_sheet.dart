@@ -1,6 +1,6 @@
 import "package:ente_ui/components/base_bottom_sheet.dart";
 import "package:ente_ui/theme/ente_theme.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<T?> showEmailSheet<T>(
   BuildContext context, {

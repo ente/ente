@@ -6,14 +6,24 @@ data class WhatsNewEntry(
 )
 
 object WhatsNewContent {
-    const val VERSION: Int = 4
+    const val VERSION: Int = 5
 
     val entries: List<WhatsNewEntry> =
         listOf(
             WhatsNewEntry(
-                title = "Faster on all devices",
+                title = "Your To Do list",
                 description =
-                    "Ensu is now way faster when it comes to responses. You no longer need to wait minutes for your answers.",
-            )
+                    "Add tasks with due dates, review your list, and mark tasks done in chat.",
+            ),
+            WhatsNewEntry(
+                title = "Background replies",
+                description =
+                    "Ask a question, switch apps, and read the answer right from your notification.",
+            ),
+            WhatsNewEntry(
+                title = "Live dictation",
+                description =
+                    "Speak, watch your words appear, then edit before sending. Requires over 4 GB of RAM.",
+            ),
         )
 }

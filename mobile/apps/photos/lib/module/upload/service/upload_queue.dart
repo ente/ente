@@ -42,7 +42,7 @@ class UploadQueue {
     }
 
     final completer = Completer<EnteFile>();
-    final item = UploadQueueItem(file, collectionID, completer);
+    final item = UploadQueueItem(localID, file, collectionID, completer);
     _items[localID] = item;
     _backupItems[localID] = BackupItem(
       status: BackupItemStatus.inQueue,
@@ -111,7 +111,7 @@ class UploadQueue {
       _activeVideoUploads++;
     }
     _setBackupStatus(
-      pendingItem.file.localID!,
+      pendingItem.localID,
       pendingItem,
       BackupItemStatus.uploading,
     );
@@ -126,20 +126,18 @@ class UploadQueue {
   }
 
   void complete(UploadQueueItem item, EnteFile uploadedFile) {
-    final localID = item.file.localID!;
+    final localID = item.localID;
     if (!identical(_items[localID], item)) {
       return;
     }
     _items.remove(localID);
     _resetSessionUploadCountIfEmpty();
     item.completer.complete(uploadedFile);
-    _backupItems.remove(localID);
-    _backupOwners.remove(localID);
-    _notifyBackupItemsChanged(removedLocalIDs: {localID});
+    _removeBackupItem(localID);
   }
 
   Future<EnteFile> moveToBackground(UploadQueueItem item) {
-    final localID = item.file.localID!;
+    final localID = item.localID;
     if (!identical(_items[localID], item)) {
       return item.completer.future;
     }
@@ -149,21 +147,29 @@ class UploadQueue {
   }
 
   void fail(UploadQueueItem item, Object error) {
-    final localID = item.file.localID!;
+    final localID = item.localID;
     if (!identical(_items[localID], item)) {
       return;
     }
     _items.remove(localID);
     _resetSessionUploadCountIfEmpty();
     item.completer.completeError(error);
-    _setBackupStatus(localID, item, BackupItemStatus.retry, error: error);
+    markBackupForRetry(item, localID, error);
+  }
+
+  Future<EnteFile>? foregroundUpload(String localID) {
+    final item = _items[localID];
+    if (item == null || item._status != _UploadStatus.inProgress) {
+      return null;
+    }
+    return item.completer.future;
   }
 
   Object? backupOwner(String localID) => _backupOwners[localID];
 
   void markBackupUploading(Object owner, String localID) {
     if (_backupItems[localID]?.status != BackupItemStatus.uploading) {
-      _setBackupStatusIfOwned(localID, owner, BackupItemStatus.uploading);
+      _setBackupStatus(localID, owner, BackupItemStatus.uploading);
     }
   }
 
@@ -173,19 +179,15 @@ class UploadQueue {
     }
     if (_items.containsKey(localID)) {
       _setBackupStatus(localID, owner, BackupItemStatus.uploaded);
-    } else if (_backupItems.remove(localID) != null) {
-      _backupOwners.remove(localID);
-      _notifyBackupItemsChanged(removedLocalIDs: {localID});
+    } else {
+      _removeBackupItem(localID);
     }
   }
 
   void markBackupForRetry(Object owner, String localID, Object error) {
-    _setBackupStatusIfOwned(
-      localID,
-      owner,
-      BackupItemStatus.retry,
-      error: error,
-    );
+    if (identical(_backupOwners[localID], owner)) {
+      _markBackupsForRetry([localID], error);
+    }
   }
 
   void updateBackupProgress(
@@ -212,71 +214,73 @@ class UploadQueue {
     _notifyBackupItemsChanged(upserts: {localID: updatedItem});
   }
 
+  void resetBackupProgress(Object owner, String localID) {
+    final item = _backupItems[localID];
+    if (!identical(_backupOwners[localID], owner) ||
+        item == null ||
+        item.status != BackupItemStatus.uploading) {
+      return;
+    }
+    final updatedItem = item.withUploadProgress(0);
+    _backupItems[localID] = updatedItem;
+    _notifyBackupItemsChanged(upserts: {localID: updatedItem});
+  }
+
   List<UploadQueueItem> get backgroundItems => _items.values
       .where((item) => item._status == _UploadStatus.inBackground)
       .toList();
 
+  void _removeBackupItem(String localID) {
+    if (_backupItems.remove(localID) == null) {
+      return;
+    }
+    _backupOwners.remove(localID);
+    _notifyBackupItemsChanged(removedLocalIDs: {localID});
+  }
+
   void _removePendingUploads(List<String> localIDs, Error reason) {
+    for (final localID in localIDs) {
+      _items.remove(localID)?.completer.completeError(reason);
+    }
+    _markBackupsForRetry(localIDs, reason);
+  }
+
+  void _markBackupsForRetry(List<String> localIDs, Object error) {
     if (localIDs.isEmpty) {
       return;
     }
     final upserts = <String, BackupItem>{};
+    final removedLocalIDs = <String>{};
     for (final localID in localIDs) {
-      _items.remove(localID)?.completer.completeError(reason);
-      final updatedItem = _setBackupStatusWithoutNotification(
-        localID,
-        _backupOwners[localID]!,
-        BackupItemStatus.retry,
-        error: reason,
-      );
-      if (updatedItem != null) {
-        upserts[localID] = updatedItem;
+      final item = _backupItems[localID];
+      if (item == null) {
+        continue;
+      }
+      if ((item.file.localID ?? '').isEmpty) {
+        _backupItems.remove(localID);
+        _backupOwners.remove(localID);
+        removedLocalIDs.add(localID);
+      } else {
+        final retry = item.withStatus(BackupItemStatus.retry, error: error);
+        _backupItems[localID] = retry;
+        upserts[localID] = retry;
       }
     }
-    _notifyBackupItemsChanged(upserts: upserts);
-  }
-
-  void _setBackupStatus(
-    String localID,
-    Object owner,
-    BackupItemStatus status, {
-    Object? error,
-  }) {
-    final updatedItem = _setBackupStatusWithoutNotification(
-      localID,
-      owner,
-      status,
-      error: error,
-    );
-    if (updatedItem != null) {
-      _notifyBackupItemsChanged(upserts: {localID: updatedItem});
+    if (upserts.isNotEmpty || removedLocalIDs.isNotEmpty) {
+      _notifyBackupItemsChanged(
+        upserts: upserts,
+        removedLocalIDs: removedLocalIDs,
+      );
     }
   }
 
-  void _setBackupStatusIfOwned(
-    String localID,
-    Object owner,
-    BackupItemStatus status, {
-    Object? error,
-  }) {
+  void _setBackupStatus(String localID, Object owner, BackupItemStatus status) {
     if (!identical(_backupOwners[localID], owner)) {
       return;
     }
-    _setBackupStatus(localID, owner, status, error: error);
-  }
-
-  BackupItem? _setBackupStatusWithoutNotification(
-    String localID,
-    Object owner,
-    BackupItemStatus status, {
-    Object? error,
-  }) {
-    if (!identical(_backupOwners[localID], owner)) {
-      return null;
-    }
-    final updatedItem = _backupItems[localID]!.withStatus(status, error: error);
+    final updatedItem = _backupItems[localID]!.withStatus(status);
     _backupItems[localID] = updatedItem;
-    return updatedItem;
+    _notifyBackupItemsChanged(upserts: {localID: updatedItem});
   }
 
   void _notifyBackupItemsChanged({
@@ -312,8 +316,9 @@ class UploadQueueRequest {
 enum UploadQueueDisposition { added, sameCollection, otherCollection }
 
 class UploadQueueItem {
-  UploadQueueItem(this.file, this.collectionID, this.completer);
+  UploadQueueItem(this.localID, this.file, this.collectionID, this.completer);
 
+  final String localID;
   final EnteFile file;
   final int collectionID;
   final Completer<EnteFile> completer;

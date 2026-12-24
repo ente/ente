@@ -6,7 +6,7 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CoachMarkWidget extends StatelessWidget {
   const CoachMarkWidget({super.key});
@@ -40,41 +40,44 @@ class CoachMarkWidget extends StatelessWidget {
                       color: colors.backgroundBase,
                       borderRadius: BorderRadius.circular(Radii.sheet),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: colors.primaryLight,
-                            shape: BoxShape.circle,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: colors.primaryLight,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.touch_app_outlined,
+                              size: IconSizes.medium,
+                              color: colors.primary,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.touch_app_outlined,
-                            size: IconSizes.medium,
-                            color: colors.primary,
+                          const SizedBox(height: Spacing.lg),
+                          Text(
+                            PlatformDetector.isDesktop()
+                                ? l10n.hintForDesktop
+                                : l10n.hintForMobile,
+                            textAlign: TextAlign.center,
+                            style: TextStyles.bodyBold.copyWith(
+                              color: colors.textBase,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: Spacing.lg),
-                        Text(
-                          PlatformDetector.isDesktop()
-                              ? l10n.hintForDesktop
-                              : l10n.hintForMobile,
-                          textAlign: TextAlign.center,
-                          style: TextStyles.bodyBold.copyWith(
-                            color: colors.textBase,
+                          const SizedBox(height: Spacing.xl),
+                          Semantics(
+                            identifier: 'auth_code_coach_mark_dismiss',
+                            child: ButtonComponent(
+                              label: l10n.ok,
+                              onTap: _dismiss,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: Spacing.xl),
-                        Semantics(
-                          identifier: 'auth_code_coach_mark_dismiss',
-                          child: ButtonComponent(
-                            label: l10n.ok,
-                            onTap: _dismiss,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

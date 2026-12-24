@@ -16,10 +16,6 @@
   "@createMyAccount": {
     "description": "Create account button on the Photos onboarding screen"
   },
-  "dragToCompare": "Drag to compare",
-  "@dragToCompare": {
-    "description": "Hint under two photos of the same scene taken years apart, shown behind a draggable divider"
-  },
   "localGalleryPermissionDesc": "Grant permission to access and organise your photos with face recognition, processed entirely on your device.",
   "@localGalleryPermissionDesc": {
     "description": "Photo permission explanation shown during Local Gallery onboarding"
@@ -48,25 +44,20 @@
       }
     }
   },
-  "replay": "Replay",
-  "@replay": {
-    "description": "Button that plays a memory again from the start"
-  },
-  "thatWasYear": "That was {year}",
-  "@thatWasYear": {
-    "description": "Closing line of a memory that flips quickly through the photos of one year",
-    "placeholders": {
-      "year": {
-        "type": "int",
-        "example": "2023"
-      }
-    }
-  },
-  "thenAndNow": "Then and now",
+  "thenAndNow": "Then & now",
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
-  "thenAndNowInPlace": "{place}, then and now",
+  "thenAndNowYearsApart": "{count, plural, one{{count} year apart} other{{count} years apart}}",
+  "@thenAndNowYearsApart": {
+    "description": "Time between the two photos in a Then & now memory",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "thenAndNowInPlace": "{place}, then & now",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
     "placeholders": {
@@ -104,6 +95,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
+  "accountsWithoutTags": "Accounts without tags",
   "actionNotSupportedForSharedFiles": "{count, plural, one{Action is not supported for {count} shared file} other{Action is not supported for {count} shared files}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
@@ -441,6 +433,10 @@
       }
     }
   },
+  "authStartupErrorMessage": "Ente Auth ran into an error while starting up. Please try again, or copy the error details and send them to support@ente.com if the problem continues.",
+  "authStartupErrorTitle": "Couldn't start Ente Auth",
+  "authStartupKeyringErrorMessage": "Ente Auth couldn't access your system keyring. Unlock or start your keyring service (such as GNOME Keyring or KWallet), or check whichever app provides your desktop secret service, then try again.",
+  "authStartupRetryFailed": "Still couldn't start. Please try again.",
   "authToChangeEmailVerificationSetting": "Please authenticate to change email verification",
   "authToChangeLockscreenSetting": "Please authenticate to change lockscreen setting",
   "authToChangeYourEmail": "Please authenticate to change your email",
@@ -482,6 +478,7 @@
   "autoUploadFromThisDeviceFolder": "Auto-upload from this device folder",
   "autumnColors": "Autumn splendor",
   "babySmiles": "Baby smiles",
+  "backedUp": "Backed up",
   "backedUpAutomatically": "Backed up automatically",
   "backedUpFolders": "Backed up folders",
   "background": "Background",
@@ -561,7 +558,6 @@
   "blockLegacyKitRecoveryMessage": "Block the current recovery attempt\nNote that they can start a new recovery attempt",
   "blog": "Blog",
   "blurred": "Blurred",
-  "bothIssuerAndAccountCanNotBeEmpty": "Both issuer and account can not be empty",
   "bringYourFamilyAlong": "Bring your family along",
   "browseHelpPages": "Browse help pages",
   "brushColor": "Brush color",
@@ -694,6 +690,7 @@
   "clearBackupPassword": "Clear backup password",
   "clearCaches": "Clear caches",
   "clearingTrash": "Clearing trash...",
+  "clearSearch": "Clear search",
   "clearSelection": "Clear selection",
   "clickToInstallOurBestVersionYet": "Click to install our best version yet",
   "close": "Close",
@@ -854,7 +851,10 @@
     "description": "Button to copy email address to clipboard"
   },
   "copyEmbedHtml": "Copy embed HTML",
+  "copyErrorDetails": "Copy error details",
   "copyLink": "Copy link",
+  "copyPageText": "Copy page text",
+  "copyText": "Copy text",
   "copypasteThisCodentoYourAuthenticatorApp": "Copy-paste this code\nto your authenticator app",
   "couldNotBackUpTryLater": "We could not backup your data.\nWe will retry later.",
   "couldNotFreeUpSpace": "Could not free up space",
@@ -874,6 +874,7 @@
   "@couldNotLoadSelectedPhoto": {
     "description": "Toast when the selected contact photo cannot be loaded"
   },
+  "couldNotLoadUploads": "Could not load guest uploads",
   "couldNotOpenFile": "Could not open item: {error}",
   "@couldNotOpenFile": {
     "description": "Error message when item cannot be opened",
@@ -884,6 +885,7 @@
       }
     }
   },
+  "couldNotStartPictureInPicture": "Could not start picture in picture",
   "couldNotUpdateSubscription": "Could not update subscription",
   "count": "Count",
   "cozyCafes": "Cozy cafe corners",
@@ -977,6 +979,42 @@
   "deleteAlbum": "Delete album",
   "deleteAlbumDialog": "Also delete the photos (and videos) present in this album from <bold>all</bold> other albums they are part of?",
   "deleteAlbumQuestion": "Delete this album?",
+  "requireApproval": "Require approval",
+  "requireApprovalDescription": "The album owner and admins review public-link uploads",
+  "turnOffApprovalQuestion": "Turn off approval?",
+  "turnOffApprovalWarning": "New uploads will appear right away. Uploads still waiting for review stay hidden until you turn approval on again.",
+  "turnOffApproval": "Turn off approval",
+  "reviewUploads": "Review uploads",
+  "approve": "Approve",
+  "reject": "Reject",
+  "refreshUploads": "Refresh uploads",
+  "noPhotosToReview": "No photos to review",
+  "newUploadsAppearHere": "New uploads will appear here.",
+  "backToAlbum": "Back to album",
+  "reviewChoices": "Review choices",
+  "reviewRejections": "Review rejections",
+  "reviewQueuedRejections": "{count, plural, one{{count} photo queued for rejection. Review your choice before deleting it.} other{{count} photos queued for rejection. Review your choices before deleting them.}}",
+  "approvingPhotos": "Approving {count, plural, one{{count} photo} other{{count} photos}}…",
+  "photosApproved": "Photos approved",
+  "photosRejected": "Photos rejected",
+  "photosReviewed": "Photos reviewed",
+  "continueReview": "Continue review",
+  "approvePhotosQuestion": "Approve {count, plural, one{{count} photo} other{{count} photos}}?",
+  "approvePhotos": "Approve {count, plural, one{{count} photo} other{{count} photos}}",
+  "rejectPhotosQuestion": "Reject {count, plural, one{{count} photo} other{{count} photos}}?",
+  "rejectPhotos": "Reject {count, plural, one{{count} photo} other{{count} photos}}",
+  "finishThisReview": "Finish this review?",
+  "reviewChoiceCounts": "{approveCount} to approve, {rejectCount} to reject",
+  "@reviewChoiceCounts": {"placeholders": {"approveCount": {"type": "int"}, "rejectCount": {"type": "int"}}},
+  "reviewCompletedCounts": "{approveCount} approved, {rejectCount} rejected",
+  "@reviewCompletedCounts": {"placeholders": {"approveCount": {"type": "int"}, "rejectCount": {"type": "int"}}},
+  "reviewOwnerRejectionRecovery": "{count, plural, one{You can restore this photo from Trash.} other{You can restore these photos from Trash.}}",
+  "reviewAdminRejectionRecovery": "{count, plural, one{The album owner can restore this photo from Trash.} other{The album owner can restore these photos from Trash.}}",
+  "reviewApprovedPhotosPublishNotice": "{count, plural, one{{count} approved photo will also be published.} other{{count} approved photos will also be published.}}",
+  "reviewOwnerTrashRecovery": "You can restore them from Trash in the app.",
+  "reviewAdminTrashRecovery": "The owner can restore them from Trash in the app.",
+  "reviewApprovalVisibility": "{count, plural, one{This photo} other{These {count} photos}} will be visible to everyone with access to {albumName}.",
+  "@reviewApprovalVisibility": {"placeholders": {"count": {"type": "int"}, "albumName": {"type": "String"}}},
   "deleteAlbumsDialogBody": "This will delete all empty albums. This is useful when you want to reduce the clutter in your album list.",
   "deleteAll": "Delete all",
   "deleteCodeAuthMessage": "Authenticate to delete code",
@@ -1149,7 +1187,6 @@
   "devicePickerLimitedAccess": "Showing the photos you allowed",
   "devicePickerPermissionHint": "To add photos and videos to this album, allow access in settings.",
   "devicePickerSelectionChanged": "Some selected items couldn't be found. Check your selection and try again.",
-  "didYouKnow": "Did you know?",
   "digits": "Digits",
   "disableBackup": "Disable backup",
   "disableDownloadWarningBody": "Viewers can still take screenshots or save a copy of your photos using external tools",
@@ -1330,6 +1367,7 @@
   "editsToLocationWillOnlyBeSeenWithinEnte": "Edits to location will only be seen within Ente",
   "editStorageLimit": "Edit storage limit",
   "editTag": "Edit tag",
+  "editTags": "Edit tags",
   "editTime": "Edit time",
   "eligible": "eligible",
   "email": "Email",
@@ -1435,6 +1473,7 @@
   },
   "enterAlbumName": "Enter album name",
   "enterAnEmailAddress": "Enter an email address",
+  "enterAnIssuerOrAccount": "Enter an issuer or account",
   "enterAppLockPassword": "Enter app lock password",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -1443,6 +1482,7 @@
   "@enterAppLockPin": {
     "description": "Enter App lock PIN prompt for lock screen"
   },
+  "enterASecretKey": "Enter a secret key",
   "enterAValidEmailAddress": "Enter a valid email address",
   "enterCode": "Enter code",
   "enterCodeDescription": "Enter the code provided by your friend to claim free storage for both of you",
@@ -1591,7 +1631,7 @@
       },
       "now": {
         "type": "String",
-        "description": "The localized word for now, rendered in a handwritten style. Keep this placeholder rather than writing the word directly."
+        "description": "The localized word for now, styled like the year numbers. Keep this placeholder rather than writing the word directly."
       }
     }
   },
@@ -1612,6 +1652,7 @@
     "description": "Fallback message when the Memory Lane cannot be displayed yet"
   },
   "faceThumbnailGenerationFailed": "Unable to generate face thumbnails",
+  "failed": "Failed",
   "failedToApplyCode": "Failed to apply code",
   "failedToCancel": "Failed to cancel",
   "failedToDecrypt2FASExport": "Failed to decrypt 2FAS export",
@@ -1705,7 +1746,6 @@
     "description": "FAQ link label"
   },
   "faqs": "FAQs",
-  "fasterUploads": "Faster uploads",
   "favorite": "Favorite",
   "feastingWithThem": "Feasting with {name}",
   "@feastingWithThem": {
@@ -1940,6 +1980,7 @@
   "gettingReady": "Getting ready",
   "gettingStarted": "Getting started",
   "gettingStartedDesc": "Install Locker, create an account, and save your first item",
+  "gettingYourPhotosReady": "Getting your photos ready",
   "giveUsAStarOnGithub": "Give us a star on GitHub",
   "goldenHourPortraits": "Golden hour faces",
   "googlePlayId": "Google Play ID",
@@ -1974,6 +2015,10 @@
   "hearUsWhereOptionalTitle": "How did you hear about Ente? (optional)",
   "@hearUsWhereOptionalTitle": {
     "description": "Title asking how user heard about Ente"
+  },
+  "hearUsWhereOtherHint": "Tell us where",
+  "@hearUsWhereOtherHint": {
+    "description": "Placeholder of the text field for typing where the user heard about Ente"
   },
   "hearUsWhereTitle": "How did you hear about Ente?",
   "help": "Help",
@@ -2176,6 +2221,7 @@
   "invalidQRCode": "Invalid QR code",
   "invalidRecoveryKey": "The recovery key you entered is not valid. Please make sure it contains 24 words, and check the spelling of each.\n\nIf you entered an older recovery code, make sure it is 64 characters long, and check each of them.",
   "invalidReferralCode": "Invalid code",
+  "invalidSecretKey": "Invalid secret key",
   "invite": "Invite",
   "inviteLimitReached": "You've added 5 invites. Remove one to add another",
   "inviteMembers": "Invite members",
@@ -2243,9 +2289,12 @@
   "@keep": {
     "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
   },
-  "keepEnteOpenUntilVideoIsReady": "Keep Ente open until your video is ready",
   "keepOffline": "Keep offline",
   "keepPhotos": "Keep photos",
+  "keepTheAppOpenUntilVideoIsReady": "Keep the app open until your video is ready",
+  "@keepTheAppOpenUntilVideoIsReady": {
+    "description": "Shown under 'Creating your video' while a memory is being turned into a video to share. The video is made on the device, so the person needs to stay in the app until it is ready. 'The app' means Ente Photos."
+  },
   "kiloMeterUnit": "km",
   "lakeside": "Lakeside calm",
   "language": "Language",
@@ -2485,6 +2534,16 @@
   "linkCopiedToClipboard": "Link copied to clipboard",
   "linkDeletedSuccessfully": "Link deleted successfully",
   "linkDeviceLimit": "Device limit",
+  "linkDeviceLimitFreePlan": "Your free plan supports up to 10 devices per link.",
+  "linkDeviceLimitPaidPlanRequired": "Needs a paid Ente Photos plan",
+  "linkDeviceLimitRenewPlan": "Renew your Ente Photos plan to change this device limit.",
+  "linkDeviceLimitUpgrade": "Allow more devices with a paid {plan}.",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "Ente Photos plan",
   "linkEnabled": "Enabled",
   "linkExpired": "Expired",
   "linkExpiresOn": "Link will expire on {expiryTime}",
@@ -2506,31 +2565,6 @@
   "loadingGallery": "Loading gallery...",
   "loadingModel": "Downloading models...",
   "loadingYourPhotos": "Loading your photos...",
-  "loadMessage1": "You can share your subscription with your family",
-  "loadMessage2": "We have preserved over {memoriesCountInMillions} million memories so far",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "We keep 3 copies of your data, one in an underground fallout shelter",
-  "loadMessage4": "All our apps are open source",
-  "loadMessage5": "Our source code and cryptography have been externally audited",
-  "loadMessage6": "You can share links to your albums with your loved ones",
-  "loadMessage7": "Our mobile apps run in the background to encrypt and backup any new photos you click",
-  "loadMessage8": "{webUrl} has a slick uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We use Xchacha20Poly1305 to safely encrypt your data",
   "localBackupDailyManualCopy": "Creates one local backup per day when you open the app. Use \"Backup now\" to run a manual backup. Backups are retained up to 5 files.",
   "localBackupSidebarTitle": "Local backup",
   "localGallery": "Local gallery",
@@ -2612,6 +2646,8 @@
   "@magic": {
     "description": "Section header for magic search results"
   },
+  "makeAPhotobook": "Make a photobook",
+  "makeYourBook": "Make your book",
   "manageDeviceStorage": "Manage device cache",
   "manageDeviceStorageDesc": "Review and clear local storage",
   "manageFamily": "Manage family",
@@ -2654,6 +2690,7 @@
   "memoriesReadyNotificationTitle": "Rediscover your memories ✨",
   "memoriesReadyNotificationBody": "Curated for you, on your phone",
   "memoriesWidgetDesc": "Select the kinds of memories you want to see on your home screen.",
+  "memoryCollage": "Memory collage",
   "memoryCount": "{count, plural, =0{no memories} one{{formattedCount} memory} other{{formattedCount} memories}}",
   "@memoryCount": {
     "description": "The text to display the number of memories",
@@ -2685,6 +2722,10 @@
   },
   "memoryLink": "Memory link",
   "memoryShareLinkDescription": "This link will automatically expire in 7 days.",
+  "memoryVideoEndCardHeadline": "Memories worth keeping",
+  "@memoryVideoEndCardHeadline": {
+    "description": "Ente tagline on the closing card of an exported Memories video."
+  },
   "merchandise": "Merchandise",
   "merge": "Merge",
   "mergedPhotos": "Merged photos",
@@ -2850,7 +2891,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "next",
+  "nextTotpTitle": "Next",
   "nHours": "{count} hours",
   "@nHours": {
     "placeholders": {
@@ -2965,6 +3006,7 @@
   "nothingToSeeHere": "Nothing to see here",
   "nothingToCleanUp": "Nothing to clean up",
   "nothingToTidyUpHere": "Nothing to tidy up here",
+  "noUntaggedCodes": "All your codes have tags.",
   "notifications": "Notifications",
   "notificationNewActivity": "New activity",
   "notifyMe": "Notify me",
@@ -2986,12 +3028,13 @@
   "ocrModelsNetworkRequiredError": "Network connection required to download OCR models on first use",
   "ocrModelsPrepareFailed": "Could not prepare OCR models",
   "ocrNoTextDetected": "No text detected",
+  "ocrRecognizingText": "Recognizing text…",
   "of_": "of",
   "offlineEnableBackupTagLabel": "10 GB FREE!",
   "offlineFacesBannerSubtitle": "Sign up to tag people and easily find them later.",
   "offlineFacesBannerTitle": "Want to save these faces?",
   "offlineHomeSignupBannerAction": "Back up now",
-  "offlineHomeSignupBannerDescription": "Encrypted backups across 3 locations to keep your memories safe.",
+  "offlineHomeSignupBannerDescription": "Encrypted backups across 2 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineKeyUnavailableMessage": "Ente Auth cannot access the key for your offline codes.",
   "offlineModeWarning": "You have chosen to proceed without backups. Please take manual backups to make sure your codes are safe.",
@@ -3044,11 +3087,13 @@
   "openFile": "Open file",
   "openInAnotherApp": "Open in another app",
   "openLink": "Open link",
+  "openLogsFolder": "Open logs folder",
   "openSettings": "Open settings",
   "openstreetmapContributors": "OpenStreetMap contributors",
   "optionalAsShortAsYouLike": "Optional, as short as you like...",
   "organization": "Organization",
   "organizationDesc": "Collections, favorites, search, and ways to keep items organized",
+  "originals": "Originals",
   "orRemoveYourself": "Or remove yourself as {email}'s trusted contact",
   "@orRemoveYourself": {
     "description": "Text shown before remove contact button in ready state",
@@ -3057,6 +3102,10 @@
         "type": "String"
       }
     }
+  },
+  "orShare": "or share",
+  "@orShare": {
+    "description": "Divider label above the buttons that share originals or a video"
   },
   "otherDetectedFaces": "Other detected faces",
   "others": "Others",
@@ -3174,6 +3223,8 @@
     }
   },
   "pets": "Furry companions",
+  "photobookPreviewAddPhotos": "Add photos to preview your photobook",
+  "photobookPreviewCaption": "Your favorite moments, in a book",
   "photoGridSize": "Photo grid size",
   "photoLibraryAddPermissionRequired": "Ente needs permission to save photos and videos to Apple Photos. You can allow access in Settings.",
   "photoLibraryAddPermissionRestricted": "Photo Library access is restricted on this device.",
@@ -3231,6 +3282,7 @@
   "physicalRecordsDescription": "Save locations of real-world items.",
   "pickCenterPoint": "Pick center point",
   "picnicDays": "Picnic memories",
+  "pictureInPicture": "Picture in picture",
   "pin": "Pin",
   "pinLock": "Pin lock",
   "@pinLock": {
@@ -3675,6 +3727,14 @@
   },
   "reportAnIssue": "Report an issue",
   "requestAFeature": "Request a feature",
+  "resendCodeInSeconds": "Resend in {seconds}s",
+  "@resendCodeInSeconds": {
+    "placeholders": {
+      "seconds": {"type": "int"}
+    }
+  },
+  "tooManyCodeRequests": "Too many requests. Please try again later.",
+  "codeResent": "Code resent!",
   "resendCode": "Resend code",
   "resendInvite": "Resend invite",
   "reset": "Reset",
@@ -3951,6 +4011,7 @@
   "searchAllPeople": "Search all people",
   "searchAndDiscovery": "Search and discovery",
   "searchAndDiscoveryDesc": "Faces, locations, descriptions, and more",
+  "searchAuthCodes": "Search codes",
   "searchByAlbumNameHint": "Album name",
   "searchDiscoverEmptySection": "Images will be shown here once processing and syncing is complete",
   "searchEmptyDescription": "Try searching for something else.",
@@ -4053,7 +4114,6 @@
     }
   },
   "secret": "Secret",
-  "secretCanNotBeEmpty": "Secret can not be empty",
   "security": "Security",
   "securityDesc": "Encryption, recovery keys, app lock, and account protection",
   "seeAll": "See all",
@@ -4291,7 +4351,6 @@
   "setupYourLegacy": "Setup your Legacy",
   "share": "Share",
   "shareALink": "Share a link",
-  "shareAsVideo": "Share as video",
   "shareAnAlbum": "Share an album",
   "shareCodeEarnStorage": "Double your storage on Ente",
   "shareCodes": "Share codes",
@@ -4345,6 +4404,7 @@
     }
   },
   "shareNotSupportedForSharedFiles": "Share is not supported for shared files",
+  "sharePrivateLink": "Share private link",
   "shareStorageWith5Members": "Share storage with 5 members",
   "shareTextConfirmOthersVerificationID": "Hey, can you confirm that this is your ente.com verification ID: {verificationID}",
   "@shareTextConfirmOthersVerificationID": {
@@ -4441,6 +4501,7 @@
   "slideshow": "Slideshow",
   "slideshowSettings": "Slideshow settings",
   "smartMemories": "Smart memories",
+  "smartRouting": "Smart routing",
   "smartSuggestions": "Smart suggestions",
   "snowAdventures": "Winter adventures",
   "socialNotifications": "Likes and comments",
@@ -4568,6 +4629,20 @@
   "subscriptionLearnMore": "Learn more",
   "subscriptionCurrentPlan": "Current plan",
   "subscriptionFaqDescription": "Your questions, answered",
+  "subscriptionHelp": "Subscription help",
+  "subscriptionHelpEntryDescription": "Plans, billing, discounts",
+  "subscriptionHelpDescription": "Help with plans and billing",
+  "subscriptionHelpChangePlan": "Change or cancel plan",
+  "subscriptionHelpChangePlanDescription": "Upgrades, downgrades, renewals",
+  "subscriptionHelpSwitchFromAppStore": "Switch from App Store",
+  "subscriptionHelpSwitchFromAppStoreDescription": "Move billing to Ente",
+  "subscriptionHelpPaymentsAndRefunds": "Payments and refunds",
+  "subscriptionHelpPaymentsAndRefundsDescription": "Failed charges and refunds",
+  "subscriptionHelpPlanExpiry": "Plan expiry",
+  "subscriptionHelpPlanExpiryDescription": "Photo access, backups",
+  "subscriptionHelpStudentDiscount": "Student discount",
+  "subscriptionHelpStudentDiscountDescription": "Who qualifies, how to apply",
+  "subscriptionHelpContactTitle": "Still need help?",
   "subscriptionFamilyDescription": "Share your plan with your family",
   "subscriptionPaidPlansLockerNote": "All paid plans include {count} items on {appName}.",
   "@subscriptionPaidPlansLockerNote": {
@@ -4786,6 +4861,14 @@
       "year": {}
     }
   },
+  "tripLocationPair": "{firstLocation} & {secondLocation}",
+  "@tripLocationPair": {
+    "description": "Two place names joined for a trip memory title, used as the location in 'Trip to {location}'",
+    "placeholders": {
+      "firstLocation": {},
+      "secondLocation": {}
+    }
+  },
   "tripToLocation": "Trip to {location}",
   "@tripToLocation": {
     "placeholders": {
@@ -4905,6 +4988,7 @@
   "unsavedNoteChangesDescription": "You have unsaved changes in this note. If you go back now, they will be lost.",
   "unsavedNoteChangesTitle": "Discard changes?",
   "unselectAll": "Unselect all",
+  "untagged": "Untagged",
   "untitled": "Untitled",
   "updateAvailable": "Update available",
   "updateBackupPassword": "Update backup password",
@@ -5046,6 +5130,7 @@
   "@verifyPassword": {
     "description": "Verify password button label"
   },
+  "video": "Video",
   "videoAlreadyInQueue": "Video file already present in the queue",
   "videoExportFailed": "Video creation failed. Please try again.",
   "videoExportSuccess": "Video successfully created at {path}",
@@ -5169,16 +5254,6 @@
   "@year": {
     "description": "Billing period suffix on the pricing page (/year)"
   },
-  "yearsApart": "{count, plural, one{{count} year apart} other{{count} years apart}}",
-  "@yearsApart": {
-    "description": "How far apart in time two photos of the same scene were taken",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "6"
-      }
-    }
-  },
   "yearShort": "yr",
   "@yearShort": {
     "description": "Appears in pricing page (/yr)"
@@ -5232,6 +5307,10 @@
     }
   },
   "yourMap": "Your map",
+  "yourPhotosAreReady": "Your photos are ready",
+  "@yourPhotosAreReady": {
+    "description": "Title on the first-import screen once the device library has been processed"
+  },
   "yourPhotosLookUnique": "Your photos look unique",
   "yourPlanSupportsFamily": "Your plan already supports a family",
   "yourPlanWasSuccessfullyDowngraded": "Your plan was successfully downgraded",
@@ -5248,6 +5327,28 @@
   "youveNoDuplicateCodesThatCanBeCleared": "You don't have any duplicate codes that can be cleared",
   "youveNoDuplicateFilesThatCanBeCleared": "You don't have any duplicate files that can be cleared",
   "youveNoFilesInThisAlbumThatCanBeDeleted": "You've no files in this album that can be deleted",
+  "go": "Go",
+  "placesCount": "{count, plural, one{{count} place} other{{count} places}}",
+  "@placesCount": {
+    "placeholders": {"count": {"type": "int", "example": "5"}}
+  },
+  "countriesCount": "{count, plural, one{{count} country} other{{count} countries}}",
+  "@countriesCount": {
+    "placeholders": {"count": {"type": "int", "example": "3"}}
+  },
+  "nearestMapPlace": "Nearest is {place} · {distance}",
+  "@nearestMapPlace": {
+    "placeholders": {
+      "place": {"type": "String", "example": "Kochi"},
+      "distance": {"type": "String", "example": "52 km"}
+    }
+  },
+  "nearestPhotosAway": "Nearest photos are {distance} away",
+  "@nearestPhotosAway": {
+    "placeholders": {"distance": {"type": "String", "example": "52 km"}}
+  },
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
   "zoomOutToSeePhotos": "Zoom out to see photos",
   "backupPausedFreeUpDeviceStorage": "Backup is paused. Free up storage on this device to resume.",
   "cameraPermissionRequired": "Camera access is required to take photos.",
@@ -5417,5 +5518,7 @@
     }
   },
   "notEnoughStorageTitle": "Not enough storage",
-  "notEnoughStorageBody": "You do not have enough free space on Ente to add new photos. Free up space or upgrade to keep adding."
+  "notEnoughStorageBody": "You do not have enough free space on Ente to add new photos. Free up space or upgrade to keep adding.",
+  "allowFullPhotoAccess": "Allow full photo access",
+  "backupPausedAllowFullPhotoAccess": "Backup is paused. Choose “Allow all” under Photos and videos permissions to resume."
 }

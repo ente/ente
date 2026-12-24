@@ -1,10 +1,8 @@
 import "dart:async";
 
-import "package:flutter/painting.dart" show Offset;
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import "package:photos/models/file/file.dart";
 import "package:photos/src/rust/api/rewind_api.dart" as rust;
-import "package:photos/ui/rewind/pages/art_twin_page.dart";
 import "package:photos/ui/rewind/pages/badge_reveal_page.dart";
 import "package:photos/ui/rewind/pages/busiest_day_page.dart";
 import "package:photos/ui/rewind/pages/colour_page.dart";
@@ -23,11 +21,7 @@ import "package:photos/ui/rewind/pages/ritual_streak_page.dart";
 import "package:photos/ui/rewind/pages/scrapbook_page.dart";
 import "package:photos/ui/rewind/pages/setup_page.dart";
 import "package:photos/ui/rewind/pages/setup_pages.dart";
-import "package:photos/ui/rewind/pages/spots_page.dart";
-import "package:photos/ui/rewind/pages/timelapse_page.dart";
 import "package:photos/ui/rewind/pages/top_percent_page.dart";
-import "package:photos/ui/rewind/pages/tour_page.dart";
-import "package:photos/ui/rewind/pages/tower_page.dart";
 import "package:photos/ui/rewind/pages/warp_page.dart";
 import "package:photos/ui/rewind/pages/weekly_habit_page.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
@@ -59,16 +53,11 @@ List<RewindChapter> rewindChapters(
   RewindChapter([const CoverPage().key], (_) async => const [CoverPage()]),
   _warp(report),
   _totals(report.totals),
-  _tower(report),
-  _colour(report.colour),
-  _places(report.places, showDistance: report.globe == null),
-  _tour(report.tour),
-  _globe(report.globe),
-  _spots(report.spots),
+  _places(report.places, report.globe),
   _peopleRace(report.peopleRace),
-  _timelapse(report),
   _busiestDay(report.busiestDay),
   _newFaces(report.newFaces),
+  _colour(report.colour),
   _favourites(report.favourites),
   _weeklyHabit(report.weeklyHabit),
   _crowdFavourite(report.crowdFavourite),
@@ -76,26 +65,24 @@ List<RewindChapter> rewindChapters(
   _mosaic(report),
   _badge(report.badge),
   _scrapbook(report),
-  _finale(report),
+  _finale(),
 ];
 
 List<RewindChapter> rewindPhotoCardChapters(rust.RewindReport report) => [
   _warp(report),
-  _tower(report),
-  _globe(report.globe),
-  _timelapse(report),
+  RewindChapter([
+    GlobePage.pageKey,
+  ], (media) async => [?_globe(media, report.globe)]),
   _mosaic(report),
 ];
 
 const _quizCities = 6;
 const _podiumPlaces = 3;
-const _stampsPerPlace = 3;
 const _galleryPhotos = 9;
-const _minimumPolaroids = 3;
 const _boothStrips = 3;
 const _newFaceBubbles = 6;
 const _newFacePhotos = 9;
-const _minimumNewFaces = 3;
+const _minimumNewFaces = 1;
 
 RewindChapter _totals(rust.Totals? totals) {
   return RewindChapter([PhotosCountPage.pageKey, TopPercentPage.pageKey], (
@@ -106,16 +93,16 @@ RewindChapter _totals(rust.Totals? totals) {
     return [
       PhotosCountPage(
         totals.files,
-        media.glimpses(totals.fileIds, PhotosCountPage.maxPhotos),
+        media.extraPhotos(
+          totals.fileIds,
+          PhotosCountPage.maxPhotos,
+          preload: true,
+        ),
       ),
       if (top != null) TopPercentPage(percent: top, count: totals.files),
     ];
   });
 }
-
-RewindChapter _tour(rust.Tour? tour) => RewindChapter([
-  TourPage.pageKey,
-], (_) async => [if (tour != null) TourPage(tour)]);
 
 RewindChapter _warp(rust.RewindReport report) =>
     RewindChapter([WarpPage.pageKey], (media) async {
@@ -125,7 +112,7 @@ RewindChapter _warp(rust.RewindReport report) =>
       final panels = media.extraPhotos(
         warp.fileIds,
         warp.fileIds.length,
-        preloadRemote: true,
+        preload: true,
       );
       if (first == null || panels.length < WarpPage.minimumPanels) {
         return const [];
@@ -133,62 +120,18 @@ RewindChapter _warp(rust.RewindReport report) =>
       return [WarpPage(photos: panels, first: first)];
     });
 
-RewindChapter _tower(rust.RewindReport report) =>
-    RewindChapter([TowerPage.pageKey], (media) async {
-      final totals = report.totals;
-      if (totals == null || totals.files < TowerPage.minimumPrints) {
-        return const [];
-      }
-      final photos = media.extraPhotos(
-        report.mosaic?.fileIds ?? totals.fileIds,
-        TowerPage.tiles,
-      );
-      return photos.isEmpty
-          ? const []
-          : [TowerPage(prints: totals.files, photos: photos)];
-    });
-
-RewindChapter _globe(rust.Globe? globe) =>
-    RewindChapter([GlobePage.pageKey], (media) async {
-      if (globe == null) return const [];
-      return [
-        GlobePage(globe, [
-          for (final place in globe.places)
-            media.photos(place.fileIds, 1).firstOrNull,
-        ]),
-      ];
-    });
-
-RewindChapter _timelapse(rust.RewindReport report) =>
-    RewindChapter([TimelapsePage.pageKey], (media) async {
-      final lapse = report.timelapse;
-      if (lapse == null) return const [];
-      final frames = <RewindLapseFrame>[
-        for (final frame in lapse.frames)
-          if (_file(media, frame.fileId) case final file?)
-            (
-              file: file,
-              month: frame.month,
-              day: frame.day,
-              leftEye: Offset(frame.leftEyeX / 1e5, frame.leftEyeY / 1e5),
-              rightEye: Offset(frame.rightEyeX / 1e5, frame.rightEyeY / 1e5),
-            ),
-      ];
-      final name = lapse.isMe ? null : media.personName(lapse.personId);
-      if (frames.length < TimelapsePage.minimumFrames ||
-          (!lapse.isMe && name == null)) {
-        return const [];
-      }
-      return [
-        TimelapsePage(frames: frames, name: name, photoCount: lapse.photoCount),
-      ];
-    });
+GlobePage? _globe(RewindMedia media, rust.Globe? globe) => globe == null
+    ? null
+    : GlobePage(globe, [
+        for (final place in globe.places)
+          media.photos(place.fileIds, 1).firstOrNull,
+      ]);
 
 EnteFile? _file(RewindMedia media, int fileId) =>
     media.extraPhotos(Int64List.fromList([fileId]), 1).firstOrNull;
 
 RewindChapter _mosaic(rust.RewindReport report) =>
-    RewindChapter([MosaicPage.pageKey], (media) async {
+    RewindChapter([mosaicSetupPage.key, MosaicPage.pageKey], (media) async {
       final mosaic = report.mosaic;
       if (mosaic == null) return const [];
       final files = media.extraPhotos(mosaic.fileIds, mosaic.fileIds.length);
@@ -209,68 +152,65 @@ RewindChapter _mosaic(rust.RewindReport report) =>
           await media.cluster(id, mosaic.clusterFaceIds),
         _ => null,
       };
+      final (subject, subjectName, isFamiliar) = switch ((
+        me?.crop,
+        favourite?.crop,
+        familiar?.crop,
+      )) {
+        (final crop?, _, _) => (crop, null, false),
+        (_, final crop?, _) => (crop, favourite?.name, false),
+        (_, _, final crop?) => (crop, null, true),
+        _ => (null, null, false),
+      };
       return [
+        mosaicSetupPage,
         MosaicPage(
           files: files,
-          subject: me?.crop ?? favourite?.crop ?? familiar?.crop,
-          subjectName: me?.crop != null
-              ? null
-              : favourite?.crop != null
-              ? favourite?.name
-              : familiar?.crop != null
-              ? MosaicPage.familiarFace
-              : null,
+          subject: subject,
+          subjectName: subjectName,
+          familiar: isFamiliar,
         ),
       ];
     });
 
-RewindChapter _colour(rust.ColourOfTheYear? colour) => RewindChapter(
-  [paletteSetupPage.key, ColourPage.pageKey, ArtTwinPage.pageKey],
+RewindChapter _colour(rust.ColourOfTheYear? colour) =>
+    RewindChapter([paletteSetupPage.key, ColourPage.pageKey], (media) async {
+      if (colour == null) return const [];
+      final photos = media.photos(colour.fileIds, 9);
+      if (photos.isEmpty) return const [];
+      return [paletteSetupPage, ColourPage(colour, photos)];
+    });
+
+RewindChapter _places(rust.Places? places, rust.Globe? globe) => RewindChapter(
+  [placesSetupPage.key, GlobePage.pageKey, PlacesQuizPage.pageKey],
   (media) async {
-    if (colour == null) return const [];
-    final photos = media.photos(colour.fileIds, 9);
-    if (photos.isEmpty) return const [];
-    return [
-      paletteSetupPage,
-      ColourPage(colour, photos),
-      ArtTwinPage(colour.colour),
-    ];
+    final quiz = _placesQuiz(media, places, showDistance: globe == null);
+    final revealed = [?_globe(media, globe), ?quiz];
+    return revealed.isEmpty ? const [] : [placesSetupPage, ...revealed];
   },
 );
 
-RewindChapter _places(rust.Places? places, {required bool showDistance}) {
-  return RewindChapter.revealed(placesSetupPage, PlacesQuizPage.pageKey, (
-    media,
-  ) {
-    if (places == null) return null;
-    final stamps = [
-      for (final (rank, city) in places.cities.take(_quizCities).indexed)
-        _placeStamp(media, city, rank < _podiumPlaces),
-    ];
-    return stamps.length < 3
-        ? null
-        : PlacesQuizPage(places, stamps, showDistance: showDistance);
-  });
+PlacesQuizPage? _placesQuiz(
+  RewindMedia media,
+  rust.Places? places, {
+  required bool showDistance,
+}) {
+  if (places == null) return null;
+  final stamps = [
+    for (final (rank, city) in places.cities.take(_quizCities).indexed)
+      _placeStamp(media, city, rank < _podiumPlaces),
+  ];
+  return stamps.length < 3
+      ? null
+      : PlacesQuizPage(places, stamps, showDistance: showDistance);
 }
 
 PlaceStamp _placeStamp(RewindMedia media, rust.RewindCity city, bool podium) {
-  final picked = media.photos(city.fileIds, podium ? _stampsPerPlace : 1);
   return (
     city: city,
-    photo: picked.firstOrNull,
-    extras: picked.skip(1).toList(),
-    gallery: podium
-        ? media.extraPhotos(city.fileIds, _galleryPhotos)
-        : const [],
+    photo: media.photos(city.fileIds, 1).firstOrNull,
+    gallery: podium ? media.gallery(city.fileIds, _galleryPhotos) : const [],
   );
-}
-
-RewindChapter _spots(rust.Spots? spots) {
-  return RewindChapter.revealed(spotsSetupPage, SpotsPage.pageKey, (media) {
-    if (spots == null) return null;
-    final photos = media.photos(spots.fileIds, 9);
-    return photos.length < _minimumPolaroids ? null : SpotsPage(spots, photos);
-  });
 }
 
 RewindChapter _peopleRace(rust.PeopleRace? race) {
@@ -314,7 +254,7 @@ Future<PhotoBoothPage?> _photoBooth(
   if (photos.length < RewindBoothStrip.frames) return null;
   return PhotoBoothPage(
     person: runner.face,
-    count: runner.person.photoCount,
+    count: runner.person.fileCount,
     photos: photos,
     focus: await media.faceFocus(runner.person.personId, photos),
     place: place,
@@ -351,35 +291,23 @@ Future<NewFaceBubble?> _newFace(RewindMedia media, rust.NewFace newFace) async {
     _ => null,
   };
   if (face?.crop == null) return null;
-  return (
-    face: face!,
-    photos: media.extraPhotos(newFace.fileIds, _newFacePhotos),
-  );
+  return (face: face!, photos: media.gallery(newFace.fileIds, _newFacePhotos));
 }
 
 RewindChapter _favourites(rust.Favourites? favourites) {
   return RewindChapter.revealed(favouritesSetupPage, "favourites", (media) {
     if (favourites == null) return null;
     final photos = media.photos(favourites.fileIds, 9);
-    return photos.isEmpty ? null : FavouritesPage(favourites, photos);
+    return photos.isEmpty ? null : FavouritesPage(photos);
   });
 }
 
 RewindChapter _weeklyHabit(rust.WeeklyHabit? habit) {
-  return RewindChapter.revealed(ritualSetupPage, "weekly_habit", (media) {
-    if (habit == null) return null;
-    final hourPhotos = media.photos(
-      habit.hourFileIds,
-      WeeklyHabitPage.maxHourPhotos,
-    );
-    return WeeklyHabitPage(
-      habit,
-      hourPhotos,
-      hourPhotos.isEmpty
-          ? const []
-          : media.photos(habit.fileIds, WeeklyHabitPage.maxRingPhotos),
-    );
-  });
+  return RewindChapter.revealed(
+    ritualSetupPage,
+    "weekly_habit",
+    (_) => habit == null ? null : WeeklyHabitPage(habit),
+  );
 }
 
 RewindChapter _crowdFavourite(rust.CrowdFavourite? crowd) {
@@ -393,12 +321,9 @@ RewindChapter _crowdFavourite(rust.CrowdFavourite? crowd) {
 }
 
 RewindChapter ritualStreakChapter(RewindRituals? rituals) => RewindChapter(
-  [ritualStreakSetupKey, RitualStreakPage.pageKey],
+  [ritualStreakSetupPage.key, RitualStreakPage.pageKey],
   (_) async => [
-    if (rituals != null) ...[
-      ritualStreakSetupPage(rituals),
-      RitualStreakPage(rituals),
-    ],
+    if (rituals != null) ...[ritualStreakSetupPage, RitualStreakPage(rituals)],
   ],
 );
 
@@ -427,28 +352,12 @@ RewindChapter _scrapbook(rust.RewindReport report) {
         report: report,
         photos: photos,
         people: people,
-        cityNames: [for (final city in cities.take(3)) city.name],
+        cities: cities.take(3).toList(),
       ),
     ];
   });
 }
 
-RewindChapter _finale(rust.RewindReport report) =>
-    RewindChapter(const [FinalePage.pageKey], (media) async {
-      final best = switch (report.scrapbook?.fileIds) {
-        final ids? => media.glimpses(ids, 12),
-        null => const <EnteFile>[],
-      };
-      final more = switch (report.mosaic?.fileIds ?? report.totals?.fileIds) {
-        final ids? => media.glimpses(ids, 36),
-        null => const <EnteFile>[],
-      };
-      final seen = Set<EnteFile>.identity()..addAll(best);
-      return [
-        FinalePage([
-          ...best,
-          for (final file in more)
-            if (seen.add(file)) file,
-        ]),
-      ];
-    });
+RewindChapter _finale() => RewindChapter(const [
+  FinalePage.pageKey,
+], (media) async => const [FinalePage()]);

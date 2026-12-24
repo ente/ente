@@ -31,6 +31,12 @@ On Android 10 and older, deleting photos from your device is permanent. Learn mo
 
 Yes. Face recognition runs entirely on your device in gallery mode. Enable it from the banner on the Search tab or from `Settings > Machine learning`. All processing happens locally -- no data leaves your phone.
 
+### Can I name people in gallery mode? {#offline-name-people}
+
+No. In gallery mode, Ente groups similar faces on your device, but you can't give a group a name. When you open a face group, Ente asks you to sign up to tag them. Naming people needs an Ente account.
+
+Face groups made in gallery mode are not kept after you sign up. See [Will I lose my photos or ML data when I sign up?](#data-preserved-on-signup)
+
 ### Does magic search work without an account? {#offline-magic-search}
 
 Yes. Natural language search (magic search) also runs on-device. After enabling ML, Ente indexes your photos locally so you can search using descriptions like "beach sunset" or "birthday cake".
@@ -50,6 +56,14 @@ No. Favorites is an Ente cloud album and requires an account. In gallery mode, y
 ### Can I share photos from gallery mode? {#offline-sharing}
 
 You can share individual photos to other apps using the standard share sheet (share button in the viewer). However, Ente's album sharing, collaborative albums, and public links require an account.
+
+### Can I archive or hide photos in gallery mode? {#offline-archive-hide}
+
+No. Archive and Hide are part of your Ente library, so they need an account. In gallery mode you can browse and view the photos on your device, but you cannot archive or hide them. Learn more about [what works in gallery mode](/photos/getting-started/gallery-mode).
+
+### Why are my home widgets empty in gallery mode? {#offline-widgets}
+
+The Albums and People home widgets need an account. In gallery mode there are no Ente albums or synced people to choose from, so the album picker stays empty. Sign up to use them. Your device photos stay on your device; see [Will I lose my photos or ML data when I sign up?](#data-preserved-on-signup).
 
 ## Signing Up {#signing-up}
 

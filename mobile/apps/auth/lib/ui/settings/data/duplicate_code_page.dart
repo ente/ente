@@ -5,8 +5,8 @@ import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/local_authentication_service.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DuplicateCodePage extends StatefulWidget {
   const DuplicateCodePage({super.key, required this.duplicateCodes});
@@ -106,7 +106,15 @@ class _DuplicateCodePageState extends State<DuplicateCodePage> {
           ),
         ),
         const SizedBox(height: Spacing.sm),
-        for (final code in codes) CodeWidget(code, isCompactMode: false),
+        for (final code in codes)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: CodeWidget(
+              code,
+              isCompactMode: false,
+              backgroundColor: context.componentColors.fillLight,
+            ),
+          ),
         const SizedBox(height: Spacing.xl),
       ]);
     }

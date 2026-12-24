@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:ente_strings/ente_strings.dart';
@@ -126,10 +127,15 @@ class SocialNotificationCoordinator {
     if (userID == null) {
       return;
     }
+    if (Platform.isIOS &&
+        !await NotificationService.instance.hasGrantedPermissions()) {
+      return;
+    }
 
     final cutoffTime = _getCutoffTime(prefs);
 
-    final hiddenCollectionIds = _collectionsService.getHiddenCollectionIds();
+    final archivedOrHiddenCollectionIds = _collectionsService
+        .archivedOrHiddenCollectionIds();
     final latestByKey = <String, _SocialActivityCandidate>{};
 
     void considerCandidate(_SocialActivityCandidate candidate) {
@@ -144,7 +150,7 @@ class SocialNotificationCoordinator {
       if (candidate.createdAt <= cutoffTime) {
         return;
       }
-      if (hiddenCollectionIds.contains(candidate.collectionID)) {
+      if (archivedOrHiddenCollectionIds.contains(candidate.collectionID)) {
         return;
       }
       if (candidate.fileID == null &&
@@ -216,9 +222,14 @@ class SocialNotificationCoordinator {
       );
     }
 
+    final isAndroid = Platform.isAndroid;
+    final likedFilePairs = <(int fileID, int collectionID)>{};
     final allFileIDs = <int>{};
     for (final reaction in photoLikes) {
-      if (reaction.fileID != null) allFileIDs.add(reaction.fileID!);
+      final fileID = reaction.fileID;
+      if (fileID == null) continue;
+      allFileIDs.add(fileID);
+      if (isAndroid) likedFilePairs.add((fileID, reaction.collectionID));
     }
     for (final comment in fileComments) {
       if (comment.fileID != null) allFileIDs.add(comment.fileID!);
@@ -236,8 +247,16 @@ class SocialNotificationCoordinator {
       return file != null && file.ownerID == userID;
     }
 
+    final existingLikedFiles = await _filesDb.getExistingFileIDsByCollection(
+      likedFilePairs,
+    );
     for (final reaction in photoLikes) {
-      if (!isOwnedByUser(reaction.fileID)) {
+      // iOS displays album-wide pushes through its notification extension.
+      if (Platform.isIOS && !isOwnedByUser(reaction.fileID)) {
+        continue;
+      }
+      final filesInAlbum = existingLikedFiles[reaction.collectionID];
+      if (isAndroid && filesInAlbum?.contains(reaction.fileID) != true) {
         continue;
       }
       considerCandidate(
@@ -255,7 +274,7 @@ class SocialNotificationCoordinator {
     final sharedCandidates = await _getSharedFeedCandidates(
       userID: userID,
       cutoffTime: cutoffTime,
-      hiddenCollectionIds: hiddenCollectionIds,
+      archivedOrHiddenCollectionIds: archivedOrHiddenCollectionIds,
     );
     for (final candidate in sharedCandidates) {
       considerCandidate(candidate);
@@ -392,7 +411,10 @@ class SocialNotificationCoordinator {
     final isVideo = fileType == FileType.video;
     switch (candidate.type) {
       case FeedItemType.photoLike:
-        return isVideo ? s.likedYourVideo : s.likedYourPhoto;
+        if (isOwn) {
+          return isVideo ? s.likedYourVideo : s.likedYourPhoto;
+        }
+        return isVideo ? s.likedAVideo : s.likedAPhoto;
       case FeedItemType.comment:
         if (isOwn) {
           return isVideo ? s.commentedOnYourVideo : s.commentedOnYourPhoto;
@@ -422,7 +444,7 @@ class SocialNotificationCoordinator {
   Future<List<_SocialActivityCandidate>> _getSharedFeedCandidates({
     required int userID,
     required int cutoffTime,
-    required Set<int> hiddenCollectionIds,
+    required Set<int> archivedOrHiddenCollectionIds,
   }) async {
     final context = _SharedCollectionsContext.fromCollections(
       _collectionsService.getCollectionsForUI(
@@ -438,7 +460,7 @@ class SocialNotificationCoordinator {
       final ownerID = collection.owner.id;
       if (sharedAt == null ||
           sharedAt <= cutoffTime ||
-          hiddenCollectionIds.contains(collection.id)) {
+          archivedOrHiddenCollectionIds.contains(collection.id)) {
         continue;
       }
       candidates.add(
@@ -473,7 +495,7 @@ class SocialNotificationCoordinator {
         final addedTime = file.addedTime;
         if (collectionID == null ||
             addedTime == null ||
-            hiddenCollectionIds.contains(collectionID) ||
+            archivedOrHiddenCollectionIds.contains(collectionID) ||
             file.uploaderName != null) {
           continue;
         }

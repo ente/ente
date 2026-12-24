@@ -6,8 +6,8 @@ import "package:ente_strings/ente_strings.dart";
 import 'package:ente_ui/components/buttons/dynamic_fab.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_utils/platform_util.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:styled_text/tags/styled_text_tag_action.dart";
 import "package:styled_text/widgets/styled_text.dart";
 
@@ -29,22 +29,18 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> onPressed() async {
     await UserService.instance.setEmail(_email!);
     widget.config.resetVolatilePassword();
-    SrpAttributes? attr;
-    bool isEmailVerificationEnabled = true;
+    PasswordLogin? login;
     try {
-      attr = await UserService.instance.getSrpAttributes(_email!);
-      isEmailVerificationEnabled = attr.isEmailMfaEnabled;
+      login = await UserService.instance.prepareLogin(_email!);
     } catch (e) {
-      if (e != const AccountsError.srpNotConfigured()) {
-        _logger.severe('Error getting SRP attributes', e);
-      }
+      _logger.severe('Error preparing login', e);
     }
-    if (attr != null && !isEmailVerificationEnabled) {
+    if (login != null) {
       if (mounted) {
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (BuildContext context) {
-              return LoginPasswordVerificationPage(widget.config, attr!);
+              return LoginPasswordVerificationPage(widget.config, login!);
             },
           ),
         );

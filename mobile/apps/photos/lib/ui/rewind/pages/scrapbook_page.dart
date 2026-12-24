@@ -1,9 +1,9 @@
 import "dart:math";
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/file/file.dart";
-import "package:photos/services/rewind/rewind_edition.dart";
 import "package:photos/src/rust/api/rewind_api.dart" as rust;
+import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_share.dart";
 import "package:photos/ui/rewind/story/rewind_colours.dart";
@@ -15,7 +15,6 @@ import "package:photos/ui/rewind/theme/rewind_text_styles.dart";
 import "package:photos/ui/rewind/widgets/rewind_backdrop.dart";
 import "package:photos/ui/rewind/widgets/rewind_elapsed.dart";
 import "package:photos/ui/rewind/widgets/rewind_entrance.dart";
-import "package:photos/ui/rewind/widgets/rewind_numbers.dart";
 import "package:photos/ui/rewind/widgets/rewind_photo.dart";
 import "package:photos/ui/rewind/widgets/rewind_photo_frames.dart";
 import "package:photos/ui/rewind/widgets/rewind_stage.dart";
@@ -24,6 +23,7 @@ import "package:photos/ui/rewind/widgets/rewind_wordmark.dart";
 
 const _summaryInk = Color(0xFF131313);
 const _summaryGreen = Color(0xFF0EBF29);
+const _enlarged = 1.04;
 
 enum _Cutout {
   outing(Offset(101, 211), Size(152.172, 119.006), -4),
@@ -53,22 +53,24 @@ class ScrapbookPage extends RewindPage {
     required this.report,
     required this.photos,
     required this.people,
-    required this.cityNames,
+    required this.cities,
   });
 
   final rust.RewindReport report;
   final List<EnteFile> photos;
   final List<RewindFace> people;
-  final List<String> cityNames;
+  final List<rust.RewindCity> cities;
 
   @override
   String get key => "scrapbook";
 
   @override
-  Duration? get reelHold => const Duration(milliseconds: 3800);
+  Duration? get reelHold =>
+      const Duration(milliseconds: 3800 + RewindMotion.reelReadingMs);
 
   @override
-  RewindChrome get chrome => const RewindChrome(foreground: RewindColors.cream);
+  RewindChrome get chrome =>
+      const RewindChrome(foreground: RewindColors.cream, nextArrow: true);
 
   @override
   Widget build(
@@ -99,100 +101,102 @@ class _Scrapbook extends StatelessWidget {
           ),
           RewindStage(
             children: [
-              Positioned(
-                left: 33.2,
-                top: 48.1,
-                child: RewindEntrance(
-                  preset: RewindPreset.line,
-                  active: isActive,
-                  delayMs: 350,
-                  child: const RewindWordmark(
-                    color: RewindColors.cream,
-                    width: 88.8,
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 28,
-                top: 69.7,
-                child: RewindEntrance(
-                  preset: RewindPreset.pop,
-                  active: isActive,
-                  delayMs: 420,
-                  child: Semantics(
-                    label: "Rewind 2026",
-                    child: Image.file(
-                      RewindAssets.file(RewindAssets.compactHeader),
-                      width: 239,
-                      height: 45,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fromRect(
-                rect: const Rect.fromLTWH(29.73, 137.55, 329.706, 311.172),
-                child: RewindEntrance(
-                  preset: RewindPreset.pop,
-                  active: isActive,
-                  delayMs: 150,
-                  child: Transform.rotate(
-                    angle: 0.13 * pi / 180,
-                    child: const CustomPaint(painter: _GraphPaperPainter()),
-                  ),
-                ),
-              ),
-              for (final (index, cutout) in _Cutout.values.indexed)
-                if (index < page.photos.length)
-                  Positioned.fromRect(
-                    rect: Rect.fromCenter(
-                      center: cutout.center,
-                      width: cutout.size.width,
-                      height: cutout.size.height,
-                    ),
-                    child: RewindEntrance(
-                      preset: RewindPreset.drop,
-                      active: isActive,
-                      delayMs: 300 + 70 * index,
-                      child: Transform.rotate(
-                        angle: cutout.turn * pi / 180,
-                        child: _photoCutout(cutout, page.photos[index]),
-                      ),
-                    ),
-                  ),
               Positioned.fill(
-                child: RewindElapsed(
-                  active: isActive,
-                  stillMs: 2000,
-                  builder: (context, ms) => Transform.translate(
-                    offset: Offset(
-                      0,
-                      380 *
-                          (1 -
-                              rewindProgress(
-                                ms,
-                                delayMs: 380,
-                                durationMs: 792,
-                                curve: RewindMotion.soft,
-                              )),
-                    ),
-                    child: _Summary(page: page),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 762,
-                child: RewindEntrance(
-                  preset: RewindPreset.slap,
-                  active: isActive,
-                  delayMs: 1350,
-                  child: Center(
-                    child: Transform.rotate(
-                      angle: -3 * pi / 180,
-                      child: const _SignOff(),
-                    ),
+                child: Transform.scale(
+                  scale: _enlarged,
+                  alignment: Alignment.topCenter,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: 33.2,
+                        top: 48.1,
+                        child: RewindEntrance(
+                          preset: RewindPreset.line,
+                          active: isActive,
+                          delayMs: 350,
+                          child: const RewindWordmark(
+                            color: RewindColors.cream,
+                            width: 88.8,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 28,
+                        top: 69.7,
+                        child: RewindEntrance(
+                          preset: RewindPreset.pop,
+                          active: isActive,
+                          delayMs: 420,
+                          child: Semantics(
+                            label: "Rewind 2026",
+                            child: Image.file(
+                              RewindAssets.file(RewindAssets.compactHeader),
+                              width: 239,
+                              height: 45,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned.fromRect(
+                        rect: const Rect.fromLTWH(
+                          29.73,
+                          137.55,
+                          329.706,
+                          311.172,
+                        ),
+                        child: RewindEntrance(
+                          preset: RewindPreset.pop,
+                          active: isActive,
+                          delayMs: 150,
+                          child: Transform.rotate(
+                            angle: 0.13 * pi / 180,
+                            child: const CustomPaint(
+                              painter: _GraphPaperPainter(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final (index, cutout) in _Cutout.values.indexed)
+                        if (index < page.photos.length)
+                          Positioned.fromRect(
+                            rect: Rect.fromCenter(
+                              center: cutout.center,
+                              width: cutout.size.width,
+                              height: cutout.size.height,
+                            ),
+                            child: RewindEntrance(
+                              preset: RewindPreset.drop,
+                              active: isActive,
+                              delayMs: 300 + 70 * index,
+                              child: Transform.rotate(
+                                angle: cutout.turn * pi / 180,
+                                child: _photoCutout(cutout, page.photos[index]),
+                              ),
+                            ),
+                          ),
+                      Positioned.fill(
+                        child: RewindElapsed(
+                          active: isActive,
+                          stillMs: 2000,
+                          builder: (context, ms) => Transform.translate(
+                            offset: Offset(
+                              0,
+                              380 *
+                                  (1 -
+                                      rewindProgress(
+                                        ms,
+                                        delayMs: 380,
+                                        durationMs: 792,
+                                        curve: RewindMotion.soft,
+                                      )),
+                            ),
+                            child: _Summary(page: page),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -225,41 +229,6 @@ class _Scrapbook extends StatelessWidget {
   }
 }
 
-class _SignOff extends StatelessWidget {
-  const _SignOff();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3.7),
-      decoration: BoxDecoration(
-        color: RewindColors.cream,
-        border: Border.all(color: RewindColors.ink, width: 1.9),
-        borderRadius: BorderRadius.circular(9),
-        boxShadow: const [
-          BoxShadow(color: RewindColors.ink, offset: Offset(3, 3.7)),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(9, 2.5, 9, 3),
-        decoration: BoxDecoration(
-          color: RewindColors.ink,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          "HERE’S TO EVERYTHING\nWORTH KEEPING IN ${RewindEdition.year + 1}.",
-          textAlign: TextAlign.center,
-          style: RewindTextStyles.display(
-            16.3,
-            color: RewindColors.cream,
-            height: 1.05,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Summary extends StatelessWidget {
   const _Summary({required this.page});
 
@@ -267,6 +236,7 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = RewindCopy.of(context);
     final report = page.report;
     final totals = report.totals;
     final colour = report.colour?.colour;
@@ -278,7 +248,10 @@ class _Summary extends StatelessWidget {
           ].take(3).toList();
     final places = report.places == null
         ? const <String>[]
-        : page.cityNames.take(3).toList();
+        : [
+            for (final city in page.cities.take(3))
+              copy.city(city.name, city.country),
+          ];
     final firstRow = totals != null || colour != null;
     final secondTop = firstRow ? 620.0 : 520.0;
     return Stack(
@@ -292,36 +265,28 @@ class _Summary extends StatelessWidget {
           child: CustomPaint(painter: _ScallopPainter()),
         ),
         if (totals != null) ...[
-          const Positioned(
-            left: 35,
-            top: 520,
-            child: _Label("Photos uploaded"),
-          ),
+          Positioned(left: 35, top: 520, child: _Label(copy.scrapbookPhotos)),
           Positioned(
             left: 35,
-            top: 545,
+            top: 555,
             child: _Uploads(files: totals.files, topPercent: totals.topPercent),
           ),
         ],
         if (colour != null) ...[
-          const Positioned(
-            left: 212,
-            top: 520,
-            child: _Label("Colour of the year"),
-          ),
+          Positioned(left: 212, top: 520, child: _Label(copy.scrapbookColour)),
           Positioned(
             left: 212,
             top: 546,
             width: 153,
             height: 67,
-            child: _Colour(name: colour.label, color: colour.color),
+            child: _Colour(name: copy.colourName(colour), color: colour.color),
           ),
         ],
         if (names.isNotEmpty) ...[
           Positioned(
             left: 35,
             top: secondTop,
-            child: const _Label("Top people"),
+            child: _Label(copy.scrapbookPeople),
           ),
           Positioned(
             left: 35,
@@ -334,7 +299,7 @@ class _Summary extends StatelessWidget {
           Positioned(
             left: 212,
             top: secondTop,
-            child: const _Label("Top places"),
+            child: _Label(copy.scrapbookPlaces),
           ),
           Positioned(
             left: 212,
@@ -379,7 +344,7 @@ class _Uploads extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: RewindOutlinedText(
-              rewindCount(files),
+              RewindCopy.of(context).number(files),
               style: RewindTextStyles.display(
                 47,
                 color: _summaryGreen,
@@ -417,7 +382,10 @@ class _Seal extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text("TOP", style: RewindTextStyles.body(8, height: 10 / 8)),
+                  Text(
+                    RewindCopy.of(context).scrapbookTop,
+                    style: RewindTextStyles.body(8, height: 10 / 8),
+                  ),
                   Text(
                     "$topPercent%",
                     style: RewindTextStyles.body(16, height: 18 / 16),

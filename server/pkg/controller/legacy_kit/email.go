@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	legacyKitBaseTemplate              = "legacy/legacy_base.html"
+	legacyKitBaseTemplate              = "base_v2.html"
 	legacyKitCreatedTemplate           = "legacy/kit_created.html"
 	legacyKitRecoveryStartedTemplate   = "legacy/kit_recovery_started.html"
 	legacyKitRecoveryCompletedTemplate = "legacy/kit_recovery_completed.html"
@@ -43,7 +43,7 @@ func (c *Controller) sendRecoveryStartedNotification(ctx context.Context, userID
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to load legacy kit owner")
 	}
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"AccountEmail":  user.Email,
 		"RecoveryDelay": recoveryDelayLabel(session.EffectiveNoticePeriodHrs),
 		"IsImmediate":   session.EffectiveNoticePeriodHrs == 0,
@@ -79,7 +79,7 @@ func (c *Controller) sendRecoveryCompletedNotification(ctx context.Context, user
 		"Legacy Kit recovery completed",
 		legacyKitBaseTemplate,
 		legacyKitRecoveryCompletedTemplate,
-		map[string]interface{}{"AccountEmail": user.Email},
+		map[string]any{"AccountEmail": user.Email},
 		nil,
 	); err != nil {
 		log.WithError(err).WithField("user_id", userID).Error("failed to send legacy kit recovery completed email")

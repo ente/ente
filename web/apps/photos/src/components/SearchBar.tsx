@@ -110,7 +110,7 @@ export const SearchBar: React.FC<SearchBarProps> = (props) => {
     }, [props.isSettingsOpen]);
 
     const closeButton = isSmallWidth && props.isInSearchMode && (
-        <Tooltip title={t("close")}>
+        <Tooltip title={t("close")} placement="right" disableInteractive>
             <IconButton aria-label={t("close")} onClick={clearSearch}>
                 <CloseIcon />
             </IconButton>
@@ -121,7 +121,11 @@ export const SearchBar: React.FC<SearchBarProps> = (props) => {
         <>
             <Stack sx={{ alignItems: "center", gap: "12px" }}>
                 {closeButton}
-                <Tooltip title={`Search (${shortcut})`}>
+                <Tooltip
+                    title={`Search (${shortcut})`}
+                    placement="right"
+                    disableInteractive
+                >
                     <FocusVisibleButton
                         color="secondary"
                         aria-label={t("search")}
@@ -136,11 +140,7 @@ export const SearchBar: React.FC<SearchBarProps> = (props) => {
                             borderRadius: "12px",
                         }}
                     >
-                        <HugeiconsIcon
-                            icon={Search01Icon}
-                            size={20}
-                            strokeWidth={1.8}
-                        />
+                        <HugeiconsIcon icon={Search01Icon} strokeWidth={1.8} />
                     </FocusVisibleButton>
                 </Tooltip>
             </Stack>

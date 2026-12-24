@@ -8,11 +8,19 @@ import (
 
 var ErrPermissionDenied = errors.New("insufficient permissions to perform this action")
 
-var ErrIncorrectOTT = errors.New("incorrect OTT")
+var ErrIncorrectOTT = &ApiError{
+	Code:           IncorrectOTT,
+	Message:        "Incorrect OTT",
+	HttpStatusCode: http.StatusUnauthorized,
+}
 
 var ErrExpiredOTT = errors.New("no active OTT")
 
-var ErrIncorrectTOTP = errors.New("incorrect TOTP")
+var ErrIncorrectTOTP = &ApiError{
+	Code:           IncorrectTOTP,
+	Message:        "Incorrect TOTP",
+	HttpStatusCode: http.StatusUnauthorized,
+}
 
 var ErrNotFound = errors.New("not found")
 
@@ -147,10 +155,22 @@ var ErrCollectionNotEmpty = ApiError{
 	Message:        "The collection is not empty",
 }
 
+var ErrCollectionNotAccessible = &ApiError{
+	Code:           "COLLECTION_NOT_ACCESSIBLE",
+	HttpStatusCode: http.StatusForbidden,
+	Message:        "Collection is not accessible",
+}
+
 var ErrFileNotFoundInAlbum = ApiError{
 	Code:           FileNotFoundInAlbum,
 	HttpStatusCode: http.StatusNotFound,
 	Message:        "File is either deleted or moved to different collection",
+}
+
+var ErrFileRemovedFromAlbum = ApiError{
+	Code:           FileNotFoundInAlbum,
+	HttpStatusCode: http.StatusGone,
+	Message:        "File is no longer in this album",
 }
 
 var ErrSessionAlreadyClaimed = ApiError{
@@ -260,6 +280,12 @@ var ErrFileInTrash = ApiError{
 	HttpStatusCode: http.StatusConflict,
 }
 
+var ErrClientUpdateRequired = &ApiError{
+	Code:           ClientUpdateRequired,
+	Message:        "Update the app to continue",
+	HttpStatusCode: http.StatusNotAcceptable,
+}
+
 var ErrLockerRegistrationDisabled = &ApiError{
 	Code:           LockerRegistrationDisabled,
 	Message:        "Locker is restricted to paid users currently",
@@ -315,6 +341,9 @@ const (
 
 	SessionExpired ErrorCode = "SESSION_EXPIRED"
 
+	IncorrectOTT  ErrorCode = "INCORRECT_OTT"
+	IncorrectTOTP ErrorCode = "INCORRECT_TOTP"
+
 	LinkEditNotAllowed ErrorCode = "LINK_EDIT_NOT_ALLOWED"
 
 	LinkDeviceLimitExceeded ErrorCode = "LINK_DEVICE_LIMIT_EXCEEDED"
@@ -323,6 +352,10 @@ const (
 	LinkUnavailable         ErrorCode = "LINK_UNAVAILABLE"
 
 	ActiveRecoverySession ErrorCode = "ACTIVE_RECOVERY_SESSION"
+
+	ClientUpdateRequired ErrorCode = "CLIENT_UPDATE_REQUIRED"
+
+	AuthTokenInvalid ErrorCode = "AUTH_TOKEN_INVALID"
 )
 
 type ApiError struct {

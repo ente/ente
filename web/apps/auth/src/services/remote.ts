@@ -8,27 +8,94 @@ import {
 import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
 import { ensureString } from "ente-utils/ensure";
-import { nullToUndefined } from "ente-utils/transform";
 import { z } from "zod";
+import {
+    applyDiffPage,
+    AuthenticatorEntityDiffResponse,
+    EncryptedEntity,
+} from "./diff";
 
 export interface AuthCodesAndTimeOffset {
     codes: Code[];
     timeOffset?: number;
 }
 
+export const getAuthenticatorKey = async (masterKey: string) => {
+    const remote = await getAuthenticatorEntityKey();
+    return remote ? decryptAuthenticatorKey(remote, masterKey) : null;
+};
+
 export const getAuthCodesAndTimeOffset = async (
-    masterKey: string,
+    authenticatorKey: string | null,
 ): Promise<AuthCodesAndTimeOffset> => {
-    const authenticatorEntityKey = await getAuthenticatorEntityKey();
-    if (!authenticatorEntityKey) return { codes: [] };
+    if (authenticatorKey === null) return { codes: [] };
 
-    const authenticatorKey = await decryptAuthenticatorKey(
-        authenticatorEntityKey,
-        masterKey,
+    return decryptAuthCodes(authenticatorKey, await authenticatorEntityDiff());
+};
+
+export const AuthSnapshot = z.object({
+    entities: z.array(EncryptedEntity),
+    sinceTime: z.number().int().nonnegative(),
+    timeOffset: z.number().optional(),
+});
+
+export type AuthSnapshot = z.infer<typeof AuthSnapshot>;
+
+const authenticatorEntityDiffBatchSize = 2500;
+
+export const authenticatorEntityDiff = async (
+    previous?: AuthSnapshot,
+): Promise<AuthSnapshot> => {
+    let entities = new Map(previous?.entities.map((e) => [e.id, e]));
+    let sinceTime = previous?.sinceTime ?? 0;
+    let timeOffset = previous?.timeOffset;
+
+    while (true) {
+        const res = await fetch(
+            await apiURL("/authenticator/entity/diff", {
+                sinceTime,
+                limit: authenticatorEntityDiffBatchSize,
+            }),
+            { headers: await authenticatedRequestHeaders() },
+        );
+        ensureOk(res);
+
+        const { diff, timestamp } = AuthenticatorEntityDiffResponse.parse(
+            await res.json(),
+        );
+
+        if (timestamp) {
+            // The remote timestamp is in epoch microseconds, while Date.now
+            // and timeOffset are in epoch milliseconds.
+            timeOffset = Math.floor(timestamp / 1e3) - Date.now();
+        }
+
+        const page = applyDiffPage(
+            entities,
+            diff,
+            sinceTime,
+            authenticatorEntityDiffBatchSize,
+        );
+        entities = page.entities;
+        sinceTime = page.nextCursor;
+        if (!page.hasMore) break;
+    }
+    return { entities: [...entities.values()], sinceTime, timeOffset };
+};
+
+export const decryptAuthCodes = async (
+    key: string,
+    { entities: encrypted, timeOffset }: AuthSnapshot,
+): Promise<AuthCodesAndTimeOffset> => {
+    const entities = await Promise.all(
+        encrypted.map(async ({ id, encryptedData, header }) => ({
+            id,
+            data: await decryptMetadataJSON(
+                { encryptedData, decryptionHeader: header },
+                key,
+            ),
+        })),
     );
-
-    const { entities, timeOffset } =
-        await authenticatorEntityDiff(authenticatorKey);
 
     const codes = entities
         .map((entity) => {
@@ -59,104 +126,14 @@ export const getAuthCodesAndTimeOffset = async (
     return { codes, timeOffset };
 };
 
-interface AuthenticatorEntity {
-    id: string;
-    data: unknown;
-}
-
-const RemoteAuthenticatorEntityChange = z.object({
-    id: z.string(),
-    encryptedData: z.string().nullable(),
-    header: z.string().nullable(),
-    isDeleted: z.boolean(),
-    updatedAt: z.number(),
-});
-
-const AuthenticatorEntityDiffResponse = z.object({
-    diff: z.array(RemoteAuthenticatorEntityChange),
-    timestamp: z.number().nullish().transform(nullToUndefined),
-});
-
-const authenticatorEntityDiffBatchSize = 2500;
-
-interface AuthenticatorEntityDiffResult {
-    entities: AuthenticatorEntity[];
-    timeOffset: number | undefined;
-}
-
-const authenticatorEntityDiff = async (
-    authenticatorKey: string,
-): Promise<AuthenticatorEntityDiffResult> => {
-    const decrypt = (encryptedData: string, decryptionHeader: string) =>
-        decryptMetadataJSON(
-            { encryptedData, decryptionHeader },
-            authenticatorKey,
-        );
-
-    const encryptedEntities = new Map<
-        string,
-        { id: string; encryptedData: string; header: string }
-    >();
-    let sinceTime = 0;
-
-    let timeOffset: number | undefined = undefined;
-
-    while (true) {
-        const res = await fetch(
-            await apiURL("/authenticator/entity/diff", {
-                sinceTime,
-                limit: authenticatorEntityDiffBatchSize,
-            }),
-            { headers: await authenticatedRequestHeaders() },
-        );
-        ensureOk(res);
-
-        const { diff, timestamp } = AuthenticatorEntityDiffResponse.parse(
-            await res.json(),
-        );
-
-        if (timestamp) {
-            // The remote timestamp is in epoch microseconds, while Date.now
-            // and timeOffset are in epoch milliseconds.
-            timeOffset = Math.floor(timestamp / 1e3) - Date.now();
-        }
-
-        if (diff.length == 0) break;
-
-        for (const change of diff) {
-            sinceTime = Math.max(sinceTime, change.updatedAt);
-            if (change.isDeleted) {
-                encryptedEntities.delete(change.id);
-            } else {
-                encryptedEntities.set(change.id, {
-                    id: change.id,
-                    encryptedData: change.encryptedData!,
-                    header: change.header!,
-                });
-            }
-        }
-    }
-
-    const entities = await Promise.all(
-        [...encryptedEntities.values()].map(
-            async ({ id, encryptedData, header }) => ({
-                id,
-                data: await decrypt(encryptedData, header),
-            }),
-        ),
-    );
-
-    return { entities, timeOffset };
-};
-
-const AuthenticatorEntityKey = z.object({
+export const AuthenticatorEntityKey = z.object({
     encryptedKey: z.string(),
     header: z.string(),
 });
 
-type AuthenticatorEntityKey = z.infer<typeof AuthenticatorEntityKey>;
+export type AuthenticatorEntityKey = z.infer<typeof AuthenticatorEntityKey>;
 
-const getAuthenticatorEntityKey = async (): Promise<
+export const getAuthenticatorEntityKey = async (): Promise<
     AuthenticatorEntityKey | undefined
 > => {
     const res = await fetch(await apiURL("/authenticator/key"), {
@@ -169,7 +146,7 @@ const getAuthenticatorEntityKey = async (): Promise<
     return AuthenticatorEntityKey.parse(await res.json());
 };
 
-const decryptAuthenticatorKey = async (
+export const decryptAuthenticatorKey = async (
     remote: AuthenticatorEntityKey,
     masterKey: string,
 ) =>

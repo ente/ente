@@ -44,7 +44,7 @@ func (w *WebAuthnSession) SessionData() (session *webauthn.SessionData, err erro
 		return
 	}
 
-	extensions := map[string]interface{}{}
+	extensions := map[string]any{}
 	err = json.Unmarshal([]byte(w.Extensions), &extensions)
 	if err != nil {
 		return

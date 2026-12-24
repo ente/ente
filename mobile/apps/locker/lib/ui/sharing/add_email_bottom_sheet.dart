@@ -8,13 +8,13 @@ import "package:ente_sharing/user_avatar_widget.dart";
 import "package:ente_sharing/verify_identity_dialog.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/date_time_picker.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart";
 import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/configuration.dart";
 import "package:locker/ui/components/custom_list_scrollbar.dart";
 import "package:locker/utils/collection_actions.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showAddEmailSheet(
   BuildContext context, {
@@ -57,6 +57,15 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
 
   late CollectionActions _collectionActions;
   late List<UserSuggestion> _suggestedUsers;
+  final _publicKeys = <String, PublicKeys>{};
+
+  Future<PublicKeys?> _lookupPublicKey(String email) async {
+    final address = email.trim().toLowerCase();
+    final keys =
+        _publicKeys[address] ?? await UserService.instance.getPublicKey(email);
+    if (keys == null || keys.publicKey.isEmpty) return keys;
+    return _publicKeys.putIfAbsent(address, () => keys);
+  }
 
   @override
   void initState() {
@@ -128,9 +137,8 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
             )
             .toList()
           ..sort(
-            (a, b) => a.resolvedDisplayName.toLowerCase().compareTo(
-              b.resolvedDisplayName.toLowerCase(),
-            ),
+            (a, b) =>
+                compareNames(a.resolvedDisplayName, b.resolvedDisplayName),
           );
 
     if (filteredUsers.isEmpty) {
@@ -198,6 +206,7 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
                                 self: false,
                                 config: Configuration.instance,
                                 email: user.email,
+                                lookupPublicKey: _lookupPublicKey,
                               );
                             },
                           ),
@@ -346,6 +355,7 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
       _email,
       _selectedRole,
       showProgress: true,
+      publicKey: _publicKeys[_email.trim().toLowerCase()],
     );
 
     if (success) {
@@ -384,9 +394,7 @@ class _AddEmailSheetState extends State<AddEmailSheet> {
     }
 
     suggestedUsers.sort((a, b) {
-      final byName = a.resolvedDisplayName.toLowerCase().compareTo(
-        b.resolvedDisplayName.toLowerCase(),
-      );
+      final byName = compareNames(a.resolvedDisplayName, b.resolvedDisplayName);
       return byName != 0 ? byName : a.email.compareTo(b.email);
     });
     return suggestedUsers;

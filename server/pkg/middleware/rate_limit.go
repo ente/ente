@@ -11,6 +11,7 @@ import (
 	"github.com/ente/museum/pkg/controller/discord"
 	util "github.com/ente/museum/pkg/utils"
 	"github.com/ente/museum/pkg/utils/auth"
+	"github.com/ente/museum/pkg/utils/config"
 	"github.com/ente/museum/pkg/utils/network"
 
 	"github.com/gin-contrib/requestid"
@@ -59,6 +60,7 @@ type RateLimitMiddleware struct {
 	limit10ReqPerHour  *limiter.Limiter
 	limit60ReqPerHour  *limiter.Limiter
 	discordCtrl        *discord.DiscordController
+	disabled           bool
 }
 
 func NewRateLimitMiddleware(discordCtrl *discord.DiscordController, limit, thumbnailLimit int64, reset time.Duration) *RateLimitMiddleware {
@@ -76,6 +78,7 @@ func NewRateLimitMiddleware(discordCtrl *discord.DiscordController, limit, thumb
 		limit10ReqPerHour:  util.NewRateLimiter("10-H"),
 		limit60ReqPerHour:  util.NewRateLimiter("60-H"),
 		discordCtrl:        discordCtrl,
+		disabled:           config.IsRateLimitDisabled(),
 		limit:              limit,
 		thumbnailLimit:     thumbnailLimit,
 		reset:              reset,
@@ -96,6 +99,10 @@ func (r *RateLimitMiddleware) Stop() {
 
 func (r *RateLimitMiddleware) GlobalRateLimiter() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if r.disabled {
+			c.Next()
+			return
+		}
 		counter, limit := &r.count, r.limit
 		metricURL, name := processGlobalRateLimitURL, "Global"
 		if c.Request.Method == http.MethodGet && isThumbnailReadURLPath(c.FullPath()) {
@@ -121,6 +128,7 @@ func isThumbnailReadURLPath(reqPath string) bool {
 		"/public-collection/files/preview/:fileID", "/public-collection/files/thumbnail/v3/:fileID",
 		"/public-memory/files/preview/:fileID", "/public-memory/files/thumbnail/v3/:fileID",
 		"/cast/files/preview/:fileID", "/cast/files/thumbnail/v3/:fileID",
+		"/photobook/files/thumbnail/v3/:fileID",
 		"/file-link/thumbnail", "/file-link/thumbnail/v3":
 		return true
 	default:
@@ -174,6 +182,9 @@ func (r *RateLimitMiddleware) APIRateLimitForUserMiddleware(urlSanitizer func(_ 
 }
 
 func (r *RateLimitMiddleware) isRateLimited(c *gin.Context, rateLimiter *limiter.Limiter, key string, requestPath string, scope rateLimitScope, message string) bool {
+	if r.disabled {
+		return false
+	}
 	limitContext, err := rateLimiter.Get(c, key)
 	if err != nil {
 		log.Error("Failed to check rate limit", err)
@@ -222,7 +233,7 @@ func globalRateLimitKey(reqPath string) string {
 }
 
 func (r *RateLimitMiddleware) getRateLimitKey(c *gin.Context, reqPath string) (string, rateLimitScope) {
-	if !isPublicCollectionUploadURLPath(reqPath) {
+	if !isPublicCollectionUploadPath(reqPath) {
 		return fmt.Sprintf("%s-%s", network.GetClientIP(c), reqPath), rateLimitScopeIP
 	}
 	value, ok := c.Get(auth.PublicAccessKey)
@@ -238,9 +249,10 @@ func (r *RateLimitMiddleware) getRateLimitKey(c *gin.Context, reqPath string) (s
 	return fmt.Sprintf("collection:%d-%s", accessContext.CollectionID, reqPath), rateLimitScopeCollection
 }
 
-func isPublicCollectionUploadURLPath(reqPath string) bool {
+func isPublicCollectionUploadPath(reqPath string) bool {
 	return reqPath == "/public-collection/upload-url" ||
-		reqPath == "/public-collection/multipart-upload-url"
+		reqPath == "/public-collection/multipart-upload-url" ||
+		reqPath == "/public-collection/file"
 }
 
 func isAuthenticatedUploadURLPath(reqPath string) bool {
@@ -316,12 +328,14 @@ func (r *RateLimitMiddleware) getLimiter(reqPath string, reqMethod string) *limi
 	if reqPath == "/files/data/multipart-preview-upload-url" {
 		return r.limit10ReqPerMin
 	}
-	if isPublicCollectionUploadURLPath(reqPath) {
+	if isPublicCollectionUploadPath(reqPath) {
 		return r.limit250ReqPerMin
 	}
 	if reqPath == "/collections/share/bulk" ||
 		reqPath == "/collections/share/batch" ||
-		reqPath == "/collections/unshare/bulk" {
+		reqPath == "/collections/unshare/bulk" ||
+		reqPath == "/collections/share-requests/accept" ||
+		reqPath == "/collections/share-requests/decline" {
 		return r.limit60ReqPerMin
 	}
 	if reqPath == "/users/public-key" || reqPath == "/users/public-keys" {
@@ -337,6 +351,8 @@ func (r *RateLimitMiddleware) getLimiter(reqPath string, reqMethod string) *limi
 		reqPath == "/users/verify-email" ||
 		reqPath == "/users/change-email" ||
 		reqPath == "/paste/create" ||
+		(reqPath == "/photobook/import" && reqMethod == http.MethodPost) ||
+		(reqPath == "/photobook/redeem" && reqMethod == http.MethodPost) ||
 		reqPath == "/discount/claim" ||
 		reqPath == "/public-collection/verify-password" ||
 		reqPath == "/file-link/verify-password" ||

@@ -3,7 +3,7 @@ import "dart:math" as math;
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/ui/account/email_entry_page.dart";
 
@@ -212,10 +212,7 @@ class _GetStartedBannerState extends State<GetStartedBanner> {
   Future<void> _onGetStarted() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => const EmailEntryPage(
-          showReferralSourceField: false,
-          referralSource: "Offline",
-        ),
+        builder: (_) => const EmailEntryPage(referralSource: "Offline"),
       ),
     );
   }

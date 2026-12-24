@@ -76,6 +76,15 @@ Both support the same features: password protection, expiry, device limits, coll
 
 Learn more: [Public links guide](/photos/features/sharing-and-collaboration/public-links)
 
+### Why doesn't Links show all my public links? {#links-view-missing-albums}
+
+**Links** lists quick links, the links you create by selecting photos. On mobile, it also lists shared memory links. Albums you shared with a public link are listed with your shared albums instead:
+
+- **On mobile:** Open the Albums tab and tap **Shared**.
+- **On web/desktop:** Click **Albums** in the navigation rail and select the **Shared** group.
+
+Archived albums don't appear in **Shared**, so check your archived albums too. To turn off an album's link, open the album's share settings and remove the link. See [Delete a link](/photos/features/sharing-and-collaboration/public-links#delete-a-link).
+
 ### Can I use my own domain for public links? {#custom-domains}
 
 Yes! Ente's custom domains feature lets you serve your public album links using your own personalized domain instead of `albums.ente.com`.
@@ -128,6 +137,16 @@ Any new photos backed up to these folders will automatically be shared and synce
 Yes. On iOS or Android, open `Settings > Family`, select a family member, and tap **Share albums**. You can share all the albums you own and enable library sharing to automatically share new albums as you create them.
 
 Hidden albums, albums you previously stopped sharing, and albums shared with you by someone else are not shared automatically. See the [library sharing guide](/photos/features/sharing-and-collaboration/library-sharing) for details.
+
+### How do I share all photos of one person, such as my child, with another Ente account? {#share-person-photos}
+
+Use an album that adds that person's photos automatically, and share the album:
+
+1. In the mobile app, create an album, open its three-dot menu and choose **Auto-add people**.
+2. Select the person and tap **Save**. The album fills with photos of them and keeps adding new matching photos you upload.
+3. [Share the album](#share-with-users) with the other person's Ente account.
+
+The person must be named in People and machine learning must be turned on. Only photos you upload are added automatically. See [Auto-add people to albums](/photos/features/albums-and-organization/auto-add-people).
 
 ## Collaboration
 
@@ -430,6 +449,8 @@ For a quick link on mobile, open **Albums**, tap the down-arrow, choose **Links*
 
 See [Edit link settings](/photos/features/sharing-and-collaboration/public-links#edit-link-settings) for the other link types and platforms.
 
+This setting is only for public links. People you add to an album with their Ente account can always view and download its photos, whatever their role. To share without the download option, send a public link with downloads turned off instead of adding people to the album.
+
 ### Can I set limits on public links? {#link-limits}
 
 Yes! Public links (including collect links) support these controls:
@@ -451,6 +472,36 @@ Yes, you have several options:
 4. **Change to view-only**: Convert the collect link to a regular public link (view only)
 
 You can manage these settings by opening the shared album (under the "Shared" tab in the Albums section) and selecting the link you want to modify.
+
+### Can I approve guest photos before they appear in the album? {#collect-link-approval}
+
+Yes. If you own the album, enable **Require approval** for your [Collect Link](#create-collect-link). When guests add photos through the link, you or an album admin can review them. Other guests see only approved photos. Photos that collaborators add directly to the album appear right away.
+
+**On mobile:**
+
+1. Open the album and tap the **Share** icon.
+2. Tap **Link settings**.
+3. Enable **Allow adding photos**, then **Require approval**.
+
+**On web:**
+
+1. Open the album and click the **Share** icon.
+2. Click **Manage link**.
+3. Enable **Allow adding photos**, then **Require approval**.
+
+To review photos, open the album and select the shield icon (**Review uploads**). Select one or more photos. On mobile, press and hold the first photo to select it. Choose **Approve** or **Reject**, then confirm.
+
+Rejected photos move to the album owner's **Trash**. The owner can restore them from there.
+
+If you disable **Require approval**, new uploads appear right away. Pending photos stay hidden from other guests. Enable **Require approval** again to review them.
+
+### Can guests see or remove their photos before approval? {#pending-guest-uploads}
+
+Yes. Guests can see their own pending photos in the same browser they used to upload them. A shield marks each one.
+
+To remove a photo, open it, choose **Remove upload** from the three-dot menu, and confirm.
+
+The **Trip** layout doesn't show pending photos.
 
 ### Can I see who added photos to my collect link? {#collect-link-attribution}
 
@@ -659,6 +710,12 @@ An expired paid subscription does not automatically switch your account to the f
 
 Once your account has an active plan, try creating the link again. See [What happens when my subscription expires?](/photos/faq/storage-and-plans#subscription-expires) for details about the deletion timeline.
 
+### Can I see download counts or how many devices have accessed my public link? {#public-link-access-counts}
+
+No. Ente Photos does not currently show download counts, view counts, or how many devices have accessed a public link.
+
+If you want to limit access to a public link, you can set a device limit, add a password, set an expiry date, or disable downloads in the link's settings.
+
 ## Security and Privacy
 
 ### Are public links end-to-end encrypted? {#public-link-encryption}
@@ -671,9 +728,20 @@ Learn more about [public link encryption](/photos/faq/security-and-privacy#publi
 
 The information required to decrypt an album is encrypted with the recipient's public key such that only they can decrypt them.
 
-You can read more about this in our [architecture documentation](https://ente.com/architecture#sharing).
+You can read more about this in our [architecture documentation](https://ente.com/architecture#sharing). Learn more about how sharing is moving to [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum).
 
 In case of sharable links, the key to decrypt the album is appended by the client as a [fragment to the URL](https://en.wikipedia.org/wiki/URI_fragment), and is never sent to our servers.
+
+### How do I check that I am sharing with the right person? {#verification-id}
+
+Every Ente account has a Verification ID, 24 words made from its public keys. Compare the words you see for a person with the words they see for themselves, in person or over a channel you trust.
+
+**On mobile:**
+
+- Your own: open Settings and long-press your email address at the top.
+- Someone else's: while adding them to an album, long-press the person. While adding a trusted contact, tap **Verify**.
+
+If the IDs differ, update Ente on both devices and compare again.
 
 ### Can Ente see my shared photos? {#ente-see-shared}
 

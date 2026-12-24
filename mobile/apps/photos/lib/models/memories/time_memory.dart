@@ -30,8 +30,6 @@ class TimeMemory extends SmartMemory {
     this.month,
     this.yearsAgo,
     TimeMemoryKind? kind,
-    super.firstCreationTime,
-    super.lastCreationTime,
   }) : kind = kind ?? inferKind(day: day, month: month),
        assert(
          kind != TimeMemoryKind.day || day != null,

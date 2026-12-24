@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_auth/models/authenticator/auth_entity.dart';
 import 'package:ente_auth/models/authenticator/local_auth_entity.dart';
 import 'package:ente_auth/utils/directory_utils.dart';
 import 'package:flutter/foundation.dart';
@@ -96,22 +95,6 @@ class OfflineAuthenticatorDB {
       whereArgs: [generatedID],
     );
     return affectedRows;
-  }
-
-  Future<void> insertOrReplace(List<AuthEntity> authEntities) async {
-    final db = await instance.database;
-    final batch = db.batch();
-    for (AuthEntity authEntity in authEntities) {
-      final insertRow = authEntity.toMap();
-      insertRow.remove('isDeleted');
-      insertRow.putIfAbsent('shouldSync', () => 0);
-      batch.insert(
-        entityTable,
-        insertRow,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
-    await batch.commit(noResult: true);
   }
 
   Future<void> updateLocalEntity(LocalAuthEntity localAuthEntity) async {

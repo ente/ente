@@ -1,10 +1,11 @@
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class LockScreenPinInput extends StatelessWidget {
   const LockScreenPinInput({
     super.key,
     required this.title,
+    required this.length,
     required this.controller,
     required this.useNativeKeyboard,
     this.allowNonNumeric = false,
@@ -13,6 +14,7 @@ class LockScreenPinInput extends StatelessWidget {
   });
 
   final String title;
+  final int length;
   final TextEditingController controller;
   final bool useNativeKeyboard;
   final bool allowNonNumeric;
@@ -33,7 +35,7 @@ class LockScreenPinInput extends StatelessWidget {
             Text(title, style: TextStyles.bodyBold),
             const Padding(padding: EdgeInsets.all(12)),
             PinInputComponent(
-              length: 4,
+              length: length,
               controller: controller,
               autofocus: true,
               useNativeKeyboard: useNativeKeyboard,

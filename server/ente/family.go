@@ -61,7 +61,8 @@ type FamilyMemberResponse struct {
 	Storage    int64 `json:"storage" binding:"required"`
 	ExpiryTime int64 `json:"expiryTime" binding:"required"`
 
-	AdminBonus int64 `json:"adminBonus" binding:"required"`
+	AdminBonus      int64           `json:"adminBonus" binding:"required"`
+	PaymentProvider PaymentProvider `json:"-"`
 }
 
 type UserUsageWithSubData struct {
@@ -69,5 +70,6 @@ type UserUsageWithSubData struct {
 	StorageConsumed int64
 	ExpiryTime      int64
 	Storage         int64
+	PaymentProvider PaymentProvider
 	Email           *string
 }

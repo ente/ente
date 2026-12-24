@@ -157,7 +157,6 @@
   "beach": "Песак и море",
   "birthdays": "Рођендани",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "И издавалац и рачун не могу бити празни",
   "brushColor": "Боја четкице",
   "cancel": "Откажи",
   "@cancel": {
@@ -290,7 +289,7 @@
   "deleteLocation": "Обриши локацију",
   "deletePhotos": "Обриши фотгорафије",
   "deleteSharedAlbum": "Иѕбриши дељени албум?",
-  "deleteSharedAlbumDialogBody": "Албум ће бити обрисан за све",
+  "deleteSharedAlbumDialogBody": "Албум ће бити обрисан за све\n\nИзгубићете приступ дељеним фотографијама у овом албуму које су у власништву других",
   "deleteTagMessage": "Сигурно желите да избришете ову ознаку? Ова акција је неповратна.",
   "deleteTagTitle": "Обрисати ознаку?",
   "deselectAll": "Поништи избор свега",
@@ -588,7 +587,7 @@
   "@incorrectRecoveryKey": {
     "description": "Error message when recovery key is incorrect"
   },
-  "incorrectRecoveryKeyBody": "Унети кључ за опоравак је натачан",
+  "incorrectRecoveryKeyBody": "Унети кључ за опоравак је нетачан",
   "incorrectRecoveryKeyTitle": "Нетачан кључ за опоравак",
   "initialBackupCreated": "Иницијална резервна копија је направљена!",
   "insecureDevice": "Уређај није сигуран",
@@ -768,7 +767,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "следеће",
+  "nextTotpTitle": "Следеће",
   "no": "Не",
   "noDefaultBackupFolder": "Није могуће креирати подразумевану фасциклу резервних копија.",
   "noDeviceThatCanBeDeleted": "Не постоје фајлови на овом уређају који би могли бити обрисани",
@@ -1064,7 +1063,6 @@
   "searchHint": "Претрага...",
   "searchHint4": "Локација",
   "secret": "Тајна",
-  "secretCanNotBeEmpty": "Тајна не може бити празна",
   "selectALocation": "Изабери локацију",
   "selectALocationFirst": "Прво изабери локацију",
   "selectBackupFolder": "Изаберите фасциклу резервне копије",
@@ -1155,7 +1153,7 @@
   "showMoreFaces": "Прикажи још лица",
   "showPerson": "Покажи особу",
   "showQRAuthMessage": "Аутентификуј се за приказ QR кôда",
-  "sigInBackupReminder": "Ente ће аутоматски направити резервне кодове након пријављивања.\n\nИ даље препоручујемо извоз кодова као додатну резервну копију.",
+  "sigInBackupReminder": "Ente ће аутоматски направити резервну копију кодова након пријављивања.\n\nИ даље препоручујемо извоз кодова као додатну резервну копију.",
   "signInToBackup": "Пријавите се да бисте сачували кôдове",
   "signOutOtherBody": "Ако мислиш да неко може знати твоју лозинку, можеш приморати одјављивање све остале уређаје које користе твој налог.",
   "@signOutOtherBody": {
@@ -1252,7 +1250,7 @@
   "thankYou": "Хвала вам",
   "thankYouForSubscribing": "Хвала што сте се претплатили!",
   "theme": "Тема",
-  "theRecoveryKeyYouEnteredIsIncorrect": "Унети кључ за опоравак је натачан",
+  "theRecoveryKeyYouEnteredIsIncorrect": "Унети кључ за опоравак је нетачан",
   "@theRecoveryKeyYouEnteredIsIncorrect": {
     "description": "Detailed error message when recovery key is incorrect"
   },

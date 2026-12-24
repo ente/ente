@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/file/file.dart";
 
 // ignore: must_be_immutable
@@ -27,8 +27,12 @@ class GalleryFilesState extends InheritedWidget {
     int? oldest;
     int? newest;
     for (final file in _galleryFiles ?? const <EnteFile>[]) {
-      final time = file.creationTime;
-      if (time == null || time == 0) continue;
+      final creationTime = file.creationTime;
+      if (file.localDateTime == null &&
+          (creationTime == null || creationTime == 0)) {
+        continue;
+      }
+      final time = file.galleryWallClock;
       if (oldest == null || time < oldest) oldest = time;
       if (newest == null || time > newest) newest = time;
     }

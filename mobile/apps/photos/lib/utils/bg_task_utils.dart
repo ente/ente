@@ -146,6 +146,10 @@ class BgTaskUtils {
       taskName == iOSBackgroundProcessingTask ||
       taskName == androidBackgroundProcessingTask;
 
+  static bool isProcessingTask(String taskName) =>
+      taskName == iOSBackgroundProcessingTask ||
+      taskName == androidBackgroundProcessingTask;
+
   static bool isRefreshTask(String taskName) =>
       taskName == iOSBackgroundAppRefreshTask ||
       taskName == androidPeriodicTask ||

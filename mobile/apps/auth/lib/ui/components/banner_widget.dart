@@ -1,7 +1,7 @@
 import 'package:dotted_border/dotted_border.dart';
 import 'package:ente_auth/services/review_service.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:ente_components/ente_components.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:styled_text/tags/styled_text_tag.dart';
 import 'package:styled_text/widgets/styled_text.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -24,28 +24,26 @@ class BannerWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    bool isLightMode =
-        MediaQuery.of(context).platformBrightness == Brightness.light;
-
-    final colorScheme = getEnteColorScheme(context);
-    Color dashColor;
-    List<BoxShadow>? boxShadow;
-    String imagePath;
+    final bool isLightMode = Theme.of(context).brightness == Brightness.light;
+    final colors = context.componentColors;
+    final Color dashColor;
+    final List<BoxShadow> boxShadow;
+    final String imagePath;
     String? url;
 
     switch (type) {
       case BannerType.rateUs:
         url = ReviewService.url;
         imagePath = "assets/rate_us.png";
-        dashColor = const Color.fromRGBO(255, 191, 12, 1);
+        dashColor = colors.caution;
         boxShadow = [
           BoxShadow(
-            color: const Color(0xFFFDB816).withValues(alpha: 0.1),
+            color: colors.caution.withValues(alpha: 0.1),
             blurRadius: 50,
             spreadRadius: 80,
           ),
           BoxShadow(
-            color: const Color(0xFFFDB816).withValues(alpha: 0.2),
+            color: colors.caution.withValues(alpha: 0.2),
             blurRadius: 25,
           ),
         ];
@@ -54,20 +52,15 @@ class BannerWidget extends StatelessWidget {
       case BannerType.starUs:
         url = "https://github.com/ente/ente";
         imagePath = "assets/star_us.png";
-        dashColor = const Color.fromRGBO(233, 233, 233, 1);
+        dashColor = colors.strokeDark;
         boxShadow = [
           BoxShadow(
-            color: const Color.fromRGBO(78, 78, 78, 1).withValues(alpha: 0.2),
+            color: colors.fillDarkest.withValues(alpha: 0.2),
             blurRadius: 50,
             spreadRadius: 100,
           ),
           BoxShadow(
-            color: const Color.fromRGBO(
-              23,
-              22,
-              22,
-              0.30,
-            ).withValues(alpha: 0.1),
+            color: colors.specialScrim.withValues(alpha: 0.1),
             blurRadius: 25,
           ),
         ];
@@ -75,31 +68,31 @@ class BannerWidget extends StatelessWidget {
 
       case BannerType.freeStorage:
         imagePath = "assets/ente_5gb.png";
-        dashColor = const Color.fromRGBO(29, 185, 84, 1);
+        dashColor = colors.green;
         boxShadow = [
           BoxShadow(
-            color: const Color.fromRGBO(38, 203, 95, 1).withValues(alpha: 0.08),
+            color: colors.green.withValues(alpha: 0.08),
             blurRadius: 50,
             spreadRadius: 100,
           ),
           BoxShadow(
-            color: const Color.fromRGBO(0, 0, 0, 0.50).withValues(alpha: 0.08),
+            color: colors.specialScrim.withValues(alpha: 0.08),
             blurRadius: 25,
           ),
         ];
         break;
 
       case BannerType.discount:
-        dashColor = const Color.fromRGBO(29, 185, 84, 1);
+        dashColor = colors.green;
         imagePath = "assets/discount.png";
         boxShadow = [
           BoxShadow(
-            color: const Color.fromRGBO(38, 203, 95, 1).withValues(alpha: 0.08),
+            color: colors.green.withValues(alpha: 0.08),
             blurRadius: 50,
             spreadRadius: 100,
           ),
           BoxShadow(
-            color: const Color.fromRGBO(0, 0, 0, 0.50).withValues(alpha: 0.08),
+            color: colors.specialScrim.withValues(alpha: 0.08),
             blurRadius: 25,
           ),
         ];
@@ -161,13 +154,15 @@ class BannerWidget extends StatelessWidget {
                       children: [
                         StyledText(
                           text: text,
-                          style: getEnteTextTheme(context).large,
+                          style: (mainTextStyle ?? TextStyles.large).copyWith(
+                            color: colors.textBase,
+                          ),
                           textAlign: TextAlign.left,
                           tags: {
                             'bold-green': StyledTextTag(
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: colorScheme.primaryGreen,
+                                color: colors.green,
                               ),
                             ),
                           },
@@ -176,7 +171,9 @@ class BannerWidget extends StatelessWidget {
                         Text(
                           subText ?? "",
                           textAlign: TextAlign.left,
-                          style: const TextStyle(color: Colors.grey),
+                          style: TextStyles.body.copyWith(
+                            color: colors.textLight,
+                          ),
                         ),
                       ],
                     ),

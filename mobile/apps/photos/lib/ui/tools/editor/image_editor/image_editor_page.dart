@@ -1,16 +1,15 @@
 import "dart:async";
-import "dart:io";
 import "dart:math";
 import 'dart:ui' as ui show Image, ImageByteFormat;
 
 import "package:ente_components/ente_components.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import "package:flutter/services.dart";
 import "package:flutter_image_compress/flutter_image_compress.dart";
 import 'package:image/image.dart' as img;
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/event_bus.dart";
@@ -43,14 +42,16 @@ import 'package:pro_image_editor/pro_image_editor.dart';
 
 class ImageEditorPage extends StatefulWidget {
   final ente.EnteFile originalFile;
-  final File file;
+  final Uint8List imageBytes;
+  final Size? imageSize;
   final DetailPageConfiguration detailPageConfig;
 
   const ImageEditorPage({
     super.key,
-    required this.file,
+    required this.imageBytes,
     required this.originalFile,
     required this.detailPageConfig,
+    this.imageSize,
   });
 
   @override
@@ -61,12 +62,43 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   final _mainEditorBarKey = GlobalKey<ImageEditorMainBottomBarState>();
   final editorKey = GlobalKey<ProImageEditorState>();
   final _imageReady = Completer<void>();
+  Size? _imageSize;
+  bool _isApplyingImageSize = false;
   late final _layerDoubleTap = ImageEditorLayerDoubleTap(
     () => editorKey.currentState,
   );
   final _layerScaleRotate = ImageEditorLayerScaleRotate();
   SubEditor? _activeSubEditor;
   final _logger = Logger("ImageEditor");
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _imageReady.isCompleted) return;
+      _imageSize = widget.imageSize;
+      _applyImageSize();
+    });
+  }
+
+  void _applyImageSize() {
+    final editor = editorKey.currentState;
+    final imageSize = _imageSize;
+    if (editor == null || imageSize == null) return;
+    final sizes = editor.sizesManager;
+    final screenSize = Size(sizes.lastScreenSize.width, sizes.bodySize.height);
+    if (screenSize.isEmpty) return;
+    final configs = editor.stateManager.transformConfigs;
+    _isApplyingImageSize = true;
+    unawaited(
+      editor
+          .decodeImage(
+            configs,
+            imageEditorImageInfos(imageSize, screenSize, configs),
+          )
+          .whenComplete(() => _isApplyingImageSize = false),
+    );
+  }
 
   Future<Uint8List> compressImage(Uint8List bytes) async {
     final ui.Image decodedResult = await decodeImageFromList(bytes);
@@ -274,9 +306,9 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
           onPointerMove: _layerDoubleTap.onPointerMove,
           onPointerUp: _layerDoubleTap.onPointerUp,
           onPointerCancel: _layerDoubleTap.onPointerCancel,
-          child: ProImageEditor.file(
+          child: ProImageEditor.memory(
             key: editorKey,
-            widget.file,
+            widget.imageBytes,
             callbacks: ProImageEditorCallbacks(
               cropRotateEditorCallbacks: CropRotateEditorCallbacks(
                 onKeyboardEvent: (event) => imageEditorHandleCropUndoKey(
@@ -295,6 +327,7 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
               mainEditorCallbacks: MainEditorCallbacks(
                 onImageDecoded: () {
                   if (!_imageReady.isCompleted) _imageReady.complete();
+                  if (!_isApplyingImageSize) _applyImageSize();
                 },
                 onOpenSubEditor: (editor) => _activeSubEditor = editor,
                 onLayerTapDown: _layerDoubleTap.onLayerDown,

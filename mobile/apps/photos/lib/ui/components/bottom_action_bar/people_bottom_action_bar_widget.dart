@@ -1,5 +1,5 @@
 import "package:ente_components/ente_components.dart" as components;
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/selected_people.dart";
 import "package:photos/ui/components/bottom_action_bar/people_action_bar_widget.dart";
 import "package:photos/ui/viewer/actions/people_selection_action_widget.dart";

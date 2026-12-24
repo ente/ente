@@ -146,8 +146,6 @@ class FavoritesService {
     }
 
     _updateFavoriteFilesCache(files, favFlag: true);
-
-    _collectionService.sync().ignore();
   }
 
   Future<void> updateFavorites(List<EnteFile> files, bool favFlag) async {
@@ -161,8 +159,13 @@ class FavoritesService {
     final favCollection = await _getOrCreateFavoriteCollection();
     if (favFlag) {
       for (final file in files) {
-        await _collectionService.addToCollection(favCollection, file);
+        await _collectionService.addToCollection(
+          favCollection,
+          file,
+          runSync: false,
+        );
       }
+      await _collectionService.sync();
     } else {
       for (final file in files) {
         final currentCollections = await _collectionService
@@ -198,21 +201,18 @@ class FavoritesService {
       if (file.ownerID != _config.getUserID() &&
           file.hash != null &&
           _cachedFavFileHashes.containsKey(file.hash!)) {
-        final favFiles = await _db.getFilesInCollection(favCollection);
-        final favFile = favFiles.firstWhere(
-          (f) => f.uploadedFileID == _cachedFavFileHashes[file.hash!],
-          orElse: () => file,
-        );
-        file = favFile;
+        file =
+            await _db.getUploadedFile(
+              _cachedFavFileHashes[file.hash!]!,
+              favCollection.id,
+            ) ??
+            file;
       }
 
       if (file.collectionID != favCollection.id) {
-        final favFiles = await _db.getFilesInCollection(favCollection);
-        final favFile = favFiles.firstWhere(
-          (f) => f.uploadedFileID == file.uploadedFileID,
-          orElse: () => file,
-        );
-        file = favFile;
+        file =
+            await _db.getUploadedFile(file.uploadedFileID!, favCollection.id) ??
+            file;
       }
 
       final currentCollections = await _collectionService.getCollectionsForFile(

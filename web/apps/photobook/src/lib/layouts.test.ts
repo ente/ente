@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { normalizeBookPages } from "./bookPages";
+import { format } from "./bookFormats";
+import { isBlankPage, normalizeBookPages } from "./bookPages";
 import {
     applyVariant,
     chooseBestVariantKey,
     defaultVariantKeyForCount,
     generateAutoLayout,
-    getLayoutMetrics,
+    getMaxAutoLayoutPhotos,
     getMirrorVariant,
     getVariantPreview,
     getVariantsForCount,
 } from "./layouts";
+import { createImportedBookPages } from "./photoPlacement";
+import { MAX_PRINT_PAGES, MIN_PRINT_PAGES } from "./printProducts";
 import type { Photo } from "./types";
 
 const photos: Photo[] = Array.from({ length: 12 }, (_, i) => ({
@@ -153,7 +156,9 @@ test("staggered layouts anchor the large photos at the outer edges and inset the
     const [largeTop, smallTop, smallBottom, largeBottom] =
         getVariantPreview("4-staggered");
     assert.ok(largeTop && smallTop && smallBottom && largeBottom);
-    const { left, top, cw, ch, hGap, vGap } = getLayoutMetrics();
+    const [frame] = getVariantPreview("1-moderate");
+    const { x: left, y: top, width: cw, height: ch } = frame!;
+    const { hGap, vGap } = format;
     assertSameBounds(bounds([largeTop, largeBottom]), {
         left,
         top,
@@ -251,6 +256,99 @@ function makePhotos(count: number): Photo[] {
         dateTaken: i,
     }));
 }
+
+test("the import cutoff fits exactly within the printable page limit", () => {
+    const limit = getMaxAutoLayoutPhotos(MAX_PRINT_PAGES);
+    assert.equal(limit, 223);
+    assert.equal(generateAutoLayout(makePhotos(limit)).length, MAX_PRINT_PAGES);
+    assert.equal(
+        generateAutoLayout(makePhotos(limit + 1)).length,
+        MAX_PRINT_PAGES + 2,
+    );
+    assert.equal(generateAutoLayout(makePhotos(600)).length, 268);
+});
+
+test("small imports fill as many inside pages as possible in date order", () => {
+    for (let count = 1; count <= 47; count++) {
+        const photos = makePhotos(count);
+        const pages = createImportedBookPages(photos.toReversed());
+        const insidePages = MIN_PRINT_PAGES - 2;
+        const filled = Math.min(count - 1, insidePages);
+        assert.equal(pages.length, MIN_PRINT_PAGES);
+        assert.equal(pages[0]!.slots.length, 1);
+        assert.equal(pages[0]!.layoutVariant, "1-full");
+        for (const page of pages.slice(1, 1 + filled)) {
+            const size = page.slots.length;
+            assert.ok(
+                size >= 1 && Math.abs(size - (count - 1) / insidePages) < 1,
+            );
+        }
+        assert.ok(pages.slice(1 + filled).every(isBlankPage));
+        assert.deepEqual(
+            pages.flatMap((page) => page.slots.map((slot) => slot.photoId)),
+            photos.map((photo) => photo.id),
+        );
+        assert.equal(new Set(pages.map((page) => page.id)).size, pages.length);
+    }
+});
+
+test("imports keep the regular layout when it already fills the book", () => {
+    for (const count of [48, 50, 53, 54, 60, 222, 223]) {
+        const photos = makePhotos(count);
+        const pages = createImportedBookPages(photos);
+        const placed = (book: typeof pages) =>
+            book.map((page) => ({
+                layout: page.layoutVariant,
+                photos: page.slots.map((slot) => slot.photoId),
+            }));
+        assert.deepEqual(placed(pages), placed(generateAutoLayout(photos)));
+    }
+});
+
+test("large imports fill 100 pages with evenly spaced photos in date order", () => {
+    const limit = getMaxAutoLayoutPhotos(MAX_PRINT_PAGES);
+    const pageSizes = generateAutoLayout(makePhotos(limit)).map(
+        (page) => page.slots.length,
+    );
+    for (const count of [224, 600, 10000]) {
+        const photos = makePhotos(count).reverse();
+        const originalIds = photos.map((photo) => photo.id);
+        const pages = createImportedBookPages(photos);
+        const selected = pages.flatMap((page) =>
+            page.slots.map((slot) => Number(slot.photoId!.slice(6))),
+        );
+
+        assert.equal(pages.length, MAX_PRINT_PAGES);
+        assert.deepEqual(
+            pages.map((page) => page.slots.length),
+            pageSizes,
+        );
+        assert.equal(new Set(selected).size, limit);
+        assert.equal(selected[0], 0);
+        assert.equal(selected.at(-1), count - 1);
+        assert.deepEqual(
+            selected,
+            [...selected].sort((a, b) => a - b),
+        );
+        const gaps = selected
+            .slice(1)
+            .map((photo, index) => photo - selected[index]!);
+        assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1);
+        assert.deepEqual(
+            photos.map((photo) => photo.id),
+            originalIds,
+        );
+    }
+});
+
+test("large imports select the same photos each time", () => {
+    const photos = makePhotos(600);
+    const selectedIds = () =>
+        createImportedBookPages(photos).flatMap((page) =>
+            page.slots.map((slot) => slot.photoId),
+        );
+    assert.deepEqual(selectedIds(), selectedIds());
+});
 
 test("auto-layout fills every interior page whenever there are at least two interior photos", () => {
     for (const count of [

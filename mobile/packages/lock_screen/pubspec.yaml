@@ -7,24 +7,26 @@ environment:
   flutter: ">=1.17.0"
 
 dependencies:
+  cupertino_ui: 1.1.8
   ente_accounts:
     path: ../accounts
   ente_components:
     path: ../ente_components
-  ente_configuration:
-    path: ../configuration
-  ente_crypto_api:
-    path: ../ente_crypto_api
+  ente_frb:
+    path: ../frb
   ente_pure_utils:
     path: ../ente_pure_utils
   ente_screen_cover:
     path: ../screen_cover
+  ente_secure_storage:
+    path: ../secure_storage
   ente_strings:
     path: ../strings
   ente_ui:
     path: ../ui
   ente_utils:
     path: ../utils
+  ffi: 2.2.0
   flutter:
     sdk: flutter
   flutter_animate: 4.5.2
@@ -39,6 +41,7 @@ dependencies:
   local_auth_linux:
     path: ../local_auth_linux
   logging: 1.3.0
+  material_ui: 1.14.0
   shared_preferences: 2.5.4
 
 dev_dependencies:

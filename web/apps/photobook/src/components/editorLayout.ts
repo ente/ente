@@ -1,12 +1,11 @@
-import { BOOK_SIZE_MM } from "@/lib/bookFormats";
 import { uiColors } from "@/theme/colors";
 
-export const MOBILE_QUERY = "(max-width: 959px)";
-export const LARGE_DESKTOP_QUERY = "(min-width: 1920px)";
-export const MAX_DISPLAY_PAGE_SIZE = Math.floor((BOOK_SIZE_MM / 25.4) * 96);
+export { MAX_DISPLAY_PAGE_SIZE } from "ente-photobook/bookFormats";
+export { LARGE_DESKTOP_QUERY, MOBILE_QUERY } from "ente-photobook/viewerStyles";
 
 export const EDITOR_SIDEBAR_WIDTH = { xs: 156, md: 366 };
 export const EDITOR_CANVAS_PADDING = 16;
+export const PAGE_GAP = 2;
 export const EDITOR_HEADER_HEIGHT = { xs: 60, sm: 76 };
 export const EDITOR_PANEL_INSET = { xs: "8px", sm: "12px" };
 export const EDITOR_PANEL_BOTTOM_INSET = { xs: "8px", sm: "11px" };

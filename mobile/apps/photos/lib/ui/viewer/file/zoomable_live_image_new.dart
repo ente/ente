@@ -2,9 +2,9 @@ import "dart:async";
 import "dart:io";
 
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:media_kit/media_kit.dart";
 import "package:media_kit_video/media_kit_video.dart";
 import "package:path_provider/path_provider.dart";
@@ -31,6 +31,8 @@ class ZoomableLiveImageNew extends StatefulWidget {
   final bool isFromMemories;
   final Function({required int memoryDuration})? onFinalFileLoad;
   final ValueChanged<File>? onFinalImageLoaded;
+  final bool? isSelectedViewerPage;
+  final double jpegPreviewScale;
   final FileViewerImagePageReadinessRegistration?
   onImagePageReadinessRegistration;
   final ValueNotifier<QrCodeDetectionResult?>? qrDetectionsNotifier;
@@ -45,6 +47,8 @@ class ZoomableLiveImageNew extends StatefulWidget {
     this.isFromMemories = false,
     this.onFinalFileLoad,
     this.onFinalImageLoaded,
+    this.isSelectedViewerPage,
+    this.jpegPreviewScale = 1,
     this.onImagePageReadinessRegistration,
     this.qrDetectionsNotifier,
     this.onTextSelectionStart,
@@ -204,6 +208,8 @@ class _ZoomableLiveImageNewState extends State<ZoomableLiveImageNew>
       isFromMemories: widget.isFromMemories,
       onFinalFileLoad: widget.onFinalFileLoad,
       onFinalImageLoaded: widget.onFinalImageLoaded,
+      isSelectedViewerPage: widget.isSelectedViewerPage,
+      jpegPreviewScale: widget.jpegPreviewScale,
       onImagePageReadinessRegistration: widget.onImagePageReadinessRegistration,
     );
 

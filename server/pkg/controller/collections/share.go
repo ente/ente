@@ -21,7 +21,7 @@ import (
 
 func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareRequest) ([]ente.CollectionUser, error) {
 	fromUserID := auth.GetUserID(ctx.Request.Header)
-	if err := validateSealedCollectionKey(req.EncryptedKey); err != nil {
+	if err := ente.ValidateSealedKeys(req.EncryptedKey, req.PQEncryptedKey); err != nil {
 		return nil, err
 	}
 	role := ente.VIEWER
@@ -44,19 +44,24 @@ func (c *CollectionController) Share(ctx *gin.Context, req ente.AlterShareReques
 	if err := validateShareRecipient(fromUserID, collection.Owner.ID, toUserID); err != nil {
 		return nil, err
 	}
-	err = c.CollectionRepo.Share(
+	isPhotos := collection.App == string(ente.Photos)
+	accepted, err := c.CollectionRepo.Share(
 		req.CollectionID,
 		collection.Owner.ID,
 		toUserID,
 		req.EncryptedKey,
+		req.PQEncryptedKey,
 		role,
 		time.Microseconds(),
+		fromUserID,
+		isPhotos,
+		false,
 	)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if collection.App == string(ente.Photos) {
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{toUserID})
+	if isPhotos && accepted {
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{toUserID}, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, req.CollectionID, fromUserID)
 	if err != nil {
@@ -80,7 +85,7 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 
 	resolvedShares := make([]repo.CollectionShareItem, 0, len(shares))
 	for _, share := range shares {
-		if err := validateSealedCollectionKey(share.EncryptedKey); err != nil {
+		if err := ente.ValidateSealedKeys(share.EncryptedKey, share.PQEncryptedKey); err != nil {
 			return nil, err
 		}
 		role := ente.VIEWER
@@ -101,28 +106,28 @@ func (c *CollectionController) BatchShare(ctx *gin.Context, shares []ente.AlterS
 			return nil, err
 		}
 		resolvedShares = append(resolvedShares, repo.CollectionShareItem{
-			ToUserID:     toUserID,
-			EncryptedKey: share.EncryptedKey,
-			Role:         role,
+			ToUserID:       toUserID,
+			EncryptedKey:   share.EncryptedKey,
+			PQEncryptedKey: share.PQEncryptedKey,
+			Role:           role,
 		})
 	}
 
-	err = c.CollectionRepo.BatchShare(
+	isPhotos := collection.App == string(ente.Photos)
+	acceptedRecipientIDs, err := c.CollectionRepo.BatchShare(
 		ctx.Request.Context(),
 		collection.ID,
 		collection.Owner.ID,
 		resolvedShares,
 		time.Microseconds(),
+		fromUserID,
+		isPhotos,
 	)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	if collection.App == string(ente.Photos) {
-		recipients := make([]int64, len(resolvedShares))
-		for i, share := range resolvedShares {
-			recipients[i] = share.ToUserID
-		}
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), recipients)
+	if isPhotos && len(acceptedRecipientIDs) > 0 {
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), acceptedRecipientIDs, []int64{collection.ID})
 	}
 	sharees, err := c.GetSharees(ctx, collection.ID, fromUserID)
 	if err != nil {
@@ -188,7 +193,7 @@ func (c *CollectionController) BulkShare(
 		}
 	}
 
-	notify := false
+	var sharedCollectionIDs []int64
 	results := make([]ente.BulkCollectionShareResult, 0, len(req.Collections))
 	for _, item := range req.Collections {
 		status, shouldNotify, err := c.shareCollectionWithUserID(
@@ -205,15 +210,16 @@ func (c *CollectionController) BulkShare(
 				"recipient_user_id": req.RecipientUserID,
 			}).Warn("bulk collection share failed")
 			status = ente.CollectionShareOperationFailed
+		} else if shouldNotify {
+			sharedCollectionIDs = append(sharedCollectionIDs, item.CollectionID)
 		}
-		notify = notify || (err == nil && shouldNotify)
 		results = append(results, ente.BulkCollectionShareResult{
 			CollectionID: item.CollectionID,
 			Status:       status,
 		})
 	}
-	if notify {
-		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{req.RecipientUserID})
+	if len(sharedCollectionIDs) > 0 {
+		go c.PushCtrl.NotifyAlbumShare(ctx.Request.Context(), []int64{req.RecipientUserID}, sharedCollectionIDs)
 	}
 	return results, nil
 }
@@ -235,7 +241,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 	source ente.CollectionShareSource,
 	item ente.BulkCollectionShareItem,
 ) (ente.CollectionShareStatus, bool, error) {
-	if err := validateSealedCollectionKey(item.EncryptedKey); err != nil {
+	if err := ente.ValidateSealedKeys(item.EncryptedKey, item.PQEncryptedKey); err != nil {
 		return "", false, err
 	}
 	collection, err := c.collectionForShareMutation(ctx, item.CollectionID, fromUserID)
@@ -258,15 +264,20 @@ func (c *CollectionController) shareCollectionWithUserID(
 	}
 	updationTime := time.Microseconds()
 	if source == ente.ManualShare {
-		err := c.CollectionRepo.Share(
+		isPhotos := collection.App == string(ente.Photos)
+		accepted, err := c.CollectionRepo.Share(
 			item.CollectionID,
 			collection.Owner.ID,
 			toUserID,
 			item.EncryptedKey,
+			item.PQEncryptedKey,
 			item.Role,
 			updationTime,
+			fromUserID,
+			isPhotos,
+			false,
 		)
-		return ente.CollectionShared, collection.App == string(ente.Photos), err
+		return ente.CollectionShared, isPhotos && accepted, err
 	}
 	status, err := c.CollectionRepo.ShareAutomatically(
 		ctx,
@@ -274,6 +285,7 @@ func (c *CollectionController) shareCollectionWithUserID(
 		collection.Owner.ID,
 		toUserID,
 		item.EncryptedKey,
+		item.PQEncryptedKey,
 		item.Role,
 		updationTime,
 	)
@@ -336,7 +348,7 @@ func validateCollectionShareBatch(
 }
 
 func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollectionViaLinkRequest) error {
-	if err := validateSealedCollectionKey(req.EncryptedKey); err != nil {
+	if err := ente.ValidateSealedKeys(req.EncryptedKey, req.PQEncryptedKey); err != nil {
 		return err
 	}
 	userID := auth.GetUserID(ctx.Request.Header)
@@ -378,7 +390,8 @@ func (c *CollectionController) JoinViaLink(ctx *gin.Context, req ente.JoinCollec
 	if collectionLinkToken.EnableCollect {
 		role = ente.COLLABORATOR
 	}
-	joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey, role, time.Microseconds())
+	_, joinErr := c.CollectionRepo.Share(req.CollectionID, collection.Owner.ID, userID, req.EncryptedKey,
+		req.PQEncryptedKey, role, time.Microseconds(), userID, false, true)
 	if joinErr != nil {
 		return stacktrace.Propagate(joinErr, "")
 	}
@@ -392,7 +405,7 @@ func (c *CollectionController) UnShare(ctx *gin.Context, cID int64, fromUserID i
 		return nil, err
 	}
 
-	sharees, err := c.CollectionRepo.GetSharees(cID)
+	sharees, err := c.CollectionRepo.GetSharees(cID, true)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -568,10 +581,11 @@ func (c *CollectionController) UpdateShareeMagicMetadata(ctx *gin.Context, req e
 	if resp.Collection.Owner.ID == actorUserId {
 		return stacktrace.Propagate(ente.NewBadRequestWithMessage("owner can not update sharee magic metadata"), "")
 	}
-	err = c.CollectionRepo.UpdateShareeMetadata(req.ID, resp.Collection.Owner.ID, actorUserId, req.MagicMetadata, time.Microseconds())
+	expectedVersion, err := c.CollectionRepo.UpdateShareeMetadata(req.ID, resp.Collection.Owner.ID, actorUserId, req.MagicMetadata, time.Microseconds())
 	if err != nil {
 		return stacktrace.Propagate(err, "failed to update sharee magic metadata")
 	}
+	countMagicMetadataVersion(ctx, "sharee", req.MagicMetadata.Version, expectedVersion)
 	return nil
 }
 
@@ -619,6 +633,9 @@ func (c *CollectionController) UpdateShareURL(
 	if err := c.verifyOwnership(ctx, req.CollectionID, userID); err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
+	if app, _ := auth.GetAuthenticatedApp(ctx); req.RequireApproval != nil && app != ente.Photos {
+		return nil, stacktrace.Propagate(ente.ErrBadRequest, "approval is only supported for Photos albums")
+	}
 	err := c.BillingCtrl.HasActiveSelfOrFamilySubscription(userID, true)
 	if err != nil {
 		if errors.Is(err, ente.ErrSharingDisabledForFreeAccounts) {
@@ -645,14 +662,14 @@ func (c *CollectionController) DisableSharedURL(ctx *gin.Context, userID int64, 
 }
 
 func (c *CollectionController) GetSharees(ctx *gin.Context, cID int64, userID int64) ([]ente.CollectionUser, error) {
-	_, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
+	resp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
 		CollectionID: cID,
 		ActorUserID:  userID,
 	})
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "Access check failed")
 	}
-	sharees, err := c.CollectionRepo.GetSharees(cID)
+	sharees, err := c.CollectionRepo.GetSharees(cID, canModerate(*resp.Role))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -667,12 +684,16 @@ func (c *CollectionController) GetPublicDiff(ctx *gin.Context, sinceTime int64) 
 		"since_time":    sinceTime,
 		"req_id":        requestid.Get(ctx),
 	})
-	diff, hasMore, err := c.getDiff(accessContext.CollectionID, sinceTime, CollectionDiffLimit, reqContextLogger)
+	diff, hasMore, err := c.getDiff(accessContext.CollectionID, sinceTime, CollectionDiffLimit, false, reqContextLogger)
 	if err != nil {
 		return nil, false, stacktrace.Propagate(err, "")
 	}
+	guestID, _ := auth.GetPublicAnonUserID(ctx)
 	// Don't expose private metadata in a public diff.
 	for idx := range diff {
+		if isPendingUpload(diff[idx]) && (guestID == nil || diff[idx].AnonUserID == nil || *diff[idx].AnonUserID != *guestID) {
+			diff[idx].IsDeleted = true
+		}
 		if diff[idx].MagicMetadata != nil {
 			diff[idx].MagicMetadata = nil
 		}
@@ -693,6 +714,6 @@ func (c *CollectionController) GetPublicDiff(ctx *gin.Context, sinceTime int64) 
 			diff[idx].IsDeleted = true
 		}
 	}
-	scrubDeletedFiles(diff)
+	scrubDeletedFiles(diff, true)
 	return diff, hasMore, nil
 }

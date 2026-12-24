@@ -1,21 +1,17 @@
 package io.ente.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -31,18 +27,15 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 public fun PopupMenu(
-    modifier: Modifier = Modifier,
+    expanded: Boolean,
+    dismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalEntePalette.current
-    val shape = RoundedCornerShape(EnteRadius.button)
-    Column(
-        modifier
-            .width(196.dp)
-            .clip(shape)
-            .background(palette.surface)
-            .border(1.dp, palette.faintBorder, shape)
-            .verticalScroll(rememberScrollState()),
+    DropdownMenu(
+        expanded,
+        dismiss,
+        shape = RoundedCornerShape(EnteRadius.button),
+        containerColor = LocalEntePalette.current.surface,
         content = content,
     )
 }
@@ -54,6 +47,7 @@ public fun MenuItem(
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
     enabled: Boolean = true,
+    critical: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -74,10 +68,18 @@ public fun MenuItem(
             Text(
                 title,
                 Modifier.weight(1f),
-                style = EnteTypography.mini,
-                color = palette.text,
+                style = EnteTypography.body,
+                color = if (critical) palette.danger else palette.text,
             )
             trailing?.invoke()
+            if (selected == true) {
+                Icon(
+                    painterResource(R.drawable.component_check),
+                    null,
+                    Modifier.size(24.dp),
+                    tint = palette.primary,
+                )
+            }
         }
     }
 }

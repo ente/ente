@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs,
     path::{Component, Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use anyhow::{Context, Result, bail};
@@ -11,7 +12,7 @@ use ente_ml::{
     error::MlError,
     indexing::{
         AnalyzeImageRequest, AnalyzeImageResult, ImageSource, analyze_image, init_ml_runtime,
-        release_ml_runtime,
+        release_ml_runtime, set_litert_library_path,
     },
     types::FaceResult as RustFaceResult,
 };
@@ -24,6 +25,8 @@ const CLIP_EMBEDDING_DIM: usize = 512;
 const FACE_EMBEDDING_DIM: usize = 192;
 const FLOAT_TOLERANCE: f64 = 1e-8;
 const PRINT_STATS_ENV: &str = "ENTE_ML_INDEXING_PRINT_STATS";
+const TEST_THREAD_STACK_SIZE: usize = 64 * 1024 * 1024;
+const CONCURRENT_CALLERS: usize = 2;
 
 pub(crate) fn run_with_large_stack(
     name: &str,
@@ -31,7 +34,7 @@ pub(crate) fn run_with_large_stack(
 ) -> Result<()> {
     let result = std::thread::Builder::new()
         .name(name.to_string())
-        .stack_size(64 * 1024 * 1024)
+        .stack_size(TEST_THREAD_STACK_SIZE)
         .spawn(test)
         .with_context(|| format!("spawn {name} thread"))?
         .join();
@@ -61,6 +64,12 @@ pub(crate) fn fail_if_any(mut failures: Vec<String>, stats: &ComparisonStats) ->
     bail!("{message}");
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum InferenceEngine {
+    Onnx,
+    LiteRt,
+}
+
 #[derive(Default)]
 pub(crate) struct ComparisonStats {
     files_compared: usize,
@@ -73,9 +82,9 @@ pub(crate) struct ComparisonStats {
 }
 
 impl ComparisonStats {
-    pub(crate) fn print_if_requested(&self) {
+    pub(crate) fn print_if_requested(&self, engine: InferenceEngine) {
         if should_print_stats() {
-            println!("{}", self.format_report());
+            println!("{engine:?} {}", self.format_report());
         }
     }
 
@@ -169,7 +178,8 @@ pub(crate) struct MlIndexingTestContext {
     fixture_paths: Vec<PathBuf>,
     golden_results: HashMap<String, ComparableResult>,
     manifest: FixtureManifest,
-    model_paths: ModelPaths,
+    onnx_model_paths: ModelPaths,
+    litert_model_paths: ModelPaths,
 }
 
 impl MlIndexingTestContext {
@@ -188,23 +198,30 @@ impl MlIndexingTestContext {
         let fixture_paths = fetch_fixtures(&store, &asset_lock.fixture_base_url, &manifest).await?;
 
         init_onnx_runtime(&store, &asset_lock).await?;
+        init_litert_runtime(&store, &asset_lock.litert_runtime).await?;
 
-        let model_paths = resolve_model_paths(&store, &asset_lock.models).await?;
+        let onnx_model_paths =
+            resolve_model_paths(&store, &asset_lock.models, InferenceEngine::Onnx).await?;
+        let litert_model_paths =
+            resolve_model_paths(&store, &asset_lock.models, InferenceEngine::LiteRt).await?;
 
         Ok(Self {
             asset_lock,
             fixture_paths,
             golden_results,
             manifest,
-            model_paths,
+            onnx_model_paths,
+            litert_model_paths,
         })
     }
 
-    pub(crate) fn prepare_runtime(&self) -> PreparedMlRuntime {
-        init_ml_runtime(self.model_paths.clone());
-        PreparedMlRuntime {
-            model_paths: self.model_paths.clone(),
-        }
+    pub(crate) fn prepare_runtime(&self, engine: InferenceEngine) -> PreparedMlRuntime {
+        let model_paths = match engine {
+            InferenceEngine::Onnx => self.onnx_model_paths.clone(),
+            InferenceEngine::LiteRt => self.litert_model_paths.clone(),
+        };
+        init_ml_runtime(model_paths.clone());
+        PreparedMlRuntime { model_paths }
     }
 
     pub(crate) fn validate_manifest_expectations(&self) -> Result<Vec<String>> {
@@ -226,32 +243,35 @@ impl MlIndexingTestContext {
         failures: &mut Vec<String>,
     ) -> Result<HashMap<String, ComparableResult>> {
         let expected_unsupported = self.unsupported_decode_file_ids();
-        let mut rust_results = HashMap::new();
-
-        for (index, (fixture, image_path)) in self
+        let requests = self
             .manifest
             .files
             .iter()
             .zip(&self.fixture_paths)
             .enumerate()
-        {
-            let file_id = file_id_for_manifest_path(&fixture.path)?;
-            let req = AnalyzeImageRequest {
-                file_id: (index + 1) as i64,
-                source: ImageSource::Path(image_path.to_string_lossy().into_owned()),
-                run_faces: true,
-                run_clip: true,
-                run_pets: false,
-                generate_face_crops: true,
-                model_paths: runtime.model_paths().clone(),
-            };
+            .map(|(index, (fixture, image_path))| {
+                let file_id = file_id_for_manifest_path(&fixture.path)?;
+                let req = AnalyzeImageRequest {
+                    file_id: (index + 1) as i64,
+                    source: ImageSource::Path(image_path.to_string_lossy().into_owned()),
+                    run_faces: true,
+                    run_clip: true,
+                    run_pets: false,
+                    generate_face_crops: true,
+                    model_paths: runtime.model_paths().clone(),
+                };
+                Ok((file_id, req))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut rust_results = HashMap::new();
 
+        for (file_id, result) in analyze_concurrently(requests)? {
             if expected_unsupported.contains(&file_id) {
-                expect_decode_error(&file_id, req, failures);
+                expect_decode_error(&file_id, result, failures);
                 continue;
             }
 
-            match analyze_image(req) {
+            match result {
                 Ok(result) => {
                     let face_count = result.faces.as_ref().map_or(0, Vec::len);
                     let crop_count = result
@@ -350,7 +370,7 @@ impl MlIndexingTestContext {
                 (!unsupported.contains(&file_id)).then_some(path)
             })
             .context("find supported ML fixture")?;
-        let mut model_paths = self.model_paths.clone();
+        let mut model_paths = self.onnx_model_paths.clone();
         model_paths.face_detection = model_path.clone();
 
         let error = analyze_image(AnalyzeImageRequest {
@@ -403,6 +423,36 @@ pub(crate) struct GoldenTestAssets {
     pub(crate) clip_text_vocab: PathBuf,
 }
 
+pub(crate) struct LiteRtGoldenModels {
+    pub(crate) face_detection: GoldenModelAsset,
+    pub(crate) face_embedding: GoldenModelAsset,
+    pub(crate) clip_image: GoldenModelAsset,
+}
+
+impl LiteRtGoldenModels {
+    pub(crate) async fn load() -> Result<Self> {
+        let repo_root = repo_root()?;
+        let models = load_asset_lock(&repo_root)?.models;
+        let store = AssetStore::new(cache_dir(&repo_root));
+        Ok(Self {
+            face_detection: golden_model(
+                &store,
+                "face-detection-litert",
+                &models.face_detection_litert,
+            )
+            .await?,
+            face_embedding: golden_model(
+                &store,
+                "face-embedding-litert",
+                &models.face_embedding_litert,
+            )
+            .await?,
+            clip_image: golden_model(&store, "clip-image-litert", &models.clip_image_litert)
+                .await?,
+        })
+    }
+}
+
 impl GoldenTestAssets {
     pub(crate) async fn load() -> Result<Self> {
         let repo_root = repo_root()?;
@@ -428,7 +478,7 @@ impl GoldenTestAssets {
     }
 
     pub(crate) fn golden_data_path() -> Result<PathBuf> {
-        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/onnx/golden_test/data.rs"))
+        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/inference/golden_test/data.rs"))
     }
 }
 
@@ -454,6 +504,7 @@ struct AssetLock {
     manifest: DocumentAsset,
     python_golden: DocumentAsset,
     onnx_runtime: OnnxRuntimeAssets,
+    litert_runtime: LiteRtRuntimeAssets,
     models: ModelAssets,
     expected_unsupported_decode_file_ids: Vec<String>,
     thresholds: Thresholds,
@@ -482,10 +533,25 @@ struct OnnxRuntimeArchive {
 }
 
 #[derive(Debug, Deserialize)]
+struct LiteRtRuntimeAssets {
+    libraries: HashMap<String, LiteRtLibraryAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LiteRtLibraryAsset {
+    url: String,
+    size: u64,
+    sha256: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct ModelAssets {
     face_detection: ModelAsset,
     face_embedding: ModelAsset,
     clip_image: ModelAsset,
+    face_detection_litert: ModelAsset,
+    face_embedding_litert: ModelAsset,
+    clip_image_litert: ModelAsset,
     clip_text: ModelAsset,
     clip_text_vocab: ModelAsset,
 }
@@ -674,11 +740,30 @@ async fn fetch_fixtures(
     Ok(paths)
 }
 
+async fn init_litert_runtime(store: &AssetStore, assets: &LiteRtRuntimeAssets) -> Result<()> {
+    let target_key = runtime_target_key()?;
+    let library = assets.libraries.get(&target_key).with_context(|| {
+        format!("no LiteRT library for target '{target_key}' in {ASSET_LOCK_PATH}")
+    })?;
+    let library_path = download_file(
+        store,
+        "litert-runtime",
+        &target_key,
+        &url_file_name(&library.url)?,
+        &library.url,
+        library.size,
+        &library.sha256,
+    )
+    .await?;
+    set_litert_library_path(library_path);
+    Ok(())
+}
+
 async fn resolve_onnx_runtime_library(
     store: &AssetStore,
     assets: &OnnxRuntimeAssets,
 ) -> Result<PathBuf> {
-    let target_key = onnx_runtime_target_key()?;
+    let target_key = runtime_target_key()?;
     let archive = assets.archives.get(&target_key).with_context(|| {
         let supported = assets
             .archives
@@ -729,16 +814,14 @@ async fn resolve_onnx_runtime_library(
     Ok(library_target)
 }
 
-fn onnx_runtime_target_key() -> Result<String> {
-    onnx_runtime_target_key_for(std::env::consts::OS, std::env::consts::ARCH)
-}
-
-fn onnx_runtime_target_key_for(os: &str, arch: &str) -> Result<String> {
-    match (os, arch) {
+fn runtime_target_key() -> Result<String> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => Ok("x86_64-unknown-linux-gnu".to_string()),
         ("linux", "aarch64") => Ok("aarch64-unknown-linux-gnu".to_string()),
         ("macos", "aarch64") => Ok("aarch64-apple-darwin".to_string()),
-        (os, arch) => bail!("unsupported ONNX Runtime target for ML indexing test: {arch}-{os}"),
+        (os, arch) => {
+            bail!("unsupported inference runtime target for ML indexing test: {arch}-{os}")
+        }
     }
 }
 
@@ -811,24 +894,34 @@ fn extract_tgz_member(
     );
 }
 
-async fn resolve_model_paths(store: &AssetStore, models: &ModelAssets) -> Result<ModelPaths> {
-    let face_detection =
-        resolve_model_asset(store, "face-detection", &models.face_detection).await?;
-    let face_embedding =
-        resolve_model_asset(store, "face-embedding", &models.face_embedding).await?;
-    let clip_image = resolve_model_asset(store, "clip-image", &models.clip_image).await?;
+async fn resolve_model_paths(
+    store: &AssetStore,
+    models: &ModelAssets,
+    engine: InferenceEngine,
+) -> Result<ModelPaths> {
+    let [face_detection, face_embedding, clip_image] = match engine {
+        InferenceEngine::Onnx => [
+            ("face-detection", &models.face_detection),
+            ("face-embedding", &models.face_embedding),
+            ("clip-image", &models.clip_image),
+        ],
+        InferenceEngine::LiteRt => [
+            ("face-detection-litert", &models.face_detection_litert),
+            ("face-embedding-litert", &models.face_embedding_litert),
+            ("clip-image-litert", &models.clip_image_litert),
+        ],
+    };
+    let resolve = |(label, asset)| async move {
+        resolve_model_asset(store, label, asset)
+            .await
+            .map(|path| path.to_string_lossy().into_owned())
+    };
 
     Ok(ModelPaths {
-        face_detection: face_detection.to_string_lossy().into_owned(),
-        face_embedding: face_embedding.to_string_lossy().into_owned(),
-        clip_image: clip_image.to_string_lossy().into_owned(),
-        clip_text: String::new(),
-        pet_face_detection: String::new(),
-        pet_face_embedding_dog: String::new(),
-        pet_face_embedding_cat: String::new(),
-        pet_body_detection: String::new(),
-        pet_body_embedding_dog: String::new(),
-        pet_body_embedding_cat: String::new(),
+        face_detection: resolve(face_detection).await?,
+        face_embedding: resolve(face_embedding).await?,
+        clip_image: resolve(clip_image).await?,
+        ..ModelPaths::default()
     })
 }
 
@@ -921,9 +1014,45 @@ fn normalize_sha256(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
 
-fn expect_decode_error(file_id: &str, req: AnalyzeImageRequest, failures: &mut Vec<String>) {
-    match analyze_image(req) {
-        Err(MlError::Decode(_)) => {}
+fn analyze_concurrently(
+    requests: Vec<(String, AnalyzeImageRequest)>,
+) -> Result<Vec<(String, Result<AnalyzeImageResult, MlError>)>> {
+    let queue = Mutex::new(requests.into_iter());
+    let next_request = || queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+    std::thread::scope(|scope| {
+        let callers = (0..CONCURRENT_CALLERS)
+            .map(|index| {
+                std::thread::Builder::new()
+                    .name(format!("ml-indexing-caller-{index}"))
+                    .stack_size(TEST_THREAD_STACK_SIZE)
+                    .spawn_scoped(scope, || {
+                        let mut outcomes = Vec::new();
+                        while let Some((file_id, req)) = next_request() {
+                            outcomes.push((file_id, analyze_image(req)));
+                        }
+                        outcomes
+                    })
+                    .context("spawn ML indexing caller thread")
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut outcomes = Vec::new();
+        for caller in callers {
+            match caller.join() {
+                Ok(caller_outcomes) => outcomes.extend(caller_outcomes),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        Ok(outcomes)
+    })
+}
+
+fn expect_decode_error(
+    file_id: &str,
+    result: Result<AnalyzeImageResult, MlError>,
+    failures: &mut Vec<String>,
+) {
+    match result {
+        Err(MlError::Decode(_) | MlError::UnsupportedImage(_) | MlError::ImageTooLarge(_)) => {}
         Err(error) => failures.push(format!(
             "{file_id}: expected decode error, got different ML error: {error}"
         )),

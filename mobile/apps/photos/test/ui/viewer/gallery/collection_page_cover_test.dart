@@ -5,15 +5,19 @@ import "dart:ui" as ui;
 
 import "package:dio/dio.dart";
 import "package:ente_components/ente_components.dart";
+import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:figma_squircle/figma_squircle.dart";
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
+import "package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart"
+    show PlatformInt64;
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:image/image.dart" as img;
+import "package:material_ui/material_ui.dart";
 import "package:package_info_plus/package_info_plus.dart";
 import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
 import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
@@ -32,6 +36,7 @@ import "package:photos/models/collection/collection.dart";
 import "package:photos/models/collection/collection_items.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/models/file_load_result.dart";
 import "package:photos/models/gallery_type.dart";
 import "package:photos/models/ignored_file.dart";
 import "package:photos/models/local_entity_data.dart";
@@ -53,25 +58,34 @@ import "package:photos/services/favorites_service.dart";
 import "package:photos/services/ignored_files_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
 import "package:photos/settings/local_settings.dart";
+import "package:photos/src/rust/api/ml_db_api.dart"
+    show MlStore, VectorPrecision;
+import "package:photos/src/rust/api/photobook_api.dart";
 import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/ui/collections/album/row_item.dart";
 import "package:photos/ui/collections/collection_list_page.dart";
 import "package:photos/ui/components/bottom_action_bar/action_bar_widget.dart";
 import "package:photos/ui/components/bottom_action_bar/selection_action_sheet.dart";
+import "package:photos/ui/picker/external_media_picker_page.dart";
 import "package:photos/ui/viewer/actions/album_selection_overlay_bar.dart";
 import "package:photos/ui/viewer/actions/file_selection_overlay_bar.dart";
+import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 import "package:photos/ui/viewer/gallery/collection_page.dart";
 import "package:photos/ui/viewer/gallery/component/album_cover_app_bar.dart";
 import "package:photos/ui/viewer/gallery/component/gallery_file_widget.dart";
 import "package:photos/ui/viewer/gallery/component/group/group_header_widget.dart";
 import "package:photos/ui/viewer/gallery/gallery.dart";
 import "package:photos/ui/viewer/gallery/gallery_app_bar_widget.dart";
+import "package:photos/ui/viewer/gallery/hooks/edit_album_details_sheet.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart";
 import "package:photos/ui/viewer/gallery/state/search_filter_data_provider.dart";
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
+import "package:photos/ui/viewer/photobook/book_binding.dart";
+import "package:photos/ui/viewer/photobook/photobook_button_stars.dart";
+import "package:photos/ui/viewer/photobook/preview_book.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -82,11 +96,15 @@ void main() {
   late PathProviderPlatform previousPathProvider;
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
     tempDir = await Directory.systemTemp.createTemp("collection_page_cover_");
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({"remote_flags": "{}"});
+    SharedPreferences.setMockInitialValues({
+      "remote_flags": "{}",
+      "ls.photobook_opened": true,
+    });
     final preferences = await SharedPreferences.getInstance();
     final dio = Dio()
       ..interceptors.add(
@@ -134,6 +152,114 @@ void main() {
   tearDownAll(() async {
     PathProviderPlatform.instance = previousPathProvider;
     await tempDir.delete(recursive: true);
+  });
+
+  Future<void> mountPicker(WidgetTester tester) => tester.pumpWidget(
+    MaterialApp(
+      theme: lightThemeData,
+      localizationsDelegates: StringsLocalizations.localizationsDelegates,
+      supportedLocales: StringsLocalizations.supportedLocales,
+      home: const ExternalMediaPickerPage(allowMultiple: true),
+    ),
+  );
+
+  testWidgets("picker search preserves its query on Back and animates tabs", (
+    tester,
+  ) async {
+    final album = _collection()..setName("Cat photos");
+    final albums = CollectionsService.instance.collectionIDToCollections;
+    albums[album.id] = album;
+    addTearDown(() => albums.remove(album.id));
+    await mountPicker(tester);
+    final field = find.byType(TextField);
+    final row = find.byType(AnimatedCrossFade);
+    final tabs = find.byType(FilterChipComponent).hitTestable();
+    final height = tester.getSize(row).height;
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.systemGestureInsets = const FakeViewPadding(left: 30);
+    addTearDown(tester.view.resetSystemGestureInsets);
+    await tester.tap(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    await tester.pump();
+    await tester.pump(Motion.quick);
+    expect(tester.getSize(row).height, inExclusiveRange(0, height));
+    await tester.enterText(field, "cat");
+    final input = tester.widget<EditableText>(find.byType(EditableText));
+    final edgeSwipe = await tester.startGesture(const Offset(1, 240));
+    await edgeSwipe.moveBy(const Offset(100, 0));
+    await edgeSwipe.up();
+    await tester.pump();
+    expect(input.focusNode.hasFocus, isTrue);
+    final back = SystemChannels.backGesture;
+    Future<void> gesture(String method, [Object? args]) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          back.name,
+          back.codec.encodeMethodCall(MethodCall(method, args)),
+          (_) {},
+        );
+    tester.view.resetViewInsets();
+    await tester.pump();
+    await gesture("startBackGesture", {
+      "touchOffset": [1.0, 240.0],
+      "progress": 0.0,
+      "swipeEdge": 0,
+    });
+    await gesture("commitBackGesture");
+    await tester.pump();
+    expect(input.controller.text, "cat");
+    expect(input.focusNode.hasFocus, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    final result = find.text(album.displayName).hitTestable();
+    for (var i = 0; i < 100 && result.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.tap(result);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.widgetWithText(AppBar, album.displayName), findsOneWidget);
+    await tester.tap(find.byTooltip("Back"));
+    await tester.pump();
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.enterText(field, "");
+    await tester.pump();
+    expect(tabs, findsNWidgets(2));
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets("picker keeps the photo selected through its surviving album", (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final original = _file(1);
+      final surviving = EnteFile.from(original)
+        ..generatedID = 2
+        ..collectionID = 2;
+      final db = FilesDB.instance;
+      await db.insertMultiple([original, surviving]);
+      await mountPicker(tester);
+      final selection = tester
+          .widget<Gallery>(find.byType(Gallery))
+          .selectedFiles!;
+      selection.selectAll({original});
+      await db.deleteFilesFromCollection(1, [original.uploadedFileID!]);
+      final refreshed = Completer<void>();
+      selection.addListener(() => refreshed.complete());
+      Bus.instance.fire(
+        CollectionUpdatedEvent(
+          1,
+          [original],
+          "syncDeleteFromRemote",
+          type: EventType.deletedFromRemote,
+        ),
+      );
+      await refreshed.future.timeout(const Duration(seconds: 5));
+      expect(selection.files, orderedEquals([surviving]));
+    });
+    await _disposeAlbum(tester);
   });
 
   testWidgets("sorts Discover photos using the shared sheet", (tester) async {
@@ -227,6 +353,7 @@ void main() {
         await _pumpAlbum(tester, collection);
         await _expectCover(tester, file, count: 1);
 
+        expect(find.byTooltip("Make a photobook"), findsOneWidget);
         if (isOwner) {
           collection.mMdVersion = 1;
           collection.magicMetadata = CollectionMagicMetadata(
@@ -242,9 +369,11 @@ void main() {
           CollectionUpdatedEvent(1, [], "test_hide", type: EventType.hide),
         );
         await tester.pumpAndSettle();
+        expect(find.byTooltip("Make a photobook"), findsNothing);
         await tester.tap(find.byTooltip("More"));
         await tester.pumpAndSettle();
         expect(find.byType(BottomSheetComponent), findsOneWidget);
+        expect(find.text("Make a photobook"), findsNothing);
 
         await _disposeAlbum(tester);
         await _pumpAlbum(tester, collection);
@@ -253,6 +382,285 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    "photobook keeps the small thumbnail visible until the large one is ready",
+    (tester) async {
+      final file = _file(17)..pubMmdEncodedJson = '{"w":1024,"h":1024}';
+      await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file);
+
+      Uint8List thumbnail(int size) =>
+          img.encodePng(img.Image(width: size, height: size));
+      final small = thumbnail(thumbnailSmallSize);
+      ThumbnailInMemoryLruCache.clearCache(file);
+      ThumbnailInMemoryLruCache.put(file, small, thumbnailSmallSize);
+      addTearDown(() => ThumbnailInMemoryLruCache.clearCache(file));
+      await precacheTestImage(
+        Image.memory(small, cacheHeight: thumbnailSmallSize).image,
+      );
+
+      final large = Completer<Uint8List>();
+      final requestedSizes = <int>[];
+      const channel = MethodChannel("com.fluttercandies/photo_manager");
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case "fetchEntityProperties":
+            return {
+              "id": file.localID,
+              "type": 1,
+              "width": 1024,
+              "height": 1024,
+            };
+          case "assetExists":
+            return true;
+          case "getThumb":
+            expect(call.arguments["id"], file.localID);
+            requestedSizes.add(call.arguments["option"]["width"] as int);
+            return large.future;
+          default:
+            throw StateError("Unexpected photo manager call: ${call.method}");
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.tap(find.byTooltip("Make a photobook"));
+      for (var i = 0; i < 100 && requestedSizes.isEmpty; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(requestedSizes, [thumbnailLargeSize]);
+      final photo = find.descendant(
+        of: find.byType(PreviewBook),
+        matching: find.byType(RawImage),
+      );
+      int? renderedWidth() =>
+          tester.renderObject<RenderImage>(photo).image?.width;
+      expect(renderedWidth(), thumbnailSmallSize);
+      await tester.pump(const Duration(seconds: 4));
+      expect(renderedWidth(), thumbnailSmallSize);
+
+      large.complete(thumbnail(thumbnailLargeSize));
+      await tester.idle();
+      await tester.pump();
+      for (var i = 0; i < 100 && renderedWidth() != thumbnailLargeSize; i++) {
+        expect(renderedWidth(), thumbnailSmallSize);
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(renderedWidth(), thumbnailLargeSize);
+      await _disposeAlbum(tester);
+    },
+  );
+
+  testWidgets("photobook finds a live photo after the first 100 videos", (
+    tester,
+  ) async {
+    final files = [
+      for (var i = 1; i <= 100; i++) _file(i)..fileType = FileType.video,
+      _file(101)..fileType = FileType.livePhoto,
+    ];
+    final fullLoad = Completer<FileLoadResult>();
+    final selection = SelectedFiles();
+    addTearDown(selection.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightThemeData,
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
+        supportedLocales: StringsLocalizations.supportedLocales,
+        home: GalleryFilesState(
+          child: GalleryBoundariesProvider(
+            child: Scaffold(
+              body: Gallery(
+                tagPrefix: "photobook",
+                selectedFiles: selection,
+                appBar: GalleryAppBarWidget.sliverConfig(
+                  GalleryType.ownedCollection,
+                  "Album",
+                  selection,
+                  collection: _collection(),
+                  cover: files.first,
+                ),
+                asyncLoader: (start, end, {limit, asc}) async => limit == null
+                    ? await fullLoad.future
+                    : FileLoadResult(files.take(limit).toList(), true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final book = find.byTooltip("Make a photobook");
+    await _expectCover(tester, files.first, count: 100);
+    expect(book, findsNothing);
+
+    fullLoad.complete(FileLoadResult(files, false));
+    await tester.pumpAndSettle();
+    await tester.tap(book);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final coverPhoto = find.descendant(
+      of: find.byType(PreviewBook),
+      matching: find.byType(ThumbnailWidget),
+    );
+    expect(tester.widget<ThumbnailWidget>(coverPhoto).file, same(files.last));
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets("an empty album hides the photobook action", (tester) async {
+    await _pumpAlbum(tester, _collection());
+    await _expectCover(tester, null, count: 0);
+    expect(find.byTooltip("Make a photobook"), findsNothing);
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets(
+    "the photobook stars disappear across albums after the first tap",
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove("ls.photobook_opened");
+      final file = _file(1);
+      final otherFile = _file(2)..collectionID = 2;
+      await tester.runAsync(
+        () => FilesDB.instance.insertMultiple([file, otherFile]),
+      );
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file, count: 1);
+      final stars = find.byType(PhotobookButtonStars);
+      expect(stars, findsOneWidget);
+      await tester.tap(find.byTooltip("Make a photobook"));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PreviewBook), findsOneWidget);
+      await _disposeAlbum(tester);
+
+      await prefs.reload();
+      expect(LocalSettings(prefs).hasOpenedPhotobook, isTrue);
+      await _pumpAlbum(tester, _collection().copyWith(id: 2));
+      await _expectCover(tester, otherFile, count: 1);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byTooltip("Make a photobook"), findsOneWidget);
+      expect(stars, findsNothing);
+      await _disposeAlbum(tester);
+    },
+  );
+
+  testWidgets("Favorites opens the photobook and a backdrop tap closes it", (
+    tester,
+  ) async {
+    final file = _file(1);
+    await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
+    await _pumpAlbum(
+      tester,
+      _collection().copyWith(type: CollectionType.favorites),
+    );
+    await _expectCover(tester, file, count: 1);
+    await tester.tap(find.byTooltip("Make a photobook"));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final preview = find.byType(PreviewBook);
+    final stage = tester.getRect(preview);
+    await tester.tapAt(stage.bottomLeft + const Offset(8, -8));
+    await tester.pump();
+    expect(preview, findsOneWidget);
+    await tester.tapAt(stage.topCenter + const Offset(0, 8));
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(find.byTooltip("Make a photobook"), findsOneWidget);
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets("a video-only album shows the photobook cover and hint", (
+    tester,
+  ) async {
+    final video = _file(4)..fileType = FileType.video;
+    await tester.runAsync(() => FilesDB.instance.insertMultiple([video]));
+    await _pumpAlbum(tester, _collection());
+    await _expectCover(tester, video, count: 1);
+    await tester.tap(find.byTooltip("Make a photobook"));
+    await tester.pumpAndSettle();
+    expect(find.text("Your favorite moments, in a book"), findsOneWidget);
+    expect(find.text("Add photos to preview your photobook"), findsOneWidget);
+    expect(find.text("Learn more"), findsOneWidget);
+    expect(find.text("Make your book"), findsNothing);
+    final illustratedCover = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is BookBoard,
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is HugeIcon && widget.icon == HugeIcons.strokeRoundedImage01,
+      ),
+    );
+    expect(illustratedCover, findsOneWidget);
+    await _disposeAlbum(tester);
+  });
+
+  testWidgets(
+    "shows photobook actions only to internal users on unarchived albums",
+    (tester) async {
+      final file = _file(1);
+      await tester.runAsync(() => FilesDB.instance.insertMultiple([file]));
+      for (final collection in [
+        _collection()
+          ..mMdVersion = 1
+          ..magicMetadata = CollectionMagicMetadata(
+            visibility: archiveVisibility,
+          ),
+        _collection(ownerID: 2)
+          ..sharedMmdVersion = 1
+          ..sharedMagicMetadata = ShareeMagicMetadata(
+            visibility: archiveVisibility,
+          ),
+      ]) {
+        await _pumpAlbum(tester, collection);
+        await _expectCover(tester, file, count: 1);
+        expect(find.byTooltip("Make a photobook"), findsNothing);
+        await _disposeAlbum(tester);
+      }
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file, count: 1);
+      expect(find.byTooltip("Make a photobook"), findsOneWidget);
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      final labels = find.descendant(
+        of: find.byType(BottomSheetComponent),
+        matching: find.byType(Text),
+      );
+      expect(tester.widgetList<Text>(labels).last.data, "Make a photobook");
+      final menuItem = find.text("Make a photobook");
+      await tester.ensureVisible(menuItem);
+      await tester.tap(menuItem);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PreviewBook), findsOneWidget);
+      await _disposeAlbum(tester);
+
+      await localSettings.setInternalUserDisabled(true);
+      addTearDown(() => localSettings.setInternalUserDisabled(false));
+      await _pumpAlbum(tester, _collection());
+      await _expectCover(tester, file, count: 1);
+      expect(find.byTooltip("Slideshow"), findsOneWidget);
+      expect(find.byTooltip("Make a photobook"), findsNothing);
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.text("Guest view"), findsOneWidget);
+      expect(find.text("Make a photobook"), findsNothing);
+      await _disposeAlbum(tester);
+    },
+  );
 
   testWidgets("paints the pinned date flush with the album app bar", (
     tester,
@@ -451,7 +859,7 @@ void main() {
       final selectedFiles = tester
           .widget<GalleryAppBarWidget>(find.byType(GalleryAppBarWidget))
           .selectedFiles;
-      expect(find.byType(AlbumCoverActionButton), findsNWidgets(2));
+      expect(find.byType(AlbumCoverActionButton), findsNWidgets(3));
       expect(find.byTooltip("Sort"), findsNothing);
       await tester.tap(find.byTooltip("More"));
       await tester.pumpAndSettle();
@@ -509,7 +917,7 @@ void main() {
         padding.value,
         MediaQuery.paddingOf(tester.element(find.byType(Gallery))).bottom,
       );
-      expect(find.byType(AlbumCoverActionButton), findsNWidgets(2));
+      expect(find.byType(AlbumCoverActionButton), findsNWidgets(3));
       expect(find.byTooltip("Sort"), findsNothing);
 
       collection.pubMagicMetadata = CollectionPubMagicMetadata(asc: true);
@@ -554,6 +962,94 @@ void main() {
       await _disposeAlbum(tester);
     },
   );
+
+  testWidgets(
+    "filename sorting keeps date defaults and prefers an explicit cover",
+    (tester) async {
+      final oldest = _file(1)..title = "IMG10.jpg";
+      final customCover = _file(2)..title = "IMG2.jpg";
+      final newest = _file(3)..title = "IMG1.jpg";
+      final collection = _collection()
+        ..pubMagicMetadata = CollectionPubMagicMetadata(
+          asc: true,
+          sortBy: "fileName",
+        );
+      await tester.runAsync(() async {
+        await FilesDB.instance.insertMultiple([oldest, customCover, newest]);
+        expect(await CollectionsService.instance.getCover(collection), oldest);
+      });
+      await _pumpAlbum(tester, collection);
+      await _expectCover(tester, oldest, count: 3, firstFile: newest);
+
+      collection.pubMagicMetadata = CollectionPubMagicMetadata(
+        asc: false,
+        sortBy: "fileName",
+      );
+      Bus.instance.fire(
+        CollectionMetaEvent(collection.id, CollectionMetaEventType.sortChanged),
+      );
+      await _expectCover(tester, newest, firstFile: oldest);
+      await tester.runAsync(() async {
+        expect(await CollectionsService.instance.getCover(collection), newest);
+      });
+
+      collection.pubMagicMetadata = CollectionPubMagicMetadata(
+        asc: false,
+        sortBy: "fileName",
+        coverID: customCover.uploadedFileID,
+      );
+      Bus.instance.fire(
+        CollectionUpdatedEvent(collection.id, [], "cover_change"),
+      );
+      await _expectCover(tester, customCover, firstFile: oldest);
+      await tester.runAsync(() async {
+        expect(
+          await CollectionsService.instance.getCover(collection),
+          customCover,
+        );
+      });
+      await _disposeAlbum(tester);
+    },
+  );
+
+  testWidgets("cover editor resets to the date default in a filename album", (
+    tester,
+  ) async {
+    final oldest = _file(1)..title = "IMG10.jpg";
+    final firstByName = _file(2)..title = "IMG1.jpg";
+    final customCover = _file(3)..title = "IMG2.jpg";
+    final collection = _collection()
+      ..pubMagicMetadata = CollectionPubMagicMetadata(
+        asc: true,
+        sortBy: "fileName",
+        coverID: customCover.uploadedFileID,
+      );
+    await tester.runAsync(
+      () => FilesDB.instance.insertMultiple([oldest, firstByName, customCover]),
+    );
+    await _pumpAlbum(tester, collection);
+    await _expectCover(tester, customCover, count: 3);
+
+    int? savedCoverID;
+    unawaited(
+      showEditAlbumDetailsSheet(
+        context: tester.element(find.byType(CollectionPage)),
+        collection: collection,
+        onSave: (update) async => savedCoverID = update.coverID,
+      ),
+    );
+    await _expectEditorCover(tester, customCover);
+    await tester.tap(find.byKey(const ValueKey("edit_album_cover")));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text("Reset to default"));
+    await _expectEditorCover(tester, oldest);
+    expect(savedCoverID, isNull);
+    await tester.tap(find.byKey(const ValueKey("save_album_details")));
+    await tester.pumpAndSettle();
+    expect(savedCoverID, 0);
+    await _disposeAlbum(tester);
+  });
 
   testWidgets(
     "reuses capture dates across selection and refreshes date edits",
@@ -993,8 +1489,8 @@ void main() {
   testWidgets(
     "retries failed faces on refresh without reloading loaded faces",
     (tester) async {
+      EntePhotosRust.dispose();
       EntePhotosRust.initMock(api: _FakePhotosRustApi());
-      MLDataDB.initialize(preferRust: false);
       Future<void> cacheFace(String cluster, int id) async {
         final face = FaceWithoutEmbedding(
           "${id}_0_0_0_0",
@@ -1188,6 +1684,7 @@ Future<void> _expectCover(
   WidgetTester tester,
   EnteFile? file, {
   int? count,
+  EnteFile? firstFile,
 }) async {
   await tester.runAsync(() async {
     for (var i = 0; i < 100; i++) {
@@ -1198,14 +1695,13 @@ Future<void> _expectCover(
       final hasExpectedCover = file == null
           ? covers.isEmpty
           : covers.singleOrNull?.cover == file;
-      final hasExpectedCount =
-          count == null ||
-          tester
-                  .widget<GalleryFilesState>(find.byType(GalleryFilesState))
-                  .galleryFilesOrNull
-                  ?.length ==
-              count;
-      if (hasExpectedCover && hasExpectedCount) {
+      final galleryFiles = tester
+          .widget<GalleryFilesState>(find.byType(GalleryFilesState))
+          .galleryFilesOrNull;
+      final hasExpectedCount = count == null || galleryFiles?.length == count;
+      final hasExpectedFirstFile =
+          firstFile == null || galleryFiles?.firstOrNull == firstFile;
+      if (hasExpectedCover && hasExpectedCount && hasExpectedFirstFile) {
         await tester.pump(const Duration(seconds: 1));
         return;
       }
@@ -1225,6 +1721,35 @@ Future<void> _expectCover(
       count,
     );
   }
+  if (firstFile != null) {
+    expect(
+      tester
+          .widget<GalleryFilesState>(find.byType(GalleryFilesState))
+          .galleryFiles
+          .firstOrNull,
+      firstFile,
+    );
+  }
+  expect(tester.takeException(), isNull);
+}
+
+Future<void> _expectEditorCover(WidgetTester tester, EnteFile file) async {
+  final thumbnail = find.descendant(
+    of: find.byType(EditAlbumDetailsSheet),
+    matching: find.byType(ThumbnailWidget),
+  );
+  await tester.runAsync(() async {
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (tester.widgetList<ThumbnailWidget>(thumbnail).singleOrNull?.file ==
+          file) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  });
+  expect(tester.widget<ThumbnailWidget>(thumbnail).file, file);
+  await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);
 }
 
@@ -1263,9 +1788,72 @@ class _FakePathProvider extends PathProviderPlatform {
 const _onePixelPng =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-class _FakePhotosRustApi extends Fake implements EntePhotosRustApi {
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
   @override
-  bool crateApiMlDbApiDecideMlDbBackend({required bool preferRust}) => false;
+  Future<List<List<PhotobookSlot>>> crateApiPhotobookApiPhotobookPreview({
+    required List<PhotobookFile> files,
+  }) async => [
+    [
+      PhotobookSlot(
+        fileId: files.single.id,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+      ),
+    ],
+    [],
+  ];
+
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
+}
+
+class _FakePhotosRustApi extends _LocalTimeRustApi {
+  @override
+  Future<MlStore> crateApiMlDbApiMlStoreOpen({
+    required String path,
+    required VectorPrecision precision,
+  }) async => _FakeMlStore();
+}
+
+class _FakeMlStore extends Fake implements MlStore {
+  final _cachedFaceIDs = <String, String>{};
+
+  @override
+  Future<void> putFaceIdCachedForPersonOrCluster({
+    required String personOrClusterId,
+    required String faceId,
+  }) async {
+    _cachedFaceIDs[personOrClusterId] = faceId;
+  }
+
+  @override
+  Future<String?> getFaceIdUsedForPersonOrCluster({
+    required String personOrClusterId,
+  }) async => _cachedFaceIDs[personOrClusterId];
+
+  @override
+  Future<void> removeFaceIdCachedForPersonOrCluster({
+    required String personOrClusterId,
+  }) async {
+    _cachedFaceIDs.remove(personOrClusterId);
+  }
+
+  @override
+  Future<List<String>> getFaceIdsForClusterOrderedByScore({
+    required String clusterId,
+    required PlatformInt64 limit,
+  }) async => const [];
+
+  @override
+  Future<List<String>> getFaceIdsForCluster({
+    required String clusterId,
+  }) async => const [];
 }
 
 class _PendingEntityService extends Fake implements EntityService {

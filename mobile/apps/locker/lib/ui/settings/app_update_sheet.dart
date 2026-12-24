@@ -1,6 +1,6 @@
 import "package:ente_ui/components/app_update_sheet.dart" as shared;
-import "package:flutter/material.dart";
 import "package:locker/services/update_service.dart";
+import "package:material_ui/material_ui.dart";
 
 const _changelogUrl = "https://ente.com/help/locker/changelog";
 

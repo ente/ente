@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ente/museum/ente"
+	"github.com/ente/museum/internal/testutil"
 	"github.com/ente/museum/pkg/controller/access"
 	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/utils/auth"
@@ -66,6 +67,49 @@ func TestCollectionActionCreationApp(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestSuggestDeleteRollsBackRemoval(t *testing.T) {
+	db, collectionRepo, ownerID, adminID := setupCollectionShareTest(t)
+	otherID := testutil.InsertUser(t, db, testutil.UserFixture{UserID: 3, Email: "other@example.com", CreationTime: 1})
+	id := createShareTestCollection(t, collectionRepo, ownerID)
+	addShareTestShare(t, collectionRepo, id, ownerID, adminID, ente.ADMIN)
+	ownerFile := addShareTestOwnerFile(t, db, id, ownerID)
+	otherFile := addShareTestOwnerFile(t, db, id, otherID)
+	_, err := db.Exec(`UPDATE collection_files SET c_owner_id = $1 WHERE collection_id = $2 AND file_id = $3`, ownerID, id, otherFile)
+	require.NoError(t, err)
+	collectionRepo.FileRepo = &repo.FileRepository{DB: db}
+	controller := newBatchShareTestController(db, collectionRepo)
+	controller.FileRepo = collectionRepo.FileRepo
+	controller.CollectionActionsRepo = &repo.CollectionActionsRepository{DB: db}
+	ctx := newBatchShareTestContext(adminID)
+	req := ente.SuggestDeleteRequest{CollectionID: id, FileIDs: []int64{ownerFile, otherFile}}
+
+	_, err = db.Exec(`ALTER TABLE collection_actions ADD CONSTRAINT test_fail_suggestion CHECK (action <> 'DELETE_SUGGESTED') NOT VALID`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := db.Exec(`ALTER TABLE collection_actions DROP CONSTRAINT IF EXISTS test_fail_suggestion`)
+		require.NoError(t, err)
+		_, err = db.Exec(`DELETE FROM collection_actions WHERE collection_id = $1`, id)
+		require.NoError(t, err)
+	})
+	require.ErrorContains(t, controller.SuggestDeleteInSharedCollection(ctx, req), "test_fail_suggestion")
+	active, err := collectionRepo.FilterActiveFileIDsInCollection(ctx, id, req.FileIDs)
+	require.NoError(t, err)
+	require.Equal(t, req.FileIDs, active)
+
+	_, err = db.Exec(`ALTER TABLE collection_actions DROP CONSTRAINT test_fail_suggestion`)
+	require.NoError(t, err)
+	require.NoError(t, controller.SuggestDeleteInSharedCollection(ctx, req))
+	active, err = collectionRepo.FilterActiveFileIDsInCollection(ctx, id, req.FileIDs)
+	require.NoError(t, err)
+	require.Empty(t, active)
+	var removes, suggestions int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FILTER (WHERE action = 'REMOVE'),
+            count(*) FILTER (WHERE action = 'DELETE_SUGGESTED')
+        FROM collection_actions WHERE collection_id = $1`, id).Scan(&removes, &suggestions))
+	require.Equal(t, 1, removes)
+	require.Equal(t, 2, suggestions)
 }
 
 func TestMoveFilesRejectsSameCollection(t *testing.T) {

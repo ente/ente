@@ -1,9 +1,9 @@
 import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:ente_lock_screen/local_authentication_service.dart';
 import 'package:ente_lock_screen/lock_screen_settings.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
@@ -274,22 +274,15 @@ Future<bool> requestAuthentication(
   String? title,
   String? macOSReason,
   bool isOpeningApp = false,
-  bool isAuthenticatingForInAppChange = false,
 }) async {
   final l10n = context.strings;
-  final String? savedPin = await LockScreenSettings.instance.getPin();
-  final String? savedPassword = await LockScreenSettings.instance.getPassword();
-  if (savedPassword != null || savedPin != null) {
-    if (!context.mounted) {
-      return false;
-    }
+  final method = LockScreenSettings.instance.lockMethod;
+  if (method == LockMethod.pin || method == LockMethod.password) {
     return await LocalAuthenticationService.instance
         .requestEnteAuthForLockScreen(
           context,
-          savedPin,
-          savedPassword,
+          method!,
           isAuthenticatingOnAppLaunch: isOpeningApp,
-          isAuthenticatingForInAppChange: isAuthenticatingForInAppChange,
         );
   }
   final localAuth = LocalAuthentication();

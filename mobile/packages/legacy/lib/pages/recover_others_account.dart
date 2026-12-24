@@ -3,9 +3,9 @@ import "package:ente_legacy/models/emergency_models.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/buttons/dynamic_fab.dart";
 import "package:ente_ui/utils/dialog_util.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:password_strength/password_strength.dart";
 
 class RecoverOthersAccount extends StatefulWidget {
@@ -286,6 +286,7 @@ class _RecoverOthersAccountState extends State<RecoverOthersAccount> {
     try {
       await widget.legacy.changePassword(
         recoveryId: widget.session.id,
+        userId: widget.session.user.id,
         newPassword: _passwordController1.text,
       );
       await dialog.hide();

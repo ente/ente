@@ -1,16 +1,15 @@
 import 'dart:io' as io;
 
 import 'package:ente_auth/core/configuration.dart';
+import 'package:ente_auth/utils/toast_util.dart';
+import 'package:ente_components/ente_components.dart';
+import 'package:ente_components/hugeicons.dart';
 import 'package:ente_configuration/base_configuration.dart';
 import 'package:ente_strings/ente_strings.dart';
-import "package:ente_ui/components/base_bottom_sheet.dart";
-import 'package:ente_ui/components/buttons/gradient_button.dart';
-import 'package:ente_ui/theme/ente_theme.dart';
-import 'package:ente_ui/utils/toast_util.dart';
 import 'package:ente_utils/share_utils.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import "package:share_plus/share_plus.dart";
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 class RecoveryKeySheet extends StatefulWidget {
   final String recoveryKey;
@@ -44,8 +43,7 @@ class _RecoveryKeySheetState extends State<RecoveryKeySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = getEnteColorScheme(context);
-    final textTheme = getEnteTextTheme(context);
+    final colors = context.componentColors;
 
     final String recoveryKeyMnemonic = _config.recoveryKeyToMnemonic(
       widget.recoveryKey,
@@ -57,13 +55,13 @@ class _RecoveryKeySheetState extends State<RecoveryKeySheet> {
       children: [
         Text(
           context.strings.recoveryKeyOnForgotPassword,
-          style: textTheme.body.copyWith(color: colorScheme.textMuted),
+          style: TextStyles.body.copyWith(color: colors.textLight),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: Spacing.xxl),
         Container(
           decoration: BoxDecoration(
-            color: colorScheme.primary700,
-            borderRadius: BorderRadius.circular(16),
+            color: colors.primary,
+            borderRadius: BorderRadius.circular(Radii.lg),
           ),
           child: Stack(
             children: [
@@ -74,8 +72,8 @@ class _RecoveryKeySheetState extends State<RecoveryKeySheet> {
                 ),
                 child: SelectableText(
                   recoveryKeyMnemonic,
-                  style: textTheme.body.copyWith(
-                    color: Colors.white,
+                  style: TextStyles.body.copyWith(
+                    color: colors.specialWhite,
                     fontFamily: 'monospace',
                     letterSpacing: 0.5,
                     height: 1.5,
@@ -86,32 +84,30 @@ class _RecoveryKeySheetState extends State<RecoveryKeySheet> {
               Positioned(
                 right: 0,
                 top: 0,
-                child: IconButton(
-                  onPressed: () => _copyToClipboard(recoveryKeyMnemonic),
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    Icons.copy_rounded,
-                    size: 20,
-                    color: colorScheme.primary500,
-                  ),
+                child: IconButtonComponent(
+                  variant: IconButtonComponentVariant.secondary,
                   tooltip: 'Copy to clipboard',
+                  shouldSurfaceExecutionStates: false,
+                  icon: HugeIcon(
+                    icon: HugeIcons.strokeRoundedCopy01,
+                    size: IconSizes.small,
+                    color: colors.specialWhite,
+                  ),
+                  onTap: () => _copyToClipboard(recoveryKeyMnemonic),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Spacing.lg),
         Text(
           context.strings.recoveryKeySaveDescription,
-          style: textTheme.small.copyWith(color: colorScheme.textMuted),
+          style: TextStyles.body.copyWith(color: colors.textLight),
         ),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: GradientButton(
-            onTap: () => _shareRecoveryKey(recoveryKeyMnemonic),
-            text: 'Share recovery key',
-          ),
+        const SizedBox(height: Spacing.xxl),
+        ButtonComponent(
+          label: 'Share recovery key',
+          onTap: () => _shareRecoveryKey(recoveryKeyMnemonic),
         ),
       ],
     );
@@ -148,12 +144,14 @@ Future<void> showRecoveryKeySheet(
   BuildContext context, {
   required String recoveryKey,
 }) {
-  return showBaseBottomSheet<void>(
-    context,
-    title: context.strings.recoveryKey,
-    headerSpacing: 20,
+  return showBottomSheetComponent<void>(
+    context: context,
     isDismissible: false,
     enableDrag: false,
-    child: RecoveryKeySheet(recoveryKey: recoveryKey),
+    builder: (sheetContext) => BottomSheetComponent(
+      title: sheetContext.strings.recoveryKey,
+      closeTooltip: sheetContext.strings.close,
+      content: RecoveryKeySheet(recoveryKey: recoveryKey),
+    ),
   );
 }

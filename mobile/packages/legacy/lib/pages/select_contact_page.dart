@@ -22,8 +22,8 @@ import "package:ente_ui/theme/colors.dart";
 import "package:ente_ui/theme/ente_theme.dart";
 import "package:ente_ui/theme/text_style.dart";
 import "package:ente_ui/utils/dialog_util.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<bool?> showAddContactSheet(
   BuildContext context, {
@@ -64,6 +64,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   String selectedEmail = "";
   String _email = "";
   bool _emailIsValid = false;
+  final _recipientKeys = <String, PublicKeys>{};
   int _selectedRecoveryDays = 14;
   late final Logger _logger = Logger("AddContactSheet");
 
@@ -335,6 +336,15 @@ class _AddContactSheetState extends State<AddContactSheet> {
     );
   }
 
+  Future<PublicKeys?> _recipientKey(String email) async {
+    final address = email.trim().toLowerCase();
+    final existing = _recipientKeys[address];
+    if (existing != null) return existing;
+    final key = await UserService.instance.getPublicKey(address);
+    if (key == null) return null;
+    return _recipientKeys.putIfAbsent(address, () => key);
+  }
+
   Future<bool> _addContact(String email, int recoveryNoticeInDays) async {
     if (!isValidEmail(email)) {
       if (mounted) {
@@ -365,8 +375,16 @@ class _AddContactSheetState extends State<AddContactSheet> {
     await dialog?.show();
 
     try {
+      final key = await _recipientKey(email);
+      if (key == null) {
+        throw const LegacyError.contactNotOnEnte(
+          message: "Contact not on Ente",
+        );
+      }
       await widget.legacy.addContact(
         email: email,
+        publicKey: key.publicKey,
+        pqPublicKey: key.pqPublicKey,
         recoveryNoticeInDays: recoveryNoticeInDays,
       );
       await dialog?.hide();
@@ -448,6 +466,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
       context,
       self: false,
       email: emailToAdd,
+      lookupPublicKey: _recipientKey,
       config: widget.config,
     );
   }
@@ -478,9 +497,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
       );
     }
     suggestedUsers.sort(
-      (a, b) => a.resolvedDisplayName.toLowerCase().compareTo(
-        b.resolvedDisplayName.toLowerCase(),
-      ),
+      (a, b) => compareNames(a.resolvedDisplayName, b.resolvedDisplayName),
     );
 
     return suggestedUsers;

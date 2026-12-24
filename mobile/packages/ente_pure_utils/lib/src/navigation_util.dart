@@ -1,7 +1,8 @@
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransitionsBuilder;
+import 'package:material_ui/material_ui.dart';
 
 Future<T?> routeToPage<T extends Object>(
   BuildContext context,

@@ -92,7 +92,7 @@ func buildHTMLMIMEPart(htmlBody string) (string, error) {
 		encodedBody.String() + "\n", nil
 }
 
-func Send(toEmails []string, fromName string, fromEmail string, subject string, htmlBody string, inlineImages []map[string]interface{}) error {
+func Send(toEmails []string, fromName string, fromEmail string, subject string, htmlBody string, inlineImages []map[string]any) error {
 	if len(toEmails) == 0 {
 		return ente.ErrBadRequest
 	}
@@ -103,7 +103,7 @@ func Send(toEmails []string, fromName string, fromEmail string, subject string, 
 	return sendViaSMTP(toEmails, fromName, fromEmail, subject, htmlBody, inlineImages)
 }
 
-func sendViaSMTP(toEmails []string, fromName string, fromEmail string, subject string, htmlBody string, inlineImages []map[string]interface{}) error {
+func sendViaSMTP(toEmails []string, fromName string, fromEmail string, subject string, htmlBody string, inlineImages []map[string]any) error {
 	smtpServer := viper.GetString("smtp.host")
 	smtpPort := viper.GetString("smtp.port")
 	smtpUsername := viper.GetString("smtp.username")
@@ -134,18 +134,18 @@ func sendViaSMTP(toEmails []string, fromName string, fromEmail string, subject s
 
 	cleanSubject := mime.QEncoding.Encode("utf-8", sanitizeHeaderValue(subject))
 
-	var emailAddresses string
+	var emailAddresses strings.Builder
 	for i, addr := range toEmails {
 		if i != 0 {
-			emailAddresses += ","
+			emailAddresses.WriteString(",")
 		}
-		emailAddresses += sanitizeHeaderValue(addr)
+		emailAddresses.WriteString(sanitizeHeaderValue(addr))
 	}
 
 	boundary := rand.Text()
 	header := "Date: " + time.Now().Format(time.RFC1123Z) + "\n" +
 		"From: " + (&mail.Address{Name: fromName, Address: fromEmail}).String() + "\n" +
-		"To: " + emailAddresses + "\n" +
+		"To: " + emailAddresses.String() + "\n" +
 		"Subject: " + cleanSubject + "\n" +
 		"MIME-Version: 1.0\n" +
 		"Content-Type: multipart/related; boundary=" + boundary + "\n\n" +
@@ -217,6 +217,18 @@ func sendMailWithEncryption(host, port string, auth smtp.Auth, from string, to [
 
 		return sendWithClient(client, auth, from, to, msg)
 
+	case "none":
+		if auth != nil {
+			return stacktrace.NewError("smtp.encryption none cannot be used with smtp.username and smtp.password")
+		}
+		client, err := smtp.Dial(addr)
+		if err != nil {
+			return stacktrace.Propagate(err, "failed to open SMTP client")
+		}
+		defer client.Close()
+
+		return sendWithClient(client, nil, from, to, msg)
+
 	default:
 		return smtp.SendMail(addr, auth, from, to, msg)
 	}
@@ -258,7 +270,7 @@ func sendWithClient(client *smtp.Client, auth smtp.Auth, from string, to []strin
 	return stacktrace.Propagate(err, "")
 }
 
-func SendTemplatedEmail(to []string, fromName string, fromEmail string, subject string, templateName string, templateData map[string]interface{}, inlineImages []map[string]interface{}) error {
+func SendTemplatedEmail(to []string, fromName string, fromEmail string, subject string, templateName string, templateData map[string]any, inlineImages []map[string]any) error {
 	body, err := getMailBody(templateName, templateData)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -267,7 +279,7 @@ func SendTemplatedEmail(to []string, fromName string, fromEmail string, subject 
 	return Send(to, fromName, fromEmail, subject, body, inlineImages)
 }
 
-func SendTemplatedEmailV2(to []string, fromName string, fromEmail string, subject string, baseTemplate, templateName string, templateData map[string]interface{}, inlineImages []map[string]interface{}) error {
+func SendTemplatedEmailV2(to []string, fromName string, fromEmail string, subject string, baseTemplate, templateName string, templateData map[string]any, inlineImages []map[string]any) error {
 	body, err := getMailBodyWithBase(baseTemplate, templateName, templateData)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -276,15 +288,19 @@ func SendTemplatedEmailV2(to []string, fromName string, fromEmail string, subjec
 	return Send(to, fromName, fromEmail, subject, body, inlineImages)
 }
 
+func RenderMailBodyWithBase(baseTemplateName, templateName string, templateData map[string]any) (string, error) {
+	return getMailBodyWithBase(baseTemplateName, templateName, templateData)
+}
+
 func GetMaskedEmail(email string) string {
 	at := strings.LastIndex(email, "@")
 	if at >= 0 {
 		username, domain := email[:at], email[at+1:]
-		maskedUsername := ""
+		var maskedUsername strings.Builder
 		for i := 0; i < len(username); i++ {
-			maskedUsername += "*"
+			maskedUsername.WriteString("*")
 		}
-		return maskedUsername + "@" + domain
+		return maskedUsername.String() + "@" + domain
 	} else {
 		return "[invalid_email]"
 	}
@@ -362,7 +378,7 @@ func maskEmailSegment(segment string) string {
 	return segment[:1] + strings.Repeat("*", len(segment)-2) + segment[len(segment)-1:]
 }
 
-func getMailBody(templateName string, templateData map[string]interface{}) (string, error) {
+func getMailBody(templateName string, templateData map[string]any) (string, error) {
 	htmlbody := new(bytes.Buffer)
 	t, err := template.New(templateName).ParseFiles("mail-templates/" + templateName)
 	if err != nil {
@@ -375,7 +391,7 @@ func getMailBody(templateName string, templateData map[string]interface{}) (stri
 	return htmlbody.String(), nil
 }
 
-func getMailBodyWithBase(baseTemplateName, templateName string, templateData map[string]interface{}) (string, error) {
+func getMailBodyWithBase(baseTemplateName, templateName string, templateData map[string]any) (string, error) {
 	htmlBody := new(bytes.Buffer)
 
 	baseTemplate := "mail-templates/" + baseTemplateName

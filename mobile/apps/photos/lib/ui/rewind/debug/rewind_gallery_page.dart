@@ -1,17 +1,17 @@
-import "package:flutter/material.dart";
 import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
+import "package:photos/services/rewind/rewind_asset_store.dart";
 import "package:photos/src/rust/api/rewind_api.dart" as rust;
 import "package:photos/ui/rewind/debug/sample_reports.dart";
-import "package:photos/ui/rewind/pages/art_twin_page.dart";
 import "package:photos/ui/rewind/pages/badge_reveal_page.dart";
 import "package:photos/ui/rewind/pages/colour_page.dart";
 import "package:photos/ui/rewind/pages/cover_page.dart";
 import "package:photos/ui/rewind/pages/ritual_streak_page.dart";
 import "package:photos/ui/rewind/pages/setup_pages.dart";
 import "package:photos/ui/rewind/pages/top_percent_page.dart";
-import "package:photos/ui/rewind/pages/tour_page.dart";
 import "package:photos/ui/rewind/reel/rewind_video_export.dart";
+import "package:photos/ui/rewind/reel/rewind_video_job.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/shell/rewind_viewer.dart";
 import "package:photos/ui/rewind/story/rewind_composer.dart";
@@ -24,17 +24,7 @@ import "package:photos/ui/rewind/widgets/rewind_rive.dart";
 final rewindDesignPages = <RewindPage>[
   const CoverPage(),
   ...setupPages,
-  ritualStreakSetupPage(
-    const RewindRituals(
-      longestStreak: 12,
-      checkIns: 40,
-      busiestMonth: 3,
-      continued: 1,
-      built: 1,
-      started: 1,
-      icons: ["📸"],
-    ),
-  ),
+  ritualStreakSetupPage,
 ];
 
 const rewindSampleRituals = RewindRituals(
@@ -42,12 +32,10 @@ const rewindSampleRituals = RewindRituals(
   checkIns: 148,
   busiestMonth: 8,
   continued: 3,
-  built: 3,
-  started: 2,
   icons: ["🏃", "📚"],
 );
 
-const rewindTopPercentPages = <RewindPage>[
+final rewindTopPercentPages = <RewindPage>[
   TopPercentPage(percent: 1, count: 15059),
   TopPercentPage(percent: 8, count: 5765),
   TopPercentPage(percent: 13, count: 4170),
@@ -67,10 +55,6 @@ final rewindColourChapters = [
     ),
 ];
 
-List<RewindPage> rewindTourPages(rust.RewindReport report) => [
-  if (report.tour case final tour?) TourPage(tour),
-];
-
 Future<RewindStory> _sampleStory(rust.RewindReport report) async =>
     RewindStory.compose(
       rewindChapters(report, rewindSampleRituals),
@@ -78,11 +62,8 @@ Future<RewindStory> _sampleStory(rust.RewindReport report) async =>
     );
 
 RewindChapter _colourChapter(rust.ColourOfTheYear colour) =>
-    RewindChapter([ColourPage.pageKey, ArtTwinPage.pageKey], (media) async {
-      return [
-        ColourPage(colour, media.photos(colour.fileIds, 9)),
-        ArtTwinPage(colour.colour),
-      ];
+    RewindChapter([ColourPage.pageKey], (media) async {
+      return [ColourPage(colour, media.photos(colour.fileIds, 9))];
     });
 
 class RewindGalleryPage extends StatefulWidget {
@@ -93,18 +74,18 @@ class RewindGalleryPage extends StatefulWidget {
 }
 
 class _RewindGalleryPageState extends State<RewindGalleryPage> {
-  late final _assetsReady = rewindService.assets.prepare();
+  late final _assetsStatus = rewindService.assets.prepare();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Ente Rewind gallery")),
-      body: FutureBuilder<bool>(
-        future: _assetsReady,
-        builder: (context, ready) => switch (ready.data) {
+      body: FutureBuilder<RewindAssetsStatus>(
+        future: _assetsStatus,
+        builder: (context, status) => switch (status.data) {
           null => const Center(child: CircularProgressIndicator()),
-          false => const Center(child: Text("Rewind assets are unavailable")),
-          true => _list(context),
+          RewindAssetsStatus.ready => _list(context),
+          _ => const Center(child: Text("Rewind assets are unavailable")),
         },
       ),
     );
@@ -127,6 +108,9 @@ class _RewindGalleryPageState extends State<RewindGalleryPage> {
         await shareRewindVideo(
           context,
           pages: ready.pages,
+          audio: localSettings.isRewindMusicMuted()
+              ? RewindVideoAudio.silent
+              : RewindVideoAudio.music,
           loadMedia: ready.loadPhotosOf,
         );
       } finally {
@@ -152,7 +136,7 @@ class _RewindGalleryPageState extends State<RewindGalleryPage> {
         ),
         ListTile(
           title: const Text("Colours of the year"),
-          subtitle: const Text("All ten paint chips and art twins"),
+          subtitle: const Text("All ten paint chips"),
           trailing: const Icon(Icons.chevron_right_outlined),
           onTap: () => openStory(
             RewindMedia.sampled().then(
@@ -160,31 +144,15 @@ class _RewindGalleryPageState extends State<RewindGalleryPage> {
             ),
           ),
         ),
-        for (final sample in rewindSampleReports.entries)
-          if (rewindTourPages(sample.value).isNotEmpty)
-            ListTile(
-              title: Text("Tour tee: ${sample.key}"),
-              trailing: const Icon(Icons.chevron_right_outlined),
-              onTap: () => open(rewindTourPages(sample.value)),
-            ),
-        if (rewindService.state.value?.status case rust.RewindStatus_Ready(
-          :final report,
-        ) when report.tour != null)
-          ListTile(
-            title: const Text("Tour tee: your library"),
-            subtitle: const Text("From the computed Rewind"),
-            trailing: const Icon(Icons.chevron_right_outlined),
-            onTap: () => open(rewindTourPages(report)),
-          ),
         if (rewindService.state.value?.status case rust.RewindStatus_Ready(
           :final report,
         ))
           ListTile(
             title: const Text("Photo cards: your library"),
-            subtitle: const Text("Tunnel, tower, globe, timelapse, mosaic"),
+            subtitle: const Text("Tunnel, globe, mosaic"),
             trailing: const Icon(Icons.chevron_right_outlined),
             onTap: () => openStory(
-              RewindMedia.load().then(
+              RewindMedia.load(report, waitsForOriginals: true).then(
                 (media) =>
                     RewindStory.compose(rewindPhotoCardChapters(report), media),
               ),
@@ -195,7 +163,7 @@ class _RewindGalleryPageState extends State<RewindGalleryPage> {
           subtitle: const Text("64 days, 148 check-ins, 3 rituals"),
           trailing: const Icon(Icons.chevron_right_outlined),
           onTap: () => open([
-            ritualStreakSetupPage(rewindSampleRituals),
+            ritualStreakSetupPage,
             const RitualStreakPage(rewindSampleRituals),
           ]),
         ),

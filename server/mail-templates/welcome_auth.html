@@ -1,0 +1,21 @@
+{{define "content"}}
+<p style="{{template "bodyTextStyle"}}; padding-top: 18px">Hi there,</p>
+<p style="{{template "bodyTextStyle"}}">Welcome to Ente Auth, and thank you for trusting us. Auth keeps your two-factor codes safe and backed up. It's end-to-end encrypted, free and open source.</p>
+<p style="{{template "bodyTextStyle"}}"><strong>Let's get started</strong></p>
+<ul style="{{template "bodyTextStyle"}}">
+  {{if .UseWebCopy}}
+  <li><strong>Get Auth on your phone:</strong> download it for <a href="https://apps.apple.com/us/app/ente-authenticator/id6444121398" target="_blank" rel="noopener">iPhone</a> or <a href="https://play.google.com/store/apps/details?id=io.ente.auth" target="_blank" rel="noopener">Android</a> so your codes are always with you when you sign in.</li>
+  {{end}}
+  <li><strong>Bring your codes over:</strong> <a href="https://ente.com/help/auth/migration/" target="_blank" rel="noopener">import</a> from Google Authenticator, Aegis, 2FAS, Bitwarden and more{{if .UseWebCopy}} in a few clicks{{end}}.</li>
+  <li><strong>Use them everywhere:</strong> your codes sync securely {{if .UseWebCopy}}across your phone, computer and browser{{else}}to all your devices{{end}}.</li>
+  <li><strong>Stay organized:</strong> tag and pin the codes you use most so they're always on top.</li>
+  <li><strong>Share a code safely:</strong> send a link that expires in minutes, without giving away your secret.</li>
+</ul>
+<p style="{{template "bodyTextStyle"}}"><strong>Explore our other apps</strong></p>
+<ul style="{{template "bodyTextStyle"}}">
+  <li><a href="https://ente.com/" target="_blank" rel="noopener">Ente Photos</a>: end-to-end encrypted storage for your photos and videos</li>
+  <li><a href="https://ente.com/locker/" target="_blank" rel="noopener">Ente Locker</a>: store and organize your important documents</li>
+</ul>
+<p style="{{template "bodyTextStyle"}}">Questions? Write to us at <a href="mailto:support@ente.com">support@ente.com</a>.</p>
+<p style="{{template "bodyTextStyle"}}">Welcome aboard,<br />Team Ente</p>
+{{end}}

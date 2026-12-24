@@ -1,4 +1,7 @@
 import 'package:ente_auth/events/icons_changed_event.dart';
+import 'package:ente_auth/services/autofill_service.dart';
+import 'package:ente_auth/services/remote_icon_service.dart';
+import 'package:ente_auth/services/watch/service.dart';
 import 'package:ente_auth/utils/debug_build_flags.dart';
 import 'package:ente_events/event_bus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,7 +20,7 @@ class PreferenceService {
   static final PreferenceService instance =
       PreferenceService._privateConstructor();
 
-  late final SharedPreferences _prefs;
+  late SharedPreferences _prefs;
 
   static const kHasShownCoachMarkKey = "has_shown_coach_mark_v2";
   static const kLocalTimeOffsetKey = "local_time_offset";
@@ -30,6 +33,7 @@ class PreferenceService {
   static const kCompactMode = "vi.compactMode";
   static const kMenubarMode = "menubar_mode";
   static const kAppInstallTime = "appInstallTime";
+  static const kShouldFetchRemoteIconsKey = "should_fetch_remote_icons";
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -40,6 +44,12 @@ class PreferenceService {
     if (lastSelectedTag != tag) {
       _prefs.setString("lastSelectedTag", tag).ignore();
     }
+  }
+
+  List<String> tagOrder() => _prefs.getStringList("tagOrder") ?? [];
+
+  Future<void> setTagOrder(List<String> order) async {
+    await _prefs.setStringList("tagOrder", order);
   }
 
   bool hasShownCoachMark() {
@@ -53,13 +63,17 @@ class PreferenceService {
     }
   }
 
+  static const kCodeSortKey = "codeSortKey";
+
   CodeSortKey codeSortKey() {
-    return CodeSortKey.values[_prefs.getInt("codeSortKey") ??
+    return CodeSortKey.values[_prefs.getInt(kCodeSortKey) ??
         CodeSortKey.issuerName.index];
   }
 
   Future<void> setCodeSortKey(CodeSortKey key) async {
-    await _prefs.setInt("codeSortKey", key.index);
+    await _prefs.setInt(kCodeSortKey, key.index);
+    WatchService.scheduleRefresh();
+    AutoFillService.scheduleRefresh();
   }
 
   Future<void> setHasShownCoachMark(bool value) {
@@ -79,9 +93,21 @@ class PreferenceService {
     Bus.instance.fire(IconsChangedEvent());
   }
 
-  bool shouldHideCodes() {
-    return _prefs.getBool(kShouldHideCodesKey) ?? false;
+  bool shouldFetchRemoteIcons() {
+    return _prefs.getBool(kShouldFetchRemoteIconsKey) ?? false;
   }
+
+  Future<void> setShouldFetchRemoteIcons(bool value) async {
+    await _prefs.setBool(kShouldFetchRemoteIconsKey, value);
+    if (value) {
+      await RemoteIconService.instance.open();
+    } else {
+      await RemoteIconService.instance.closeAndClear();
+    }
+    Bus.instance.fire(IconsChangedEvent());
+  }
+
+  bool shouldHideCodes() => _prefs.getBool(kShouldHideCodesKey) ?? false;
 
   bool isCompactMode() {
     return _prefs.getBool(kCompactMode) ?? false;
@@ -94,6 +120,7 @@ class PreferenceService {
   Future<void> setHideCodes(bool value) async {
     await _prefs.setBool(kShouldHideCodesKey, value);
     Bus.instance.fire(IconsChangedEvent());
+    WatchService.scheduleRefresh();
   }
 
   bool shouldAutoFocusOnSearchBar() {
@@ -161,8 +188,12 @@ class PreferenceService {
   }
 
   void computeAndStoreTimeOffset(int? epochTimeInMicroseconds) {
+    final previous = _prefs.getInt(kLocalTimeOffsetKey);
     if (epochTimeInMicroseconds == null) {
-      _prefs.remove(kLocalTimeOffsetKey);
+      if (previous != null) {
+        _prefs.remove(kLocalTimeOffsetKey);
+        AutoFillService.scheduleRefresh();
+      }
       return;
     }
     int serverEpochTimeInMilliSecond = epochTimeInMicroseconds ~/ 1000;
@@ -170,5 +201,8 @@ class PreferenceService {
     int localEpochOffset =
         serverEpochTimeInMilliSecond - localEpochTimeInMilliSecond;
     _prefs.setInt(kLocalTimeOffsetKey, localEpochOffset);
+    if (previous == null || (localEpochOffset - previous).abs() >= 1000) {
+      AutoFillService.scheduleRefresh();
+    }
   }
 }

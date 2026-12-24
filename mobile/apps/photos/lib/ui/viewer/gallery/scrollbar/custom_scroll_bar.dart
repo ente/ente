@@ -1,7 +1,7 @@
 import "dart:async";
 
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/gallery/gallery_groups.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/viewer/gallery/component/group/type.dart";
@@ -215,7 +215,9 @@ class _CustomScrollBarState extends State<CustomScrollBar> {
           ),
           child: widget.child,
         ),
-        positionToTitleMap == null || heightOfScrollbarDivider == null
+        !_showScrollbarDivisions ||
+                positionToTitleMap == null ||
+                heightOfScrollbarDivider == null
             ? const SizedBox.shrink()
             : Padding(
                 padding: EdgeInsets.only(

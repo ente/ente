@@ -2,7 +2,9 @@ use super::*;
 use mockito::{Matcher, Server};
 use serde::Deserialize;
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 
+use crate::models::UpdatedKeyAttr;
 use crate::test_support::{SetupSrpPayload, SrpState, make_client, parse_request_body, srp_proofs};
 
 const TOTP_SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -32,9 +34,9 @@ async fn setup_two_factor_encrypts_secret_with_recovery_key() {
     let key_gen =
         auth::generate_keys_with_strength(password, auth::KeyDerivationStrength::Interactive)
             .unwrap();
-    let recovery_key = key_gen.private_key_attributes.recovery_key.into_string();
-    let expected_recovery_key =
-        crypto::Key::try_from_slice(&hex::decode(&recovery_key).unwrap()).unwrap();
+    let expected_recovery_key_bytes =
+        hex::decode(&*key_gen.private_key_attributes.recovery_key).unwrap();
+    let expected_recovery_key = crypto::Key::try_from_slice(&expected_recovery_key_bytes).unwrap();
     let master_key = b64::decode(&key_gen.private_key_attributes.key).unwrap();
     let key_attributes = key_gen.key_attributes.clone();
 
@@ -91,13 +93,34 @@ async fn setup_two_factor_encrypts_secret_with_recovery_key() {
     result.enable(&client, &code).await.unwrap();
 
     assert_eq!(result.secret_code, secret_code);
-    assert_eq!(result.recovery_key, recovery_key);
+    assert_eq!(
+        result.recovery_key.as_bytes(),
+        expected_recovery_key_bytes.as_slice()
+    );
 
     setup.assert_async().await;
     enable.assert_async().await;
     enable.remove_async().await;
 
-    let rejected = server
+    let incorrect_totp = server
+        .mock("POST", "/users/two-factor/enable")
+        .with_status(401)
+        .with_body(r#"{"code":"INCORRECT_TOTP","message":"Incorrect TOTP"}"#)
+        .expect(2)
+        .create_async()
+        .await;
+    assert!(matches!(
+        result.enable(&client, &code).await,
+        Err(Error::Http(error)) if error.status_code() == Some(401)
+    ));
+    assert!(matches!(
+        enable_two_factor(&client, secret_code, &expected_recovery_key_bytes, &code).await,
+        Err(Error::IncorrectTotp)
+    ));
+    incorrect_totp.assert_async().await;
+    incorrect_totp.remove_async().await;
+
+    let session_invalid = server
         .mock("POST", "/users/two-factor/enable")
         .with_status(401)
         .expect(2)
@@ -108,10 +131,10 @@ async fn setup_two_factor_encrypts_secret_with_recovery_key() {
         Err(Error::Http(error)) if error.status_code() == Some(401)
     ));
     assert!(matches!(
-        enable_two_factor(&client, secret_code, &recovery_key, &code).await,
-        Err(Error::IncorrectTotp)
+        enable_two_factor(&client, secret_code, &expected_recovery_key_bytes, &code).await,
+        Err(Error::SessionInvalid)
     ));
-    rejected.assert_async().await;
+    session_invalid.assert_async().await;
 }
 
 #[test]
@@ -133,117 +156,72 @@ fn enrollment_verifies_the_supplied_secret_and_window() {
 }
 
 #[tokio::test]
-async fn configure_passkey_recovery_accepts_hex_recovery_key() {
-    let key_gen =
-        auth::generate_keys_with_strength("pw", auth::KeyDerivationStrength::Interactive).unwrap();
-    let recovery_key_hex = key_gen.private_key_attributes.recovery_key.into_string();
-    let expected_recovery_key = hex::decode(&recovery_key_hex).unwrap();
-
-    let mut server = Server::new_async().await;
-    let configure = server
-        .mock("POST", "/users/two-factor/passkeys/configure-recovery")
-        .match_header("x-auth-token", "session-token")
-        .match_header("x-client-package", "io.ente.photos")
-        .with_status(200)
-        .match_request(move |request| {
-            let payload: ConfigurePasskeyRecoveryPayload = parse_request_body(request);
-            let cipher = b64::decode(&payload.user_secret_cipher).unwrap();
-            let nonce = b64::decode(&payload.user_secret_nonce).unwrap();
-            let decrypted = secretbox::decrypt(
-                &cipher,
-                &crypto::Nonce::try_from_slice(&nonce).unwrap(),
-                &crypto::Key::try_from_slice(&expected_recovery_key).unwrap(),
-            )
-            .unwrap();
-            payload.secret == PASSKEY_SECRET && b64::encode(&decrypted) == PASSKEY_SECRET
-        })
-        .create_async()
-        .await;
-
-    let client = make_client(server.url());
-    client.set_auth_token(Some("session-token".into()));
-
-    configure_passkey_recovery(&client, PASSKEY_SECRET, &recovery_key_hex)
-        .await
-        .unwrap();
-
-    configure.assert_async().await;
-}
-
-#[tokio::test]
-async fn two_factor_recovery_preserves_secret_encoding() {
+async fn two_factor_recovery_sends_session_bound_proof() {
     let keys =
         auth::generate_keys_with_strength("pw", auth::KeyDerivationStrength::Interactive).unwrap();
     let recovery_key_hex = keys.private_key_attributes.recovery_key.into_string();
     let recovery_key =
         crypto::Key::try_from_slice(&hex::decode(&recovery_key_hex).unwrap()).unwrap();
     let mut server = Server::new_async().await;
-    for strict in [false, true] {
-        let origin = if strict {
-            server.url().replace("127.0.0.1", "localhost")
-        } else {
-            server.url()
+    let client = make_client(server.url());
+
+    for (factor, secret, proof) in [
+        (
+            TwoFactorType::Totp,
+            TOTP_SECRET,
+            "CBPrRdwiN5FRHBSQfTRIaEAN8Psf46H3iA3IugLVPqw=",
+        ),
+        (
+            TwoFactorType::Passkey,
+            PASSKEY_SECRET,
+            "f+nF2g7+BGieMdZ8uJLndOcDP5GX2ffGgLk5DhHqKFI=",
+        ),
+    ] {
+        let encrypted = secretbox::encrypt(&b64::decode(secret).unwrap(), &recovery_key);
+        let remove = server
+            .mock("POST", "/users/two-factor/remove?pq=true")
+            .match_body(Matcher::Json(serde_json::json!({
+                "sessionID": "recovery-session",
+                "proof": proof,
+                "twoFactorType": factor,
+            })))
+            .with_status(200)
+            .with_body(
+                serde_json::json!({
+                    "id": 1,
+                    "keyAttributes": keys.key_attributes,
+                    "encryptedToken": "encrypted-token",
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+
+        let envelope = TwoFactorRecoveryResponse {
+            encrypted_secret: b64::encode(&encrypted.encrypted_data),
+            secret_decryption_nonce: b64::encode(encrypted.nonce.as_bytes()),
         };
-        let client = make_client(origin);
-
-        for (factor, secret, proof) in [
-            (
-                TwoFactorType::Totp,
-                TOTP_SECRET,
-                "CBPrRdwiN5FRHBSQfTRIaEAN8Psf46H3iA3IugLVPqw=",
-            ),
-            (
-                TwoFactorType::Passkey,
-                PASSKEY_SECRET,
-                "f+nF2g7+BGieMdZ8uJLndOcDP5GX2ffGgLk5DhHqKFI=",
-            ),
-        ] {
-            let encrypted = secretbox::encrypt(&b64::decode(secret).unwrap(), &recovery_key);
-            let remove = server
-                .mock("POST", "/users/two-factor/remove")
-                .match_body(Matcher::Json(serde_json::json!({
-                    "sessionID": "recovery-session",
-                    if strict { "proof" } else { "secret" }: if strict { proof } else { secret },
-                    "twoFactorType": factor,
-                })))
-                .with_status(200)
-                .with_body(
-                    serde_json::json!({
-                        "id": 1,
-                        "keyAttributes": keys.key_attributes,
-                        "encryptedToken": "encrypted-token",
-                    })
-                    .to_string(),
-                )
-                .create_async()
-                .await;
-
-            let envelope = TwoFactorRecoveryResponse {
-                encrypted_secret: b64::encode(&encrypted.encrypted_data),
-                secret_decryption_nonce: b64::encode(encrypted.nonce.as_bytes()),
-            };
-            assert!(matches!(
-                recover_two_factor(
-                    &client,
-                    factor,
-                    "recovery-session",
-                    &envelope,
-                    &hex::encode(crypto::Key::generate().as_bytes()),
-                )
-                .await,
-                Err(Error::IncorrectRecoveryKey)
-            ));
+        assert!(matches!(
             recover_two_factor(
                 &client,
                 factor,
                 "recovery-session",
                 &envelope,
-                &recovery_key_hex,
+                &hex::encode(crypto::Key::generate().as_bytes()),
             )
-            .await
-            .unwrap();
-            remove.assert_async().await;
-        }
+            .await,
+            Err(Error::IncorrectRecoveryKey)
+        ));
+        recover_two_factor(
+            &client,
+            factor,
+            "recovery-session",
+            &envelope,
+            &recovery_key_hex,
+        )
+        .await
+        .unwrap();
+        remove.assert_async().await;
     }
 }
 
@@ -337,15 +315,13 @@ async fn change_password_updates_srp_and_keys() {
     let client = make_client(server.url());
     client.set_auth_token(Some("session-token".into()));
 
-    let result = change_password_with_strength(
-        &client,
-        ChangePasswordParams {
-            password: Zeroizing::new("new-password".into()),
-            master_key: SecretVec::new(master_key),
-            key_attributes,
-            log_out_other_devices: true,
-        },
-        KeyDerivationStrength::Interactive,
+    let result = security::change_password_with_strength(
+        &client.api,
+        &crypto::Key::try_from_slice(&master_key).unwrap(),
+        "new-password",
+        &key_attributes,
+        true,
+        auth::KeyDerivationStrength::Interactive,
     )
     .await
     .unwrap();
@@ -366,10 +342,60 @@ async fn change_password_updates_srp_and_keys() {
     get_srp_attributes.assert_async().await;
 }
 
+async fn change_password_with_bad_master_key(master_key: Vec<u8>) -> Error {
+    let original =
+        auth::generate_keys_with_strength("old-password", auth::KeyDerivationStrength::Interactive)
+            .unwrap();
+
+    let mut server = Server::new_async().await;
+    let mut no_requests = Vec::new();
+    for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        no_requests.push(
+            server
+                .mock(method, Matcher::Any)
+                .expect(0)
+                .create_async()
+                .await,
+        );
+    }
+
+    let client = make_client(server.url());
+    client.set_auth_token(Some("session-token".into()));
+
+    let error = change_password(
+        &client,
+        ChangePasswordParams {
+            password: Zeroizing::new("new-password".into()),
+            master_key: SecretVec::new(master_key),
+            key_attributes: original.key_attributes,
+            log_out_other_devices: true,
+        },
+    )
+    .await
+    .unwrap_err();
+
+    for mock in no_requests {
+        mock.assert_async().await;
+    }
+    error
+}
+
+#[tokio::test]
+async fn change_password_rejects_empty_master_key_without_uploading() {
+    let error = change_password_with_bad_master_key(Vec::new()).await;
+    assert!(matches!(error, Error::Crypto(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn change_password_rejects_other_master_key_without_uploading() {
+    let other_key = crypto::Key::generate().as_bytes().to_vec();
+    let error = change_password_with_bad_master_key(other_key).await;
+    assert!(matches!(error, Error::InvalidKeyAttributes), "{error:?}");
+}
+
 #[tokio::test]
 async fn passkey_management_only_configures_recovery_when_needed() {
     let recovery_key = [7; 32];
-    let mnemonic = auth::recovery_key_to_mnemonic(&recovery_key).unwrap();
     for enabled in [false, true] {
         let mut server = Server::new_async().await;
         let status = server
@@ -379,6 +405,8 @@ async fn passkey_management_only_configures_recovery_when_needed() {
             .await;
         let configure = server
             .mock("POST", "/users/two-factor/passkeys/configure-recovery")
+            .match_header("x-auth-token", "session-token")
+            .match_header("x-client-package", "io.ente.photos")
             .expect(usize::from(!enabled))
             .match_request(move |request| {
                 let payload: ConfigurePasskeyRecoveryPayload = parse_request_body(request);
@@ -400,8 +428,10 @@ async fn passkey_management_only_configures_recovery_when_needed() {
             .with_body(r#"{"accountsUrl":"https://accounts.ente.io","accountsToken":"a+b/="}"#)
             .create_async()
             .await;
+        let client = make_client(server.url());
+        client.set_auth_token(Some("session-token".into()));
         assert_eq!(
-            passkey_management_url(&make_client(server.url()), &mnemonic)
+            passkey_management_url(&client, &recovery_key)
                 .await
                 .unwrap(),
             "https://accounts.ente.io/passkeys?token=a%2Bb%2F%3D"
@@ -409,5 +439,27 @@ async fn passkey_management_only_configures_recovery_when_needed() {
         status.assert_async().await;
         configure.assert_async().await;
         token.assert_async().await;
+    }
+}
+
+#[tokio::test]
+async fn rejects_malformed_recovery_key_bytes() {
+    let client = make_client("http://127.0.0.1:9".into());
+    for error in [
+        TwoFactorSetup::from_secret(TOTP_SECRET.into(), &[0; 16])
+            .err()
+            .unwrap(),
+        enable_two_factor(&client, TOTP_SECRET, &[0; 16], "123456")
+            .await
+            .unwrap_err(),
+        passkey_management_url(&client, &[0; 16]).await.unwrap_err(),
+    ] {
+        assert!(matches!(
+            error,
+            Error::Crypto(crypto::Error::InvalidKeyLength {
+                expected: 32,
+                actual: 16,
+            })
+        ));
     }
 }

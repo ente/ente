@@ -3,15 +3,80 @@ use ente_photos::memories;
 use ente_photos::memories::CityLookup;
 pub use ente_photos::memories::{
     BaseLocation, BaseMemory, Birthday, CachedTrip, ClipMemoryType, LocalDate, MemoriesRequest,
-    Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, OneDay, PeopleActivity,
-    PeopleMemory, PeopleMemoryType, Period, ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip,
-    SmartMemories, Special, SpecialFormat, ThenAndNow, TimeMemory, TripDetection, TripMemory,
+    Memory, MemoryBoundary, MemoryFile, MemoryKind, MemoryPerson, MemoryPhotoFraming,
+    MemoryPhotoPose, OneDay, PeopleActivity, PeopleMemory, PeopleMemoryType, Period,
+    ShownClipMemory, ShownPerson, ShownSpecial, ShownTrip, SmartMemories, Special, SpecialFormat,
+    ThenAndNow, TimeMemory, TripDetection, TripMemory, TripName,
 };
 use flutter_rust_bridge::frb;
 
 use super::location_api::LocationIndex;
-use super::ml_db_api::{MlDbError, MlStore};
+use super::ml_db_api::{ImageFaceBoxes, MlDbError, MlStore};
 use crate::frb_generated::RustAutoOpaque;
+
+pub fn select_memory_video_end_card_photos(photo_slots: Vec<bool>) -> Option<Vec<u32>> {
+    memories::select_memory_video_end_card_photos(&photo_slots)
+}
+
+#[frb(sync)]
+pub fn select_memory_collage_photos(items: Vec<(u32, f64)>) -> Vec<u32> {
+    memories::select_memory_collage_photos(&items)
+}
+
+#[frb(sync)]
+pub fn is_junk_album_name(name: String) -> bool {
+    memories::is_junk_album_name(&name)
+}
+
+#[frb(sync)]
+pub fn is_screenshot_name(name: String) -> bool {
+    memories::is_screenshot_name(&name)
+}
+
+#[frb(mirror(MemoryPhotoPose))]
+pub struct _MemoryPhotoPose {
+    pub scale: f64,
+    pub dx: f64,
+    pub dy: f64,
+}
+
+#[frb(mirror(MemoryPhotoFraming))]
+pub struct _MemoryPhotoFraming {
+    pub start: MemoryPhotoPose,
+    pub end: MemoryPhotoPose,
+    pub decode_scale: f64,
+    pub fills: bool,
+}
+
+#[frb(sync)]
+pub fn plan_memory_photo_framing(
+    metadata_aspect: f64,
+    viewport_aspect: f64,
+    faces: Option<ImageFaceBoxes>,
+    person: Option<String>,
+    safe_top: f64,
+    safe_bottom: f64,
+    reverse: bool,
+) -> MemoryPhotoFraming {
+    memories::plan_memory_photo_framing(
+        metadata_aspect,
+        viewport_aspect,
+        faces.as_ref(),
+        person.as_deref(),
+        safe_top,
+        safe_bottom,
+        reverse,
+    )
+}
+
+#[frb(sync)]
+pub fn memory_video_scale(
+    video_aspect: f64,
+    poster_aspect: Option<f64>,
+    viewport_aspect: f64,
+) -> f64 {
+    memories::memory_video_scale(video_aspect, poster_aspect, viewport_aspect)
+}
 
 #[frb(mirror(Coordinate))]
 pub struct _Coordinate {
@@ -29,12 +94,14 @@ pub struct _LocalDate {
 #[frb(mirror(MemoryFile))]
 pub struct _MemoryFile {
     pub id: i64,
+    pub name: Option<String>,
     pub creation_time: i64,
     pub local_date_time: Option<String>,
-    pub utc_offset_seconds: i32,
+    pub local_time: i64,
     pub collection_id: Option<i64>,
     pub location: Option<Coordinate>,
     pub shared: bool,
+    pub is_video: bool,
 }
 
 #[frb(mirror(MemoriesRequest))]
@@ -215,9 +282,15 @@ pub struct _Birthday {
 #[frb(mirror(TripMemory))]
 pub struct _TripMemory {
     pub location: Coordinate,
-    pub location_name: Option<String>,
+    pub name: Option<TripName>,
     pub year: i32,
     pub key: String,
+}
+
+#[frb(mirror(TripName))]
+pub enum _TripName {
+    Place(String),
+    Pair { first: String, second: String },
 }
 
 #[frb(mirror(BaseMemory))]

@@ -7,9 +7,9 @@ const (
 )
 
 type EventRequest struct {
-	ID       string                 `json:"id" binding:"required"`
-	Event    string                 `json:"event" binding:"required"`
-	App      string                 `json:"app" binding:"required"`
-	Platform string                 `json:"platform" binding:"required"`
-	Data     map[string]interface{} `json:"data" binding:"required"`
+	ID       string         `json:"id" binding:"required"`
+	Event    string         `json:"event" binding:"required"`
+	App      string         `json:"app" binding:"required"`
+	Platform string         `json:"platform" binding:"required"`
+	Data     map[string]any `json:"data" binding:"required"`
 }

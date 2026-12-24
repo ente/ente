@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useDragDraft<T>() {
+export function useDragDraft<T>(onDraftChange?: (draft: T | null) => void) {
     const [draft, setDraft] = useState<T | null>(null);
     const cleanup = useRef<(() => void) | null>(null);
+    const changeRef = useRef(onDraftChange);
+    changeRef.current = onDraftChange;
 
     useEffect(() => () => cleanup.current?.(), []);
 
@@ -16,7 +18,9 @@ export function useDragDraft<T>() {
                 if (frame !== null) return;
                 frame = requestAnimationFrame(() => {
                     frame = null;
-                    setDraft(calculate(latest!));
+                    const next = calculate(latest!);
+                    setDraft(next);
+                    changeRef.current?.(next);
                 });
             };
             const stop = () => {
@@ -24,6 +28,7 @@ export function useDragDraft<T>() {
                 document.removeEventListener("mousemove", move);
                 document.removeEventListener("mouseup", finish);
                 cleanup.current = null;
+                changeRef.current?.(null);
             };
             const finish = (event: MouseEvent) => {
                 stop();

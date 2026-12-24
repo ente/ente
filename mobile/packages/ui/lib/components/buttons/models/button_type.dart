@@ -1,7 +1,7 @@
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/theme/colors.dart';
 import 'package:ente_ui/theme/text_style.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum ButtonType {
   primary,

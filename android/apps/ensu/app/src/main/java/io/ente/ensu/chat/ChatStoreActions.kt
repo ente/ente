@@ -13,6 +13,7 @@ import io.ente.ensu.bindings.GroundedSource
 import io.ente.ensu.bindings.KnowledgeDatasetConfig
 import io.ente.ensu.bindings.LlmException
 import io.ente.ensu.bindings.PassageLocator
+import io.ente.ensu.bindings.ToolTurnStatus
 import io.ente.ensu.bindings.buildGroundedPromptContext
 import io.ente.ensu.bindings.cleanAssistantText
 import io.ente.ensu.bindings.finalizeGroundedAssistantText
@@ -37,9 +38,12 @@ import io.ente.ensu.notes.NotesStore
 import io.ente.ensu.notifications.BackgroundGeneration
 import io.ente.ensu.notifications.NotificationPermissions
 import io.ente.ensu.settings.SessionPreferencesDataStore
+import io.ente.ensu.todo.message
+import io.ente.ensu.todo.todoErrorDetail
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -84,6 +88,7 @@ internal class ChatStoreActions(
     private val sessionAccessTimes = mutableMapOf<String, Long>()
     private var scope: CoroutineScope? = null
     private var generationJob: Job? = null
+    private var todoTurnChangeJob: Job? = null
     private var initialSessionLoad: Job? = null
     private val notificationNavigation = NotificationNavigation { error ->
         logRepository.log(
@@ -101,6 +106,7 @@ internal class ChatStoreActions(
     @Volatile private var activeFollowup: ConversationFollowup? = null
     private var streamingParentId: String? = null
     private var activeGenerationToken = 0L
+    private val todoTurnsRevision = AtomicLong()
     private var pendingOverflow: PendingOverflow? = null
     private var overflowBypassMessageId: String? = null
 
@@ -439,6 +445,7 @@ internal class ChatStoreActions(
         if (state.value.chat.preparationStatus != null) activePreparation?.cancel()
         activeFollowup?.cancel()
         stopRequested = true
+        activePreparation?.stop()
         llmProvider.stopGeneration()
         generationJob?.cancel()
     }
@@ -626,6 +633,7 @@ internal class ChatStoreActions(
         notificationNavigation.cancel()
         val priorGeneration = generationJob
         val priorSummary = sessionSummaryJob
+        val priorTodoTurnChange = todoTurnChangeJob
         activePreparation?.cancel()
         activeFollowup?.cancel()
         priorGeneration?.cancel()
@@ -688,6 +696,7 @@ internal class ChatStoreActions(
             notesStore.awaitMaintenance()
             priorGeneration?.join()
             priorSummary?.join()
+            priorTodoTurnChange?.join()
             val runningJob = coroutineContext[Job]
             val isActive = {
                 isGenerationActive(generationToken, sessionId) &&
@@ -1087,7 +1096,7 @@ internal class ChatStoreActions(
                                 hasAttachments = userMessage.attachments.isNotEmpty(),
                             )
 
-                    val generate: suspend () -> io.ente.ensu.llm.GenerationSummary = {
+                    val generate: suspend () -> Long? = {
                         withContext(Dispatchers.IO) {
                             llmProvider.generateImageChat(
                                 context = context,
@@ -1112,7 +1121,7 @@ internal class ChatStoreActions(
                             }
                         }
                     }
-                    val summary =
+                    totalTimeMs =
                         try {
                             generate()
                         } catch (error: LlmException.PromptTooLong) {
@@ -1132,7 +1141,6 @@ internal class ChatStoreActions(
                             }
                         }
 
-                    totalTimeMs = summary.totalTimeMs
                     interrupted = false
                 }
             }
@@ -1189,6 +1197,85 @@ internal class ChatStoreActions(
                     citations = activeCitations,
                 )
         }
+    }
+
+    fun loadTodoTurns() {
+        val scope = scope ?: return
+        val revision = todoTurnsRevision.incrementAndGet()
+        scope.launch(Dispatchers.Main) {
+            val session = state.value.chat.currentSessionId
+            val statuses =
+                if (session == null) emptyMap()
+                else
+                    withContext(Dispatchers.IO) {
+                            runCatching { chatRepository.toolTurnStatuses(session) }
+                        }
+                        .getOrElse { error ->
+                            logRepository.log(
+                                LogLevel.Warning,
+                                "Failed to load To Do turn statuses",
+                                tag = "Chat",
+                                throwable = error,
+                            )
+                            return@launch
+                        }
+            if (
+                revision == todoTurnsRevision.get() && state.value.chat.currentSessionId == session
+            ) {
+                state.update { it.copy(chat = it.chat.copy(todoTurns = statuses)) }
+            }
+        }
+    }
+
+    fun confirmToolTurn(replyId: String) =
+        updateTodoTurn(replyId, "Couldn't confirm") { chatRepository.confirmToolTurn(it) }
+
+    fun undoToolTurn(replyId: String) =
+        updateTodoTurn(replyId, "Couldn't undo") { chatRepository.undoToolTurn(it) }
+
+    fun dismissTodoTurnError() {
+        state.update { it.copy(chat = it.chat.copy(todoTurnError = null)) }
+    }
+
+    private fun updateTodoTurn(
+        replyId: String,
+        errorTitle: String,
+        action: (String) -> ToolTurnStatus,
+    ) {
+        val scope = scope ?: return
+        if (state.value.chat.isGenerating || todoTurnChangeJob?.isActive == true) return
+        todoTurnChangeJob = scope.launch {
+            withContext(Dispatchers.IO) { runCatching { action(replyId) } }
+                .onSuccess { status -> publishTodoTurn(replyId, status) }
+                .onFailure { error ->
+                    logRepository.log(
+                        LogLevel.Warning,
+                        errorTitle,
+                        details = error.message,
+                        tag = "Chat",
+                        throwable = error,
+                    )
+                    state.update {
+                        it.copy(
+                            chat =
+                                it.chat.copy(
+                                    todoTurnError =
+                                        TodoTurnError(
+                                            errorTitle,
+                                            error.todoErrorDetail() ?: "Something went wrong",
+                                        )
+                                )
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun publishTodoTurn(replyId: String, status: ToolTurnStatus) {
+        state.update {
+            it.copy(chat = it.chat.copy(todoTurns = it.chat.todoTurns + (replyId to status)))
+        }
+        loadTodoTurns()
     }
 
     private fun closeFollowup(followup: ConversationFollowup?) {
@@ -1312,23 +1399,17 @@ internal class ChatStoreActions(
                     state.update {
                         it.copy(chat = it.chat.copy(preparationStatus = "Preparing conversation"))
                     }
-                    val result = preparation.work.run(progress)
+                    preparation.work.run(progress)
                     if (!isActive() || stopRequested)
                         throw kotlinx.coroutines.CancellationException()
-                    chatRepository.validateConversation(preparation)
                     withContext(Dispatchers.Main) {
                         if (!isActive() || stopRequested)
                             throw kotlinx.coroutines.CancellationException()
                         state.update { it.copy(chat = it.chat.copy(preparationStatus = null)) }
                     }
                     val generated = runCatching {
-                        llmProvider.generatePreparedChat(
-                            context,
-                            result.messages,
-                            result.maxTokens,
-                            temperature,
-                        ) { token ->
-                            if (!isActive() || stopRequested) llmProvider.stopGeneration()
+                        llmProvider.generateTurn(preparation.work, temperature) { token ->
+                            if (!isActive() || stopRequested) preparationControl.stop()
                             else {
                                 buffer.append(token)
                                 tokens += estimateTokens(token)
@@ -1341,16 +1422,16 @@ internal class ChatStoreActions(
                         }
                     }
                     withContext(Dispatchers.Main + NonCancellable) {
-                        val error = generated.exceptionOrNull()
+                        val interrupted = stopRequested || generated.isFailure
                         finishGeneration(
                             sessionId,
                             userMessage,
                             buffer,
                             tokens,
-                            generated.getOrNull()?.totalTimeMs,
-                            interrupted = stopRequested || error != null,
+                            generated.getOrNull(),
+                            interrupted = interrupted,
                             shouldUpdateUi = isActive(),
-                            saveAnswer = { chatRepository.insertPreparedAnswer(preparation, it) },
+                            finishTurn = { chatRepository.finishTurn(preparation, stopRequested) },
                         )
                     }
                     generated.getOrThrow()
@@ -1397,6 +1478,7 @@ internal class ChatStoreActions(
         when (error) {
             is ConversationException.CurrentInputTooLarge -> CURRENT_INPUT_TOO_LARGE_MESSAGE
             is ConversationException.Other -> error.detail
+            is LlmException.Other -> error.detail
             else -> error.message ?: "Unable to prepare conversation"
         }
 
@@ -1409,78 +1491,10 @@ internal class ChatStoreActions(
         interrupted: Boolean,
         shouldUpdateUi: Boolean,
         citations: List<GroundedSource> = emptyList(),
-        saveAnswer: ((String) -> ChatMessage)? = null,
+        finishTurn: (() -> TodoTurn?)? = null,
     ) {
-        val rawText = buffer.toString().trim()
-        val finalText =
-            if (rawText.isNotEmpty() && saveAnswer == null) {
-                runCatching { finalizeGroundedAssistantText(rawText, citations) }
-                    .getOrElse { error ->
-                        logRepository.log(
-                            LogLevel.Warning,
-                            "Assistant source finalization failed",
-                            details = "session=$sessionId parent=${parentMessage.id}",
-                            tag = "Chat",
-                            throwable = error,
-                        )
-                        runCatching { finalizeGroundedAssistantText(rawText, emptyList()) }
-                            .getOrDefault("")
-                    }
-            } else {
-                rawText
-            }
-        if (finalText.isNotEmpty()) {
-            val tokensPerSecond =
-                if (totalTimeMs != null && totalTimeMs > 0) {
-                    tokenCount.toDouble() / (totalTimeMs / 1000.0)
-                } else null
-
-            if (shouldUpdateUi) {
-                val inserted = runCatching {
-                    saveAnswer?.invoke(rawText)
-                        ?: chatRepository.insertMessage(
-                            sessionId = sessionId,
-                            parentId = parentMessage.id,
-                            author = MessageAuthor.Assistant,
-                            text = finalText,
-                            attachments = emptyList(),
-                        )
-                }
-                    .getOrElse { error ->
-                        logRepository.log(
-                            LogLevel.Warning,
-                            "Skipping assistant message persistence",
-                            details =
-                                "session=$sessionId parent=${parentMessage.id} interrupted=$interrupted",
-                            tag = "Chat",
-                            throwable = error,
-                        )
-                        null
-                    }
-
-                if (inserted != null) {
-                    val assistantMessage =
-                        inserted.copy(
-                            isInterrupted = interrupted,
-                            tokensPerSecond = tokensPerSecond,
-                        )
-
-                    val assistantText = cleanAssistantText(assistantMessage.text)
-                    if (!interrupted && !stopRequested)
-                        backgroundGeneration.completed(
-                            activeGenerationToken,
-                            assistantMessage.id,
-                            assistantText,
-                        )
-                    messageStore.getOrPut(sessionId) { mutableListOf() }.add(assistantMessage)
-                    updateSelectionForParent(sessionId, parentMessage.id, assistantMessage.id)
-                    updateCurrentSessionPreview(
-                        sessionId,
-                        assistantText,
-                        assistantMessage.timestampMillis,
-                    )
-                }
-            } else {
+        if (!shouldUpdateUi) {
+            if (finishTurn != null || buffer.isNotEmpty()) {
                 logRepository.log(
                     LogLevel.Info,
                     "Dropped stale generation response",
@@ -1489,8 +1503,126 @@ internal class ChatStoreActions(
                     tag = "Chat",
                 )
             }
+            endGeneration(sessionId, shouldUpdateUi)
+            return
         }
+        val turn =
+            if (finishTurn != null) {
+                runCatching(finishTurn).getOrElse { error ->
+                    logRepository.log(
+                        LogLevel.Error,
+                        "Failed to finish conversation turn",
+                        details = "session=$sessionId parent=${parentMessage.id}",
+                        tag = "Chat",
+                        throwable = error,
+                    )
+                    val refused =
+                        (error as? ConversationException.Refused)?.let {
+                            TodoTurnError("Couldn't update To Dos", it.reason.message())
+                        }
+                    state.update {
+                        it.copy(
+                            chat =
+                                if (refused != null) {
+                                    it.chat.copy(todoTurnError = refused)
+                                } else {
+                                    it.chat.copy(
+                                        transientAssistantError =
+                                            "Couldn't save the reply. Retry the message.",
+                                        transientAssistantParentId = parentMessage.id,
+                                    )
+                                }
+                        )
+                    }
+                    null
+                }
+            } else {
+                saveImageReply(
+                        sessionId,
+                        parentMessage.id,
+                        buffer.toString(),
+                        citations,
+                        interrupted,
+                    )
+                    ?.let { TodoTurn(it, status = null) }
+            }
+        if (turn != null) {
+            val tokensPerSecond =
+                if (turn.status == null && totalTimeMs != null && totalTimeMs > 0) {
+                    tokenCount.toDouble() / (totalTimeMs / 1000.0)
+                } else null
+            val reply =
+                turn.reply.copy(isInterrupted = interrupted, tokensPerSecond = tokensPerSecond)
+            recordAssistantReply(
+                sessionId,
+                parentMessage.id,
+                reply,
+                notifyCompletion = !interrupted,
+            )
+            turn.status?.let { publishTodoTurn(reply.id, it) }
+        }
+        endGeneration(sessionId, shouldUpdateUi)
+    }
 
+    private fun saveImageReply(
+        sessionId: String,
+        parentId: String,
+        streamed: String,
+        citations: List<GroundedSource>,
+        interrupted: Boolean,
+    ): ChatMessage? {
+        val rawText = streamed.trim()
+        if (rawText.isEmpty()) return null
+        val text = runCatching {
+            finalizeGroundedAssistantText(rawText, citations)
+        }
+            .getOrElse { error ->
+                logRepository.log(
+                    LogLevel.Warning,
+                    "Assistant source finalization failed",
+                    details = "session=$sessionId parent=$parentId",
+                    tag = "Chat",
+                    throwable = error,
+                )
+                runCatching { finalizeGroundedAssistantText(rawText, emptyList()) }.getOrDefault("")
+            }
+        if (text.isEmpty()) return null
+        return runCatching {
+            chatRepository.insertMessage(
+                sessionId = sessionId,
+                parentId = parentId,
+                author = MessageAuthor.Assistant,
+                text = text,
+                attachments = emptyList(),
+            )
+        }
+            .getOrElse { error ->
+                logRepository.log(
+                    LogLevel.Warning,
+                    "Skipping assistant message persistence",
+                    details = "session=$sessionId parent=$parentId interrupted=$interrupted",
+                    tag = "Chat",
+                    throwable = error,
+                )
+                null
+            }
+    }
+
+    private fun recordAssistantReply(
+        sessionId: String,
+        parentId: String,
+        reply: ChatMessage,
+        notifyCompletion: Boolean = true,
+    ) {
+        val text = cleanAssistantText(reply.text)
+        if (notifyCompletion && !stopRequested)
+            backgroundGeneration.completed(activeGenerationToken, reply.id, text)
+        messageStore.getOrPut(sessionId) { mutableListOf() }.add(reply)
+        updateSelectionForParent(sessionId, parentId, reply.id)
+        updateCurrentSessionPreview(sessionId, text, reply.timestampMillis)
+    }
+
+    private fun endGeneration(sessionId: String, shouldUpdateUi: Boolean) {
         if (shouldUpdateUi) {
             streamingParentId = null
             val (displayMessages, branchSelectionIndices) =
@@ -1898,7 +2030,7 @@ internal class ChatStoreActions(
     }
 
     private fun isDuplicate(left: ChatMessage, right: ChatMessage): Boolean {
-        if (left.author != right.author) return false
+        if (left.author != right.author || left.author == MessageAuthor.Assistant) return false
         if (left.text != right.text) return false
         if (
             !attachmentsSignature(left.attachments)

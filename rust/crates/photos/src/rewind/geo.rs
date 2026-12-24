@@ -14,6 +14,7 @@ pub(super) fn distance_km(from: Coordinate, to: Coordinate) -> f64 {
     let half_longitude = (to.longitude - from.longitude).to_radians() / 2.0;
     let a = half_latitude.sin().powi(2)
         + latitude_from.cos() * latitude_to.cos() * half_longitude.sin().powi(2);
+    let a = a.clamp(0.0, 1.0);
     EARTH_RADIUS_KM * 2.0 * a.sqrt().atan2((1.0 - a).sqrt())
 }
 

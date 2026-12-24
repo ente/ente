@@ -19,17 +19,17 @@ class ChangeLogStrings {
     "en": ChangeLogStrings(
       entries: [
         ChangeLogEntryStrings(
-          title: "Image viewer",
+          title: "Copy text from images and PDFs",
+          description: "Press and hold a word to select and copy text.",
+        ),
+        ChangeLogEntryStrings(
+          title: "Find items more easily",
           description:
-              "Open images right in Locker. Pinch or double-tap to zoom.",
+              "Search now looks through your notes, usernames, locations, and contact details.",
         ),
         ChangeLogEntryStrings(
-          title: "New upload screen",
-          description: "A fresh look for adding files to Locker.",
-        ),
-        ChangeLogEntryStrings(
-          title: "Now in Korean",
-          description: "You can now use Locker in Korean.",
+          title: "Now in Catalan",
+          description: "You can now use Locker in Catalan.",
         ),
       ],
     ),

@@ -296,7 +296,7 @@ func TestContactCRUDAndDiff(t *testing.T) {
 	}
 
 	diff, err := ctrl.GetDiff(ctx, contactmodel.DiffRequest{
-		SinceTime: ptrInt64(0),
+		SinceTime: new(int64(0)),
 		Limit:     10,
 	})
 	if err != nil {
@@ -635,6 +635,29 @@ func TestCreateContactRejectsInactiveFamilyRelationship(t *testing.T) {
 	}
 }
 
+func TestCreateContactRejectsPendingSharedCollectionAccess(t *testing.T) {
+	for _, pendingID := range []int64{1, 76} {
+		t.Run(fmt.Sprintf("pending user %d", pendingID), func(t *testing.T) {
+			ctrl, db, ctx, _ := setupContactControllerTest(t)
+			collectionID := mustInsertSharedCollection(t, db, 300, 1, 76)
+			_, err := db.Exec(`UPDATE collection_shares SET acceptance_status = 'PENDING'
+				WHERE collection_id = $1 AND to_user_id = $2`, collectionID, pendingID)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = ctrl.Create(ctx, contactmodel.CreateRequest{
+				ContactUserID: 76,
+				EncryptedKey:  []byte("wrapped-key"),
+				EncryptedData: []byte("payload"),
+			})
+			if err == nil || !strings.Contains(err.Error(), "not eligible to be added as a contact") {
+				t.Fatalf("expected ineligible contact error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestCreateContactAllowedForSharedCollectionAccess(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -703,7 +726,7 @@ func TestTouchContactsForContactUserRefreshesResolvedEmailInDiff(t *testing.T) {
 	}
 
 	diff, err := ctrl.GetDiff(ctx, contactmodel.DiffRequest{
-		SinceTime: ptrInt64(created.UpdatedAt),
+		SinceTime: new(created.UpdatedAt),
 		Limit:     10,
 	})
 	if err != nil {
@@ -1056,10 +1079,6 @@ func TestAttachmentDeletionLifecycle(t *testing.T) {
 	if !reflect.DeepEqual(deletedFrom, []string{"b2-eu-cen", "scw-eu-fr"}) {
 		t.Fatalf("deleted buckets = %v", deletedFrom)
 	}
-}
-
-func ptrInt64(v int64) *int64 {
-	return &v
 }
 
 func mustInsertAttachmentRow(

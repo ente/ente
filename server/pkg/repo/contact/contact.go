@@ -123,11 +123,13 @@ func (r *Repository) hasCommonSharedCollection(ctx context.Context, actorUserID 
 			SELECT collection_id
 			FROM collection_shares
 			WHERE collection_shares.is_deleted = FALSE
+			  AND collection_shares.acceptance_status = 'ACCEPTED'
 			  AND (collection_shares.to_user_id = $1 OR collection_shares.from_user_id = $1)
 		), contact_shared_access AS (
 			SELECT collection_id
 			FROM collection_shares
 			WHERE collection_shares.is_deleted = FALSE
+			  AND collection_shares.acceptance_status = 'ACCEPTED'
 			  AND (collection_shares.to_user_id = $2 OR collection_shares.from_user_id = $2)
 		)
 		SELECT EXISTS(
@@ -272,7 +274,7 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, sinceTime int64,
 		     ON u.user_id = c.contact_user_id
 		  WHERE c.user_id = $1 AND c.updated_at > $2
 		  ORDER BY c.updated_at
-		  LIMIT $3`,
+		  FETCH FIRST ($3) ROWS WITH TIES`,
 		userID,
 		sinceTime,
 		limit,
@@ -289,6 +291,9 @@ func (r *Repository) GetDiff(ctx context.Context, userID int64, sinceTime int64,
 			return nil, stacktrace.Propagate(scanErr, "failed to scan contact diff row")
 		}
 		entities = append(entities, *entity)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, stacktrace.Propagate(err, "failed to iterate contact diff rows")
 	}
 	return entities, nil
 }
@@ -758,7 +763,7 @@ func attachmentIDForPolicy(entity *contactmodel.Entity, policy contactmodel.Atta
 }
 
 type rowScanner interface {
-	Scan(dest ...interface{}) error
+	Scan(dest ...any) error
 }
 
 func scanEntity(scanner rowScanner) (*contactmodel.Entity, error) {

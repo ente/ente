@@ -1,8 +1,7 @@
 package io.ente.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -21,12 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -60,37 +57,28 @@ public fun ActionButton(
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
-    val palette = LocalEntePalette.current
+    val colors = actionColors(variant, LocalEntePalette.current, enabled)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val colors = actionColors(variant, palette, enabled, pressed && !loading)
-    val scale by
-        animateFloatAsState(
-            targetValue = if (pressed && enabled && !loading) 0.98f else 1f,
-            animationSpec = tween(EnteMotion.quick),
-            label = "actionScale",
+    val corner by
+        animateDpAsState(
+            if (pressed) EnteRadius.medium else EnteRadius.extraLarge,
+            spring(),
+            label = "actionCorner",
         )
     val inlineLink = variant == ActionVariant.Link && size == ActionSize.Small
-    val actionModifier = if (size == ActionSize.Large) modifier.fillMaxWidth() else modifier
 
     Surface(
+        onClick = onClick,
+        modifier =
+            (if (size == ActionSize.Large) modifier.fillMaxWidth() else modifier).semantics {
+                contentDescription = label
+            },
+        enabled = enabled && !loading,
+        shape = RoundedCornerShape(corner),
         color = colors.background,
         contentColor = colors.foreground,
-        shape = RoundedCornerShape(if (inlineLink) 0.dp else EnteRadius.button),
-        modifier =
-            actionModifier
-                .semantics { contentDescription = label }
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clickable(
-                    enabled = enabled && !loading,
-                    role = Role.Button,
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onClick,
-                ),
+        interactionSource = interactionSource,
     ) {
         Box(
             modifier =
@@ -100,7 +88,7 @@ public fun ActionButton(
                             if (inlineLink) {
                                 4.dp
                             } else if (density == ActionDensity.Regular) {
-                                14.dp
+                                16.dp
                             } else {
                                 12.dp
                             },
@@ -111,6 +99,7 @@ public fun ActionButton(
             Text(
                 text = label,
                 modifier = Modifier.alpha(if (loading) 0f else 1f).clearAndSetSemantics {},
+                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style =
@@ -118,12 +107,6 @@ public fun ActionButton(
                         EnteTypography.bodyBold
                     } else {
                         EnteTypography.body
-                    },
-                textDecoration =
-                    if (variant == ActionVariant.CriticalText || variant == ActionVariant.Link) {
-                        TextDecoration.Underline
-                    } else {
-                        null
                     },
             )
             if (loading) {
@@ -143,28 +126,21 @@ private fun actionColors(
     variant: ActionVariant,
     palette: Palette,
     enabled: Boolean,
-    pressed: Boolean,
 ): ActionColors {
+    val plain = variant == ActionVariant.CriticalText || variant == ActionVariant.Link
     if (!enabled) {
-        val background =
-            if (variant == ActionVariant.CriticalText || variant == ActionVariant.Link) {
-                Color.Transparent
-            } else {
-                palette.fill
-            }
-        return ActionColors(background, palette.disabledText)
+        return ActionColors(if (plain) Color.Transparent else palette.fill, palette.hintText)
     }
     return when (variant) {
-        ActionVariant.Primary ->
-            ActionColors(if (pressed) palette.primaryDarker else palette.primary, Color.White)
+        ActionVariant.Primary -> ActionColors(palette.primary, palette.onPrimary)
         ActionVariant.Secondary ->
-            ActionColors(if (pressed) palette.fillDarkest else palette.fill, palette.text)
+            ActionColors(
+                if (palette.isDark) palette.fillDarkest else palette.fillDarker,
+                palette.text,
+            )
         ActionVariant.Neutral -> ActionColors(palette.text, palette.reverseText)
-        ActionVariant.Critical ->
-            ActionColors(if (pressed) palette.dangerDarker else palette.danger, Color.White)
-        ActionVariant.CriticalText ->
-            ActionColors(Color.Transparent, if (pressed) palette.dangerDarker else palette.danger)
-        ActionVariant.Link ->
-            ActionColors(Color.Transparent, if (pressed) palette.primaryDarker else palette.primary)
+        ActionVariant.Critical -> ActionColors(palette.danger, palette.reverseText)
+        ActionVariant.CriticalText -> ActionColors(Color.Transparent, palette.danger)
+        ActionVariant.Link -> ActionColors(Color.Transparent, palette.primary)
     }
 }

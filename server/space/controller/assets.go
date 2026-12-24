@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/base"
@@ -90,10 +89,10 @@ func (c *AssetsController) PresignUpload(ctx context.Context, space *spacerepo.S
 	}
 	input := &s3.PutObjectInput{
 		Bucket:        bucket,
-		Key:           aws.String(objectKey),
-		ContentLength: aws.Int64(req.Size),
-		ContentMD5:    aws.String(contentMD5),
-		ContentType:   aws.String(uploadContentType),
+		Key:           new(objectKey),
+		ContentLength: new(req.Size),
+		ContentMD5:    new(contentMD5),
+		ContentType:   new(uploadContentType),
 	}
 	putReq, _ := s3Client.PutObjectRequest(input)
 	url, err := putReq.Presign(uploadURLExpiry)
@@ -171,7 +170,7 @@ func verifyStagedUpload(ctx context.Context, assetsRepo *spacerepo.AssetsReposit
 	s3Client := assetsRepo.S3Config.GetS3Client(rec.BucketID)
 	head, err := s3Client.HeadObject(&s3.HeadObjectInput{
 		Bucket: assetsRepo.S3Config.GetBucket(rec.BucketID),
-		Key:    aws.String(rec.ObjectKey),
+		Key:    new(rec.ObjectKey),
 	})
 	if err != nil {
 		return nil, err
@@ -220,7 +219,7 @@ func (c *AssetsController) redirectForSpace(ctx context.Context, space *spacerep
 	}
 	bucket := c.AssetsRepo.S3Config.GetBucket(bucketID)
 	s3Client := c.AssetsRepo.S3Config.GetS3Client(bucketID)
-	getReq, _ := s3Client.GetObjectRequest(&s3.GetObjectInput{Bucket: bucket, Key: aws.String(objectKey)})
+	getReq, _ := s3Client.GetObjectRequest(&s3.GetObjectInput{Bucket: bucket, Key: new(objectKey)})
 	url, err := getReq.Presign(uploadURLExpiry)
 	if err != nil {
 		return nil, err

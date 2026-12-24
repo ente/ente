@@ -5,9 +5,10 @@ import "package:ente_base/models/accounts.dart";
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart";
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
+import "package:photos/service_locator.dart";
 import 'package:photos/services/account/user_service.dart';
 import "package:photos/ui/account/email_entry_page.dart";
 import "package:photos/ui/account/login_pwd_verification_page.dart";
@@ -77,9 +78,13 @@ class _LoginPageState extends State<LoginPage> {
           actionLabel: context.strings.signUp,
           onTap: () async {
             FocusScope.of(context).unfocus();
-            await Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const EmailEntryPage()));
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => EmailEntryPage(
+                  referralSource: isLocalGalleryMode ? "Offline" : null,
+                ),
+              ),
+            );
           },
         ),
       ],
@@ -168,24 +173,19 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _onLoginPressed(String email) async {
     await UserService.instance.setEmail(email);
-    Configuration.instance.resetVolatilePassword();
-    SrpAttributes? attr;
-    bool isEmailVerificationEnabled = true;
+    PasswordLogin? login;
     try {
-      attr = await UserService.instance.getSrpAttributes(email);
-      isEmailVerificationEnabled = attr.isEmailMfaEnabled;
+      login = await UserService.instance.prepareLogin(email);
     } catch (e) {
-      if (e != const AccountsError.srpNotConfigured()) {
-        _logger.severe('Error getting SRP attributes', e);
-      }
+      _logger.severe('Error preparing login', e);
     }
-    if (attr != null && !isEmailVerificationEnabled) {
+    if (login != null) {
       if (!mounted) return;
       // ignore: unawaited_futures
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (BuildContext context) {
-            return LoginPasswordVerificationPage(srpAttributes: attr!);
+            return LoginPasswordVerificationPage(login: login!);
           },
         ),
       );

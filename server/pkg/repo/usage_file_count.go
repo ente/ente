@@ -12,10 +12,9 @@ import (
 )
 
 type usageChange struct {
-	StorageDelta         int64
-	PhotosFileDelta      int64
-	LockerFileDelta      int64
-	InvalidateFileCounts bool
+	StorageDelta    int64
+	PhotosFileDelta int64
+	LockerFileDelta int64
 }
 
 func applyUsageChange(ctx context.Context, tx *sql.Tx, userID int64, change usageChange) (int64, error) {
@@ -28,51 +27,44 @@ func applyUsageChange(ctx context.Context, tx *sql.Tx, userID int64, change usag
 		UPDATE usage AS target
 		SET storage_consumed = current_usage.storage_consumed + $2,
 			photos_file_count = CASE
-				WHEN $5
-					OR current_usage.photos_file_count IS NULL
+				WHEN current_usage.photos_file_count IS NULL
 					OR current_usage.locker_file_count IS NULL
-					OR current_usage.photos_file_count + $3 < 0
-					OR current_usage.locker_file_count + $4 < 0
 				THEN NULL
-				ELSE current_usage.photos_file_count + $3
+				ELSE GREATEST(current_usage.photos_file_count + $3, 0)
 			END,
 			locker_file_count = CASE
-				WHEN $5
-					OR current_usage.photos_file_count IS NULL
+				WHEN current_usage.photos_file_count IS NULL
 					OR current_usage.locker_file_count IS NULL
-					OR current_usage.photos_file_count + $3 < 0
-					OR current_usage.locker_file_count + $4 < 0
 				THEN NULL
-				ELSE current_usage.locker_file_count + $4
+				ELSE GREATEST(current_usage.locker_file_count + $4, 0)
 			END,
 			file_count_source_version = current_usage.file_count_source_version
-				+ CASE WHEN $3 <> 0 OR $4 <> 0 OR $5 THEN 1 ELSE 0 END
+				+ CASE WHEN $3 <> 0 OR $4 <> 0 THEN 1 ELSE 0 END
 		FROM current_usage
 		WHERE target.user_id = current_usage.user_id
 		RETURNING target.storage_consumed,
 			current_usage.photos_file_count IS NOT NULL
 			AND current_usage.locker_file_count IS NOT NULL
-			AND ($5 OR current_usage.photos_file_count + $3 < 0 OR current_usage.locker_file_count + $4 < 0)`,
+			AND (current_usage.photos_file_count + $3 < 0 OR current_usage.locker_file_count + $4 < 0)`,
 		userID,
 		change.StorageDelta,
 		change.PhotosFileDelta,
 		change.LockerFileDelta,
-		change.InvalidateFileCounts,
 	)
 	var storageConsumed int64
-	var fileCountsInvalidated bool
-	if err := row.Scan(&storageConsumed, &fileCountsInvalidated); err != nil {
+	var fileCountsClamped bool
+	if err := row.Scan(&storageConsumed, &fileCountsClamped); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return -1, stacktrace.NewError("missing usage row for user %d", userID)
 		}
 		return -1, stacktrace.Propagate(err, "")
 	}
-	if fileCountsInvalidated {
+	if fileCountsClamped {
 		logrus.WithFields(logrus.Fields{
 			"user_id":           userID,
 			"photos_file_delta": change.PhotosFileDelta,
 			"locker_file_delta": change.LockerFileDelta,
-		}).Error("invalidated file counts")
+		}).Error("clamped negative file counts")
 	}
 	return storageConsumed, nil
 }

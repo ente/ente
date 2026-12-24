@@ -62,20 +62,20 @@ public fun CollapsingPage(
 ) {
     val palette = LocalEntePalette.current
     val density = LocalDensity.current
-    val titleHeight = with(density) { (32 + if (eyebrow == null) 0 else 30).sp.toDp() }
+    val titleHeight = with(density) { (40 + if (eyebrow == null) 0 else 30).sp.toDp() }
     val collapsedTitleHeight = with(density) { 24.sp.toDp() }
     val subtitleHeight = with(density) { 16.sp.toDp() }
-    val toolbarHeight = maxOf(56.dp, collapsedTitleHeight)
+    val toolbarHeight = maxOf(64.dp, collapsedTitleHeight)
     val expandedHeight =
         maxOf(
             if (subtitle == null) 92.dp else 110.dp,
-            48.dp +
+            76.dp +
                 titleHeight +
                 (if (subtitle == null) 0.dp else 2.dp + subtitleHeight * 2) +
                 16.dp,
         )
     val contentTop =
-        48.dp +
+        76.dp +
             if (subtitle == null) 0.dp
             else minOf(subtitleHeight, maxOf(0.dp, toolbarHeight - titleHeight))
     val expansion = expandedHeight - toolbarHeight
@@ -128,9 +128,9 @@ public fun CollapsingPage(
                 modifier =
                     Modifier.align(Alignment.TopStart)
                         .height(toolbarHeight)
-                        .padding(start = 4.dp)
+                        .padding(start = EnteSpacing.xl)
                         .then(identifier?.let { Modifier.testTag("$it.back") } ?: Modifier),
-                kind = IconActionKind.Unfilled,
+                kind = IconActionKind.Circular,
                 size = 48.dp,
             ) {
                 Icon(painterResource(R.drawable.component_back), backLabel, Modifier.size(24.dp))
@@ -139,7 +139,7 @@ public fun CollapsingPage(
                 Modifier.fillMaxWidth()
                     .offset(y = titleTop - (rowHeight - currentTitleHeight) / 2)
                     .height(rowHeight)
-                    .padding(start = EnteSpacing.lg + 36.dp * eased, end = EnteSpacing.lg),
+                    .padding(start = EnteSpacing.xl + 64.dp * eased, end = EnteSpacing.xl),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(EnteSpacing.sm),
             ) {
@@ -158,7 +158,7 @@ public fun CollapsingPage(
                 Text(
                     subtitle,
                     Modifier.offset(y = contentTop + titleHeight + 2.dp)
-                        .padding(start = EnteSpacing.lg + 36.dp * eased, end = EnteSpacing.lg)
+                        .padding(start = EnteSpacing.xl + 64.dp * eased, end = EnteSpacing.xl)
                         .alpha(1 - eased)
                         .then(
                             if (progress >= 0.99f) Modifier.clearAndSetSemantics {} else Modifier
@@ -176,8 +176,8 @@ public fun CollapsingPage(
                     .then(identifier?.let { Modifier.testTag("$it.scroll") } ?: Modifier),
             contentPadding =
                 PaddingValues(
-                    start = EnteSpacing.lg,
-                    end = EnteSpacing.lg,
+                    start = EnteSpacing.xl,
+                    end = EnteSpacing.xl,
                     bottom = EnteSpacing.lg,
                 ),
             content = content,
@@ -190,8 +190,8 @@ private fun HeaderTitle(title: String, eyebrow: String?, progress: Float, modifi
     val palette = LocalEntePalette.current
     val titleStyle =
         EnteTypography.display2.copy(
-            fontSize = (24 - 4 * progress).sp,
-            lineHeight = (32 - 8 * progress).sp,
+            fontSize = (34 - 14 * progress).sp,
+            lineHeight = (40 - 16 * progress).sp,
         )
     if (eyebrow == null) {
         Text(

@@ -5,7 +5,7 @@ use ente_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result, open_collection_key};
+use crate::{CollectionFileRef, Error, Result, StoredCollectionKey, open_collection_key};
 
 pub struct CollectionPage {
     pub collections: Vec<Collection>,
@@ -22,6 +22,7 @@ pub async fn diff(session: &Session, since: i64) -> Result<CollectionPage> {
             .api
             .get("/collections/v2")
             .query(&[("sinceTime", since)])
+            .query(session.pq_marker())
             .send()
             .await?
             .error_for_code()
@@ -58,6 +59,15 @@ pub struct FilePage {
 }
 
 pub async fn files_diff(session: &Session, collection_id: i64, since: i64) -> Result<FilePage> {
+    files_diff_page(session, collection_id, since, false).await
+}
+
+async fn files_diff_page(
+    session: &Session,
+    collection_id: i64,
+    since: i64,
+    include_pending: bool,
+) -> Result<FilePage> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Response {
@@ -65,23 +75,21 @@ pub async fn files_diff(session: &Session, collection_id: i64, since: i64) -> Re
         has_more: bool,
     }
     let response: Response = http::retry(|| async {
-        session
+        let request = session
             .api
             .get("/collections/v2/diff")
-            .query(&[("collectionID", collection_id), ("sinceTime", since)])
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await
+            .query(&[("collectionID", collection_id), ("sinceTime", since)]);
+        let request = if include_pending {
+            request.query(&[("includePending", true)])
+        } else {
+            request
+        };
+        request.send().await?.error_for_code().await?.json().await
     })
     .await?;
-    if response
-        .diff
-        .iter()
-        .any(|f| f.id <= 0 || f.owner_id <= 0 || f.updation_time < since)
-    {
+    if response.diff.iter().any(|f| {
+        f.id <= 0 || f.owner_id <= 0 || f.collection_id != collection_id || f.updation_time < since
+    }) {
         return Err(Error::InvalidPage("invalid file identity or timestamp"));
     }
     let cursor = response
@@ -100,13 +108,169 @@ pub async fn files_diff(session: &Session, collection_id: i64, since: i64) -> Re
     })
 }
 
+pub struct FilePages<'a> {
+    session: &'a Session,
+    collection_id: i64,
+    cursor: i64,
+    done: bool,
+}
+
+pub fn file_pages(session: &Session, collection_id: i64, since: i64) -> FilePages<'_> {
+    FilePages {
+        session,
+        collection_id,
+        cursor: since,
+        done: false,
+    }
+}
+
+impl FilePages<'_> {
+    pub async fn next(&mut self) -> Result<Option<FilePage>> {
+        if self.done {
+            return Ok(None);
+        }
+        let page = files_diff(self.session, self.collection_id, self.cursor).await?;
+        self.cursor = page.cursor;
+        self.done = !page.has_more;
+        Ok(Some(page))
+    }
+}
+
+const PENDING: &str = "PENDING";
+const REVIEW_BATCH_SIZE: usize = 1000;
+
+pub async fn pending_files(session: &Session, collection_id: i64) -> Result<Vec<File>> {
+    let mut pending = std::collections::BTreeMap::new();
+    let mut cursor = 0;
+    loop {
+        let page = files_diff_page(session, collection_id, cursor, true).await?;
+        for file in page.files {
+            if !file.is_deleted() && file.moderation_status() == Some(PENDING) {
+                pending.insert(file.id, file);
+            } else {
+                pending.remove(&file.id);
+            }
+        }
+        cursor = page.cursor;
+        if !page.has_more {
+            break;
+        }
+    }
+    let mut files: Vec<File> = pending.into_values().collect();
+    files.sort_by_key(|file| std::cmp::Reverse(file.collection_added_at()));
+    Ok(files)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Review {
+    Approve,
+    Reject,
+}
+
+pub async fn review_pending_files(
+    session: &Session,
+    collection_id: i64,
+    review: Review,
+    file_ids: &[i64],
+) -> Result<()> {
+    review_pending_files_with_progress(session, collection_id, review, file_ids, |_| {}).await
+}
+
+pub async fn review_pending_files_with_progress(
+    session: &Session,
+    collection_id: i64,
+    review: Review,
+    file_ids: &[i64],
+    mut on_reviewed: impl FnMut(&[i64]),
+) -> Result<()> {
+    #[derive(Serialize)]
+    struct Request<'a> {
+        #[serde(rename = "collectionID")]
+        collection_id: i64,
+        #[serde(rename = "fileIDs")]
+        file_ids: &'a [i64],
+    }
+    let path = match review {
+        Review::Approve => "/collections/pending-files/approve",
+        Review::Reject => "/collections/pending-files/reject",
+    };
+    for batch in file_ids.chunks(REVIEW_BATCH_SIZE) {
+        session
+            .api
+            .post(path)
+            .json(&Request {
+                collection_id,
+                file_ids: batch,
+            })
+            .send()
+            .await?
+            .error_for_code()
+            .await?;
+        on_reviewed(batch);
+    }
+    Ok(())
+}
+
+pub struct TrashPage {
+    pub entries: Vec<TrashEntry>,
+    pub cursor: i64,
+    pub has_more: bool,
+}
+
+pub async fn trash_diff(session: &Session, since: i64) -> Result<TrashPage> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Response {
+        diff: Vec<TrashEntry>,
+        has_more: bool,
+    }
+    let response: Response = http::retry(|| async {
+        session
+            .api
+            .get("/trash/v2/diff")
+            .query(&[("sinceTime", since)])
+            .send()
+            .await?
+            .error_for_code()
+            .await?
+            .json()
+            .await
+    })
+    .await?;
+    if response
+        .diff
+        .iter()
+        .any(|e| e.file.id <= 0 || e.file.collection_id <= 0 || e.updated_at < since)
+    {
+        return Err(Error::InvalidPage("invalid trash identity or timestamp"));
+    }
+    let cursor = response
+        .diff
+        .iter()
+        .map(|e| e.updated_at)
+        .max()
+        .unwrap_or(since);
+    if response.has_more && cursor <= since {
+        return Err(Error::TrashCursorDidNotAdvance);
+    }
+    Ok(TrashPage {
+        entries: response.diff,
+        cursor,
+        has_more: response.has_more,
+    })
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub id: i64,
     pub owner: Owner,
-    pub encrypted_key: String,
+    pub encrypted_key: Option<String>,
     pub key_decryption_nonce: Option<String>,
+    pub kek_encrypted_key: Option<String>,
+    pub kek_key_decryption_nonce: Option<String>,
+    pub pq_encrypted_key: Option<String>,
+    pub pq_wrapped_encrypted_key: Option<String>,
     pub encrypted_name: Option<String>,
     pub name_decryption_nonce: Option<String>,
     pub name: Option<String>,
@@ -122,12 +286,23 @@ pub struct Collection {
 }
 
 impl Collection {
+    pub fn is_deleted(&self) -> bool {
+        self.is_deleted == Some(true)
+    }
+
     pub fn open_key(&self, session: &Session) -> Result<Key> {
         open_collection_key(
             session,
-            self.owner.id,
-            &self.encrypted_key,
-            self.key_decryption_nonce.as_deref(),
+            StoredCollectionKey {
+                collection_id: self.id,
+                owner_id: self.owner.id,
+                encrypted_key: self.encrypted_key.as_deref(),
+                key_decryption_nonce: self.key_decryption_nonce.as_deref(),
+                kek_encrypted_key: self.kek_encrypted_key.as_deref(),
+                kek_key_decryption_nonce: self.kek_key_decryption_nonce.as_deref(),
+                pq_encrypted_key: self.pq_encrypted_key.as_deref(),
+                pq_wrapped_encrypted_key: self.pq_wrapped_encrypted_key.as_deref(),
+            },
         )
     }
 
@@ -168,6 +343,8 @@ pub struct Owner {
 #[serde(rename_all = "camelCase")]
 pub struct File {
     pub id: i64,
+    #[serde(rename = "collectionID")]
+    pub collection_id: i64,
     #[serde(rename = "ownerID")]
     pub owner_id: i64,
     pub encrypted_key: String,
@@ -183,8 +360,34 @@ pub struct File {
 }
 
 impl File {
+    pub fn file_ref(&self) -> CollectionFileRef {
+        CollectionFileRef {
+            file_id: self.id,
+            collection_id: self.collection_id,
+        }
+    }
+
     pub fn is_deleted(&self) -> bool {
         self.is_deleted || self.metadata.encrypted_data.as_deref() == Some("-")
+    }
+
+    pub fn moderation_status(&self) -> Option<&str> {
+        self.extra.get("moderationStatus")?.as_str()
+    }
+
+    pub fn collection_added_at(&self) -> Option<i64> {
+        self.extra.get("collectionAddedAt")?.as_i64()
+    }
+
+    pub fn thumbnail_decryption_header(&self) -> Option<&str> {
+        self.extra
+            .get("thumbnail")?
+            .get("decryptionHeader")?
+            .as_str()
+    }
+
+    pub fn file_size(&self) -> Option<i64> {
+        self.extra.get("info")?.get("fileSize")?.as_i64()
     }
 
     pub fn open_key(&self, collection_key: &Key) -> Result<Key> {
@@ -215,6 +418,10 @@ pub struct EncryptedMetadata {
 }
 
 impl EncryptedMetadata {
+    pub fn version(&self) -> Option<i64> {
+        self.extra.get("version")?.as_i64()
+    }
+
     pub fn decrypt(&self, key: &Key) -> Result<Vec<u8>> {
         Ok(blob::decrypt(
             &b64::decode(&self.data)?,
@@ -223,3 +430,19 @@ impl EncryptedMetadata {
         )?)
     }
 }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashEntry {
+    pub file: File,
+    pub is_deleted: bool,
+    pub is_restored: bool,
+    pub delete_by: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+#[cfg(test)]
+mod tests;

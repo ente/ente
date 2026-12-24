@@ -4,7 +4,7 @@ description: App-scoped native platform capabilities for Ente Photos
 resolution: workspace
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.38.0"
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:

@@ -19,6 +19,7 @@ import androidx.media3.effect.Crop
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
@@ -29,6 +30,7 @@ import androidx.media3.muxer.BufferInfo
 import androidx.media3.muxer.Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,13 +125,19 @@ class VideoExportEngine(
     ): String = withContext(Dispatchers.IO) {
         val outputFile = File(request.outputPath).canonicalFile
         require(
-            request.items.all { File(it.path).canonicalFile != outputFile } &&
-                request.music?.let { File(it.path).canonicalFile } != outputFile
-        ) { "Slideshow output must differ from input and music paths" }
+            request.items.all { item ->
+                File(item.path).canonicalFile != outputFile &&
+                    (item as? SlideshowItem.Photo)?.backgroundPath?.let { File(it).canonicalFile } != outputFile
+            } &&
+                request.music?.let { File(it.path).canonicalFile } != outputFile &&
+                request.opening?.let { File(it.path).canonicalFile } != outputFile &&
+                request.opening?.subtitlePath?.let { File(it).canonicalFile } != outputFile &&
+                request.endingPath?.let { File(it).canonicalFile } != outputFile
+        ) { "Slideshow output must differ from its input paths" }
 
-        val composer = SlideshowComposer(context, request)
+        val composer = SlideshowComposer(context, request.width, request.height)
         try {
-            val composition = composer.compose()
+            val composition = composer.compose(request)
             withContext(Dispatchers.Main) {
                 export(
                     composition = composition,
@@ -137,6 +145,8 @@ class VideoExportEngine(
                     transcodeVideo = true,
                     optimizeTrim = false,
                     maxDurationUs = null,
+                    videoBitrate = request.videoBitrate,
+                    maxFramesInEncoder = SLIDESHOW_MAX_FRAMES_IN_ENCODER,
                     onProgress = onProgress
                 )
             }
@@ -152,6 +162,21 @@ class VideoExportEngine(
             throw VideoProcessingException("Slideshow export failed: ${error.message}", error)
         } finally {
             composer.close()
+        }
+    }
+
+    internal suspend fun renderSlideshowPhotoEnd(
+        photo: SlideshowItem.Photo,
+        outputPath: String,
+        width: Int,
+        height: Int,
+        frameRate: Int
+    ): String = withContext(Dispatchers.IO) {
+        require(outputPath.isNotBlank() && width > 0 && height > 0 && frameRate in 1..60) {
+            "Invalid slideshow photo output"
+        }
+        SlideshowComposer(context, width, height).use {
+            it.renderPhotoEnd(photo, outputPath, frameRate)
         }
     }
 
@@ -224,6 +249,8 @@ class VideoExportEngine(
         transcodeVideo: Boolean,
         optimizeTrim: Boolean,
         maxDurationUs: Long?,
+        videoBitrate: Int? = null,
+        maxFramesInEncoder: Int? = null,
         onProgress: ((Float) -> Unit)?
     ): ExportResult = coroutineScope {
         var progressJob: Job? = null
@@ -236,8 +263,20 @@ class VideoExportEngine(
                 if (transcodeVideo) {
                     transformerBuilder.setVideoMimeType(MimeTypes.VIDEO_H264)
                 }
+                if (videoBitrate != null) {
+                    transformerBuilder.setEncoderFactory(
+                        DefaultEncoderFactory.Builder(context)
+                            .setRequestedVideoEncoderSettings(
+                                VideoEncoderSettings.Builder().setBitrate(videoBitrate).build()
+                            )
+                            .build()
+                    )
+                }
                 if (optimizeTrim) {
                     transformerBuilder.experimentalSetTrimOptimizationEnabled(true)
+                }
+                if (maxFramesInEncoder != null) {
+                    transformerBuilder.experimentalSetMaxFramesInEncoder(maxFramesInEncoder)
                 }
                 val transformer = transformerBuilder
                     .addListener(object : Transformer.Listener {
@@ -302,6 +341,10 @@ class VideoExportEngine(
         } finally {
             extractor.release()
         }
+    }
+
+    private companion object {
+        const val SLIDESHOW_MAX_FRAMES_IN_ENCODER = 16
     }
 }
 

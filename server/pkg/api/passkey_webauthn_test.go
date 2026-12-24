@@ -1,5 +1,3 @@
-// Synthetic WebAuthn messages exercise the real verifier in enrollment tests.
-// The fixed scalar below is a public test value, never a real credential.
 package api
 
 import (
@@ -11,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 
@@ -22,9 +19,13 @@ const passkeyTestRPID = "focused-passkey.invalid"
 const passkeyTestOrigin = "https://focused-passkey.invalid"
 
 func passkeyTestKey() *ecdsa.PrivateKey {
-	curve := elliptic.P256()
-	x, y := curve.ScalarBaseMult([]byte{1})
-	return &ecdsa.PrivateKey{PublicKey: ecdsa.PublicKey{Curve: curve, X: x, Y: y}, D: big.NewInt(1)}
+	var d [32]byte
+	d[31] = 1
+	k, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), d[:])
+	if err != nil {
+		panic(err)
+	}
+	return k
 }
 func passkeyTestEncode(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 func passkeyTestRequest(v any) (*http.Request, error) {
@@ -45,11 +46,13 @@ func passkeyTestAuthData(rpID string, flags byte) []byte {
 	return append(b, flags, 0, 0, 0, 1)
 }
 
-// passkeyTestRegistration uses attestation=none, a well-formed ES256 COSE public key,
-// and caller-specified challenge/RP/origin/UP+UV flags. No verifier is replaced.
 func passkeyTestRegistration(challenge string, id []byte, origin, rpID string, flags byte) (*http.Request, error) {
 	k := passkeyTestKey()
-	pub, err := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: k.X.FillBytes(make([]byte, 32)), -3: k.Y.FillBytes(make([]byte, 32))})
+	rawPub, err := k.PublicKey.Bytes()
+	if err != nil {
+		return nil, err
+	}
+	pub, err := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: rawPub[1:33], -3: rawPub[33:65]})
 	if err != nil {
 		return nil, err
 	}

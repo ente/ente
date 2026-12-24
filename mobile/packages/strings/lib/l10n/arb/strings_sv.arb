@@ -389,7 +389,7 @@
   "authToInitiateAccountDeletion": "Lås upp för att radera ditt konto",
   "authToInitiateSignIn": "Vänligen autentisera för att initiera inloggning för säkerhetskopiering.",
   "authToManageLegacy": "Autentisera foer att hantera dina betrodda kontakter",
-  "authToManageLegacyKit": "Autentisera dig för att hantera äldre återställningsuppsättningar",
+  "authToManageLegacyKit": "Autentisera dig för att hantera Legacy-återställningsuppsättningar",
   "authToSetBackupPassword": "Autentisera för att ange lösenord för säkerhetskopia",
   "authToUpdateBackupPassword": "Autentisera för att uppdatera lösenord för säkerhetskopiering",
   "authToViewPasskey": "Autentisera dig för att visa din passkey",
@@ -459,13 +459,11 @@
   },
   "backupModeCheckingForMoreItems": "Söker efter fler objekt",
   "backupModeFinishYourBackup": "Slutför din säkerhetskopia",
-  "backupModeKeepAppOpen": "Håll appen öppen",
   "backupModeNoBackupInProgress": "Ingen säkerhetskopiering pågår",
   "backupModeNoBackupInProgressDescription": "Starta en säkerhetskopiering och återgå sedan till säkerhetskopieringsläget.",
   "backupModePlugInPhone": "Anslut telefonen till ström. Säkerhetskopiering använder batteri.",
   "backupModePreservingYourMemories": "Bevarar dina minnen",
   "backupModeScreenDimmingDescription": "Skärmen dimmas för att spara batteri. Tryck när som helst för att återgå.",
-  "backupModeScreenWillDim": "Skärmen tonar ned automatiskt för att spara batteri",
   "backupModeSettingsDescription": "Låt appen vara öppen för att slutföra säkerhetskopieringen",
   "backupModeStart": "Starta säkerhetskopieringsläge",
   "backupModeStayInEnte": "Stanna i Ente. Säkerhetskopieringen pausas om du byter app.",
@@ -500,7 +498,6 @@
   "blockLegacyKitRecoveryMessage": "Blockera det aktuella återställningsförsöket\nObservera att ett nytt återställningsförsök kan påbörjas",
   "blog": "Blogg",
   "blurred": "Oskarp",
-  "bothIssuerAndAccountCanNotBeEmpty": "Både utgivare och konto kan inte vara tomma",
   "bringYourFamilyAlong": "Ta med din familj",
   "browseHelpPages": "Bläddra i hjälpsidor",
   "brushColor": "Penselfärg",
@@ -636,7 +633,7 @@
   "clearSelection": "Rensa markering",
   "clickToInstallOurBestVersionYet": "Klicka för att installera vår bästa version hittills",
   "close": "Stäng",
-  "closeBy": "Stäng",
+  "closeBy": "Snarlika",
   "@closeBy": {
     "description": "Appears in the similar images page, to indicate that the images are close in terms of appearance"
   },
@@ -1043,7 +1040,7 @@
   "deleteSuggestions": "Radera förslag",
   "deleteSuggestionsDesc": "Visa objekt som föreslås för borttagning",
   "deleteSuggestionSent": "Förslag om borttagning har skickats",
-  "deleteTagMessage": "Vill du ta bort den här koden? Det går inte att ångra den här åtgärden.",
+  "deleteTagMessage": "Vill du ta bort den här taggen? Det går inte att ångra den här åtgärden.",
   "deleteTagTitle": "Radera tagg?",
   "deleteUnparseableCodeMessage": "Detta tar bort koden permanent från Auth. Den flyttas inte till papperskorgen.",
   "deleteUnparseableCodeTitle": "Ta bort kod som inte kan tolkas?",
@@ -1083,7 +1080,6 @@
   "devicePickerLimitedAccess": "Visar de bilder du har tillåtit",
   "devicePickerPermissionHint": "Tillåt åtkomst i inställningarna för att lägga till bilder och videor i albumet.",
   "devicePickerSelectionChanged": "Det gick inte att hitta vissa valda objekt. Kontrollera dina val och försök igen.",
-  "didYouKnow": "Visste du?",
   "digits": "Siffror",
   "disableBackup": "Inaktivera säkerhetskopiering",
   "disableDownloadWarningBody": "Besökare kan fortfarande ta skärmdumpar eller spara en kopia av dina foton med hjälp av externa verktyg",
@@ -1525,7 +1521,7 @@
       },
       "now": {
         "type": "String",
-        "description": "The localized word for now, rendered in a handwritten style. Keep this placeholder rather than writing the word directly."
+        "description": "The localized word for now, styled like the year numbers. Keep this placeholder rather than writing the word directly."
       }
     }
   },
@@ -1639,7 +1635,6 @@
     "description": "FAQ link label"
   },
   "faqs": "Vanliga frågor",
-  "fasterUploads": "Snabbare uppladdningar",
   "favorite": "Favorit",
   "feastingWithThem": "Måltid med {name}",
   "@feastingWithThem": {
@@ -2230,7 +2225,7 @@
   "legacyKitEmptyDescription": "Låt personer du litar på samarbeta för att återställa ditt konto",
   "legacyKitMaxReached": "Du kan skapa högst 5 Legacy-återställningsuppsättningar.",
   "legacyKitRecoveryAttemptInProgress": "Återställningsförsök pågår",
-  "legacyKitRecoveryAttemptMessage": "En återställning har påbörjats med den här äldre återställningsuppsättningen och kontot blir tillgängligt {availableAt}.\n\nDu kan avvisa återställningen när som helst innan dess.",
+  "legacyKitRecoveryAttemptMessage": "En återställning har påbörjats med den här Legacy-återställningsuppsättningen och kontot blir tillgängligt {availableAt}.\n\nDu kan avvisa återställningen när som helst innan dess.",
   "@legacyKitRecoveryAttemptMessage": {
     "placeholders": {
       "availableAt": {
@@ -2240,7 +2235,7 @@
     }
   },
   "legacyKitRecoveryInProgress": "Återställning pågår",
-  "legacyKitRecoveryWarning": "Någon försöker återställa ditt konto med en äldre återställningsuppsättning",
+  "legacyKitRecoveryWarning": "Någon försöker återställa ditt konto med en Legacy-återställningsuppsättning",
   "legacyKits": "Legacy-återställningsuppsättningar",
   "legacyPageDesc": "Legacy låter betrodda kontakter få åtkomst till ditt konto om du inte kan göra det.",
   "legacyPageDesc2": "Betrodda kontakter kan påbörja kontoåterställning och, om den inte blockeras inom 30 dagar, återställa lösenordet och få åtkomst till kontot.",
@@ -2434,31 +2429,6 @@
   "loadingGallery": "Läser in galleri...",
   "loadingModel": "Laddar ner modeller...",
   "loadingYourPhotos": "Laddar dina foton...",
-  "loadMessage1": "Du kan dela ditt abonnemang med din familj",
-  "loadMessage2": "Vi har bevarat över {memoriesCountInMillions} miljoner minnen hittills",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Vi behåller 3 kopior av dina data, varav en i ett underjordiskt skyddsrum.",
-  "loadMessage4": "Alla våra appar är öppen källkod",
-  "loadMessage5": "Vår källkod och kryptografi har granskats externt",
-  "loadMessage6": "Du kan dela länkar till dina album med personer du tycker om",
-  "loadMessage7": "Våra mobilappar körs i bakgrunden för att kryptera och säkerhetskopiera alla nya foton du tar",
-  "loadMessage8": "{webUrl} har en smidig uppladdare",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Vi använder XChaCha20-Poly1305 för att kryptera dina data säkert",
   "localBackupDailyManualCopy": "Skapar en lokal säkerhetskopiering per dag när du öppnar appen. Använd \"Backup now\" för att köra en manuell säkerhetskopiering. Säkerhetskopior behålls upp till 5 filer.",
   "localBackupSidebarTitle": "Lokal säkerhetskopia",
   "localGallery": "Lokalt galleri",
@@ -2777,7 +2747,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "nästa",
+  "nextTotpTitle": "Nästa",
   "nHours": "{count} timmar",
   "@nHours": {
     "placeholders": {
@@ -2916,7 +2886,6 @@
   "offlineFacesBannerSubtitle": "Registrera dig för att märka personer och enkelt hitta deras foton senare.",
   "offlineFacesBannerTitle": "Vill du spara dessa ansikten?",
   "offlineHomeSignupBannerAction": "Säkerhetskopiera nu",
-  "offlineHomeSignupBannerDescription": "Krypterade säkerhetskopiar på 3 platser för att hålla dina minnen säkra.",
   "offlineHomeSignupBannerTitle": "Skydda dina minnen för evigt",
   "offlineKeyUnavailableMessage": "Ente Auth kan inte komma åt nyckeln till dina offlinekoder.",
   "offlineModeWarning": "Du har valt att fortsätta utan säkerhetskopior. Vänligen ta manuella säkerhetskopior för att se till att dina koder är säkra.",
@@ -3424,7 +3393,7 @@
   },
   "recoveryWaitTime": "Väntetid för återställning",
   "recoveryWaitTimeChangeWarning": "Att ändra det här kommer att avbryta alla pågående försök.",
-  "recoveryWaitTimeDescription": "Hur snart kan kontot återställas efter att den äldre återställningsuppsättningen har skannats?",
+  "recoveryWaitTimeDescription": "Hur snart kan kontot återställas efter att Legacy-återställningsuppsättningen har skannats?",
   "recoveryWarning": "En betrodd kontakt försöker få åtkomst till ditt konto",
   "recoveryWarningBody": "{email} försöker återställa ditt konto.",
   "@recoveryWarningBody": {
@@ -3811,8 +3780,8 @@
   "searchAndDiscoveryDesc": "Ansikten, platser, beskrivningar och mer",
   "searchByAlbumNameHint": "Albumnamn",
   "searchDiscoverEmptySection": "Bilder visas här när bearbetningen och synkroniseringen är klar",
-  "searchEmptyDescription": "Foersoek att soeka efter naagot annat.",
-  "searchEmptyTitle": "Inga traeffar hittades",
+  "searchEmptyDescription": "Försök att söka efter något annat.",
+  "searchEmptyTitle": "Inga träffar hittades",
   "searchEverywhereSubtitle": "Soek i alla samlingar och filer.",
   "searchEverywhereTitle": "Soek oeoerallt efter \"{query}\"",
   "@searchEverywhereTitle": {
@@ -3911,7 +3880,6 @@
     }
   },
   "secret": "Säkerhetsnyckel",
-  "secretCanNotBeEmpty": "Secret kan inte vara tomt",
   "security": "Säkerhet",
   "securityDesc": "Kryptering, återställningsnycklar, applås och kontoskydd",
   "seeAllCollections": "Se alla samlingar",
@@ -4553,6 +4521,7 @@
   },
   "totalSize": "Total storlek",
   "trash": "Papperskorg",
+  "trashAutoDeleteNotice": "Objekt i papperskorgen raderas permanent efter 30 dagar",
   "restoreOrPermanentlyDeleteItems": "Återställ eller ta bort objekt permanent",
   "trashClearedSuccessfully": "Papperskorgen tömdes",
   "trashCode": "Ta bort kod?",
@@ -4864,7 +4833,7 @@
   "viewAddOnButton": "Visa tillägg",
   "viewAllExifData": "Visa all EXIF-data",
   "viewAllHelpTopics": "Visa alla hjälpavsnitt",
-  "viewer": "Bildvy",
+  "viewer": "Visare",
   "viewLargeFiles": "Stora filer",
   "viewLargeFilesDesc": "Identifiera objekt som använder mest utrymme",
   "viewLogs": "Visa loggar",
@@ -4959,7 +4928,7 @@
   },
   "yes": "Ja",
   "yesCancel": "Ja, avbryt",
-  "yesConvertToViewer": "Ja, konvertera till bildvy",
+  "yesConvertToViewer": "Ja, konvertera till visare",
   "yesDelete": "Ja, radera",
   "yesDeleteCollections": "Ja, radera {count, plural, one{samling} other{samlingar}}",
   "@yesDeleteCollections": {

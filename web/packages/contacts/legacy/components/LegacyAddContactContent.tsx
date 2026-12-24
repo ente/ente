@@ -10,10 +10,14 @@ import {
 import { ensureLocalUser } from "ente-accounts/services/user";
 import { useBaseContext } from "ente-base/context";
 import { isNamedError } from "ente-base/error";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { contactsDisplaySnapshot } from "../..";
 import { resolveContactDisplayFromSnapshot } from "../../resolver";
-import type { LegacyModule, LegacySuggestedUser } from "../types";
+import type {
+    LegacyModule,
+    LegacyPublicKeys,
+    LegacySuggestedUser,
+} from "../types";
 import { ActionButton } from "./ActionButton";
 import { LegacyIdentityRow } from "./LegacyIdentityRow";
 import { LegacyRecoveryDayPicker } from "./LegacyRecoveryDayPicker";
@@ -46,6 +50,7 @@ export const LegacyAddContactContent = <Session,>({
     const currentUser = ensureLocalUser();
     const [email, setEmail] = useState("");
     const [selectedRecoveryDays, setSelectedRecoveryDays] = useState(14);
+    const recipientKeys = useRef(new Map<string, LegacyPublicKeys>());
     const snapshot = contactsDisplaySnapshot();
 
     const normalizedExistingEmails = useMemo(
@@ -95,6 +100,15 @@ export const LegacyAddContactContent = <Session,>({
 
     const normalizedEmail = email.trim().toLowerCase();
 
+    const recipientKey = async (email: string) => {
+        const keys = recipientKeys.current;
+        const existing = keys.get(email);
+        if (existing) return existing;
+        const key = await legacy.publicKeys(await getSession(), email);
+        if (key && !keys.has(email)) keys.set(email, key);
+        return keys.get(email);
+    };
+
     const handleVerify = async () => {
         if (!normalizedEmail || !EMAIL_PATTERN.test(normalizedEmail)) {
             showMiniDialog({
@@ -104,14 +118,8 @@ export const LegacyAddContactContent = <Session,>({
             return;
         }
         try {
-            const key = await legacy.publicKey(
-                await getSession(),
-                normalizedEmail,
-            );
-            const verificationID = key
-                ? await legacy.verificationID(key)
-                : undefined;
-            if (!verificationID) {
+            const key = await recipientKey(normalizedEmail);
+            if (!key) {
                 showMiniDialog({
                     title: "Verification ID unavailable",
                     message:
@@ -119,8 +127,12 @@ export const LegacyAddContactContent = <Session,>({
                 });
                 return;
             }
+            const verificationID = await legacy.verificationID(
+                key.publicKey,
+                key.pqPublicKey,
+            );
             showMiniDialog({
-                title: "Verification ID",
+                title: `Verification ID for ${normalizedEmail}`,
                 message: (
                     <Box
                         sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
@@ -164,10 +176,7 @@ export const LegacyAddContactContent = <Session,>({
 
         void (async () => {
             try {
-                const key = await legacy.publicKey(
-                    await getSession(),
-                    normalizedEmail,
-                );
+                const key = await recipientKey(normalizedEmail);
                 if (!key) {
                     showMiniDialog(nonEnteDialogAttributes(normalizedEmail));
                     return;
@@ -201,6 +210,7 @@ export const LegacyAddContactContent = <Session,>({
                                 await legacy.addContact(
                                     await getSession(),
                                     normalizedEmail,
+                                    key,
                                     selectedRecoveryDays,
                                 );
                             } catch (error) {

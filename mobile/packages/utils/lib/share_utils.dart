@@ -7,8 +7,8 @@ import "package:ente_ui/components/buttons/gradient_button.dart";
 import 'package:ente_ui/components/buttons/models/button_type.dart';
 import 'package:ente_ui/components/dialog_widget.dart';
 import "package:ente_ui/theme/ente_theme.dart";
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 Future<void> shareDialog(

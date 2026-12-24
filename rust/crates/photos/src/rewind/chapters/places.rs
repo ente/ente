@@ -99,7 +99,7 @@ pub(in crate::rewind) fn places(cities: &[City<'_, '_>], ranking: &Ranking<'_>) 
             (!file_ids.is_empty()).then(|| RewindCity {
                 name: city.name.clone(),
                 country: city.country.clone(),
-                photo_count: count(city.files.len()),
+                file_count: count(city.files.len()),
                 file_ids,
             })
         })
@@ -257,8 +257,8 @@ pub(in crate::rewind) mod tests {
             .map(|city| city.name.as_str())
             .collect();
         assert_eq!(names, ["Amsterdam", "Rotterdam", "Utrecht", "Groningen"]);
-        assert_eq!(places.cities[3].photo_count, 3);
-        assert_eq!(places.cities[0].photo_count, 12);
+        assert_eq!(places.cities[3].file_count, 3);
+        assert_eq!(places.cities[0].file_count, 12);
         assert_eq!(places.cities[0].file_ids[..3], [1, 12, 2]);
         assert_eq!(places.cities[0].file_ids.len(), 9);
         let [amsterdam, utrecht, rotterdam] = [(52.37, 4.90), (52.09, 5.12), (51.92, 4.48)]
@@ -294,6 +294,6 @@ pub(in crate::rewind) mod tests {
             .map(|city| city.name.as_str())
             .collect();
         assert_eq!(names, ["Amsterdam", "Rotterdam", "Utrecht"]);
-        assert_eq!(places.cities[1].photo_count, 1);
+        assert_eq!(places.cities[1].file_count, 1);
     }
 }

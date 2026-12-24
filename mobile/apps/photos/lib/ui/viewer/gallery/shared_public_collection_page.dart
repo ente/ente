@@ -2,8 +2,8 @@ import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/collection_meta_event.dart";
@@ -29,6 +29,7 @@ import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart"
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/selection_state.dart";
 import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/public_link_layout_util.dart";
 
 class SharedPublicCollectionPage extends StatefulWidget {
@@ -142,9 +143,7 @@ class _SharedPublicCollectionPageState
     final gallery = Gallery(
       appBar: appBar,
       asyncLoader: (creationStartTime, creationEndTime, {limit, asc}) async {
-        widget.files!.sort(
-          (a, b) => b.creationTime!.compareTo(a.creationTime!),
-        );
+        sortFilesByGalleryTime(widget.files!, ascending: asc ?? false);
 
         return FileLoadResult(widget.files!, false);
       },
@@ -191,7 +190,7 @@ class _SharedPublicCollectionPageState
               ),
             )
           : null,
-      sortAsyncFn: () => widget.c.collection.pubMagicMetadata.asc ?? false,
+      sortOrderFn: () => widget.c.collection.pubMagicMetadata.fileSortOrder,
     );
 
     return GalleryBoundariesProvider(

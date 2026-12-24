@@ -1,0 +1,13 @@
+name = "photobook-albums"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+
+routes = [
+    { pattern = "photobook-albums.ente.com", custom_domain = true }
+]
+
+tail_consumers = [
+    { service = "tail" }
+]

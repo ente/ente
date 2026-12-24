@@ -1,9 +1,10 @@
 import "dart:async";
 
 import "package:ente_components/hugeicons.dart";
+import "package:ente_components/theme/icon_sizes.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/memories/just_audio_memory_music_player.dart";
 import "package:photos/services/memories/memory_music_controller.dart";
@@ -181,10 +182,14 @@ class MemoryAudioScope extends InheritedNotifier<MemoryMusicController> {
 class MemoryAudioMuteButton extends StatelessWidget {
   final MemoryAudioScope memoryAudio;
   final bool mutesVideoAudio;
+  final Color backgroundColor;
+  final double iconSize;
 
   const MemoryAudioMuteButton(
     this.memoryAudio, {
     this.mutesVideoAudio = false,
+    this.backgroundColor = const Color(0x66000000),
+    this.iconSize = IconSizes.small,
     super.key,
   });
 
@@ -213,8 +218,8 @@ class MemoryAudioMuteButton extends StatelessWidget {
               : memoryAudio.toggleMusicMuted(),
         ),
         icon: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: Color(0x66000000),
+          decoration: BoxDecoration(
+            color: backgroundColor,
             shape: BoxShape.circle,
           ),
           child: SizedBox.square(
@@ -225,7 +230,7 @@ class MemoryAudioMuteButton extends StatelessWidget {
                     ? HugeIcons.strokeRoundedVolumeOff
                     : HugeIcons.strokeRoundedVolumeHigh,
                 color: Colors.white,
-                size: 18,
+                size: iconSize,
               ),
             ),
           ),

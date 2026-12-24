@@ -13,9 +13,35 @@ use super::{CLIENT_PACKAGE, USER_AGENT};
 const SRP_A_LEN: usize = 512;
 
 pub struct TestAccount {
+    pub email: String,
     pub user_id: i64,
     pub auth_token: String,
     pub master_key: Vec<u8>,
+}
+
+pub async fn log_in_again(endpoint: &str, account: &TestAccount) -> TestAccount {
+    let client = AccountsClient::new(
+        AccountsClientConfig::new(CLIENT_PACKAGE)
+            .with_origin(endpoint)
+            .with_user_agent(USER_AGENT),
+    )
+    .unwrap();
+    client
+        .send_otp(&account.email, "login", false)
+        .await
+        .unwrap();
+    let verification = client
+        .verify_email(&account.email, HARDCODED_OTT, None)
+        .await
+        .unwrap();
+    let unlocked =
+        ente_accounts::login::unlock_with_master_key(&verification, &account.master_key).unwrap();
+    TestAccount {
+        email: account.email.clone(),
+        user_id: account.user_id,
+        auth_token: b64::encode_url_safe(&unlocked.secrets.token),
+        master_key: unlocked.secrets.master_key.clone(),
+    }
 }
 
 pub async fn create_account(endpoint: &str, email_prefix: &str) -> TestAccount {
@@ -67,6 +93,7 @@ pub async fn create_account(endpoint: &str, email_prefix: &str) -> TestAccount {
         recovery_key_decryption_nonce: Some(b64::encode(
             encrypted_recovery_with_master.nonce.as_bytes(),
         )),
+        pq_key_attributes: None,
     };
     client
         .set_user_key_attributes(key_attributes)
@@ -106,6 +133,7 @@ pub async fn create_account(endpoint: &str, email_prefix: &str) -> TestAccount {
         .unwrap();
 
     TestAccount {
+        email,
         user_id: verification.id,
         auth_token,
         master_key: master_key.as_bytes().to_vec(),

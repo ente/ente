@@ -1,18 +1,19 @@
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/pause_video_event.dart";
+import "package:photos/models/memories/people_memory.dart";
 import "package:photos/models/memories/smart_memory.dart";
 import "package:photos/models/memories/special_memory.dart";
 import "package:photos/models/memory_lane/memory_lane_models.dart";
 import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/app_navigation_service.dart";
+import "package:photos/services/memories/memory_faces.dart";
 import "package:photos/theme/colors.dart";
 import "package:photos/ui/home/memories/full_screen_memory.dart";
 import "package:photos/ui/home/memories/memory_cover_util.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
-import "package:photos/ui/home/memories/specials/one_day_overlay.dart";
 import "package:photos/ui/home/memories/specials/special_memory_chrome.dart";
 import "package:photos/ui/home/memories/specials/then_and_now_page.dart";
 import "package:photos/ui/home/memories/specials/year_in_a_flash_page.dart";
@@ -34,6 +35,12 @@ Future<void> openAllMemoriesPage({
   int initialFileIndex = 0,
   bool isFromWidgetOrNotifications = false,
 }) async {
+  memoriesCacheService.onMemoriesOpened();
+  await warmMemoryFaces(allMemories);
+  if (context != null &&
+      (!context.mounted || ModalRoute.of(context)?.isCurrent == false)) {
+    return;
+  }
   final page = AllMemoriesPage(
     allMemories: allMemories,
     memoryLane: memoryLane,
@@ -164,8 +171,6 @@ class _AllMemoriesPageState extends State<AllMemoriesPage> {
                 widget.isFromWidgetOrNotifications &&
                     index == _pageController.initialPage
                 ? widget.initialFileIndex
-                : smartMemory is OneDayMemory
-                ? 0
                 : getNextMemoryIndex(smartMemory.memories);
             return FullScreenMemoryDataUpdater(
               key: ValueKey(smartMemory.id),
@@ -175,10 +180,10 @@ class _AllMemoriesPageState extends State<AllMemoriesPage> {
                 smartMemory.title,
                 initialMemoryIndex,
                 memoryID: smartMemory.id,
-                isActive: isActive,
-                overlay: smartMemory is OneDayMemory
-                    ? OneDayOverlay(smartMemory)
+                personID: smartMemory is PeopleMemory
+                    ? smartMemory.personID
                     : null,
+                isActive: isActive,
                 onMediaInteractionLockChanged: (isLocked) {
                   if (index != _activePageIndex ||
                       _isMediaInteractionLocked == isLocked) {

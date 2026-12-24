@@ -5,9 +5,9 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import "package:local_auth/local_auth.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import "package:photos/core/constants.dart";
 import 'package:photos/core/event_bus.dart';
@@ -43,7 +43,9 @@ import "package:photos/ui/map/map_screen.dart";
 import 'package:photos/ui/notification/toast.dart';
 import 'package:photos/ui/sharing/album_participants_page.dart';
 import "package:photos/ui/sharing/manage_links_widget.dart";
+import 'package:photos/ui/sharing/moderation/review_uploads_page.dart';
 import 'package:photos/ui/sharing/share_collection_page.dart';
+import "package:photos/ui/sharing/share_components.dart";
 import 'package:photos/ui/tools/free_space_page.dart';
 import "package:photos/ui/viewer/album_slideshow/album_slideshow.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
@@ -54,10 +56,15 @@ import "package:photos/ui/viewer/gallery/gallery_app_bar_config.dart";
 import "package:photos/ui/viewer/gallery/hooks/add_photos_sheet.dart";
 import "package:photos/ui/viewer/gallery/hooks/album_sort_sheet.dart";
 import "package:photos/ui/viewer/gallery/hooks/edit_album_details_sheet.dart";
+import "package:photos/ui/viewer/gallery/state/gallery_context_state.dart";
+import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart";
 import "package:photos/ui/viewer/hierarchical_search/app_bar_filter_chips.dart";
 import "package:photos/ui/viewer/location/edit_location_sheet.dart";
+import "package:photos/ui/viewer/photobook/photobook_button_stars.dart";
+import "package:photos/ui/viewer/photobook/photobook_sheet.dart";
 import 'package:photos/utils/dialog_util.dart';
+import "package:photos/utils/file_sort_util.dart";
 import 'package:photos/utils/magic_util.dart';
 
 class GalleryAppBarWidget extends StatefulWidget {
@@ -87,6 +94,7 @@ class GalleryAppBarWidget extends StatefulWidget {
     MagicSortType magicSortType = MagicSortType.mostRelevant,
     PreferredSizeWidget? bottom,
     bool showOverflowMenu = true,
+    bool showPlaceMap = false,
   }) {
     assert(
       cover == null ||
@@ -115,6 +123,7 @@ class GalleryAppBarWidget extends StatefulWidget {
         magicSortType: magicSortType,
         bottom: bottom,
         showOverflowMenu: showOverflowMenu,
+        showPlaceMap: showPlaceMap,
       ),
       geometryBuilder: (context) => _resolveSliverGeometry(
         context,
@@ -198,6 +207,7 @@ class GalleryAppBarWidget extends StatefulWidget {
   final MagicSortType magicSortType;
   final PreferredSizeWidget? bottom;
   final bool showOverflowMenu;
+  final bool showPlaceMap;
 
   const GalleryAppBarWidget._(
     this.type,
@@ -217,6 +227,7 @@ class GalleryAppBarWidget extends StatefulWidget {
     required this.magicSortType,
     this.bottom,
     required this.showOverflowMenu,
+    required this.showPlaceMap,
   });
 
   @override
@@ -248,6 +259,7 @@ enum AlbumPopupAction {
   editLocation,
   deleteLocation,
   galleryGuestView,
+  makePhotobook,
 }
 
 class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
@@ -384,6 +396,35 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
     );
   }
 
+  VoidCallback? _photobookAction(BuildContext context) {
+    final collection = widget.collection;
+    if (!flagService.photobook ||
+        collection == null ||
+        (galleryType != GalleryType.ownedCollection &&
+            galleryType != GalleryType.sharedCollection &&
+            galleryType != GalleryType.favorite) ||
+        collection.isHidden() ||
+        collection.isArchived() ||
+        GalleryContextState.of(context)?.allFilesLoaded != true) {
+      return null;
+    }
+    final origin = endpointConfig.photobookOrigin;
+    if (origin == null) return null;
+    final files = GalleryFilesState.of(context).galleryFiles;
+    if (files.isEmpty) return null;
+    return () {
+      if (!localSettings.hasOpenedPhotobook) {
+        unawaited(localSettings.markPhotobookOpened());
+        setState(() {});
+      }
+      unawaited(showPhotobookSheet(context, collection, origin, files));
+    };
+  }
+
+  Widget _photobookButton(Widget button) => localSettings.hasOpenedPhotobook
+      ? button
+      : PhotobookButtonStars(child: button);
+
   Widget _albumCoverAppBar({PreferredSizeWidget? bottom}) {
     final strings = context.strings;
     return AlbumCoverAppBar(
@@ -409,11 +450,19 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             tooltip: strings.slideshow,
             onTap: _startAlbumSlideshow,
           ),
-          if (galleryType.showMap())
+          if (galleryType.showMap() || widget.showPlaceMap)
             AlbumCoverActionButton(
               icon: HugeIcons.strokeRoundedMapsLocation02,
               tooltip: strings.map,
               onTap: showOnMap,
+            ),
+          if (_photobookAction(context) case final open?)
+            _photobookButton(
+              AlbumCoverActionButton(
+                icon: HugeIcons.strokeRoundedBookOpen01,
+                tooltip: strings.makeAPhotobook,
+                onTap: open,
+              ),
             ),
         ],
       ],
@@ -669,6 +718,41 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
     final int userId = Configuration.instance.getUserID()!;
     isQuickLink = widget.collection?.isQuickLinkCollection() ?? false;
+    final collection = widget.collection;
+    final openPhotobook = _photobookAction(context);
+    if (!onCover && openPhotobook != null) {
+      actions.add(
+        _photobookButton(
+          IconButtonComponent(
+            tooltip: strings.makeAPhotobook,
+            icon: const HugeIcon(icon: HugeIcons.strokeRoundedBookOpen01),
+            variant: iconButtonVariant,
+            size: 36,
+            iconSize: IconSizes.small,
+            shouldSurfaceExecutionStates: false,
+            onTap: openPhotobook,
+          ),
+        ),
+      );
+    }
+    if (collection != null &&
+        (collection.isOwner(userId) || collection.isAdmin(userId)) &&
+        collection.publicURLs.any((url) => url.requireApproval)) {
+      actions.add(
+        IconButtonComponent(
+          tooltip: strings.reviewUploads,
+          icon: HugeIcon(
+            icon: HugeIcons.strokeRoundedShield01,
+            color: foregroundColor,
+          ),
+          variant: iconButtonVariant,
+          size: onCover ? kMinInteractiveDimension : 36,
+          iconSize: onCover ? IconSizes.medium : IconSizes.small,
+          shouldSurfaceExecutionStates: false,
+          onTap: () => routeToPage(context, ReviewUploadsPage(collection)),
+        ),
+      );
+    }
     if (galleryType.canAddFiles(widget.collection, userId)) {
       actions.add(
         IconButtonComponent(
@@ -695,7 +779,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
           icon: HugeIcon(
             icon: isQuickLink && (widget.collection!.hasLink)
                 ? HugeIcons.strokeRoundedLink02
-                : HugeIcons.strokeRoundedShare08,
+                : sharePlatformHugeIcon,
             color: foregroundColor,
           ),
           variant: iconButtonVariant,
@@ -738,6 +822,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
           isArchived: isArchived,
           isHidden: isHidden,
           onCover: onCover,
+          canMakePhotobook: openPhotobook != null,
         ),
         onSelected: (AlbumPopupAction value) async {
           if (value == AlbumPopupAction.editDetails) {
@@ -834,6 +919,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             await deleteLocation();
           } else if (value == AlbumPopupAction.galleryGuestView) {
             await _onGalleryGuestViewClick();
+          } else if (value == AlbumPopupAction.makePhotobook) {
+            openPhotobook?.call();
           } else {
             showToast(context, context.strings.somethingWentWrong);
           }
@@ -880,6 +967,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
     required bool isArchived,
     required bool isHidden,
     required bool onCover,
+    required bool canMakePhotobook,
   }) async {
     final warningColor = context.componentColors.warning;
     final canAutoAdd =
@@ -921,9 +1009,10 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             icon: HugeIcons.strokeRoundedSorting01,
             size: IconSizes.small,
           ),
-          secondaryLabel: (widget.collection!.pubMagicMetadata.asc ?? false)
-              ? strings.sortOldestFirst
-              : strings.sortNewestFirst,
+          secondaryLabel: albumSortOrderLabel(
+            widget.collection!.pubMagicMetadata.fileSortOrder,
+            strings,
+          ),
           trailingWidget: const HugeIcon(
             icon: HugeIcons.strokeRoundedArrowRight01,
             size: IconSizes.small,
@@ -1055,13 +1144,9 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
           AlbumPopupAction.castAlbum,
           strings.castAlbum,
           HugeIcon(
-            icon:
-                !flagService.enableMultiCast &&
-                    castService.getActiveSessions().isNotEmpty
-                ? HugeIcons.strokeRoundedTvSmart
-                : (onCover
-                      ? HugeIcons.strokeRoundedAirplayLine
-                      : HugeIcons.strokeRoundedTv02),
+            icon: onCover
+                ? HugeIcons.strokeRoundedAirplayLine
+                : HugeIcons.strokeRoundedTv02,
             size: IconSizes.small,
           ),
         ),
@@ -1126,6 +1211,15 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
             icon: onCover
                 ? HugeIcons.strokeRoundedDownload04
                 : HugeIcons.strokeRoundedDownload01,
+            size: IconSizes.small,
+          ),
+        ),
+      if (canMakePhotobook)
+        _menuOption(
+          AlbumPopupAction.makePhotobook,
+          strings.makeAPhotobook,
+          const HugeIcon(
+            icon: HugeIcons.strokeRoundedBookOpen01,
             size: IconSizes.small,
           ),
         ),
@@ -1282,12 +1376,16 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
       return null;
     }
 
+    final sortOrder = collection.pubMagicMetadata.fileSortOrder;
     final filesResult = await FilesDB.instance.getFilesInCollection(
       collection.id,
       galleryLoadStartTime,
       galleryLoadEndTime,
-      asc: collection.pubMagicMetadata.asc ?? false,
+      asc: sortOrder.ascending,
     );
+    if (sortOrder.isFilename) {
+      sortFilesByName(filesResult.files, sortOrder);
+    }
     return filesResult.files;
   }
 
@@ -1358,6 +1456,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => MapScreen(
+            isLocalOnlyContext: widget.deviceCollection != null,
+            flyToFiles: widget.showPlaceMap,
             filesFutureFn: () async {
               if (widget.deviceCollection != null) {
                 return await _loadAllGalleryFiles() ?? [];
@@ -1375,14 +1475,14 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
   Future<void> _showSortOption(BuildContext bContext) async {
     final collection = widget.collection!;
-    final sortByAsc = await showAlbumSortSheet(
+    final sortOrder = await showAlbumSortSheet(
       bContext,
-      ascending: collection.pubMagicMetadata.asc ?? false,
+      sortOrder: collection.pubMagicMetadata.fileSortOrder,
     );
-    if (sortByAsc != null &&
-        sortByAsc != (collection.pubMagicMetadata.asc ?? false) &&
+    if (sortOrder != null &&
+        sortOrder != collection.pubMagicMetadata.fileSortOrder &&
         bContext.mounted) {
-      await changeSortOrder(bContext, collection, sortByAsc);
+      await changeSortOrder(bContext, collection, sortOrder);
     }
   }
 
@@ -1487,7 +1587,8 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
 
         final res = await showChoiceDialog(
           context,
-          title: context.strings.openAlbumInBrowserTitle,
+          title: context.strings.addPhotos,
+          body: context.strings.openAlbumInBrowserTitle,
           firstButtonLabel: context.strings.openAlbumInBrowser,
           secondButtonLabel: context.strings.cancel,
           firstButtonType: ButtonType.primary,

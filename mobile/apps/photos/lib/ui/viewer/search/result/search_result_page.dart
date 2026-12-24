@@ -1,6 +1,6 @@
 import "dart:async";
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/events/files_updated_event.dart';
 import 'package:photos/events/local_photos_updated_event.dart';
@@ -89,6 +89,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
       cover: isLocation ? files.firstOrNull : null,
       coverHeroTag: isLocation ? heroTag : null,
       files: isLocation ? files : null,
+      showPlaceMap: isLocation,
     );
     final gallery = Gallery(
       appBar: appBar,

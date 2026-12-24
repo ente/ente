@@ -18,6 +18,10 @@
         android:largeHeap="true"
         android:networkSecurityConfig="@xml/network_security_config"    
     >
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
 
         <activity android:name=".MainActivity" android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
@@ -60,6 +64,15 @@
                 <data
                     android:scheme="https"
                     android:host="albums.ente.com"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="photos.ente.com"
+                    android:path="/redirect/email"/>
             </intent-filter>
 
             <intent-filter android:label="@string/backup">
@@ -212,10 +225,22 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name="${applicationId}.IconChristmas"
+            android:icon="@mipmap/icon_christmas"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.APP_GALLERY"/>
+            </intent-filter>
+        </activity-alias>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data android:name="flutterEmbedding" android:value="2" />
-        <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         <meta-data android:name="asset_statements"
             android:resource="@string/asset_statements" />
         <meta-data android:name="io.sentry.dsn"

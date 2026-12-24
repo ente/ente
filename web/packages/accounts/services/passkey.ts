@@ -6,7 +6,7 @@ import {
     resetSavedLocalUserTokens,
     TwoFactorAuthorizationResponse,
 } from "ente-accounts/services/user";
-import { clientPackageName, isDesktop } from "ente-base/app";
+import { clientPackageName, isDesktop, isExtension } from "ente-base/app";
 import { httpOrHTTPSURL } from "ente-base/safe-navigation";
 import { ensureAuthToken } from "ente-base/token";
 import {
@@ -31,8 +31,9 @@ export const passkeyVerificationRedirectURL = (
     const params = new URLSearchParams({
         clientPackage: clientPackageName,
         passkeySessionID,
-        redirect,
-        ...recoverOption,
+        ...(isExtension
+            ? { pollOnly: "true" }
+            : { redirect, ...recoverOption }),
     });
     const url = httpOrHTTPSURL(accountsURL);
     url.pathname = `${url.pathname.replace(/\/$/, "")}/passkeys/verify`;
@@ -53,6 +54,10 @@ export const openPasskeyVerificationURL = ({
     url,
 }: OpenPasskeyVerificationURLOptions) => {
     const destination = httpOrHTTPSURL(url).href;
+    if (isExtension) {
+        window.open(destination, "_blank", "noopener");
+        return;
+    }
 
     // The finish page ignores redirects whose session id does not match the
     // inflight value saved here.
@@ -89,11 +94,9 @@ export const saveCredentialsAndNavigateTo = async (
 ) => {
     clearInflightPasskeySessionID();
 
-    const { id, encryptedToken, keyAttributes } = response;
-
-    await resetSavedLocalUserTokens(id, encryptedToken);
+    await resetSavedLocalUserTokens(response);
     updateSavedLocalUser({ passkeySessionID: undefined });
-    saveKeyAttributes(keyAttributes);
+    saveKeyAttributes(response.keyAttributes);
 
     return unstashRedirect() ?? "/credentials";
 };

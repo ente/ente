@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:ente_accounts/ente_accounts.dart';
 import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
@@ -12,20 +11,14 @@ import 'package:ente_ui/pages/base_home_page.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
 import 'package:ente_ui/utils/dialog_util.dart';
 import 'package:ente_utils/email_util.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class PasswordReentryPage extends StatefulWidget {
   final BaseConfiguration config;
   final BaseHomePage homePage;
-  final Uint8List? keyEncryptionKey;
 
-  const PasswordReentryPage(
-    this.config,
-    this.homePage, {
-    this.keyEncryptionKey,
-    super.key,
-  });
+  const PasswordReentryPage(this.config, this.homePage, {super.key});
 
   @override
   State<PasswordReentryPage> createState() => _PasswordReentryPageState();
@@ -36,19 +29,19 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
   final _passwordController = TextEditingController();
   String? email;
   bool _passwordVisible = false;
-  String? _volatilePassword;
 
   @override
   void initState() {
     super.initState();
     email = widget.config.getEmail();
-    _volatilePassword = widget.config.getVolatilePassword();
-    if (_volatilePassword != null) {
-      _passwordController.text = _volatilePassword!;
-      Future.delayed(
-        Duration.zero,
-        () => verifyPassword(_volatilePassword!, usingVolatilePassword: true),
-      );
+    final password = widget.config.getVolatilePassword();
+    if (password != null) {
+      _passwordController.text = password;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(verifyPassword(password, usingVolatilePassword: true));
+        }
+      });
     }
   }
 
@@ -109,15 +102,12 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
       _logger.info("Using volatile password");
     }
     try {
-      final loginKey = await UserService.instance.unlockAccount(
+      await UserService.instance.unlockAccount(
         password,
         widget.config.getKeyAttributes()!,
-        keyEncryptionKey: password == _volatilePassword
-            ? widget.keyEncryptionKey
-            : null,
+        srpEmail: email,
       );
       unawaited(UserService.instance.autoAttributePendingSource());
-      _registerSRPForExistingUsers(loginKey).ignore();
     } on AccountsError_KeyDerivation catch (e, s) {
       _logger.severe("Password verification failed", e, s);
       await dialog.hide();
@@ -200,24 +190,6 @@ class _PasswordReentryPageState extends State<PasswordReentryPage> {
           (route) => false,
         ),
       );
-    }
-  }
-
-  Future<void> _registerSRPForExistingUsers(Uint8List loginKey) async {
-    bool shouldSetupSRP = false;
-    try {
-      await UserService.instance.getSrpAttributes(email!);
-    } on AccountsError_SrpNotConfigured {
-      shouldSetupSRP = true;
-    } catch (e, s) {
-      _logger.severe("error while fetching attr", e, s);
-    }
-    if (shouldSetupSRP) {
-      try {
-        await UserService.instance.setupSrp(loginKey);
-      } catch (e, s) {
-        _logger.severe("error while setting up srp for existing users", e, s);
-      }
     }
   }
 

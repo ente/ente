@@ -10,6 +10,8 @@ func Register(privateAPI, publicAPI gin.IRouter, handlers *Handlers) {
 
 	spaceAPI := privateAPI.Group("/spaces/:spaceID", handlers.RequireSelectedSpace())
 	selected := handlers.withSelectedSpace
+	spaceAPI.PUT("/pq-key", selected(handlers.SetSpacePQKey))
+	spaceAPI.POST("/rotate", selected(handlers.RotateSpaceKey))
 	spaceAPI.POST("/profile", selected(handlers.UpdateSpaceProfile))
 	spaceAPI.PUT("/slug", selected(handlers.UpdateSpaceSlug))
 	spaceAPI.PATCH("/slug", selected(handlers.UpdateSpaceSlug))
@@ -33,6 +35,7 @@ func Register(privateAPI, publicAPI gin.IRouter, handlers *Handlers) {
 	spaceAPI.GET("/posts/:postID/likes", selected(handlers.ListPostLikes))
 	spaceAPI.POST("/posts/:postID/reply", selected(handlers.ReplyToPost))
 	spaceAPI.DELETE("/posts/:postID", selected(handlers.DeletePost))
+	spaceAPI.DELETE("/posts/:postID/media", selected(handlers.DeletePostMedia))
 	spaceAPI.POST("/friends/:friendSpaceID/pokes", selected(handlers.CreatePoke))
 	spaceAPI.GET("/conversations", selected(handlers.ListConversations))
 	spaceAPI.POST("/friends/:friendSpaceID/read", selected(handlers.MarkNotificationsRead))

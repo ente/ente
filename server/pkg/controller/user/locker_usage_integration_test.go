@@ -125,12 +125,12 @@ func TestGetDetailsV2DiscountsOnlyRequesterLockerUsageInFamily(t *testing.T) {
 	insertLockerUsageTestLockerFile(t, db, invitedMemberID, 301)
 
 	testutil.InsertUsage(t, db, adminID, 1000+101)
-	testutil.InsertUsage(t, db, acceptedMemberID, 50+201)
+	testutil.InsertUsageWithFileCounts(t, db, acceptedMemberID, 50+201, 7, 1)
 	for _, userID := range []int64{adminID, acceptedMemberID, invitedMemberID} {
 		testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: userID, Storage: 1, ProductID: ente.FreePlanProductID})
 	}
 
-	photosDetails, err := controller.GetDetailsV2(ctx, acceptedMemberID, false, ente.Photos)
+	photosDetails, err := controller.GetDetailsV2(ctx, acceptedMemberID, ente.Photos)
 	if err != nil {
 		t.Fatalf("GetDetailsV2() error = %v", err)
 	}
@@ -151,9 +151,12 @@ func TestGetDetailsV2DiscountsOnlyRequesterLockerUsageInFamily(t *testing.T) {
 		}
 	}
 
-	lockerDetails, err := controller.GetDetailsV2(ctx, acceptedMemberID, false, ente.Locker)
+	lockerDetails, err := controller.GetDetailsV2(ctx, acceptedMemberID, ente.Locker)
 	if err != nil {
 		t.Fatalf("GetDetailsV2() error = %v", err)
+	}
+	if lockerDetails.FileCount == nil || *lockerDetails.FileCount != 1 {
+		t.Fatal("expected member file count of 1")
 	}
 	if lockerDetails.LockerFamilyUsage.FamilyFileCount != 2 {
 		t.Fatalf("unexpected family file count: got %d want %d", lockerDetails.LockerFamilyUsage.FamilyFileCount, 2)
@@ -188,6 +191,7 @@ func setupLockerUsageControllerTest(t *testing.T) (*UserController, *sql.DB, *gi
 	billingRepo := &repo.BillingRepository{DB: db}
 	storageBonusRepo := &storagebonusrepo.Repository{DB: db}
 	userCacheCtrl := &usercache.Controller{
+		UsageRepo:      usageRepo,
 		StoreBonusRepo: storageBonusRepo,
 		UserCache:      cache.NewUserCache(),
 	}

@@ -182,7 +182,6 @@
   "albumsOnDevicePermissionCta": "Allow access",
   "albumsOnEnteEmptyCta": "Select albums to backup",
   "albumsOnEnteEmptyTitle": "Back up your memories",
-  "albumsReceivedEmptyTitle": "View memories shared with you",
   "albumsSharedEmptyTitle": "Share your memories",
   "albumsWidgetDesc": "Select the albums you want to see on your home screen.",
   "albumTitle": "Album title",
@@ -343,7 +342,7 @@
   "authToSetBackupPassword": "Authenticate to set backup password",
   "authToUpdateBackupPassword": "Authenticate to update backup password",
   "authToViewPasskey": "Please authenticate to view your passkey",
-  "authToViewPasskeyGeneric": "Моля, удостоверете се, за да видите Вашите ключове за парола",
+  "authToViewPasskeyGeneric": "Моля, удостоверете се, за да видите Вашия ключ за достъп",
   "authToViewSecrets": "Моля, удостоверете се, за да видите Вашите кодове",
   "@authToViewSecrets": {
     "description": "Message prompting authentication to view secrets"
@@ -417,7 +416,6 @@
   "birthdays": "Birthdays",
   "blockLegacyKitRecoveryMessage": "Block the current recovery attempt\nNote that they can start a new recovery attempt",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "И издателят, и акаунтът не могат да бъдат празни",
   "bringYourFamilyAlong": "Bring your family along",
   "browseHelpPages": "Browse help pages",
   "brushColor": "Brush color",
@@ -986,7 +984,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Device not found",
-  "didYouKnow": "Did you know?",
   "digits": "Цифри",
   "disableBackup": "Disable backup",
   "disableDownloadWarningBody": "Viewers can still take screenshots or save a copy of your photos using external tools",
@@ -1480,7 +1477,6 @@
     "description": "FAQ link label"
   },
   "faqs": "FAQs",
-  "fasterUploads": "Faster uploads",
   "favorite": "Favorite",
   "feastingWithThem": "Feasting with {name}",
   "@feastingWithThem": {
@@ -2081,31 +2077,6 @@
   "loadingGallery": "Loading gallery...",
   "loadingModel": "Downloading models...",
   "loadingYourPhotos": "Loading your photos...",
-  "loadMessage1": "You can share your subscription with your family",
-  "loadMessage2": "We have preserved over {memoriesCountInMillions} million memories so far",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "We keep 3 copies of your data, one in an underground fallout shelter",
-  "loadMessage4": "All our apps are open source",
-  "loadMessage5": "Our source code and cryptography have been externally audited",
-  "loadMessage6": "You can share links to your albums with your loved ones",
-  "loadMessage7": "Our mobile apps run in the background to encrypt and backup any new photos you click",
-  "loadMessage8": "{webUrl} has a slick uploader",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "We use Xchacha20Poly1305 to safely encrypt your data",
   "localBackupDailyManualCopy": "Creates one local backup per day when you open the app. Use \"Backup now\" to run a manual backup. Backups are retained up to 5 files.",
   "localBackupSidebarTitle": "Локално резервно копие",
   "localGallery": "Local gallery",
@@ -2366,7 +2337,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "следващ",
+  "nextTotpTitle": "Следващ",
   "nHours": "{count} hours",
   "@nHours": {
     "placeholders": {
@@ -2378,7 +2349,6 @@
   },
   "nightLights": "Neon nights",
   "no": "Не",
-  "noAlbumsOnThisDevice": "No albums on this device",
   "noAppToOpenFileDownloadInstead": "No app is available to preview this file. You can download it and open it with another app.",
   "@noAppToOpenFileDownloadInstead": {
     "description": "Message shown when Android cannot find an app to open or preview a file"
@@ -2502,7 +2472,6 @@
   "offlineFacesBannerSubtitle": "Sign up to tag people and easily find them later.",
   "offlineFacesBannerTitle": "Want to save these faces?",
   "offlineHomeSignupBannerAction": "Back up now",
-  "offlineHomeSignupBannerDescription": "Encrypted backups across 3 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineModeWarning": "Избрахте да продължите без резервни копия. Моля, направете ръчни резервни копия, за да сте сигурни, че Вашите кодове са в безопасност.",
   "offlineNameFaceBannerSubtitle": "Sign up to tag them and easily find their photos later.",
@@ -2580,7 +2549,7 @@
     }
   },
   "passkey": "Ключ за достъп (Passkey)",
-  "passkeyAuthTitle": "Удостоверяване с ключ за парола",
+  "passkeyAuthTitle": "Удостоверяване с ключ за достъп",
   "@passkeyAuthTitle": {
     "description": "Passkey authentication title"
   },
@@ -3381,7 +3350,6 @@
   },
   "searchSettings": "Настройки на търсенето",
   "secret": "Код",
-  "secretCanNotBeEmpty": "Кодът не може да бъде празен",
   "security": "Сигурност",
   "securityDesc": "Шифроване, ключове за възстановяване, заключване на приложението и защита на профила",
   "seeAllCollections": "All collections",
@@ -3750,7 +3718,6 @@
       }
     }
   },
-  "startSnappingYourPhotosWillShowUpHere": "Start snapping, your photos will show up here",
   "startWithAddingPhotosOrFamiliarFaces": "Start with adding\nphotos or familiar faces",
   "status": "Status",
   "sticker": "Sticker",

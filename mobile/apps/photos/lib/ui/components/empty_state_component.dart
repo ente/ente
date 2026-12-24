@@ -1,5 +1,5 @@
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/components/empty_state_illustration.dart";
 
 class EmptyStateComponent extends StatelessWidget {

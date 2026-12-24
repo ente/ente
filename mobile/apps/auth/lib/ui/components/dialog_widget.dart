@@ -6,8 +6,9 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
-import 'package:flutter/material.dart';
+import 'package:ente_ui/components/buttons/models/button_type.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 Future<ButtonResult?> showDialogWidget({
   required BuildContext context,
@@ -58,12 +59,23 @@ class DialogWidget extends StatelessWidget {
     final hasBody = body?.isNotEmpty == true;
     final hasContent = hasTitle || hasBody || icon != null;
     final sheetButtons = LegacySheetButtonConfiguration.from(context, buttons);
+    final isDestructive =
+        icon == Icons.error_outline_outlined ||
+        buttons.any(
+          (button) =>
+              button.buttonType == ButtonType.critical ||
+              button.buttonType == ButtonType.tertiaryCritical,
+        );
 
     return BottomSheetComponent(
       title: hasTitle ? title : null,
       illustration: icon == null
           ? null
-          : Icon(icon, size: 48, color: colors.iconColor),
+          : Icon(
+              icon,
+              size: 48,
+              color: isDestructive ? colors.warning : colors.iconColor,
+            ),
       content: hasBody ? _DialogBody(body!) : null,
       actions: sheetButtons.actions,
       showCloseButton: alwaysShowCloseButton || sheetButtons.showCloseButton,

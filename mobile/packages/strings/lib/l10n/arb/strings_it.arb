@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "Riunisci i tuoi ricordi",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "Crea il mio account",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Concedi l’autorizzazione ad accedere e organizzare le tue foto con il riconoscimento facciale. Tutta l’elaborazione avviene sul tuo dispositivo.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organizza le tue foto e i tuoi video. Tutti i ricordi in un unico posto.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "wallpaper": "Sfondo",
   "setWallpaper": "Imposta sfondo",
   "wallpaperHome": "Schermata Home",
@@ -199,7 +211,7 @@
   "albumsOnDevicePermissionCta": "Consenti l'accesso",
   "albumsOnEnteEmptyCta": "Seleziona album da eseguire il backup",
   "albumsOnEnteEmptyTitle": "Esegui il backup dei tuoi ricordi",
-  "albumsReceivedEmptyTitle": "Visualizza i ricordi condivisi con te",
+  "albumsReceivedEmptyTitle": "Ricordi condivisi con te",
   "albumsSharedEmptyTitle": "Condividi i tuoi ricordi",
   "albumsWidgetDesc": "Seleziona gli album che desideri vedere nella schermata principale.",
   "albumTitle": "Titolo album",
@@ -422,13 +434,11 @@
   },
   "backupModeCheckingForMoreItems": "Controllo ulteriori elementi",
   "backupModeFinishYourBackup": "Completa il backup",
-  "backupModeKeepAppOpen": "Mantieni l'app aperta",
   "backupModeNoBackupInProgress": "Nessun backup in corso",
   "backupModeNoBackupInProgressDescription": "Avvia un backup, poi torna alla modalità backup.",
   "backupModePlugInPhone": "Collega il telefono. I backup usano la batteria.",
   "backupModePreservingYourMemories": "Conservo i tuoi ricordi",
   "backupModeScreenDimmingDescription": "Lo schermo si oscura per risparmiare batteria. Toccalo in qualunque momento per tornare.",
-  "backupModeScreenWillDim": "Lo schermo si oscurerà automaticamente per risparmiare batteria",
   "backupModeSettingsDescription": "Mantieni l'app aperta per completare il backup",
   "backupModeStart": "Avvia la modalità backup",
   "backupModeStayInEnte": "Resta in Ente. Cambiare app interrompe il backup.",
@@ -463,7 +473,6 @@
   "blockLegacyKitRecoveryMessage": "Blocca il tentativo di recupero attuale\nNota che potranno avviare un nuovo tentativo di recupero",
   "blog": "Blog",
   "blurred": "Sfocato",
-  "bothIssuerAndAccountCanNotBeEmpty": "Sia l'emittente che l'account sono obbligatori",
   "bringYourFamilyAlong": "Porta con te la tua famiglia",
   "browseHelpPages": "Consulta la guida",
   "brushColor": "Colore pennello",
@@ -904,7 +913,7 @@
   "@deletedComment": {
     "description": "Label for deleted comments"
   },
-  "deletedFromEnte": "Elimina da Ente",
+  "deletedFromEnte": "Eliminati da Ente",
   "deletedItemsStayHereForThirtyDays": "Gli articoli eliminati rimangono qui per 30 giorni",
   "deleteDuplicates": "Elimina i duplicati",
   "deleteEmptyAlbums": "Elimina gli album vuoti",
@@ -1037,7 +1046,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Dispositivo non trovato",
-  "didYouKnow": "Lo sapevi che?",
   "digits": "Cifre",
   "disableBackup": "Disattiva i backup",
   "disableDownloadWarningBody": "I visualizzatori possono scattare screenshot o salvare una copia delle foto utilizzando strumenti esterni",
@@ -1543,7 +1551,6 @@
     "description": "FAQ link label"
   },
   "faqs": "FAQ",
-  "fasterUploads": "Upload più veloci",
   "favorite": "Preferito",
   "feastingWithThem": "Festeggiando con {name}",
   "@feastingWithThem": {
@@ -2038,31 +2045,6 @@
   "loadingGallery": "Caricamento galleria...",
   "loadingModel": "Scaricamento modelli...",
   "loadingYourPhotos": "Caricando le tue foto...",
-  "loadMessage1": "Puoi condividere il tuo abbonamento con la tua famiglia",
-  "loadMessage2": "Finora abbiamo conservato oltre {memoriesCountInMillions} milioni di ricordi",
-  "@loadMessage2": {
-    "placeholders": {
-      "memoriesCountInMillions": {
-        "type": "int"
-      }
-    }
-  },
-  "loadMessage3": "Teniamo 3 copie dei tuoi dati, uno in un rifugio sotterraneo antiatomico",
-  "loadMessage4": "Tutte le nostre app sono open source",
-  "loadMessage5": "Il nostro codice sorgente e la crittografia hanno ricevuto audit esterni",
-  "loadMessage6": "Puoi condividere i link ai tuoi album con i tuoi cari",
-  "loadMessage7": "Le nostre app per smartphone vengono eseguite in background per crittografare e eseguire il backup di qualsiasi nuova foto o video",
-  "loadMessage8": "{webUrl} ha un uploader intuitivo",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Usiamo Xchacha20Poly1305 per crittografare in modo sicuro i tuoi dati",
   "localBackupDailyManualCopy": "Crea un backup locale al giorno all'apertura dell'app. Utilizza \"Esegui backup ora\" per eseguire un backup manuale. I backup vengono conservati fino a un massimo di 5 file.",
   "localBackupSidebarTitle": "Backup locale",
   "localGallery": "Galleria locale",
@@ -2289,7 +2271,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "successivo",
+  "nextTotpTitle": "Successivo",
   "nightLights": "Notti al neon",
   "noAlbumsOnThisDevice": "Nessun album su questo dispositivo",
   "noAppToOpenFileDownloadInstead": "Nessuna applicazione è disponibile per visualizzare in anteprima questo file. Puoi scaricarlo e aprirlo in un'altra app.",
@@ -2415,7 +2397,6 @@
   "offlineFacesBannerSubtitle": "Iscriviti per etichettare le persone e facilmente trovarle più tardi.",
   "offlineFacesBannerTitle": "Vuoi salvare questi volti?",
   "offlineHomeSignupBannerAction": "Esegui backup ora",
-  "offlineHomeSignupBannerDescription": "Backup crittografati in 3 posizioni per proteggere i tuoi ricordi.",
   "offlineHomeSignupBannerTitle": "Proteggi i tuoi ricordi per sempre",
   "offlineModeWarning": "Hai scelto di procedere senza backup. Si prega di eseguire backup manuali per assicurarsi che i codici siano al sicuro.",
   "offlineNameFaceBannerSubtitle": "Iscriviti per etichettarli e trovare facilmente le loro foto più tardi.",
@@ -3198,7 +3179,6 @@
   },
   "searchSettings": "Impostazioni di ricerca",
   "secret": "Segreto",
-  "secretCanNotBeEmpty": "La chiave segreta è obbligatoria",
   "security": "Sicurezza",
   "securityDesc": "Crittografia, chiavi di ripristino, blocco app e protezione account",
   "seeAllCollections": "Vedi tutte le raccolte",
@@ -3819,7 +3799,7 @@
   "uncategorizedItemsWillShowUpHere": "Gli elementi non categorizzati verranno visualizzati qui",
   "undo": "Annulla",
   "unhide": "Mostra",
-  "unhideToAlbum": "Non nascondere l'album",
+  "unhideToAlbum": "Mostra nell'album",
   "unhiding": "Rivelando...",
   "unhidingFilesToAlbum": "Mostra i file nell'album",
   "unimportant": "Non importante",

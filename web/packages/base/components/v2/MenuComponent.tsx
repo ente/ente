@@ -77,7 +77,7 @@ export function MenuComponent({
                         lineHeight: "20px",
                         fontWeight: 500,
                         display: "-webkit-box",
-                        WebkitBoxOrient: "vertical",
+                        "-webkit-box-orient": "vertical",
                         WebkitLineClamp: 2,
                         overflow: "hidden",
                     }}

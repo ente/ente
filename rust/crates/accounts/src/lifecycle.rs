@@ -1,25 +1,24 @@
-use ente_core::crypto::{self, SecretVec, secretbox};
-use ente_core::{b64, otp};
+use ente_core::{
+    b64,
+    crypto::{self, SecretVec, secretbox},
+    otp,
+};
 use serde::Serialize;
 use std::{
     fmt,
     time::{SystemTime, UNIX_EPOCH},
 };
-use uuid::Uuid;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     AccountsClient, Error, Result,
-    auth::{
-        self, GeneratedSrpSetup, KeyDerivationStrength, generate_srp_setup_with_login_key,
-        get_recovery_key,
-    },
+    auth::{self, get_recovery_key_bytes},
+    client,
     models::{
-        ConfigurePasskeyRecoveryRequest, EnableTwoFactorRequest, KeyAttributes,
-        RemoveTwoFactorRequest, SetRecoveryKeyRequest, SetupSrpRequest, SrpAttributes,
+        KeyAttributes, RemoveTwoFactorRequest, SetRecoveryKeyRequest, SrpAttributes,
         TwoFactorAuthorizationResponse, TwoFactorRecoveryResponse, TwoFactorType,
-        UpdateSrpAndKeysRequest, UpdatedKeyAttr,
     },
+    security,
 };
 
 pub struct ChangePasswordParams {
@@ -87,16 +86,17 @@ impl fmt::Debug for RecoveryKeyResult {
 pub struct TwoFactorSetup {
     pub secret_code: String,
     pub qr_code: String,
-    pub recovery_key: String,
+    #[zeroize(skip)]
+    pub recovery_key: crypto::Key,
 }
 
 impl TwoFactorSetup {
-    pub fn from_secret(secret_code: String, recovery_key: &[u8]) -> Self {
-        Self {
+    pub fn from_secret(secret_code: String, recovery_key: &[u8]) -> Result<Self> {
+        Ok(Self {
             secret_code,
             qr_code: String::new(),
-            recovery_key: hex::encode(recovery_key),
-        }
+            recovery_key: crypto::Key::try_from_slice(recovery_key)?,
+        })
     }
 
     pub async fn start(
@@ -105,7 +105,7 @@ impl TwoFactorSetup {
         key_attributes: &KeyAttributes,
     ) -> Result<Self> {
         let master_key = crypto::Key::try_from_slice(master_key)?;
-        let recovery_key = get_recovery_key(&master_key, key_attributes)?;
+        let recovery_key = get_recovery_key_bytes(&master_key, key_attributes)?;
         let secret = client.setup_two_factor().await?;
         Ok(Self {
             secret_code: secret.secret_code,
@@ -120,8 +120,9 @@ impl TwoFactorSetup {
             .map_err(|_| Error::InvalidInput("system clock is before the Unix epoch".into()))?
             .as_secs();
         verify_totp(&self.secret_code, code, time)?;
-        let request = encrypt_two_factor_secret(&self.secret_code, &self.recovery_key, code)?;
-        client.enable_two_factor(&request).await
+        let request =
+            security::encrypt_two_factor_secret(&self.secret_code, &self.recovery_key, code)?;
+        client::enable_two_factor(&client.api, &request).await
     }
 }
 
@@ -140,36 +141,16 @@ pub async fn change_password(
     client: &AccountsClient,
     params: ChangePasswordParams,
 ) -> Result<KeyAttributes> {
-    change_password_with_strength(client, params, KeyDerivationStrength::Sensitive).await
-}
-
-async fn change_password_with_strength(
-    client: &AccountsClient,
-    params: ChangePasswordParams,
-    key_derivation_strength: KeyDerivationStrength,
-) -> Result<KeyAttributes> {
-    let (updated_key_attributes, login_key) =
-        auth::generate_key_attributes_for_new_password_with_strength(
-            &params.master_key,
-            &params.key_attributes,
-            &params.password,
-            key_derivation_strength,
-        )?;
-
-    let updated_key_attr = UpdatedKeyAttr::from(&updated_key_attributes);
-
-    let srp_user_id = Uuid::new_v4();
-    let srp_setup = generate_srp_setup_with_login_key(&login_key, &srp_user_id.to_string())?;
-    complete_srp_update(
-        client,
-        &srp_user_id,
-        &srp_setup,
-        &updated_key_attr,
+    let master_key = crypto::Key::try_from_slice(&params.master_key)?;
+    security::change_password_with_strength(
+        &client.api,
+        &master_key,
+        &params.password,
+        &params.key_attributes,
         params.log_out_other_devices,
+        auth::KeyDerivationStrength::Sensitive,
     )
-    .await?;
-
-    Ok(updated_key_attributes)
+    .await
 }
 
 pub async fn check_session_validity(
@@ -255,21 +236,9 @@ pub async fn recover_two_factor(
     )
     .map_err(|_| Error::IncorrectRecoveryKey)?;
     let secret = Zeroizing::new(b64::encode(&secret));
-    let (secret, proof) = if auth::payload::enforce_auth_payloads(&client.api) {
-        (
-            None,
-            Some(auth::payload::recovery_proof(
-                &secret,
-                two_factor_type,
-                session_id,
-            )?),
-        )
-    } else {
-        (Some(secret.to_string()), None)
-    };
+    let proof = auth::payload::recovery_proof(&secret, two_factor_type, session_id)?;
     let request = RemoveTwoFactorRequest {
         session_id: session_id.to_string(),
-        secret,
         proof,
         two_factor_type,
     };
@@ -279,107 +248,19 @@ pub async fn recover_two_factor(
 pub async fn enable_two_factor(
     client: &AccountsClient,
     secret: &str,
-    recovery_key: &str,
+    recovery_key: &[u8],
     code: &str,
 ) -> Result<()> {
-    let request = encrypt_two_factor_secret(secret, recovery_key, code)?;
-    match client.enable_two_factor(&request).await {
-        Err(Error::Http(error)) if error.status_code() == Some(401) => Err(Error::IncorrectTotp),
-        result => result,
-    }
+    let recovery_key = crypto::Key::try_from_slice(recovery_key)?;
+    security::enable_two_factor_with_key(&client.api, secret, &recovery_key, code).await
 }
 
-pub async fn passkey_management_url(client: &AccountsClient, recovery_key: &str) -> Result<String> {
-    if !client
-        .get_two_factor_recovery_status()
-        .await?
-        .is_passkey_recovery_enabled
-    {
-        let secret = Zeroizing::new(b64::encode(crypto::Key::generate().as_bytes()));
-        configure_passkey_recovery(client, &secret, recovery_key).await?;
-    }
-    let response = client.get_accounts_token().await?;
-    Ok(format!(
-        "{}/passkeys?token={}",
-        response.accounts_url,
-        urlencoding::encode(&response.accounts_token)
-    ))
-}
-
-pub async fn configure_passkey_recovery(
+pub async fn passkey_management_url(
     client: &AccountsClient,
-    secret: &str,
-    recovery_key_mnemonic_or_hex: &str,
-) -> Result<()> {
-    let recovery_key = auth::recovery_key_from_mnemonic_or_hex(recovery_key_mnemonic_or_hex)?;
-    let encrypted = secretbox::encrypt(
-        &b64::decode(secret)?,
-        &crypto::Key::try_from_slice(&recovery_key)?,
-    );
-    let request = ConfigurePasskeyRecoveryRequest {
-        secret: secret.to_string(),
-        user_secret_cipher: b64::encode(&encrypted.encrypted_data),
-        user_secret_nonce: b64::encode(encrypted.nonce.as_bytes()),
-    };
-    client.configure_passkey_recovery(&request).await
-}
-
-async fn complete_srp_update(
-    client: &AccountsClient,
-    srp_user_id: &Uuid,
-    srp_setup: &GeneratedSrpSetup,
-    updated_key_attr: &UpdatedKeyAttr,
-    log_out_other_devices: bool,
-) -> Result<crate::models::UpdateSrpAndKeysResponse> {
-    let mut srp_session = auth::SrpSession::new(
-        &srp_user_id.to_string(),
-        &srp_setup.srp_salt,
-        &srp_setup.login_sub_key,
-    )?;
-    let srp_a = b64::encode(&srp_session.public_a());
-
-    let setup = client
-        .setup_srp(&SetupSrpRequest {
-            srp_user_id: srp_user_id.to_string(),
-            srp_salt: b64::encode(&srp_setup.srp_salt),
-            srp_verifier: b64::encode(&srp_setup.srp_verifier),
-            srp_a,
-        })
-        .await?;
-
-    let srp_b = b64::decode(&setup.srp_b)?;
-    let srp_m1 = b64::encode(&srp_session.compute_m1(&srp_b)?);
-
-    let response = client
-        .update_srp_and_key_attributes(&UpdateSrpAndKeysRequest {
-            setup_id: setup.setup_id.to_string(),
-            srp_m1,
-            updated_key_attr: updated_key_attr.clone(),
-            log_out_other_devices,
-        })
-        .await?;
-
-    let srp_m2 = b64::decode(&response.srp_m2)?;
-    srp_session.verify_m2(&srp_m2)?;
-    Ok(response)
-}
-
-fn encrypt_two_factor_secret(
-    secret_code: &str,
-    recovery_key: &str,
-    code: &str,
-) -> Result<EnableTwoFactorRequest> {
-    let recovery_key = auth::recovery_key_from_mnemonic_or_hex(recovery_key)?;
-    let encrypted = secretbox::encrypt(
-        &b64::decode(secret_code)?,
-        &crypto::Key::try_from_slice(&recovery_key)?,
-    );
-
-    Ok(EnableTwoFactorRequest {
-        code: code.to_string(),
-        encrypted_two_factor_secret: b64::encode(&encrypted.encrypted_data),
-        two_factor_secret_decryption_nonce: b64::encode(encrypted.nonce.as_bytes()),
-    })
+    recovery_key: &[u8],
+) -> Result<String> {
+    let recovery_key = crypto::Key::try_from_slice(recovery_key)?;
+    security::passkey_management_url_with_key(&client.api, &recovery_key).await
 }
 
 #[cfg(test)]

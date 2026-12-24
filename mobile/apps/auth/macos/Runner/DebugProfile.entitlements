@@ -14,8 +14,14 @@
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
+	<key>com.apple.developer.authentication-services.autofill-credential-provider</key>
+	<true/>
 	<key>keychain-access-groups</key>
-	<array/>
+	<array>
+		<string>$(AppIdentifierPrefix)io.ente.auth.mac</string>
+		<string>$(AppIdentifierPrefix)io.ente.auth.mac.autofill</string>
+		<string>$(AppIdentifierPrefix)io.ente.auth.mac.lock</string>
+	</array>
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
 </dict>

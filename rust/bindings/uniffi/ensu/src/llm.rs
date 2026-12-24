@@ -96,6 +96,38 @@ pub struct LlmChatMessage {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct LlmSampling {
+    #[uniffi(default = None)]
+    pub temperature: Option<f32>,
+    #[uniffi(default = None)]
+    pub top_p: Option<f32>,
+    #[uniffi(default = None)]
+    pub top_k: Option<i32>,
+    #[uniffi(default = None)]
+    pub repeat_penalty: Option<f32>,
+    #[uniffi(default = None)]
+    pub frequency_penalty: Option<f32>,
+    #[uniffi(default = None)]
+    pub presence_penalty: Option<f32>,
+    #[uniffi(default = None)]
+    pub seed: Option<i64>,
+}
+
+impl From<LlmSampling> for llm::Sampling {
+    fn from(value: LlmSampling) -> Self {
+        Self {
+            temperature: value.temperature,
+            top_p: value.top_p,
+            top_k: value.top_k,
+            repeat_penalty: value.repeat_penalty,
+            frequency_penalty: value.frequency_penalty,
+            presence_penalty: value.presence_penalty,
+            seed: value.seed,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct LlmChatRequest {
     pub messages: Vec<LlmChatMessage>,
     pub template_override: Option<String>,
@@ -337,10 +369,7 @@ impl From<LlmContextParams> for llm::ContextParams {
 
 impl From<LlmChatMessage> for llm::ChatMessage {
     fn from(value: LlmChatMessage) -> Self {
-        Self {
-            role: value.role,
-            content: value.content,
-        }
+        Self::new(value.role, value.content)
     }
 }
 
@@ -372,6 +401,7 @@ impl From<LlmChatRequest> for llm::ChatRequest {
             seed: value.seed,
             stop_sequences: value.stop_sequences,
             grammar: value.grammar,
+            tools: None,
         }
     }
 }
@@ -415,8 +445,8 @@ impl From<llm::GenerationEvent> for LlmGenerationEvent {
     }
 }
 
-struct CallbackSink {
-    callback: Arc<dyn LlmGenerationEventCallback>,
+pub(crate) struct CallbackSink {
+    pub(crate) callback: Arc<dyn LlmGenerationEventCallback>,
 }
 
 impl llm::EventSink for CallbackSink {

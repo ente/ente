@@ -3,14 +3,14 @@ import 'dart:io';
 import 'package:ente_auth/core/configuration.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/services/security_bookmark_service.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/components/dialog_widget.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/local_authentication_service.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_type.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:scoped_dir_access/scoped_dir_access.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -412,113 +412,11 @@ class _LocalBackupExperienceState extends State<LocalBackupExperience> {
   Future<String?> _showCustomPasswordDialog({
     required bool isUpdateFlow,
   }) async {
-    final l10n = context.strings;
-    final textController = TextEditingController();
-    bool isPasswordHidden = true;
-    String? errorText;
-
-    return showDialog<String>(
+    return showBottomSheetComponent<String>(
       context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AlertDialog(
-              title: Text(
-                isUpdateFlow
-                    ? l10n.updateBackupPassword
-                    : l10n.setBackupPassword,
-                style: getEnteTextTheme(context).largeBold,
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.backupPasswordHint,
-                    style: getEnteTextTheme(context).smallFaint,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: textController,
-                    autofocus: true,
-                    obscureText: isPasswordHidden,
-                    decoration: InputDecoration(
-                      hintText: l10n.enterPassword,
-                      hintStyle: getEnteTextTheme(context).mini,
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          isPasswordHidden
-                              ? Icons.visibility_off
-                              : Icons.visibility,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            isPasswordHidden = !isPasswordHidden;
-                          });
-                        },
-                      ),
-                      errorText: errorText,
-                    ),
-                    onChanged: (text) {
-                      setState(() {
-                        if (text.length >= 8 && errorText != null) {
-                          errorText = null;
-                        }
-                      });
-                    },
-                  ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: errorText == null
-                        ? const SizedBox.shrink()
-                        : Padding(
-                            key: ValueKey(errorText),
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              errorText!,
-                              style: getEnteTextTheme(
-                                context,
-                              ).mini.copyWith(color: Colors.redAccent),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-              actions: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ButtonWidget(
-                        buttonType: ButtonType.secondary,
-                        labelText: l10n.cancel,
-                        onTap: () async => Navigator.of(context).pop(null),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ButtonWidget(
-                        buttonType: ButtonType.primary,
-                        labelText: l10n.save,
-                        isDisabled: textController.text.isEmpty,
-                        onTap: () async {
-                          if (textController.text.length < 8) {
-                            setState(() {
-                              errorText = l10n.passwordTooShort;
-                            });
-                            return;
-                          }
-                          Navigator.of(context).pop(textController.text.trim());
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
-      },
+      isDismissible: false,
+      enableDrag: false,
+      builder: (_) => _BackupPasswordSheet(isUpdateFlow: isUpdateFlow),
     );
   }
 
@@ -988,5 +886,94 @@ class _LocalBackupExperienceState extends State<LocalBackupExperience> {
     }
 
     return false;
+  }
+}
+
+class _BackupPasswordSheet extends StatefulWidget {
+  const _BackupPasswordSheet({required this.isUpdateFlow});
+
+  final bool isUpdateFlow;
+
+  @override
+  State<_BackupPasswordSheet> createState() => _BackupPasswordSheetState();
+}
+
+class _BackupPasswordSheetState extends State<_BackupPasswordSheet> {
+  final TextEditingController _textController = TextEditingController();
+  bool _hasInput = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    final hasInput = text.isNotEmpty;
+    final clearError = text.length >= 8 && _errorText != null;
+    if (hasInput != _hasInput || clearError) {
+      setState(() {
+        _hasInput = hasInput;
+        if (clearError) {
+          _errorText = null;
+        }
+      });
+    }
+  }
+
+  void _submit(StringsLocalizations l10n) {
+    if (_textController.text.length < 8) {
+      setState(() {
+        _errorText = l10n.passwordTooShort;
+      });
+      return;
+    }
+    Navigator.of(context).pop(_textController.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.strings;
+    final colors = context.componentColors;
+
+    return BottomSheetComponent(
+      title: widget.isUpdateFlow
+          ? l10n.updateBackupPassword
+          : l10n.setBackupPassword,
+      showCloseButton: true,
+      closeTooltip: l10n.close,
+      isKeyboardAware: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.backupPasswordHint,
+            style: TextStyles.body.copyWith(color: colors.textLight),
+          ),
+          const SizedBox(height: Spacing.lg),
+          TextInputComponent(
+            controller: _textController,
+            autofocus: true,
+            isPasswordInput: true,
+            hintText: l10n.enterPassword,
+            message: _errorText,
+            messageType: _errorText != null
+                ? TextInputComponentMessageType.error
+                : TextInputComponentMessageType.helper,
+            onChanged: _onChanged,
+            onSubmit: (_) => _submit(l10n),
+          ),
+        ],
+      ),
+      actions: [
+        ButtonComponent(
+          label: l10n.save,
+          isDisabled: !_hasInput,
+          onTap: _hasInput ? () => _submit(l10n) : null,
+        ),
+      ],
+    );
   }
 }

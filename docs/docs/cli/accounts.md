@@ -96,6 +96,62 @@ ente account totp enable
 
 The CLI prints a secret to add to your authenticator app, asks for a code from it, and prints `Authenticator protection is enabled.` Without prompts, run `ente account totp setup` to get the secret, then `ente account totp enable --input -` with `{"secret": "...", "totp": "..."}`. `ente account totp status` shows the current setting. This protects your account login and is separate from the codes stored in Auth.
 
+`ente account totp disable` turns it off after confirmation (`--yes` skips the prompt).
+
+## Require an email code at login
+
+```sh
+ente account email-mfa enable
+```
+
+Every later login then asks for a code sent to your email. `ente account email-mfa status` shows the setting, and `ente account email-mfa disable` turns it off after confirmation (`--yes` skips the prompt). Disabling needs password login (SRP). For older accounts that lack it, logging in with your password sets it up, and `disable` asks for your password to set it up first (`ENTE_CLI_PASSWORD` supplies it and is required with `--no-input`).
+
+## Change your email
+
+```sh
+ente account change-email --email new@example.com
+```
+
+The CLI emails a code to the new address, asks for it, and updates the email saved on this computer; the local account name stays the same. Without prompts, run `ente account request-otp --email new@example.com --app photos --purpose change` first, then `ente account change-email --email new@example.com --input -` with `{"otp": "123456"}`.
+
+## Share your plan with a family
+
+```sh
+ente account family create
+ente account family member add bob@example.com
+```
+
+On a paid plan, this starts a family and emails Bob an invite; up to five other accounts can join and share its storage. `ente account family view` shows members, usage and IDs. `ente account family member set-limit bob@example.com --storage 100GB` caps what a member can use (`--no-limit` removes the cap), `ente account family member remove bob@example.com` removes a member or cancels an invite, and a member leaves with `ente account family leave`; both ask for confirmation unless given `--yes`.
+
+With `--json`, `usedStorage`, `storageLimit` and `remainingStorage` cover the whole family, in bytes. Each entry in `members` has `id`, `email`, `status` (`admin`, `member` or `invited`), `admin`, `usedStorage` and `storageLimit` (null without a cap). The family total and each member's `usedStorage` include Locker storage.
+
+## Check Locker usage
+
+Run `ente account login --app locker` to sign in, then `ente locker usage` to see your file count, storage use and limits. On a family plan, the command shows your own usage alongside the shared totals and limits.
+
+With `--json`, storage values are in bytes. `isPaid` tells you whether the plan is paid and `isFamily` whether you share it with a family.
+
+|                       | Files                | Storage            |
+| --------------------- | -------------------- | ------------------ |
+| Your usage            | `userFileCount`      | `userStorage`      |
+| Usage across the plan | `usedFileCount`      | `usedStorage`      |
+| Plan limit            | `fileLimit`          | `storageLimit`     |
+| Remaining on the plan | `remainingFileCount` | `remainingStorage` |
+
+## Manage referrals
+
+Run `ente account referral view` to see your code, referral counts and earned storage. It shows whether referrals are enabled and whether you can claim a code. Usable storage and remaining code changes appear when available.
+
+Use `ente account referral change CODE` to set your code or `ente account referral claim CODE` to apply someone else’s. Code changes are limited and a claim cannot be undone, so both ask for confirmation unless given `--yes`. Only the family admin can change a shared code. With `--json`, change returns `code` and claim returns `claimed`.
+
+## Show your verification ID
+
+```sh
+ente account verification-id
+```
+
+Prints your 24-word verification ID. These are the same words an up-to-date Photos or Locker app shows in its **Verify** sheet. Compare them with the words the other person sees for your account. If the IDs differ, update Ente on both devices and compare again. With `--json`, the result is `{"verificationId": "..."}`.
+
 ## Get a token
 
 ```sh
@@ -104,6 +160,14 @@ ente account token --app photos
 
 Prints the saved API token for that app login. It is a secret. With `--json` the result is `{"token": "..."}`.
 
+## Review logins
+
+```sh
+ente account session list --app photos
+```
+
+Lists the devices logged in to that app, with their IDs; `*` marks the CLI's own session. Lists show 100 sessions; use `--all` or `--limit N` to see more. `ente account session revoke <ID>` logs one out after confirmation (`--yes` skips the prompt). The CLI's own session is ended with `ente account logout` instead.
+
 ## Log out
 
 ```sh
@@ -111,6 +175,34 @@ ente account logout --app auth
 ```
 
 Prints `Logged out of Ente Auth for "alice@example.com".` Without `--app`, the CLI logs out of every app and removes the account and its local data: `Logged out of Ente Photos and Ente Auth. Removed account "alice@example.com" from this device.` `ente account logout --local` forgets the account on this computer without contacting the server; it cannot be combined with `--app`.
+
+## Read as JSON
+
+`list` and `session list` return arrays; the other commands return one object, except `family view`, which returns `null` outside a family. IDs are strings; timestamps are RFC 3339 strings in UTC; byte counts are integers.
+
+| Command                                                     | Fields                                                                                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `list`, `view`, `switch`, `rename`                          | `id`, `name`, `email`, `host`, `apps`, `selected`                                                                                 |
+| `login`, `create`                                           | `account` (the fields of `view`), `app`                                                                                           |
+| `logout`                                                    | `account`, `remoteLogout`, and `app` or `apps`                                                                                    |
+| `request-otp`                                               | `email`, `host`, `app`, `purpose`                                                                                                 |
+| `token`                                                     | `token`                                                                                                                           |
+| `recovery-key`                                              | `recoveryKey`                                                                                                                     |
+| `verification-id`                                           | `verificationId`                                                                                                                  |
+| `totp setup`                                                | `secret`                                                                                                                          |
+| `totp status`, `totp enable`, `totp disable`                | `totpEnabled`                                                                                                                     |
+| `email-mfa status`, `email-mfa enable`, `email-mfa disable` | `emailMfaEnabled`                                                                                                                 |
+| `change-email`                                              | `account` (the updated account, with the fields of `view`)                                                                        |
+| `session list`                                              | `id`, `device`, `userAgent`, `ip`, `current`, `createdAt`, `lastUsedAt`                                                           |
+| `session revoke`                                            | `app`, `session` (the revoked session, with the fields of `session list`)                                                         |
+| `referral view`                                             | `code`, `isEnabled`, `enableApplyCode`, `refCount`, `refUpgradeCount`, `hasAppliedCode`, `earnedStorage`                          |
+| `family view`                                               | `usedStorage`, `storageLimit`, `remainingStorage`, `expiresAt`, `members` (see [Share your plan](#share-your-plan-with-a-family)) |
+| `family leave`                                              | `left`                                                                                                                            |
+| `ente locker usage`                                         | See [Check Locker usage](#check-locker-usage)                                                                                     |
+
+`remainingCodeChangeAttempts` appears only for code owners when the server reports a count, including zero. `earnedStorage` is your total referral bonus in bytes. When the server reports a cap, `usableStorage` is how much counts toward your plan.
+
+`family create` and the `family member` commands return the same object as `family view`.
 
 ## CLI home
 

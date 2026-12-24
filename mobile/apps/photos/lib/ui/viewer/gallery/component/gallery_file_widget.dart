@@ -1,9 +1,9 @@
 import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:media_extension/media_extension.dart";
 import "package:media_extension/media_extension_action_types.dart";
 import "package:photos/core/constants.dart";
@@ -29,6 +29,7 @@ import "package:photos/ui/viewer/gallery/gallery_thumbnail_snapshot.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_context_state.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_swipe_helper.dart";
+import "package:photos/ui/viewer/gallery/state/selection_state.dart";
 
 Color galleryFileSelectionColor(
   BuildContext context,
@@ -45,6 +46,15 @@ Color galleryFileSelectionColor(
     return getUserAvatarColor(context, owner);
   }
   return Colors.white;
+}
+
+class GallerySelectionTile extends EnteFile {
+  final Widget child;
+
+  GallerySelectionTile(this.child) {
+    localID = "gallery-selection-${identityHashCode(this)}";
+    fileType = FileType.image;
+  }
 }
 
 class GalleryFileWidget extends StatefulWidget {
@@ -147,17 +157,13 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
     return fileContent;
   }
 
-  Widget _buildFileContent(BuildContext context) {
-    final disableSelection =
-        GalleryContextState.of(context)?.disableSelection ?? false;
-    final String heroTag = widget.tag + widget.file.tag;
-    final isPhoto =
-        widget.file.fileType == FileType.image ||
-        widget.file.fileType == FileType.livePhoto;
+  Widget _thumbnail(String heroTag, bool isPhoto) {
+    final file = widget.file;
+    if (file is GallerySelectionTile) return file.child;
     final effectiveThumbnailSize =
         widget.thumbnailSize ??
         (widget.photoGridSize <= 3 ? thumbnailLargeSize : thumbnailSmallSize);
-    final Widget thumbnailWidget = ThumbnailWidget(
+    return ThumbnailWidget(
       widget.file,
       diskLoadDeferDuration: galleryThumbnailDiskLoadDeferDuration,
       serverLoadDeferDuration: galleryThumbnailServerLoadDeferDuration,
@@ -174,13 +180,19 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
           : AvatarType.xs,
       shouldShowVideoDuration: true,
     );
-    final thumbnail = ClipRRect(
-      borderRadius: borderRadius,
-      child: thumbnailWidget,
-    );
+  }
+
+  Widget _buildFileContent(BuildContext context) {
+    final disableSelection =
+        GalleryContextState.of(context)?.disableSelection ?? false;
+    final String heroTag = widget.tag + widget.file.tag;
+    final isPhoto =
+        widget.file.fileType == FileType.image ||
+        widget.file.fileType == FileType.livePhoto;
+    final thumbnailWidget = _thumbnail(heroTag, isPhoto);
     final heroChild = isPhoto
-        ? KeyedSubtree(key: _heroThumbnailKey, child: thumbnail)
-        : thumbnail;
+        ? KeyedSubtree(key: _heroThumbnailKey, child: thumbnailWidget)
+        : thumbnailWidget;
     return GestureDetector(
       onTap: disableSelection
           ? null
@@ -268,12 +280,12 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
   }
 
   void _selectedFilesListener() {
-    late bool latestSelectionState;
-    if (widget.selectedFiles?.files.contains(widget.file) ?? false) {
-      latestSelectionState = true;
-    } else {
-      latestSelectionState = false;
-    }
+    final selectedFiles = widget.selectedFiles;
+    final latestSelectionState =
+        selectedFiles != null &&
+        (selectedFiles.dedupeByUploadID
+            ? selectedFiles.isFileSelected(widget.file)
+            : selectedFiles.files.contains(widget.file));
     if (latestSelectionState != _isFileSelected && mounted) {
       setState(() {
         _isFileSelected = latestSelectionState;
@@ -287,9 +299,12 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
   }
 
   void _onTapWithSelectionLimit(EnteFile file) {
-    if (widget.selectedFiles!.files.isNotEmpty &&
-        widget.selectedFiles!.files.first != file) {
-      widget.selectedFiles!.clearAll();
+    final selectedFiles = widget.selectedFiles!;
+    if (selectedFiles.files.isNotEmpty &&
+        (selectedFiles.dedupeByUploadID
+            ? !selectedFiles.isFileSelected(file)
+            : selectedFiles.files.first != file)) {
+      selectedFiles.clearAll();
     }
     _toggleFileSelection(file);
   }
@@ -315,11 +330,13 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
 
   void _onLongPressNoSelectionLimit(BuildContext context, EnteFile file) {
     final selectedFiles = widget.selectedFiles;
-    if (selectedFiles == null || selectedFiles.files.isNotEmpty) {
-      _routeToDetailPage(file, context);
-    } else {
+    if (selectedFiles != null && selectedFiles.files.isEmpty) {
       _toggleFileSelection(file);
       _handleLongPressForSwipe();
+    } else if (file is GallerySelectionTile) {
+      if (selectedFiles != null) _toggleFileSelection(file);
+    } else {
+      _routeToDetailPage(file, context);
     }
   }
 
@@ -340,7 +357,8 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
     EnteFile file,
   ) async {
     if (AppLifecycleService.instance.mediaExtensionAction.action ==
-        IntentAction.pick) {
+            IntentAction.pick &&
+        !(GalleryContextState.of(context)?.inSelectionMode ?? false)) {
       await _returnPickerResult(file);
     } else {
       _routeToDetailPage(file, context);
@@ -349,7 +367,12 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
 
   Future<void> _returnPickerResult(EnteFile file) async {
     final uri = await getPickerResultUri(file);
-    if (uri != null) await MediaExtension().setResult(uri);
+    if (uri == null) return;
+    try {
+      await MediaExtension().setResult(uri);
+    } on PlatformException {
+      _logger.warning("Could not return picker result");
+    }
   }
 
   void _routeToDetailPage(EnteFile file, BuildContext context) {
@@ -366,11 +389,17 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
     // even after deleting from Ente (remote) since they still exist locally
     final galleryType = GalleryContextState.of(context)?.galleryType;
     final isLocalOnlyContext = galleryType == GalleryType.localFolder;
-    final page = DetailPage(
+    Widget page = DetailPage(
       DetailPageConfiguration(
         galleryFiles,
         selectedIndex,
         widget.tag,
+        mode:
+            AppLifecycleService.instance.mediaExtensionAction.action ==
+                    IntentAction.pick &&
+                (GalleryContextState.of(context)?.inSelectionMode ?? false)
+            ? DetailPageMode.minimalistic
+            : DetailPageMode.full,
         isLocalOnlyContext: isLocalOnlyContext,
         showGalleryFilmstrip: true,
         galleryType: galleryType,
@@ -379,6 +408,14 @@ class _GalleryFileWidgetState extends State<GalleryFileWidget> {
             ?.revealFile,
       ),
     );
+    if (widget.selectedFiles?.dedupeByUploadID ?? false) {
+      page = SelectionState.preview(
+        selectedFiles: widget.selectedFiles!,
+        files: galleryFiles,
+        onPreview: SelectionState.maybeOf(context)?.onPreview,
+        child: page,
+      );
+    }
     final isPhoto =
         file.fileType == FileType.image || file.fileType == FileType.livePhoto;
     if (isPhoto) {

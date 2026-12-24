@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EntePopupMenuItemAsync<T, U> extends PopupMenuItem<T> {
   final String Function(U?) label;

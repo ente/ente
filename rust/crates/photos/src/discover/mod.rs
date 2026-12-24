@@ -1,5 +1,7 @@
+mod categories;
 mod text_embeddings;
 
+pub use categories::{CATEGORIES, Category};
 use text_embeddings::{QUERY_EMBEDDINGS, TextEmbedding};
 
 use crate::ml_store::{ClipQuery, FillState, Index, MlStore, Result, SearchParams};
@@ -31,16 +33,20 @@ pub fn matches(store: &MlStore, queries: &[DiscoverQuery]) -> Result<Vec<Vec<i64
     Ok(matches)
 }
 
-fn clip_query(query: &DiscoverQuery) -> Option<ClipQuery> {
-    let Some((_, embedding)) = QUERY_EMBEDDINGS
+pub fn text_embedding(query: &str) -> Option<Vec<f32>> {
+    QUERY_EMBEDDINGS
         .iter()
-        .find(|(text, _)| *text == query.query)
-    else {
+        .find(|(text, _)| *text == query)
+        .map(|(_, embedding)| unit(embedding))
+}
+
+fn clip_query(query: &DiscoverQuery) -> Option<ClipQuery> {
+    let Some(embedding) = text_embedding(&query.query) else {
         log::warn!("no Discover text embedding for {:?}", query.query);
         return None;
     };
     Some(ClipQuery {
-        embedding: unit(embedding),
+        embedding,
         minimum_similarity: query.minimum_similarity,
     })
 }

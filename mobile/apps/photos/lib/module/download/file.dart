@@ -17,6 +17,7 @@ import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
 import 'package:photos/module/download/decrypt.dart';
 import 'package:photos/module/live_photo/download.dart';
+import 'package:photos/service_locator.dart' show downloadManager;
 
 final _logger = Logger("FileUtil");
 
@@ -35,6 +36,7 @@ Future<File?> getFile(
   bool isOrigin = false,
   bool forGalleryDownload = false, // only relevant for live photos
   bool throwOnDecryptionFailure = false,
+  ProgressCallback? onDownloadProgress,
 }) async {
   try {
     if (file.isRemoteOnlyFile) {
@@ -43,6 +45,7 @@ Future<File?> getFile(
         liveVideo: liveVideo,
         forGalleryDownload: forGalleryDownload,
         throwOnDecryptionFailure: throwOnDecryptionFailure,
+        onDownloadProgress: onDownloadProgress,
       );
     } else {
       final String key = file.tag + liveVideo.toString() + isOrigin.toString();
@@ -76,14 +79,20 @@ Future<bool> doesLocalFileExist(EnteFile file) async {
   return await _getLocalDiskFile(file) != null;
 }
 
-Future<File?> getFileForEditing(EnteFile file) async {
-  final localFile = await getFile(file);
+Future<File?> getFileForEditing(
+  EnteFile file, {
+  ProgressCallback? onDownloadProgress,
+}) async {
+  final localFile = await getFile(file, onDownloadProgress: onDownloadProgress);
   if (localFile != null && await localFile.exists()) {
     return localFile;
   }
   if (!file.isUploaded || file.isRemoteOnlyFile) return null;
   try {
-    return await getFileFromServer(file);
+    return await getFileFromServer(
+      file,
+      onDownloadProgress: onDownloadProgress,
+    );
   } catch (e, s) {
     _logger.warning("Failed to fetch original for editing", e, s);
     return null;
@@ -111,7 +120,7 @@ Future<File?> _getLocalDiskFile(
   }
 
   final asset = await file.getAsset;
-  if (asset == null || !(await asset.exists)) {
+  if (asset == null || asset.isTrashed || !(await asset.exists)) {
     return null;
   }
   return isOrigin ? await asset.originFile : await asset.file;
@@ -130,6 +139,7 @@ String getSharedMediaPathFromLocalID(String localID) {
 final Map<String, Future<File?>> _fileDownloadsInProgress =
     <String, Future<File?>>{};
 final Map<String, ProgressCallback?> _progressCallbacks = {};
+final _fileProgressObservers = <String, Set<ProgressCallback>>{};
 
 Future<T> _runOncePerKey<K, T>(
   Map<K, Future<T>> inProgress,
@@ -178,56 +188,89 @@ Future<File?> getFileFromServer(
   bool liveVideo = false, // only needed in case of live photos
   bool forGalleryDownload = false,
   bool throwOnDecryptionFailure = false,
+  ProgressCallback? onDownloadProgress,
 }) async {
   final cacheManager = (file.fileType == FileType.video || liveVideo)
       ? VideoCacheManager.instance
       : DefaultCacheManager();
-  final fileFromCache = await cacheManager.getFileFromCache(file.downloadUrl);
+  final fileFromCache = await cacheManager.getFileFromCache(
+    _downloadCacheKey(file, liveVideo: liveVideo),
+  );
   if (fileFromCache != null) {
     return fileFromCache.file;
   }
-  final downloadID = file.uploadedFileID.toString() + liveVideo.toString();
+  final fileID = file.uploadedFileID!;
+  final downloadID = fileID.toString() + liveVideo.toString();
 
   if (progressCallback != null) {
     _progressCallbacks[downloadID] = progressCallback;
   }
 
-  final download = _runOncePerKey(_fileDownloadsInProgress, downloadID, () {
-    Future<File?> downloadFuture;
-    if (file.fileType == FileType.livePhoto) {
-      downloadFuture = _getLivePhotoFromServer(
-        file,
-        progressCallback: (count, total) {
-          _progressCallbacks[downloadID]?.call(count, total);
-        },
-        needLiveVideo: liveVideo,
-        forGalleryDownload: forGalleryDownload,
-      );
-    } else {
-      downloadFuture = _downloadAndCache(
+  void reportDownloadProgress(int received, int total) {
+    for (final observer
+        in _fileProgressObservers[downloadID] ?? const <ProgressCallback>{}) {
+      observer(received, total);
+    }
+  }
+
+  void reportProgress(int received, int total) {
+    _progressCallbacks[downloadID]?.call(received, total);
+    reportDownloadProgress(received, total);
+  }
+
+  Future<File?> downloadFile() {
+    final download = _runOncePerKey(_fileDownloadsInProgress, downloadID, () {
+      if (file.fileType == FileType.livePhoto) {
+        return _getLivePhotoFromServer(
+          file,
+          progressCallback: reportProgress,
+          needLiveVideo: liveVideo,
+          forGalleryDownload: forGalleryDownload,
+        );
+      }
+      return _downloadAndCache(
         file,
         cacheManager,
-        progressCallback: (count, total) {
-          _progressCallbacks[downloadID]?.call(count, total);
-        },
+        progressCallback: reportProgress,
+        onDownloadComplete: () => reportDownloadProgress(0, 0),
         forGalleryDownload: forGalleryDownload,
       );
-    }
-    return downloadFuture;
-  }, onComplete: () => _progressCallbacks.remove(downloadID));
-  return handleDownloadDecryptionFailureForCaller(
-    download,
-    rethrowDecryptionFailure: forGalleryDownload || throwOnDecryptionFailure,
-  );
+    }, onComplete: () => _progressCallbacks.remove(downloadID));
+    return handleDownloadDecryptionFailureForCaller(
+      download,
+      rethrowDecryptionFailure: forGalleryDownload || throwOnDecryptionFailure,
+    );
+  }
+
+  if (onDownloadProgress == null) return downloadFile();
+  final observers = _fileProgressObservers.putIfAbsent(downloadID, () => {});
+  observers.add(onDownloadProgress);
+  try {
+    return await downloadManager.observeDownload(
+      fileID,
+      (task) => onDownloadProgress(task.bytesDownloaded, task.totalBytes),
+      downloadFile,
+    );
+  } finally {
+    observers.remove(onDownloadProgress);
+    if (observers.isEmpty) _fileProgressObservers.remove(downloadID);
+  }
 }
 
 Future<bool> isFileCached(EnteFile file, {bool liveVideo = false}) async {
   final cacheManager = (file.fileType == FileType.video || liveVideo)
       ? VideoCacheManager.instance
       : DefaultCacheManager();
-  final fileInfo = await cacheManager.getFileFromCache(file.downloadUrl);
+  final fileInfo = await cacheManager.getFileFromCache(
+    _downloadCacheKey(file, liveVideo: liveVideo),
+  );
   return fileInfo != null;
 }
+
+String _downloadCacheKey(EnteFile file, {required bool liveVideo}) =>
+    file.fileType == FileType.livePhoto && !liveVideo
+    ? livePhotoImageCacheKey(file)
+    : file.downloadUrl;
 
 final Map<int, Future<LivePhotoFiles?>> _livePhotoDownloadsTracker =
     <int, Future<LivePhotoFiles?>>{};
@@ -266,11 +309,13 @@ Future<File?> _downloadAndCache(
   EnteFile file,
   BaseCacheManager cacheManager, {
   required ProgressCallback progressCallback,
+  required void Function() onDownloadComplete,
   bool forGalleryDownload = false,
 }) async {
   return downloadAndDecrypt(
         file,
         progressCallback: progressCallback,
+        onDownloadComplete: onDownloadComplete,
         forceResumableDownload: forGalleryDownload,
         throwOnFailure: forGalleryDownload,
       )
@@ -315,7 +360,9 @@ Future<void> removeFromDownloadCache(EnteFile file) async {
   if (file.fileType == FileType.video) {
     await VideoCacheManager.instance.removeFile(file.downloadUrl);
   } else {
-    await DefaultCacheManager().removeFile(file.downloadUrl);
+    await DefaultCacheManager().removeFile(
+      _downloadCacheKey(file, liveVideo: false),
+    );
     if (file.fileType == FileType.livePhoto) {
       await VideoCacheManager.instance.removeFile(file.downloadUrl);
     }

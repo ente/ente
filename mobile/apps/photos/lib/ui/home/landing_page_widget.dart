@@ -5,7 +5,7 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/pages/language_selector_page.dart";
 import "package:flutter/foundation.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/app.dart";
 import 'package:photos/core/configuration.dart';
 import "package:photos/locale.dart";
@@ -13,7 +13,6 @@ import "package:photos/service_locator.dart";
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/account/email_entry_page.dart';
 import 'package:photos/ui/account/login_page.dart';
-import 'package:photos/ui/account/password_entry_page.dart';
 import 'package:photos/ui/account/password_reentry_page.dart';
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/dialog_widget.dart';
@@ -24,8 +23,7 @@ import "package:photos/ui/settings/developer_settings_widget.dart";
 import "package:rive/rive.dart" as rive;
 
 class LandingPageWidget extends StatefulWidget {
-  const LandingPageWidget({required this.onStartWithoutAccount, super.key});
-  final VoidCallback onStartWithoutAccount;
+  const LandingPageWidget({super.key});
 
   @override
   State<LandingPageWidget> createState() => _LandingPageWidgetState();
@@ -129,7 +127,8 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
                           variant: ButtonComponentVariant.neutral,
                           density: ButtonComponentDensity.compact,
                           label: context.strings.createMyAccount,
-                          onTap: _navigateToSignUpPage,
+                          onTap: () =>
+                              _navigateToAccount(const EmailEntryPage()),
                           shouldSurfaceExecutionStates: false,
                         ),
                       ),
@@ -139,7 +138,8 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
                         child: SizedBox(
                           width: double.infinity,
                           child: TextButton(
-                            onPressed: _navigateToSignInPage,
+                            onPressed: () =>
+                                _navigateToAccount(const LoginPage()),
                             style: TextButton.styleFrom(
                               backgroundColor: Colors.white,
                               foregroundColor: Colors.black,
@@ -161,36 +161,7 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
                           ),
                         ),
                       ),
-                      if (localSettings.showLocalGalleryModeOption) ...[
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: TextButton(
-                              onPressed: _navigateWithoutAccount,
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                              ),
-                              child: Text(
-                                context.strings.continueWithoutAccount,
-                                style: TextStyles.bodyLink.copyWith(
-                                  color: Colors.white,
-                                  decorationColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      const SizedBox(height: Spacing.xxl),
                       const DeveloperSettingsWidget(),
                     ],
                   ),
@@ -253,56 +224,16 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
     );
   }
 
-  void _navigateWithoutAccount() {
-    widget.onStartWithoutAccount();
-  }
-
-  Future<void> _navigateToSignUpPage() async {
+  void _navigateToAccount(Widget entryPage) {
     updateService.hideChangeLog().ignore();
-    Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
-      page = const EmailEntryPage();
-    } else {
-      if (Configuration.instance.getKeyAttributes() == null) {
-        page = const PasswordEntryPage(mode: PasswordEntryMode.set);
-      } else if (Configuration.instance.getKey() == null) {
-        page = const PasswordReentryPage();
-      } else {
-        page = getSubscriptionPage(isOnBoarding: true);
-      }
+    final config = Configuration.instance;
+    Widget page = entryPage;
+    if (config.hasEncryptedToken() && config.getKeyAttributes() != null) {
+      page = config.getKey() == null
+          ? const PasswordReentryPage()
+          : getSubscriptionPage(isOnBoarding: true);
     }
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (BuildContext context) {
-            return page;
-          },
-        ),
-      ),
-    );
-  }
-
-  void _navigateToSignInPage() {
-    updateService.hideChangeLog().ignore();
-    Widget page;
-    if (Configuration.instance.getEncryptedToken() == null) {
-      page = const LoginPage();
-    } else {
-      if (Configuration.instance.getKeyAttributes() == null) {
-        page = const PasswordEntryPage(mode: PasswordEntryMode.set);
-      } else if (Configuration.instance.getKey() == null) {
-        page = const PasswordReentryPage();
-      } else {
-        page = getSubscriptionPage(isOnBoarding: true);
-      }
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext context) {
-          return page;
-        },
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
   Future<void> _showAutoLogoutDialogIfRequired() async {
@@ -323,7 +254,7 @@ class _LandingPageWidgetState extends State<LandingPageWidget> {
       );
       Configuration.instance.clearAutoLogoutFlag().ignore();
       if (result?.action != null && result!.action == ButtonAction.first) {
-        _navigateToSignInPage();
+        _navigateToAccount(const LoginPage());
       }
     }
   }

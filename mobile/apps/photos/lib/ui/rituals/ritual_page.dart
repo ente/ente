@@ -7,10 +7,10 @@ import "package:ente_components/theme/text_styles.dart";
 import "package:ente_icons/ente_icons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:path_provider/path_provider.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/models/collection/collection_items.dart";
@@ -25,8 +25,10 @@ import "package:photos/ui/rituals/ritual_day_thumbnail.dart";
 import "package:photos/ui/rituals/ritual_editor_dialog.dart";
 import "package:photos/ui/rituals/ritual_emoji_icon.dart";
 import "package:photos/ui/rituals/ritual_share_card.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
 import "package:photos/ui/viewer/gallery/collection_page.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/share_util.dart";
 import "package:share_plus/share_plus.dart";
 
@@ -223,7 +225,7 @@ class _RitualPageState extends State<RitualPage> {
               const SizedBox(width: 8),
               _TopActionButton(
                 background: actionBackground,
-                icon: HugeIcons.strokeRoundedShare08,
+                icon: sharePlatformHugeIcon,
                 buttonKey: _shareButtonKey,
                 onPressed: _sharing
                     ? null
@@ -1283,19 +1285,12 @@ Future<void> _openRitualAlbumAndFile(
   ).ignore();
 
   final files = await FilesDB.instance.getAllFilesCollection(collection.id);
-  final asc = collection.pubMagicMetadata.asc ?? false;
-  files.sort((a, b) {
-    final creationCompare = (a.creationTime ?? 0).compareTo(
-      b.creationTime ?? 0,
-    );
-    if (creationCompare != 0) {
-      return asc ? creationCompare : -creationCompare;
-    }
-    final modificationCompare = (a.modificationTime ?? 0).compareTo(
-      b.modificationTime ?? 0,
-    );
-    return asc ? modificationCompare : -modificationCompare;
-  });
+  final sortOrder = collection.pubMagicMetadata.fileSortOrder;
+  if (sortOrder.isFilename) {
+    sortFilesByName(files, sortOrder);
+  } else {
+    sortFilesByGalleryTime(files, ascending: sortOrder.ascending);
+  }
   final selectedIndex = files.indexOf(file);
   if (selectedIndex < 0) return;
 

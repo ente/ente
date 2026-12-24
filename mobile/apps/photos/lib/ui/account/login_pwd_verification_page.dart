@@ -2,9 +2,9 @@ import 'package:ente_base/models/accounts.dart';
 import "package:ente_components/ente_components.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/foundation.dart";
-import 'package:flutter/material.dart';
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import "package:photos/services/account/user_service.dart";
 import "package:photos/ui/account/onboarding_page_scaffold.dart";
@@ -15,9 +15,9 @@ import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/email_util.dart";
 
 class LoginPasswordVerificationPage extends StatefulWidget {
-  final SrpAttributes srpAttributes;
+  final PasswordLogin login;
 
-  const LoginPasswordVerificationPage({super.key, required this.srpAttributes});
+  const LoginPasswordVerificationPage({super.key, required this.login});
 
   @override
   State<LoginPasswordVerificationPage> createState() =>
@@ -46,6 +46,7 @@ class _LoginPasswordVerificationPageState
 
   @override
   void dispose() {
+    widget.login.dispose();
     _passwordFocusNode.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -164,9 +165,9 @@ class _LoginPasswordVerificationPageState
         await dialog.hide();
         return;
       }
-      await UserService.instance.verifyEmailViaPassword(
+      await UserService.instance.loginWithPassword(
         context,
-        widget.srpAttributes,
+        widget.login,
         password,
         dialog,
       );
@@ -174,6 +175,7 @@ class _LoginPasswordVerificationPageState
     } on AccountsError catch (e, s) {
       await dialog.hide();
       if (e == const AccountsError.keyDerivation()) {
+        _logger.severe('Password verification failed', e, s);
         if (!context.mounted) return;
         final dialogChoice = await showChoiceDialog(
           context,

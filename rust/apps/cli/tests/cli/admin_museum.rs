@@ -72,7 +72,7 @@ fn admin_user_lifecycle() -> TestResult {
                 "--no-input",
             ];
             let sized = home.json(&[update.as_slice(), &["--storage", "500GB"]].concat());
-            assert_eq!(sized["subscription"]["storageBytes"], 500 * 1024_i64.pow(3));
+            assert_eq!(sized["subscription"]["storage"], 500 * 1024_i64.pow(3));
             assert_eq!(
                 sized["subscription"]["expiresAt"],
                 before["subscription"]["expiresAt"]
@@ -80,8 +80,8 @@ fn admin_user_lifecycle() -> TestResult {
             assert_eq!(home.json(&view), sized);
             let dated = home.json(&[update.as_slice(), &["--expires", "2035-01-01"]].concat());
             assert_eq!(
-                dated["subscription"]["storageBytes"],
-                sized["subscription"]["storageBytes"]
+                dated["subscription"]["storage"],
+                sized["subscription"]["storage"]
             );
             assert_eq!(
                 dated["subscription"]["expiresAt"],
@@ -104,7 +104,7 @@ fn admin_user_lifecycle() -> TestResult {
                     .contains(&expires.timestamp_micros())
             );
             assert_eq!(
-                unlimited["subscription"]["storageBytes"],
+                unlimited["subscription"]["storage"],
                 100 * 1024_i64.pow(4)
             );
             assert_eq!(home.json(&view), unlimited);
@@ -273,6 +273,7 @@ fn admin_interactive_subscription() -> TestResult {
                 .arg(cli_binary())
                 .args([email.as_str(), mode])
                 .env_clear()
+                .env("TZ", "UTC")
                 .env("ENTE_CLI_HOME", home.dir.path())
                 .env("ENTE_CLI_VAULT_KEY", b64::encode(home.key.as_bytes()))
                 .output()?;
@@ -285,10 +286,10 @@ fn admin_interactive_subscription() -> TestResult {
             match mode {
                 "decline" | "empty" => assert_eq!(after, before),
                 "preset" => {
-                    assert_eq!(after["subscription"]["storageBytes"], 100 * 1024_i64.pow(4))
+                    assert_eq!(after["subscription"]["storage"], 100 * 1024_i64.pow(4))
                 }
                 "storage" => {
-                    assert_eq!(after["subscription"]["storageBytes"], 1572864);
+                    assert_eq!(after["subscription"]["storage"], 1572864);
                     assert_eq!(
                         after["subscription"]["expiresAt"],
                         before["subscription"]["expiresAt"]
@@ -296,8 +297,8 @@ fn admin_interactive_subscription() -> TestResult {
                 }
                 "expiry" => {
                     assert_eq!(
-                        after["subscription"]["storageBytes"],
-                        before["subscription"]["storageBytes"]
+                        after["subscription"]["storage"],
+                        before["subscription"]["storage"]
                     );
                     assert_eq!(
                         after["subscription"]["expiresAt"],

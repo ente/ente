@@ -71,6 +71,7 @@ import {
 } from "styles/colors";
 import { spaceTouchTargetSize } from "styles/touch-targets";
 import { firstNameFrom, formatSpaceDate } from "utils/display";
+import { inviterNotReadyMessage } from "utils/friend-errors";
 import {
     homeFeedEntries,
     homeFeedSeparatorBefore,
@@ -117,6 +118,7 @@ const feedPhotoCaptionTextSx = {
 interface HomeScreenProps {
     feedItems: HomeFeedPost[];
     friendRequestSentToastName?: string;
+    isInviterNotReady?: boolean;
     hasFeedLoadMoreError?: boolean;
     hasMoreFeedItems?: boolean;
     isFeedLoading?: boolean;
@@ -128,6 +130,7 @@ interface HomeScreenProps {
     onAddFriend: () => void;
     onRetryPost?: (localPostId: string) => Promise<void>;
     onDeletePost?: (postId: number) => Promise<void> | void;
+    onPostMediaChange?: (post: SpacePost) => void;
     onLoadMoreFeedItems?: () => Promise<void> | void;
     onLoadPostAvatar?: SpacePostAvatarURLLoader;
     onLoadPostImage?: SpacePostAssetURLLoader;
@@ -452,6 +455,7 @@ interface FeedItemProps {
 
 interface AddedFriendToastProps {
     message: string;
+    wrap?: boolean;
     onClose?: () => void;
 }
 
@@ -1826,6 +1830,7 @@ const FeedItem: React.FC<FeedItemProps> = ({
 
 const AddedFriendToast: React.FC<AddedFriendToastProps> = ({
     message,
+    wrap,
     onClose,
 }) => (
     <Box
@@ -1878,9 +1883,13 @@ const AddedFriendToast: React.FC<AddedFriendToastProps> = ({
                 sx={{
                     flex: "1 1 auto",
                     minWidth: 0,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
+                    ...(wrap
+                        ? { py: "12px" }
+                        : {
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                          }),
                 }}
             >
                 {message}
@@ -1951,6 +1960,7 @@ const InviteFriendsToast: React.FC<InviteFriendsToastProps> = ({
 export const HomeScreen: React.FC<HomeScreenProps> = ({
     feedItems,
     friendRequestSentToastName,
+    isInviterNotReady,
     hasFeedLoadMoreError = false,
     hasMoreFeedItems = false,
     isFeedLoading = false,
@@ -1962,6 +1972,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     onAddFriend,
     onRetryPost,
     onDeletePost,
+    onPostMediaChange,
     onLoadMoreFeedItems,
     onLoadPostAvatar,
     onLoadPostImage,
@@ -2212,7 +2223,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onSetPostLiked={onSetPostLiked}
                 photos={photos}
                 photoCount={photos.length}
-                photoIndex={feedPhotoIndices[item.postId] ?? 0}
+                photoIndex={Math.min(
+                    feedPhotoIndices[item.postId] ?? 0,
+                    photos.length - 1,
+                )}
                 onPhotoIndexChange={(index) =>
                     setFeedPhotoIndices((current) => ({
                         ...current,
@@ -2799,6 +2813,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                                 ? deleteSelectedPost
                                 : undefined
                         }
+                        onPostMediaChange={
+                            selectedPhotoIsOwn && onPostMediaChange
+                                ? (post, index) => {
+                                      onPostMediaChange(post);
+                                      const photos = viewerPhotosFromPost(post);
+                                      setSelectedViewer({
+                                          ...selectedViewer,
+                                          photo: photos[index]!,
+                                          photos,
+                                          photoIndex: index,
+                                      });
+                                      setFeedPhotoIndices((indices) => ({
+                                          ...indices,
+                                          [post.postId]: index,
+                                      }));
+                                  }
+                                : undefined
+                        }
                         onSetPostLiked={onSetPostLiked}
                         onUpdatePostCaption={
                             selectedPhotoIsOwn ? onUpdatePostCaption : undefined
@@ -2807,7 +2839,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 )}
                 {friendRequestSentToastName ? (
                     <AddedFriendToast
-                        message={`Friend request sent to @${friendRequestSentToastName}`}
+                        message={
+                            isInviterNotReady
+                                ? inviterNotReadyMessage(
+                                      friendRequestSentToastName,
+                                  )
+                                : `Friend request sent to @${friendRequestSentToastName}`
+                        }
+                        wrap={isInviterNotReady}
                         onClose={onFriendRequestSentToastClose}
                     />
                 ) : showInviteFriendsToast ? (

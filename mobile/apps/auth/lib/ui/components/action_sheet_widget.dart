@@ -5,8 +5,8 @@ import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
-import 'package:flutter/material.dart';
-import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
+import 'package:ente_ui/components/buttons/models/button_type.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum ActionSheetType { defaultActionSheet, iconOnly }
 
@@ -18,15 +18,14 @@ Future<ButtonResult?> showActionSheet({
   bool enableDrag = true,
   bool isDismissible = true,
   bool isCheckIconGreen = false,
+  bool isCritical = false,
+  IconData? icon,
   String? title,
   Widget? bodyWidget,
   String? body,
   String? bodyHighlight,
 }) {
-  final colors = context.componentColors;
-  return showMaterialModalBottomSheet<ButtonResult>(
-    backgroundColor: Colors.transparent,
-    barrierColor: colors.specialScrim.withValues(alpha: 0.55),
+  return showBottomSheetComponent<ButtonResult>(
     useRootNavigator: Platform.isIOS,
     context: context,
     isDismissible: isDismissible,
@@ -40,6 +39,8 @@ Future<ButtonResult?> showActionSheet({
         actionButtons: buttons,
         actionSheetType: actionSheetType,
         isCheckIconGreen: isCheckIconGreen,
+        isCritical: isCritical,
+        icon: icon,
       );
     },
   );
@@ -50,6 +51,8 @@ class ActionSheetWidget extends StatelessWidget {
     required this.actionButtons,
     required this.actionSheetType,
     required this.isCheckIconGreen,
+    this.isCritical = false,
+    this.icon,
     this.title,
     this.bodyWidget,
     this.body,
@@ -64,6 +67,8 @@ class ActionSheetWidget extends StatelessWidget {
   final List<ButtonWidget> actionButtons;
   final ActionSheetType actionSheetType;
   final bool isCheckIconGreen;
+  final bool isCritical;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -73,16 +78,33 @@ class ActionSheetWidget extends StatelessWidget {
     final hasContent =
         title != null ||
         hasDefaultContent ||
-        actionSheetType == ActionSheetType.iconOnly;
+        actionSheetType == ActionSheetType.iconOnly ||
+        icon != null;
     final colors = context.componentColors;
     final buttons = LegacySheetButtonConfiguration.from(context, actionButtons);
-    final illustration = actionSheetType == ActionSheetType.iconOnly
-        ? Icon(
-            Icons.check_outlined,
-            size: 48,
-            color: isCheckIconGreen ? colors.primary : colors.iconColor,
-          )
-        : null;
+    final isDestructive =
+        isCritical ||
+        actionButtons.any(
+          (button) =>
+              button.buttonType == ButtonType.critical ||
+              button.buttonType == ButtonType.tertiaryCritical,
+        );
+    final Widget? illustration;
+    if (actionSheetType == ActionSheetType.iconOnly) {
+      illustration = Icon(
+        Icons.check_outlined,
+        size: 48,
+        color: isCheckIconGreen ? colors.primary : colors.iconColor,
+      );
+    } else if (icon != null) {
+      illustration = Icon(
+        icon,
+        size: 48,
+        color: isDestructive ? colors.warning : colors.iconColor,
+      );
+    } else {
+      illustration = null;
+    }
 
     return BottomSheetComponent(
       title: title,

@@ -7,7 +7,6 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/utils/toast_util.dart';
 import "package:ente_utils/email_util.dart";
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:locker/core/errors.dart';
 import 'package:locker/events/user_details_refresh_event.dart';
@@ -24,6 +23,7 @@ import 'package:locker/ui/pages/home_page.dart';
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum InfoPageMode { view, edit }
 

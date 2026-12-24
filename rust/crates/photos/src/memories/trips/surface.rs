@@ -7,13 +7,16 @@ use super::{Base, Trip, TripAnalysis};
 use crate::memories::UPDATE_FREQUENCY_DAYS;
 use crate::memories::calendar::{LocalDate, MICROS_PER_DAY};
 use crate::memories::input::{CachedTrip, MemoriesRequest, Period, ShownTrip};
-use crate::memories::output::{BaseMemory, Memory, MemoryBoundary, MemoryKind, TripMemory};
+use crate::memories::output::{
+    BaseMemory, Memory, MemoryBoundary, MemoryKind, TripMemory, TripName,
+};
 use crate::memories::photo::{Photo, sort_chronologically};
 use crate::memories::places::Places;
 use crate::memories::selector::Selector;
 use crate::ml_store::Result;
 
 const TRIP_SURFACE_SLOTS: usize = 2;
+const TRIP_SELECTION_SIZE: usize = 10;
 const TRIP_SHOW_TIMEOUT_DAYS: i64 = 40 * UPDATE_FREQUENCY_DAYS;
 const EVERGREEN_TRIP_SHOW_TIMEOUT_DAYS: i64 = 3 * TRIP_SHOW_TIMEOUT_DAYS;
 const TRIP_DISPLAY_DAYS: i64 = 4 * UPDATE_FREQUENCY_DAYS;
@@ -37,7 +40,7 @@ struct Candidate<'a, 'p> {
 
 #[derive(PartialEq, Eq, Hash)]
 enum Title<'t> {
-    Place(&'t str),
+    Name(&'t TripName),
     Year(i32),
 }
 
@@ -352,8 +355,8 @@ fn is_day_trip(trip: &Trip) -> bool {
 }
 
 fn title<'t>(trip: &'t Trip) -> Title<'t> {
-    match &trip.location_name {
-        Some(name) => Title::Place(name),
+    match &trip.name {
+        Some(name) => Title::Name(name),
         None => Title::Year(trip.year()),
     }
 }
@@ -367,7 +370,7 @@ fn trip_memory(
     let photos: Vec<&Photo> = trip.members.iter().map(|member| member.photo).collect();
     Ok(Memory::new(
         trip_kind(trip),
-        &selector.best(photos, None)?,
+        &selector.best_over_time(photos, TRIP_SELECTION_SIZE)?,
         first_date_to_show,
         last_date_to_show,
     ))
@@ -376,7 +379,7 @@ fn trip_memory(
 fn trip_kind(trip: &Trip) -> MemoryKind {
     MemoryKind::Trip(TripMemory {
         location: trip.location,
-        location_name: trip.location_name.clone(),
+        name: trip.name.clone(),
         year: trip.year(),
         key: trip.key.clone(),
     })

@@ -1,7 +1,3 @@
-import "dart:convert";
-
-import 'package:bip39/bip39.dart' as bip39;
-import "package:crypto/crypto.dart";
 import "package:ente_accounts/services/user_service.dart";
 import "package:ente_configuration/base_configuration.dart";
 import "package:ente_sharing/components/gradient_button.dart";
@@ -10,9 +6,9 @@ import "package:ente_ui/components/base_bottom_sheet.dart";
 import "package:ente_ui/components/loading_widget.dart";
 import "package:ente_ui/theme/ente_theme.dart";
 import "package:ente_utils/share_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 
 Future<void> showVerifyIdentitySheet(
   BuildContext context, {
@@ -20,17 +16,24 @@ Future<void> showVerifyIdentitySheet(
   String email = '',
   required BaseConfiguration config,
   String? title,
+  Future<PublicKeys?> Function(String)? lookupPublicKey,
 }) {
   return showBaseBottomSheet<void>(
     context,
     title: title ?? context.strings.verify,
     headerSpacing: 20,
-    child: VerifyIdentitySheet(self: self, email: email, config: config),
+    child: VerifyIdentitySheet(
+      self: self,
+      email: email,
+      lookupPublicKey: lookupPublicKey,
+      config: config,
+    ),
   );
 }
 
 class VerifyIdentitySheet extends StatefulWidget {
   final String email;
+  final Future<PublicKeys?> Function(String)? lookupPublicKey;
 
   final bool self;
   final BaseConfiguration config;
@@ -40,6 +43,7 @@ class VerifyIdentitySheet extends StatefulWidget {
     required this.self,
     this.email = '',
     required this.config,
+    this.lookupPublicKey,
   }) {
     if (!self && email.isEmpty) {
       throw ArgumentError("email cannot be empty when self is false");
@@ -51,6 +55,8 @@ class VerifyIdentitySheet extends StatefulWidget {
 }
 
 class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
+  late final _verificationID = _getVerificationID();
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = getEnteColorScheme(context);
@@ -63,11 +69,11 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
         : context.strings.howToViewShareeVerificationID;
 
     return FutureBuilder<String>(
-      future: _getPublicKey(),
+      future: _verificationID,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          final publicKey = snapshot.data!;
-          if (publicKey.isEmpty) {
+          final verificationID = snapshot.data!;
+          if (verificationID.isEmpty) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -94,7 +100,7 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
                   style: textStyle.small.copyWith(color: colorScheme.textMuted),
                 ),
                 const SizedBox(height: 20),
-                _verificationIDWidget(context, publicKey),
+                _verificationIDWidget(context, verificationID),
                 const SizedBox(height: 20),
                 Text(
                   bottomText,
@@ -118,23 +124,20 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
     );
   }
 
-  Future<String> _getPublicKey() async {
-    if (widget.self) {
-      return widget.config.getKeyAttributes()!.publicKey;
-    }
-    final String? userPublicKey = await UserService.instance.getPublicKey(
-      widget.email,
+  Future<String> _getVerificationID() async {
+    if (widget.self) return widget.config.ownVerificationId();
+    final lookup = widget.lookupPublicKey ?? UserService.instance.getPublicKey;
+    final keys = await lookup(widget.email);
+    if (keys == null) return "";
+    return widget.config.verificationId(
+      keys.publicKey,
+      pqPublicKey: keys.pqPublicKey,
     );
-    if (userPublicKey == null) {
-      return "";
-    }
-    return userPublicKey;
   }
 
-  Widget _verificationIDWidget(BuildContext context, String publicKey) {
+  Widget _verificationIDWidget(BuildContext context, String verificationID) {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
-    final String verificationID = _generateVerificationID(publicKey);
     return GestureDetector(
       onTap: () async {
         if (verificationID.isEmpty) {
@@ -169,17 +172,6 @@ class _VerifyIdentitySheetState extends State<VerifyIdentitySheet> {
           textAlign: TextAlign.justify,
         ),
       ),
-    );
-  }
-
-  String _generateVerificationID(String publicKey) {
-    final inputBytes = base64.decode(publicKey);
-    final shaValue = sha256.convert(inputBytes);
-    return bip39.generateMnemonic(
-      strength: 256,
-      randomBytes: (int size) {
-        return Uint8List.fromList(shaValue.bytes);
-      },
     );
   }
 }

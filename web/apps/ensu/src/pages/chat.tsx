@@ -5,6 +5,7 @@ import {
 import { ChatDialogs } from "@/components/chat/ChatDialogs";
 import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
+import { TodoDialog } from "@/components/chat/TodoDialog";
 import { useChatSources } from "@/hooks/use-chat-sources";
 import { useNotesCollections } from "@/hooks/use-notes-collections";
 import type { WithVoiceInput } from "@/hooks/use-voice-input";
@@ -29,6 +30,7 @@ import {
     createSession,
     deleteAttachmentBytes,
     deleteSession,
+    finishPreparedReply,
     getBranchSelections,
     listMessages,
     listSessions,
@@ -74,6 +76,14 @@ import type {
 import { NotesIndexingIdleScheduler } from "@/services/notes-indexing-idle";
 import { tauriCommandError } from "@/services/tauri-error";
 import { isTauriRuntime as detectTauriAppRuntime } from "@/services/tauri-runtime";
+import {
+    confirmToolTurn,
+    loadTodoTurnStatuses,
+    refusalMessage,
+    undoToolTurn,
+    watchTodos,
+    type ToolTurnStatus,
+} from "@/services/todos";
 import { Menu01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -161,50 +171,6 @@ const imageProcessingFailureDialog = (
         title: "Image could not be attached",
         message: `${subject} could not be processed. Try a different image or attach it again after resizing it.`,
     };
-};
-
-const loadingPhraseVerbs = [
-    "Generating",
-    "Thinking through",
-    "Assembling",
-    "Drafting",
-    "Composing",
-    "Crunching",
-    "Exploring",
-    "Piecing together",
-    "Reviewing",
-    "Organizing",
-    "Synthesizing",
-    "Sketching",
-    "Refining",
-    "Shaping",
-];
-
-const loadingPhraseTargets = [
-    "your reply",
-    "an answer",
-    "ideas",
-    "context",
-    "details",
-    "the response",
-    "the next steps",
-    "a solution",
-    "the summary",
-    "insights",
-    "the draft",
-    "the explanation",
-];
-
-const randomLoadingPhrase = () => {
-    const verb =
-        loadingPhraseVerbs[
-            Math.floor(Math.random() * loadingPhraseVerbs.length)
-        ] ?? "Generating";
-    const target =
-        loadingPhraseTargets[
-            Math.floor(Math.random() * loadingPhraseTargets.length)
-        ] ?? "your reply";
-    return `${verb} ${target}`;
 };
 
 const MEDIA_MARKER = "<__media__>";
@@ -537,6 +503,9 @@ const Page: React.FC = () => {
     const [chatKey, setChatKey] = useState<string | undefined>();
     const [sessions, setSessions] = useState<ChatSession[]>([]);
     const [allMessages, setAllMessages] = useState<ChatMessage[]>([]);
+    const [todoTurns, setTodoTurns] = useState<Record<string, ToolTurnStatus>>(
+        {},
+    );
     const [branchSelections, setBranchSelections] = useState<
         Record<string, string>
     >({});
@@ -554,6 +523,7 @@ const Page: React.FC = () => {
     );
     const [showSessionSearch, setShowSessionSearch] = useState(false);
     const [showSettingsModal, setShowSettingsModal] = useState(false);
+    const [showTodos, setShowTodos] = useState(false);
     const [advancedUnlocked, setAdvancedUnlocked] = useState(false);
     const [isDraftSession, setIsDraftSession] = useState(false);
     const [stickToBottom, setStickToBottom] = useState(true);
@@ -570,6 +540,7 @@ const Page: React.FC = () => {
     const [isPreparingMessage, setIsPreparingMessage] = useState(false);
     const pendingSendRef = useRef(false);
     const voiceInputActiveRef = useRef(0);
+    const [voiceInputActive, setVoiceInputActive] = useState(false);
     const chatMountedRef = useRef(true);
     const settingsFlowOpenRef = useRef(false);
     const notesWarmupEpochRef = useRef(0);
@@ -611,8 +582,6 @@ const Page: React.FC = () => {
     const [isSessionSummaryGenerating, setIsSessionSummaryGenerating] =
         useState(false);
     const [isStreamingOutro, setIsStreamingOutro] = useState(false);
-    const [loadingPhrase, setLoadingPhrase] = useState<string | null>(null);
-    const [loadingDots, setLoadingDots] = useState(1);
     const [isDownloading, setIsDownloading] = useState(false);
     const [isChatStoreBridgeReady, setIsChatStoreBridgeReady] = useState(false);
     const [attachmentPreviews, setAttachmentPreviews] = useState<
@@ -1401,6 +1370,7 @@ const Page: React.FC = () => {
         beginGenerationStop();
         const jobId = currentJobIdRef.current;
         currentJobIdRef.current = null;
+        const stopPreparedReply = preparedReplyRef.current?.stop();
         preparedReplyRef.current = undefined;
         activeKnowledgeSourcesRef.current = [];
         generationActiveRef.current = false;
@@ -1415,13 +1385,14 @@ const Page: React.FC = () => {
         streamingCreatedAtRef.current = null;
         lastGenerationRef.current = null;
 
-        const provider = providerRef.current;
-        if (!provider) {
+        const cancellation =
+            stopPreparedReply ??
+            providerRef.current?.cancelGeneration(jobId ?? -1);
+        if (!cancellation) {
             endGenerationStop();
             return;
         }
-        void provider
-            .cancelGeneration(jobId ?? -1)
+        void cancellation
             .catch((error: unknown) => {
                 log.error(
                     "Failed to cancel generation during navigation",
@@ -1477,23 +1448,6 @@ const Page: React.FC = () => {
         setStickToBottom(true);
         currentJobIdRef.current = null;
     }, [currentSessionId, resetPendingImages]);
-
-    useEffect(() => {
-        if (!isGenerating || streamingText.trim().length > 0) {
-            setLoadingPhrase(null);
-            setLoadingDots(1);
-            return;
-        }
-
-        setLoadingPhrase((prev) => prev ?? randomLoadingPhrase());
-        const timer = window.setInterval(() => {
-            setLoadingDots((prev) => (prev % 3) + 1);
-        }, 450);
-
-        return () => {
-            window.clearInterval(timer);
-        };
-    }, [isGenerating, streamingText]);
 
     const inferImageMime = useCallback((name: string) => {
         const extension = name.split(".").pop()?.toLowerCase();
@@ -1818,6 +1772,7 @@ const Page: React.FC = () => {
         async (operation, signal) => {
             signal.throwIfAborted();
             voiceInputActiveRef.current++;
+            setVoiceInputActive(true);
             notesWarmupEpochRef.current++;
             notesIdleScheduler.cancel();
             notesIndexingPausedRef.current = true;
@@ -1829,6 +1784,9 @@ const Page: React.FC = () => {
                 return await provider.withVoiceInput(operation, signal);
             } finally {
                 voiceInputActiveRef.current--;
+                if (chatMountedRef.current) {
+                    setVoiceInputActive(voiceInputActiveRef.current > 0);
+                }
                 if (
                     chatMountedRef.current &&
                     voiceInputActiveRef.current === 0
@@ -1855,7 +1813,8 @@ const Page: React.FC = () => {
     ]);
 
     const isIndexingBlocked = useCallback(
-        () => notesIndexingPausedRef.current || isChatBusy(),
+        (manual = false) =>
+            (!manual && notesIndexingPausedRef.current) || isChatBusy(),
         [isChatBusy],
     );
     const cancelNotesIndexing = useCallback(() => {
@@ -1892,7 +1851,10 @@ const Page: React.FC = () => {
     } = useNotesCollections({
         isTauriRuntime,
         isGenerating:
-            isPreparingMessage || isGenerating || isSessionSummaryGenerating,
+            isPreparingMessage ||
+            isGenerating ||
+            isSessionSummaryGenerating ||
+            voiceInputActive,
         isIndexingPaused: notesIndexingPaused,
         isIndexingBlocked,
         modelReady: modelGateStatus === "ready",
@@ -1957,7 +1919,11 @@ const Page: React.FC = () => {
         if (isNamedError(error, "prompt_too_long")) {
             return "Prompt exceeds the model context window. Reduce history or increase context length.";
         }
-        return tauriCommandError(error).message ?? "Unknown model error";
+        const { name, message } = tauriCommandError(error);
+        if (name === "conversation_changed") {
+            return "Conversation changed while generating the reply. Retry the reply.";
+        }
+        return refusalMessage(name) ?? message ?? "Unknown model error";
     }, []);
 
     const trimToWords = useCallback((text: string, maxWords: number) => {
@@ -2456,6 +2422,81 @@ const Page: React.FC = () => {
         [stripHiddenParts],
     );
 
+    const reloadTodoTurns = useRef<(() => Promise<void>) | undefined>(
+        undefined,
+    );
+    const pendingTodoTurnChangeRef = useRef<
+        Promise<ToolTurnStatus> | undefined
+    >(undefined);
+
+    useEffect(() => {
+        if (!isTauriRuntime) return;
+        const watcher = watchTodos(
+            () =>
+                currentSessionId
+                    ? loadTodoTurnStatuses(currentSessionId)
+                    : Promise.resolve({}),
+            setTodoTurns,
+            (error) => log.error("Failed to load To Do turn statuses", error),
+        );
+        reloadTodoTurns.current = watcher.refresh;
+        return () => {
+            watcher.dispose();
+            reloadTodoTurns.current = undefined;
+        };
+    }, [isTauriRuntime, currentSessionId]);
+
+    const changeTodoTurn = useCallback(
+        async (
+            replyId: string,
+            change: (replyId: string) => Promise<ToolTurnStatus>,
+            failure: string,
+        ) => {
+            if (
+                generationActiveRef.current ||
+                generationStartingRef.current ||
+                generationStoppingRef.current ||
+                pendingTodoTurnChangeRef.current
+            )
+                return;
+            try {
+                const pending = change(replyId);
+                pendingTodoTurnChangeRef.current = pending;
+                const status = await pending;
+                setTodoTurns((prev) => ({ ...prev, [replyId]: status }));
+                void reloadTodoTurns.current?.();
+            } catch (error) {
+                showMiniDialog({
+                    title: failure,
+                    message: formatErrorMessage(error),
+                });
+            } finally {
+                pendingTodoTurnChangeRef.current = undefined;
+            }
+        },
+        [showMiniDialog, formatErrorMessage],
+    );
+
+    const handleUndoTodoTurn = useCallback(
+        (message: ChatMessage) =>
+            void changeTodoTurn(
+                message.messageUuid,
+                undoToolTurn,
+                "Couldn't undo",
+            ),
+        [changeTodoTurn],
+    );
+
+    const handleConfirmTodoTurn = useCallback(
+        (message: ChatMessage) =>
+            void changeTodoTurn(
+                message.messageUuid,
+                confirmToolTurn,
+                "Couldn't confirm",
+            ),
+        [changeTodoTurn],
+    );
+
     const appendMessageToState = useCallback((message: ChatMessage) => {
         setAllMessages((prev) => {
             if (prev.some((item) => item.messageUuid === message.messageUuid)) {
@@ -2937,6 +2978,31 @@ const Page: React.FC = () => {
         }, 100);
     }, [flushStreamingText]);
 
+    const restorePreviousSelection = useCallback(
+        async (
+            parentMessageUuid: string,
+            previousSelection: string | null | undefined,
+        ) => {
+            if (previousSelection) {
+                await updateBranchSelectionState(
+                    parentMessageUuid,
+                    previousSelection,
+                );
+            } else {
+                setBranchSelections((prev) => {
+                    if (prev[parentMessageUuid] !== STREAMING_SELECTION_KEY)
+                        return prev;
+                    return Object.fromEntries(
+                        Object.entries(prev).filter(
+                            ([key]) => key !== parentMessageUuid,
+                        ),
+                    );
+                });
+            }
+        },
+        [updateBranchSelectionState],
+    );
+
     const handleStopGeneration = useCallback(() => {
         const jobId = currentJobIdRef.current;
         generationTokenRef.current += 1;
@@ -2946,14 +3012,14 @@ const Page: React.FC = () => {
         flushStreamingText();
         const finalText = streamingBufferRef.current.replaceAll("\0", "");
         const trimmedText = finalText.trim();
-        const parentMessageUuid = streamingParentId;
+        const last = lastGenerationRef.current;
+        const parentMessageUuid = streamingParentId ?? last?.parentMessageUuid;
         const activeSessionId = currentSessionIdRef.current ?? currentSessionId;
         const activeKnowledgeSources = activeKnowledgeSourcesRef.current;
         const preparedReply = preparedReplyRef.current;
         preparedReplyRef.current = undefined;
         activeKnowledgeSourcesRef.current = [];
 
-        const last = lastGenerationRef.current;
         lastGenerationRef.current = null;
 
         generationActiveRef.current = false;
@@ -2971,25 +3037,30 @@ const Page: React.FC = () => {
         };
 
         const persistStoppedGeneration = async () => {
-            if (
-                trimmedText &&
-                parentMessageUuid &&
-                activeSessionId &&
-                chatKey
-            ) {
-                try {
-                    const assistantMessage = await (preparedReply
-                        ? preparedReply.saveAnswer(finalText)
-                        : addMessage(
-                              activeSessionId,
-                              "assistant",
-                              finalText,
-                              chatKey,
-                              parentMessageUuid,
-                              [],
-                              activeKnowledgeSources,
-                          ));
+            if (currentSessionIdRef.current !== activeSessionId) return;
+            try {
+                let assistantMessage: ChatMessage | undefined;
+                if (preparedReply) {
+                    assistantMessage = (await preparedReply.finish(true))
+                        ?.message;
+                } else if (
+                    trimmedText &&
+                    parentMessageUuid &&
+                    activeSessionId &&
+                    chatKey
+                ) {
+                    assistantMessage = await addMessage(
+                        activeSessionId,
+                        "assistant",
+                        finalText,
+                        chatKey,
+                        parentMessageUuid,
+                        [],
+                        activeKnowledgeSources,
+                    );
+                }
 
+                if (assistantMessage && parentMessageUuid && activeSessionId) {
                     await updateBranchSelectionState(
                         parentMessageUuid,
                         assistantMessage.messageUuid,
@@ -3001,20 +3072,14 @@ const Page: React.FC = () => {
                         assistantMessageUuid: assistantMessage.messageUuid,
                         wasInterrupted: false,
                     });
-                } catch (error) {
-                    log.error("Failed to finalize stopped generation", error);
-                    if (last?.previousSelection) {
-                        await updateBranchSelectionState(
-                            last.parentMessageUuid,
-                            last.previousSelection,
-                        );
-                    }
+                    return;
                 }
-                return;
+            } catch (error) {
+                log.error("Failed to finalize stopped generation", error);
             }
 
-            if (last?.previousSelection) {
-                await updateBranchSelectionState(
+            if (last) {
+                await restorePreviousSelection(
                     last.parentMessageUuid,
                     last.previousSelection,
                 );
@@ -3023,9 +3088,13 @@ const Page: React.FC = () => {
 
         const cancelNativeGeneration = async () => {
             try {
-                const provider =
-                    providerRef.current ?? (await ensureProvider());
-                await provider.cancelGeneration(jobId ?? -1);
+                if (preparedReply) {
+                    await preparedReply.stop();
+                } else {
+                    const provider =
+                        providerRef.current ?? (await ensureProvider());
+                    await provider.cancelGeneration(jobId ?? -1);
+                }
             } catch (error) {
                 log.error("Failed to cancel generation", error);
             }
@@ -3033,11 +3102,12 @@ const Page: React.FC = () => {
 
         void (async () => {
             try {
-                const results = await Promise.allSettled([
-                    cancelNativeGeneration(),
+                const cancellation = cancelNativeGeneration();
+                if (preparedReply) await cancellation;
+                for (const result of await Promise.allSettled([
+                    cancellation,
                     persistStoppedGeneration(),
-                ]);
-                for (const result of results) {
+                ])) {
                     if (result.status === "rejected") {
                         log.error(
                             "Stopped generation cleanup failed",
@@ -3058,6 +3128,7 @@ const Page: React.FC = () => {
         endGenerationStop,
         ensureProvider,
         flushStreamingText,
+        restorePreviousSelection,
         scheduleSessionTitle,
         streamingParentId,
         updateBranchSelectionState,
@@ -3119,6 +3190,8 @@ const Page: React.FC = () => {
             let previousSelection: string | null | undefined;
             let startupCompleted = false;
             try {
+                await pendingTodoTurnChangeRef.current?.catch(() => undefined);
+                if (!isActiveGeneration()) return;
                 provider = await ensureProvider();
                 if (provider.getBackendKind() === "tauri") {
                     await provider.cancelGeneration(-1);
@@ -3387,7 +3460,6 @@ const Page: React.FC = () => {
                             historyQuery: resolutionToken
                                 ? undefined
                                 : knowledgeQuery,
-                            maxTokens,
                             groundingCandidates: resolutionToken
                                 ? undefined
                                 : knowledgeContext?.candidates,
@@ -3401,6 +3473,7 @@ const Page: React.FC = () => {
                                     "Remembering earlier messages",
                                 ),
                         },
+                        { finish: finishPreparedReply },
                     );
                     if (!isActiveGeneration()) return;
                     setConversationStatus(null);
@@ -3427,8 +3500,21 @@ const Page: React.FC = () => {
                     throw new Error("MMProj model not available");
                 }
 
-                const generate = () =>
-                    (preparedReplyRef.current ?? provider).generateChatStream(
+                const preparedReply = preparedReplyRef.current;
+                const sampling = {
+                    temperature: 0.7,
+                    topP: 0.9,
+                    repeatPenalty: REPEAT_PENALTY,
+                };
+                const generate = () => {
+                    if (preparedReply) {
+                        return preparedReply.generate(sampling, (text) => {
+                            if (!isActiveGeneration() || !text) return;
+                            streamingChunksRef.current.push(text);
+                            scheduleStreamingFlush();
+                        });
+                    }
+                    return provider.generateChatStream(
                         {
                             messages,
                             imagePaths: nativeImagePaths,
@@ -3437,9 +3523,7 @@ const Page: React.FC = () => {
                                 ? (mediaMarker ?? MEDIA_MARKER)
                                 : undefined,
                             maxTokens,
-                            temperature: 0.7,
-                            topP: 0.9,
-                            repeatPenalty: REPEAT_PENALTY,
+                            ...sampling,
                         },
                         (event: GenerateEvent) => {
                             if (!isActiveGeneration()) {
@@ -3461,6 +3545,7 @@ const Page: React.FC = () => {
                             }
                         },
                     );
+                };
                 try {
                     await generate();
                 } catch (error) {
@@ -3498,48 +3583,53 @@ const Page: React.FC = () => {
                 flushStreamingText();
                 const finalText = streamingBufferRef.current;
 
-                if (!finalText.trim()) {
+                const rawAssistantText = finalText.replaceAll("\0", "");
+                if (rawAssistantText.trim()) {
+                    setIsStreamingOutro(true);
+
+                    await new Promise<void>((resolve) => {
+                        window.setTimeout(resolve, STREAMING_OUTRO_DURATION_MS);
+                    });
+
+                    if (!isActiveGeneration()) return;
+                }
+                activeKnowledgeSourcesRef.current = [];
+
+                const finished = preparedReply
+                    ? await preparedReply.finish(false)
+                    : rawAssistantText.trim()
+                      ? await addMessage(
+                            activeSessionId,
+                            "assistant",
+                            rawAssistantText,
+                            chatKey,
+                            parentMessageUuid,
+                            [],
+                            activeSources,
+                        ).then((message) => ({ message, toolTurn: null }))
+                      : null;
+                if (!isActiveGeneration()) return;
+                if (!finished) {
                     if (errorMessage) {
                         showMiniDialog({
                             title: "Generation failed",
                             message: errorMessage,
                         });
                     }
-                    if (previousSelection) {
-                        void updateBranchSelectionState(
-                            parentMessageUuid,
-                            previousSelection,
-                        );
-                    }
+                    void restorePreviousSelection(
+                        parentMessageUuid,
+                        previousSelection,
+                    );
                     return;
                 }
-
-                const rawAssistantText = finalText.replaceAll("\0", "");
-                setIsStreamingOutro(true);
-
-                await new Promise<void>((resolve) => {
-                    window.setTimeout(resolve, STREAMING_OUTRO_DURATION_MS);
-                });
-
-                if (!isActiveGeneration()) {
-                    return;
+                const { message: assistantMessage, toolTurn } = finished;
+                if (toolTurn) {
+                    setTodoTurns((prev) => ({
+                        ...prev,
+                        [assistantMessage.messageUuid]: toolTurn,
+                    }));
+                    void reloadTodoTurns.current?.();
                 }
-
-                activeKnowledgeSourcesRef.current = [];
-
-                const assistantMessage = await (preparedReplyRef.current
-                    ? preparedReplyRef.current.saveAnswer(rawAssistantText)
-                    : addMessage(
-                          activeSessionId,
-                          "assistant",
-                          rawAssistantText,
-                          chatKey,
-                          parentMessageUuid,
-                          [],
-                          activeSources,
-                      ));
-
-                if (!isActiveGeneration()) return;
                 void updateBranchSelectionState(
                     parentMessageUuid,
                     assistantMessage.messageUuid,
@@ -3568,15 +3658,18 @@ const Page: React.FC = () => {
                 } else {
                     const message = formatErrorMessage(error);
                     if (name !== "cancelled" && name !== "stale") {
-                        showMiniDialog({ title: "Model error", message });
+                        showMiniDialog({
+                            title: name?.startsWith("refused.")
+                                ? "Couldn't update To Dos"
+                                : "Model error",
+                            message,
+                        });
                     }
                 }
-                if (previousSelection) {
-                    void updateBranchSelectionState(
-                        parentMessageUuid,
-                        previousSelection,
-                    );
-                }
+                void restorePreviousSelection(
+                    parentMessageUuid,
+                    previousSelection,
+                );
             } finally {
                 if (isActiveGeneration()) {
                     activeKnowledgeSourcesRef.current = [];
@@ -3612,6 +3705,7 @@ const Page: React.FC = () => {
             formatErrorMessage,
             scheduleStreamingFlush,
             flushStreamingText,
+            restorePreviousSelection,
             scheduleSessionTitle,
             systemPrompt,
             isTauriRuntime,
@@ -3728,6 +3822,16 @@ const Page: React.FC = () => {
     }, [handleCloseDrawer]);
 
     const openSettingsModal = useCallback(() => setShowSettingsModal(true), []);
+    const openTodos = useCallback(() => setShowTodos(true), []);
+    const closeTodos = useCallback(() => setShowTodos(false), []);
+    const showTodoError = useCallback(
+        (error: unknown) =>
+            showMiniDialog({
+                title: "To Do",
+                message: formatErrorMessage(error),
+            }),
+        [showMiniDialog, formatErrorMessage],
+    );
     const closeSettingsModal = useCallback(
         () => setShowSettingsModal(false),
         [],
@@ -3795,7 +3899,7 @@ const Page: React.FC = () => {
         return () => {
             window.cancelAnimationFrame(frame);
         };
-    }, [displayMessages, isGenerating, loadingDots, stickToBottom]);
+    }, [displayMessages, isGenerating, stickToBottom]);
 
     const handleOpenSessionSearch = useCallback(() => {
         setShowSessionSearch(true);
@@ -4575,6 +4679,7 @@ const Page: React.FC = () => {
             requestRenameSession={requestRenameSession}
             requestDeleteSession={requestDeleteSession}
             openSettingsModal={openSettingsModal}
+            openTodos={isTauriRuntime ? openTodos : undefined}
         />
     );
 
@@ -4721,9 +4826,7 @@ const Page: React.FC = () => {
                             messages={displayMessages}
                             attachmentPreviews={attachmentPreviews}
                             branchSwitchers={branchSwitchers}
-                            loadingPhrase={loadingPhrase}
                             preparationStatus={conversationStatus}
-                            loadingDots={loadingDots}
                             isGenerating={isGenerating}
                             isStreamingOutro={isStreamingOutro}
                             stickToBottom={stickToBottom}
@@ -4735,6 +4838,9 @@ const Page: React.FC = () => {
                             onEditMessage={handleEditMessage}
                             onCopyMessage={handleCopyMessage}
                             onRetryMessage={handleRetryMessage}
+                            todoTurns={todoTurns}
+                            onUndoTodoTurn={handleUndoTodoTurn}
+                            onConfirmTodoTurn={handleConfirmTodoTurn}
                             onPrevBranch={handlePrevBranch}
                             onNextBranch={handleNextBranch}
                             onRequestPreview={loadAttachmentPreview}
@@ -4858,6 +4964,13 @@ const Page: React.FC = () => {
                 </Box>
             </Box>
 
+            {isTauriRuntime && (
+                <TodoDialog
+                    open={showTodos}
+                    onClose={closeTodos}
+                    onError={showTodoError}
+                />
+            )}
             <ChatDialogs
                 showSettingsModal={showSettingsModal}
                 openSettingsModal={openSettingsModal}

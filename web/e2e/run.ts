@@ -25,7 +25,11 @@ if (
 const selected = Object.keys(apps).filter(
     (name) => project === undefined || name === project,
 );
-const env = { ...process.env, ENTE_E2E_PROJECT: project ?? "" };
+const env = {
+    ...process.env,
+    ENTE_E2E_PROJECT: project ?? "",
+    NEXT_PUBLIC_PHOTOBOOK_ORIGIN: `http://localhost:${apps.photobook.port}`,
+};
 if (
     !process.env.NEXT_PUBLIC_ENTE_ENDPOINT ||
     !process.env.ENTE_TEST_EMAIL_CODE
@@ -50,7 +54,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 const commands: [string, string[]][] = [
     ...appServersFor(selected).map((name): [string, string[]] => [
         process.execPath,
-        [npmCLI, "run", `build:${name}`],
+        name === "space"
+            ? ["e2e/build-space.ts"]
+            : [npmCLI, "run", `build:${name}`],
     ]),
     [
         process.execPath,

@@ -7,13 +7,13 @@ import "package:ente_sharing/components/invite_dialog.dart";
 import "package:ente_sharing/models/user.dart";
 import 'package:ente_strings/ente_strings.dart';
 import "package:ente_ui/utils/toast_util.dart";
-import 'package:flutter/material.dart';
 import "package:locker/core/errors.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import 'package:locker/services/collections/collections_service.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import "package:locker/services/configuration.dart";
 import "package:locker/services/trash/trash_service.dart";
+import "package:locker/ui/components/collection_sort_sheet.dart";
 import "package:locker/ui/components/delete_confirmation_sheet.dart";
 import 'package:locker/ui/components/locker_progress_dialog.dart';
 import "package:locker/ui/components/subscription_required_sheet.dart";
@@ -21,6 +21,7 @@ import "package:locker/ui/components/text_input_sheet.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
 import "package:locker/utils/error_sheet.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CollectionActions {
   static final _logger = Logger('CollectionActions');
@@ -109,6 +110,38 @@ class CollectionActions {
         }
       },
     );
+  }
+
+  static Future<void> sortCollection(
+    BuildContext context,
+    Collection collection,
+  ) async {
+    final wasAscending = collection.pubMagicMetadata.isNameAscending;
+    final ascending = await showCollectionSortSheet(
+      context,
+      ascending: wasAscending,
+    );
+    if (ascending == null || ascending == wasAscending || !context.mounted) {
+      return;
+    }
+
+    final progressDialog = await showLockerProgressDialog(
+      context,
+      context.strings.pleaseWait,
+    );
+    try {
+      await CollectionService.instance.updateNameSort(
+        collection,
+        ascending: ascending,
+      );
+      await progressDialog.hide();
+    } catch (error) {
+      await progressDialog.hide();
+
+      if (context.mounted) {
+        await showLockerErrorSheet(context, error);
+      }
+    }
   }
 
   static Future<void> deleteMultipleCollections(
@@ -458,7 +491,7 @@ class CollectionActions {
     bool showProgress = false,
   }) async {
     LockerProgressDialog? dialog;
-    String? publicKey;
+    PublicKeys? publicKey;
     if (showProgress) {
       dialog = await showLockerProgressDialog(
         context,
@@ -476,7 +509,7 @@ class CollectionActions {
       }
       return false;
     }
-    if (publicKey == null || publicKey == '') {
+    if (publicKey == null || publicKey.publicKey == '') {
       // todo: neeraj replace this as per the design where a new screen
       // is used for error. Do this change along with handling of network errors
       if (context.mounted) {
@@ -494,6 +527,7 @@ class CollectionActions {
     String email,
     CollectionParticipantRole role, {
     bool showProgress = false,
+    PublicKeys? publicKey,
   }) async {
     if (!isValidEmail(email)) {
       if (context != null && context.mounted) {
@@ -522,7 +556,6 @@ class CollectionActions {
     }
 
     LockerProgressDialog? dialog;
-    String? publicKey;
     if (showProgress && context != null && context.mounted) {
       dialog = await showLockerProgressDialog(
         context,
@@ -532,7 +565,7 @@ class CollectionActions {
     }
 
     try {
-      publicKey = await UserService.instance.getPublicKey(email);
+      publicKey ??= await UserService.instance.getPublicKey(email);
     } catch (e) {
       await dialog?.hide();
       _logger.severe("Failed to get public key", e);
@@ -541,7 +574,7 @@ class CollectionActions {
       }
       return false;
     }
-    if (publicKey == null || publicKey == '') {
+    if (publicKey == null || publicKey.publicKey == '') {
       await dialog?.hide();
       if (context != null && context.mounted) {
         await showInviteSheet(context, email: email);

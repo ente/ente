@@ -2,27 +2,39 @@ import "dart:async";
 import "dart:io";
 
 import "package:dio/dio.dart";
+import "package:ente_components/components/buttons/button_component.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:flutter/rendering.dart" show RenderParagraph;
 import "package:flutter/services.dart";
 import "package:flutter_easyloading/flutter_easyloading.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
+import "package:media_extension/media_extension_action_types.dart";
 import "package:package_info_plus/package_info_plus.dart";
+import "package:path_provider_platform_interface/path_provider_platform_interface.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photos/app_mode.dart";
 import "package:photos/core/cache/image_cache.dart";
+import "package:photos/core/cache/thumbnail_in_memory_cache.dart";
 import "package:photos/core/configuration.dart";
+import "package:photos/core/constants.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/module/metadata/local_file.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/settings/local_settings.dart";
+import "package:photos/src/rust/frb_generated.dart";
 import "package:photos/states/detail_page_state.dart";
+import "package:photos/ui/components/bottom_action_bar/action_bar_widget.dart";
+import "package:photos/ui/components/selection_preview_button.dart";
 import "package:photos/ui/device_picker/device_picker_gallery.dart";
 import "package:photos/ui/device_picker/device_picker_page.dart";
+import "package:photos/ui/picker/external_media_picker_page.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
 import "package:photos/ui/viewer/file/file_widget.dart";
 import "package:photos/ui/viewer/file/image_zoom/image_zoom_viewer.dart";
 import "package:photos/ui/viewer/gallery/component/gallery_file_widget.dart";
+import "package:photos/ui/viewer/gallery/gallery.dart";
+import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 import "device_picker_test_helpers.dart";
@@ -32,8 +44,11 @@ void main() {
   final navigatorKey = GlobalKey<NavigatorState>();
   late FakeDeviceLibrary library;
   late Future<List<AssetEntity>?> result;
+  var firstPhotoTrashed = false;
+  Completer<void>? pendingPickerUri;
 
   setUpAll(() async {
+    EntePhotosRust.initMock(api: _LocalTimeRustApi());
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     ServiceLocator.instance.init(
@@ -65,18 +80,33 @@ void main() {
         .setMockMethodCallHandler(
           const MethodChannel('com.fluttercandies/photo_manager'),
           (call) async {
-            if (call.method == 'fetchEntityProperties') {
-              final id = (call.arguments as Map)['id'] as String;
-              return {
-                'id': id,
-                'type': 1,
-                'width': 1200,
-                'height': 800,
-                'title': '$id.jpg',
-                'createDt': 1700000000,
-              };
+            final args = call.arguments;
+            final id = args is Map ? args['id'] as String? : null;
+            if (call.method == 'getMediaUrl' && pendingPickerUri != null) {
+              await pendingPickerUri!.future;
+            }
+            if (call.method == 'getAssetPathList') {
+              expect((args as Map)['type'], RequestType.image.value);
             }
             return switch (call.method) {
+              'requestPermissionExtend' => PermissionState.authorized.index,
+              'getAssetPathList' => {
+                'data': [
+                  {'id': 'recent', 'name': 'Recent', 'isAll': true},
+                  {'id': 'camera', 'name': 'Camera', 'isAll': false},
+                ],
+              },
+              'getAssetCountFromPath' => id == 'recent' ? 3 : 1,
+              'getAssetListRange' || 'getAssetListPaged' => {
+                'data': [
+                  if (id == 'recent' && !firstPhotoTrashed) _assetData('0'),
+                  if (id == 'recent') _assetData('1'),
+                  _assetData('2'),
+                ],
+              },
+              'fetchEntityProperties' when id != 'cloud' => _assetData(id!),
+              'getMediaUrl' when id != '1' =>
+                'content://media/external/images/media/$id',
               'getThumb' || 'getOriginBytes' => bytes,
               'assetExists' => true,
               _ => null,
@@ -86,6 +116,8 @@ void main() {
   });
 
   setUp(() async {
+    firstPhotoTrashed = false;
+    pendingPickerUri = null;
     await localSettings.setGalleryLayoutType(GalleryLayoutType.grid);
     await localSettings.setPhotoGridSize(5);
     await localSettings.setAppMode(AppMode.localGallery);
@@ -99,6 +131,10 @@ void main() {
     Size size = const Size(390, 844),
     double textScale = 1,
     String locale = 'en',
+    int? selectionLimit = maxPickAssetLimit,
+    bool allowEmptySelection = false,
+    Iterable<AssetEntity> initialSelection = const [],
+    Widget? picker,
   }) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -131,15 +167,413 @@ void main() {
       await tester.pumpAndSettle();
     }
     result = navigatorKey.currentState!.push<List<AssetEntity>>(
-      MaterialPageRoute(builder: (_) => DevicePickerPage(library: library)),
+      MaterialPageRoute(
+        builder: (_) =>
+            picker ??
+            DevicePickerPage(
+              library: library,
+              selectionLimit: selectionLimit,
+              allowEmptySelection: allowEmptySelection,
+              initialSelection: initialSelection,
+            ),
+      ),
     );
     await _settleImages(tester);
     await tester.pump(const Duration(seconds: 5));
   }
 
+  List<MethodCall> capturePickerResults(
+    WidgetTester tester, {
+    PlatformException? firstFailure,
+  }) {
+    final paths = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _NoLocalDatabase();
+    addTearDown(() => PathProviderPlatform.instance = paths);
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('media_extension'),
+      (call) async {
+        calls.add(call);
+        if (calls.length == 1 && firstFailure != null) throw firstFailure;
+        return null;
+      },
+    );
+    return calls;
+  }
+
   tearDown(() async {
     await EasyLoading.dismiss(animation: false);
     FileLruCache.clearAll();
+  });
+
+  testWidgets(
+    'local external picker shares selection across Photos and folders',
+    (tester) async {
+      final calls = capturePickerResults(tester);
+      tester.view.systemGestureInsets = const FakeViewPadding(left: 24);
+      addTearDown(tester.view.resetSystemGestureInsets);
+      final localFile = File('assets/memories.jpg').absolute;
+      final file = fileFromAsset('', media('1'));
+      FileLruCache.put('${file.tag}falsefalse', localFile);
+      for (final allowMultiple in [false, true]) {
+        await mount(
+          tester,
+          picker: ExternalMediaPickerPage(
+            requestedType: MediaType.image,
+            allowMultiple: allowMultiple,
+          ),
+        );
+        final tiles = find.byType(GalleryFileWidget);
+        final grid = find.byType(DevicePickerGallery);
+        expect(
+          GalleryBoundariesProvider.of(
+            tester.element(grid),
+          )!.topBoundaryNotifier.value,
+          tester.getTopLeft(grid).dy,
+        );
+        await tester.tap(tiles.first);
+        if (allowMultiple) {
+          final edge = Offset(1, tester.getCenter(tiles.first).dy);
+          await tester.timedDragFrom(
+            edge,
+            tester.getCenter(tiles.at(2)) - edge,
+            const Duration(milliseconds: 200),
+          );
+          await tester.pump();
+          expect(find.widgetWithText(SelectionPreviewButton, '1'), findsOne);
+          await tester.tap(tiles.at(1));
+        }
+        await tester.tap(find.text('Albums'));
+        await _settleImages(tester);
+        await tester.tap(find.text('Camera'));
+        await _settleImages(tester);
+        await tester.tap(tiles);
+        await tester.pumpAndSettle();
+        if (allowMultiple) {
+          firstPhotoTrashed = true;
+          await tester.tap(find.text('Add selected'));
+          await _settleImages(tester);
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          expect(
+            find.widgetWithText(SelectionPreviewButton, '2'),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(find.text('Add selected'));
+        await _settleImages(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+      const prefix = 'content://media/external/images/media/';
+      expect(calls, [
+        isMethodCall('setResult', arguments: {'uri': '${prefix}2'}),
+        isMethodCall(
+          'setResults',
+          arguments: {
+            'uris': [localFile.uri.toString(), '${prefix}2'],
+          },
+        ),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'external picker prepares inside Add and recovers from a handoff failure',
+    (tester) async {
+      final calls = capturePickerResults(
+        tester,
+        firstFailure: PlatformException(code: 'setResults-args'),
+      );
+      final path = Completer<void>();
+      pendingPickerUri = path;
+      await mount(
+        tester,
+        picker: const ExternalMediaPickerPage(requestedType: MediaType.image),
+      );
+      final progress = find.descendant(
+        of: find.byType(PickerAddButton),
+        matching: find.byType(LinearProgressIndicator),
+      );
+
+      await tester.tap(find.byType(GalleryFileWidget).first);
+      await tester.pump();
+      await tester.tap(find.text('Add selected'));
+      await tester.pump();
+      expect(progress, findsNothing);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Please wait...'), findsOneWidget);
+      expect(tester.widget<LinearProgressIndicator>(progress).value, isNull);
+
+      path.complete();
+      await _settleImages(tester);
+      expect(calls, hasLength(1));
+      expect(find.text('Something went wrong'), findsOneWidget);
+      expect(progress, findsNothing);
+      expect(find.text('Add selected'), findsOneWidget);
+
+      await tester.tap(find.text('Add selected'));
+      await _settleImages(tester);
+      expect(calls.map((call) => call.method), ['setResult', 'setResult']);
+      await EasyLoading.dismiss(animation: false);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('picker progress fits large text in light and dark themes', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    var tapCount = 0;
+
+    for (final (theme, locale) in [
+      (lightThemeData, const Locale('de')),
+      (darkThemeData, const Locale('ar')),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          locale: locale,
+          localizationsDelegates: StringsLocalizations.localizationsDelegates,
+          supportedLocales: StringsLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            bottomNavigationBar: Builder(
+              builder: (context) => PickerAddButton(
+                isDisabled: true,
+                progress: 0.58,
+                progressLabel: context.strings.downloadingProgress(
+                  percentage: 58,
+                ),
+                onTap: () async => tapCount++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byType(ButtonComponent);
+      final label = find.descendant(of: button, matching: find.byType(Text));
+      final bar = find.byType(LinearProgressIndicator);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final text = tester.widget<Text>(label).data!;
+      final surface = find.descendant(
+        of: button,
+        matching: find.byType(AnimatedContainer),
+      );
+      final buttonBackground =
+          tester.widget<AnimatedContainer>(surface).decoration as BoxDecoration;
+      final luminances = [
+        buttonBackground.color!.computeLuminance(),
+        tester.widget<LinearProgressIndicator>(bar).color!.computeLuminance(),
+      ]..sort();
+      expect(
+        (luminances.last + 0.05) / (luminances.first + 0.05),
+        greaterThanOrEqualTo(3),
+        reason: locale.languageCode,
+      );
+      final textBoxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: text.length),
+      );
+      expect(
+        paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: text.length - 1, extentOffset: text.length),
+        ),
+        isNotEmpty,
+        reason: locale.languageCode,
+      );
+      expect(
+        textBoxes.every(
+          (box) =>
+              box.left >= -0.5 &&
+              box.right <= paragraph.size.width + 0.5 &&
+              box.top >= -0.5 &&
+              box.bottom <= paragraph.size.height + 0.5,
+        ),
+        isTrue,
+        reason: locale.languageCode,
+      );
+      expect(tester.getRect(button).contains(tester.getCenter(bar)), isTrue);
+      expect(
+        tester.getBottomLeft(label).dy,
+        lessThan(tester.getTopLeft(bar).dy),
+      );
+      await tester.tap(button);
+    }
+    expect(tapCount, 0);
+  });
+
+  testWidgets('Device shares and submits the external picker selection', (
+    tester,
+  ) async {
+    final calls = capturePickerResults(tester);
+    await localSettings.setAppMode(AppMode.enteGallery);
+    final cloud = fileFromAsset('', media('cloud'))..uploadedFileID = 42;
+    final cached = File('assets/memories.jpg').absolute;
+    FileLruCache.put('${cloud.tag}falsefalse', cached);
+    final deviceFile = fileFromAsset('', media('2'));
+    FileLruCache.put('${deviceFile.tag}falsefalse', cached);
+    final bytes = cached.readAsBytesSync();
+    ThumbnailInMemoryLruCache.put(cloud, bytes, thumbnailSmallSize);
+    ThumbnailInMemoryLruCache.put(cloud, bytes);
+    addTearDown(() => ThumbnailInMemoryLruCache.clearCache(cloud));
+    await mount(
+      tester,
+      picker: const ExternalMediaPickerPage(
+        requestedType: MediaType.image,
+        allowMultiple: true,
+      ),
+    );
+    tester.widget<Gallery>(find.byType(Gallery)).selectedFiles!.selectAll({
+      cloud,
+    });
+    await tester.pump();
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await _settleImages(tester);
+    }
+
+    await tap(find.text('Device'));
+    expect(find.widgetWithText(SelectionPreviewButton, '1'), findsOneWidget);
+    await tap(find.byType(GalleryFileWidget).last);
+    await tap(find.byTooltip('Back'));
+    expect(find.widgetWithText(SelectionPreviewButton, '2'), findsOneWidget);
+    await tap(find.text('Device'));
+    await tap(find.byTooltip('Preview'));
+    expect(find.text('2 selected'), findsOneWidget);
+    await tap(find.text('Add selected'));
+    expect(calls, [
+      isMethodCall(
+        'setResults',
+        arguments: {
+          'uris': [
+            cached.uri.toString(),
+            'content://media/external/images/media/2',
+          ],
+        },
+      ),
+    ]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Back cancels the local picker during a media refresh', (
+    tester,
+  ) async {
+    final calls = capturePickerResults(tester);
+    await mount(
+      tester,
+      picker: const ExternalMediaPickerPage(requestedType: MediaType.image),
+    );
+    final model = tester
+        .widget<DevicePickerGallery>(find.byType(DevicePickerGallery))
+        .model;
+    final back = await tester.startGesture(
+      tester.getCenter(find.byTooltip('Back')),
+    );
+    final refresh = model.refresh(requestPermission: true);
+    await back.up();
+    await refresh;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'cancelResult');
+  });
+
+  testWidgets('editing can return an empty selection while closing cancels', (
+    tester,
+  ) async {
+    for (final confirm in [true, false]) {
+      await mount(
+        tester,
+        allowEmptySelection: true,
+        initialSelection: library.items.take(1),
+      );
+      await tester.tap(find.byType(GalleryFileWidget).first);
+      await tester.pumpAndSettle();
+      if (confirm) {
+        await tester.tap(find.text('Done'));
+      } else {
+        await tester.tap(find.byTooltip('Close'));
+      }
+      await _settleImages(tester);
+      expect(await result, confirm ? isEmpty : isNull);
+      expect(tester.takeException(), isNull);
+    }
+    await mount(tester);
+    final button = tester.widget<ButtonComponent>(
+      find.widgetWithText(ButtonComponent, 'Add selected'),
+    );
+    expect(button.isDisabled, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('uncapped selection previews and returns more than 50 items', (
+    tester,
+  ) async {
+    final initial = library.items.take(100).toList();
+    await mount(
+      tester,
+      selectionLimit: null,
+      initialSelection: initial,
+      size: const Size(500, 844),
+      textScale: 3,
+    );
+    expect(find.widgetWithText(SelectionControlChip, '100'), findsOneWidget);
+    final preview = find.byType(SelectionPreviewButton);
+    final countBounds = tester.getRect(
+      find.descendant(of: preview, matching: find.text('100')),
+    );
+    expect(
+      countBounds.left,
+      greaterThanOrEqualTo(tester.getRect(preview).left),
+    );
+    final file = fileFromAsset('', initial.last);
+    FileLruCache.put('${file.tag}falsefalse', File('assets/memories.jpg'));
+    await tester.tap(find.byTooltip('Preview'));
+    await _settleImages(tester);
+    expect(find.text('100 selected'), findsOneWidget);
+    await tester.tap(find.text('Add selected'));
+    await _settleImages(tester);
+    expect(await result, initial);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('single selection replaces a preselected photo and returns it', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      selectionLimit: 1,
+      initialSelection: library.items.take(2),
+    );
+    expect(find.text('1/1'), findsOneWidget);
+    await tester.tap(find.byType(GalleryFileWidget).at(1));
+    await tester.pumpAndSettle();
+    final file = fileFromAsset('', library.items[1]);
+    FileLruCache.put('${file.tag}falsefalse', File('assets/memories.jpg'));
+    await tester.tap(find.byTooltip('Preview'));
+    await _settleImages(tester);
+    expect(find.text('1/1 selected'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await _settleImages(tester);
+    await tester.tap(find.text('Add selected'));
+    await _settleImages(tester);
+    expect(await result, [library.items[1]]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -397,6 +831,27 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('stale gallery files do not occupy selection slots', (
+    tester,
+  ) async {
+    await mount(tester);
+    final tiles = find.byType(GalleryFileWidget);
+    final first = tester.widget<GalleryFileWidget>(tiles.at(0));
+    final second = tester.widget<GalleryFileWidget>(tiles.at(1));
+    final model = tester
+        .widget<DevicePickerGallery>(find.byType(DevicePickerGallery))
+        .model;
+    library.items.removeAt(0);
+    await model.refresh();
+    first.selectedFiles!.selectAll({first.file, second.file});
+    expect(model.selection, [library.items.first]);
+    expect(first.selectedFiles!.files, {second.file});
+    await _settleImages(tester);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('device files remain selectable when metadata lookup fails', (
     tester,
   ) async {
@@ -444,4 +899,27 @@ Future<void> _settleImages(WidgetTester tester) async {
     EnginePhase.sendSemanticsUpdate,
     const Duration(seconds: 10),
   );
+}
+
+Map<String, Object> _assetData(String id) => {
+  'id': id,
+  'type': 1,
+  'width': 1200,
+  'height': 800,
+  'title': '$id.jpg',
+  'createDt': 1700000000,
+};
+
+class _NoLocalDatabase extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationDocumentsPath() async => null;
+}
+
+class _LocalTimeRustApi extends Fake implements EntePhotosRustApi {
+  @override
+  int crateApiMetadataApiPhotoLocalTime({
+    required int creationTime,
+    String? localDateTime,
+    required int utcOffsetSeconds,
+  }) => creationTime + utcOffsetSeconds * Duration.microsecondsPerSecond;
 }

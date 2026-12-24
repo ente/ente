@@ -3,7 +3,7 @@ import 'package:ente_lock_screen/auth_util.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/utils/toast_util.dart';
 import 'package:ente_utils/platform_util.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const linuxSystemAuthGuideUrl =
     'https://ente.com/help/auth/troubleshooting/linux-system-auth';

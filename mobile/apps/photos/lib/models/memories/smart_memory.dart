@@ -35,9 +35,6 @@ class SmartMemory {
   int lastDateToShow;
   late final String id;
 
-  int? firstCreationTime;
-  int? lastCreationTime;
-
   SmartMemory(
     List<Memory> memories,
     this.type,
@@ -45,8 +42,6 @@ class SmartMemory {
     this.firstDateToShow,
     this.lastDateToShow, {
     String? id,
-    this.firstCreationTime,
-    this.lastCreationTime,
     bool capMemories = true,
   }) : memories = capMemories ? _capMemories(memories) : memories {
     this.id = id ?? newID(type.name);
@@ -74,27 +69,5 @@ class SmartMemory {
 
   String createTitle(StringsLocalizations locals, String languageCode) {
     throw UnimplementedError("createTitle must be implemented in subclass");
-  }
-
-  int averageCreationTime() {
-    if (firstCreationTime != null && lastCreationTime != null) {
-      return (firstCreationTime! + lastCreationTime!) ~/ 2;
-    }
-    final List<int> creationTimes = memories
-        .where((memory) => memory.file.creationTime != null)
-        .map((memory) => memory.file.creationTime!)
-        .toList();
-    if (creationTimes.length < 2) {
-      if (creationTimes.isEmpty) {
-        firstCreationTime = 0;
-        lastCreationTime = 0;
-        return 0;
-      }
-      return creationTimes.isEmpty ? 0 : creationTimes.first;
-    }
-    creationTimes.sort();
-    firstCreationTime ??= creationTimes.first;
-    lastCreationTime ??= creationTimes.last;
-    return (firstCreationTime! + lastCreationTime!) ~/ 2;
   }
 }

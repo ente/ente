@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -41,6 +42,7 @@ class NativeVideoInfo {
     required this.displayWidth,
     required this.displayHeight,
     required this.rotationDegrees,
+    this.presentationAspectRatio,
     this.bitrate,
     this.frameRate,
   });
@@ -90,6 +92,7 @@ class NativeVideoInfo {
       displayWidth: displayWidth,
       displayHeight: displayHeight,
       rotationDegrees: normalizedRotation,
+      presentationAspectRatio: positiveDouble('presentationAspectRatio'),
       bitrate: positiveInt('bitrate'),
       frameRate: positiveDouble('frameRate'),
     );
@@ -103,6 +106,7 @@ class NativeVideoInfo {
 
   // Clockwise quarter-turn rotation required to display encoded pixels.
   final int rotationDegrees;
+  final double? presentationAspectRatio;
   final int? bitrate;
   final double? frameRate;
 }
@@ -261,12 +265,14 @@ class SlideshowMotion {
     required this.endScale,
     required this.startOffset,
     required this.endOffset,
+    this.hold,
   });
 
   final double startScale;
   final double endScale;
   final Offset startOffset;
   final Offset endOffset;
+  final Duration? hold;
 
   Map<String, dynamic> toMap() => {
     'startScale': startScale,
@@ -275,6 +281,7 @@ class SlideshowMotion {
     'startY': startOffset.dy,
     'endX': endOffset.dx,
     'endY': endOffset.dy,
+    'holdMs': ?hold?.inMilliseconds,
   };
 }
 
@@ -283,19 +290,37 @@ class SlideshowItem {
     required this.path,
     required Duration this.duration,
     required SlideshowMotion this.motion,
+    this.useViewerFraming = false,
+    this.backgroundPath,
   }) : type = SlideshowItemType.photo,
-       isMuted = false;
+       isMuted = false,
+       maxDuration = null,
+       scale = null,
+       displayAspect = null;
 
-  const SlideshowItem.video({required this.path, this.isMuted = false})
-    : type = SlideshowItemType.video,
-      duration = null,
-      motion = null;
+  const SlideshowItem.video({
+    required this.path,
+    this.isMuted = false,
+    this.maxDuration,
+    this.useViewerFraming = false,
+    this.scale,
+    this.displayAspect,
+  }) : type = SlideshowItemType.video,
+       duration = null,
+       motion = null,
+       backgroundPath = null;
 
   final SlideshowItemType type;
   final String path;
   final Duration? duration;
   final SlideshowMotion? motion;
   final bool isMuted;
+  final Duration? maxDuration;
+
+  final bool useViewerFraming;
+  final String? backgroundPath;
+  final double? scale;
+  final double? displayAspect;
 
   Map<String, dynamic> toMap() => {
     'type': type.name,
@@ -303,6 +328,11 @@ class SlideshowItem {
     'durationMs': ?duration?.inMilliseconds,
     ...?motion?.toMap(),
     'isMuted': isMuted,
+    'maxDurationMs': ?maxDuration?.inMilliseconds,
+    if (useViewerFraming) 'useViewerFraming': true,
+    'backgroundPath': ?backgroundPath,
+    'scale': ?scale,
+    'displayAspect': ?displayAspect,
   };
 }
 
@@ -311,16 +341,52 @@ class SlideshowMusic {
     required this.path,
     required this.fadeIn,
     required this.fadeOut,
+    required this.duckedVolume,
+    required this.duckFade,
   });
 
   final String path;
   final Duration fadeIn;
   final Duration fadeOut;
+  final double duckedVolume;
+  final Duration duckFade;
 
   Map<String, dynamic> toMap() => {
     'path': path,
     'fadeInMs': fadeIn.inMilliseconds,
     'fadeOutMs': fadeOut.inMilliseconds,
+    'duckedVolume': duckedVolume,
+    'duckFadeMs': duckFade.inMilliseconds,
+  };
+}
+
+class SlideshowOpening {
+  const SlideshowOpening({
+    required this.path,
+    required this.hold,
+    required this.fade,
+    this.subtitlePath,
+    this.titleOpacity,
+    this.subtitleOpacity,
+    this.arrivalOffsetY,
+  });
+
+  final String path;
+  final Duration hold;
+  final Duration fade;
+  final String? subtitlePath;
+  final List<double>? titleOpacity;
+  final List<double>? subtitleOpacity;
+  final double? arrivalOffsetY;
+
+  Map<String, dynamic> toMap() => {
+    'path': path,
+    'holdMs': hold.inMilliseconds,
+    'fadeMs': fade.inMilliseconds,
+    'subtitlePath': ?subtitlePath,
+    'titleOpacity': ?titleOpacity,
+    'subtitleOpacity': ?subtitleOpacity,
+    'arrivalOffsetY': ?arrivalOffsetY,
   };
 }
 
@@ -331,8 +397,11 @@ class SlideshowExportRequest {
     required this.height,
     required this.frameRate,
     required this.crossfade,
+    required this.videoBitrate,
     required this.items,
     this.music,
+    this.opening,
+    this.endingPath,
   });
 
   final String outputPath;
@@ -340,8 +409,11 @@ class SlideshowExportRequest {
   final int height;
   final int frameRate;
   final Duration crossfade;
+  final int videoBitrate;
   final List<SlideshowItem> items;
   final SlideshowMusic? music;
+  final SlideshowOpening? opening;
+  final String? endingPath;
 
   Map<String, dynamic> toMap() => {
     'outputPath': outputPath,
@@ -349,9 +421,88 @@ class SlideshowExportRequest {
     'height': height,
     'frameRate': frameRate,
     'crossfadeMs': crossfade.inMilliseconds,
+    'videoBitrate': videoBitrate,
     'items': items.map((item) => item.toMap()).toList(),
     'music': ?music?.toMap(),
+    'opening': ?opening?.toMap(),
+    'endingPath': ?endingPath,
   };
+}
+
+class VideoFrameStreamRequest {
+  const VideoFrameStreamRequest({
+    required this.outputPath,
+    required this.width,
+    required this.height,
+    required this.frameRate,
+    required this.bitrate,
+  });
+
+  final String outputPath;
+  final int width;
+  final int height;
+  final int frameRate;
+  final int bitrate;
+
+  Map<String, dynamic> toMap() => {
+    'outputPath': outputPath,
+    'width': width,
+    'height': height,
+    'frameRate': frameRate,
+    'bitrate': bitrate,
+  };
+}
+
+class VideoFrameStream {
+  VideoFrameStream._(this.request);
+
+  final VideoFrameStreamRequest request;
+  var _isClosed = false;
+
+  Future<void> add(ByteData rgba) async {
+    _throwIfClosed();
+    final reply = await ServicesBinding.instance.defaultBinaryMessenger.send(
+      NativeVideoEditor._framesChannel,
+      rgba,
+    );
+    if (reply != null && reply.lengthInBytes > 0 && reply.getUint8(0) == 1) {
+      return;
+    }
+    final reason = reply == null || reply.lengthInBytes < 2
+        ? 'no reply'
+        : utf8.decode(Uint8List.sublistView(reply, 1));
+    throw NativeVideoEditorException('Failed to add video frame: $reason');
+  }
+
+  Future<String> finish() async {
+    _throwIfClosed();
+    _isClosed = true;
+    final result = await NativeVideoEditor._invokeMap(
+      'finishFrameStream',
+      const <String, dynamic>{},
+      operation: 'finish frame stream',
+    );
+    if (result['outputPath'] is! String) {
+      throw const FormatException('Frame stream returned an invalid result');
+    }
+    return request.outputPath;
+  }
+
+  Future<void> cancel() async {
+    if (_isClosed) return;
+    _isClosed = true;
+    await NativeVideoEditor._invokeVoid(
+      'cancelFrameStream',
+      null,
+      operation: 'cancel frame stream',
+    );
+  }
+
+  void _throwIfClosed() {
+    if (_isClosed) {
+      throw NativeVideoEditorException('The video frame stream is closed');
+    }
+  }
 }
 
 class NativeVideoEditor {
@@ -359,6 +510,54 @@ class NativeVideoEditor {
   static const EventChannel _progressChannel = EventChannel(
     'native_video_editor/progress',
   );
+  static const _framesChannel = 'native_video_editor/frames';
+
+  static Future<void> renderSlideshowPhotoEnd({
+    required SlideshowItem photo,
+    required String outputPath,
+    required int width,
+    required int height,
+    required int frameRate,
+  }) {
+    if (photo.type != SlideshowItemType.photo) {
+      throw ArgumentError('A photo is required');
+    }
+    _ensureInputPathExists(photo.path);
+    _ensureOutputDirectoryExists(outputPath);
+    _validateOutputPath(inputPath: photo.path, outputPath: outputPath);
+    _validateSlideshowPlacement(photo, outputPath);
+    return _invokeVoid('renderSlideshowPhotoEnd', {
+      'photo': photo.toMap(),
+      'outputPath': outputPath,
+      'width': width,
+      'height': height,
+      'frameRate': frameRate,
+    }, operation: 'render slideshow photo end');
+  }
+
+  static Future<VideoFrameStream> openFrameStream(
+    VideoFrameStreamRequest request,
+  ) async {
+    if (request.width <= 0 ||
+        request.height <= 0 ||
+        request.width.isOdd ||
+        request.height.isOdd) {
+      throw ArgumentError('width and height must be positive even numbers');
+    }
+    if (request.frameRate < 1 || request.frameRate > 60) {
+      throw RangeError.range(request.frameRate, 1, 60, 'frameRate');
+    }
+    if (request.bitrate <= 0) {
+      throw ArgumentError.value(request.bitrate, 'bitrate', 'is not positive');
+    }
+    _ensureOutputDirectoryExists(request.outputPath);
+    await _invokeVoid(
+      'openFrameStream',
+      request.toMap(),
+      operation: 'open frame stream',
+    );
+    return VideoFrameStream._(request);
+  }
 
   static Future<VideoEditResult> processVideo({
     required String inputPath,
@@ -556,10 +755,14 @@ class NativeVideoEditor {
     }, operation: 'cancel frame extraction');
   }
 
-  static Future<NativeVideoInfo> inspectVideo(String videoPath) async {
+  static Future<NativeVideoInfo> inspectVideo(
+    String videoPath, {
+    bool includePresentationAspect = false,
+  }) async {
     _ensureInputPathExists(videoPath);
     final result = await _invokeMap('getVideoInfo', {
       'videoPath': videoPath,
+      if (includePresentationAspect) 'includePresentationAspect': true,
     }, operation: 'inspect video');
     return NativeVideoInfo.fromMap(result);
   }
@@ -661,6 +864,29 @@ class NativeVideoEditor {
     }
   }
 
+  static void _validateSlideshowPlacement(
+    SlideshowItem item,
+    String outputPath,
+  ) {
+    if (item.backgroundPath case final path?) {
+      _ensureInputPathExists(path);
+      _validateOutputPath(inputPath: path, outputPath: outputPath);
+    }
+    if (item.scale case final scale?) {
+      if (!scale.isFinite || scale <= 0) {
+        throw ArgumentError('Video scale must be finite and positive');
+      }
+    }
+    if (item.displayAspect case final aspect?) {
+      if (!aspect.isFinite || aspect <= 0) {
+        throw ArgumentError('Video display aspect must be finite and positive');
+      }
+    }
+    if (item.motion?.hold?.isNegative ?? false) {
+      throw ArgumentError('Photo motion hold must not be negative');
+    }
+  }
+
   static void _validateSlideshowRequest(SlideshowExportRequest request) {
     if (request.items.isEmpty) {
       throw ArgumentError.value(request.items, 'items', 'is empty');
@@ -677,10 +903,18 @@ class NativeVideoEditor {
     if (request.crossfade.isNegative) {
       throw ArgumentError.value(request.crossfade, 'crossfade', 'is negative');
     }
+    if (request.videoBitrate <= 0) {
+      throw ArgumentError.value(
+        request.videoBitrate,
+        'videoBitrate',
+        'must be positive',
+      );
+    }
     _ensureOutputDirectoryExists(request.outputPath);
     for (final item in request.items) {
       _ensureInputPathExists(item.path);
       _validateOutputPath(inputPath: item.path, outputPath: request.outputPath);
+      _validateSlideshowPlacement(item, request.outputPath);
       if (item.type == SlideshowItemType.photo) {
         final duration = item.duration!;
         final motion = item.motion!;
@@ -701,6 +935,21 @@ class NativeVideoEditor {
           throw ArgumentError('Photo motion must use finite positive scales');
         }
       }
+      final maxDuration = item.maxDuration;
+      if (maxDuration != null &&
+          (maxDuration <= Duration.zero || request.crossfade > maxDuration)) {
+        throw ArgumentError('Video clips must exceed the crossfade');
+      }
+    }
+    if (request.endingPath case final String endingPath) {
+      if (request.items.last.type != SlideshowItemType.photo) {
+        throw ArgumentError('A slideshow ending requires a final photo');
+      }
+      _ensureInputPathExists(endingPath);
+      _validateOutputPath(
+        inputPath: endingPath,
+        outputPath: request.outputPath,
+      );
     }
     final music = request.music;
     if (music != null) {
@@ -709,8 +958,13 @@ class NativeVideoEditor {
         inputPath: music.path,
         outputPath: request.outputPath,
       );
-      if (music.fadeIn.isNegative || music.fadeOut.isNegative) {
+      if (music.fadeIn.isNegative ||
+          music.fadeOut.isNegative ||
+          music.duckFade.isNegative) {
         throw ArgumentError('Music fades must not be negative');
+      }
+      if (!(music.duckedVolume >= 0 && music.duckedVolume <= 1)) {
+        throw ArgumentError('Ducked music volume must be between 0 and 1');
       }
     }
   }

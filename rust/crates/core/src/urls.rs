@@ -9,3 +9,17 @@ pub(crate) fn api_url(origin: &str, path: &str) -> String {
         path.trim_start_matches('/')
     )
 }
+
+pub fn normalize_api_origin(server: &str) -> Option<String> {
+    let url = reqwest::Url::parse(server).ok()?;
+    if !matches!(url.scheme(), "https" | "http")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(url.as_str().trim_end_matches('/').to_owned())
+}

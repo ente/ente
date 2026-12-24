@@ -1,8 +1,8 @@
 import "dart:async";
 
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart';
 import 'package:photos/core/event_bus.dart';
 import "package:photos/events/collection_meta_event.dart";
@@ -11,12 +11,15 @@ import "package:photos/events/files_updated_event.dart";
 import 'package:photos/events/force_reload_home_gallery_event.dart';
 import 'package:photos/models/collection/collection.dart';
 import 'package:photos/models/file/file.dart';
+import "package:photos/models/file/file_sort_order.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import 'package:photos/service_locator.dart' show librarySharingService;
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/file_magic_service.dart';
+import 'package:photos/services/search_service.dart';
 import 'package:photos/ui/common/progress_dialog.dart';
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/models/button_type.dart';
@@ -188,13 +191,12 @@ Future<bool> prepareSharedAlbumsForHiding(
 Future<void> changeSortOrder(
   BuildContext context,
   Collection collection,
-  bool sortedInAscOrder,
+  FileSortOrder sortOrder,
 ) async {
   try {
-    final Map<String, dynamic> update = {"asc": sortedInAscOrder};
     await CollectionsService.instance.updatePublicMagicMetadata(
       collection,
-      update,
+      sortOrder.metadata,
     );
     Bus.instance.fire(
       CollectionMetaEvent(collection.id, CollectionMetaEventType.sortChanged),
@@ -311,10 +313,10 @@ Future<void> changeAlbumDescription(
 
 Future<bool> editTime(
   BuildContext context,
-  Map<EnteFile, int> filesToEditedTimes,
+  Map<EnteFile, DateTime> filesToWallClocks,
 ) async {
   try {
-    final files = filesToEditedTimes.keys
+    final files = filesToWallClocks.keys
         .where((file) => file.uploadedFileID != null)
         .toList();
     if (files.isEmpty) {
@@ -322,15 +324,13 @@ Future<bool> editTime(
       return false;
     }
     final fileIdToTimeUpdate = <int, Map<String, dynamic>>{};
-    for (final entry in filesToEditedTimes.entries) {
+    for (final entry in filesToWallClocks.entries) {
       final file = entry.key;
       if (file.uploadedFileID == null) continue;
-      final editedTime = entry.value;
+      final wallClock = entry.value;
       fileIdToTimeUpdate[file.uploadedFileID!] = {
-        editTimeKey: editedTime,
-        dateTimeKey: formatPubMagicDateTime(
-          DateTime.fromMicrosecondsSinceEpoch(editedTime),
-        ),
+        editTimeKey: localFieldsOf(wallClock).microsecondsSinceEpoch,
+        dateTimeKey: formatPubMagicDateTime(wallClock),
       };
     }
 
@@ -342,10 +342,10 @@ Future<bool> editTime(
         null,
         metadataUpdateMap: fileIdToTimeUpdate,
       );
-      if (_shouldReloadGallery(editTimeKey)) {
-        Bus.instance.fire(
-          ForceReloadHomeGalleryEvent("FileMetadataChange-$editTimeKey"),
-        );
+      for (final file in files) {
+        if (file.localDateTime != null) {
+          file.localDateTime = file.metadataWallClock;
+        }
       }
       await dialog.hide();
       if (context.mounted) {
@@ -355,6 +355,13 @@ Future<bool> editTime(
       _logger.severe("failed to update times $fileIdToTimeUpdate", e, s);
       await dialog.hide();
       rethrow;
+    } finally {
+      SearchService.instance.invalidateFileCaches();
+      if (_shouldReloadGallery(editTimeKey)) {
+        Bus.instance.fire(
+          ForceReloadHomeGalleryEvent("FileMetadataChange-$editTimeKey"),
+        );
+      }
     }
     return true;
   } catch (e) {

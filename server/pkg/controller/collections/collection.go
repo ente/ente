@@ -2,6 +2,8 @@ package collections
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -26,7 +28,7 @@ const (
 )
 
 type CollectionPushNotifier interface {
-	NotifyAlbumShare(ctx context.Context, recipients []int64)
+	NotifyAlbumShare(ctx context.Context, recipients, collectionIDs []int64)
 }
 
 type CollectionController struct {
@@ -50,6 +52,12 @@ type CollectionController struct {
 
 func (c *CollectionController) Create(collection ente.Collection, ownerID int64) (ente.Collection, error) {
 	if err := validateOwnedCollectionKey(collection.EncryptedKey, collection.KeyDecryptionNonce); err != nil {
+		return ente.Collection{}, err
+	}
+	if err := validateKEKCollectionKey(collection.KEKEncryptedKey, collection.KEKKeyDecryptionNonce); err != nil {
+		return ente.Collection{}, err
+	}
+	if err := validateCollectionName(collection.Name, collection.EncryptedName, collection.NameDecryptionNonce); err != nil {
 		return ente.Collection{}, err
 	}
 	// Do not allow uploads before the user has configured key attributes.
@@ -94,7 +102,7 @@ func (c *CollectionController) GetCollection(ctx *gin.Context, userID int64, cID
 	if err != nil {
 		return ente.Collection{}, stacktrace.Propagate(err, "")
 	}
-	collection, err := c.CollectionRepo.WithSharingDetailsForUser(resp.Collection, userID)
+	collection, err := c.CollectionRepo.WithSharingDetailsForUser(resp.Collection, userID, canModerate(*resp.Role))
 	if err != nil {
 		return ente.Collection{}, stacktrace.Propagate(err, "")
 	}
@@ -102,11 +110,28 @@ func (c *CollectionController) GetCollection(ctx *gin.Context, userID int64, cID
 		collection.MagicMetadata = nil
 		collection.PublicURLs = ente.FilterPublicURLsForRole(collection.PublicURLs, *resp.Role)
 	}
+	if collection.Owner.ID != userID {
+		readerPQPublicKey := func() (string, error) { return c.UserRepo.GetPQPublicKey(userID) }
+		if err := shareKeyForReader(&collection, auth.AcceptsPQ(ctx), readerPQPublicKey); err != nil {
+			return ente.Collection{}, stacktrace.Propagate(err, "")
+		}
+	}
 	return collection, nil
 }
 
-func (c *CollectionController) GetFile(ctx *gin.Context, collectionID int64, fileID int64) (*ente.File, error) {
+func (c *CollectionController) GetFile(ctx *gin.Context, collectionID int64, fileID int64, includePending bool) (*ente.File, error) {
 	userID := auth.GetUserID(ctx.Request.Header)
+	resp, err := c.AccessCtrl.GetCollection(ctx, &access.GetCollectionParams{
+		CollectionID: collectionID,
+		ActorUserID:  userID,
+	})
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ente.ErrNotFound) {
+		return nil, stacktrace.Propagate(ente.ErrCollectionNotAccessible, "")
+	}
+	if err != nil {
+		return nil, stacktrace.Propagate(err, "")
+	}
+
 	files, err := c.CollectionRepo.GetFile(collectionID, fileID)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
@@ -114,27 +139,22 @@ func (c *CollectionController) GetFile(ctx *gin.Context, collectionID int64, fil
 	if len(files) == 0 {
 		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
 	}
-	if _, err := c.getCollectionForApp(ctx, collectionID); err != nil {
-		return nil, err
-	}
 
 	file := files[0]
+	if file.IsDeleted || file.Metadata.EncryptedData == "-" {
+		return nil, stacktrace.Propagate(&ente.ErrFileRemovedFromAlbum, "")
+	}
 	if file.OwnerID != userID {
-		cIDs, err := c.CollectionRepo.GetCollectionIDsSharedWithUser(userID)
-		if err != nil {
-			return nil, stacktrace.Propagate(err, "")
-		}
-		if !slices.Contains(cIDs, collectionID) {
-			return nil, stacktrace.Propagate(ente.ErrPermissionDenied, "")
-		}
 		if file.Action != nil && (*file.Action == ente.ActionRemove || *file.Action == ente.ActionDeleteSuggested) {
-			return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
+			return nil, stacktrace.Propagate(&ente.ErrFileRemovedFromAlbum, "")
 		}
 		file.MagicMetadata = nil
 		file.Action = nil
 		file.ActionUserID = nil
 	}
-	if file.IsDeleted {
+	if !isPendingUpload(file) {
+		file.ModerationStatus, file.AnonUserID = nil, nil
+	} else if !includePending || !canModerate(*resp.Role) {
 		return nil, stacktrace.Propagate(&ente.ErrFileNotFoundInAlbum, "")
 	}
 	return &file, nil
@@ -209,10 +229,15 @@ func (c *CollectionController) UpdateMagicMetadata(ctx *gin.Context, request ent
 	}
 	// todo: verify version mismatch later. We are not planning to resync collection on clients,
 	// so ignore that check until then. Ideally, after file size info sync, we should enable
-	err := c.CollectionRepo.UpdateMagicMetadata(ctx, request.ID, request.MagicMetadata, isPublicMetadata)
+	expectedVersion, err := c.CollectionRepo.UpdateMagicMetadata(ctx, request.ID, request.MagicMetadata, isPublicMetadata)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
+	route := "owner_private"
+	if isPublicMetadata {
+		route = "owner_public"
+	}
+	countMagicMetadataVersion(ctx, route, request.MagicMetadata.Version, expectedVersion)
 	return nil
 }
 

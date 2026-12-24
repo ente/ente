@@ -8,17 +8,13 @@ import "package:ente_ui/components/buttons/dynamic_fab.dart";
 import "package:ente_ui/theme/ente_theme.dart";
 import "package:ente_ui/utils/dialog_util.dart";
 import "package:ente_utils/email_util.dart";
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 
 class LoginPasswordVerificationPage extends StatefulWidget {
   final BaseConfiguration config;
-  final SrpAttributes srpAttributes;
-  const LoginPasswordVerificationPage(
-    this.config,
-    this.srpAttributes, {
-    super.key,
-  });
+  final PasswordLogin login;
+  const LoginPasswordVerificationPage(this.config, this.login, {super.key});
 
   @override
   State<LoginPasswordVerificationPage> createState() =>
@@ -33,6 +29,14 @@ class _LoginPasswordVerificationPageState
   String? email;
   bool _passwordVisible = false;
   bool _passwordInFocus = false;
+
+  @override
+  void dispose() {
+    widget.login.dispose();
+    _passwordController.dispose();
+    _passwordFocusNode.dispose();
+    super.dispose();
+  }
 
   Future<void> onPressed() async {
     FocusScope.of(context).unfocus();
@@ -101,9 +105,9 @@ class _LoginPasswordVerificationPageState
     );
     await dialog.show();
     try {
-      await UserService.instance.verifyEmailViaPassword(
+      await UserService.instance.loginWithPassword(
         context.mounted ? context : null,
-        widget.srpAttributes,
+        widget.login,
         password,
         dialog,
       );
@@ -114,6 +118,7 @@ class _LoginPasswordVerificationPageState
       }
 
       if (e == const AccountsError.keyDerivation()) {
+        _logger.severe('Password verification failed', e, s);
         final result = await showAlertBottomSheet<bool>(
           context,
           title: context.strings.recreatePasswordTitle,

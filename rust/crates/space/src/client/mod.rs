@@ -1,6 +1,5 @@
 mod assets;
 mod comments;
-mod entity_keys;
 mod friends;
 mod keys;
 mod links;
@@ -9,8 +8,10 @@ mod messages;
 mod notifications;
 mod pokes;
 mod posts;
+mod pq;
 mod profiles;
 mod reactions;
+mod upgrade;
 
 #[cfg(test)]
 mod test_support;
@@ -20,7 +21,7 @@ mod tests;
 use std::{
     cmp::Reverse,
     collections::BTreeMap,
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 pub use links::SpaceLinkCtx;
@@ -28,7 +29,7 @@ use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,
-    encrypt_secretbox_payload, generate_key, generate_keypair, open_with_keypair,
+    encrypt_secretbox_payload, generate_key, generate_keypair,
 };
 use crate::error::{Error, Result};
 use crate::models::{
@@ -41,7 +42,7 @@ use crate::transport::{
 };
 use ente_core::{
     b64,
-    crypto::SecretVec,
+    crypto::{Key, SecretVec, hpke},
     http::{self, Api, ApiConfig, Auth, Http},
 };
 const UPLOAD_PURPOSE_AVATAR: &str = "avatar";
@@ -105,11 +106,13 @@ pub(crate) struct ResolvedSpaceAccess {
 pub(crate) struct ResolvedOwnedSpaceAccess {
     space_key: Vec<u8>,
     key_version: i32,
+    pq: bool,
 }
 
 pub(crate) struct SpaceIdentity {
     public_key: Vec<u8>,
     secret_key: SecretVec,
+    pq_secret_key: Option<Arc<hpke::SecretKey>>,
 }
 
 impl Clone for SpaceIdentity {
@@ -117,6 +120,7 @@ impl Clone for SpaceIdentity {
         Self {
             public_key: self.public_key.clone(),
             secret_key: SecretVec::new(self.secret_key.to_vec()),
+            pq_secret_key: self.pq_secret_key.clone(),
         }
     }
 }
@@ -127,6 +131,7 @@ pub struct AccountSpaceCtx {
     space_identity_cache: Mutex<BTreeMap<String, SpaceIdentity>>,
     owned_spaces_cache: Mutex<Option<Vec<SpaceKeyResponse>>>,
     friend_shares_cache: Mutex<BTreeMap<String, Vec<DecryptedFriendShare>>>,
+    old_space_keys: Mutex<BTreeMap<(String, i32), Vec<u8>>>,
 }
 
 impl AccountSpaceCtx {
@@ -145,6 +150,7 @@ impl AccountSpaceCtx {
             space_identity_cache: Mutex::new(BTreeMap::new()),
             owned_spaces_cache: Mutex::new(input.initial_owned_spaces),
             friend_shares_cache: Mutex::new(BTreeMap::new()),
+            old_space_keys: Mutex::default(),
         })
     }
 
@@ -154,14 +160,6 @@ impl AccountSpaceCtx {
 
     pub fn space_root_key(&self) -> &[u8] {
         &self.space_root_key
-    }
-
-    pub fn get_space_root_key(&self) -> Result<Option<Vec<u8>>> {
-        Ok(Some(self.space_root_key.to_vec()))
-    }
-
-    pub fn get_or_create_space_root_key(&self) -> Result<Vec<u8>> {
-        Ok(self.space_root_key.to_vec())
     }
 
     pub async fn list_owned_spaces(&self) -> Result<Vec<SpaceKeyResponse>> {
@@ -207,6 +205,7 @@ impl AccountSpaceCtx {
         Ok(SpaceIdentity {
             public_key,
             secret_key: SecretVec::new(secret_key),
+            pq_secret_key: self.open_pq_secret_key(space)?,
         })
     }
 
@@ -240,12 +239,13 @@ impl AccountSpaceCtx {
         space_id: &str,
         share: &FriendShareResponse,
     ) -> Result<DecryptedFriendShare> {
-        let identity = self.space_identity_for(space_id).await?;
-        let ciphertext = b64::decode(&share.friend_sealed_space_key)?;
-        if ciphertext.is_empty() {
+        if share.friend_sealed_space_key.is_empty() {
             return Err(Error::MissingFriendSealedSpaceKey);
         }
-        let space_key = open_with_keypair(&ciphertext, &identity.public_key, &identity.secret_key)?;
+        let info = pq::friend_key_info(&share.space_id, share.key_version);
+        let space_key = self
+            .open_sealed(space_id, &share.friend_sealed_space_key, &info)
+            .await?;
         Ok(DecryptedFriendShare {
             friend: share.friend.clone(),
             space_id: share.space_id.clone(),
@@ -258,10 +258,7 @@ impl AccountSpaceCtx {
     pub(crate) async fn profile_space_access(
         &self,
         space_id: &str,
-    ) -> Result<(SpaceKeyResponse, Vec<u8>)> {
-        let space_root_key = self
-            .get_space_root_key()?
-            .ok_or_else(|| Error::InvalidInput("space root key is missing".into()))?;
+    ) -> Result<ResolvedOwnedSpaceAccess> {
         let space_id = space_id.trim();
         if space_id.is_empty() {
             return Err(Error::InvalidInput("space id is required".into()));
@@ -274,9 +271,7 @@ impl AccountSpaceCtx {
             .ok_or_else(|| {
                 Error::InvalidInput(format!("space {space_id} is not owned by the account"))
             })?;
-        let packed = b64::decode(&space.root_wrapped_space_key)?;
-        let space_key = decrypt_secretbox_payload(&space_root_key, &packed)?;
-        Ok((space, space_key))
+        self.open_owner_key(&space)
     }
 
     pub async fn resolve_owned_space_key(&self, space_id: &str) -> Result<Option<Vec<u8>>> {
@@ -331,17 +326,27 @@ impl AccountSpaceCtx {
         profile: &[u8],
         referred_by_space_id: Option<&str>,
     ) -> Result<CreatedSpace> {
-        let space_root_key = self.get_or_create_space_root_key()?;
-        let root_wrapped_space_key =
-            b64::encode(&encrypt_secretbox_payload(&space_root_key, space_key)?);
+        let space_root_key = self.space_root_key();
+        let owner_lock = if pq::PQ_ONLY {
+            self.owner_lock(1)?
+        } else {
+            Key::try_from_slice(space_root_key)?
+        };
+        let root_wrapped_space_key = b64::encode(&encrypt_secretbox_payload(
+            owner_lock.as_bytes(),
+            space_key,
+        )?);
         let (public_key, secret_key) = generate_keypair()?;
-        let encrypted_secret_key = encrypt_secretbox_payload(&space_root_key, &secret_key)?;
+        let encrypted_secret_key = encrypt_secretbox_payload(space_root_key, &secret_key)?;
+        let pq_secret_key = hpke::SecretKey::generate();
         let encrypted_profile = b64::encode(&encrypt_secretbox_payload(space_key, profile)?);
         let request = CreateSpaceRequest {
             space_slug: space_slug.to_owned(),
             root_wrapped_space_key: root_wrapped_space_key.clone(),
             public_key: b64::encode(&public_key),
             encrypted_secret_key: b64::encode(&encrypted_secret_key),
+            pq_public_key: b64::encode(pq_secret_key.public_key().as_bytes()),
+            pq_encrypted_secret_key: self.lock_pq_secret_key(&pq_secret_key)?,
             encrypted_profile: encrypted_profile.clone(),
             referred_by_space_id: referred_by_space_id.map(str::to_owned),
         };
@@ -362,6 +367,7 @@ impl AccountSpaceCtx {
             root_wrapped_space_key: root_wrapped_space_key.clone(),
             public_key: request.public_key.clone(),
             encrypted_secret_key: request.encrypted_secret_key.clone(),
+            pq_encrypted_secret_key: response.pq_encrypted_secret_key.clone(),
             encrypted_profile: encrypted_profile.clone(),
             key_version: response.key_version,
         })?;
@@ -370,6 +376,7 @@ impl AccountSpaceCtx {
             SpaceIdentity {
                 public_key,
                 secret_key: SecretVec::new(secret_key),
+                pq_secret_key: self.open_pq_secret_key(&response)?,
             },
         );
         Ok(CreatedSpace {
@@ -439,19 +446,11 @@ impl AccountSpaceCtx {
         &self,
         space_id: &str,
     ) -> Result<Option<ResolvedOwnedSpaceAccess>> {
-        let Some(space_root_key) = self.get_space_root_key()? else {
-            return Ok(None);
-        };
         let spaces = self.list_owned_spaces_cached().await?;
         let Some(record) = spaces.into_iter().find(|value| value.space_id == space_id) else {
             return Ok(None);
         };
-        let packed = b64::decode(&record.root_wrapped_space_key)?;
-        let space_key = decrypt_secretbox_payload(&space_root_key, &packed)?;
-        Ok(Some(ResolvedOwnedSpaceAccess {
-            space_key,
-            key_version: record.key_version,
-        }))
+        Ok(Some(self.open_owner_key(&record)?))
     }
 
     pub(crate) async fn resolve_shared_space_access(
@@ -512,18 +511,8 @@ impl AccountSpaceCtx {
         space_id: &str,
         version: Option<i32>,
     ) -> Result<Option<Vec<u8>>> {
-        let Some(mut access) = self.resolve_space_access(space_id).await? else {
-            return Ok(None);
-        };
-        let target_version = version.unwrap_or(access.key_version);
-        access = self
-            .refresh_owned_access_for_version(space_id, target_version, access)
-            .await?;
-        if target_version == access.key_version {
-            return Ok(Some(access.space_key));
-        }
-        let history = self.build_space_key_history_for_space(space_id).await?;
-        Ok(history.get(&target_version).cloned())
+        self.resolve_space_key_for_version_for_viewer(space_id, None, version)
+            .await
     }
 
     pub async fn resolve_space_key_for_version_for_viewer(
@@ -549,10 +538,21 @@ impl AccountSpaceCtx {
         if target_version == access.key_version {
             return Ok(Some(access.space_key));
         }
+        if target_version > access.key_version {
+            return Ok(None);
+        }
+        let wanted = (space_id.to_owned(), target_version);
+        if let Some(key) = cache_lock(&self.old_space_keys, "old space keys")?.get(&wanted) {
+            return Ok(Some(key.clone()));
+        }
         let history = self
             .build_space_key_history_for_space_for_viewer(space_id, viewer_space_id)
             .await?;
-        Ok(history.get(&target_version).cloned())
+        let mut old_keys = cache_lock(&self.old_space_keys, "old space keys")?;
+        for (version, key) in history {
+            old_keys.insert((space_id.to_owned(), version), key);
+        }
+        Ok(old_keys.get(&wanted).cloned())
     }
 
     async fn refresh_owned_access_for_version(
@@ -571,6 +571,8 @@ impl AccountSpaceCtx {
             return Ok(access);
         }
         self.refresh_owned_spaces().await?;
+        cache_lock(&self.space_identity_cache, "space identity")?.clear();
+        self.clear_friend_share_cache()?;
         self.resolve_owned_space_access(space_id)
             .await?
             .ok_or_else(|| {
@@ -713,10 +715,10 @@ fn ensure_post_objects_supported(objects: &[PostObjectPayload], post_key: &[u8])
                 || metadata.media_type.as_deref() != Some("video/mp4")
                 || !metadata
                     .duration_ms
-                    .is_some_and(|duration| (1..=10_000).contains(&duration))
+                    .is_some_and(|duration| (1..=20_000).contains(&duration))
             {
                 return Err(Error::InvalidInput(
-                    "Videos must be MP4 and at most 10 seconds".into(),
+                    "Videos must be MP4 and at most 20 seconds".into(),
                 ));
             }
         }

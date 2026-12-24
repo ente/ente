@@ -84,6 +84,11 @@ func TestErrorLogsWarnForExpectedClientErrors(t *testing.T) {
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
+			name:       "invalid app",
+			err:        ente.ErrInvalidApp,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
 			name:       "request body too large",
 			err:        &http.MaxBytesError{Limit: 4 << 20},
 			wantStatus: http.StatusRequestEntityTooLarge,
@@ -105,6 +110,29 @@ func TestErrorLogsWarnForExpectedClientErrors(t *testing.T) {
 			require.NotNil(t, entry)
 			require.Equal(t, log.WarnLevel, entry.Level)
 			require.Equal(t, "Request failed", entry.Message)
+		})
+	}
+}
+
+func TestErrorReportsCodesForIncorrectVerificationCodes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, tt := range []struct {
+		err  error
+		code ente.ErrorCode
+	}{
+		{err: ente.ErrIncorrectOTT, code: ente.IncorrectOTT},
+		{err: ente.ErrIncorrectTOTP, code: ente.IncorrectTOTP},
+	} {
+		t.Run(string(tt.code), func(t *testing.T) {
+			recorder, ctx := testContext()
+
+			Error(ctx, stacktrace.Propagate(stacktrace.Propagate(tt.err, ""), ""))
+
+			require.Equal(t, http.StatusUnauthorized, recorder.Code)
+			var body ente.ApiError
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+			require.Equal(t, tt.code, body.Code)
 		})
 	}
 }

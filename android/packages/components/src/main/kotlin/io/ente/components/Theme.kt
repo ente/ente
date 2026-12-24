@@ -1,6 +1,10 @@
 package io.ente.components
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -21,11 +25,18 @@ public enum class EnteApp {
     Locker,
 }
 
+public enum class ThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
 @Immutable
 public class Palette
 internal constructor(
     public val isDark: Boolean,
     public val primary: Color,
+    public val onPrimary: Color,
     public val primarySurface: Color,
     public val primaryDark: Color,
     public val primaryDarker: Color,
@@ -35,6 +46,7 @@ internal constructor(
     public val disabledText: Color,
     public val reverseText: Color,
     public val background: Color,
+    public val inverseBackground: Color,
     public val surface: Color,
     public val fill: Color,
     public val fillDarker: Color,
@@ -57,12 +69,14 @@ public object EnteSpacing {
     public val md: Dp = 12.dp
     public val lg: Dp = 16.dp
     public val xl: Dp = 20.dp
+    public val xxl: Dp = 24.dp
 }
 
 public object EnteRadius {
     public val medium: Dp = 12.dp
     public val large: Dp = 16.dp
     public val button: Dp = 20.dp
+    public val extraLarge: Dp = 28.dp
 }
 
 public object EnteMotion {
@@ -73,56 +87,151 @@ public object EnteTypography {
     public val display2: TextStyle =
         TextStyle(
             fontFamily = EnteFontFamily.outfit,
-            fontSize = 24.sp,
+            fontSize = 34.sp,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = 32.sp,
+            lineHeight = 40.sp,
         )
     public val body: TextStyle =
         TextStyle(
             fontFamily = EnteFontFamily.inter,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 20.sp,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Normal,
+            lineHeight = 24.sp,
         )
     public val bodyBold: TextStyle = body.copy(fontWeight = FontWeight.SemiBold)
-    public val heading2: TextStyle = bodyBold.copy(fontSize = 18.sp, lineHeight = 24.sp)
-    public val mini: TextStyle = body.copy(fontSize = 12.sp, lineHeight = 16.sp)
+    public val heading2: TextStyle = bodyBold.copy(fontSize = 20.sp, lineHeight = 28.sp)
+    public val mini: TextStyle = body.copy(fontSize = 13.sp, lineHeight = 18.sp)
     public val avatarExtraSmall: TextStyle = body.copy(fontSize = 8.sp, lineHeight = 15.sp)
     public val avatarSmall: TextStyle = body.copy(fontSize = 10.sp, lineHeight = 15.sp)
+
+    internal val material =
+        Typography().run {
+            val inter = EnteFontFamily.inter
+            copy(
+                displayLarge = displayLarge.copy(fontFamily = inter),
+                displayMedium = displayMedium.copy(fontFamily = inter),
+                displaySmall = displaySmall.copy(fontFamily = inter),
+                headlineLarge = headlineLarge.copy(fontFamily = inter),
+                headlineMedium = headlineMedium.copy(fontFamily = inter),
+                headlineSmall = headlineSmall.copy(fontFamily = inter),
+                titleLarge = titleLarge.copy(fontFamily = inter),
+                titleMedium = heading2,
+                titleSmall = bodyBold,
+                bodyLarge = body,
+                bodyMedium = body,
+                bodySmall = mini,
+                labelLarge = bodyBold,
+                labelMedium = mini,
+                labelSmall = labelSmall.copy(fontFamily = inter),
+            )
+        }
 }
 
 @Composable
 public fun EnteTheme(
-    app: EnteApp = EnteApp.Photos,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    app: EnteApp,
+    mode: ThemeMode = ThemeMode.System,
     content: @Composable () -> Unit,
 ) {
-    val palette = remember(app, darkTheme) { palette(app, darkTheme) }
-    CompositionLocalProvider(LocalEntePalette provides palette, content = content)
+    val dark =
+        when (mode) {
+            ThemeMode.System -> isSystemInDarkTheme()
+            ThemeMode.Light -> false
+            ThemeMode.Dark -> true
+        }
+    val palette = remember(app, dark) { palette(app, dark) }
+    val scheme = remember(palette) { palette.colorScheme() }
+    CompositionLocalProvider(
+        LocalEntePalette provides palette,
+        LocalContentColor provides palette.text,
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = EnteTypography.material, content = content)
+    }
 }
 
-private fun palette(app: EnteApp, dark: Boolean): Palette {
-    val (primary, primaryDarker) =
-        when (app) {
-            EnteApp.Photos -> Color(0xFF08C225) to Color(0xFF057C18)
-            EnteApp.Auth -> Color(0xFF9610D6) to Color(0xFF5D0884)
-            EnteApp.Locker -> Color(0xFF1071FF) to Color(0xFF0B4CAD)
-        }
-    return Palette(
+private fun Palette.colorScheme(): ColorScheme =
+    ColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primarySurface,
+        onPrimaryContainer = text,
+        inversePrimary = primary,
+        secondary = fill,
+        onSecondary = text,
+        secondaryContainer = primarySurface,
+        onSecondaryContainer = text,
+        tertiary = primary,
+        onTertiary = onPrimary,
+        tertiaryContainer = primarySurface,
+        onTertiaryContainer = text,
+        background = background,
+        onBackground = text,
+        surface = surface,
+        onSurface = text,
+        surfaceVariant = fill,
+        onSurfaceVariant = mutedText,
+        surfaceTint = surface,
+        inverseSurface = inverseBackground,
+        inverseOnSurface = reverseText,
+        error = danger,
+        onError = reverseText,
+        errorContainer = dangerDarker,
+        onErrorContainer = Color.White,
+        outline = border,
+        outlineVariant = faintBorder,
+        scrim = Color.Black,
+        surfaceBright = if (isDark) fillDarkest else surface,
+        surfaceDim = if (isDark) background else fillDarker,
+        surfaceContainerLowest = if (isDark) fill else surface,
+        surfaceContainerLow = background,
+        surfaceContainer = surface,
+        surfaceContainerHigh = surface,
+        surfaceContainerHighest = if (isDark) fillDarkest else fill,
+    )
+
+private fun palette(app: EnteApp, dark: Boolean): Palette =
+    when (app) {
+        EnteApp.Photos ->
+            palette(
+                dark,
+                primary = Color(if (dark) 0xFF08C225 else 0xFF057C18),
+                onPrimary = if (dark) Color.Black else Color.White,
+                primarySurface = Color(if (dark) 0xFF1C4122 else 0xFFDDEEDF),
+                primaryDark = Color(0xFF069D1E),
+                primaryDarker = Color(0xFF057C18),
+            )
+        EnteApp.Auth ->
+            palette(
+                dark,
+                primary = Color(0xFF9610D6),
+                primarySurface = Color(if (dark) 0xFF271C32 else 0xFFF4E7FC),
+                primaryDark = Color(0xFF7A0CAE),
+                primaryDarker = Color(0xFF5D0884),
+            )
+        EnteApp.Locker ->
+            palette(
+                dark,
+                primary = Color(0xFF1071FF),
+                primarySurface = Color(if (dark) 0xFF292929 else 0xFFE7EFFA),
+                primaryDark = Color(0xFF0E5FD9),
+                primaryDarker = Color(0xFF0B4CAD),
+            )
+    }
+
+private fun palette(
+    dark: Boolean,
+    primary: Color,
+    primarySurface: Color,
+    primaryDark: Color,
+    primaryDarker: Color,
+    onPrimary: Color = Color.White,
+) =
+    Palette(
         isDark = dark,
         primary = primary,
-        primarySurface =
-            when (app) {
-                EnteApp.Photos -> Color(if (dark) 0xFF292929 else 0xFFDDEEDF)
-                EnteApp.Auth -> Color(if (dark) 0xFF271C32 else 0xFFF4E7FC)
-                EnteApp.Locker -> Color(if (dark) 0xFF292929 else 0xFFE7EFFA)
-            },
-        primaryDark =
-            when (app) {
-                EnteApp.Photos -> Color(0xFF069D1E)
-                EnteApp.Auth -> Color(0xFF7A0CAE)
-                EnteApp.Locker -> Color(0xFF0E5FD9)
-            },
+        onPrimary = onPrimary,
+        primarySurface = primarySurface,
+        primaryDark = primaryDark,
         primaryDarker = primaryDarker,
         text = if (dark) Color.White else Color.Black,
         mutedText = Color(if (dark) 0xFF999999 else 0xFF666666),
@@ -130,6 +239,7 @@ private fun palette(app: EnteApp, dark: Boolean): Palette {
         disabledText = Color(if (dark) 0xFF414141 else 0xFFD6D6D6),
         reverseText = if (dark) Color.Black else Color.White,
         background = Color(if (dark) 0xFF161616 else 0xFFF4F4F4),
+        inverseBackground = Color(if (dark) 0xFFF4F4F4 else 0xFF161616),
         surface = Color(if (dark) 0xFF212121 else 0xFFFFFFFF),
         fill = Color(if (dark) 0xFF0A0A0A else 0xFFEAEAEA),
         fillDarker = Color(if (dark) 0xFF141414 else 0xFFDEDEDE),
@@ -141,4 +251,3 @@ private fun palette(app: EnteApp, dark: Boolean): Palette {
         caution = Color(0xFFF08A1E),
         information = Color(0xFF1071FF),
     )
-}

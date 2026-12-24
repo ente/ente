@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import "package:adaptive_theme/adaptive_theme.dart";
-import "package:computer/computer.dart";
-import "package:ente_account_deletion/account_deletion.dart";
+import "package:ente_account_settings/account_settings.dart";
 import "package:ente_components/ente_components.dart" as components;
 import 'package:ente_crypto/ente_crypto.dart';
 import "package:ente_crypto_api/ente_crypto_api.dart" show registerCryptoApi;
@@ -15,12 +14,12 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/theme/theme_config.dart" as ente_ui;
 import 'package:flutter/foundation.dart';
 import "package:flutter/gestures.dart";
-import 'package:flutter/material.dart';
 import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
 import "package:flutter_displaymode/flutter_displaymode.dart";
 import "package:intl/date_symbol_data_local.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:media_extension/media_extension_action_types.dart";
 import "package:media_kit/media_kit.dart";
 import "package:package_info_plus/package_info_plus.dart";
@@ -29,7 +28,6 @@ import 'package:photos/app.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/core/error-reporting/super_logging.dart';
-import 'package:photos/core/errors.dart';
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/core/network/network.dart';
 import 'package:photos/db/files_db.dart';
@@ -66,16 +64,23 @@ import "package:photos/services/sync/sync_service.dart";
 import "package:photos/services/video_preview_service.dart";
 import "package:photos/src/rust/api/log.dart" as photos_rust_log;
 import "package:photos/src/rust/frb_generated.dart";
+import "package:photos/ui/common/offscreen_widget_tree.dart";
 import 'package:photos/ui/wallpaper/wallpaper_page.dart';
 import "package:photos/utils/bg_task_utils.dart";
 import "package:photos/utils/device_info.dart";
 import "package:photos/utils/email_util.dart";
 import "package:photos/utils/intent_util.dart";
 import "package:photos/utils/photos_crypto_api_adapter.dart";
+import "package:photos/utils/share_prepare.dart";
 import 'package:rive/rive.dart' as rive;
 import 'package:shared_preferences/shared_preferences.dart';
+import "package:worker_pool/worker_pool.dart";
 
 final _logger = Logger("main");
+
+void _onWorkerPoolError(Object error, StackTrace stack) {
+  _logger.severe("WorkerPool error", error, stack);
+}
 
 const kHeartBeatFrequency = Duration(seconds: 1);
 const kFGSyncFrequency = Duration(minutes: 5);
@@ -108,7 +113,7 @@ Future<void> wallpaperMain() => runWallpaperApp();
 
 void main() async {
   debugRepaintRainbowEnabled = false;
-  WidgetsFlutterBinding.ensureInitialized();
+  OffscreenTreeBinding.ensureInitialized();
   await configureStoreKit();
   ente_ui.AppThemeConfig.initialize(ente_ui.EnteApp.photos);
   await initIsIPad();
@@ -177,26 +182,23 @@ Future<void> _runInForeground(
               context.strings.authToViewYourMemories,
           onLogout: (context) => UserService.instance.logout(context),
         ),
-        enabled:
-            await LockScreenSettings.instance.shouldShowLockScreen(
-              isAppLaunch: true,
-            ) ||
-            localSettings.isOnGuestView(),
+        forceLockOnLaunch: localSettings.isOnGuestView,
         onUnlock: () {
           unawaited(localSettings.setOnGuestView(false));
           Bus.instance.fire(GuestViewEvent(false, false));
         },
         locale: locale,
         supportedLocales: appSupportedLocales,
-        localizationsDelegates: const [
-          ...StringsLocalizations.localizationsDelegates,
-        ],
+        localizationsDelegates: StringsLocalizations.localizationsDelegates,
         localeListResolutionCallback: localResolutionCallBack,
         lightTheme: lightThemeData,
         darkTheme: darkThemeData,
         savedThemeMode: _themeMode(savedThemeMode),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(localDateTimeBackfill.scheduleIfNeeded());
+    });
     if (isPickerStartup) {
       return;
     }
@@ -308,6 +310,7 @@ Future<void> _runMinimally(
 ) async {
   try {
     if (shouldStop?.call() ?? false) return;
+    await initializeDateFormatting();
     final PackageInfo packageInfo = await PackageInfo.fromPlatform();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await _scheduleHeartBeat(prefs, true);
@@ -324,7 +327,6 @@ Future<void> _runMinimally(
       NetworkClient.instance.downloadDio,
       packageInfo,
     );
-    MLDataDB.initialize(preferRust: flagService.rustMlDb);
     NotificationService.instance.init(prefs);
 
     _logger.info("(for debugging) Configuration init $tlog");
@@ -336,7 +338,9 @@ Future<void> _runMinimally(
       'init via: WorkManager $tlog',
     );
 
-    await Computer.shared().turnOn(workersCount: 4);
+    if (shouldStop?.call() ?? false) return;
+    WorkerPool.shared.onError = _onWorkerPoolError;
+    await WorkerPool.shared.start(workers: 4);
     CryptoUtil.init();
 
     // Initialize early so thermal/battery listeners can warm up while the
@@ -355,6 +359,7 @@ Future<void> _runMinimally(
     await SyncService.instance.init(prefs);
     _isSyncInitialized = true;
 
+    AccountSettings.instance.init(host: Configuration.instance);
     await UserService.instance.init();
     SocialNotificationCoordinator.instance.init(prefs);
     await NotificationService.instance.initializeForBackground();
@@ -367,9 +372,6 @@ Future<void> _runMinimally(
     _logger.info("[BG TASK] sync completed");
 
     if (shouldStop?.call() ?? false) return;
-    _logger.info("[BG TASK] locale fetch");
-    final locale = await getLocale();
-    await initializeDateFormatting(locale?.languageCode ?? "en");
     _logger.info("[BG TASK] home widget sync");
     if (!isLocalGalleryMode && hasGrantedMLConsent) {
       try {
@@ -421,6 +423,8 @@ Future<void> _runMinimally(
             maxFilesToIndex: BgTaskUtils.isRefreshTask(taskId) ? 100 : null,
             control: mlRunControl,
             lockWait: mlLockWait,
+            allowFaceRegroup:
+                Platform.isAndroid && BgTaskUtils.isProcessingTask(taskId),
           );
           _logger.info("[BG TASK] ML run disposition: ${disposition.name}");
         } finally {
@@ -447,6 +451,7 @@ Future<void> _init(
   ForegroundStartupMode startupMode = ForegroundStartupMode.normal,
 }) async {
   try {
+    await initializeDateFormatting();
     bool initComplete = false;
     final isPickerStartup =
         !isBackground && startupMode == ForegroundStartupMode.picker;
@@ -481,7 +486,12 @@ Future<void> _init(
     } else {
       AppLifecycleService.instance.onAppInForeground('init via: $via $tlog');
     }
-    Computer.shared().turnOn(workersCount: 4).ignore();
+    WorkerPool.shared.onError = _onWorkerPoolError;
+    unawaited(
+      WorkerPool.shared.start(workers: 4).catchError((Object e, StackTrace s) {
+        _logger.severe("WorkerPool start failed", e, s);
+      }),
+    );
     CryptoUtil.init();
 
     _logger.info("NetworkClient init $tlog");
@@ -499,7 +509,6 @@ Future<void> _init(
     if (!isBackground) {
       await localSettings.migrateGalleryLayoutPreferences();
     }
-    MLDataDB.initialize(preferRust: flagService.rustMlDb);
 
     _logger.info("Configuration init $tlog");
     await Configuration.instance.init(preferences);
@@ -509,12 +518,10 @@ Future<void> _init(
     registerCryptoApi(const PhotosCryptoApiAdapter());
     await LockScreenSettings.instance.init(
       Configuration.instance,
-      useLegacyHashFallback: true,
-      hasOptedForOfflineMode: isLocalGalleryMode,
       appLogoAsset: 'assets/ente-branding.svg',
       appLogoHeight: 18,
     );
-    AccountDeletionSettings.instance.init(host: Configuration.instance);
+    AccountSettings.instance.init(host: Configuration.instance);
 
     await MemoryShareService.instance.init();
 
@@ -593,7 +600,10 @@ Future<void> _init(
       unawaited(_warmContactsCacheInBackground());
     }
     unawaited(removeRewind2025Leftovers(preferences));
-    if (!isBackground) rewindService.scheduleRefresh();
+    if (!isBackground) {
+      unawaited(cleanupStaleShareCleanBatches());
+      rewindService.scheduleRefresh();
+    }
     logLocalSettings();
     initComplete = true;
     _stopHearBeat = true;
@@ -693,9 +703,7 @@ Future<void> _sync(String caller) async {
   try {
     await SyncService.instance.sync();
   } catch (e, s) {
-    if (!isHandledSyncError(e)) {
-      _logger.warning("Sync error", e, s);
-    }
+    _logger.warning("Sync error", e, s);
   }
 }
 

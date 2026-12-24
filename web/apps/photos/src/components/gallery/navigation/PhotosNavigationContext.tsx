@@ -30,11 +30,16 @@ export interface PhotosNavigationActions {
         options?: { shouldExitSearchMode?: boolean },
     ) => void;
     showCleanupView: (view: "large-files" | "duplicates") => void;
+    dismissCleanupView: () => void;
 }
 
 export const PhotosNavigationContext = createContext<
     PhotosNavigationActions | undefined
 >(undefined);
+
+export const GalleryCornerControlsContext = createContext<HTMLElement | null>(
+    null,
+);
 
 export const usePhotosNavigation = (): PhotosNavigationActions => {
     const actions = useContext(PhotosNavigationContext);

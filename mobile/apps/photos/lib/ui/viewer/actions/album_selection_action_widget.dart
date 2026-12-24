@@ -1,9 +1,7 @@
-import "dart:io";
-
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/constants.dart";
 import "package:photos/db/files_db.dart";
@@ -21,8 +19,10 @@ import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/sharing/add_people_sheet.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/viewer/album_slideshow/album_slideshow.dart";
 import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/magic_util.dart";
 
 class AlbumSelectionActionWidget extends StatefulWidget {
@@ -93,14 +93,18 @@ class _AlbumSelectionActionWidgetState
         isHomeSection && receivesAllSelectedAlbums;
     final showMixedEnteActions =
         isHomeSection && !ownsAllSelectedAlbums && !receivesAllSelectedAlbums;
+    final canShareSelectedAlbums =
+        widget.sectionType != UISectionType.archivedCollections &&
+        widget.sectionType != UISectionType.hiddenCollections &&
+        widget.selectedAlbums.albums.every(
+          (album) => album.isOwner(userID) || album.isAdmin(userID),
+        );
 
-    if (showOwnerActions) {
+    if (canShareSelectedAlbums) {
       items.add(
         SelectionSheetAction(
           labelText: context.strings.share,
-          hugeIcon: Platform.isIOS
-              ? HugeIcons.strokeRoundedShare03
-              : HugeIcons.strokeRoundedShare08,
+          hugeIcon: sharePlatformHugeIcon,
           onTap: _shareCollection,
         ),
       );
@@ -269,12 +273,16 @@ class _AlbumSelectionActionWidgetState
     final files = <EnteFile>[];
     try {
       for (final album in albums) {
+        final sortOrder = album.pubMagicMetadata.fileSortOrder;
         final fileResult = await FilesDB.instance.getFilesInCollection(
           album.id,
           galleryLoadStartTime,
           galleryLoadEndTime,
-          asc: album.pubMagicMetadata.asc ?? false,
+          asc: sortOrder.ascending,
         );
+        if (sortOrder.isFilename) {
+          sortFilesByName(fileResult.files, sortOrder);
+        }
         files.addAll(fileResult.files);
       }
     } finally {
@@ -344,12 +352,14 @@ class _AlbumSelectionActionWidgetState
   }
 
   Future<void> _onPinClick() async {
-    for (final collection in widget.selectedAlbums.albums) {
+    final selectedAlbums = widget.selectedAlbums.albums.toList(growable: false);
+    for (final collection in selectedAlbums) {
       if (collection.type == CollectionType.favorites || collection.isPinned) {
         continue;
       }
 
       await updateOrder(context, collection, collection.isPinned ? 1 : 1);
+      if (!mounted) return;
     }
     if (hasFavorites) {
       _showFavToast();
@@ -358,12 +368,14 @@ class _AlbumSelectionActionWidgetState
   }
 
   Future<void> _onUnpinClick() async {
-    for (final collection in widget.selectedAlbums.albums) {
+    final selectedAlbums = widget.selectedAlbums.albums.toList(growable: false);
+    for (final collection in selectedAlbums) {
       if (collection.type == CollectionType.favorites || !collection.isPinned) {
         continue;
       }
 
       await updateOrder(context, collection, collection.isPinned ? 0 : 0);
+      if (!mounted) return;
     }
     if (hasFavorites) {
       _showFavToast();

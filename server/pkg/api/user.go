@@ -8,23 +8,25 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"net/http"
-	"strconv"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/jwt"
+	"github.com/ente/museum/pkg/controller/email"
 	"github.com/ente/museum/pkg/controller/user"
 	"github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/utils/auth"
 	emailUtil "github.com/ente/museum/pkg/utils/email"
 	"github.com/ente/museum/pkg/utils/handler"
+	timeUtil "github.com/ente/museum/pkg/utils/time"
 	"github.com/ente/stacktrace"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 type UserHandler struct {
-	UserController      *user.UserController
-	EmergencyController *emergency.Controller
+	EmailNotificationCtrl *email.EmailNotificationController
+	UserController        *user.UserController
+	EmergencyController   *emergency.Controller
 }
 
 func (h *UserHandler) SendOTT(c *gin.Context) {
@@ -58,11 +60,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 
 func (h *UserHandler) GetDetailsV2(c *gin.Context) {
 	userID := auth.GetUserID(c.Request.Header)
-	fetchMemoryCount, _ := strconv.ParseBool(c.DefaultQuery("memoryCount", "true"))
-
-	enteApp := auth.GetApp(c)
-
-	details, err := h.UserController.GetDetailsV2(c, userID, fetchMemoryCount, enteApp)
+	details, err := h.UserController.GetDetailsV2(c, userID, auth.GetApp(c))
 	if err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
@@ -107,6 +105,7 @@ func (h *UserHandler) SetAttributes(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
+	go h.EmailNotificationCtrl.EnqueueSignupMails(userID, c.GetHeader("X-Client-Package"), timeUtil.Microseconds())
 	c.Status(http.StatusOK)
 }
 
@@ -119,6 +118,20 @@ func (h *UserHandler) UpdateEmailMFA(c *gin.Context) {
 	}
 	err := h.UserController.UpdateEmailMFA(c, userID, *request.IsEnabled)
 	if err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
+func (h *UserHandler) SetSource(c *gin.Context) {
+	userID := auth.GetUserID(c.Request.Header)
+	var request ente.SetSourceRequest
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := h.UserController.SetSource(c, userID, request.Source); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
@@ -144,8 +157,39 @@ func (h *UserHandler) SetRecoveryKey(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+func (h *UserHandler) GetPQKey(c *gin.Context) {
+	response, err := h.UserController.GetPQKey(auth.GetUserID(c.Request.Header))
+	if err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (h *UserHandler) SetPQKey(c *gin.Context) {
+	userID := auth.GetUserID(c.Request.Header)
+	var request struct {
+		ente.PQKeyAttributes
+		Challenge string `json:"challenge"`
+	}
+	if err := handler.BindJSON(c, &request); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	if err := request.Validate(); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	stored, err := h.UserController.SetPQKey(userID, request.PQKeyAttributes, request.Challenge)
+	if err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.JSON(http.StatusOK, stored)
+}
+
 func (h *UserHandler) GetPublicKey(c *gin.Context) {
-	publicKey, err := h.UserController.GetPublicKey(
+	keys, err := h.UserController.GetPublicKey(
 		auth.GetUserID(c.Request.Header),
 		c.Query("email"),
 	)
@@ -153,9 +197,7 @@ func (h *UserHandler) GetPublicKey(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"publicKey": publicKey,
-	})
+	c.JSON(http.StatusOK, keys)
 }
 
 func (h *UserHandler) GetPublicKeys(c *gin.Context) {
@@ -166,7 +208,7 @@ func (h *UserHandler) GetPublicKeys(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	publicKeys, err := h.UserController.GetPublicKeys(
+	keys, err := h.UserController.GetPublicKeys(
 		auth.GetUserID(c.Request.Header),
 		request.Emails,
 	)
@@ -174,7 +216,15 @@ func (h *UserHandler) GetPublicKeys(c *gin.Context) {
 		handler.Error(c, stacktrace.Propagate(err, ""))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"publicKeys": publicKeys})
+	publicKeys := make([]string, len(keys))
+	pqPublicKeys := make([]*string, len(keys))
+	for i, key := range keys {
+		publicKeys[i] = key.PublicKey
+		if key.PQPublicKey != "" {
+			pqPublicKeys[i] = &keys[i].PQPublicKey
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"publicKeys": publicKeys, "pqPublicKeys": pqPublicKeys})
 }
 
 func (h *UserHandler) GetSessionValidityV2(c *gin.Context) {

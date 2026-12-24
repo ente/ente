@@ -4,9 +4,14 @@ use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
 use zeroize::Zeroizing;
 
-use crate::{auth, core_db::Db, photos::replica, vault::DbKey};
+use crate::{
+    auth,
+    core_db::Db,
+    photos::{people, replica},
+    vault::DbKey,
+};
 
-const MIGRATIONS: &[&str] = &[replica::SCHEMA, auth::replica::SCHEMA];
+const MIGRATIONS: &[&str] = &[replica::SCHEMA, auth::replica::SCHEMA, people::SCHEMA];
 
 pub fn open(account_dir: &Path, key: &DbKey, create: bool) -> Result<Db> {
     let connection = connect(&account_dir.join("data.db"), key, create)?;
@@ -28,19 +33,25 @@ pub fn connect(path: &Path, key: &DbKey, create: bool) -> Result<Connection> {
     connection
         .query_row("PRAGMA cipher_version", [], |row| row.get::<_, String>(0))
         .context("this CLI build does not support encrypted databases")?;
-    let mut encoded_key = Zeroizing::new(String::from("x'"));
-    for byte in &key.0 {
-        use std::fmt::Write;
-        write!(encoded_key, "{byte:02x}")?;
-    }
-    encoded_key.push('\'');
-    connection.pragma_update(None, "key", encoded_key.as_str())?;
+    connection.pragma_update(None, "key", sqlcipher_key(key).as_str())?;
     connection
         .query_row("SELECT count(*) FROM sqlite_master", [], |row| {
             row.get::<_, i64>(0)
         })
         .context("cannot open the encrypted database")?;
     Ok(connection)
+}
+
+pub fn sqlcipher_key(key: &DbKey) -> Zeroizing<String> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = Zeroizing::new(String::with_capacity(key.0.len() * 2 + 3));
+    encoded.push_str("x'");
+    for byte in &key.0 {
+        encoded.push(char::from(HEX[usize::from(byte >> 4)]));
+        encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    encoded.push('\'');
+    encoded
 }
 
 pub fn scratch(path: &Path) -> Result<Connection> {
@@ -82,7 +93,11 @@ mod tests {
             .collect();
         assert_eq!(
             hashes,
-            [8_546_364_548_145_080_129, 12_408_635_783_593_254_159],
+            [
+                8_546_364_548_145_080_129,
+                12_408_635_783_593_254_159,
+                2_392_331_827_855_181_865
+            ],
             "released migrations are append-only; add a new entry and record its hash"
         );
     }

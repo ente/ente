@@ -21,9 +21,6 @@ pub enum Error {
     #[error("missing friend sealed space key")]
     MissingFriendSealedSpaceKey,
 
-    #[error("entity key conflict")]
-    EntityKeyConflict,
-
     #[error("space limit reached")]
     SpaceLimitReached,
 
@@ -41,6 +38,9 @@ pub enum Error {
 
     #[error("space profile not found")]
     ProfileNotFound,
+
+    #[error("friend needs to open Space first")]
+    FriendNotReady,
 
     #[error("cannot add yourself as a friend")]
     SelfFriendship,

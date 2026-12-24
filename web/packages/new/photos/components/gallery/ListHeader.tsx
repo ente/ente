@@ -14,9 +14,10 @@ interface GalleryItemsSummaryProps {
     description?: string;
     descriptionMaxWidth?: number;
     nameProps?: TypographyProps;
-    fileCount: number;
+    fileCount?: number;
     countLabel?: string;
     endIcon?: React.ReactNode;
+    nameEndIcon?: React.ReactNode;
     // This cannot be the only way to invoke the action; it is mouse-only.
     onNameClick?: () => void;
     onDescriptionHeightChange?: (height: number) => void;
@@ -30,57 +31,61 @@ export const GalleryItemsSummary: React.FC<GalleryItemsSummaryProps> = ({
     fileCount,
     countLabel,
     endIcon,
+    nameEndIcon,
     onNameClick,
     onDescriptionHeightChange,
 }) => (
     <Box sx={{ minWidth: 0 }}>
-        <Typography
-            variant="h3"
-            {...(nameProps ?? {})}
-            sx={[
-                {
-                    fontFamily: '"Outfit Variable", Outfit, sans-serif',
-                    fontWeight: 600,
-                    fontSize: "24px",
-                    lineHeight: "32px",
-                },
-                ...(nameProps?.sx
-                    ? isSxArray(nameProps.sx)
-                        ? nameProps.sx
-                        : [nameProps.sx]
-                    : []),
-            ]}
-            onClick={onNameClick}
-        >
-            {name}
-        </Typography>
-
-        <Stack
-            direction="row"
-            sx={{
-                gap: 1.5,
-                // Keep the header height stable without an end icon.
-                minHeight: "20px",
-                mt: "2px",
-            }}
-        >
+        <Stack direction="row" sx={{ alignItems: "center", minWidth: 0 }}>
             <Typography
-                variant="small"
-                sx={{
-                    color: "text.muted",
-                    fontSize: "14px",
-                    fontWeight: 500,
-                    lineHeight: "20px",
-                }}
+                variant="h3"
+                {...(nameProps ?? {})}
+                sx={[
+                    {
+                        fontFamily: '"Outfit Variable", Outfit, sans-serif',
+                        fontWeight: 600,
+                        fontSize: "24px",
+                        lineHeight: "32px",
+                        minWidth: 0,
+                    },
+                    ...(nameProps?.sx
+                        ? isSxArray(nameProps.sx)
+                            ? nameProps.sx
+                            : [nameProps.sx]
+                        : []),
+                ]}
+                onClick={onNameClick}
             >
-                {countLabel ?? t("photos_count", { count: fileCount })}
+                {name}
             </Typography>
-            {endIcon && (
-                <Box sx={{ svg: { fontSize: "17px", color: "text.muted" } }}>
-                    {endIcon}
-                </Box>
-            )}
+            {nameEndIcon}
         </Stack>
+
+        {(fileCount !== undefined || countLabel !== undefined) && (
+            <Stack
+                direction="row"
+                sx={{ gap: 1.5, minHeight: "20px", mt: "2px" }}
+            >
+                <Typography
+                    variant="small"
+                    sx={{
+                        color: "text.muted",
+                        fontSize: "14px",
+                        fontWeight: 500,
+                        lineHeight: "20px",
+                    }}
+                >
+                    {countLabel ?? t("photos_count", { count: fileCount })}
+                </Typography>
+                {endIcon && (
+                    <Box
+                        sx={{ svg: { fontSize: "17px", color: "text.muted" } }}
+                    >
+                        {endIcon}
+                    </Box>
+                )}
+            </Stack>
+        )}
 
         <AlbumDescription
             description={description}
@@ -142,7 +147,7 @@ export const AlbumDescription: React.FC<AlbumDescriptionProps> = ({
                 {
                     display: "-webkit-box",
                     overflow: "hidden",
-                    WebkitBoxOrient: "vertical",
+                    "-webkit-box-orient": "vertical",
                     WebkitLineClamp: expanded ? "unset" : 1,
                     overflowWrap: "anywhere",
                     textWrap: "pretty",

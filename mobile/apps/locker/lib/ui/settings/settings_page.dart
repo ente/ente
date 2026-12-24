@@ -7,7 +7,6 @@ import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/settings/app_engagement_section.dart";
 import "package:ente_ui/components/settings/more_from_ente_footer.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
 import "package:locker/services/feature_flag_service.dart";
 import "package:locker/services/review_service.dart";
 import "package:locker/services/update_service.dart";
@@ -20,6 +19,7 @@ import "package:locker/ui/settings/pages/support_page.dart";
 import "package:locker/ui/settings/pages/theme_settings_page.dart";
 import "package:locker/ui/settings/widgets/change_log_sheet.dart";
 import "package:locker/utils/bottom_sheet_illustration.dart";
+import "package:material_ui/material_ui.dart";
 
 class SettingsWidget extends StatelessWidget {
   final bool hasLoggedIn;

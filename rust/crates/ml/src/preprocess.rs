@@ -6,7 +6,7 @@ use fast_image_resize::{
 use crate::{
     clip::CLIP_IMAGE_INPUT_SIZE,
     error::{MlError, MlResult},
-    onnx::PreparedF32Input,
+    inference::{EngineKind, PreparedF32Input},
     types::DecodedImage,
 };
 
@@ -14,8 +14,32 @@ pub(crate) const YOLO_INPUT_SIZE: usize = 640;
 const PAD_VALUE: f32 = 114.0;
 const NORMALIZATION_SCALE: f32 = 1.0 / 255.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TensorLayout {
+    Nchw,
+    Nhwc,
+}
+
+impl TensorLayout {
+    pub(crate) fn for_model_path(model_path: &str) -> Self {
+        match EngineKind::for_model_path(model_path) {
+            EngineKind::LiteRt => Self::Nhwc,
+            _ => Self::Nchw,
+        }
+    }
+
+    pub(crate) fn input_shape(self, size: usize) -> [i64; 4] {
+        let size = size as i64;
+        match self {
+            Self::Nchw => [1, 3, size, size],
+            Self::Nhwc => [1, size, size, 3],
+        }
+    }
+}
+
 pub(crate) struct YoloInput {
     pub(crate) tensor: PreparedF32Input,
+    pub(crate) layout: TensorLayout,
     pub(crate) scaled_width: usize,
     pub(crate) scaled_height: usize,
     pub(crate) pad_left: usize,
@@ -71,7 +95,7 @@ impl YoloInput {
     }
 }
 
-pub(crate) fn preprocess_yolo(decoded: &DecodedImage) -> MlResult<YoloInput> {
+pub(crate) fn preprocess_yolo(decoded: &DecodedImage, layout: TensorLayout) -> MlResult<YoloInput> {
     if decoded.dimensions.width == 0 || decoded.dimensions.height == 0 {
         return Err(MlError::Image(
             "image dimensions cannot be zero".to_string(),
@@ -104,27 +128,19 @@ pub(crate) fn preprocess_yolo(decoded: &DecodedImage) -> MlResult<YoloInput> {
     let pad_left = (YOLO_INPUT_SIZE.saturating_sub(scaled_width_usize)) / 2;
     let pad_top = (YOLO_INPUT_SIZE.saturating_sub(scaled_height_usize)) / 2;
 
-    let pad_norm = PAD_VALUE * NORMALIZATION_SCALE;
-    let mut output = vec![pad_norm; 3 * YOLO_INPUT_SIZE * YOLO_INPUT_SIZE];
-    let green_offset = YOLO_INPUT_SIZE * YOLO_INPUT_SIZE;
-    let blue_offset = 2 * YOLO_INPUT_SIZE * YOLO_INPUT_SIZE;
-    let resized = resized_image.buffer();
-
-    for y in 0..scaled_height_usize {
-        for x in 0..scaled_width_usize {
-            let src_idx = (y * scaled_width_usize + x) * 3;
-            let dst_x = x + pad_left;
-            let dst_y = y + pad_top;
-            let dst_idx = dst_y * YOLO_INPUT_SIZE + dst_x;
-
-            output[dst_idx] = resized[src_idx] as f32 * NORMALIZATION_SCALE;
-            output[dst_idx + green_offset] = resized[src_idx + 1] as f32 * NORMALIZATION_SCALE;
-            output[dst_idx + blue_offset] = resized[src_idx + 2] as f32 * NORMALIZATION_SCALE;
-        }
-    }
+    let mut output = vec![PAD_VALUE * NORMALIZATION_SCALE; 3 * YOLO_INPUT_SIZE * YOLO_INPUT_SIZE];
+    write_normalized_rgb(
+        &mut output,
+        layout,
+        YOLO_INPUT_SIZE,
+        resized_image.buffer(),
+        scaled_width_usize,
+        (pad_left, pad_top),
+    );
 
     Ok(YoloInput {
         tensor: PreparedF32Input::new(output),
+        layout,
         scaled_width: scaled_width_usize,
         scaled_height: scaled_height_usize,
         pad_left,
@@ -132,7 +148,7 @@ pub(crate) fn preprocess_yolo(decoded: &DecodedImage) -> MlResult<YoloInput> {
     })
 }
 
-pub(crate) fn preprocess_clip(decoded: &DecodedImage) -> MlResult<Vec<f32>> {
+pub(crate) fn preprocess_clip(decoded: &DecodedImage, layout: TensorLayout) -> MlResult<Vec<f32>> {
     if decoded.dimensions.width == 0 || decoded.dimensions.height == 0 {
         return Err(MlError::Image(
             "image dimensions cannot be zero".to_string(),
@@ -175,23 +191,46 @@ pub(crate) fn preprocess_clip(decoded: &DecodedImage) -> MlResult<Vec<f32>> {
         .resize(&src_image, &mut resized_image, Some(&options))
         .map_err(|e| MlError::Image(format!("failed to resize CLIP image input: {e}")))?;
 
-    let resized = resized_image.buffer();
-
     let mut output = vec![0f32; 3 * CLIP_IMAGE_INPUT_SIZE * CLIP_IMAGE_INPUT_SIZE];
-    let green_offset = CLIP_IMAGE_INPUT_SIZE * CLIP_IMAGE_INPUT_SIZE;
-    let blue_offset = 2 * CLIP_IMAGE_INPUT_SIZE * CLIP_IMAGE_INPUT_SIZE;
+    write_normalized_rgb(
+        &mut output,
+        layout,
+        CLIP_IMAGE_INPUT_SIZE,
+        resized_image.buffer(),
+        CLIP_IMAGE_INPUT_SIZE,
+        (0, 0),
+    );
+    Ok(output)
+}
 
-    for y in 0..CLIP_IMAGE_INPUT_SIZE {
-        for x in 0..CLIP_IMAGE_INPUT_SIZE {
-            let src_idx = (y * CLIP_IMAGE_INPUT_SIZE + x) * 3;
-            let dst_idx = y * CLIP_IMAGE_INPUT_SIZE + x;
-            output[dst_idx] = resized[src_idx] as f32 * NORMALIZATION_SCALE;
-            output[dst_idx + green_offset] = resized[src_idx + 1] as f32 * NORMALIZATION_SCALE;
-            output[dst_idx + blue_offset] = resized[src_idx + 2] as f32 * NORMALIZATION_SCALE;
+fn write_normalized_rgb(
+    output: &mut [f32],
+    layout: TensorLayout,
+    canvas_size: usize,
+    rgb: &[u8],
+    width: usize,
+    (left, top): (usize, usize),
+) {
+    let plane = canvas_size * canvas_size;
+    for (y, row) in rgb.chunks_exact(3 * width).enumerate() {
+        let first_pixel = (y + top) * canvas_size + left;
+        match layout {
+            TensorLayout::Nchw => {
+                for (x, pixel) in row.as_chunks::<3>().0.iter().enumerate() {
+                    for (channel, &value) in pixel.iter().enumerate() {
+                        output[channel * plane + first_pixel + x] =
+                            f32::from(value) * NORMALIZATION_SCALE;
+                    }
+                }
+            }
+            TensorLayout::Nhwc => {
+                let destination = &mut output[3 * first_pixel..][..row.len()];
+                for (target, &value) in destination.iter_mut().zip(row) {
+                    *target = f32::from(value) * NORMALIZATION_SCALE;
+                }
+            }
         }
     }
-
-    Ok(output)
 }
 
 #[cfg(test)]
@@ -201,11 +240,11 @@ mod tests {
         images::{Image as FirImage, ImageRef as FirImageRef},
     };
 
-    use super::{YOLO_INPUT_SIZE, YoloInput, preprocess_clip, preprocess_yolo};
+    use super::{TensorLayout, YOLO_INPUT_SIZE, YoloInput, preprocess_clip, preprocess_yolo};
     use crate::{
         clip::CLIP_IMAGE_INPUT_SIZE,
         error::{MlError, MlResult},
-        onnx::PreparedF32Input,
+        inference::PreparedF32Input,
         types::{DecodedImage, Dimensions},
     };
 
@@ -213,14 +252,21 @@ mod tests {
     fn zero_sized_images_are_classified_as_image_errors() {
         let decoded = test_image(0, 0);
 
-        assert!(matches!(preprocess_yolo(&decoded), Err(MlError::Image(_))));
-        assert!(matches!(preprocess_clip(&decoded), Err(MlError::Image(_))));
+        assert!(matches!(
+            preprocess_yolo(&decoded, TensorLayout::Nchw),
+            Err(MlError::Image(_))
+        ));
+        assert!(matches!(
+            preprocess_clip(&decoded, TensorLayout::Nchw),
+            Err(MlError::Image(_))
+        ));
     }
 
     #[test]
     fn yolo_geometry_matches_the_previous_letterbox_correction() {
         let input = YoloInput {
             tensor: PreparedF32Input::new(Vec::new()),
+            layout: TensorLayout::Nchw,
             scaled_width: YOLO_INPUT_SIZE,
             scaled_height: 320,
             pad_left: 0,
@@ -249,6 +295,7 @@ mod tests {
     fn yolo_identity_geometry_does_not_round_coordinates() {
         let input = YoloInput {
             tensor: PreparedF32Input::new(Vec::new()),
+            layout: TensorLayout::Nchw,
             scaled_width: YOLO_INPUT_SIZE,
             scaled_height: YOLO_INPUT_SIZE,
             pad_left: 0,
@@ -306,11 +353,38 @@ mod tests {
         ] {
             let decoded = test_image(width, height);
             assert_eq!(
-                preprocess_clip(&decoded).unwrap(),
+                preprocess_clip(&decoded, TensorLayout::Nchw).unwrap(),
                 legacy_preprocess_clip(&decoded).unwrap(),
                 "CLIP preprocessing changed for {width}x{height}"
             );
         }
+    }
+
+    #[test]
+    fn nhwc_inputs_hold_the_nchw_values_interleaved() {
+        for (width, height) in [(640, 480), (301, 403), (17, 101)] {
+            let decoded = test_image(width, height);
+            let yolo_nchw = preprocess_yolo(&decoded, TensorLayout::Nchw).unwrap();
+            let yolo_nhwc = preprocess_yolo(&decoded, TensorLayout::Nhwc).unwrap();
+            assert_eq!(
+                interleave(yolo_nchw.tensor.f32_data(), YOLO_INPUT_SIZE),
+                yolo_nhwc.tensor.f32_data()
+            );
+            assert_eq!(
+                interleave(
+                    &preprocess_clip(&decoded, TensorLayout::Nchw).unwrap(),
+                    CLIP_IMAGE_INPUT_SIZE
+                ),
+                preprocess_clip(&decoded, TensorLayout::Nhwc).unwrap()
+            );
+        }
+    }
+
+    fn interleave(planar: &[f32], size: usize) -> Vec<f32> {
+        let plane = size * size;
+        (0..plane)
+            .flat_map(|pixel| (0..3).map(move |channel| planar[channel * plane + pixel]))
+            .collect()
     }
 
     fn test_image(width: u32, height: u32) -> DecodedImage {

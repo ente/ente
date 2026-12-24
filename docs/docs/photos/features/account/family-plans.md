@@ -19,17 +19,17 @@ In brief,
 
 ## Manage family on web and desktop
 
-1. Open **Account** settings and click **Manage subscription**.
-2. Open **Manage family**.
-3. Invite members and manage the shared plan from the family dashboard.
+1. Open `Settings > Account` and click **Manage subscription**.
+2. Click **Manage family**.
+3. Manage the shared plan from the **Family** page. Click **Add member**, enter the email address of someone who already has an Ente account, and click **Send invite**.
 
-![Manage subscription highlighted in Account settings on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-manage-subscription-callout.png){width=720px}
+![Manage subscription highlighted in Settings > Account on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-manage-subscription-callout.png){width=720px}
 
-![Manage family highlighted in Subscription on Ente Photos web for a paid Family plan](https://docs-assets.ente.com/screenshots/web-family-manage-family-entry-callout.png){width=720px}
+![Manage family highlighted below the current 2 TB plan in Manage subscription on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-manage-family-entry-callout.png){width=720px}
 
-![Family admin dashboard on Ente Photos web listing frosted member emails for the admin plus Dad Maya and Mom (10 GB limit) with shared storage](https://docs-assets.ente.com/screenshots/web-family-manage-admin.png){width=720px}
+![Family page on Ente Photos web with shared storage and three members, one with a 10 GB limit, and the Add member button](https://docs-assets.ente.com/screenshots/web-family-manage-admin.png){width=720px}
 
-![Invite family member dialog with Invite highlighted on Ente Photos web; Family list behind shows frosted Mom member email](https://docs-assets.ente.com/screenshots/web-family-invite-dialog-callout.png){width=720px}
+![Add family member dialog with an email address entered and Send invite highlighted on Ente Photos web](https://docs-assets.ente.com/screenshots/web-family-invite-dialog-callout.png){width=720px}
 
 ## Library sharing
 

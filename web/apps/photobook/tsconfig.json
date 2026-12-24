@@ -3,10 +3,12 @@
     "compilerOptions": { "paths": { "@/*": ["./src/*"] } },
     "include": [
         "src",
+        "e2e",
         "*.ts",
         "*.mts",
         "next-env.d.ts",
         "../../packages/base/global-electron.d.ts",
+        "../../packages/photobook/page-flip.d.ts",
         "../../packages/base/global-css.d.ts",
         "../../packages/base/components/utils/mui-theme.d.ts"
     ]

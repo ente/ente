@@ -152,6 +152,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+    use crate::assets::ModelFormat;
 
     fn cache_model(store: &AssetStore, model: &OcrModelFile) {
         let asset = model.asset();
@@ -217,7 +218,11 @@ mod tests {
     fn catalog_directories_do_not_collide_with_the_indexing_catalog() {
         let store = AssetStore::new(Path::new("cache"));
         let clip_text = crate::assets::clip_text_asset();
-        let others: Vec<_> = crate::assets::indexing_assets(true, true, true)
+        let indexing: Vec<_> = [ModelFormat::Onnx, ModelFormat::LiteRt]
+            .into_iter()
+            .flat_map(|format| crate::assets::indexing_assets(true, true, true, format))
+            .collect();
+        let others: Vec<_> = indexing
             .iter()
             .chain(std::iter::once(&clip_text))
             .map(|asset| store.asset_dir(asset))

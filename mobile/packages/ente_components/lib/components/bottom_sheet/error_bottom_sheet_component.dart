@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:ente_components/components/bottom_sheet/bottom_sheet_component.dart';
 import 'package:ente_components/components/buttons/button_component.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 Future<T?> showErrorBottomSheetComponent<T>({
   required BuildContext context,

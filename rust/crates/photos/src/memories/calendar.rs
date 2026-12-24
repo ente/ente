@@ -15,13 +15,17 @@ pub struct LocalDate {
 
 impl LocalDate {
     pub(super) fn new(year: i32, month: i32, day: i32) -> Self {
+        Self::from_days(Self::normalized_days_since_epoch(year, month, day))
+    }
+
+    fn normalized_days_since_epoch(year: i32, month: i32, day: i32) -> i64 {
         let months = i64::from(year) * 12 + i64::from(month) - 1;
         let first_of_month = Self {
             year: months.div_euclid(12) as i32,
             month: months.rem_euclid(12) as i32 + 1,
             day: 1,
         };
-        first_of_month.plus_days(i64::from(day) - 1)
+        first_of_month.days_since_epoch() + i64::from(day) - 1
     }
 
     pub(super) fn from_days(days_since_epoch: i64) -> Self {
@@ -96,8 +100,10 @@ pub(super) fn upcoming_anniversary(
     today: LocalDate,
     window_days: i64,
 ) -> Option<Anniversary> {
+    let today_days = today.days_since_epoch();
     [today.year, today.year + 1].into_iter().find_map(|year| {
-        let days_from_today = today.days_until(LocalDate::new(year, date.month, date.day));
+        let days_from_today =
+            LocalDate::normalized_days_since_epoch(year, date.month, date.day) - today_days;
         (0..window_days)
             .contains(&days_from_today)
             .then_some(Anniversary {
@@ -169,5 +175,11 @@ mod tests {
 
         assert!(upcoming_anniversary(date(2020, 10, 26), date(2026, 10, 28), 3).is_none());
         assert!(upcoming_anniversary(date(2020, 11, 1), date(2026, 10, 29), 3).is_none());
+    }
+
+    #[test]
+    fn anniversaries_preserve_month_and_day_normalization() {
+        let anniversary = upcoming_anniversary(date(2020, -1, 90), date(2025, 1, 28), 3).unwrap();
+        assert_eq!((anniversary.days_from_today, anniversary.years_ago), (1, 5));
     }
 }

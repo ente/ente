@@ -1,56 +1,54 @@
-import EnteFonts
 import SwiftUI
 import UIKit
 
-public struct PasswordField<Trailing: View>: View {
+public struct PasswordField: View {
     @Binding private var text: String
-    @State private var focused = false
+    @State private var focus = PasswordFocus.idle
+    @State private var isRevealed = false
     @Environment(\.entePalette) private var palette
     @Environment(\.isEnabled) private var enabled
     private let label: String?
     private let required: Bool
-    private let isRevealed: Bool
     private let placeholder: String
     private let message: String?
     private let state: InputState
     private let contentType: UITextContentType
     private let returnKeyType: UIReturnKeyType
+    private let autofocus: Bool
     private let onSubmit: () -> Void
-    private let trailing: Trailing
 
     public init(
         _ label: String? = nil,
         text: Binding<String>,
         required: Bool = false,
-        isRevealed: Bool = false,
         placeholder: String = "",
         message: String? = nil,
         state: InputState = .normal,
         contentType: UITextContentType = .password,
         returnKeyType: UIReturnKeyType = .done,
-        onSubmit: @escaping () -> Void = {},
-        @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+        autofocus: Bool = false,
+        onSubmit: @escaping () -> Void = {}
     ) {
         self.label = label
         self.required = required
         _text = text
-        self.isRevealed = isRevealed
         self.placeholder = placeholder
         self.message = message
         self.state = state
         self.contentType = contentType
         self.returnKeyType = returnKeyType
+        self.autofocus = autofocus
         self.onSubmit = onSubmit
-        self.trailing = trailing()
     }
 
     public var body: some View {
         InputFrame(
-            label: label, required: required, message: message, state: state, focused: focused,
-            focus: { focused = true }
+            label: label, required: required, message: message, state: state,
+            focused: focus == .editing,
+            focus: { if enabled && focus == .idle { focus = .requested } }
         ) {
             PasswordEditor(
-                text: $text, focused: $focused, isRevealed: isRevealed,
+                text: $text, focus: $focus, isRevealed: isRevealed,
                 label: label ?? placeholder, placeholder: placeholder, enabled: enabled,
                 textColor: UIColor(enabled ? palette.text : palette.disabledText),
                 hintColor: UIColor(enabled ? palette.hintText : palette.disabledText),
@@ -59,17 +57,25 @@ public struct PasswordField<Trailing: View>: View {
             )
             .privacySensitive()
         } trailing: {
-            trailing
+            IconAction(action: { isRevealed.toggle() }) {
+                Image(systemName: isRevealed ? "eye.slash" : "eye")
+            }
+            .accessibilityLabel(isRevealed ? Strings.hidePassword : Strings.showPassword)
+            .padding(.trailing, -EnteSpacing.md)
         }
-        .onChange(of: enabled) { enabled in
-            if !enabled { focused = false }
+        .task(id: enabled) {
+            if !enabled { focus = .idle } else if autofocus { focus = .requested }
         }
     }
 }
 
+private enum PasswordFocus {
+    case idle, requested, editing
+}
+
 private struct PasswordEditor: UIViewRepresentable {
     @Binding var text: String
-    @Binding var focused: Bool
+    @Binding var focus: PasswordFocus
     let isRevealed: Bool
     let label: String
     let placeholder: String
@@ -95,7 +101,7 @@ private struct PasswordEditor: UIViewRepresentable {
 
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
-        field.font = .inter(size: 14, weight: .medium)
+        field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = textColor
         field.tintColor = tintColor
@@ -115,8 +121,10 @@ private struct PasswordEditor: UIViewRepresentable {
                 field.selectedTextRange = selection
             }
         }
-        if focused && enabled && !field.isFirstResponder { field.becomeFirstResponder() }
-        if (!focused || !enabled) && field.isFirstResponder { field.resignFirstResponder() }
+        if focus == .requested && enabled && !field.isFirstResponder {
+            field.becomeFirstResponder()
+        }
+        if !enabled && field.isFirstResponder { field.resignFirstResponder() }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context)
@@ -137,8 +145,8 @@ private struct PasswordEditor: UIViewRepresentable {
             let value = field.text ?? ""
             if parent.text != value { parent.text = value }
         }
-        func textFieldDidBeginEditing(_ field: UITextField) { parent.focused = true }
-        func textFieldDidEndEditing(_ field: UITextField) { parent.focused = false }
+        func textFieldDidBeginEditing(_ field: UITextField) { parent.focus = .editing }
+        func textFieldDidEndEditing(_ field: UITextField) { parent.focus = .idle }
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             parent.onSubmit()
             return true

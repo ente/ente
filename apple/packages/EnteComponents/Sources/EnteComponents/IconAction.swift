@@ -66,7 +66,7 @@ private struct IconActionStyle: ButtonStyle {
         return switch kind {
         case .primary, .circular: (pressed ? palette.fillDarker : palette.surface, palette.text)
         case .unfilled: (.clear, palette.text.opacity(palette.isDark ? 1 : 0.75))
-        case .accent: (pressed ? palette.primaryDarker : palette.primary, .white)
+        case .accent: (pressed ? palette.primaryDarker : palette.primary, palette.onPrimary)
         case .onMedia:
             (
                 enabled && pressed ? .white.opacity(0.12) : .clear,

@@ -15,6 +15,7 @@ import {
     spaceText,
     spaceTextMuted,
 } from "styles/colors";
+import { friendNotReadyMessage } from "utils/friend-errors";
 
 const green = "#08C225";
 
@@ -36,7 +37,7 @@ export const FriendRequestSheet: React.FC<FriendRequestSheetProps> = ({
         type: "accept" | "delete";
         phase: SpaceActionPhase;
     } | null>(null);
-    const [failed, setFailed] = React.useState(false);
+    const [failure, setFailure] = React.useState<string>();
     const titleID = React.useId();
     const descriptionID = React.useId();
     const isIncoming = request.direction == "received";
@@ -62,7 +63,7 @@ export const FriendRequestSheet: React.FC<FriendRequestSheetProps> = ({
     const updateRequest = async (type: "accept" | "delete") => {
         if (action) return;
         setAction({ type, phase: "busy" });
-        setFailed(false);
+        setFailure(undefined);
         try {
             if (type == "accept") {
                 const accepted = await onAccept(request.requestId);
@@ -75,7 +76,10 @@ export const FriendRequestSheet: React.FC<FriendRequestSheetProps> = ({
         } catch (error) {
             log.error("Failed to update friend request", error);
             setAction(null);
-            setFailed(true);
+            setFailure(
+                friendNotReadyMessage(error, request.friend.username) ??
+                    "Couldn't update the request. Please try again.",
+            );
         }
     };
 
@@ -222,7 +226,7 @@ export const FriendRequestSheet: React.FC<FriendRequestSheetProps> = ({
                         );
                     })}
                 </Box>
-                {failed && (
+                {failure && (
                     <Box
                         role="alert"
                         sx={{
@@ -232,7 +236,7 @@ export const FriendRequestSheet: React.FC<FriendRequestSheetProps> = ({
                             textAlign: "center",
                         }}
                     >
-                        Couldn&apos;t update the request. Please try again.
+                        {failure}
                     </Box>
                 )}
             </Box>

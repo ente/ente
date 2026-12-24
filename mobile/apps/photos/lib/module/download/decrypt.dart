@@ -22,12 +22,10 @@ export 'package:photos/module/download/download_error.dart';
 
 final _logger = Logger('file_download_util');
 
-String getEncryptedFilePath(EnteFile file) =>
-    '${Configuration.instance.getTempDirectory()}${file.generatedID}.encrypted';
-
 Future<File?> _downloadAndDecryptPublicFile(
   EnteFile file, {
   ProgressCallback? progressCallback,
+  void Function()? onDownloadComplete,
 }) async {
   final logPrefix = 'Public File-${file.uploadedFileID}:';
   _logger.info(
@@ -68,6 +66,7 @@ Future<File?> _downloadAndDecryptPublicFile(
       _logger.warning('$logPrefix download failed ${response.toString()}');
       return null;
     }
+    onDownloadComplete?.call();
 
     final sizeInBytes = file.fileSize!;
     final fakeProgress = file.fileType == FileType.video
@@ -114,6 +113,7 @@ Future<File?> _downloadAndDecryptPublicFile(
 Future<File?> downloadAndDecrypt(
   EnteFile file, {
   ProgressCallback? progressCallback,
+  void Function()? onDownloadComplete,
   bool forceResumableDownload = false,
   bool throwOnFailure = false,
 }) async {
@@ -121,6 +121,7 @@ Future<File?> downloadAndDecrypt(
     return _downloadAndDecryptPublicFile(
       file,
       progressCallback: progressCallback,
+      onDownloadComplete: onDownloadComplete,
     );
   }
 
@@ -129,14 +130,17 @@ Future<File?> downloadAndDecrypt(
     '$logPrefix starting download ${formatBytes(file.fileSize ?? 0)}',
   );
   final tempDir = Configuration.instance.getTempDirectory();
-  var encryptedFilePath = getEncryptedFilePath(file);
+  var encryptedFilePath = '$tempDir${file.generatedID}.encrypted';
   var encryptedFile = File(encryptedFilePath);
 
   final startTime = DateTime.now().millisecondsSinceEpoch;
 
+  final bool usedResumableDownload =
+      forceResumableDownload ||
+      downloadManager.enableResumableDownload(file.fileSize);
+
   try {
-    if (forceResumableDownload ||
-        downloadManager.enableResumableDownload(file.fileSize)) {
+    if (usedResumableDownload) {
       final DownloadResult result = await downloadManager.download(
         file.uploadedFileID!,
         file.displayName,
@@ -180,6 +184,7 @@ Future<File?> downloadAndDecrypt(
         return null;
       }
     }
+    onDownloadComplete?.call();
 
     final sizeInBytes = file.fileSize ?? await encryptedFile.length();
     final elapsedSeconds =
@@ -213,6 +218,17 @@ Future<File?> downloadAndDecrypt(
       );
     } catch (error, stackTrace) {
       fakeProgress?.stop();
+      if (isDeviceStorageFullError(error)) {
+        if (!usedResumableDownload) {
+          final encryptedArtifact = File(encryptedFilePath);
+          if (await encryptedArtifact.exists()) {
+            try {
+              await encryptedArtifact.delete();
+            } catch (_) {}
+          }
+        }
+        rethrow;
+      }
       final metadata = await _fileMetadataForLogging(file, encryptedFilePath);
       _logger.severe(
         'Critical: $logPrefix failed to decrypt, ${metadata.log}',

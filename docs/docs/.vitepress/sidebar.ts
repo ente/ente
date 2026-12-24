@@ -16,10 +16,6 @@ export const sidebar = [
                     },
                     { text: "Sign up", link: "/photos/getting-started/signup" },
                     {
-                        text: "Gallery mode",
-                        link: "/photos/getting-started/gallery-mode",
-                    },
-                    {
                         text: "Migration",
                         link: "/photos/getting-started/migration",
                     },
@@ -289,10 +285,6 @@ export const sidebar = [
                     {
                         text: "Account Creation",
                         link: "/photos/faq/account-creation",
-                    },
-                    {
-                        text: "Gallery Mode",
-                        link: "/photos/faq/gallery-mode",
                     },
                     {
                         text: "Advanced Features",
@@ -603,6 +595,15 @@ export const sidebar = [
                 text: "FAQ",
                 link: "/ensu/faq/",
             },
+        ],
+    },
+    {
+        text: "Photobook",
+        collapsed: true,
+        items: [
+            { text: "Introduction", link: "/photobook/" },
+            { text: "How it works", link: "/photobook/how-it-works" },
+            { text: "FAQ", link: "/photobook/faq/" },
         ],
     },
     {

@@ -97,6 +97,23 @@ impl From<reqwest::Error> for Error {
     }
 }
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub fn client_builder() -> reqwest::ClientBuilder {
+    let mut roots =
+        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    let mut tls = rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    reqwest::Client::builder().tls_backend_preconfigured(tls)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+pub fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+}
+
 #[derive(Clone)]
 pub struct Http {
     client: reqwest::Client,
@@ -106,7 +123,7 @@ pub struct Http {
 impl Http {
     pub fn new() -> Result<Self, Error> {
         let builder = || {
-            let builder = reqwest::Client::builder();
+            let builder = client_builder();
             #[cfg(not(target_arch = "wasm32"))]
             let builder = builder
                 .connect_timeout(Duration::from_secs(15))
@@ -247,13 +264,6 @@ impl Api {
         &self.http
     }
 
-    pub fn origin_host(&self) -> Option<String> {
-        reqwest::Url::parse(&self.origin)
-            .ok()?
-            .host_str()
-            .map(str::to_owned)
-    }
-
     pub fn set_auth(&self, auth: Option<Auth>) {
         *self.auth.write().unwrap_or_else(PoisonError::into_inner) = auth;
     }
@@ -345,6 +355,10 @@ pub struct Response(reqwest::Response);
 impl Response {
     pub fn status(&self) -> u16 {
         self.0.status().as_u16()
+    }
+
+    pub fn headers(&self) -> &reqwest::header::HeaderMap {
+        self.0.headers()
     }
 
     pub fn error_for_status(self) -> Result<SuccessResponse, Error> {

@@ -4,11 +4,12 @@ description: Live QR scanner plugin for Ente mobile apps.
 resolution: workspace
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.22.0"
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: 1.14.0
 
 dev_dependencies:
   flutter_lints: 6.0.0

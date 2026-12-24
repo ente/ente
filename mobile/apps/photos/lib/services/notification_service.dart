@@ -35,6 +35,7 @@ class NotificationService {
   final _logger = Logger("NotificationService");
   void Function(NotificationResponse notificationResponse)?
   _onNotificationTapped;
+  NotificationResponse? _pendingResponse;
   bool _pluginInitialized = false;
   bool _launchDetailsHandled = false;
 
@@ -65,7 +66,8 @@ class NotificationService {
           !_preferences.containsKey(Configuration.tokenKey)) {
         return;
       }
-      if (shouldShowNotificationsForSharedPhotosAndAlbums()) {
+      if (shouldShowNotificationsForSharedPhotosAndAlbums() &&
+          shouldShowSocialNotifications()) {
         final strings = await LanguageService.locals;
         await showNotification(
           strings.entePhotos,
@@ -75,8 +77,11 @@ class NotificationService {
       }
       return;
     }
-    if (event['eventType'] == 'album_shared') {
-      _logger.info('Received encrypted album-share push');
+    if (event['eventType'] == 'album_shared' ||
+        event['eventType'] == 'file_liked' ||
+        event['eventType'] == 'file_commented' ||
+        event['eventType'] == 'comment_replied') {
+      _logger.info('Received encrypted ${event['eventType']} push');
       await onSync();
     }
   }
@@ -89,7 +94,12 @@ class NotificationService {
   ) async {
     _onNotificationTapped = onNotificationTapped;
     await _ensurePluginInitialized();
-    await _handleLaunchDetailsIfNeeded();
+    final launchResponse = await _takeLaunchResponse();
+    final response = _pendingResponse ?? launchResponse;
+    _pendingResponse = null;
+    if (response != null) {
+      onNotificationTapped(response);
+    }
   }
 
   Future<void> initializeForBackground() async {
@@ -123,25 +133,25 @@ class NotificationService {
       _onNotificationTapped!(response);
       return;
     }
-    _logger.warning(
-      "Notification response received before handler was set; ignoring.",
+    _logger.info(
+      "Notification response received before handler was set; keeping it.",
     );
+    _pendingResponse = response;
   }
 
-  Future<void> _handleLaunchDetailsIfNeeded() async {
-    if (_launchDetailsHandled) return;
+  Future<NotificationResponse?> _takeLaunchResponse() async {
+    if (_launchDetailsHandled) return null;
     final launchDetailsStopwatch = Stopwatch()..start();
     final launchDetails = await _notificationsPlugin
         .getNotificationAppLaunchDetails();
     _logger.info(
       "getNotificationAppLaunchDetails took ${launchDetailsStopwatch.elapsedMilliseconds}ms",
     );
-    if (launchDetails != null &&
-        launchDetails.didNotificationLaunchApp &&
-        launchDetails.notificationResponse != null) {
-      _onNotificationTapped?.call(launchDetails.notificationResponse!);
-    }
     _launchDetailsHandled = true;
+    if (launchDetails == null || !launchDetails.didNotificationLaunchApp) {
+      return null;
+    }
+    return launchDetails.notificationResponse;
   }
 
   Future<void> initTimezones() async {
@@ -321,7 +331,7 @@ class NotificationService {
     String channelName = "ente",
     String payload = "ente://home",
   }) async {
-    await _ensurePluginInitialized();
+    if (!await hasGrantedPermissions()) return;
     _logger.info(
       "Showing notification with: $title, $message, $channelID, $channelName, $payload",
     );
@@ -352,7 +362,7 @@ class NotificationService {
     String title,
     String message,
   ) async {
-    await _ensurePluginInitialized();
+    if (!await hasGrantedPermissions()) return;
     const channelID = "io.ente.photos.background.debug";
     const androidSpecs = AndroidNotificationDetails(
       channelID,
@@ -388,7 +398,7 @@ class NotificationService {
     bool logSchedule = true,
   }) async {
     try {
-      await _ensurePluginInitialized();
+      if (!await hasGrantedPermissions()) return false;
       if (logSchedule) {
         _logger.info(
           "Scheduling notification with: $title, $message, $channelID, $channelName, $payload",

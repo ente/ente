@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:locker/models/file_type.dart';
 import 'package:locker/services/collections/models/collection.dart';
 import 'package:locker/services/collections/models/public_url.dart';
+import 'package:locker/services/configuration.dart';
 import 'package:locker/services/files/sync/models/file.dart';
 import 'package:locker/utils/crypto_helper.dart';
 import 'package:path/path.dart';
@@ -21,6 +22,7 @@ class LockerDB extends EnteBaseDatabase {
 
   Database? _database;
   int _collectionSyncTime = 0;
+  final _collectionKeys = <int, Uint8List>{};
   final Map<int, int> _collectionSyncTimesCache = {};
   final Set<int> _offlineMarkedFileIDsCache = {};
 
@@ -34,10 +36,24 @@ class LockerDB extends EnteBaseDatabase {
   static const int _collectionPayloadVersion = 1;
   static const int _filePayloadVersion = 1;
   static const int _trashPayloadVersion = 1;
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 3;
+  static const _kekAndPqKeyColumns = [
+    'kek_encrypted_key',
+    'kek_key_decryption_nonce',
+    'pq_encrypted_key',
+    'pq_wrapped_encrypted_key',
+  ];
 
   static final List<Future<void> Function(DatabaseExecutor)> _migrationScripts =
-      [_createOfflineFilesTable];
+      [_createOfflineFilesTable, _addKekAndPqKeys];
+
+  static Future<void> _addKekAndPqKeys(DatabaseExecutor db) async {
+    for (final column in _kekAndPqKeyColumns) {
+      await db.execute(
+        'ALTER TABLE $_collectionsTable ADD COLUMN $column TEXT',
+      );
+    }
+  }
 
   Future<void> init() async {
     _database = await _initDatabase();
@@ -116,7 +132,8 @@ class LockerDB extends EnteBaseDatabase {
         key_decryption_nonce TEXT,
         payload_encrypted_data TEXT NOT NULL,
         payload_decryption_nonce TEXT NOT NULL,
-        payload_version INTEGER DEFAULT $_collectionPayloadVersion
+        payload_version INTEGER DEFAULT $_collectionPayloadVersion,
+        ${_kekAndPqKeyColumns.map((column) => '$column TEXT').join(', ')}
       )
     ''');
 
@@ -312,6 +329,19 @@ class LockerDB extends EnteBaseDatabase {
     return _mapToCollection(result.first);
   }
 
+  Future<Uint8List> getCollectionKey(int id) async {
+    if (!Configuration.instance.hasConfiguredAccount()) {
+      throw StateError('Authenticated session is not available');
+    }
+    final cached = _collectionKeys[id];
+    if (cached != null) return cached;
+
+    final collection = await getCollection(id);
+    return _collectionKeys[id] ??= CryptoHelper.instance.getCollectionKey(
+      collection,
+    );
+  }
+
   Future<void> updateCollections(List<Collection> collections) async {
     final batch = _db.batch();
 
@@ -326,6 +356,9 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     await batch.commit();
+    for (final collection in collections) {
+      _collectionKeys.remove(collection.id);
+    }
   }
 
   Future<void> deleteCollection(Collection collection) async {
@@ -341,6 +374,12 @@ class LockerDB extends EnteBaseDatabase {
       _collectionFilesTable,
       where: 'collection_id = ?',
       whereArgs: [collection.id],
+    );
+
+    batch.delete(
+      _syncTimesTable,
+      where: 'key = ?',
+      whereArgs: ['collection_sync_time_${collection.id}'],
     );
 
     final filesInCollection = await _db.query(
@@ -367,6 +406,8 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     await batch.commit();
+    _collectionKeys.remove(collection.id);
+    _collectionSyncTimesCache.remove(collection.id);
   }
 
   Future<List<Collection>> getCollections() async {
@@ -487,6 +528,35 @@ class LockerDB extends EnteBaseDatabase {
     }
 
     return uniqueFiles;
+  }
+
+  Future<EnteFile?> getUploadedFile(int uploadedID, int collectionID) async {
+    final result = await _db.rawQuery(
+      '''
+      SELECT f.*
+      FROM $_filesTable f
+      INNER JOIN $_collectionFilesTable cf ON f.uploaded_file_id = cf.uploaded_file_id
+      WHERE cf.collection_id = ? AND cf.uploaded_file_id = ?
+    ''',
+      [collectionID, uploadedID],
+    );
+    if (result.isEmpty) {
+      return null;
+    }
+    return _mapFromRow(result.first);
+  }
+
+  Future<Map<int, Set<int>>> getCollectionIDsByFileID() async {
+    final rows = await _db.query(
+      _collectionFilesTable,
+      columns: ['uploaded_file_id', 'collection_id'],
+    );
+    final collectionIDs = <int, Set<int>>{};
+    for (final row in rows) {
+      final fileID = row['uploaded_file_id'] as int;
+      (collectionIDs[fileID] ??= {}).add(row['collection_id'] as int);
+    }
+    return collectionIDs;
   }
 
   Future<List<Collection>> getCollectionsForFile(EnteFile file) async {
@@ -656,6 +726,10 @@ class LockerDB extends EnteBaseDatabase {
       'is_deleted': collection.isDeleted ? 1 : 0,
       'encrypted_key': collection.encryptedKey,
       'key_decryption_nonce': collection.keyDecryptionNonce,
+      'kek_encrypted_key': collection.kekEncryptedKey,
+      'kek_key_decryption_nonce': collection.kekKeyDecryptionNonce,
+      'pq_encrypted_key': collection.pqEncryptedKey,
+      'pq_wrapped_encrypted_key': collection.pqWrappedEncryptedKey,
       'payload_encrypted_data': CryptoUtil.bin2base64(
         encryptedPayload.encryptedData!,
       ),
@@ -670,6 +744,10 @@ class LockerDB extends EnteBaseDatabase {
     return {
       'owner_email': collection.owner.email,
       'name': collection.name,
+      if (!collection.isDeleted) ...{
+        'encrypted_name': collection.encryptedName,
+        'name_decryption_nonce': collection.nameDecryptionNonce,
+      },
       'attributes_version': collection.attributes.version,
       'attributes_encrypted_path': collection.attributes.encryptedPath,
       'attributes_path_decryption_nonce':
@@ -714,17 +792,21 @@ class LockerDB extends EnteBaseDatabase {
     final collection = Collection(
       map['id'] as int,
       owner,
-      map['encrypted_key'] as String,
+      map['encrypted_key'] as String?,
       map['key_decryption_nonce'] as String?,
       payload['name'] as String?,
-      null,
-      null,
+      payload['encrypted_name'] as String?,
+      payload['name_decryption_nonce'] as String?,
       typeFromString(map['type'] as String),
       attributes,
       sharees,
       publicURLs,
       map['updation_time'] as int,
       isDeleted: (map['is_deleted'] as int? ?? 0) == 1,
+      kekEncryptedKey: map['kek_encrypted_key'] as String?,
+      kekKeyDecryptionNonce: map['kek_key_decryption_nonce'] as String?,
+      pqEncryptedKey: map['pq_encrypted_key'] as String?,
+      pqWrappedEncryptedKey: map['pq_wrapped_encrypted_key'] as String?,
     );
 
     collection.decryptedPath = payload['decrypted_path'] as String?;
@@ -751,7 +833,10 @@ class LockerDB extends EnteBaseDatabase {
       collectionKey,
       CryptoUtil.base642bin(payloadDecryptionNonce),
     );
-    return jsonDecode(utf8.decode(decryptedPayload)) as Map<String, dynamic>;
+    final payload =
+        jsonDecode(utf8.decode(decryptedPayload)) as Map<String, dynamic>;
+    _collectionKeys[map['id'] as int] = collectionKey;
+    return payload;
   }
 
   Map<String, dynamic> _legacyCollectionPayloadFromRow(
@@ -780,16 +865,11 @@ class LockerDB extends EnteBaseDatabase {
   }
 
   Uint8List _getCollectionKeyFromRow(Map<String, dynamic> map) {
-    final encryptedKey = map['encrypted_key'] as String?;
-    if (encryptedKey == null) {
-      throw Exception('Invalid collections row: missing encrypted key');
-    }
-
     final owner = User(id: map['owner_id'] as int, email: '');
     final collection = Collection(
       map['id'] as int,
       owner,
-      encryptedKey,
+      map['encrypted_key'] as String?,
       map['key_decryption_nonce'] as String?,
       null,
       null,
@@ -800,6 +880,10 @@ class LockerDB extends EnteBaseDatabase {
       <PublicURL>[],
       map['updation_time'] as int? ?? 0,
       isDeleted: (map['is_deleted'] as int? ?? 0) == 1,
+      kekEncryptedKey: map['kek_encrypted_key'] as String?,
+      kekKeyDecryptionNonce: map['kek_key_decryption_nonce'] as String?,
+      pqEncryptedKey: map['pq_encrypted_key'] as String?,
+      pqWrappedEncryptedKey: map['pq_wrapped_encrypted_key'] as String?,
     );
     return CryptoHelper.instance.getCollectionKey(collection);
   }
@@ -908,8 +992,7 @@ class LockerDB extends EnteBaseDatabase {
       throw Exception('Missing file key data for file ${file.uploadedFileID}');
     }
 
-    final collection = await getCollection(file.collectionID!);
-    final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+    final collectionKey = await getCollectionKey(file.collectionID!);
     return CryptoHelper.instance.getFileKey(
       file.encryptedKey!,
       file.keyDecryptionNonce!,
@@ -930,8 +1013,7 @@ class LockerDB extends EnteBaseDatabase {
       );
     }
 
-    final collection = await getCollection(collectionID);
-    final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+    final collectionKey = await getCollectionKey(collectionID);
     return CryptoHelper.instance.getFileKey(
       encryptedKey,
       keyDecryptionNonce,
@@ -942,11 +1024,16 @@ class LockerDB extends EnteBaseDatabase {
   Future<void> close() async {
     await _database?.close();
     _database = null;
+    _collectionKeys.clear();
   }
 
   @override
   Future<void> clearTable() async {
-    await _database?.delete(_collectionsTable);
+    try {
+      await _database?.delete(_collectionsTable);
+    } finally {
+      _collectionKeys.clear();
+    }
     await _database?.delete(_filesTable);
     await _database?.delete(LockerDB.trashTable);
     await _database?.delete(_collectionFilesTable);

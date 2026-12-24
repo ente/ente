@@ -2,14 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ente_auth/models/code.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/ui/components/scanner_camera_view.dart';
 import 'package:ente_auth/ui/settings/data/import/google_auth_migration_tracker.dart';
 import 'package:ente_auth/ui/settings/data/import/google_auth_qr_parser.dart';
 import 'package:ente_auth/utils/toast_util.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_qr_scanner/ente_qr_scanner.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ScannerGoogleAuthPage extends StatefulWidget {
   const ScannerGoogleAuthPage({super.key});
@@ -38,6 +38,7 @@ class ScannerGoogleAuthPageState extends State<ScannerGoogleAuthPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.strings;
+    final colors = context.componentColors;
     final progress = _migrationTracker.batchSize == 0
         ? l10n.scanACode
         : '${l10n.scanACode} '
@@ -51,9 +52,9 @@ class ScannerGoogleAuthPageState extends State<ScannerGoogleAuthPage> {
             flex: 5,
             child: ScannerCameraView(
               overlay: EnteQrScannerOverlay(
-                borderColor: getEnteColorScheme(context).primary700,
+                borderColor: colors.primary,
                 cutOutSize: 320,
-                overlayColor: Colors.black.withValues(alpha: 0.45),
+                overlayColor: colors.specialScrim,
               ),
               onScannerCreated: _onScannerCreated,
             ),

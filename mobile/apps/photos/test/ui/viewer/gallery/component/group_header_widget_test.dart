@@ -1,8 +1,8 @@
 import "dart:collection";
 
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/models/file/dummy_file.dart";
 import "package:photos/models/file/file.dart";
@@ -35,6 +35,19 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     selectedFiles.dispose();
   });
+
+  testWidgets(
+    "a date is selected when its upload was picked in another album",
+    (tester) async {
+      final selection = SelectedFiles(dedupeByUploadID: true);
+      EnteFile albumCopy(int rowID) => EnteFile()
+        ..generatedID = rowID
+        ..uploadedFileID = 42;
+      selection.selectAll({albumCopy(1)});
+      await tester.pumpWidget(_header([albumCopy(2)], selection, "Date"));
+      expect(_isSelected(tester), isTrue);
+    },
+  );
 
   testWidgets("group selection still ignores dummy cells", (tester) async {
     final selectedFiles = SelectedFiles();

@@ -6,7 +6,6 @@ import "package:package_info_plus/package_info_plus.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/core/network/endpoint_config.dart";
-import "package:photos/db/ml/db.dart";
 import "package:photos/events/ml_consent_changed_event.dart";
 import "package:photos/gateways/billing/billing_gateway.dart";
 import "package:photos/gateways/cast/cast_gateway.dart";
@@ -32,11 +31,11 @@ import "package:photos/services/entity_service.dart";
 import "package:photos/services/filedata/filedata_service.dart";
 import "package:photos/services/library_sharing_service.dart";
 import "package:photos/services/library_sharing_store.dart";
+import "package:photos/services/local_date_time_backfill.dart";
 import "package:photos/services/location_service.dart";
 import "package:photos/services/machine_learning/compute_controller.dart";
 import "package:photos/services/machine_learning/ml_decryption_record_store.dart";
 import "package:photos/services/magic_cache_service.dart";
-import "package:photos/services/memories/dart_memories_computer.dart";
 import "package:photos/services/memories/memories_computer.dart";
 import "package:photos/services/memories/rust_memories_computer.dart";
 import "package:photos/services/memories/smart_memories_service.dart";
@@ -45,9 +44,7 @@ import "package:photos/services/permission/service.dart";
 import "package:photos/services/rewind/rewind_service.dart";
 import "package:photos/services/rituals/rituals_service.dart";
 import "package:photos/services/smart_albums_service.dart";
-import "package:photos/services/storage_bonus_service.dart";
 import "package:photos/services/sync/trash_sync_service.dart";
-import "package:photos/services/text_embeddings_cache_service.dart";
 import "package:photos/services/update_service.dart";
 import "package:photos/services/wake_lock_service.dart";
 import "package:photos/settings/backup_settings.dart";
@@ -115,8 +112,7 @@ AutoCastService? _autoCastService;
 AutoCastService get autoCastService {
   _autoCastService ??= AutoCastService(
     transport: castService,
-    gateway: CastGateway(ServiceLocator.instance.enteDio),
-    encodePayload: collectionsService.prepareCastPayloadForCollection,
+    gateway: const CastGateway(),
   );
   return _autoCastService!;
 }
@@ -174,13 +170,10 @@ BackupPreferenceService get backupPreferenceService {
   return _backupPreferenceService!;
 }
 
-StorageBonusService? _storageBonusService;
-StorageBonusService get storageBonusService {
-  _storageBonusService ??= StorageBonusService(
-    ServiceLocator.instance.prefs,
-    ServiceLocator.instance.enteDio,
-  );
-  return _storageBonusService!;
+LocalDateTimeBackfill? _localDateTimeBackfill;
+LocalDateTimeBackfill get localDateTimeBackfill {
+  _localDateTimeBackfill ??= LocalDateTimeBackfill();
+  return _localDateTimeBackfill!;
 }
 
 UpdateService? _updateService;
@@ -242,22 +235,10 @@ SmartMemoriesService get smartMemoriesService {
   return _smartMemoriesService!;
 }
 
-DartMemoriesComputer? _dartMemoriesComputer;
 RustMemoriesComputer? _rustMemoriesComputer;
 RustMemoriesComputer get rustMemoriesComputer =>
     _rustMemoriesComputer ??= RustMemoriesComputer();
-MemoriesComputer get memoriesComputer {
-  if (flagService.rustMemories && MLDataDB.isRustBackend) {
-    return rustMemoriesComputer;
-  }
-  return _dartMemoriesComputer ??= DartMemoriesComputer();
-}
-
-TextEmbeddingsCacheService? _textEmbeddingsCacheService;
-TextEmbeddingsCacheService get textEmbeddingsCacheService {
-  _textEmbeddingsCacheService ??= TextEmbeddingsCacheService.instance;
-  return _textEmbeddingsCacheService!;
-}
+MemoriesComputer get memoriesComputer => rustMemoriesComputer;
 
 BillingService? _billingService;
 BillingService get billingService {
@@ -267,7 +248,7 @@ BillingService get billingService {
 
 ComputeController? _computeController;
 ComputeController get computeController {
-  _computeController ??= ComputeController(localSettings);
+  _computeController ??= ComputeController();
   return _computeController!;
 }
 

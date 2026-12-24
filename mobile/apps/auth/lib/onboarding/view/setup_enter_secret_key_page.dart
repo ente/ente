@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:ente_auth/events/codes_updated_event.dart';
-import 'package:ente_auth/models/all_icon_data.dart';
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/models/code_display.dart';
+import 'package:ente_auth/onboarding/view/common/autofill_suggestions.dart';
+import 'package:ente_auth/services/autofill_service.dart';
 import 'package:ente_auth/store/code_display_store.dart';
 import 'package:ente_auth/ui/components/custom_icon_widget.dart';
 import 'package:ente_auth/ui/custom_icon_page.dart';
 import 'package:ente_auth/ui/settings/components/auth_settings_page_scaffold.dart';
-import 'package:ente_auth/ui/utils/icon_utils.dart';
 import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/toast_util.dart';
 import 'package:ente_auth/utils/totp_util.dart';
@@ -17,9 +17,9 @@ import 'package:ente_events/event_bus.dart';
 import "package:ente_strings/ente_strings.dart";
 import 'package:ente_ui/components/buttons/button_widget.dart';
 import 'package:ente_ui/components/buttons/models/button_result.dart';
-import "package:flutter/material.dart";
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import "package:material_ui/material_ui.dart";
 
 class SetupEnterSecretKeyPage extends StatefulWidget {
   static const manualCodeTextLimit = 200;
@@ -56,14 +56,17 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
   late TextEditingController _digitsController;
   late TextEditingController _periodController;
   late List<String> selectedTags = [...?widget.code?.display.tags];
+  late List<String> _websites = widget.code?.display.websites ?? const [];
   List<String> allTags = [];
   StreamSubscription<CodesUpdatedEvent>? _streamSubscription;
   bool isCustomIcon = false;
   String _customIconID = "";
-  late IconType _iconSrc;
+  late IconSource _iconSrc;
   late Algorithm _algorithm;
   late Type _type;
   final ValueNotifier<bool> showAdvancedOptions = ValueNotifier<bool>(false);
+  String? _secretError;
+  bool _showIdentityError = false;
 
   @override
   void initState() {
@@ -88,6 +91,15 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
           ? widget.code!.period.toString()
           : defaultPeriodInSeconds.toString(),
     );
+
+    var secret = _secretController.text;
+    _secretController.addListener(() {
+      if (_secretController.text == secret) return;
+      secret = _secretController.text;
+      if (_secretError != null) setState(() => _secretError = null);
+    });
+    _issuerController.addListener(_clearIdentityError);
+    _accountController.addListener(_clearIdentityError);
 
     _loadTags();
     _streamSubscription = Bus.instance.on<CodesUpdatedEvent>().listen((event) {
@@ -114,9 +126,7 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
         _customIconID = widget.code!.issuer;
       }
     }
-    _iconSrc = widget.code?.display.iconSrc == "simpleIcon"
-        ? IconType.simpleIcon
-        : IconType.customIcon;
+    _iconSrc = IconSource.fromValue(widget.code?.display.iconSrc);
 
     _algorithm = widget.code == null ? Algorithm.sha1 : widget.code!.algorithm;
     _type = widget.code == null ? Type.totp : widget.code!.type;
@@ -136,6 +146,21 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
     showAdvancedOptions.dispose();
     super.dispose();
   }
+
+  void _clearIdentityError() {
+    if (_showIdentityError && !_isIdentityBlank) {
+      setState(() => _showIdentityError = false);
+    }
+  }
+
+  bool get _isIdentityBlank =>
+      _issuerController.text.trim().isEmpty &&
+      _accountController.text.trim().isEmpty;
+
+  bool get _showAutoFillSuggestions =>
+      _type.isTOTPCompatible &&
+      (AutoFillService.isSupported ||
+          widget.code?.display.websites.isNotEmpty == true);
 
   Future<void> _loadTags() async {
     allTags = await CodeDisplayStore.instance.getAllTags();
@@ -170,7 +195,10 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                           onTap: navigateToCustomIconPage,
                           child: Padding(
                             padding: const EdgeInsets.all(Spacing.sm),
-                            child: CustomIconWidget(iconData: _customIconID),
+                            child: CustomIconWidget(
+                              iconData: _customIconID,
+                              iconSrc: _iconSrc.value,
+                            ),
                           ),
                         ),
                       ),
@@ -196,6 +224,10 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                       isRequired: true,
                       isPasswordInput: true,
                       maxLength: _textLimit,
+                      message: _secretError,
+                      messageType: _secretError == null
+                          ? TextInputComponentMessageType.helper
+                          : TextInputComponentMessageType.alert,
                       autocorrect: false,
                       enableSuggestions: false,
                       textInputAction: TextInputAction.next,
@@ -209,10 +241,23 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
                       label: l10n.account,
                       isClearable: true,
                       maxLength: _textLimit,
+                      message: _showIdentityError
+                          ? l10n.enterAnIssuerOrAccount
+                          : null,
+                      messageType: _showIdentityError
+                          ? TextInputComponentMessageType.alert
+                          : TextInputComponentMessageType.helper,
                       textInputAction: TextInputAction.next,
                     ),
                   ),
                   const SizedBox(height: Spacing.lg),
+                  if (_showAutoFillSuggestions) ...[
+                    AutoFillSuggestions(
+                      websites: _websites,
+                      onChanged: (sites) => setState(() => _websites = sites),
+                    ),
+                    const SizedBox(height: Spacing.lg),
+                  ],
                   Semantics(
                     identifier: 'auth_manual_notes',
                     child: TextInputComponent(
@@ -495,17 +540,12 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       return;
     }
 
-    if ((_accountController.text.trim().isEmpty &&
-            _issuerController.text.trim().isEmpty) ||
-        _secretController.text.trim().isEmpty ||
-        _digitsController.text.trim().isEmpty ||
+    if (_digitsController.text.trim().isEmpty ||
         digits == null ||
         _periodController.text.trim().isEmpty ||
         period == null) {
       final String message;
-      if (_secretController.text.trim().isEmpty) {
-        message = context.strings.secretCanNotBeEmpty;
-      } else if (_digitsController.text.isEmpty) {
+      if (_digitsController.text.isEmpty) {
         message = 'Digits cannot be empty';
       } else if (digits == null) {
         message = 'Digits is not an integer';
@@ -514,11 +554,19 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       } else if (period == null) {
         message = 'Period is not an integer';
       } else {
-        message = context.strings.bothIssuerAndAccountCanNotBeEmpty;
+        message = context.strings.pleaseVerifyDetails;
       }
       _showIncorrectDetailsDialog(context, message: message);
       return;
     }
+
+    setState(() {
+      _secretError = _secretController.text.trim().isEmpty
+          ? context.strings.enterASecretKey
+          : null;
+      _showIdentityError = _isIdentityBlank;
+    });
+    if (_secretError != null || _showIdentityError) return;
 
     await _saveCode();
   }
@@ -536,36 +584,21 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       final isStreamCode =
           issuer.toLowerCase() == "steam" ||
           issuer.toLowerCase().contains('steampowered.com');
-      final CodeDisplay display =
-          widget.code?.display.copyWith(tags: selectedTags) ??
-          CodeDisplay(tags: selectedTags);
-      display.note = notes;
+      final display = (widget.code?.display ?? CodeDisplay()).copyWith(
+        tags: selectedTags,
+        note: notes,
+        websites: _type.isTOTPCompatible ? _websites : null,
+      );
       if (widget.code != null) {
         if (widget.code!.display.iconID != _customIconID.toLowerCase()) {
           display.iconID = _customIconID.toLowerCase();
-        } else if (widget.code!.issuer != issuer) {
+        } else if (_iconSrc != IconSource.website &&
+            widget.code!.issuer != issuer) {
           display.iconID = issuer.toLowerCase();
         }
       }
 
-      display.iconSrc = _iconSrc == IconType.simpleIcon
-          ? 'simpleIcon'
-          : 'customIcon';
-
-      if (widget.code != null && widget.code!.secret != secret) {
-        ButtonResult? result = await showChoiceActionSheet(
-          context,
-          title: context.strings.warning,
-          body: context.strings.confirmUpdatingkey,
-          firstButtonLabel: context.strings.yes,
-          secondButtonAction: ButtonAction.cancel,
-          secondButtonLabel: context.strings.cancel,
-        );
-        if (result == null) return;
-        if (result.action != ButtonAction.first) {
-          return;
-        }
-      }
+      display.iconSrc = _iconSrc.value;
 
       final Code newCode = widget.code == null
           ? Code.fromAccountAndSecret(
@@ -589,7 +622,28 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
               period: period,
             );
 
-      getOTP(newCode);
+      try {
+        getOTP(newCode);
+      } catch (_) {
+        setState(() => _secretError = context.strings.invalidSecretKey);
+        return;
+      }
+
+      if (widget.code != null && widget.code!.secret != secret) {
+        ButtonResult? result = await showChoiceActionSheet(
+          context,
+          title: context.strings.warning,
+          body: context.strings.confirmUpdatingkey,
+          firstButtonLabel: context.strings.yes,
+          secondButtonAction: ButtonAction.cancel,
+          secondButtonLabel: context.strings.cancel,
+        );
+        if (result == null) return;
+        if (result.action != ButtonAction.first) {
+          return;
+        }
+      }
+
       if (!mounted) return;
       Navigator.of(context).pop(newCode);
     } catch (e, s) {
@@ -603,28 +657,28 @@ class _SetupEnterSecretKeyPageState extends State<SetupEnterSecretKeyPage> {
       context,
       context.strings.incorrectDetails,
       message ?? context.strings.pleaseVerifyDetails,
+      showContactSupport: false,
     );
   }
 
   Future<void> navigateToCustomIconPage() async {
-    final allIcons = IconUtils.instance.getAllIcons();
     String currentIcon;
     if (widget.code!.display.isCustomIcon) {
       currentIcon = widget.code!.display.iconID;
     } else {
       currentIcon = widget.code!.issuer;
     }
-    final AllIconData? newCustomIcon = await Navigator.of(context).push(
-      MaterialPageRoute<AllIconData>(
+    final SelectedIcon? newCustomIcon = await Navigator.of(context).push(
+      MaterialPageRoute<SelectedIcon>(
         builder: (context) {
-          return CustomIconPage(currentIcon: currentIcon, allIcons: allIcons);
+          return CustomIconPage(currentIcon: currentIcon);
         },
       ),
     );
     if (newCustomIcon == null || !mounted) return;
     setState(() {
       _customIconID = newCustomIcon.title;
-      _iconSrc = newCustomIcon.type;
+      _iconSrc = newCustomIcon.source;
     });
   }
 }

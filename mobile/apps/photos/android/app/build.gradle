@@ -1,9 +1,11 @@
+import javax.inject.Inject
+
 plugins {
     id "com.google.gms.google-services" version "4.4.4" apply false
     id "com.android.application"
     id "kotlin-android"
     id "dev.flutter.flutter-gradle-plugin"
-    id 'org.jetbrains.kotlin.plugin.serialization' version '2.2.20'
+    id 'org.jetbrains.kotlin.plugin.serialization' version '2.4.21'
 }
 
 if (file("google-services.json").exists()) {
@@ -76,7 +78,6 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        multiDexEnabled true
         consumerProguardFiles 'proguard-rules.pro'
         ndk {
             abiFilters.clear()
@@ -154,16 +155,56 @@ android {
     }
 }
 
-rootProject.allprojects {
-    subprojects {
-        project.configurations.all {
-            resolutionStrategy.eachDependency { details ->
-                if (details.requested.group == 'com.github.bumptech.glide'
-                        && details.requested.name.contains('glide')) {
-                    details.useVersion "4.15.1"
+abstract class ExtractLiteRtNativeLibsTask extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getAarFiles()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Inject
+    abstract FileSystemOperations getFs()
+
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @TaskAction
+    void extract() {
+        fs.sync { spec ->
+            spec.into(outputDir)
+            spec.includeEmptyDirs = false
+            aarFiles.files.each { aar ->
+                spec.from(archives.zipTree(aar)) { copy ->
+                    copy.include('jni/**/*.so')
+                    copy.eachFile { details ->
+                        details.path = details.path.replaceFirst('^jni/', '')
+                    }
+                }
             }
-          }
         }
+    }
+}
+
+configurations {
+    litertNativeLibs {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+def extractLiteRtNativeLibs = tasks.register('extractLiteRtNativeLibs', ExtractLiteRtNativeLibsTask) { task ->
+    task.aarFiles.from(configurations.litertNativeLibs)
+    task.outputDir.set(layout.buildDirectory.dir('generated/litertJniLibs'))
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.jniLibs.addGeneratedSourceDirectory(
+            extractLiteRtNativeLibs,
+            { it.outputDir }
+        )
     }
 }
 
@@ -174,30 +215,25 @@ flutter {
 dependencies {
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
     implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0'
-    implementation 'com.android.support:multidex:1.0.3'
-    implementation 'com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava'
     // Custom WebGPU/XNNPACK build required by Rust ML, which dynamically
     // loads libonnxruntime.so.
     implementation 'io.ente.onnxruntime:onnxruntime-webgpu-android:1.31.0-r1@aar'
+    litertNativeLibs 'com.google.ai.edge.litert:litert:2.4.1@aar'
+    litertNativeLibs 'com.google.ai.edge.litert:litert-gpu:2.4.1@aar'
     testImplementation 'junit:junit:4.12'
     androidTestImplementation 'androidx.test:runner:1.1.1'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.1.1'
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
     constraints {
-        // TODO: Remove this once https://github.com/ABausG/home_widget/issues/417
-        // is closed and the fix is available in a stable home_widget release.
-        implementation("androidx.glance:glance-appwidget") {
-            version {
-                strictly "1.1.1"
-            }
-            because("home_widget requests 1.+, which can resolve to pre-release Glance versions requiring newer Android tooling")
+        implementation("androidx.webkit:webkit:1.18.0") {
+            because("Avoid a WebSettingsWrapper cast failure on Android 11")
         }
-        implementation("androidx.work:work-runtime:2.8.1") {
-            because("Align work-runtime versions")
+        implementation("androidx.work:work-runtime:2.11.2") {
+            because("Align work-runtime versions and pull Room 2.7.0+ R8 keep rules")
         }
-        implementation("androidx.work:work-runtime-ktx:2.8.1") {
-            because("Align work-runtime-ktx versions")
+        implementation("androidx.work:work-runtime-ktx:2.11.2") {
+            because("Align work-runtime-ktx versions and pull Room 2.7.0+ R8 keep rules")
         }
     }
 }

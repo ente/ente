@@ -5,7 +5,7 @@ import 'package:ente_components/theme/radii.dart';
 import 'package:ente_components/theme/spacing.dart';
 import 'package:ente_components/theme/text_styles.dart';
 import 'package:ente_components/theme/theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum TagChipComponentState { selected, unselected, disabled }
 
@@ -84,11 +84,13 @@ class TagChipComponent extends StatelessWidget {
     }
 
     children.add(
-      Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyles.body.copyWith(color: color),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyles.body.copyWith(color: color),
+        ),
       ),
     );
 

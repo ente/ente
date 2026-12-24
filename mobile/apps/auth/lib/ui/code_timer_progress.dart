@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ente_auth/theme/ente_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:ente_components/ente_components.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CodeTimerProgress extends StatefulWidget {
   final int period;
@@ -22,7 +22,7 @@ class CodeTimerProgress extends StatefulWidget {
 class _CodeTimerProgressState extends State<CodeTimerProgress> {
   late final Timer _timer;
   late final ValueNotifier<double> _progress;
-  late final int _periodInMilii;
+  late int _periodInMillis;
 
   final int _updateIntervalMs = (Platform.isAndroid || Platform.isIOS)
       ? 16
@@ -31,7 +31,7 @@ class _CodeTimerProgressState extends State<CodeTimerProgress> {
   @override
   void initState() {
     super.initState();
-    _periodInMilii = widget.period * 1000;
+    _periodInMillis = widget.period * 1000;
     _progress = ValueNotifier<double>(0.0);
     _updateTimeRemaining(DateTime.now().millisecondsSinceEpoch);
 
@@ -44,16 +44,17 @@ class _CodeTimerProgressState extends State<CodeTimerProgress> {
   void _updateTimeRemaining(int currentMilliSeconds) {
     final elapsed =
         (currentMilliSeconds + widget.timeOffsetInMilliseconds) %
-        _periodInMilii;
-    final timeRemaining = _periodInMilii - elapsed;
-    _progress.value = timeRemaining / _periodInMilii;
+        _periodInMillis;
+    final timeRemaining = _periodInMillis - elapsed;
+    _progress.value = timeRemaining / _periodInMillis;
   }
 
   @override
   void didUpdateWidget(covariant CodeTimerProgress oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.period != widget.period) {
-      _periodInMilii = widget.period * 1000;
+    if (oldWidget.period != widget.period ||
+        oldWidget.timeOffsetInMilliseconds != widget.timeOffsetInMilliseconds) {
+      _periodInMillis = widget.period * 1000;
       _updateTimeRemaining(DateTime.now().millisecondsSinceEpoch);
     }
   }
@@ -67,19 +68,17 @@ class _CodeTimerProgressState extends State<CodeTimerProgress> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.componentColors;
     return SizedBox(
-      height: widget.isCompactMode ? 1 : 3,
+      height: widget.isCompactMode ? 3.0 : 5.0,
       width: double.infinity,
       child: ValueListenableBuilder<double>(
         valueListenable: _progress,
         builder: (context, progress, _) {
           return CustomPaint(
-            key: Key(progress.toString()),
             painter: _ProgressPainter(
               progress: progress,
-              color: progress > 0.4
-                  ? getEnteColorScheme(context).primary700
-                  : Colors.orange,
+              color: progress > 0.4 ? colors.primary : colors.caution,
             ),
           );
         },
@@ -96,13 +95,17 @@ class _ProgressPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || size.width <= 0 || size.height <= 0) return;
+
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
 
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width * progress, size.height),
-      const Radius.circular(2),
+    final double width = size.width * progress.clamp(0.0, 1.0);
+    final rect = RRect.fromRectAndCorners(
+      Rect.fromLTWH(0, 0, width, size.height),
+      topRight: Radius.circular(size.height),
+      bottomRight: Radius.circular(size.height),
     );
 
     canvas.drawRRect(rect, paint);

@@ -11,7 +11,6 @@ import "package:shared_preferences/shared_preferences.dart";
 class FlagService {
   static const int _commentsFlag = 1 << 1;
   static const int _videoStreamingFlag = 1 << 3;
-  static const int _castSessionsV2Flag = 1 << 5;
   static const int _librarySharingFlag = 1 << 7;
   static const int _previewUploadV2Flag = 1 << 8;
   static const int _cfUploadWorkerRolloutPercent = 50;
@@ -81,19 +80,11 @@ class FlagService {
 
   bool get enableVectorDb => hasGrantedMLConsent;
 
-  bool get usearchForSearch => true;
+  bool get newMemories => true;
 
-  bool get usearchForSuggestions => true;
+  bool get specialMemoriesViewerPreview => true;
 
-  // Internal users only for now. Everyone once no heavy ML DB queries run in
-  // Dart anymore and internal users have soaked it for a while.
-  bool get rustMlDb => internalUser;
-
-  bool get rustMemories => internalUser;
-
-  bool get newMemories => internalUser;
-
-  bool get rewind => internalUser;
+  bool get rewind => true;
 
   String get castUrl => flags.castUrl;
 
@@ -105,9 +96,7 @@ class FlagService {
 
   bool get videoEditorSpeedEnabled => internalUser;
 
-  bool get memoryVideoExportEnabled => internalUser;
-
-  bool get progressiveOriginalVideoPlayback => internalUser;
+  bool get memoryVideoExportEnabled => true;
 
   bool get facesTimeline => true;
   bool get ritualsFlag => true;
@@ -125,7 +114,7 @@ class FlagService {
 
   bool get enableMLInBackground => true;
 
-  bool get useRustForHeicDecoder => internalUser;
+  bool get useRustForHeicDecoder => true;
 
   bool get petEnabled => false;
 
@@ -137,10 +126,15 @@ class FlagService {
 
   bool get syncRecoveryDiagnostics => internalUser;
 
-  bool get mLHydrationStaleFileRecovery => internalUser;
+  bool get continuousML => internalUser;
 
-  bool get enableMultiCast =>
-      internalUser || _isServerFlagEnabled(_castSessionsV2Flag);
+  bool get liteRtInference => internalUser;
+
+  bool get clusteringV2 => internalUser;
+
+  bool get shareOptions => internalUser;
+
+  bool get photobook => internalUser;
 
   Future<void> tryRefreshFlags() async {
     try {

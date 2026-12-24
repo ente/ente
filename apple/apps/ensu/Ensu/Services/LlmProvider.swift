@@ -72,12 +72,6 @@ struct LlmMessage {
     let hasAttachments: Bool
 }
 
-struct GenerationSummary {
-    let jobId: Int64
-    let generatedTokens: Int
-    let totalTimeMs: Int64?
-}
-
 struct RequiredModelValidationError: LocalizedError {
     let modelId: String
 
@@ -91,6 +85,10 @@ struct EmbeddingAssetInvalidError: LocalizedError {
 }
 
 struct ModelMemoryDeferred: Error {}
+enum EmbeddingUse {
+    case retrieval, automaticIndexing, manualIndexing
+}
+
 struct ModelMemoryUnavailable: LocalizedError {
     var errorDescription: String? { "Not enough free memory. Close other apps and try again." }
 }
@@ -551,16 +549,16 @@ actor LlmProvider {
         }
     }
 
-    func generatePreparedChat(
+    func generateImageChat(
         _ selection: LlmModelSelection,
         messages: [LlmChatMessage],
-        imageFiles: [URL] = [],
+        imageFiles: [URL],
         temperature: Float,
         maxTokens: UInt32,
         control: ChatGenerationControl,
         onPromptProgress: (@Sendable (Int32, Int32) -> Void)? = nil,
         onToken: @escaping @Sendable (String) -> Void
-    ) async throws -> GenerationSummary {
+    ) async throws -> Int64? {
         try await generateChatLocked(
             selection,
             messages: messages,
@@ -570,6 +568,41 @@ actor LlmProvider {
             control: control,
             onPromptProgress: onPromptProgress,
             onToken: onToken
+        )
+    }
+
+    func generateTurn(
+        _ preparation: ConversationPreparation,
+        temperature: Float,
+        control: ChatGenerationControl,
+        onPromptProgress: (@Sendable (Int32, Int32) -> Void)? = nil,
+        onToken: @escaping @Sendable (String) -> Void
+    ) async throws -> Int64? {
+        let sampling = chatSampling(temperature: temperature)
+        let sink = CallbackSink { event in
+            switch event {
+            case let .promptProgress(_, processed, total):
+                onPromptProgress?(processed, total)
+            case let .text(_, text, _):
+                onToken(text)
+            case .done:
+                break
+            }
+        }
+        return try await Task.detached {
+            try control.checkCancellation()
+            return try preparation.generate(sampling: sampling, callback: sink).totalTimeMs
+        }.value
+    }
+
+    private func chatSampling(temperature: Float) -> LlmSampling {
+        LlmSampling(
+            temperature: min(max(temperature, 0.35), 0.7),
+            topP: 0.9,
+            topK: 50,
+            repeatPenalty: 1.18,
+            frequencyPenalty: 0,
+            presencePenalty: 0
         )
     }
 
@@ -583,7 +616,7 @@ actor LlmProvider {
         control: ChatGenerationControl,
         onPromptProgress: (@Sendable (Int32, Int32) -> Void)? = nil,
         onToken: @escaping @Sendable (String) -> Void
-    ) async throws -> GenerationSummary {
+    ) async throws -> Int64? {
         let capability = currentChatDeviceCapability()
         if !capability.isChatSupported {
             throw UnsupportedDeviceMemoryError(capability: capability)
@@ -606,7 +639,7 @@ actor LlmProvider {
         if mmprojPath != nil && !hasRequiredWorkReserve() {
             throw ModelMemoryUnavailable()
         }
-        let clampedTemperature = min(max(temperature, 0.35), 0.7)
+        let sampling = chatSampling(temperature: temperature)
 
         let request = LlmChatRequest(
             messages: messages,
@@ -616,13 +649,13 @@ actor LlmProvider {
             mmprojPath: mmprojPath,
             mediaMarker: nil,
             maxTokens: maxTokens.map(Int32.init),
-            temperature: clampedTemperature,
-            topP: 0.9,
-            topK: 50,
-            repeatPenalty: 1.18,
-            frequencyPenalty: 0,
-            presencePenalty: 0,
-            seed: nil,
+            temperature: sampling.temperature,
+            topP: sampling.topP,
+            topK: sampling.topK,
+            repeatPenalty: sampling.repeatPenalty,
+            frequencyPenalty: sampling.frequencyPenalty,
+            presencePenalty: sampling.presencePenalty,
+            seed: sampling.seed,
             stopSequences: nil,
             grammar: nil
         )
@@ -639,35 +672,29 @@ actor LlmProvider {
             }
         }
 
-        let summary = try await Task.detached {
+        return try await Task.detached {
             try control.checkCancellation()
-            return try context.generateChatStream(request: request, callback: sink)
+            return try context.generateChatStream(request: request, callback: sink).totalTimeMs
         }.value
-
-        return GenerationSummary(
-            jobId: summary.jobId,
-            generatedTokens: Int(summary.generatedTokens ?? 0),
-            totalTimeMs: summary.totalTimeMs
-        )
     }
 
     func withRetrievalContext<T: Sendable>(
         queryBytes: Int,
         _ operation: @Sendable (_ embed: @Sendable (String) throws -> [Float]) async throws -> T
     ) async throws -> T {
-        try await withEmbeddingContext(maintenance: false, queryBytes: queryBytes) {
+        try await withEmbeddingContext(for: .retrieval, queryBytes: queryBytes) {
             context in
             try await operation { try context.embed(text: $0) }
         }
     }
 
     func withEmbeddingContext<T: Sendable>(
-        maintenance: Bool = true,
+        for use: EmbeddingUse,
         queryBytes: Int = 0,
         checkCancellation: @Sendable () throws -> Void = {},
         _ operation: @Sendable (LlmContext) async throws -> T
     ) async throws -> T {
-        try await withModelLock(suspendMaintenance: !maintenance) {
+        try await withModelLock(suspendMaintenance: use == .retrieval) {
             try checkCancellation()
             let capability = currentChatDeviceCapability()
             if !capability.isChatSupported {
@@ -677,18 +704,18 @@ actor LlmProvider {
                 throw EmbeddingAssetInvalidError()
             }
 
-            if maintenance && memoryPressureSuppressed {
+            if use == .automaticIndexing && memoryPressureSuppressed {
                 throw ModelMemoryDeferred()
             }
             transcriber.unloadModel()
             loadedContext?.releaseMultimodal()
-            if !canAllocate(.embedding, queryBytes: maintenance ? nil : queryBytes) {
-                if maintenance && chatForeground && loadedModel != nil {
+            if !canAllocate(.embedding, queryBytes: use == .retrieval ? queryBytes : nil) {
+                if use == .automaticIndexing && chatForeground && loadedModel != nil {
                     throw ModelMemoryDeferred()
                 }
                 unloadModel()
                 guard hasRequiredWorkReserve() else {
-                    if maintenance { throw ModelMemoryDeferred() }
+                    if use == .automaticIndexing { throw ModelMemoryDeferred() }
                     throw ModelMemoryUnavailable()
                 }
             }
@@ -808,7 +835,9 @@ private final class CallbackSink: LlmGenerationEventCallback {
 final class ChatGenerationControl: Sendable {
     private struct State {
         var cancelled = false
+        var invalidated = false
         var cancelPreparation: (@Sendable () -> Void)?
+        var stopTurn: (@Sendable () -> Void)?
         var preparing = true
         var jobId: Int64?
     }
@@ -820,7 +849,10 @@ final class ChatGenerationControl: Sendable {
     }
 
     func clearPreparationCancellation() {
-        state.withLock { $0.cancelPreparation = nil }
+        state.withLock {
+            $0.cancelPreparation = nil
+            $0.stopTurn = nil
+        }
     }
 
     func setPreparationCancellation(_ cancel: @escaping @Sendable () -> Void) {
@@ -838,6 +870,14 @@ final class ChatGenerationControl: Sendable {
         }
     }
 
+    func setTurn(stop: @escaping @Sendable () -> Void) {
+        let shouldStop = state.withLock {
+            $0.stopTurn = stop
+            return $0.cancelled && !$0.preparing && !$0.invalidated
+        }
+        if shouldStop { stop() }
+    }
+
     func setJob(_ jobId: Int64) {
         let shouldCancel = state.withLock {
             $0.jobId = jobId
@@ -847,11 +887,18 @@ final class ChatGenerationControl: Sendable {
     }
 
     func cancel(invalidatePreparation: Bool) {
-        let (cancelPreparation, jobId) = state.withLock {
+        let (cancelPreparation, stopTurn, jobId) = state.withLock {
             $0.cancelled = true
-            return ($0.preparing || invalidatePreparation ? $0.cancelPreparation : nil, $0.jobId)
+            $0.invalidated = $0.invalidated || invalidatePreparation
+            let cancelPreparation = $0.preparing || $0.invalidated
+            return (
+                cancelPreparation ? $0.cancelPreparation : nil,
+                cancelPreparation ? nil : $0.stopTurn,
+                $0.jobId
+            )
         }
         cancelPreparation?()
+        stopTurn?()
         if let jobId { llmCancel(jobId: jobId) }
     }
 }

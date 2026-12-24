@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/collection/collection_items.dart";
 import "package:photos/theme/ente_theme.dart";
 

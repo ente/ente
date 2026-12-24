@@ -1,0 +1,10 @@
+[bindings.swift]
+link_frameworks = ["Foundation"]
+
+[bindings.kotlin]
+package_name = "io.ente.accounts.bindings"
+cdylib_name = "accounts"
+android = true
+generate_immutable_records = true
+kotlin_target_version = "2.0.0"
+java_8_compatible = true

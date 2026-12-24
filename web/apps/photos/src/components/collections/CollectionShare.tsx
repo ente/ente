@@ -103,6 +103,7 @@ import React, {
     useCallback,
     useContext,
     useEffect,
+    useEffectEvent,
     useMemo,
     useRef,
     useState,
@@ -306,7 +307,87 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
     const { showLoadingBar, hideLoadingBar } = usePhotosAppContext();
 
     const [collection, setCollection] = useState(collectionProp);
+    const [participants, setParticipants] = useState<{
+        collectionID: number;
+        source: string;
+        owner: Collection["owner"];
+        sharees: Collection["sharees"];
+    }>();
     const hasFetchedPublicURLs = useRef(false);
+    const pendingCollection = useRef<
+        { id: number; promise: Promise<Collection> } | undefined
+    >(undefined);
+
+    const participantSource = JSON.stringify([
+        collectionProp.owner,
+        [...collectionProp.sharees].sort((a, b) => a.id - b.id),
+    ]);
+    const currentParticipantSource = useEffectEvent(() => participantSource);
+    const collectionID = collectionProp.id;
+    const participantSourceRevision = useRef(0);
+
+    useEffect(() => {
+        participantSourceRevision.current++;
+        setParticipants(undefined);
+    }, [participantSource]);
+
+    useEffect(() => {
+        if (!open) {
+            setParticipants(undefined);
+            return;
+        }
+        let cancelled = false;
+        const sourceRevision = participantSourceRevision.current;
+        const source = currentParticipantSource();
+        const pending = {
+            id: collectionID,
+            promise: getCollectionByID(collectionID),
+        };
+        pendingCollection.current = pending;
+        void pending.promise
+            .then((latest) => {
+                if (
+                    cancelled ||
+                    participantSourceRevision.current != sourceRevision
+                )
+                    return;
+                setParticipants({
+                    collectionID,
+                    source,
+                    owner: latest.owner,
+                    sharees: latest.sharees,
+                });
+            })
+            .catch((e: unknown) =>
+                log.error(
+                    "[CollectionShare] Failed to refresh participants",
+                    e,
+                ),
+            )
+            .finally(() => {
+                if (pendingCollection.current === pending)
+                    pendingCollection.current = undefined;
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, collectionID]);
+
+    const fetchedParticipants =
+        open &&
+        participants?.collectionID == collection?.id &&
+        participants.source == participantSource
+            ? participants
+            : undefined;
+    const sharingCollection =
+        collection?.id == collectionProp.id
+            ? {
+                  ...collection,
+                  owner: fetchedParticipants?.owner ?? collectionProp.owner,
+                  sharees:
+                      fetchedParticipants?.sharees ?? collectionProp.sharees,
+              }
+            : collection;
 
     // Do not replace fetched public URLs with an older prop snapshot.
     useEffect(() => {
@@ -337,10 +418,10 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         [showLoadingBar, hideLoadingBar, onGenericError, onRemotePull],
     );
 
-    const currentSharee = collection?.sharees.find(
+    const currentSharee = sharingCollection?.sharees.find(
         (sharee) => sharee.id == user.id,
     );
-    const isOwner = user.id == collection?.owner?.id;
+    const isOwner = user.id == sharingCollection?.owner?.id;
     const isAdmin = currentSharee?.role == "ADMIN";
     const canManageParticipants = isOwner || isAdmin;
     const isSharedIncoming = collectionSummary?.type == "sharedIncoming";
@@ -356,6 +437,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
         if (!open) {
             hasFetchedForSession.current = false;
             hasFetchedPublicURLs.current = false;
+            pendingCollection.current = undefined;
         }
     }, [open]);
 
@@ -374,9 +456,10 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
             if (shouldFetch) {
                 hasFetchedForSession.current = true;
                 try {
-                    const latestCollection = await getCollectionByID(
-                        collection.id,
-                    );
+                    const pending = pendingCollection.current;
+                    const latestCollection = await (pending?.id == collection.id
+                        ? pending.promise
+                        : getCollectionByID(collection.id));
                     if (latestCollection.publicURLs.length > 0) {
                         hasFetchedPublicURLs.current = true;
                         setCollection(latestCollection);
@@ -435,7 +518,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                             onRootClose={onClose}
                             {...{
                                 user,
-                                collection,
+                                collection: sharingCollection,
                                 emailByUserID,
                                 shareSuggestionEmails,
                                 onRemotePull,
@@ -455,8 +538,7 @@ export const CollectionShare: React.FC<CollectionShareProps> = ({
                         <SharingDetails
                             {...{
                                 user,
-                                collection,
-                                collectionSummary,
+                                collection: sharingCollection,
                                 emailByUserID,
                             }}
                         />
@@ -478,12 +560,10 @@ const ResolvedEmailRowLabel: React.FC<ResolvedEmailRowCommonProps> = ({
     user,
     emailByUserID,
 }) => {
-    const resolved = useResolvedContactDisplay({ email });
-
     return (
         <RowLabel
             startIcon={<Avatar email={email} {...{ user, emailByUserID }} />}
-            label={(fallbackLabel ?? resolved.primaryLabel) || email || ""}
+            label={<ResolvedEmailText {...{ email, fallbackLabel }} />}
         />
     );
 };
@@ -503,14 +583,11 @@ const ResolvedEmailRowButton: React.FC<ResolvedEmailRowButtonProps> = ({
     user,
     emailByUserID,
 }) => {
-    const resolved = useResolvedContactDisplay({ email });
-
     return (
         <RowButton
-            fontWeight="regular"
             disabled={disabled}
             onClick={onClick ?? (() => undefined)}
-            label={(fallbackLabel ?? resolved.primaryLabel) || email || ""}
+            label={<ResolvedEmailText {...{ email, fallbackLabel }} />}
             startIcon={<Avatar email={email} {...{ user, emailByUserID }} />}
             endIcon={endIcon}
         />
@@ -522,18 +599,32 @@ const ResolvedEmailText: React.FC<{
     fallbackLabel?: string;
 }> = ({ email, fallbackLabel }) => {
     const resolved = useResolvedContactDisplay({ email });
-    return <>{(fallbackLabel ?? resolved.primaryLabel) || email || ""}</>;
+    return (
+        <Box
+            component="span"
+            sx={{
+                display: "block",
+                fontSize: 14,
+                lineHeight: "20px",
+                fontWeight: 500,
+                color: "text.muted",
+                textAlign: "start",
+                overflowWrap: "anywhere",
+            }}
+        >
+            {(fallbackLabel ?? resolved.primaryLabel) || email || ""}
+        </Box>
+    );
 };
 
 type SharingDetailsProps = Pick<
     CollectionShareProps,
-    "user" | "collection" | "emailByUserID" | "collectionSummary"
+    "user" | "collection" | "emailByUserID"
 >;
 
 const SharingDetails: React.FC<SharingDetailsProps> = ({
     user,
     collection,
-    collectionSummary,
     emailByUserID,
 }) => {
     const isOwner = user.id == collection.owner?.id;
@@ -614,7 +705,7 @@ const SharingDetails: React.FC<SharingDetailsProps> = ({
                     </RowButtonGroup>
                 </Stack>
             )}
-            {collectionSummary.attributes.has("sharedIncomingCollaborator") &&
+            {currentSharee?.role == "COLLABORATOR" &&
                 collaborators.length > 0 && (
                     <Stack>
                         <RowButtonGroupTitle icon={<ModeEditIcon />}>
@@ -715,6 +806,8 @@ const EmailShare: React.FC<EmailShareProps> = ({
     }, [showAddParticipant]);
 
     const participantCount = collection.sharees.length;
+    const singleParticipantEmail =
+        participantCount === 1 ? collection.sharees[0]?.email : undefined;
     const currentSharee = collection.sharees.find(
         (sharee) => sharee.id == user.id,
     );
@@ -732,7 +825,6 @@ const EmailShare: React.FC<EmailShareProps> = ({
                     {participantCount > 0 ? (
                         <>
                             <RowButton
-                                fontWeight="regular"
                                 startIcon={
                                     <AvatarGroup
                                         {...{ user, emailByUserID }}
@@ -740,16 +832,15 @@ const EmailShare: React.FC<EmailShareProps> = ({
                                     />
                                 }
                                 label={
-                                    collection.sharees.length === 1 ? (
-                                        inPanel ? (
-                                            <ResolvedEmailText
-                                                email={
-                                                    collection.sharees[0]?.email
-                                                }
-                                            />
-                                        ) : (
-                                            collection.sharees[0]?.email
-                                        )
+                                    singleParticipantEmail ? (
+                                        <ResolvedEmailText
+                                            email={singleParticipantEmail}
+                                            fallbackLabel={
+                                                inPanel
+                                                    ? undefined
+                                                    : singleParticipantEmail
+                                            }
+                                        />
                                     ) : null
                                 }
                                 endIcon={<ChevronRightIcon />}
@@ -1469,7 +1560,11 @@ const ManageEmailShare: React.FC<ManageEmailShareProps> = ({
             <ManageParticipant
                 {...manageParticipantVisibilityProps}
                 {...{ onRootClose, wrap, collection, onRemotePull }}
-                participant={selectedParticipant}
+                participant={
+                    collection.sharees.find(
+                        (sharee) => sharee.id == selectedParticipant?.id,
+                    ) ?? selectedParticipant
+                }
             />
         </>
     );
@@ -1750,7 +1845,7 @@ const EnablePublicShareOptions: React.FC<EnablePublicShareOptionsProps> = ({
 
         void (async () => {
             try {
-                const publicURL = await createPublicURL(collection.id, {
+                const publicURL = await createPublicURL(collection, {
                     enableJoin: false,
                     ...attributes,
                 });
@@ -2291,12 +2386,32 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
     publicURL,
     onUpdate,
 }) => {
+    const { showMiniDialog } = useBaseContext();
+
     const handleCollectSetting = () => {
         void onUpdate({ enableCollect: !publicURL.enableCollect });
     };
 
     const handleCommentSetting = () => {
         void onUpdate({ enableComment: !publicURL.enableComment });
+    };
+
+    const showApprovalSetting =
+        publicURL.enableCollect && publicURL.requireApproval !== undefined;
+
+    const handleApprovalSetting = () => {
+        if (publicURL.requireApproval) {
+            showMiniDialog({
+                title: t("turn_off_approval_title"),
+                message: t("turn_off_approval_message"),
+                continue: {
+                    text: t("turn_off_approval"),
+                    action: () => onUpdate({ requireApproval: false }),
+                },
+            });
+        } else {
+            void onUpdate({ requireApproval: true });
+        }
     };
 
     if (variant == "inline") {
@@ -2308,6 +2423,16 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
                     checked={publicURL.enableCollect}
                     onClick={handleCollectSetting}
                 />
+                {showApprovalSetting && (
+                    <RowCard
+                        title={t("require_approval")}
+                        subtitle={t("require_approval_description")}
+                        toggle={{
+                            checked: !!publicURL.requireApproval,
+                            onChange: handleApprovalSetting,
+                        }}
+                    />
+                )}
                 <PublicLinkSwitch
                     variant={variant}
                     label={t("enable_comments")}
@@ -2326,6 +2451,16 @@ const ManagePublicCollect: React.FC<ManagePublicLinkSettingProps> = ({
                     checked={publicURL.enableCollect}
                     onClick={handleCollectSetting}
                 />
+                {showApprovalSetting && (
+                    <>
+                        <RowButtonDivider />
+                        <RowSwitch
+                            label={t("require_approval")}
+                            checked={!!publicURL.requireApproval}
+                            onClick={handleApprovalSetting}
+                        />
+                    </>
+                )}
                 <RowButtonDivider />
                 <RowSwitch
                     label={t("enable_comments")}

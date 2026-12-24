@@ -1,5 +1,5 @@
 import "package:ente_ui/components/app_update_sheet.dart" as shared;
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/update_service.dart";
 

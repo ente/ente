@@ -18,11 +18,14 @@ func (c *Controller) AddContact(ctx *gin.Context, userID int64, request ente.Add
 			return stacktrace.Propagate(err, "")
 		}
 	}
+	if err := ente.ValidateSealedKeys(request.EncryptedKey, request.PQEncryptedKey); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
 	noticeInHrs := 24 * 30
 	if request.RecoveryNoticeInDays != nil {
 		noticeInHrs = *request.RecoveryNoticeInDays * 24
 	}
-	hasUpdated, err := c.Repo.AddEmergencyContact(ctx, userID, emergencyContactID, request.EncryptedKey, noticeInHrs)
+	hasUpdated, err := c.Repo.AddEmergencyContact(ctx, userID, emergencyContactID, request.EncryptedKey, request.PQEncryptedKey, noticeInHrs)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}

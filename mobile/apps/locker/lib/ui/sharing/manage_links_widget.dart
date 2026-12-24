@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:convert";
 
 import 'package:ente_components/ente_components.dart';
 import "package:ente_components/hugeicons.dart";
@@ -8,18 +7,19 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
 import "package:ente_utils/share_utils.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:locker/services/collections/collections_api_client.dart";
 import "package:locker/services/collections/collections_service.dart";
 import "package:locker/services/collections/models/collection.dart";
 import "package:locker/services/collections/models/public_url.dart";
+import "package:locker/src/rust/third_party/ente_frb_lib/crypto.dart";
 import "package:locker/ui/components/locker_progress_dialog.dart";
 import "package:locker/ui/components/text_input_sheet.dart";
 import "package:locker/ui/sharing/pickers/device_limit_picker_page.dart";
 import "package:locker/ui/sharing/pickers/link_expiry_picker_page.dart";
 import "package:locker/utils/collection_actions.dart";
 import "package:locker/utils/error_sheet.dart";
+import "package:material_ui/material_ui.dart";
 
 class ManageSharedLinkWidget extends StatefulWidget {
   final Collection? collection;
@@ -83,9 +83,8 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
                           onTap: () async {
                             await Clipboard.setData(
                               ClipboardData(
-                                text: CollectionService.instance.getPublicUrl(
-                                  widget.collection!,
-                                ),
+                                text: await CollectionService.instance
+                                    .getPublicUrl(widget.collection!),
                               ),
                             );
                             if (!context.mounted) {
@@ -102,10 +101,13 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
                           title: context.strings.sendLink,
                           leading: linkIcon(HugeIcons.strokeRoundedSent),
                           onTap: () async {
+                            final link = await CollectionService.instance
+                                .getPublicUrl(widget.collection!);
+                            if (!context.mounted) {
+                              return;
+                            }
                             await shareText(
-                              CollectionService.instance.getPublicUrl(
-                                widget.collection!,
-                              ),
+                              link,
                               context: context,
                               key: sendLinkButtonKey,
                             );
@@ -267,15 +269,11 @@ class _ManageSharedLinkWidgetState extends State<ManageSharedLinkWidget> {
   }
 
   Future<Map<String, dynamic>> _getEncryptedPassword(String pass) async {
-    final kekSalt = CryptoUtil.getSaltToDeriveKey();
-    final result = await CryptoUtil.deriveInteractiveKey(
-      utf8.encode(pass),
-      kekSalt,
-    );
+    final result = await deriveInteractiveKey(password: pass);
     return {
       'passHash': CryptoUtil.bin2base64(result.key),
-      'nonce': CryptoUtil.bin2base64(kekSalt),
-      'memLimit': result.memLimit,
+      'nonce': CryptoUtil.bin2base64(result.salt),
+      'memLimit': result.memLimit.toInt(),
       'opsLimit': result.opsLimit,
     };
   }

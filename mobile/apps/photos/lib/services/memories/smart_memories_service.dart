@@ -1,10 +1,11 @@
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/locale.dart";
 import "package:photos/models/base_location.dart";
+import "package:photos/models/file/local_date_time.dart";
 import "package:photos/models/memories/memories_cache.dart";
 import "package:photos/models/memories/smart_memory.dart";
 import "package:photos/service_locator.dart";
@@ -163,18 +164,18 @@ class SmartMemoriesService {
   }
 
   static Future<String> getDateFormattedLocale({
-    required int creationTime,
+    required int localDateTime,
   }) async {
     final locale = await getLocale();
 
     return getDateFormatted(
-      creationTime: creationTime,
+      localDateTime: localDateTime,
       languageCode: locale!.languageCode,
     );
   }
 
   static String getDateFormatted({
-    required int creationTime,
+    required int localDateTime,
     BuildContext? context,
     String? languageCode,
   }) {
@@ -182,6 +183,6 @@ class SmartMemoriesService {
       context != null
           ? Localizations.localeOf(context).languageCode
           : languageCode ?? "en",
-    ).format(DateTime.fromMicrosecondsSinceEpoch(creationTime));
+    ).format(wallClockDateTime(localDateTime));
   }
 }

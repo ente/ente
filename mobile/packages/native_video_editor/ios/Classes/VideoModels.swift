@@ -196,35 +196,51 @@ public struct SlideshowMotion: Sendable {
     public let endScale: Double
     public let startOffset: CGPoint
     public let endOffset: CGPoint
+    let holdMs: Int64
+    let useViewerFraming: Bool
+    let backgroundURL: URL?
 
     public init(
         startScale: Double,
         endScale: Double,
         startOffset: CGPoint,
-        endOffset: CGPoint
+        endOffset: CGPoint,
+        holdMs: Int64 = 0,
+        useViewerFraming: Bool = false,
+        backgroundURL: URL? = nil
     ) throws {
         let values = [
             startScale, endScale,
             startOffset.x, startOffset.y,
             endOffset.x, endOffset.y,
         ]
-        guard values.allSatisfy(\.isFinite), startScale > 0, endScale > 0 else {
+        guard values.allSatisfy(\.isFinite), startScale > 0, endScale > 0, holdMs >= 0 else {
             throw VideoEditorError.invalidRequest("Invalid slideshow motion")
         }
         self.startScale = startScale
         self.endScale = endScale
         self.startOffset = startOffset
         self.endOffset = endOffset
+        self.holdMs = holdMs
+        self.useViewerFraming = useViewerFraming
+        self.backgroundURL = backgroundURL?.standardizedFileURL.resolvingSymlinksInPath()
     }
 }
 
 public enum SlideshowItem: Sendable {
     case photo(url: URL, durationMs: Int64, motion: SlideshowMotion)
-    case video(url: URL, isMuted: Bool)
+    case video(url: URL, isMuted: Bool, maxDurationMs: Int64?, useViewerFraming: Bool = false, scale: Double? = nil)
+
+    var useViewerFraming: Bool {
+        switch self {
+        case .photo(_, _, let motion): return motion.useViewerFraming
+        case .video(_, _, _, let useViewerFraming, _): return useViewerFraming
+        }
+    }
 
     public var url: URL {
         switch self {
-        case .photo(let url, _, _), .video(let url, _):
+        case .photo(let url, _, _), .video(let url, _, _, _, _):
             return url
         }
     }
@@ -234,14 +250,60 @@ public struct SlideshowMusic: Sendable {
     public let url: URL
     public let fadeInMs: Int64
     public let fadeOutMs: Int64
+    public let duckedVolume: Double
+    public let duckFadeMs: Int64
 
-    public init(url: URL, fadeInMs: Int64, fadeOutMs: Int64) throws {
-        guard fadeInMs >= 0, fadeOutMs >= 0 else {
-            throw VideoEditorError.invalidRequest("Invalid slideshow music fades")
+    public init(
+        url: URL,
+        fadeInMs: Int64,
+        fadeOutMs: Int64,
+        duckedVolume: Double,
+        duckFadeMs: Int64
+    ) throws {
+        guard fadeInMs >= 0, fadeOutMs >= 0, duckFadeMs >= 0, (0...1).contains(duckedVolume)
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow music")
         }
         self.url = url.standardizedFileURL.resolvingSymlinksInPath()
         self.fadeInMs = fadeInMs
         self.fadeOutMs = fadeOutMs
+        self.duckedVolume = duckedVolume
+        self.duckFadeMs = duckFadeMs
+    }
+}
+
+public struct SlideshowOpening: Sendable {
+    public let url: URL
+    public let holdMs: Int64
+    public let fadeMs: Int64
+
+    public let subtitleURL: URL?
+    public let titleOpacity: [Double]
+    public let subtitleOpacity: [Double]
+    public let arrivalOffsetY: Double
+
+    public init(
+        url: URL, holdMs: Int64, fadeMs: Int64, subtitleURL: URL? = nil,
+        titleOpacity: [Double] = [], subtitleOpacity: [Double] = [], arrivalOffsetY: Double = 0
+    ) throws {
+        guard url.isFileURL, holdMs > 0, fadeMs > 0 else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow opening")
+        }
+        guard titleOpacity.allSatisfy({ (0...1).contains($0) }),
+            subtitleOpacity.allSatisfy({ (0...1).contains($0) }),
+            (0...0.5).contains(arrivalOffsetY),
+            subtitleURL == nil || (subtitleURL?.isFileURL == true &&
+                !titleOpacity.isEmpty && titleOpacity.count == subtitleOpacity.count)
+        else {
+            throw VideoEditorError.invalidRequest("Invalid slideshow opening animation")
+        }
+        self.url = url.standardizedFileURL.resolvingSymlinksInPath()
+        self.holdMs = holdMs
+        self.fadeMs = fadeMs
+        self.subtitleURL = subtitleURL?.standardizedFileURL.resolvingSymlinksInPath()
+        self.titleOpacity = titleOpacity
+        self.subtitleOpacity = subtitleOpacity
+        self.arrivalOffsetY = arrivalOffsetY
     }
 }
 
@@ -251,8 +313,11 @@ public struct SlideshowExportRequest: Sendable {
     public let height: Int
     public let frameRate: Int
     public let crossfadeMs: Int64
+    public let videoBitrate: Int
     public let items: [SlideshowItem]
     public let music: SlideshowMusic?
+    public let opening: SlideshowOpening?
+    public let endingURL: URL?
 
     public init(
         outputURL: URL,
@@ -260,15 +325,20 @@ public struct SlideshowExportRequest: Sendable {
         height: Int,
         frameRate: Int,
         crossfadeMs: Int64,
+        videoBitrate: Int,
         items: [SlideshowItem],
-        music: SlideshowMusic?
+        music: SlideshowMusic?,
+        opening: SlideshowOpening? = nil,
+        endingURL: URL? = nil
     ) throws {
         let outputURL = outputURL.standardizedFileURL.resolvingSymlinksInPath()
         let inputURLs = items.map { $0.url.standardizedFileURL.resolvingSymlinksInPath() }
+        let endingURL = endingURL?.standardizedFileURL.resolvingSymlinksInPath()
         guard !items.isEmpty,
             width > 0, height > 0, width % 2 == 0, height % 2 == 0,
             (1...60).contains(frameRate),
             crossfadeMs >= 0,
+            videoBitrate > 0,
             inputURLs.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }),
             !inputURLs.contains(outputURL),
             music.map({ FileManager.default.fileExists(atPath: $0.url.path) && $0.url != outputURL })
@@ -282,13 +352,51 @@ public struct SlideshowExportRequest: Sendable {
             {
                 throw VideoEditorError.invalidRequest("Photo durations must exceed the crossfade")
             }
+            if case .photo(_, _, let motion) = item, let background = motion.backgroundURL,
+                background == outputURL || !FileManager.default.fileExists(atPath: background.path)
+            {
+                throw VideoEditorError.invalidRequest("Invalid slideshow background")
+            }
+            if case .video(_, _, let maxDurationMs?, _, _) = item,
+                maxDurationMs <= 0 || crossfadeMs > maxDurationMs
+            {
+                throw VideoEditorError.invalidRequest("Video clips must exceed the crossfade")
+            }
+        }
+        if let opening {
+            if case .photo(_, let durationMs, _) = items[0] {
+                guard opening.holdMs <= durationMs, opening.fadeMs <= durationMs - opening.holdMs else {
+                    throw VideoEditorError.invalidRequest("Slideshow opening must fit in the first photo")
+                }
+            } else if opening.subtitleURL == nil {
+                throw VideoEditorError.invalidRequest("Slideshow opening requires a first photo")
+            }
+            for url in [opening.url, opening.subtitleURL].compactMap({ $0 }) {
+                guard url != outputURL,
+                    (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                else {
+                    throw VideoEditorError.invalidRequest("Invalid slideshow opening file")
+                }
+            }
+        }
+        if let endingURL {
+            guard case .photo = items[items.count - 1],
+                endingURL.isFileURL, endingURL != outputURL,
+                (try? endingURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile)
+                    == true
+            else {
+                throw VideoEditorError.invalidRequest("Invalid slideshow ending")
+            }
         }
         self.outputURL = outputURL
         self.width = width
         self.height = height
         self.frameRate = frameRate
         self.crossfadeMs = crossfadeMs
+        self.videoBitrate = videoBitrate
         self.items = items
         self.music = music
+        self.opening = opening
+        self.endingURL = endingURL
     }
 }

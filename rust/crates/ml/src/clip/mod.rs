@@ -2,7 +2,7 @@ mod image;
 mod text;
 mod tokenizer;
 
-pub(super) use image::run_clip_image;
+pub(super) use image::{ClipImageInput, prepare_clip_image_input, run_clip_image};
 pub(super) use text::run_clip_text_query;
 pub(super) use tokenizer::tokenize_clip_text;
 

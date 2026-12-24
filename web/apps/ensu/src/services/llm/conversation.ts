@@ -1,24 +1,61 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-    addPreparedAnswer,
-    type ChatMessage,
-    type PreparedAnswer,
-} from "../chat/store";
-import type { KnowledgePromptContext } from "../knowledge";
+import type { FinishedReply } from "../chat/store";
 import type { LlmProvider } from "./provider";
-import type { LlmMessage } from "./types";
+import type { GenerateSummary, Sampling } from "./types";
 
 export interface PreparedReply {
-    generateChatStream: LlmProvider["generateChatStream"];
-    saveAnswer: (text: string) => Promise<ChatMessage>;
+    generate: (
+        sampling: Sampling,
+        onText: (text: string) => void,
+    ) => Promise<GenerateSummary>;
+    stop: () => Promise<void>;
+    finish: (stopped: boolean) => Promise<FinishedReply | null>;
 }
 
-interface PreparedConversation {
-    preparationToken: string;
-    messages: LlmMessage[];
-    groundedContext?: KnowledgePromptContext | null;
+type ConversationEvent = { preparationToken: string } & (
+    { type: "text"; text: string } | { type: "done" }
+);
+
+interface ConversationTransport {
+    invoke: typeof invoke;
+    listen: typeof listen;
 }
+
+export const generateDesktopTurn = async (
+    preparationToken: string,
+    sampling: Sampling,
+    onText: (text: string) => void,
+    transport: ConversationTransport = { invoke, listen },
+): Promise<GenerateSummary> => {
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+        resolveDone = resolve;
+    });
+    const unlisten = await transport.listen<ConversationEvent>(
+        "conversation-event",
+        ({ payload }) => {
+            if (payload.preparationToken !== preparationToken) return;
+            if (payload.type === "text") onText(payload.text);
+            else resolveDone();
+        },
+    );
+    try {
+        const summary = await transport.invoke<GenerateSummary>(
+            "conversation_generate",
+            { preparationToken, sampling },
+        );
+        await done;
+        return summary;
+    } finally {
+        unlisten();
+    }
+};
+
+export const stopDesktopTurn = (
+    preparationToken: string,
+    transport: Pick<ConversationTransport, "invoke"> = { invoke },
+): Promise<void> => transport.invoke("conversation_stop", { preparationToken });
 
 export const prepareDesktopConversation = async (
     input: {
@@ -28,16 +65,26 @@ export const prepareDesktopConversation = async (
         current: string;
         historyQuery?: string;
         groundingCandidates?: unknown;
-        maxTokens: number;
         resolutionToken?: string;
     },
-    provider: Pick<LlmProvider, "generateChatStream">,
+    provider: Pick<LlmProvider, "generateTurn" | "stopTurn">,
     callbacks: { isCurrent: () => boolean; onProgress: () => void },
+    dependencies: Partial<ConversationTransport> & {
+        finish: (
+            preparationToken: string,
+            stopped: boolean,
+        ) => Promise<FinishedReply | null>;
+    },
 ): Promise<PreparedReply | undefined> => {
+    const {
+        invoke: command = invoke,
+        listen: watch = listen,
+        finish,
+    } = dependencies;
     const preparationToken = crypto.randomUUID();
-    const cancellationEpoch = await invoke<number>("llm_retrieval_epoch");
+    const cancellationEpoch = await command<number>("llm_retrieval_epoch");
     if (!callbacks.isCurrent()) return;
-    const unlisten = await listen<{ preparationToken: string }>(
+    const unlisten = await watch<{ preparationToken: string }>(
         "conversation-progress",
         ({ payload }) => {
             if (
@@ -50,7 +97,7 @@ export const prepareDesktopConversation = async (
     );
     try {
         if (!callbacks.isCurrent()) return;
-        const result = await invoke<PreparedConversation>(
+        const result = await command<{ preparationToken: string }>(
             "conversation_prepare",
             {
                 input: {
@@ -62,24 +109,22 @@ export const prepareDesktopConversation = async (
             },
         );
         if (!callbacks.isCurrent()) return;
-        const answer: PreparedAnswer = {
-            token: result.preparationToken,
-            sessionUuid: input.sessionUuid,
-            parentMessageUuid: input.path.at(-1)!,
-            sources: result.groundedContext?.sources ?? [],
-        };
-        let saved: Promise<ChatMessage> | undefined;
+        let saved: Promise<FinishedReply | null> | undefined;
         return {
-            generateChatStream: (request, onEvent) =>
-                provider.generateChatStream(
-                    {
-                        ...request,
-                        messages: result.messages,
-                        preparationToken: answer.token,
-                    },
-                    onEvent,
+            generate: (sampling, onText) =>
+                provider.generateTurn(
+                    result.preparationToken,
+                    sampling,
+                    onText,
                 ),
-            saveAnswer: (text) => (saved ??= addPreparedAnswer(answer, text)),
+            stop: () => provider.stopTurn(result.preparationToken),
+            finish: (stopped) =>
+                (saved ??= finish(result.preparationToken, stopped).catch(
+                    (error: unknown) => {
+                        saved = undefined;
+                        throw error;
+                    },
+                )),
         };
     } finally {
         unlisten();

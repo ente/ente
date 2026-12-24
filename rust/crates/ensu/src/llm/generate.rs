@@ -1,9 +1,13 @@
+use super::cache::{Mark, PromptCache, next_prompt_stop};
 use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::LlamaModel;
 use llama_cpp_2::mtmd::{MtmdBitmap, MtmdInputText, mtmd_default_marker};
 use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
+use llama_cpp_2::token::data::LlamaTokenData;
+use llama_cpp_2::token::data_array::LlamaTokenDataArray;
+use llama_cpp_2::token::logit_bias::LlamaLogitBias;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -15,8 +19,9 @@ use std::time::Instant;
 use super::context::LocalContext;
 use super::event::{EventSink, FinishReason, GenerationEvent, GenerationSummary, JobId};
 use super::execution::{ExecutionContext, ExecutionState, MIN_GPU_PROMPT_TOKENS, MultimodalPrompt};
-use super::template::build_chat_prompt;
-use super::{Error, format_error, lock};
+use super::template::build_prompt;
+use super::tools::{self, Format, ToolCall, ToolOutcome, ToolRequest};
+use super::{Error, format_error, lock, vocab};
 
 static JOB_COUNTER: AtomicI64 = AtomicI64::new(1);
 static CANCEL_FLAGS: OnceLock<Mutex<HashMap<JobId, Arc<AtomicBool>>>> = OnceLock::new();
@@ -56,10 +61,22 @@ impl Drop for JobGuard {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_calls: Vec<ToolCall>,
+}
+
+impl ChatMessage {
+    pub fn new(role: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            role: role.into(),
+            content: content.into(),
+            tool_calls: Vec::new(),
+        }
+    }
 }
 
 struct SamplingParams {
@@ -71,6 +88,18 @@ struct SamplingParams {
     presence_penalty: Option<f32>,
     seed: Option<i64>,
     grammar: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sampling {
+    pub temperature: Option<f32>,
+    pub top_p: Option<f32>,
+    pub top_k: Option<i32>,
+    pub repeat_penalty: Option<f32>,
+    pub frequency_penalty: Option<f32>,
+    pub presence_penalty: Option<f32>,
+    pub seed: Option<i64>,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -91,6 +120,8 @@ pub struct ChatRequest {
     pub seed: Option<i64>,
     pub stop_sequences: Option<Vec<String>>,
     pub grammar: Option<String>,
+    #[serde(default)]
+    pub tools: Option<ToolRequest>,
 }
 
 fn token_piece_string(model: &LlamaModel, token: LlamaToken) -> Option<String> {
@@ -110,10 +141,16 @@ fn should_add_bos(model: &LlamaModel, prompt: &str) -> bool {
     true
 }
 
-fn tokenize_text_prompt(model: &LlamaModel, prompt: &str) -> Result<Vec<LlamaToken>, Error> {
-    let tokens = model
-        .vocab()
-        .tokenize(prompt.as_bytes(), should_add_bos(model, prompt), true);
+fn tokenize_text_prompt(
+    model: &LlamaModel,
+    prompt: &str,
+    tail: Option<&Tail>,
+) -> Result<Vec<LlamaToken>, Error> {
+    let (tokens, _) = splice(tail, prompt, &|text, first| {
+        model
+            .vocab()
+            .tokenize(text.as_bytes(), first && should_add_bos(model, text), true)
+    });
     if tokens.is_empty() {
         return Err(Error::InvalidInput("Prompt produced no tokens".to_string()));
     }
@@ -263,7 +300,7 @@ pub(super) fn decode_batch(
 }
 
 struct GenerationCache<'a> {
-    tokens: &'a mut Vec<LlamaToken>,
+    prompt: &'a mut PromptCache,
     multimodal: Option<MultimodalPrompt<'a>>,
 }
 
@@ -276,6 +313,203 @@ struct GenerationJob<'a> {
     prompt_tokens: i32,
     generated_tokens: i32,
     finish_reason: FinishReason,
+    tool: Option<ToolDecode>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ToolState {
+    Undecided,
+    Reply,
+    Call,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pick {
+    Token(LlamaToken),
+    Abstain,
+}
+
+trait Constraint {
+    fn allows(&mut self, token: LlamaToken, logit: f32) -> bool;
+    fn best(&mut self, logits: &[f32]) -> Option<LlamaToken>;
+    fn accept(&mut self, token: LlamaToken);
+}
+
+impl Constraint for LlamaSampler {
+    fn allows(&mut self, token: LlamaToken, logit: f32) -> bool {
+        let mut single =
+            LlamaTokenDataArray::new(vec![LlamaTokenData::new(token, logit, 0.0)], false);
+        self.apply(&mut single);
+        single.data[0].logit().is_finite()
+    }
+
+    fn best(&mut self, logits: &[f32]) -> Option<LlamaToken> {
+        let mut all = LlamaTokenDataArray::new(
+            logits
+                .iter()
+                .enumerate()
+                .map(|(index, &logit)| LlamaTokenData::new(LlamaToken(index as i32), logit, 0.0))
+                .collect(),
+            false,
+        );
+        self.apply(&mut all);
+        all.data
+            .iter()
+            .filter(|candidate| candidate.logit().is_finite())
+            .max_by(|a, b| a.logit().total_cmp(&b.logit()))
+            .map(LlamaTokenData::id)
+    }
+
+    fn accept(&mut self, token: LlamaToken) {
+        LlamaSampler::accept(self, token);
+    }
+}
+
+struct ToolDecode<G: Constraint = LlamaSampler> {
+    format: Format,
+    request: ToolRequest,
+    open: LlamaToken,
+    grammar: G,
+    veto: Option<G>,
+    abstained: bool,
+    rejected_steps: u32,
+    state: ToolState,
+    raw: Vec<u8>,
+    tokens: Vec<LlamaToken>,
+    probability: Option<f32>,
+}
+
+type ToolGrammars = (String, Option<String>);
+
+fn tool_grammars(
+    format: Format,
+    request: &ToolRequest,
+    token: &dyn Fn(&str) -> Option<i32>,
+) -> Result<Option<ToolGrammars>, Error> {
+    if request.allowed.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(None);
+    }
+    let grammar = tools::grammar(format, request, false, token)?;
+    let veto = request
+        .allowed
+        .as_ref()
+        .map(|_| tools::grammar(format, request, true, token))
+        .transpose()?;
+    Ok(Some((grammar, veto)))
+}
+
+fn token_probability(logits: &[f32], token: LlamaToken) -> f32 {
+    let Some(target) = usize::try_from(token.0).ok().and_then(|i| logits.get(i)) else {
+        return 0.0;
+    };
+    let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let sum: f64 = logits
+        .iter()
+        .map(|logit| f64::from(logit - max).exp())
+        .sum();
+    (f64::from(target - max).exp() / sum) as f32
+}
+
+impl ToolDecode {
+    fn pick(
+        &mut self,
+        ctx: &LlamaContext,
+        index: i32,
+        reply: &mut LlamaSampler,
+    ) -> Result<Pick, Error> {
+        self.step(
+            ctx.get_logits_ith(index),
+            |token| ctx.model.vocab().is_eog(token),
+            || reply.sample(ctx, index),
+        )
+    }
+}
+
+impl<G: Constraint> ToolDecode<G> {
+    fn step(
+        &mut self,
+        logits: &[f32],
+        is_eog: impl FnOnce(LlamaToken) -> bool,
+        sample_reply: impl FnOnce() -> LlamaToken,
+    ) -> Result<Pick, Error> {
+        match self.state {
+            ToolState::Undecided => {
+                let probability = token_probability(logits, self.open);
+                self.probability = Some(probability);
+                if probability >= self.request.min_call_probability {
+                    self.state = ToolState::Call;
+                    self.grammar.accept(self.open);
+                    if let Some(veto) = &mut self.veto {
+                        veto.accept(self.open);
+                    }
+                    Ok(Pick::Token(self.open))
+                } else {
+                    self.state = ToolState::Reply;
+                    Ok(Pick::Token(sample_reply()))
+                }
+            }
+            ToolState::Reply => Ok(Pick::Token(sample_reply())),
+            ToolState::Call => self.constrained(logits, is_eog),
+        }
+    }
+
+    fn constrained(
+        &mut self,
+        logits: &[f32],
+        is_eog: impl FnOnce(LlamaToken) -> bool,
+    ) -> Result<Pick, Error> {
+        let best = logits
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(i, logit)| (i as i32, *logit))
+            .ok_or(super::ToolCallFailure::Invalid)?;
+        let preferred = LlamaToken(best.0);
+        let token = if self.grammar.allows(preferred, best.1) {
+            preferred
+        } else {
+            self.grammar
+                .best(logits)
+                .ok_or(super::ToolCallFailure::Invalid)?
+        };
+        self.rejected_steps += u32::from(token != preferred);
+        if self
+            .veto
+            .as_mut()
+            .is_some_and(|veto| !veto.allows(token, logits[token.0 as usize]))
+        {
+            self.abstained = true;
+            return Ok(Pick::Abstain);
+        }
+        if !is_eog(token) {
+            self.grammar.accept(token);
+            if let Some(veto) = &mut self.veto {
+                veto.accept(token);
+            }
+        }
+        Ok(Pick::Token(token))
+    }
+
+    fn finish(&self, reason: FinishReason) -> Result<ToolOutcome, Error> {
+        let calls = if self.abstained {
+            tools::calls_before_abstention(self.format, &self.raw, &self.request)
+        } else if self.state == ToolState::Call {
+            tools::finished_calls(
+                self.format,
+                &self.raw,
+                &self.request,
+                reason == FinishReason::Eog,
+            )?
+        } else {
+            Vec::<ToolCall>::new()
+        };
+        Ok(ToolOutcome {
+            calls,
+            call_probability: self.probability,
+            abstained: self.abstained,
+            rejected_steps: self.rejected_steps,
+        })
+    }
 }
 
 impl GenerationJob<'_> {
@@ -295,7 +529,16 @@ impl GenerationJob<'_> {
         for sample_index in 0..self.max_tokens {
             check_cancelled(self.cancel_flag)?;
 
-            let token = sampler.sample(ctx.get()?, logits_index);
+            let token = match self.tool.as_mut() {
+                Some(tool) => match tool.pick(ctx.get()?, logits_index, sampler)? {
+                    Pick::Token(token) => token,
+                    Pick::Abstain => {
+                        self.finish_reason = FinishReason::StopSequence;
+                        break;
+                    }
+                },
+                None => sampler.sample(ctx.get()?, logits_index),
+            };
             check_cancelled(self.cancel_flag)?;
 
             if ctx.model.vocab().is_eog(token) {
@@ -310,7 +553,17 @@ impl GenerationJob<'_> {
             self.generated_tokens = self.generated_tokens.saturating_add(1);
 
             let bytes = ctx.model.vocab().token_to_piece(token, true, None);
-            let step = decoder.push_bytes(&bytes);
+            let step = match self.tool.as_mut() {
+                Some(tool) if tool.state == ToolState::Call => {
+                    tool.raw.extend_from_slice(&bytes);
+                    tool.tokens.push(token);
+                    DecodeStep {
+                        text: None,
+                        stop: false,
+                    }
+                }
+                _ => decoder.push_bytes(&bytes),
+            };
 
             if let Some(text) = step.text {
                 self.emit_text(text, Some(token.0));
@@ -332,7 +585,7 @@ impl GenerationJob<'_> {
             if let Err(err) = ctx.run(
                 allow_gpu,
                 ExecutionState::Replay {
-                    tokens: cache.tokens,
+                    tokens: cache.prompt.tokens(),
                     multimodal: cache.multimodal,
                     cancelled: self.cancel_flag,
                 },
@@ -342,10 +595,11 @@ impl GenerationJob<'_> {
                 },
             ) {
                 ctx.clear_kv_cache();
-                cache.tokens.clear();
+                cache.prompt.clear();
                 return Err(err);
             }
-            cache.tokens.push(token);
+            cache.prompt.sync(ctx.epoch());
+            cache.prompt.push(token);
 
             logits_index = 0;
             pos += 1;
@@ -379,8 +633,16 @@ fn build_sampler(
     model: &LlamaModel,
     request: &SamplingParams,
     context_size: i32,
+    banned: &[LlamaToken],
 ) -> Result<LlamaSampler, Error> {
     let mut samplers = Vec::new();
+    if !banned.is_empty() {
+        let biases: Vec<_> = banned
+            .iter()
+            .map(|token| LlamaLogitBias::new(*token, f32::NEG_INFINITY))
+            .collect();
+        samplers.push(LlamaSampler::logit_bias(model.vocab().n_tokens(), &biases));
+    }
 
     let mut repeat_penalty = request.repeat_penalty.unwrap_or(1.0);
     if repeat_penalty <= 0.0 {
@@ -443,6 +705,14 @@ fn build_sampler(
 
 impl LocalContext {
     pub fn measure_text_chat_prompt(&self, request: &ChatRequest) -> Result<usize, Error> {
+        self.measure_with_tail(request, None)
+    }
+
+    pub(super) fn measure_with_tail(
+        &self,
+        request: &ChatRequest,
+        tail: Option<&Tail>,
+    ) -> Result<usize, Error> {
         if request
             .image_paths
             .as_ref()
@@ -453,25 +723,16 @@ impl LocalContext {
             ));
         }
         self.with_model(|model| {
-            let prompt = build_chat_prompt(
+            let prompt = build_prompt(
                 model,
                 request.messages.clone(),
                 request.template_override.clone(),
                 request.add_assistant.unwrap_or(true),
+                request.tools.as_ref(),
+                self.specials.get_or_init(|| vocab::specials(model)),
             )?;
-            Ok(tokenize_text_prompt(model, &prompt)?.len())
+            Ok(tokenize_text_prompt(model, &prompt.text, tail)?.len())
         })
-    }
-
-    pub fn generate_chat_stream(
-        &self,
-        request: ChatRequest,
-        sink: &mut dyn EventSink,
-        job_id: JobId,
-        cancel_flag: Arc<AtomicBool>,
-        start: Instant,
-    ) -> Result<GenerationSummary, Error> {
-        generate_chat_stream(self, request, sink, job_id, cancel_flag, start)
     }
 
     pub fn truncate_text_chat_messages(
@@ -528,14 +789,43 @@ impl LocalContext {
     }
 }
 
-fn generate_chat_stream(
+pub(super) struct Tail {
+    text: String,
+    tokens: Vec<LlamaToken>,
+}
+
+fn splice(
+    tail: Option<&Tail>,
+    prompt: &str,
+    tokenize: &dyn Fn(&str, bool) -> Vec<LlamaToken>,
+) -> (Vec<LlamaToken>, bool) {
+    if let Some(tail) = tail
+        && let Some(suffix) = prompt.strip_prefix(&tail.text)
+        && !suffix.is_empty()
+    {
+        let mut tokens = tail.tokens.clone();
+        tokens.extend(tokenize(suffix, false));
+        return (tokens, true);
+    }
+    (tokenize(prompt, true), false)
+}
+
+fn token_mark(model: &LlamaModel, text: &str, tokens: &[LlamaToken], at: usize) -> Option<usize> {
+    let suffix = model
+        .vocab()
+        .tokenize(text.get(at..)?.as_bytes(), false, true);
+    (!suffix.is_empty() && tokens.ends_with(&suffix)).then(|| tokens.len() - suffix.len())
+}
+
+pub(super) fn generate_pass(
     context: &LocalContext,
     request: ChatRequest,
+    tail: Option<&Tail>,
     sink: &mut dyn EventSink,
     job_id: JobId,
     cancel_flag: Arc<AtomicBool>,
     start: Instant,
-) -> Result<GenerationSummary, Error> {
+) -> Result<(GenerationSummary, Option<Tail>), Error> {
     let ChatRequest {
         messages,
         template_override,
@@ -553,7 +843,20 @@ fn generate_chat_stream(
         seed,
         stop_sequences,
         grammar,
+        tools: tool_request,
     } = request;
+    if let Some(request) = &tool_request {
+        if grammar.is_some() {
+            return Err(Error::InvalidInput(
+                "Tools cannot be combined with a custom grammar".into(),
+            ));
+        }
+        if image_paths.as_ref().is_some_and(|paths| !paths.is_empty()) {
+            return Err(Error::Unsupported("Tools are not available with images"));
+        }
+        request.validate()?;
+    }
+    let tools_requested = tool_request.is_some();
 
     let max_tokens = max_tokens.unwrap_or(DEFAULT_GENERATION_MAX_TOKENS);
     let max_tokens = usize::try_from(max_tokens.max(0)).unwrap_or(0);
@@ -568,10 +871,11 @@ fn generate_chat_stream(
         prompt_tokens: 0,
         generated_tokens: 0,
         finish_reason: FinishReason::Unknown,
+        tool: None,
     };
 
     let result = match catch_unwind(AssertUnwindSafe(|| {
-        context.with_context_and_cache_mut(|ctx, cached_tokens| -> Result<(), Error> {
+        context.with_context_and_cache_mut(|ctx, prompt_cache| {
             let add_assistant = add_assistant.unwrap_or(true);
             let mut messages = messages;
             let image_paths = image_paths.unwrap_or_default();
@@ -609,7 +913,48 @@ fn generate_chat_stream(
                 }
             }
 
-            let prompt = build_chat_prompt(ctx.model, messages, template_override, add_assistant)?;
+            let built = build_prompt(
+                ctx.model,
+                messages,
+                template_override,
+                add_assistant,
+                tool_request.as_ref(),
+                context.specials.get_or_init(|| vocab::specials(ctx.model)),
+            )?;
+            let last_user_turn = built.last_user_turn;
+            let prompt = built.text;
+            let mut banned = Vec::new();
+            if let Some(format) = built.native_format
+                && let Some(open) = vocab::single_token(ctx.model, format.open())
+            {
+                banned.push(open);
+                if let Some(request) = tool_request
+                    && let Some((grammar, veto)) = tool_grammars(format, &request, &|text| {
+                        vocab::single_token(ctx.model, text).map(|token| token.0)
+                    })?
+                {
+                    let compile = |grammar: &str| {
+                        LlamaSampler::grammar(ctx.model, grammar, "root").map_err(|error| {
+                            Error::InvalidInput(format_error("Invalid tool grammar", error))
+                        })
+                    };
+                    let grammar = compile(&grammar)?;
+                    let veto = veto.as_deref().map(compile).transpose()?;
+                    job.tool = Some(ToolDecode {
+                        format,
+                        request,
+                        open,
+                        grammar,
+                        veto,
+                        abstained: false,
+                        rejected_steps: 0,
+                        state: ToolState::Undecided,
+                        raw: Vec::new(),
+                        tokens: Vec::new(),
+                        probability: None,
+                    });
+                }
+            }
 
             let sampler_request = SamplingParams {
                 temperature,
@@ -623,7 +968,7 @@ fn generate_chat_stream(
             };
 
             if image_paths.is_empty() {
-                let prompt_tokens = tokenize_text_prompt(ctx.model, &prompt)?;
+                let prompt_tokens = tokenize_text_prompt(ctx.model, &prompt, tail)?;
 
                 let n_ctx = ctx.n_ctx();
                 if prompt_tokens.len() as u32 > n_ctx {
@@ -643,7 +988,15 @@ fn generate_chat_stream(
                     return Err(Error::InvalidInput("Context batch size is 0".to_string()));
                 }
 
-                let keep = prepare_prompt_cache(ctx.get_mut()?, cached_tokens, &prompt_tokens);
+                let locate = |at| token_mark(ctx.model, &prompt, &prompt_tokens, at);
+                let (turn_start, turn_end) = last_user_turn
+                    .filter(|_| ctx.can_checkpoint_partially())
+                    .map(|turn| (locate(turn.start), locate(turn.end)))
+                    .unwrap_or_default();
+                let keep = prompt_cache.prepare(ctx.get_mut()?, &prompt_tokens, turn_start);
+                if prompt_cache.checkpoint_count() > 0 {
+                    prompt_cache.release_on_low_memory(ctx.available_memory());
+                }
                 let allow_gpu = !cfg!(target_os = "ios")
                     || ctx.can_checkpoint_partially()
                     || prompt_tokens.len() - keep >= MIN_GPU_PROMPT_TOKENS;
@@ -657,16 +1010,26 @@ fn generate_chat_stream(
                 let mut logits_index: i32 = 0;
                 while token_offset < prompt_tokens.len() {
                     check_cancelled(&cancel_flag)?;
+                    let checkpoints = [
+                        (turn_start, Mark::TurnStart),
+                        (turn_end, Mark::TurnEnd),
+                        (prompt_cache.pending_divergence(), Mark::Divergence),
+                    ];
+                    let stop = next_prompt_stop(
+                        token_offset,
+                        prompt_tokens.len(),
+                        checkpoints.map(|(position, _)| position),
+                    );
                     let decoded = ctx.run(
                         allow_gpu,
                         ExecutionState::Replay {
-                            tokens: cached_tokens,
+                            tokens: prompt_cache.tokens(),
                             multimodal: None,
                             cancelled: &cancel_flag,
                         },
                         |ctx, batch_size, synchronize| {
                             check_cancelled(&cancel_flag)?;
-                            let end = (token_offset + batch_size).min(prompt_tokens.len());
+                            let end = (token_offset + batch_size).min(stop);
                             let chunk = &prompt_tokens[token_offset..end];
                             let mut batch = token_batch(
                                 chunk,
@@ -683,12 +1046,18 @@ fn generate_chat_stream(
                         Ok(end) => end,
                         Err(err) => {
                             ctx.clear_kv_cache();
-                            cached_tokens.clear();
+                            prompt_cache.clear();
                             return Err(err);
                         }
                     };
                     let chunk = &prompt_tokens[token_offset..end];
-                    cached_tokens.extend_from_slice(chunk);
+                    prompt_cache.sync(ctx.epoch());
+                    prompt_cache.extend(chunk);
+                    for (position, mark) in checkpoints {
+                        if position == Some(end) {
+                            prompt_cache.capture(ctx.get()?, mark, ctx.available_memory());
+                        }
+                    }
 
                     if end == prompt_tokens.len() {
                         logits_index = (chunk.len() - 1) as i32;
@@ -701,7 +1070,8 @@ fn generate_chat_stream(
                     });
                 }
 
-                let mut sampler = build_sampler(ctx.model, &sampler_request, ctx.n_ctx() as i32)?;
+                let mut sampler =
+                    build_sampler(ctx.model, &sampler_request, ctx.n_ctx() as i32, &banned)?;
                 sampler.accept_many(prompt_tokens.iter());
 
                 let pos = prompt_tokens.len() as i32;
@@ -709,14 +1079,14 @@ fn generate_chat_stream(
                     ctx,
                     &mut sampler,
                     GenerationCache {
-                        tokens: cached_tokens,
+                        prompt: prompt_cache,
                         multimodal: None,
                     },
                     pos,
                     logits_index,
                 )?;
 
-                return Ok(());
+                return Ok(Some((prompt, prompt_tokens)));
             }
 
             let mmproj_path = mmproj_path.ok_or_else(|| {
@@ -788,7 +1158,7 @@ fn generate_chat_stream(
             }
 
             ctx.clear_kv_cache();
-            cached_tokens.clear();
+            prompt_cache.clear();
             check_cancelled(&cancel_flag)?;
 
             let multimodal = MultimodalPrompt {
@@ -809,7 +1179,8 @@ fn generate_chat_stream(
             )?;
             check_cancelled(&cancel_flag)?;
 
-            let mut sampler = build_sampler(ctx.model, &sampler_request, ctx.n_ctx() as i32)?;
+            let mut sampler =
+                build_sampler(ctx.model, &sampler_request, ctx.n_ctx() as i32, &banned)?;
             let mut prompt_tokens = Vec::new();
             for index in 0..chunks.len() {
                 if let Some(chunk) = chunks.get(index)
@@ -824,14 +1195,14 @@ fn generate_chat_stream(
                 ctx,
                 &mut sampler,
                 GenerationCache {
-                    tokens: &mut Vec::new(),
+                    prompt: &mut PromptCache::default(),
                     multimodal: Some(multimodal),
                 },
                 n_past,
                 -1,
             )?;
 
-            Ok(())
+            Ok(None)
         })
     })) {
         Ok(inner) => inner,
@@ -840,55 +1211,36 @@ fn generate_chat_stream(
             Err(Error::Panicked)
         }
     };
-    result?;
+    let prompt = result?;
+    let mut next_tail = None;
 
+    let tools = match job.tool.take() {
+        Some(tool) => {
+            let outcome = tool.finish(job.finish_reason)?;
+            if !outcome.abstained
+                && !outcome.calls.is_empty()
+                && let Some((mut text, mut tokens)) = prompt
+                && let Ok(raw) = std::str::from_utf8(&tool.raw)
+            {
+                text.push_str(raw);
+                tokens.extend(tool.tokens);
+                next_tail = Some(Tail { text, tokens });
+            }
+            Some(outcome)
+        }
+        None if tools_requested => Some(ToolOutcome::default()),
+        None => None,
+    };
     let summary = GenerationSummary {
         job_id,
         prompt_tokens: Some(job.prompt_tokens),
         generated_tokens: Some(job.generated_tokens),
         total_time_ms: Some(start.elapsed().as_millis() as i64),
         finish_reason: job.finish_reason,
+        tools,
     };
 
-    Ok(summary)
-}
-
-fn prepare_prompt_cache(
-    ctx: &mut LlamaContext,
-    cached: &mut Vec<LlamaToken>,
-    prompt: &[LlamaToken],
-) -> usize {
-    let can_rewind =
-        !ctx.model.is_recurrent() && !ctx.model.is_hybrid() && ctx.kv_cache_seq_pos_min(0) == 0;
-    let mut keep = reusable_prefix_len(cached, prompt, can_rewind);
-    if keep > 0
-        && keep < cached.len()
-        && !matches!(
-            ctx.clear_kv_cache_seq(Some(0), Some(keep as u32), None),
-            Ok(true)
-        )
-    {
-        keep = 0;
-    }
-    if keep == 0 {
-        ctx.clear_kv_cache();
-    }
-    cached.truncate(keep);
-    keep
-}
-
-fn reusable_prefix_len(cached: &[LlamaToken], prompt: &[LlamaToken], can_rewind: bool) -> usize {
-    let keep = cached
-        .iter()
-        .zip(prompt)
-        .take_while(|(cached, prompt)| cached == prompt)
-        .count()
-        .min(prompt.len().saturating_sub(1));
-    if !can_rewind && keep < cached.len() {
-        0
-    } else {
-        keep
-    }
+    Ok((summary, next_tail))
 }
 
 pub fn cancel(job_id: JobId) {
@@ -903,11 +1255,333 @@ pub fn cancel(job_id: JobId) {
 
 #[cfg(test)]
 mod tests {
-    use super::{StreamDecoder, reusable_prefix_len};
+    use super::{StreamDecoder, token_probability};
     use llama_cpp_2::token::LlamaToken;
 
-    fn tokens(ids: &[i32]) -> Vec<LlamaToken> {
-        ids.iter().copied().map(LlamaToken).collect()
+    fn toy_tokens(text: &str, first: bool) -> Vec<LlamaToken> {
+        match (text, first) {
+            ("startend", true) => vec![LlamaToken(1), LlamaToken(2)],
+            ("end", false) => vec![LlamaToken(5), LlamaToken(6)],
+            _ => vec![LlamaToken(7)],
+        }
+    }
+
+    #[derive(Default)]
+    struct TestGrammar {
+        legal: Vec<LlamaToken>,
+        accepted: Vec<LlamaToken>,
+    }
+
+    impl super::Constraint for TestGrammar {
+        fn allows(&mut self, token: LlamaToken, _: f32) -> bool {
+            self.legal.contains(&token)
+        }
+
+        fn best(&mut self, logits: &[f32]) -> Option<LlamaToken> {
+            logits
+                .iter()
+                .enumerate()
+                .filter(|(id, _)| self.legal.contains(&LlamaToken(*id as i32)))
+                .max_by(|(_, a), (_, b)| a.total_cmp(b))
+                .map(|(id, _)| LlamaToken(id as i32))
+        }
+
+        fn accept(&mut self, token: LlamaToken) {
+            self.accepted.push(token);
+        }
+    }
+
+    fn decoder(allowed: &[i32], veto: Option<&[i32]>) -> super::ToolDecode<TestGrammar> {
+        let grammar = |ids: &[i32]| TestGrammar {
+            legal: ids.iter().copied().map(LlamaToken).collect(),
+            ..Default::default()
+        };
+        let mut request = crate::todo::chat_tools("Buy milk", &[]);
+        request.min_call_probability = 0.5;
+        super::ToolDecode {
+            format: super::Format::Lfm,
+            request,
+            open: LlamaToken(0),
+            grammar: grammar(allowed),
+            veto: veto.map(grammar),
+            abstained: false,
+            rejected_steps: 0,
+            state: super::ToolState::Undecided,
+            raw: Vec::new(),
+            tokens: Vec::new(),
+            probability: None,
+        }
+    }
+
+    fn open(decoder: &mut super::ToolDecode<TestGrammar>) {
+        assert_eq!(
+            decoder
+                .step(&[10.0, 0.0], |_| false, || panic!("expected tool opening"))
+                .unwrap(),
+            super::Pick::Token(LlamaToken(0))
+        );
+    }
+
+    #[test]
+    fn the_open_token_is_accepted_by_both_grammars() {
+        let mut decoder = decoder(&[], Some(&[]));
+        open(&mut decoder);
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0)]);
+        assert_eq!(decoder.veto.unwrap().accepted, [LlamaToken(0)]);
+    }
+
+    #[test]
+    fn a_low_call_probability_never_touches_the_grammars() {
+        let mut decoder = decoder(&[], Some(&[]));
+        assert_eq!(
+            decoder
+                .step(&[0.0, 10.0], |_| false, || LlamaToken(1))
+                .unwrap(),
+            super::Pick::Token(LlamaToken(1))
+        );
+        assert!(decoder.grammar.accepted.is_empty());
+        assert!(decoder.veto.unwrap().accepted.is_empty());
+    }
+
+    #[test]
+    fn the_fallback_token_counts_a_rejected_step() {
+        let mut decoder = decoder(&[1], None);
+        open(&mut decoder);
+        assert_eq!(
+            decoder
+                .step(&[10.0, 1.0], |_| false, || panic!("expected tool call"))
+                .unwrap(),
+            super::Pick::Token(LlamaToken(1))
+        );
+        assert_eq!(decoder.rejected_steps, 1);
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0), LlamaToken(1)]);
+    }
+
+    #[test]
+    fn a_vetoed_token_abstains_and_is_not_accepted() {
+        let mut decoder = decoder(&[1], Some(&[]));
+        open(&mut decoder);
+        assert_eq!(
+            decoder
+                .step(&[0.0, 10.0], |_| false, || panic!("expected tool call"))
+                .unwrap(),
+            super::Pick::Abstain
+        );
+        assert!(decoder.abstained);
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0)]);
+        assert_eq!(decoder.veto.unwrap().accepted, [LlamaToken(0)]);
+    }
+
+    #[test]
+    fn eog_is_not_fed_to_the_grammars() {
+        let mut decoder = decoder(&[1], Some(&[1]));
+        open(&mut decoder);
+        assert_eq!(
+            decoder
+                .step(
+                    &[0.0, 10.0],
+                    |token| token == LlamaToken(1),
+                    || panic!("expected tool call")
+                )
+                .unwrap(),
+            super::Pick::Token(LlamaToken(1))
+        );
+        assert_eq!(decoder.grammar.accepted, [LlamaToken(0)]);
+        assert_eq!(decoder.veto.unwrap().accepted, [LlamaToken(0)]);
+    }
+
+    #[test]
+    fn no_legal_token_is_invalid() {
+        let mut decoder = decoder(&[], None);
+        open(&mut decoder);
+        assert!(
+            decoder
+                .step(&[10.0, 0.0], |_| false, || panic!("expected tool call"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn only_the_veto_grammar_is_narrowed() {
+        for format in [
+            super::Format::Gemma,
+            super::Format::Lfm,
+            super::Format::Qwen,
+        ] {
+            let mut request = crate::todo::chat_tools("Buy milk", &[]);
+            let token = |_: &str| Some(1);
+            let (full, no_veto) = super::tool_grammars(format, &request, &token)
+                .unwrap()
+                .unwrap();
+            assert!(no_veto.is_none());
+            request.allowed = Some(vec![crate::todo::SAVE_TOOL.into()]);
+            let (same, veto) = super::tool_grammars(format, &request, &token)
+                .unwrap()
+                .unwrap();
+            assert_eq!(same, full);
+            assert!(
+                veto.unwrap()
+                    .lines()
+                    .any(|line| line.starts_with("call ::=")
+                        && !line.contains(crate::todo::LIST_TOOL))
+            );
+            request.allowed = Some(vec![]);
+            assert!(
+                super::tool_grammars(format, &request, &token)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn spliced_tokens_keep_the_sampled_tail() {
+        let tail = super::Tail {
+            text: "start".into(),
+            tokens: vec![LlamaToken(8), LlamaToken(9)],
+        };
+        assert_eq!(
+            super::splice(None, "startend", &toy_tokens),
+            (vec![LlamaToken(1), LlamaToken(2)], false)
+        );
+        assert_eq!(
+            super::splice(Some(&tail), "startend", &toy_tokens),
+            (
+                vec![LlamaToken(8), LlamaToken(9), LlamaToken(5), LlamaToken(6)],
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn a_tail_that_is_not_a_prefix_falls_back() {
+        for text in ["different", "startend"] {
+            let tail = super::Tail {
+                text: text.into(),
+                tokens: vec![LlamaToken(8), LlamaToken(9)],
+            };
+            assert_eq!(
+                super::splice(Some(&tail), "startend", &toy_tokens),
+                (vec![LlamaToken(1), LlamaToken(2)], false)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires ENSU_TEST_MODEL pointing to a local attention GGUF model"]
+    fn splice_reuses_a_non_canonical_tail() {
+        use super::{
+            ChatMessage, ChatRequest, GenerationEvent, JobGuard, LocalContext, Tail, build_prompt,
+            generate_pass, register_job, should_add_bos, token_batch, vocab,
+        };
+        use crate::llm::{ContextParams, Model, ModelLoadParams};
+        use std::time::Instant;
+
+        let model = Model::load(ModelLoadParams {
+            model_path: std::env::var("ENSU_TEST_MODEL").unwrap(),
+            n_gpu_layers: Some(99),
+            use_mmap: Some(true),
+            use_mlock: None,
+        })
+        .unwrap();
+        let context = LocalContext::new(
+            &model,
+            ContextParams {
+                context_size: Some(1024),
+                n_threads: Some(4),
+                n_threads_generation: None,
+                n_batch: Some(128),
+            },
+        )
+        .unwrap();
+        let request = ChatRequest {
+            messages: vec![
+                ChatMessage::new("user", "Greet me."),
+                ChatMessage::new("assistant", "Hello"),
+                ChatMessage::new("user", "Say it again."),
+            ],
+            temperature: Some(0.0),
+            max_tokens: Some(1),
+            ..Default::default()
+        };
+        let model = model.model();
+        let prompt = build_prompt(
+            model,
+            request.messages.clone(),
+            None,
+            true,
+            None,
+            &vocab::specials(model),
+        )
+        .unwrap()
+        .text;
+        let (prefix, _) = prompt.split_once("Hello").unwrap();
+        let mut tokens =
+            model
+                .vocab()
+                .tokenize(prefix.as_bytes(), should_add_bos(model, prefix), true);
+        for byte in b"Hello" {
+            tokens.extend(
+                model
+                    .vocab()
+                    .tokenize(std::slice::from_ref(byte), false, true),
+            );
+        }
+        let text = format!("{prefix}Hello");
+        assert_ne!(
+            tokens,
+            model
+                .vocab()
+                .tokenize(text.as_bytes(), should_add_bos(model, &text), true)
+        );
+        let tail = Tail { text, tokens };
+        context
+            .with_context_and_cache_mut(|ctx, cache| {
+                let mut batch = token_batch(&tail.tokens, 0, true, "Failed to build test prefix")?;
+                super::decode_batch(
+                    ctx.get_mut()?,
+                    &mut batch,
+                    false,
+                    "Failed to decode test prefix",
+                )?;
+                cache.extend(&tail.tokens);
+                Ok(())
+            })
+            .unwrap();
+        let measured = context.measure_with_tail(&request, Some(&tail)).unwrap();
+        let mut reused = None;
+        let (job, flag) = register_job();
+        let _guard = JobGuard(job);
+        let (summary, _) = generate_pass(
+            &context,
+            request,
+            Some(&tail),
+            &mut |event| {
+                if let GenerationEvent::PromptProgress {
+                    processed_tokens, ..
+                } = event
+                {
+                    reused.get_or_insert(processed_tokens);
+                }
+            },
+            job,
+            flag,
+            Instant::now(),
+        )
+        .unwrap();
+        assert_eq!(reused, Some(tail.tokens.len() as i32));
+        assert_eq!(summary.prompt_tokens, Some(measured as i32));
+    }
+
+    #[test]
+    fn token_probability_is_the_softmax_share() {
+        let logits = [0.0, (3.0_f32).ln(), 0.0];
+        assert!((token_probability(&logits, LlamaToken(1)) - 0.6).abs() < 1e-6);
+        assert!((token_probability(&logits, LlamaToken(0)) - 0.2).abs() < 1e-6);
+        let large = [1000.0, 1000.0];
+        assert!((token_probability(&large, LlamaToken(0)) - 0.5).abs() < 1e-6);
+        assert_eq!(token_probability(&logits, LlamaToken(3)), 0.0);
+        assert_eq!(token_probability(&logits, LlamaToken(-1)), 0.0);
     }
 
     #[test]
@@ -967,158 +1641,6 @@ mod tests {
             }
             assert_eq!(output, expected);
             assert_eq!(did_stop, stopped);
-        }
-    }
-
-    #[test]
-    #[ignore = "requires ENSU_TEST_SWA_MODEL"]
-    fn restored_sliding_window_cache_only_reuses_retained_history() {
-        use super::{prepare_prompt_cache, token_batch};
-        use crate::llm::execution::{ExecutionContext, ExecutionState};
-        use crate::llm::{ExecutionControl, ExecutionParams, Model, ModelLoadParams, backend};
-        use llama_cpp_2::context::{params::LlamaContextParams, session::LlamaStateSeqFlags};
-        use std::num::NonZeroU32;
-        use std::sync::{Arc, atomic::AtomicBool};
-
-        let model = Model::load(ModelLoadParams {
-            model_path: std::env::var("ENSU_TEST_SWA_MODEL").unwrap(),
-            n_gpu_layers: Some(0),
-            use_mmap: None,
-            use_mlock: None,
-        })
-        .unwrap();
-        assert!(!model.model().is_hybrid() && !model.model().is_recurrent());
-        let params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(2048))
-            .with_n_threads(4)
-            .with_n_threads_batch(4)
-            .with_n_batch(512)
-            .with_n_ubatch(512)
-            .with_op_offload(false)
-            .with_offload_kqv(false);
-        let mut context = model
-            .model()
-            .new_context(backend().unwrap(), params.clone())
-            .unwrap();
-        let phrase = model.model().vocab().tokenize(
-            b"The quick brown fox jumped over the lazy dog. ",
-            true,
-            true,
-        );
-        let mut cached: Vec<_> = phrase.into_iter().cycle().take(1024).collect();
-        for (offset, chunk) in cached.chunks(512).enumerate() {
-            let mut batch = token_batch(
-                chunk,
-                (offset * 512) as i32,
-                true,
-                "Failed to add test token",
-            )
-            .unwrap();
-            context.decode(&mut batch).unwrap();
-        }
-        let snapshot = context
-            .state_seq_get(0, LlamaStateSeqFlags::empty())
-            .unwrap();
-        let mut restored = model
-            .model()
-            .new_context(backend().unwrap(), params.clone())
-            .unwrap();
-        for (prefix, expected) in [(100, 0), (1024, 1024)] {
-            restored.state_seq_set(&snapshot, 0).unwrap();
-            assert!(restored.kv_cache_seq_pos_min(0) > 0);
-            let mut prompt = cached[..prefix].to_vec();
-            prompt.push(LlamaToken(cached[prefix % cached.len()].0 + 1));
-            let mut reused = cached.clone();
-            assert_eq!(
-                prepare_prompt_cache(&mut restored, &mut reused, &prompt),
-                expected
-            );
-            assert_eq!(reused.len(), expected);
-            if expected == 0 {
-                assert_eq!(restored.kv_cache_seq_pos_max(0), -1);
-            }
-        }
-
-        let full = context
-            .state_seq_get(-1, LlamaStateSeqFlags::empty())
-            .unwrap();
-        restored.state_seq_set(&full, 0).unwrap();
-        let mut switching = ExecutionContext::new(restored, params, false);
-        let control = Arc::new(ExecutionControl::new(|| u64::MAX));
-        control
-            .set_params(ExecutionParams {
-                allow_gpu: false,
-                n_threads: 4,
-                n_threads_generation: 4,
-                batch_size: 256,
-            })
-            .unwrap();
-        switching.control = Some(control);
-        let cancelled = AtomicBool::new(false);
-        switching
-            .run(
-                false,
-                ExecutionState::Replay {
-                    tokens: &cached,
-                    multimodal: None,
-                    cancelled: &cancelled,
-                },
-                |_, _, _| Ok(()),
-            )
-            .unwrap();
-        assert_eq!(switching.get().unwrap().kv_cache_seq_pos_min(0), 0);
-        let start = cached.len();
-        for position in start..start + 8 {
-            let token = cached[position % start];
-            let mut batch =
-                token_batch(&[token], position as i32, true, "Failed to add test token").unwrap();
-            context.decode(&mut batch).unwrap();
-            switching
-                .run(
-                    false,
-                    ExecutionState::Replay {
-                        tokens: &cached,
-                        multimodal: None,
-                        cancelled: &cancelled,
-                    },
-                    |ctx, _, _| {
-                        ctx.decode(&mut batch).unwrap();
-                        Ok(())
-                    },
-                )
-                .unwrap();
-            assert!(
-                context
-                    .get_logits()
-                    .iter()
-                    .zip(switching.get().unwrap().get_logits())
-                    .all(|(a, b)| (a - b).abs() < 1e-5)
-            );
-            cached.push(token);
-        }
-    }
-
-    #[test]
-    fn reuses_only_supported_prompt_prefixes() {
-        for (cached, prompt, rewind, append_only) in [
-            (vec![], vec![1], 0, 0),
-            (vec![1, 2], vec![], 0, 0),
-            (vec![1], vec![1], 0, 0),
-            (vec![1, 2], vec![1], 0, 0),
-            (vec![1, 2], vec![1, 2], 1, 0),
-            (vec![1, 2, 3], vec![1, 2], 1, 0),
-            (vec![1, 2, 3], vec![1, 2, 4, 5], 2, 0),
-            (vec![1, 2], vec![1, 3, 4], 1, 0),
-            (vec![1, 2], vec![1, 2, 3], 2, 2),
-            (vec![1, 2], vec![9, 2, 3], 0, 0),
-        ] {
-            for (can_rewind, expected) in [(true, rewind), (false, append_only)] {
-                assert_eq!(
-                    reusable_prefix_len(&tokens(&cached), &tokens(&prompt), can_rewind),
-                    expected,
-                    "cached={cached:?}, prompt={prompt:?}, can_rewind={can_rewind}"
-                );
-            }
         }
     }
 }

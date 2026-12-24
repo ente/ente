@@ -75,7 +75,7 @@ async fn run_locked(args: PhotosExportArgs, selected: Option<&str>, as_json: boo
     let mut state = State::load()?;
     let index = state.resolve(selected)?;
     let account = state.accounts.swap_remove(index);
-    let session = api::session(&account, App::Photos)?;
+    let session = api::session(&account, App::Photos, false).await?;
     // Declare first so export's stores drop before this lock.
     let _storage_use;
     let mut export = Export::open(
@@ -99,7 +99,7 @@ async fn run_locked(args: PhotosExportArgs, selected: Option<&str>, as_json: boo
         .into_iter()
         .find(|a| a.storage_id == account.storage_id)
         .context("account was removed while waiting for access")?;
-    let session = api::session(&account, App::Photos)?;
+    let session = api::session(&account, App::Photos, true).await?;
     export.verify_source(&session)?;
     _storage_use = account_home.storage_use()?;
     home::create(&account_home.path)?;

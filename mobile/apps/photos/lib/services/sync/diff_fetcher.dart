@@ -3,8 +3,8 @@ import 'dart:math';
 
 import 'package:ente_crypto/ente_crypto.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/db/files_db.dart';
 import 'package:photos/models/file/extensions/file_props.dart';
@@ -21,7 +21,6 @@ class DiffFetcher {
   Future<List<EnteFile>> getPublicFiles(
     BuildContext context,
     int collectionID,
-    bool sortAsc,
   ) async {
     try {
       bool hasMore = false;
@@ -89,6 +88,7 @@ class DiffFetcher {
 
           // Do not use local media for public collection files.
           file.localID = null;
+          file.localDateTime = file.metadataWallClock;
 
           sharedFiles.add(file);
         }
@@ -97,9 +97,6 @@ class DiffFetcher {
           sinceTime = diff.last["updationTime"];
         }
       } while (hasMore);
-      if (sortAsc) {
-        sharedFiles.sort((a, b) => a.creationTime!.compareTo(b.creationTime!));
-      }
       return sharedFiles;
     } catch (e, s) {
       _logger.severe("Failed to decrypt collection ", e, s);
@@ -125,12 +122,6 @@ class DiffFetcher {
       final bool hasMore = response["hasMore"] as bool;
       final startTime = DateTime.now();
       final currentUserID = Configuration.instance.getUserID();
-      late Set<int> existingUploadIDs;
-      if (diff.isNotEmpty) {
-        existingUploadIDs = await FilesDB.instance.getUploadedFileIDs(
-          collectionID,
-        );
-      }
       final deletedFiles = <EnteFile>[];
       final updatedFiles = <EnteFile>[];
       final ownCollectCandidatesByUploadID =
@@ -144,19 +135,8 @@ class DiffFetcher {
         latestUpdatedAtTime = max(latestUpdatedAtTime, file.updationTime!);
 
         if (item["isDeleted"]) {
-          if (existingUploadIDs.contains(file.uploadedFileID)) {
-            deletedFiles.add(file);
-          }
+          deletedFiles.add(file);
           continue;
-        }
-        if (existingUploadIDs.contains(file.uploadedFileID)) {
-          final existingFile = await FilesDB.instance.getUploadedFile(
-            file.uploadedFileID!,
-            file.collectionID!,
-          );
-          if (existingFile != null) {
-            file.generatedID = existingFile.generatedID;
-          }
         }
         file.ownerID = item["ownerID"];
         file.encryptedKey = item["encryptedKey"];

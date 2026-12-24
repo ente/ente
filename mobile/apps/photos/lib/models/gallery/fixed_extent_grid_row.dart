@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Based on code from https://github.com/deckerst/aves
 // Copyright (c) 2020-2023 Thibault Deckers and contributors

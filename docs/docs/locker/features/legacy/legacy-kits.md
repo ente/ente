@@ -59,6 +59,8 @@ Choose one wait time for each kit:
 - **15 days**
 - **30 days**
 
+![Account recovery row highlighted, then the Recovery wait time options on Ente Locker mobile](https://docs-assets.ente.com/screenshots/locker-legacy-kit-wait-time-v1013.png){width=560px}
+
 The selected wait time is captured when recovery starts. Changing the wait time later affects future recovery attempts only, and you cannot change it while a recovery attempt is active.
 
 Immediate recovery is useful for self-recovery, but it gives you little time to notice and block an unauthorized attempt. Longer wait times are better for inheritance scenarios.
@@ -69,7 +71,7 @@ The person helping you does not need Ente installed and does not need an Ente ac
 
 **On web:**
 
-1. Open the recovery URL printed on a recovery sheet. Ente Cloud sheets use [legacy.ente.com](https://legacy.ente.com).
+1. Open the recovery URL printed on a recovery sheet. Kits created on Ente's hosted service use [legacy.ente.com](https://legacy.ente.com).
 2. Add any 2 sheets from the same kit.
 3. Follow the browser recovery flow.
 4. Wait until the recovery attempt is ready.

@@ -1,17 +1,16 @@
 import 'dart:async';
 
-import 'package:ente_auth/ente_theme_data.dart';
 import 'package:ente_auth/models/code.dart';
 import 'package:ente_auth/services/local_backup_service.dart';
 import 'package:ente_auth/store/code_store.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
 import 'package:ente_auth/utils/dialog_util.dart';
 import 'package:ente_auth/utils/platform_util.dart';
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_lock_screen/local_authentication_service.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/button_widget.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RawCodesViewer extends StatefulWidget {
   final List<Code> errors;
@@ -114,12 +113,12 @@ class _RawCodeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = getEnteColorScheme(context);
+    final colors = context.componentColors;
     final parseError = code.err?.toString();
 
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.codeCardBackgroundColor,
+        color: colors.fillLight,
         borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
@@ -140,7 +139,7 @@ class _RawCodeCard extends StatelessWidget {
               IconButton(
                 tooltip: context.strings.delete,
                 visualDensity: VisualDensity.compact,
-                color: colorScheme.warning700,
+                color: colors.warning,
                 onPressed: onDelete,
                 icon: const Icon(Icons.delete_outline, size: 20),
               ),
@@ -151,7 +150,7 @@ class _RawCodeCard extends StatelessWidget {
             Text(
               context.strings.parsingError,
               style: TextStyle(
-                color: colorScheme.warning700,
+                color: colors.warning,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -161,7 +160,7 @@ class _RawCodeCard extends StatelessWidget {
               parseError,
               selectionControls: PlatformUtil.selectionControls,
               style: TextStyle(
-                color: colorScheme.warning700,
+                color: colors.warning,
                 fontSize: 12,
                 height: 1.2,
               ),

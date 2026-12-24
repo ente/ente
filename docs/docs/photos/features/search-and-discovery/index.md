@@ -84,7 +84,7 @@ Create custom location labels to organize and find photos by place. Location tag
 
 Location tags work entirely on your device and are end-to-end encrypted.
 
-![Map view with location pins for photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
+![Your map on Ente Photos web with the Places list, the photo panel, and a photo pin on the map](https://docs-assets.ente.com/screenshots/web-map-view.png){width=720px}
 
 **Learn more:** [Map and location features](/photos/features/search-and-discovery/map-and-location)
 
@@ -106,7 +106,7 @@ Search for photos by the people in them:
 
 All face recognition happens on your device. Your photos and face data are never sent to Ente's servers.
 
-![Named person with populated memories on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-named-person.png){width=720px}
+![Marcus in the People view on Ente Photos desktop with the People list on the left and his photos on the right](https://docs-assets.ente.com/screenshots/desktop-face-named-person.png){width=720px}
 
 **Learn more:** [Face recognition](/photos/features/search-and-discovery/face-recognition)
 
@@ -141,7 +141,7 @@ Open `Settings > Preferences > Machine learning` and enable **Machine learning**
 
 After enabling, the app will download and index your photos locally. This is faster over WiFi and on desktop computers.
 
-![Enable machine learning button highlighted on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-ml-enable-callout.png){width=720px}
+![Machine learning prompt on Ente Photos desktop with the I understand checkbox and Enable machine learning button highlighted](https://docs-assets.ente.com/screenshots/desktop-ml-enable-callout.png){width=720px}
 
 **Learn more:** [Machine learning overview](/photos/features/search-and-discovery/machine-learning)
 

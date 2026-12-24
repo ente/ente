@@ -169,7 +169,7 @@
   "authToManageLegacy": "Прайдзіце аўтэнтыфікацыю, каб кіраваць сваімі даверанымі кантактамі",
   "authToSetBackupPassword": "Прайдзіце аўтэнтыфікацыю, каб задаць пароль рэзервовага капіравання",
   "authToUpdateBackupPassword": "Прайдзіце аўтэнтыфікацыю, каб абнавіць пароль рэзервовага капіравання",
-  "authToViewPasskey": "Прайдзіце аўтэнтыфікацыю, каб паглядзець свой код доступу",
+  "authToViewPasskey": "Прайдзіце аўтэнтыфікацыю, каб паглядзець свой ключ доступу",
   "authToViewPasskeyGeneric": "Прайдзіце аўтэнтыфікацыю, каб паглядзець ключ доступу",
   "authToViewSecrets": "Прайдзіце аўтэнтыфікацыю, каб паглядзець свае сакрэты",
   "@authToViewSecrets": {
@@ -220,7 +220,6 @@
   "birthday": "Дзень нараджэння",
   "birthdays": "Дні нараджэння",
   "blog": "Блог",
-  "bothIssuerAndAccountCanNotBeEmpty": "І выдавец, і ўліковы запіс не могуць быць пустымі",
   "brushColor": "Колер пэндзля",
   "cachedData": "Даныя ў кэшы",
   "calculating": "Падлік...",
@@ -474,7 +473,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Прылада не знойдзена",
-  "didYouKnow": "Ці ведалі вы што?",
   "digits": "Лічбы",
   "disableDownloadWarningBody": "Улічвайце, што гледачы ўсё яшчэ могуць рабіць здымкі экрана або захоўваць копію вашых фатаграфій пры дапамозе знешніх інструментаў",
   "disableDownloadWarningTitle": "Звярніце ўвагу",
@@ -1026,30 +1024,13 @@
       "expiryTime": {}
     }
   },
-  "linkExpiry": "Спасылка пратэрмінавана",
+  "linkExpiry": "Тэрмін дзеяння спасылкі",
   "linkHasExpired": "Спасылка пратэрмінавана",
   "linkNeverExpires": "Ніколі",
   "loadingExifData": "Загрузка даных EXIF...",
   "loadingGallery": "Загрузка галерэі...",
   "loadingModel": "Спампоўванне мадэляў...",
   "loadingYourPhotos": "Загрузка вашых фатаграфій...",
-  "loadMessage1": "У вас ёсць магчымасць абагуліць падпіску з вашай сям'ёй",
-  "loadMessage3": "У нас захоўваецца 3 копіі вашых даных і адна з іх захоўваецца ў бамбасховішчы",
-  "loadMessage4": "Усе нашы праграмы маюць адкрыты зыходны код",
-  "loadMessage5": "Наш зыходны код і крыптаграфія правераны незалежнымі экспертамі",
-  "loadMessage6": "Вы можаце абагуляць спасылкі на свае альбомы з блізкімі людзьмі",
-  "loadMessage7": "Нашы мабільныя праграмы працуюць у фонавым рэжыме, каб шыфраваць і рэзерваваць усе новыя фатаграфіі, якія вы здымаеце",
-  "loadMessage8": "{webUrl} мае зручны інструмент для запампоўвання файлаў",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Мы выкарыстоўваем Xchacha20Poly1305 для бяспечнага шыфравання вашых даных",
   "localBackupDailyManualCopy": "Ствараць адну лакальную рэзервовую копію ў дзень пры адкрыцці праграмы. Выкарыстоўвайце \"Зарэзерваваць\", каб запусціць стварэнне рэзервовай копіі ўручную. Захоўваецца да 5 файлаў з рэзервовымі копіямі.",
   "localBackupSidebarTitle": "Лакальная рэзервовая копія",
   "localGallery": "Лакальная галерэя",
@@ -1190,7 +1171,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "далей",
+  "nextTotpTitle": "Далей",
   "nightLights": "Неонавая ноч",
   "no": "Не",
   "noDefaultBackupFolder": "Не ўдалося стварыць прадвызначаную папку для рэзервовых копій.",
@@ -1772,7 +1753,6 @@
     }
   },
   "secret": "Сакрэт",
-  "secretCanNotBeEmpty": "Сакрэт не можа быць пустым",
   "security": "Бяспека",
   "seePublicAlbumLinksInApp": "Праглядаць публічныя спасылкі на альбомы ў праграме",
   "selectAll": "Выбраць усе",
@@ -2083,7 +2063,7 @@
   "@theRecoveryKeyYouEnteredIsIncorrect": {
     "description": "Detailed error message when recovery key is incorrect"
   },
-  "theseItemsWillBeDeletedFromYourDevice": "Гэтыя элементы будуць выдалены з усіх вашых прылад.",
+  "theseItemsWillBeDeletedFromYourDevice": "Гэтыя элементы будуць выдалены з вашай прылады.",
   "thisCanBeUsedToRecoverYourAccountIfYou": "Ён можа быць выкарыстаны для аднаўлення вашага ўліковага запісу, калі страчаны другі фактар аўтэнтыфікацыі",
   "thisDevice": "Гэта прылада",
   "@thisDevice": {

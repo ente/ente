@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	BaseTemplate           string = "legacy/legacy_base.html"
+	BaseTemplate           string = "base_v2.html"
 	InviteTemplate         string = "legacy/legacy_invite.html"
 	AcceptedTemplate       string = "legacy/legacy_invite_accepted.html"
 	RejectedInviteTemplate string = "legacy/legacy_invite_rejected.html"
@@ -35,12 +35,12 @@ type emailData struct {
 	title        string
 	templateName string
 	emailTo      string
-	templateData map[string]interface{}
-	inlineImages []map[string]interface{}
+	templateData map[string]any
+	inlineImages []map[string]any
 }
 
 func (c *Controller) createEmailData(legacyUser, trustedUser ente.User, newStatus ente.ContactState) ([]emailData, error) {
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"LegacyContact":  legacyUser.Email,
 		"TrustedContact": trustedUser.Email,
 	}
@@ -53,14 +53,14 @@ func (c *Controller) createEmailData(legacyUser, trustedUser ente.User, newStatu
 			templateName: InviteTemplate,
 			emailTo:      trustedUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 		emailContent = append(emailContent, emailData{
 			title:        "Trusted contact invited",
 			templateName: InviteSentTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.UserRevokedContact:
 		emailContent = append(emailContent, emailData{
@@ -68,7 +68,7 @@ func (c *Controller) createEmailData(legacyUser, trustedUser ente.User, newStatu
 			templateName: RemovedTemplate,
 			emailTo:      trustedUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.ContactLeft:
 		emailContent = append(emailContent, emailData{
@@ -76,7 +76,7 @@ func (c *Controller) createEmailData(legacyUser, trustedUser ente.User, newStatu
 			templateName: LeftTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.ContactDenied:
 		emailContent = append(emailContent, emailData{
@@ -84,7 +84,7 @@ func (c *Controller) createEmailData(legacyUser, trustedUser ente.User, newStatu
 			templateName: RejectedInviteTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.ContactAccepted:
 		emailContent = append(emailContent, emailData{
@@ -92,7 +92,7 @@ func (c *Controller) createEmailData(legacyUser, trustedUser ente.User, newStatu
 			templateName: AcceptedTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	default:
 		return nil, fmt.Errorf("unsupported status %s", newStatus)
@@ -133,7 +133,7 @@ func (c *Controller) sendContactNotification(ctx context.Context, legacyUserID i
 }
 
 func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, newStatus ente.RecoveryStatus, daysLeft *int64) ([]emailData, error) {
-	templateData := map[string]interface{}{
+	templateData := map[string]any{
 		"LegacyContact":  legacyUser.Email,
 		"TrustedContact": trustedUser.Email,
 	}
@@ -153,7 +153,7 @@ func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, 
 			templateName: RecoveryStartedTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.RecoveryStatusRecovered:
 		emailDatas = append(emailDatas, emailData{
@@ -161,14 +161,14 @@ func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, 
 			templateName: RecoveryCompletedLegacyTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 		emailDatas = append(emailDatas, emailData{
 			title:        "Ente account recovery successful",
 			templateName: RecoveryCompletedTrustedTemplate,
 			emailTo:      trustedUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 
 	case ente.RecoveryStatusStopped:
@@ -177,7 +177,7 @@ func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, 
 			templateName: RecoveryCancelledTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.RecoveryStatusRejected:
 		emailDatas = append(emailDatas, emailData{
@@ -185,7 +185,7 @@ func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, 
 			templateName: RecoveryRejectedTemplate,
 			emailTo:      trustedUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.RecoveryStatusWaiting:
 		emailDatas = append(emailDatas, emailData{
@@ -193,7 +193,7 @@ func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, 
 			templateName: RecoveryReminderTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	case ente.RecoveryStatusReady:
 		emailDatas = append(emailDatas, emailData{
@@ -201,14 +201,14 @@ func (c *Controller) createRecoveryEmailData(legacyUser, trustedUser ente.User, 
 			templateName: RecoveryReadyTrustedTemplate,
 			emailTo:      trustedUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 		emailDatas = append(emailDatas, emailData{
 			title:        "Ente account recoverable",
 			templateName: RecoveryReadyLegacyTemplate,
 			emailTo:      legacyUser.Email,
 			templateData: templateData,
-			inlineImages: []map[string]interface{}{},
+			inlineImages: []map[string]any{},
 		})
 	default:
 		return nil, fmt.Errorf("unsupported status %s", newStatus)

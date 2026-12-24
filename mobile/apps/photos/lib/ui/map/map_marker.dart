@@ -1,6 +1,6 @@
-import "package:flutter/material.dart";
 import "package:flutter_map/flutter_map.dart";
 import "package:latlong2/latlong.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_gallery_tile_badge.dart";
 import "package:photos/ui/map/map_view.dart";
@@ -9,15 +9,18 @@ import "package:photos/ui/map/photo_map_marker.dart";
 
 Marker mapMarker(
   ImageMarker imageMarker,
-  ValueKey<int> key, {
+  Key key, {
   Size markerSize = MapView.defaultMarkerSize,
   bool useRoundedMarker = false,
-  VoidCallback? onTap,
+  bool focused = false,
+  ValueChanged<BuildContext>? onTap,
 }) {
   final markerChild = useRoundedMarker
       ? PhotoMapMarker(
           file: imageMarker.imageFile,
           count: imageMarker.imageCount,
+          focused: focused,
+          onTap: onTap,
         )
       : Stack(
           children: [
@@ -31,20 +34,22 @@ Marker mapMarker(
               MapGalleryTileBadge(size: imageMarker.imageCount),
           ],
         );
-  final size = useRoundedMarker ? PhotoMapMarker.markerSize : markerSize;
-
+  const pin = PhotoMapMarker.markerSize;
+  final diameter = 2 * Offset(pin.width / 2, pin.height).distance;
   return Marker(
-    alignment: Alignment.topCenter,
+    alignment: useRoundedMarker ? Alignment.center : Alignment.topCenter,
     key: key,
-    width: size.width,
-    height: size.height,
+    width: useRoundedMarker ? diameter : markerSize.width,
+    height: useRoundedMarker ? diameter : markerSize.height,
+    rotate: useRoundedMarker,
     point: LatLng(imageMarker.latitude, imageMarker.longitude),
-    child: onTap == null
-        ? markerChild
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: markerChild,
-          ),
+    child: useRoundedMarker
+        ? Column(
+            children: [
+              Expanded(child: markerChild),
+              const Spacer(),
+            ],
+          )
+        : markerChild,
   );
 }

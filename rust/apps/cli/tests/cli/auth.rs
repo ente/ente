@@ -25,12 +25,12 @@ fn key_response(server: &mut Server, key: &Key) -> Mock {
 
 fn entity(id: u128, updated_at: i64, value: &Value, key: &Key) -> Value {
     let encrypted = blob::encrypt(&serde_json::to_vec(value).unwrap(), key).unwrap();
-    json!({"id": Uuid::from_u128(id), "updatedAt": updated_at, "isDeleted": false,
+    json!({"id": Uuid::from_u128(id), "createdAt": 1, "updatedAt": updated_at, "isDeleted": false,
         "encryptedData": b64::encode(&encrypted.encrypted_data), "header": b64::encode(encrypted.decryption_header.as_bytes())})
 }
 
 fn deleted(id: u128, updated_at: i64) -> Value {
-    json!({"id": Uuid::from_u128(id), "updatedAt": updated_at, "isDeleted": true, "encryptedData": null, "header": null})
+    json!({"id": Uuid::from_u128(id), "createdAt": 1, "updatedAt": updated_at, "isDeleted": true, "encryptedData": null, "header": null})
 }
 
 fn page(server: &mut Server, since: i64, rows: Vec<Value>) -> Mock {
@@ -51,7 +51,7 @@ fn code_reads_refresh_select_and_render_without_a_backup() {
     seed(&home, &server.url());
     let key = Key::generate();
     let key_request = key_response(&mut server, &key);
-    let uri = |name: &str| json!(format!("otpauth://totp/{name}?secret=MY"));
+    let uri = |name: &str| json!(format!("otpauth://totp/{name}?secret=A"));
     let initial = page(
         &mut server,
         0,
@@ -153,7 +153,7 @@ fn code_reads_refresh_select_and_render_without_a_backup() {
 
     let changed = page(
         &mut server,
-        9,
+        10,
         vec![
             entity(2, 20, &uri("Work:bob@example.com"), &key),
             entity(6, 20, &uri("GitHub:(alice@example.com)"), &key),
@@ -212,6 +212,66 @@ fn code_reads_refresh_select_and_render_without_a_backup() {
     key_request.assert();
     drop(server);
     assert_eq!(view("bob").0["name"], "Work (bob@example.com)");
+}
+
+#[test]
+fn website_filter_matches_saved_hosts_within_the_same_site() {
+    let mut server = Server::new();
+    let home = TestHome::new();
+    seed(&home, &server.url());
+    let key = Key::generate();
+    let _key_request = key_response(&mut server, &key);
+    let code = |id, name: &str, websites: &[&str]| {
+        let record = json!({
+            "rawData": format!("otpauth://totp/{name}?secret=MY"),
+            "display": {"websites": websites},
+        });
+        entity(id, 10, &record, &key)
+    };
+    let _page = page(
+        &mut server,
+        0,
+        vec![
+            code(
+                1,
+                "Work:alice",
+                &["Site.GitHub.io.", "co.uk", "example.org"],
+            ),
+            code(2, "Work:bob", &["login.site.github.io", "amazonaws.com"]),
+            code(3, "site.github.io:other", &[]),
+        ],
+    );
+    let url = "https://LOGIN.site.github.io/signin";
+    let list = home.json(&["auth", "code", "list", "--website", url]);
+    assert_eq!(list.as_array().unwrap().len(), 2);
+    assert_eq!(
+        list[0]["websites"],
+        json!(["site.github.io", "example.org"])
+    );
+    let view = home.json(&["auth", "code", "view", "alice", "--offline"]);
+    assert_eq!(view["websites"], list[0]["websites"]);
+
+    let filter = |host: &str, query: &str| {
+        home.json(&[
+            "auth",
+            "code",
+            "list",
+            "--offline",
+            "--website",
+            host,
+            "--search",
+            query,
+        ])
+    };
+    assert_eq!(filter("site.github.io", "Work"), json!([list[0]]));
+    assert_eq!(filter("login.site.github.io", "bob"), json!([list[1]]));
+    assert_eq!(filter("other.github.io", "Work"), json!([]));
+    assert_eq!(
+        filter("demo.s3.amazonaws.com", &Uuid::from_u128(2).to_string()),
+        json!([])
+    );
+    let invalid = home.run(&["auth", "code", "list", "--website", "github.io"]);
+    assert!(failure(&invalid).contains("enter a website"));
 }
 
 #[test]
@@ -318,7 +378,7 @@ fn refresh_keeps_progress_and_refuses_unreadable_codes_until_updated() {
     let changed_uri = "otpauth://hotp/Updated?secret=JBSWY3DPEHPK3PXP&counter=42";
     let changed = page(
         &mut server,
-        9,
+        10,
         vec![
             entity(2, 20, &json!(changed_uri), &key),
             unreadable,
@@ -356,7 +416,7 @@ fn refresh_keeps_progress_and_refuses_unreadable_codes_until_updated() {
 
     let recovered = page(
         &mut server,
-        29,
+        30,
         vec![entity(1, 40, &json!(URI), &key), deleted(3, 40)],
     );
     let result = success(home.run(EXPORT));
@@ -404,10 +464,11 @@ fn overlapping_pages_resume_and_read_only_the_final_current_set() {
     rows[0]["encryptedData"] = json!("unreadable until permanently deleted");
     rows[4998]["encryptedData"] = json!("unreadable until replaced");
     rows.push(deleted(5000, 20));
+    rows.push(entity(5001, 20, &json!(URI), &key));
     let first = page(&mut server, 0, rows);
     let interrupted = server
         .mock("GET", "/authenticator/entity/diff")
-        .match_query(Matcher::UrlEncoded("sinceTime".into(), "19".into()))
+        .match_query(Matcher::UrlEncoded("sinceTime".into(), "20".into()))
         .with_status(400)
         .create();
     let failed = home.run(EXPORT);
@@ -421,13 +482,8 @@ fn overlapping_pages_resume_and_read_only_the_final_current_set() {
     assert!(failure(&offline).contains("incomplete"));
     let second = page(
         &mut server,
-        19,
-        vec![
-            deleted(5000, 20),
-            entity(5001, 20, &json!(URI), &key),
-            deleted(1, 21),
-            entity(4999, 21, &json!(URI), &key),
-        ],
+        20,
+        vec![deleted(1, 21), entity(4999, 21, &json!(URI), &key)],
     );
     let result = success(home.run(EXPORT));
     assert_eq!(result.stdout, format!("{URI}\n").repeat(4999).as_bytes());
@@ -462,26 +518,17 @@ fn key_resets_and_unadvanceable_pages_cannot_publish_stale_data() {
 
     let next_key = Key::generate();
     let next = key_response(&mut server, &next_key);
-    let template = entity(1, 10, &json!(URI), &next_key);
-    let rows: Vec<_> = (1..=5000)
-        .map(|id| {
-            let mut row = template.clone();
-            row["id"] = json!(Uuid::from_u128(id));
-            row
-        })
-        .collect();
-    let first = page(&mut server, 0, rows.clone());
-    let stuck = page(&mut server, 9, rows);
+    let first = page(&mut server, 0, vec![entity(1, 0, &json!(URI), &next_key)]);
     let failed = home.run(EXPORT);
-    assert!(failure(&failed).contains("the server's next page did not advance"));
+    let stderr = failure(&failed);
+    assert!(stderr.contains("cannot finish syncing Auth codes"));
+    assert!(stderr.contains("entity is not newer than the cursor"));
     assert!(failed.stdout.is_empty());
     assert!(
         failure(&home.command(EXPORT).arg("--offline").output().unwrap()).contains("incomplete")
     );
     first.assert();
-    stuck.assert();
     first.remove();
-    stuck.remove();
     next.remove();
     let reset = key_response(&mut server, &Key::generate());
     let interrupted = server
@@ -695,7 +742,7 @@ fn slow_stdout_releases_account_storage_before_publication() {
     let mut first = [0];
     stdout.read_exact(&mut first).unwrap();
     success(home.run(&[
-        "accounts",
+        "account",
         "logout",
         "--account",
         "fixture",

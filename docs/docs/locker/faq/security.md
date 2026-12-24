@@ -42,13 +42,15 @@ Your data is as safe as your password is strong.
 
 ### Where is my data stored? {#locker-data-location}
 
-Your encrypted data is stored redundantly across multiple providers in the EU:
+Your data is stored in data centers in different countries in the EU. Your
+encrypted files are replicated to 2 providers, and our servers and database run
+with a third:
 
-- Amsterdam, Netherlands
-- Paris, France
-- Frankfurt, Germany
+- Amsterdam, Netherlands (object storage)
+- Frankfurt, Germany (object storage)
+- Paris, France (servers and database)
 
-We store 3 copies across 3 providers in 3 countries for reliability.
+We store 2 copies across 2 providers in 2 countries for reliability.
 
 ## Account Security
 
@@ -78,12 +80,10 @@ Your account cannot be recovered unless you previously set up [Legacy recovery](
 
 ### Does Locker support two-factor authentication? {#locker-2fa-support}
 
-Yes. Enable 2FA in `Settings > Account > Two-factor authentication`.
+Yes. Ente Locker supports two types of second factors:
 
-We support:
-
-- Time-based One-Time Passwords (TOTP)
-- Hardware security keys (WebAuthn/FIDO2)
+- **Authenticator app (TOTP)**: In Locker, TOTP two-factor authentication can be set up only on the web. Open [locker.ente.com](https://locker.ente.com), open the menu, then open `Security > Two-factor` to scan the QR code or enter the setup key in an authenticator app such as Ente Auth. The Locker mobile apps do not have a TOTP setup option.
+- **Passkeys and hardware security keys (WebAuthn/FIDO2, such as YubiKey)**: On mobile, open `Settings > Security > Passkey`. On Locker web, open the menu, then open `Security > Passkeys`.
 
 ### Can I change my password? {#locker-change-password}
 

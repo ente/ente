@@ -1,6 +1,6 @@
 import "dart:convert";
 
-import "package:flutter/cupertino.dart";
+import "package:cupertino_ui/cupertino_ui.dart";
 import "package:locker/services/files/sync/models/common_keys.dart";
 
 const editTimeKey = 'editedTime';

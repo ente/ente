@@ -90,10 +90,7 @@ func listTestConversations(ctx context.Context, module *Module, viewerSpaceID st
 		}
 		conversations = filtered
 	}
-	limit = optionalInt(limit, 50)
-	if limit > 100 {
-		limit = 100
-	}
+	limit = min(optionalInt(limit, 50), 100)
 	nextCursor := ""
 	if len(conversations) > limit {
 		last := conversations[limit-1]
@@ -118,7 +115,7 @@ func testSpaceBytes(value string) []byte {
 }
 
 func testCreateSpace(ctx context.Context, module *Module, ownerID int64, spaceSlug string, rootWrappedSpaceKey string, publicKey string, encryptedSecretKey string, _ string, encryptedProfile string) (*SpaceRecord, error) {
-	return module.Spaces.CreateSpace(ctx, ownerID, spaceSlug, testSpaceBytes(rootWrappedSpaceKey), testSpaceBytes(publicKey), testSpaceBytes(encryptedSecretKey), testSpaceBytes(encryptedProfile), "")
+	return module.Spaces.CreateSpace(ctx, ownerID, spaceSlug, testSpaceBytes(rootWrappedSpaceKey), testSpaceBytes(publicKey), testSpaceBytes(encryptedSecretKey), nil, nil, testSpaceBytes(encryptedProfile), "")
 }
 
 func testUpdateProfile(ctx context.Context, module *Module, _ int64, spaceID string, keyVersion int, encryptedProfile string, avatar *ProfileAssetUpdate, cover *ProfileAssetUpdate, removeAvatar bool, removeCover bool) (*SpaceRecord, error) {
@@ -181,7 +178,7 @@ func testConfirmFriendRequest(ctx context.Context, module *Module, _ int64, targ
 
 func addTestSpaceFriends(t *testing.T, ctx context.Context, module *Module, space *SpaceRecord, prefix string, count int) {
 	t.Helper()
-	for i := 0; i < count; i++ {
+	for i := range count {
 		suffix := strconv.Itoa(i)
 		friendID := insertSpaceUser(t, module, prefix+"-"+suffix+"@example.com", prefix+"-public-"+suffix)
 		friendSpace, err := testCreateSpace(ctx, module, friendID, prefix+"_"+suffix, "root", "public", "secret", "nonce", "profile")
@@ -465,7 +462,7 @@ func TestCreateFriendRequestsBeyondNine(t *testing.T) {
 	require.NoError(t, err)
 	addTestSpaceFriends(t, ctx, module, requester, "existing_friend", 12)
 
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		suffix := strconv.Itoa(i)
 		targetID := insertSpaceUser(t, module, "target-"+suffix+"@example.com", "target-public-"+suffix)
 		target, err := testCreateSpace(ctx, module, targetID, "target_"+suffix, "root", "public", "secret", "nonce", "profile")
@@ -1605,7 +1602,7 @@ func TestSpaceModuleLifecycle(t *testing.T) {
 		err = module.Assets.AddTempObject(ctx, tempObject)
 		require.NoError(t, err)
 	}
-	postID, err := testCreatePost(ctx, module, aliceID, aliceSpace.SpaceID, "post-key", ptr("caption"), rotatedSpace.CurrentVersion, []SpacePostAssetRecord{
+	postID, err := testCreatePost(ctx, module, aliceID, aliceSpace.SpaceID, "post-key", new("caption"), rotatedSpace.CurrentVersion, []SpacePostAssetRecord{
 		{
 			ObjectKey:      "space/alice/post1/full",
 			BucketID:       "b2-eu-cen",
@@ -1666,7 +1663,7 @@ func TestSpaceModuleLifecycle(t *testing.T) {
 	_, err = module.Posts.GetPost(ctx, postID, bobSpace.SpaceID)
 	require.Error(t, err)
 
-	err = testUpdateCaption(ctx, module, postID, aliceID, aliceSpace.SpaceID, ptr("edited-caption"))
+	err = testUpdateCaption(ctx, module, postID, aliceID, aliceSpace.SpaceID, new("edited-caption"))
 	require.ErrorIs(t, err, sql.ErrNoRows)
 
 	_, err = module.Assets.GetAssetBucketID(ctx, aliceSpace.SpaceID, "space/alice/post1/full")
@@ -1696,7 +1693,7 @@ func TestReserveTempObjectEnforcesCountAtomically(t *testing.T) {
 	start := make(chan struct{})
 	errs := make(chan error, MaxActiveUploadCount*2)
 	var wg sync.WaitGroup
-	for i := 0; i < MaxActiveUploadCount*2; i++ {
+	for i := range MaxActiveUploadCount * 2 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -1753,6 +1750,44 @@ func TestPostAssetPositionIsUnique(t *testing.T) {
 		`, postID, "space/alice-assets/post/full-2", "b2-eu-cen", 0, "metadata-2")
 
 	require.Error(t, err)
+}
+
+func TestDeletePostMedia(t *testing.T) {
+	ctx := context.Background()
+	module := newSpaceTestModule(t)
+	userID := insertSpaceUser(t, module, "post-media@example.com", "public")
+	space, err := testCreateSpace(ctx, module, userID, "post_media", "root", "public", "secret", "nonce", "profile")
+	require.NoError(t, err)
+	postID, err := testCreatePost(ctx, module, userID, space.SpaceID, "key", nil, space.CurrentVersion, nil)
+	require.NoError(t, err)
+	_, err = module.Posts.DB.Exec(`
+		INSERT INTO space_post_assets (post_id, object_key, bucket_id, position, metadata_cipher, role) VALUES
+		($1, 'first', 'bucket', 0, 'metadata', 'preview'),
+		($1, 'poster', 'bucket', 1, 'metadata', 'preview'),
+		($1, 'clip', 'bucket', 1, 'metadata', 'video'),
+		($1, 'last', 'bucket', 2, 'metadata', 'preview')
+	`, postID)
+	require.NoError(t, err)
+	require.NoError(t, module.Posts.DeletePostMedia(ctx, postID, space.SpaceID, "poster"))
+	assets, err := module.Posts.ListAssetsByPostIDs(ctx, []int64{postID})
+	require.NoError(t, err)
+	require.Len(t, assets[postID], 2)
+	require.Equal(t, "first", assets[postID][0].ObjectKey)
+	require.Equal(t, "last", assets[postID][1].ObjectKey)
+	require.Equal(t, int64(2), countSpaceRows(t, module, `
+		SELECT COUNT(*) FROM space_temp_objects WHERE space_id = $1 AND purpose = 'post' AND object_key IN ('poster', 'clip')
+	`, space.SpaceID))
+
+	results := make(chan error, 2)
+	for _, key := range []string{"first", "last"} {
+		go func() { results <- module.Posts.DeletePostMedia(ctx, postID, space.SpaceID, key) }()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	require.ErrorIs(t, second, ErrLastPostMedia)
 }
 
 func TestUpdateProfileQueuesOldAvatarForCleanup(t *testing.T) {
@@ -2596,10 +2631,6 @@ func TestUnreadNotificationsTrackReadableActivityWithoutChangingLatestPreview(t 
 	notificationsUnread, err = module.Read.HasUnreadNotifications(ctx, aliceSpace.SpaceID)
 	require.NoError(t, err)
 	require.False(t, notificationsUnread)
-}
-
-func ptr(value string) *string {
-	return &value
 }
 
 func sqlNullInt64(value int64) sql.NullInt64 {

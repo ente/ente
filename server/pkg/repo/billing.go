@@ -14,6 +14,7 @@ import (
 	"github.com/ente/museum/ente/storagebonus"
 	"github.com/ente/museum/pkg/utils/billing"
 	"github.com/lib/pq"
+	log "github.com/sirupsen/logrus"
 	"google.golang.org/api/androidpublisher/v3"
 )
 
@@ -33,11 +34,24 @@ func (repo *BillingRepository) AddSubscriptionTx(ctx context.Context, tx *sql.Tx
 
 func (repo *BillingRepository) UpdateSubscriptionExpiryTime(subscriptionID int64, expiryTime int64) error {
 	_, err := repo.DB.Exec(`UPDATE subscriptions SET expiry_time = $1 WHERE subscription_id = $2`, expiryTime, subscriptionID)
+	if err == nil {
+		repo.rescheduleFirstRenewal(subscriptionID)
+	}
 	return stacktrace.Propagate(err, "")
 }
 
 func (repo *BillingRepository) UpdateSubscriptionCancellationStatus(userID int64, status bool) error {
 	_, err := repo.DB.Exec(`UPDATE subscriptions SET attributes = jsonb_set(attributes, '{isCancelled}', $1::jsonb) WHERE user_id = $2`, status, userID)
+	return stacktrace.Propagate(err, "")
+}
+
+func (repo *BillingRepository) UpdateSubscriptionCancellationStatusForTransaction(transactionID string, paymentProvider ente.PaymentProvider, status bool) error {
+	_, err := repo.DB.Exec(
+		`UPDATE subscriptions SET attributes = jsonb_set(COALESCE(attributes, '{}'::jsonb), '{isCancelled}', $1::jsonb) WHERE original_transaction_id = $2 AND payment_provider = $3`,
+		status,
+		transactionID,
+		paymentProvider,
+	)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -58,7 +72,7 @@ func (repo *BillingRepository) GetSubscriptionForTransaction(transactionID strin
 // Prefix the transaction ID so provider updates cannot reach the deleted
 // account. The original ID can then be linked to another account.
 func (repo *BillingRepository) UpdateTransactionIDOnDeletion(userID int64) error {
-	_, err := repo.DB.Query(`update subscriptions SET original_transaction_id = user_id || ':'  || original_transaction_id where original_transaction_id is not NULL and user_id= $1`, userID)
+	_, err := repo.DB.Exec(`update subscriptions SET original_transaction_id = user_id || ':'  || original_transaction_id where original_transaction_id is not NULL and user_id= $1`, userID)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -67,6 +81,9 @@ func (repo *BillingRepository) ReplaceSubscription(subscriptionID int64, s ente.
 		SET storage = $2, original_transaction_id = $3, expiry_time = $4, product_id = $5, payment_provider = $6, attributes = $7, upgraded_at = $8
 		WHERE subscription_id = $1`,
 		subscriptionID, s.Storage, s.OriginalTransactionID, s.ExpiryTime, s.ProductID, s.PaymentProvider, s.Attributes, s.UpgradedAt)
+	if err == nil {
+		repo.rescheduleFirstRenewal(subscriptionID)
+	}
 	return stacktrace.Propagate(err, "")
 }
 
@@ -83,6 +100,19 @@ func (repo *BillingRepository) UpdateSubscription(
 		WHERE subscription_id = $1`,
 		subscriptionID, storage, transactionID, expiryTime, productID, paymentProvider)
 	return stacktrace.Propagate(err, "")
+}
+
+func (repo *BillingRepository) rescheduleFirstRenewal(subscriptionID int64) {
+	_, err := repo.DB.Exec(`
+		UPDATE email_queue q SET available_at = s.expiry_time - $2
+		FROM subscriptions s
+		WHERE s.subscription_id = $1 AND s.user_id = q.user_id
+			AND s.payment_provider IN ('stripe', 'appstore', 'playstore') AND s.product_id <> $3
+			AND q.email = 'first_renewal' AND q.available_at <> s.expiry_time - $2
+			AND q.available_at + $2 > now_utc_micro_seconds()`, subscriptionID, RenewalLeadTime, ente.FreePlanProductID)
+	if err != nil {
+		log.WithError(err).WithField("subscription_id", subscriptionID).Error("Could not reschedule first renewal email")
+	}
 }
 
 func (repo *BillingRepository) LogPlayStorePush(userID int64, notification playstore.DeveloperNotification, verificationResponse androidpublisher.SubscriptionPurchase) error {

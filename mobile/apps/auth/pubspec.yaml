@@ -10,22 +10,19 @@ environment:
 dependencies:
   app_links: 6.4.1
   archive: 4.0.9
-  auto_size_text: 3.0.0
   backup_exclusion:
     path: ../../packages/backup_exclusion
   base32: 2.1.3
-  clipboard: 0.1.3
   collection: 1.19.1
   confetti: 0.8.0
   connectivity_plus: 6.1.4
-  convert: 3.1.2
-  dio: 5.9.2
-  dots_indicator: 4.0.1
+  cupertino_ui: 1.1.8
+  dio: 5.11.1
+  dots_indicator: 5.0.0
   dotted_border: 3.1.0
-  dropdown_button2: 2.3.9
   email_validator: 3.0.0
-  ente_account_deletion:
-    path: ../../packages/account_deletion
+  ente_account_settings:
+    path: ../../packages/account_settings
   ente_accounts:
     path: ../../packages/accounts
   ente_auth_frb:
@@ -78,20 +75,16 @@ dependencies:
   flutter_displaymode: 0.6.0
   flutter_launcher_icons: 0.14.4
   flutter_local_notifications: 19.3.0
-  flutter_localizations:
-    sdk: flutter
   flutter_native_splash: 2.4.7
   flutter_rust_bridge: 2.13.0
   # Version 9.2.4 leaves lock-screen keys behind after an app reinstall.
   # Upgrade only after this is fixed or with a migration.
   # https://github.com/juliansteenbakker/flutter_secure_storage/issues/870#issuecomment-2777447937
   flutter_secure_storage: 9.0.0
-  flutter_speed_dial: 7.0.0
   flutter_staggered_grid_view: 0.7.0
   flutter_svg: 2.3.0
-  fluttertoast: 8.2.14
+  fluttertoast: 10.0.3
   freezed_annotation: 3.1.0
-  gradient_borders: 1.0.1
   http: 1.6.0
   image: 4.7.0
   intl: 0.20.3
@@ -102,19 +95,17 @@ dependencies:
   local_auth_android: 2.0.8
   local_auth_darwin: 2.0.3
   logging: 1.3.0
-  modal_bottom_sheet: 3.0.0
+  material_ui: 1.14.0
   move_to_background: # no updates in git, replace package
     git:
       url: https://github.com/ente/move_to_background.git
       ref: 0cdfeed654d79636eff0c57110f3f6ad5801ba2f
-  native_dio_adapter: 1.6.0
+  native_dio_adapter: 1.7.0
   otp: 3.2.0
   package_info_plus: 8.3.1
   password_strength: 0.2.0
   path: 1.9.1
   path_provider: 2.1.5
-  pinput: 5.0.2
-  pointycastle: 3.9.1
   protobuf: 4.2.0
   qr_flutter: 4.1.0
   saf_stream: 2.0.0
@@ -122,8 +113,8 @@ dependencies:
   scoped_dir_access:
     path: ../../packages/scoped_dir_access
   screen_retriever: 0.2.1
-  sentry: 9.6.0
-  sentry_flutter: 9.6.0
+  sentry: 9.30.2
+  sentry_flutter: 9.30.2
   share_plus: 12.0.0
   shared_preferences: 2.5.4
   sqflite: 2.4.2
@@ -136,7 +127,7 @@ dependencies:
   tray_manager: 0.5.2
   url_launcher: 6.3.2
   url_launcher_ios: 6.4.1
-  uuid: 4.5.3
+  uuid: 4.7.0
   win32: 5.15.0
   window_manager: 0.5.1
   xdg_directories: 1.1.0
@@ -194,10 +185,6 @@ flutter_launcher_icons:
   image_path_ios: "assets/generation-icons/icon-purple.png"
   image_path_ios_dark_transparent: "assets/generation-icons/icon-ios-foreground.png"
   image_path_ios_tinted_grayscale: "assets/generation-icons/icon-tinted.png"
-
-  macos:
-    generate: true
-    image_path: "assets/generation-icons/icon-macos.png"
 
   windows:
     generate: true

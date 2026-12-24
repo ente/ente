@@ -52,6 +52,7 @@ Each run exits with status 0 when the export is complete, writes the summary to 
 
 - Exit status 0 means success, 1 means failure or incomplete work, and 2 means the command line was wrong.
 - stdout carries the result. stderr carries progress, prompts and errors.
+- Plain output is for people to read and its tables can change between releases, so read `--json` in a script.
 - `--json` formats results, not errors. An error is still a line on stderr starting with `Error:`.
 - A failed command can have written part of its result to stdout. Check the exit status before parsing.
 - Lists are JSON arrays; `view` commands and actions are JSON objects.

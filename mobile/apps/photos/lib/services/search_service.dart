@@ -4,14 +4,13 @@ import "dart:math";
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import 'package:logging/logging.dart';
+import "package:material_ui/material_ui.dart";
 import "package:path_provider/path_provider.dart";
 import "package:photos/core/configuration.dart";
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/data/holidays.dart';
 import 'package:photos/data/months.dart';
-import 'package:photos/data/years.dart';
 import 'package:photos/db/device_files_db.dart';
 import 'package:photos/db/files_db.dart';
 import "package:photos/db/ml/db.dart";
@@ -57,6 +56,7 @@ import "package:photos/services/machine_learning/face_ml/person/person_service.d
 import 'package:photos/services/machine_learning/semantic_search/semantic_search_service.dart';
 import "package:photos/services/memories_cache_service.dart";
 import "package:photos/services/photos_contacts_service.dart";
+import "package:photos/src/rust/api/calendar_api.dart";
 import "package:photos/states/location_screen_state.dart";
 import "package:photos/ui/viewer/location/location_screen.dart";
 import "package:photos/ui/viewer/people/cluster_page.dart";
@@ -64,6 +64,7 @@ import "package:photos/ui/viewer/people/people_page.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/search/result/magic_result_screen.dart";
 import "package:photos/utils/cache_util.dart";
+import "package:photos/utils/file_sort_util.dart";
 import "package:photos/utils/people_sort_util.dart";
 
 class SearchService {
@@ -299,18 +300,26 @@ class SearchService {
     return _cachedFilesForSearch!;
   }
 
-  Future<List<EnteFile>> _getFilesCreatedWithinDurations(
-    List<List<int>> durations,
-  ) async {
-    if (durations.isEmpty) {
+  Future<List<EnteFile>> _getFilesForCalendarDate({
+    int? year,
+    int? month,
+    int? day,
+  }) async {
+    final files = await getAllFilesForSearch();
+    if (files.isEmpty) {
       return [];
     }
-
-    final files = await getAllFilesForSearch();
+    final ranges = calendarRanges(
+      oldestYear: files.last.galleryDateTime.year,
+      newestYear: files.first.galleryDateTime.year,
+      year: year,
+      month: month,
+      day: day,
+    );
     final matchedFiles = <EnteFile>[];
-    for (final duration in durations.reversed) {
-      final firstIndex = _firstFileCreatedBefore(files, duration[1]);
-      final endIndex = _firstFileCreatedBefore(files, duration[0]);
+    for (final (start, end) in ranges.reversed) {
+      final firstIndex = _firstFileCreatedBefore(files, end);
+      final endIndex = _firstFileCreatedBefore(files, start);
       matchedFiles.addAll(files.getRange(firstIndex, endIndex));
     }
     return matchedFiles;
@@ -321,7 +330,7 @@ class SearchService {
     var high = files.length;
     while (low < high) {
       final middle = low + ((high - low) >> 1);
-      if (files[middle].creationTime! >= timestamp) {
+      if (files[middle].galleryWallClock >= timestamp) {
         low = middle + 1;
       } else {
         high = middle;
@@ -364,6 +373,7 @@ class SearchService {
         uploadedFileIDs.toList(),
         dedupeByUploadId: true,
         collectionsToIgnore: ignoreCollections(),
+        localDateTimeOrder: true,
       );
       if (files.isEmpty) {
         return [];
@@ -610,31 +620,26 @@ class SearchService {
   Future<List<GenericSearchResult>> getYearSearchResults(
     String yearFromQuery,
   ) async {
-    final List<GenericSearchResult> searchResults = [];
-    for (var yearData in YearsData.instance.yearsData) {
-      if (yearData.year.startsWith(yearFromQuery)) {
-        final filesInYear = await _getFilesCreatedWithinDurations([
-          yearData.duration,
-        ]);
-        if (filesInYear.isNotEmpty) {
-          searchResults.add(
-            GenericSearchResult(
-              ResultType.year,
-              yearData.year,
-              filesInYear,
-              hierarchicalSearchFilter: TopLevelGenericFilter(
-                filterName: yearData.year,
-                occurrence: kMostRelevantFilter,
-                filterResultType: ResultType.year,
-                matchedUploadedIDs: filesToUploadedFileIDs(filesInYear),
-                filterIcon: HugeIcons.strokeRoundedCalendar03,
-              ),
-            ),
-          );
-        }
-      }
+    final filesInYear = await _getFilesForCalendarDate(
+      year: int.parse(yearFromQuery),
+    );
+    if (filesInYear.isEmpty) {
+      return [];
     }
-    return searchResults;
+    return [
+      GenericSearchResult(
+        ResultType.year,
+        yearFromQuery,
+        filesInYear,
+        hierarchicalSearchFilter: TopLevelGenericFilter(
+          filterName: yearFromQuery,
+          occurrence: kMostRelevantFilter,
+          filterResultType: ResultType.year,
+          matchedUploadedIDs: filesToUploadedFileIDs(filesInYear),
+          filterIcon: HugeIcons.strokeRoundedCalendar03,
+        ),
+      ),
+    ];
   }
 
   Future<List<GenericSearchResult>> getMagicSectionResults(
@@ -660,8 +665,8 @@ class SearchService {
     final List<GenericSearchResult> searchResults = [];
     final matchingMonths = _getMatchingMonths(context, query).toList();
     for (final month in matchingMonths) {
-      final matchedFiles = await _getFilesCreatedWithinDurations(
-        _getDurationsOfMonthInEveryYear(month.monthNumber),
+      final matchedFiles = await _getFilesForCalendarDate(
+        month: month.monthNumber,
       );
       if (matchedFiles.isNotEmpty) {
         searchResults.add(
@@ -695,8 +700,9 @@ class SearchService {
 
     for (var holiday in holidays) {
       if (holiday.name.toLowerCase().contains(query.toLowerCase())) {
-        final matchedFiles = await _getFilesCreatedWithinDurations(
-          _getDurationsForCalendarDateInEveryYear(holiday.day, holiday.month),
+        final matchedFiles = await _getFilesForCalendarDate(
+          month: holiday.month,
+          day: holiday.day,
         );
         if (matchedFiles.isNotEmpty) {
           searchResults.add(
@@ -1292,9 +1298,7 @@ class SearchService {
       }
     }
     if (sortOnTime) {
-      files.sort(
-        (a, b) => (b.creationTime ?? 0).compareTo(a.creationTime ?? 0),
-      );
+      sortFilesByGalleryTime(files);
     }
     return files;
   }
@@ -1768,9 +1772,10 @@ class SearchService {
         parsedDate.year != null) {
       final month = parsedDate.month!;
       final year = parsedDate.year!;
-      final monthYearFiles = await _getFilesCreatedWithinDurations([
-        _getDurationForMonthInYear(month, year),
-      ]);
+      final monthYearFiles = await _getFilesForCalendarDate(
+        month: month,
+        year: year,
+      );
       if (monthYearFiles.isNotEmpty) {
         final monthName = DateParseService.instance.getMonthName(month);
         final name = '$monthName $year';
@@ -1794,8 +1799,10 @@ class SearchService {
       final int month = parsedDate.month!;
       final int? year = parsedDate.year; // nullable for generic dates
 
-      final matchedFiles = await _getFilesCreatedWithinDurations(
-        _getDurationsForCalendarDateInEveryYear(day, month, year: year),
+      final matchedFiles = await _getFilesForCalendarDate(
+        day: day,
+        month: month,
+        year: year,
       );
 
       if (matchedFiles.isNotEmpty) {
@@ -1993,11 +2000,10 @@ class SearchService {
           return countComparison;
         }
 
-        final aName =
-            a.key.displayName?.toLowerCase() ?? a.key.email.toLowerCase();
-        final bName =
-            b.key.displayName?.toLowerCase() ?? b.key.email.toLowerCase();
-        return aName.compareTo(bName);
+        return compareNames(
+          a.key.displayName ?? a.key.email,
+          b.key.displayName ?? b.key.email,
+        );
       });
 
       final limitedEntries = limit == null
@@ -2018,46 +2024,5 @@ class SearchService {
               monthData.name.toLowerCase().startsWith(query.toLowerCase()),
         )
         .toList();
-  }
-
-  List<List<int>> _getDurationsForCalendarDateInEveryYear(
-    int day,
-    int month, {
-    int? year,
-  }) {
-    final List<List<int>> durationsOfHolidayInEveryYear = [];
-    final int startYear = year ?? searchStartYear;
-    final int endYear = year ?? currentYear;
-    for (var yr = startYear; yr <= endYear; yr++) {
-      if (isValidGregorianDate(day: day, month: month, year: yr)) {
-        durationsOfHolidayInEveryYear.add([
-          DateTime(yr, month, day).microsecondsSinceEpoch,
-          DateTime(yr, month, day + 1).microsecondsSinceEpoch,
-        ]);
-      }
-    }
-    return durationsOfHolidayInEveryYear;
-  }
-
-  List<List<int>> _getDurationsOfMonthInEveryYear(int month) {
-    final List<List<int>> durationsOfMonthInEveryYear = [];
-    for (var year = searchStartYear; year <= currentYear; year++) {
-      durationsOfMonthInEveryYear.add([
-        DateTime.utc(year, month, 1).microsecondsSinceEpoch,
-        month == 12
-            ? DateTime(year + 1, 1, 1).microsecondsSinceEpoch
-            : DateTime(year, month + 1, 1).microsecondsSinceEpoch,
-      ]);
-    }
-    return durationsOfMonthInEveryYear;
-  }
-
-  List<int> _getDurationForMonthInYear(int month, int year) {
-    return [
-      DateTime(year, month, 1).microsecondsSinceEpoch,
-      month == 12
-          ? DateTime(year + 1, 1, 1).microsecondsSinceEpoch
-          : DateTime(year, month + 1, 1).microsecondsSinceEpoch,
-    ];
   }
 }

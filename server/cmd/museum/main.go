@@ -5,12 +5,15 @@ import (
 	"database/sql"
 	b64 "encoding/base64"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -36,10 +39,12 @@ import (
 	cache2 "github.com/ente/museum/ente/cache"
 	"github.com/ente/museum/pkg/controller/discord"
 	discountCouponCtrl "github.com/ente/museum/pkg/controller/discountcoupon"
+	"github.com/ente/museum/pkg/controller/dynamiclists"
 	"github.com/ente/museum/pkg/controller/offer"
 	"github.com/ente/museum/pkg/controller/usercache"
 
 	"github.com/dlmiddlecote/sqlstats"
+	"github.com/ente/museum/ente"
 	"github.com/ente/museum/ente/jwt"
 	"github.com/ente/museum/pkg/api"
 	"github.com/ente/museum/pkg/controller"
@@ -56,6 +61,8 @@ import (
 	"github.com/ente/museum/pkg/controller/storagebonus"
 	"github.com/ente/museum/pkg/controller/user"
 	userEntityCtrl "github.com/ente/museum/pkg/controller/userentity"
+	"github.com/ente/museum/pkg/external/listmonk"
+	"github.com/ente/museum/pkg/external/postmark"
 	"github.com/ente/museum/pkg/middleware"
 	"github.com/ente/museum/pkg/repo"
 	authenticatorRepo "github.com/ente/museum/pkg/repo/authenticator"
@@ -72,6 +79,7 @@ import (
 	userEntityRepo "github.com/ente/museum/pkg/repo/userentity"
 	"github.com/ente/museum/pkg/utils/billing"
 	"github.com/ente/museum/pkg/utils/config"
+	emailUtil "github.com/ente/museum/pkg/utils/email"
 	"github.com/ente/museum/pkg/utils/s3config"
 	timeUtil "github.com/ente/museum/pkg/utils/time"
 	spaceapi "github.com/ente/museum/space/api"
@@ -207,6 +215,7 @@ func main() {
 	fileDataRepo := &fileDataRepo.Repository{DB: db, ObjectCleanupRepo: objectCleanupRepo}
 	familyRepo := &repo.FamilyRepository{DB: db}
 	trashRepo := &repo.TrashRepository{DB: db, ObjectRepo: objectRepo, FileRepo: fileRepo, QueueRepo: queueRepo, FileLinkRepo: fileLinkRepo}
+	usageRepo.TrashRepo = trashRepo
 	collectionLinkRepo := public.NewCollectionLinkRepository(db, viper.GetString("apps.public-albums"))
 	memoryShareRepo := repo.NewMemoryShareRepository(db)
 
@@ -231,7 +240,29 @@ func main() {
 	rateLimiter := middleware.NewRateLimitMiddleware(discordController, 1000, 1000, 1*time.Second)
 	defer rateLimiter.Stop()
 
+	emailSubscriptions := &repo.EmailSubscriptionRepository{DB: db}
+	unsubscribeLinks, err := emailUtil.NewUnsubscribeLinks(
+		viper.GetString("email-subscriptions.public-url"),
+		viper.GetStringSlice("email-subscriptions.unsubscribe-signing-keys"),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	subscriptionSender := &email.SubscriptionSender{
+		Subscriptions:       emailSubscriptions,
+		Users:               userRepo,
+		NotificationHistory: notificationHistoryRepo,
+		Links:               unsubscribeLinks,
+		Postmark: postmark.Client{
+			ServerToken: viper.GetString("postmark.server-token"),
+		},
+		From: strings.TrimSpace(viper.GetString("postmark.from")),
+		Streams: map[ente.EmailType]string{
+			ente.ProductMailsEmailType: viper.GetString("postmark.product-mails-stream"),
+		},
+	}
 	emailNotificationCtrl := &email.EmailNotificationController{
+		EmailQueue:              &repo.EmailQueueRepository{DB: db},
 		UserRepo:                userRepo,
 		UsageRepo:               usageRepo,
 		BillingRepo:             billingRepo,
@@ -239,15 +270,11 @@ func main() {
 		DiscordController:       discordController,
 		LockController:          lockController,
 		NotificationHistoryRepo: notificationHistoryRepo,
+		SubscriptionSender:      subscriptionSender,
 	}
-	fileCountInitializer := controller.NewFileCountInitializer(usageRepo, trashRepo, lockController)
-	usageRepo.QueueFileCountInitialization = fileCountInitializer.Enqueue
-	go fileCountInitializer.Run()
-
 	userCache := cache2.NewUserCache()
 	userCacheCtrl := &usercache.Controller{UserCache: userCache, FileRepo: fileRepo,
-		UsageRepo: usageRepo, TrashRepo: trashRepo,
-		StoreBonusRepo: storagBonusRepo}
+		UsageRepo: usageRepo, StoreBonusRepo: storagBonusRepo}
 	offerController := offer.NewOfferController(*userRepo, discordController, storagBonusRepo, userCacheCtrl)
 	plans := billing.GetPlans()
 	defaultPlan := billing.GetDefaultPlans(plans)
@@ -272,6 +299,27 @@ func main() {
 
 	pushController := controller.NewPushController(pushRepo, taskLockingRepo, hostName)
 	mailingListsController := controller.NewMailingListsController(discordController)
+	var dynamicListBindings map[int]string
+	if err := viper.UnmarshalKey("listmonk.dynamic-lists", &dynamicListBindings); err != nil {
+		log.Panic(err)
+	}
+	dynamicListsController, err := dynamiclists.NewController(
+		db,
+		lockController,
+		discordController,
+		hostName,
+		hashingKeyBytes,
+		listmonk.Credentials{
+			BaseURL:  viper.GetString("listmonk.server-url"),
+			Username: viper.GetString("listmonk.username"),
+			Password: viper.GetString("listmonk.password"),
+		},
+		viper.GetIntSlice("listmonk.list-ids"),
+		dynamicListBindings,
+	)
+	if err != nil {
+		log.Panic(err)
+	}
 
 	storageBonusCtrl := &storagebonus.Controller{
 		UserRepo:                    userRepo,
@@ -292,7 +340,6 @@ func main() {
 		objectRepo,
 		s3Config,
 	)
-	objectCopiesCleanupController := controller.NewObjectCopiesCleanupController(objectCopiesRepo)
 
 	usageController := &controller.UsageController{
 		UploadNotifier:    discordController,
@@ -314,12 +361,14 @@ func main() {
 		Repo:           commentsRepo,
 		CollectionRepo: collectionRepo,
 		AccessCtrl:     accessCtrl,
+		PushCtrl:       pushController,
 	}
 	reactionsController := &socialcontroller.ReactionsController{
 		Repo:           reactionsRepo,
 		CommentsRepo:   commentsRepo,
 		CollectionRepo: collectionRepo,
 		AccessCtrl:     accessCtrl,
+		PushCtrl:       pushController,
 	}
 	socialController := &socialcontroller.Controller{
 		CommentsRepo:   commentsRepo,
@@ -475,6 +524,7 @@ func main() {
 		FileController: fileController,
 		FileLinkRepo:   fileLinkRepo,
 		FileRepo:       fileRepo,
+		UserRepo:       userRepo,
 		JwtSecret:      jwtSecretBytes,
 	}
 	pasteCtrl := &publicCtrl.PasteController{
@@ -693,8 +743,9 @@ func main() {
 		LockCtrl:   lockController,
 	}
 	userHandler := &api.UserHandler{
-		UserController:      userController,
-		EmergencyController: emergencyCtrl,
+		EmailNotificationCtrl: emailNotificationCtrl,
+		UserController:        userController,
+		EmergencyController:   emergencyCtrl,
 	}
 	publicAPI.POST("/users/ott", userHandler.SendOTT)
 	publicAPI.POST("/users/verify-email", userHandler.VerifyEmail)
@@ -712,6 +763,7 @@ func main() {
 	privateAPI.POST("/users/two-factor/disable", userHandler.DisableTwoFactor)
 	privateAPI.PUT("/users/attributes", userHandler.SetAttributes)
 	privateAPI.PUT("/users/email-mfa", userHandler.UpdateEmailMFA)
+	privateAPI.PUT("/users/source", userHandler.SetSource)
 	privateAPI.POST("/users/srp/setup", userHandler.SetupSRP)
 	privateAPI.POST("/users/srp/complete", userHandler.CompleteSRPSetup)
 	privateAPI.POST("/users/srp/update", userHandler.UpdateSrpAndKeyAttributes)
@@ -719,6 +771,8 @@ func main() {
 	publicAPI.POST("/users/srp/verify-session", userHandler.VerifySRPSession)
 	publicAPI.POST("/users/srp/create-session", userHandler.CreateSRPSession)
 	privateAPI.PUT("/users/recovery-key", userHandler.SetRecoveryKey)
+	privateAPI.GET("/users/pq-key", userHandler.GetPQKey)
+	privateAPI.PUT("/users/pq-key", userHandler.SetPQKey)
 	privateAPI.GET("/users/public-key", userHandler.GetPublicKey)
 	privateAPI.POST("/users/public-keys", userHandler.GetPublicKeys)
 	privateAPI.GET("/users/session-validity/v2", userHandler.GetSessionValidityV2)
@@ -738,6 +792,10 @@ func main() {
 	publicAPI.GET("/users/recover-account", userHandler.SelfAccountRecovery)
 	publicAPI.POST("/users/recover-account/validate", userHandler.ValidateSelfAccountRecovery)
 	publicAPI.POST("/users/recover-account", userHandler.RecoverSelfAccount)
+
+	mailHandler := &api.EmailSubscriptionsHandler{Repo: emailSubscriptions, Links: unsubscribeLinks}
+	publicAPI.GET("/email/unsubscribe", mailHandler.Unsubscribe)
+	publicAPI.POST("/email/unsubscribe", mailHandler.Unsubscribe)
 
 	accountsJwtAuthAPI := server.Group("/")
 	accountsJwtAuthAPI.Use(authMiddleware.TokenAuthMiddleware(jwt.ACCOUNTS.Ptr()), rateLimiter.APIRateLimitForUserMiddleware(urlSanitizer))
@@ -766,6 +824,8 @@ func main() {
 	storageAPI.POST("/collections/share", collectionHandler.Share)
 	storageAPI.POST("/collections/share/batch", collectionHandler.BatchShare)
 	storageAPI.POST("/collections/share/bulk", collectionHandler.BulkShare)
+	storageAPI.POST("/collections/share-requests/accept", collectionHandler.AcceptCollectionShareRequest)
+	storageAPI.POST("/collections/share-requests/decline", collectionHandler.DeclineCollectionShareRequest)
 	storageAPI.POST("/collections/join-link", collectionHandler.JoinLink)
 	storageAPI.POST("/collections/share-url", collectionHandler.ShareURL)
 	storageAPI.PUT("/collections/share-url", collectionHandler.UpdateShareURL)
@@ -779,6 +839,8 @@ func main() {
 
 	storageAPI.POST("/collections/v3/remove-files", collectionHandler.RemoveFilesV3)
 	storageAPI.POST("/collections/suggest-delete", collectionHandler.SuggestDeleteInSharedCollection)
+	storageAPI.POST("/collections/pending-files/approve", collectionHandler.ApprovePendingFiles)
+	storageAPI.POST("/collections/pending-files/reject", collectionHandler.RejectPendingFiles)
 	storageAPI.GET("/collections/v2/diff", collectionHandler.GetDiffV2)
 	storageAPI.GET("/collections/file", collectionHandler.GetFile)
 	storageAPI.GET("/collections/sharees", collectionHandler.GetSharees)
@@ -803,6 +865,15 @@ func main() {
 	fileLinkApi.GET("/file/v3", fileHandler.LinkFileURLV3)
 	fileLinkApi.POST("/verify-password", fileHandler.VerifyPassword)
 
+	photobookHandler := &api.PhotobookHandler{UserController: userController}
+	storageAPI.POST("/photobook/import", photobookHandler.CreateImport)
+	publicAPI.POST("/photobook/redeem", photobookHandler.RedeemImport)
+
+	photobookAPI := publicAPI.Group("/photobook", photobookHandler.AuthenticateAlbumRead)
+	photobookAPI.GET("/diff", publicCollectionHandler.GetDiff)
+	photobookAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
+	photobookAPI.GET("/files/download/v3/:fileID", publicCollectionHandler.GetFileURLV3)
+
 	publicCollectionAPI.GET("/files/preview/:fileID", publicCollectionHandler.GetThumbnail)
 	publicCollectionAPI.GET("/files/thumbnail/v3/:fileID", publicCollectionHandler.GetThumbnailURLV3)
 	publicCollectionAPI.GET("/files/download/:fileID", publicCollectionHandler.GetFile)
@@ -814,6 +885,7 @@ func main() {
 	publicCollectionAPI.POST("/upload-url", publicCollectionHandler.GetUploadURLV2)
 	publicCollectionAPI.POST("/multipart-upload-url", publicCollectionHandler.GetMultipartUploadURLV2)
 	publicCollectionAPI.POST("/file", publicCollectionHandler.CreateFile)
+	publicCollectionAPI.DELETE("/pending-files/:fileID", publicCollectionHandler.RemovePendingFile)
 	publicCollectionAPI.POST("/verify-password", publicCollectionHandler.VerifyPassword)
 	publicCollectionAPI.GET("/social/diff", publicSocialHandler.SocialDiff)
 	publicCollectionAPI.GET("/comments/diff", publicSocialHandler.CommentDiff)
@@ -966,8 +1038,8 @@ func main() {
 	privateAPI.POST("/storage-bonus/referral-claim", storageBonusHandler.ClaimReferral)
 
 	adminHandler := &api.AdminHandler{
-		QueueRepo:              queueRepo,
 		UserRepo:               userRepo,
+		EmailSubscriptionRepo:  emailSubscriptions,
 		CollectionRepo:         collectionRepo,
 		AuthenticatorRepo:      authRepo,
 		UserAuthRepo:           userAuthRepo,
@@ -981,6 +1053,7 @@ func main() {
 		BillingRepo:            billingRepo,
 		BillingController:      billingController,
 		MailingListsController: mailingListsController,
+		DynamicListsController: dynamicListsController,
 		DiscordController:      discordController,
 		HashingKey:             hashingKeyBytes,
 		PasskeyController:      passkeyCtrl,
@@ -988,8 +1061,9 @@ func main() {
 	}
 	adminAPI.POST("/mail", adminHandler.SendMail)
 	adminAPI.POST("/mail/subscribe", adminHandler.SubscribeMail)
-	adminAPI.POST("/mail/unsubscribe", adminHandler.UnsubscribeMail)
+	adminAPI.POST("/email-subscriptions/backfill-from-listmonk", adminHandler.BackfillEmailSubscriptionsFromListmonk)
 	adminAPI.GET("/listmonk/missing-subscribers/count", adminHandler.GetListmonkMissingSubscribersCount)
+	adminAPI.POST("/listmonk/dynamic-lists/sync", adminHandler.SyncDynamicLists)
 	adminAPI.GET("/users", adminHandler.GetUsers)
 	adminAPI.GET("/user", adminHandler.GetUser)
 	adminAPI.GET("/user/scheduled-deletions", adminHandler.GetScheduledDeletions)
@@ -1010,9 +1084,7 @@ func main() {
 	adminAPI.GET("/email-hash", adminHandler.GetEmailHash)
 	adminAPI.POST("/emails-from-hashes", adminHandler.GetEmailsFromHashes)
 	adminAPI.PUT("/user/subscription", adminHandler.UpdateSubscription)
-	adminAPI.POST("/queue/re-queue", adminHandler.ReQueueItem)
 	adminAPI.POST("/collection/repair-deleted-share", adminHandler.RepairDeletedCollectionShare)
-	adminAPI.POST("/user/init-file-counts", adminHandler.InitializeFileCounts)
 	adminAPI.POST("/user/bonus", adminHandler.UpdateBonus)
 
 	userEntityController := &userEntityCtrl.Controller{Repo: userEntityRepo}
@@ -1112,7 +1184,7 @@ func main() {
 	publicAPI.POST("/discount/claim", discountCouponHandler.ClaimCoupon)
 	adminAPI.POST("/discount/add-coupons", discountCouponHandler.AddCoupons)
 
-	setupAndStartBackgroundJobs(objectCleanupController, replicationController3, fileDataCtrl, contactController, spaceModule, objectCopiesCleanupController)
+	setupAndStartBackgroundJobs(objectCleanupController, replicationController3, fileDataCtrl, contactController, spaceModule)
 	time.AfterFunc(10*time.Minute, func() {
 		if err := remoteStoreRepository.MigrateCustomDomainCanonicalValues(context.Background()); err != nil {
 			log.WithError(err).Error("Failed to backfill custom domain canonical values")
@@ -1127,26 +1199,48 @@ func main() {
 	setupAndStartCrons(
 		userAuthRepo, collectionLinkRepo, fileLinkRepo, pasteRepo, twoFactorRepo, passkeysRepo, fileController, taskLockingRepo, emailNotificationCtrl,
 		trashController, pushController, objectController, dataCleanupController, storageBonusCtrl, emergencyCtrl,
-		embeddingController, healthCheckHandler, castDb, inactiveUserOrchestrator, spaceDripController)
+		embeddingController, healthCheckHandler, castDb, inactiveUserOrchestrator, spaceDripController, dynamicListsController)
 
 	primaryDBCollector := sqlstats.NewStatsCollector("prod_db", db)
 	latencySensitiveDBCollector := sqlstats.NewStatsCollector("latency_sensitive_db", latencySensitiveDB)
 	prometheus.MustRegister(primaryDBCollector, latencySensitiveDBCollector)
 
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(quit)
+
 	http.Handle("/metrics", promhttp.Handler())
-	go http.ListenAndServe(":2112", nil)
-	go runServer(environment, server)
+	metricsServer := &http.Server{Addr: ":2112"}
+	go metricsServer.ListenAndServe()
+	httpServer := runServer(server)
 	discordController.NotifyStartup()
 	log.Println("We have lift-off.")
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	log.Println("Shutting down server...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	var shutdown sync.WaitGroup
+	for _, srv := range []*http.Server{httpServer, metricsServer} {
+		shutdown.Go(func() {
+			err := srv.Shutdown(shutdownCtx)
+			if err == nil {
+				return
+			}
+			log.WithError(err).WithField("addr", srv.Addr).Error("Failed to shut down server")
+			if err == context.DeadlineExceeded {
+				if closeErr := srv.Close(); closeErr != nil {
+					log.WithError(closeErr).WithField("addr", srv.Addr).Error("Failed to close server connections")
+				}
+			}
+		})
+	}
+	shutdown.Wait()
 	discordController.NotifyShutdown()
 }
 
-func runServer(environment string, server *gin.Engine) {
+func runServer(server *gin.Engine) *http.Server {
+	httpServer := &http.Server{Handler: server.Handler()}
 	useTLS := viper.GetBool("http.use-tls")
 	if useTLS {
 		certPath, err := config.CredentialFilePath("tls.cert")
@@ -1159,7 +1253,12 @@ func runServer(environment string, server *gin.Engine) {
 			log.Fatal(err)
 		}
 
-		log.Fatal(server.RunTLS(":443", certPath, keyPath))
+		httpServer.Addr = ":443"
+		go func() {
+			if err := httpServer.ListenAndServeTLS(certPath, keyPath); err != http.ErrServerClosed {
+				log.Fatal(err)
+			}
+		}()
 	} else {
 		port := 8080
 		if viper.IsSet("http.port") {
@@ -1169,8 +1268,14 @@ func runServer(environment string, server *gin.Engine) {
 		if server.TrustedPlatform != "" {
 			log.Infof("trusted platform header: %s", server.TrustedPlatform)
 		}
-		server.Run(fmt.Sprintf(":%d", port))
+		httpServer.Addr = net.JoinHostPort(viper.GetString("http.host"), strconv.Itoa(port))
+		go func() {
+			if err := httpServer.ListenAndServe(); err != http.ErrServerClosed {
+				log.Error(err)
+			}
+		}()
 	}
+	return httpServer
 }
 
 func setupLogger(environment string) {
@@ -1273,7 +1378,6 @@ func setupAndStartBackgroundJobs(
 	fileDataCtrl *filedata.Controller,
 	contactController *contactCtrl.Controller,
 	spaceModule *spacecontroller.Module,
-	objectCopiesCleanupController *controller.ObjectCopiesCleanupController,
 ) {
 	isReplicationEnabled := viper.GetBool("replication.enabled")
 	if isReplicationEnabled {
@@ -1302,7 +1406,6 @@ func setupAndStartBackgroundJobs(
 	contactController.StartDataDeletion()
 	objectCleanupController.StartRemovingUnreportedObjects()
 	spaceModule.Cleanup.StartRemovingUnreportedObjects()
-	objectCopiesCleanupController.StartCleanup()
 }
 
 func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRepo *public.CollectionLinkRepo,
@@ -1319,7 +1422,8 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 	healthCheckHandler *api.HealthCheckHandler,
 	castDb castRepo.Repository,
 	inactiveUserOrchestrator *user.InactiveUserOrchestrator,
-	spaceDripController *spacecontroller.SpaceDripController) {
+	spaceDripController *spacecontroller.SpaceDripController,
+	dynamicListsController *dynamiclists.Controller) {
 	if viper.GetBool("jobs.cron.skip") {
 		log.Info("Skipping cron jobs")
 		return
@@ -1330,30 +1434,50 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 
 	c := cron.New()
 	schedule(c, "@every 1m", func() {
-		_ = userAuthRepo.RemoveExpiredOTTs()
+		if err := userAuthRepo.RemoveExpiredOTTs(); err != nil {
+			log.WithError(err).Error("Failed to remove expired OTTs")
+		}
 	})
 
 	schedule(c, "@every 24h", func() {
-		_ = userAuthRepo.RemoveDeletedTokens(timeUtil.MicrosecondsBeforeDays(deletedTokenRetentionDays))
-		_ = castDb.DeleteOldSessions(context.Background(), timeUtil.MicrosecondsBeforeDays(7))
-		_ = collectionLinkRepo.CleanupAccessHistory(context.Background())
-		_ = fileLinkRepo.CleanupAccessHistory(context.Background())
+		if err := userAuthRepo.RemoveDeletedTokens(timeUtil.MicrosecondsBeforeDays(deletedTokenRetentionDays)); err != nil {
+			log.WithError(err).Error("Failed to remove deleted tokens")
+		}
+		if err := castDb.DeleteOldSessions(context.Background(), timeUtil.MicrosecondsBeforeDays(7)); err != nil {
+			log.WithError(err).Error("Failed to remove old cast sessions")
+		}
+		if err := collectionLinkRepo.CleanupAccessHistory(context.Background()); err != nil {
+			log.WithError(err).Error("Failed to clean up collection link access history")
+		}
+		if err := fileLinkRepo.CleanupAccessHistory(context.Background()); err != nil {
+			log.WithError(err).Error("Failed to clean up file link access history")
+		}
 	})
 
 	schedule(c, "@every 30m", func() {
-		_ = pasteRepo.CleanupExpired(context.Background())
+		if err := pasteRepo.CleanupExpired(context.Background()); err != nil {
+			log.WithError(err).Error("Failed to remove expired pastes")
+		}
 	})
 
 	schedule(c, "@every 1m", func() {
-		_ = twoFactorRepo.RemoveExpiredTwoFactorSessions()
-		_ = twoFactorRepo.RemoveExpiredUsedOTPCodes(90 * 1000 * 1000)
+		if err := twoFactorRepo.RemoveExpiredTwoFactorSessions(); err != nil {
+			log.WithError(err).Error("Failed to remove expired two-factor sessions")
+		}
+		if err := twoFactorRepo.RemoveExpiredUsedOTPCodes(90 * 1000 * 1000); err != nil {
+			log.WithError(err).Error("Failed to remove expired used OTP codes")
+		}
 	})
 	schedule(c, "@every 1m", func() {
-		_ = twoFactorRepo.RemoveExpiredTempTwoFactorSecrets()
+		if err := twoFactorRepo.RemoveExpiredTempTwoFactorSecrets(); err != nil {
+			log.WithError(err).Error("Failed to remove expired temporary two-factor secrets")
+		}
 	})
 
 	schedule(c, "@every 1m", func() {
-		_ = passkeysRepo.RemoveExpiredPasskeySessions()
+		if err := passkeysRepo.RemoveExpiredPasskeySessions(); err != nil {
+			log.WithError(err).Error("Failed to remove expired passkey sessions")
+		}
 	})
 	schedule(c, "@every 1m", func() {
 		healthCheckHandler.PerformHealthCheck()
@@ -1377,7 +1501,7 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		embeddingCtrl.CleanupDeletedEmbeddings()
 	})
 
-	schedule(c, "@every 17m", func() {
+	schedule(c, "@every 127s", func() {
 		trashController.DropFileMetadataCron()
 	})
 
@@ -1404,7 +1528,9 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 	})
 
 	schedule(c, "@every 45m", func() {
-		_ = castDb.DeleteUnclaimedCodes(context.Background(), timeUtil.MicrosecondsBeforeMinutes(60))
+		if err := castDb.DeleteUnclaimedCodes(context.Background(), timeUtil.MicrosecondsBeforeMinutes(60)); err != nil {
+			log.WithError(err).Error("Failed to remove unclaimed cast codes")
+		}
 		dataCleanupCtrl.DeleteDataCron()
 	})
 
@@ -1412,12 +1538,8 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		emailNotificationCtrl.SendStorageLimitExceededMails()
 	})
 
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.SayHelloToCustomers()
-	})
-
-	scheduleAndRun(c, "@every 24h", func() {
-		emailNotificationCtrl.NudgePaidSubscriberForFamily()
+	scheduleAndRun(c, "@every 1h", func() {
+		emailNotificationCtrl.SendOnboardingMails(timeUtil.Microseconds())
 	})
 
 	scheduleAndRun(c, "@every 1m", func() {
@@ -1449,6 +1571,10 @@ func setupAndStartCrons(userAuthRepo *repo.UserAuthRepository, collectionLinkRep
 		pushController.ClearExpiredTokens()
 	})
 
+	schedule(c, "0 2 * * *", func() {
+		dynamicListsController.SyncAllScheduled()
+	})
+
 	c.Start()
 }
 
@@ -1456,7 +1582,7 @@ func cors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Writer.Header().Set("Access-Control-Allow-Origin", c.GetHeader("Origin"))
 		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, X-Auth-Token, X-Space-Session-Token, X-Space-Link-Auth, X-Auth-Access-Token, X-Cast-Access-Token, X-Auth-Access-Token-JWT, X-Auth-Link-Device-Token, X-Client-Package, X-Client-Version, X-Paste-Consume, Authorization, accept, origin, Cache-Control, X-Requested-With, upgrade-insecure-requests, Range")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, X-Auth-Token, X-Space-Session-Token, X-Space-Link-Auth, X-Auth-Access-Token, X-Cast-Access-Token, X-Auth-Access-Token-JWT, X-Auth-Link-Device-Token, X-Anon-User-Token, X-Client-Package, X-Client-Version, X-Paste-Consume, Authorization, accept, origin, Cache-Control, X-Requested-With, upgrade-insecure-requests, Range")
 		c.Writer.Header().Set("Access-Control-Expose-Headers", "X-Request-Id, X-Link-Device-Token")
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, PATCH, DELETE")
 		c.Writer.Header().Set("Access-Control-Max-Age", "1728000")

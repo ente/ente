@@ -1,10 +1,13 @@
+import { GalleryActionMenu } from "@/components/gallery/GalleryActionMenu";
+import { usePhotosNavigation } from "@/components/gallery/navigation/PhotosNavigationContext";
+import { SectionBackButton } from "@/components/gallery/SectionBackButton";
 import {
     deduceDuplicates,
     removeSelectedDuplicateGroups,
     type DuplicateGroup,
 } from "@/services/dedup";
-import DoneIcon from "@mui/icons-material/Done";
-import SortIcon from "@mui/icons-material/Sort";
+import { Sorting05Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
     Box,
     Button,
@@ -12,17 +15,12 @@ import {
     LinearProgress,
     Stack,
     styled,
-    Tooltip,
     Typography,
 } from "@mui/material";
 import { CenteredFill, SpacedRow } from "ente-base/components/containers";
 import { ActivityErrorIndicator } from "ente-base/components/ErrorIndicator";
 import { ActivityIndicator } from "ente-base/components/mui/ActivityIndicator";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
-import {
-    OverflowMenu,
-    OverflowMenuOption,
-} from "ente-base/components/OverflowMenu";
 import { Ellipsized2LineTypography } from "ente-base/components/Typography";
 import { useBaseContext } from "ente-base/context";
 import log from "ente-base/log";
@@ -285,6 +283,7 @@ const Navbar: React.FC<NavbarProps> = ({
     onChangeSortOrder,
     onDeselectAll,
 }) => {
+    const { dismissCleanupView } = usePhotosNavigation();
     const totalSize = duplicateGroups.reduce(
         (sum, group) => sum + group.prunableSize,
         0,
@@ -300,32 +299,38 @@ const Navbar: React.FC<NavbarProps> = ({
                 mb: "24px",
             }}
         >
-            <Stack sx={{ gap: "2px", flex: "1 1 280px" }}>
-                <Typography
-                    component="h1"
-                    sx={{
-                        fontFamily: "'Outfit Variable', sans-serif",
-                        fontSize: "24px",
-                        fontWeight: 600,
-                        lineHeight: "32px",
-                    }}
-                >
-                    {t("duplicates")}
-                </Typography>
-                {duplicateGroups.length > 0 && (
+            <Stack direction="row" sx={{ flex: "1 1 280px", gap: 1 }}>
+                <SectionBackButton
+                    onClick={dismissCleanupView}
+                    disabled={disabled}
+                />
+                <Stack sx={{ gap: "2px" }}>
                     <Typography
+                        component="h1"
                         sx={{
-                            fontSize: "13px",
-                            lineHeight: "19px",
-                            color: "text.muted",
+                            fontFamily: "'Outfit Variable', sans-serif",
+                            fontSize: "24px",
+                            fontWeight: 600,
+                            lineHeight: "32px",
                         }}
                     >
-                        {t("duplicates_summary", {
-                            count: duplicateGroups.length,
-                            size: formattedByteSize(totalSize),
-                        })}
+                        {t("duplicates")}
                     </Typography>
-                )}
+                    {duplicateGroups.length > 0 && (
+                        <Typography
+                            sx={{
+                                fontSize: "13px",
+                                lineHeight: "19px",
+                                color: "text.muted",
+                            }}
+                        >
+                            {t("duplicates_summary", {
+                                count: duplicateGroups.length,
+                                size: formattedByteSize(totalSize),
+                            })}
+                        </Typography>
+                    )}
+                </Stack>
             </Stack>
             {duplicateGroups.length > 0 && (
                 <Stack direction="row" sx={{ alignItems: "center" }}>
@@ -361,27 +366,22 @@ const SortMenu: React.FC<SortMenuProps> = ({
     sortOrder,
     onChangeSortOrder,
 }) => (
-    <OverflowMenu
-        ariaID="duplicates-sort"
-        triggerButtonIcon={
-            <Tooltip title={t("sort_by")}>
-                <SortIcon />
-            </Tooltip>
-        }
-    >
-        <OverflowMenuOption
-            endIcon={sortOrder == "prunableSize" ? <DoneIcon /> : undefined}
-            onClick={() => onChangeSortOrder("prunableSize")}
-        >
-            {t("total_size")}
-        </OverflowMenuOption>
-        <OverflowMenuOption
-            endIcon={sortOrder == "prunableCount" ? <DoneIcon /> : undefined}
-            onClick={() => onChangeSortOrder("prunableCount")}
-        >
-            {t("count")}
-        </OverflowMenuOption>
-    </OverflowMenu>
+    <GalleryActionMenu
+        label={t("sort_by")}
+        icon={<HugeiconsIcon icon={Sorting05Icon} />}
+        items={[
+            {
+                label: t("total_size"),
+                selected: sortOrder === "prunableSize",
+                onClick: () => onChangeSortOrder("prunableSize"),
+            },
+            {
+                label: t("count"),
+                selected: sortOrder === "prunableCount",
+                onClick: () => onChangeSortOrder("prunableCount"),
+            },
+        ]}
+    />
 );
 
 const Loading: React.FC = () => (

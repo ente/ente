@@ -1,7 +1,8 @@
 use ente_accounts::{AccountsClient, AccountsClientConfig, AuthenticatedAccount, signup::Signup};
 use ente_core::{
-    crypto::{PublicKey, blob, sealed, secretbox, stream},
+    crypto::{blob, secretbox, stream},
     io::Md5Writer,
+    pq,
 };
 use ente_test_support::{HARDCODED_OTT, Museum, TestResult};
 use uuid::Uuid;
@@ -9,7 +10,7 @@ use uuid::Uuid;
 use super::*;
 
 const GB: i64 = 1 << 30;
-const PASSWORD: &str = "disposable-cli-integration-password";
+pub(super) const PASSWORD: &str = "disposable-cli-integration-password";
 
 #[test]
 fn login_and_photos_across_processes() -> TestResult {
@@ -125,6 +126,62 @@ fn auth_login_refresh_and_offline_export_across_processes() -> TestResult {
 }
 
 #[test]
+fn referrals_show_earned_and_usable_storage() -> TestResult {
+    Museum::run(|museum| {
+        tokio::runtime::Runtime::new()?.block_on(async {
+            let origin = museum.endpoint();
+            let homes = [TestHome::new(), TestHome::new()];
+            let mut users = Vec::new();
+            for home in &homes {
+                let email = format!("referrals-{}@example.org", Uuid::new_v4());
+                let account = create_account(origin, &email).await;
+                login(home, "photos", &email, &["--host", origin, "--no-input"]);
+                users.push(account.user_id);
+            }
+            let [inviter, invitee] = &homes;
+            let args = ["account", "referral", "view"];
+            let initial = inviter.json(&args);
+            assert_eq!(initial["isEnabled"], true);
+            assert_eq!(initial["enableApplyCode"], true);
+            assert_eq!(initial["remainingCodeChangeAttempts"], 3);
+            let old_code = initial["code"].as_str().unwrap();
+            let change = ["account", "referral", "change", "  gruß42 ", "--yes"];
+            for _ in 0..2 {
+                assert_eq!(inviter.json(&change), json!({"code": "GRUSS42"}));
+            }
+            assert_eq!(inviter.json(&args)["code"], "GRUSS42");
+            assert!(failure(&invitee.run(&change)).contains("unavailable"));
+            for code in ["SECOND42", "THIRD42"] {
+                inviter.json(&["account", "referral", "change", code, "--yes"]);
+            }
+            assert!(
+                failure(&inviter.run(&["account", "referral", "change", "FOURTH42", "--yes"]))
+                    .contains("change limit reached")
+            );
+            let claim = ["account", "referral", "claim", old_code, "--yes"];
+            assert_eq!(invitee.json(&claim), json!({"claimed": true}));
+            assert!(failure(&invitee.run(&claim)).contains("already been applied"));
+            let report = inviter.json(&args);
+            assert_eq!(report["refCount"], 1);
+            assert_eq!(report["remainingCodeChangeAttempts"], 0);
+            let plain = String::from_utf8(success(inviter.run(&args)).stdout)?;
+            assert!(plain.contains("Changes left    0"));
+            museum.execute_sql(&format!(
+                "UPDATE subscriptions SET storage = {} WHERE user_id = {}",
+                5 * GB,
+                users[1]
+            ))?;
+            let report = invitee.json(&args);
+            assert_eq!(report["enableApplyCode"], false);
+            assert_eq!(report["hasAppliedCode"], true);
+            assert_eq!(report["earnedStorage"], 10 * GB);
+            assert_eq!(report["usableStorage"], 5 * GB);
+            Ok(())
+        })
+    })
+}
+
+#[test]
 fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
     Museum::run(|museum| {
         tokio::runtime::Runtime::new()?.block_on(async {
@@ -146,18 +203,25 @@ fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
             login(&home, "photos", &email, &["--host", origin, "--no-input"]);
             let usage = home.json(&["photos", "usage"]);
             assert_eq!(usage["email"], email);
-            assert_eq!(usage["files"], 1);
-            assert_eq!(usage["planBytes"], 10 * GB);
+            assert_eq!(usage["userFileCount"], 1);
+            assert_eq!(usage["planStorage"], 10 * GB);
             assert_eq!(usage["planActive"], true);
             assert_eq!(usage["family"], Value::Null);
             let (used, total, bonus) = (
-                usage["usedBytes"].as_i64().unwrap(),
-                usage["totalBytes"].as_i64().unwrap(),
-                usage["bonusBytes"].as_i64().unwrap(),
+                usage["usedStorage"].as_i64().unwrap(),
+                usage["storageLimit"].as_i64().unwrap(),
+                usage["bonusStorage"].as_i64().unwrap(),
             );
             assert!(used >= original.len() as i64, "{usage}");
             assert_eq!(total, 10 * GB + bonus);
-            assert_eq!(usage["freeBytes"], total - used);
+            assert_eq!(usage["userStorage"], used);
+            assert_eq!(usage["remainingStorage"], total - used);
+            assert_eq!(usage["userAvailableStorage"], total - used);
+            login(&home, "locker", &email, &[]);
+            let locker = home.json(&["locker", "usage"]);
+            assert_eq!(locker["usedFileCount"], 0);
+            assert_eq!(locker["usedStorage"], 0);
+            assert_eq!(locker["remainingFileCount"], locker["fileLimit"]);
             museum.execute_sql(&format!(
                 "UPDATE subscriptions SET expiry_time = 1 WHERE user_id = {}",
                 owner.user_id
@@ -165,7 +229,7 @@ fn usage_reports_server_figures_and_plan_expiry() -> TestResult {
             let expired = home.json(&["photos", "usage"]);
             assert_eq!(expired["planActive"], false);
             assert_eq!(expired["planExpiresAt"], "1970-01-01T00:00:00.000001Z");
-            assert_eq!(expired["totalBytes"], total);
+            assert_eq!(expired["storageLimit"], total);
             let plain = String::from_utf8(success(home.run(&["photos", "usage"])).stdout)?;
             assert!(plain.contains("Status  expired\n"), "{plain}");
             Ok(())
@@ -292,6 +356,77 @@ fn login_save_failures_follow_the_vault_replacement() -> TestResult {
 }
 
 #[test]
+fn sessions_list_and_revoke_other_logins() -> TestResult {
+    Museum::run_async(|origin| async move {
+        let email = format!("sessions-{}@example.org", Uuid::new_v4());
+        create_account(&origin, &email).await;
+        let home = TestHome::new();
+        login(&home, "photos", &email, &["--host", &origin, "--no-input"]);
+        let other = TestHome::new();
+        login(&other, "photos", &email, &["--host", &origin, "--no-input"]);
+        let current = |home: &TestHome| {
+            let listed = home.json(&["account", "session", "list"]);
+            let current = listed
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|session| session["current"] == true)
+                .collect::<Vec<_>>();
+            assert_eq!(current.len(), 1, "{listed}");
+            (current[0]["id"].as_str().unwrap().to_owned(), listed)
+        };
+        let (theirs, _) = current(&other);
+        let (mine, listed) = current(&home);
+        assert_ne!(mine, theirs);
+        let listed = listed.as_array().unwrap();
+        assert_eq!(listed.len(), 3, "{listed:?}");
+        let entry = listed.iter().find(|s| s["id"] == theirs).unwrap();
+        assert_eq!(
+            entry["userAgent"],
+            concat!("ente-cli/", env!("CARGO_PKG_VERSION"))
+        );
+        for field in ["device", "ip", "createdAt", "lastUsedAt"] {
+            assert!(
+                entry[field].as_str().is_some_and(|value| !value.is_empty()),
+                "{entry}"
+            );
+        }
+        let plain = String::from_utf8(success(home.run(&["account", "session", "list"])).stdout)?;
+        assert!(plain.starts_with("CURRENT  DEVICE"), "{plain}");
+        assert!(
+            plain
+                .lines()
+                .any(|line| line.starts_with('*') && line.ends_with(&mine)),
+            "{plain}"
+        );
+
+        let revoke = |id: &str, options: &[&str]| {
+            let mut args = vec!["account", "session", "revoke", id, "--no-input"];
+            args.extend_from_slice(options);
+            home.run(&args)
+        };
+        assert!(failure(&revoke(&theirs, &[])).contains("supply --yes"));
+        assert!(failure(&revoke(&mine, &["--yes"])).contains("use account logout --app photos"));
+        assert!(
+            failure(&revoke("th:unknown", &["--yes"]))
+                .contains("no active Ente Photos session has ID \"th:unknown\"")
+        );
+        let revoked: Value =
+            serde_json::from_slice(&success(revoke(&theirs, &["--yes", "--json"])).stdout)?;
+        assert_eq!(revoked["app"], "photos");
+        assert_eq!(revoked["session"]["id"], theirs);
+        assert_eq!(revoked["session"]["current"], false);
+
+        assert!(failure(&other.run(&["account", "session", "list"])).contains("401"));
+        let remaining = home.json(&["account", "session", "list"]);
+        let remaining = remaining.as_array().unwrap();
+        assert_eq!(remaining.len(), 2, "{remaining:?}");
+        assert!(remaining.iter().all(|session| session["id"] != theirs));
+        Ok(())
+    })
+}
+
+#[test]
 fn file_lists_filter_and_sort_server_metadata() -> TestResult {
     Museum::run_async(|origin| async move {
         let email = format!("file-filters-{}@example.org", Uuid::new_v4());
@@ -316,7 +451,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
             beach,
             &beach_key,
             1,
-            json!({"caption": "Sunset at the beach"}),
+            json!({"caption": "Sunset at the beach", "w": 4032, "h": 3024}),
         )
         .await;
         let (clip, _) = upload_fixture(
@@ -344,7 +479,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
             live,
             &live_key,
             1,
-            json!({"caption": "Family dinner"}),
+            json!({"caption": "Family dinner", "w": 1920}),
         )
         .await;
         let (holiday, holiday_key) = upload_fixture(
@@ -362,7 +497,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
             holiday,
             &holiday_key,
             1,
-            json!({"editedTime": 1_710_028_800_000_000i64}),
+            json!({"editedTime": 1_710_028_800_000_000i64, "w": 0, "h": 1080}),
         )
         .await;
         export::place(
@@ -398,6 +533,28 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
         for file in listed.as_array().unwrap() {
             assert!(file["sizeBytes"].as_u64().is_some_and(|size| size > 0));
         }
+
+        let view = ["photos", "file", "view", "Beach.jpg"];
+        let offline = |name: &str| {
+            let output = success(home.run(&["--offline", "photos", "file", "view", name]));
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let text = String::from_utf8(success(home.run(&view)).stdout)?;
+        assert_eq!(offline("Beach.jpg"), text);
+        for (output, label, value) in [
+            (text, "Dimensions", "4032 x 3024 (12.2 MP)"),
+            (offline("Live.heic"), "Width", "1920"),
+            (offline("Holiday.JPG"), "Height", "1080"),
+        ] {
+            let row = output.lines().find_map(|line| line.strip_prefix(label));
+            assert_eq!(row.map(str::trim), Some(value));
+        }
+        assert!(!offline("Clip.mp4").contains("Dimensions"));
+        let json = home.json(&view);
+        assert_eq!(json["width"], 4032);
+        assert_eq!(json["height"], 3024);
+        assert!(json.get("megapixels").is_none());
+
         for (args, expected) in [
             (vec!["--type", "image"], by_id(vec![beach, holiday])),
             (
@@ -408,6 +565,7 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
                 vec!["--since", "2024-01-01", "--before", "2025-01-01"],
                 by_id(vec![clip, holiday]),
             ),
+            (vec!["--year", "2024", "--type", "image"], vec![holiday]),
             (vec!["--search", "JPG sunset"], vec![beach]),
             (vec!["--search", "family dinner"], vec![live]),
             (vec!["--search", "beach dinner"], vec![]),
@@ -425,9 +583,9 @@ fn file_lists_filter_and_sort_server_metadata() -> TestResult {
                 vec![clip, holiday],
             ),
             (vec!["--sort", "size"], vec![clip, holiday, live, beach]),
-            (vec!["--sort", "created"], vec![live, clip, holiday, beach]),
+            (vec!["--sort", "date"], vec![live, clip, holiday, beach]),
             (
-                vec!["--sort", "created", "--reverse"],
+                vec!["--sort", "date", "--reverse"],
                 vec![beach, holiday, clip, live],
             ),
             (
@@ -589,27 +747,27 @@ fn places_group_files_by_city_and_country() -> TestResult {
         };
         for (args, expected) in [
             (
-                vec!["--place", "LISB", "--sort", "created"],
+                vec!["--place", "LISB", "--sort", "date"],
                 vec![square, tram],
             ),
             (
-                vec!["--place", "lísbon", "--sort", "created"],
+                vec!["--place", "lísbon", "--sort", "date"],
                 vec![square, tram],
             ),
             (vec!["--place", "porto"], vec![bridge]),
             (vec!["--place", "nice"], vec![promenade]),
             (
-                vec!["--place", "ice", "--sort", "created"],
+                vec!["--place", "ice", "--sort", "date"],
                 vec![gondola, promenade],
             ),
             (vec!["--album", "Trips", "--place", "nice"], vec![gondola]),
             (
-                vec!["--country", "portugal", "--sort", "created"],
+                vec!["--country", "portugal", "--sort", "date"],
                 vec![bridge, square, tram],
             ),
             (vec!["--country", "nether"], vec![canal]),
             (
-                vec!["--country", "pt", "--sort", "created"],
+                vec!["--country", "pt", "--sort", "date"],
                 vec![bridge, square, tram],
             ),
             (vec!["--country", "NL"], vec![canal]),
@@ -658,11 +816,11 @@ fn places_group_files_by_city_and_country() -> TestResult {
         );
         assert_eq!(ids(&["--search", "Tram"]), [tram]);
         assert_eq!(
-            ids(&["--place", "lisbon", "--sort", "created"]),
+            ids(&["--place", "lisbon", "--sort", "date"]),
             [square, tram]
         );
         assert_eq!(
-            ids(&["--country", "pt", "--sort", "created"]),
+            ids(&["--country", "pt", "--sort", "date"]),
             [bridge, square, tram]
         );
 
@@ -770,14 +928,20 @@ async fn exercise(origin: String) -> TestResult {
     )
     .await;
     let (bob_album, _) = create_album(&origin, &bob, "Bob's album", "album").await;
-    let shared_key = sealed::seal(
+    let bob_keys = &bob.key_attributes;
+    let pq_public_key = bob_keys
+        .pq_key_attributes
+        .as_ref()
+        .map(|k| k.public_key.as_str());
+    let shared_key = pq::seal(
         key.as_bytes(),
-        &PublicKey::try_from_slice(&bob.secrets.public_key).unwrap(),
-    )
-    .unwrap();
+        &pq::Recipient::new(&bob_keys.public_key, pq_public_key)?,
+        pq::COLLECTION_KEY,
+        &pq::aad(album),
+    )?;
     reqwest::Client::new().post(format!("{origin}/collections/share"))
         .header("x-auth-token", b64::encode_url_safe(&alice.secrets.token)).header("x-client-package", "io.ente.photos")
-        .json(&json!({"collectionID": album, "email": bob_email, "encryptedKey": b64::encode(&shared_key), "role": "VIEWER"}))
+        .json(&json!({"collectionID": album, "email": bob_email, "pqEncryptedKey": shared_key.pq, "role": "VIEWER"}))
         .send().await.unwrap().error_for_status().unwrap();
     set_album_metadata(
         &origin,
@@ -1023,6 +1187,10 @@ async fn exercise(origin: String) -> TestResult {
         "--album",
         "Monsoon 🌧",
     ]);
+    assert_eq!(
+        fs::read(shared_export.join("Monsoon 🌧/original.jpg"))?,
+        original
+    );
     let owned_record: Value = serde_json::from_slice(&fs::read(
         owned_export.join("Monsoon 🌧/metadata/original.jpg.json"),
     )?)?;
@@ -1488,3 +1656,22 @@ mod export;
 
 #[path = "duplicates_museum.rs"]
 mod duplicates;
+
+#[path = "pending_museum.rs"]
+mod pending;
+
+#[path = "people_museum.rs"]
+mod people;
+
+#[path = "discover_museum.rs"]
+mod discover;
+
+#[path = "similar_museum.rs"]
+mod similar;
+
+#[path = "rewind_museum.rs"]
+mod rewind;
+
+#[cfg(unix)]
+#[path = "memories_museum.rs"]
+mod memories;

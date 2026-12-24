@@ -25,7 +25,7 @@ If something still looks wrong, email [support@ente.com](mailto:support@ente.com
 
 ### Can Ente see the metadata of my photos and videos? {#can-ente-see-metadata}
 
-No. Just like the photos and videos, all metadata (including exif creation time, location, description etc) is also end-to-end encrypted.
+No. Just like the photos and videos, all metadata (including file names, album names, exif creation time, location, description etc) is also end-to-end encrypted.
 
 ### How is my data encrypted? {#data-encryption}
 
@@ -37,21 +37,46 @@ We use the following encryption algorithms:
 
 These algorithms are implemented using [libsodium](https://libsodium.gitbook.io/doc/), a externally audited cryptographic library. Our [architecture document](https://ente.com/architecture) provides full technical specifications.
 
+Keys shared between accounts are also protected by a hybrid of X25519 and ML-KEM-768. Learn more about [post-quantum encryption](#post-quantum).
+
 ### Where is my data stored? {#data-storage-location}
 
-Your encrypted data is stored redundantly across multiple providers in the EU:
+Your data is stored in data centers in different countries in the EU. Your
+encrypted files are replicated to 2 providers, and our servers and database run
+with a third:
 
-- Amsterdam, Netherlands
-- Paris, France
-- Frankfurt, Germany
+- Amsterdam, Netherlands (object storage)
+- Frankfurt, Germany (object storage)
+- Paris, France (servers and database)
 
 We use a combination of object storage and distributed databases to ensure high availability and durability. Our [reliability document](https://ente.com/reliability) provides in-depth information about our storage infrastructure and data replication strategies.
 
-In short, we store 3 copies of your data, across 3 different providers, in 3 different countries. One of them is in an underground fall-out shelter in Paris.
+In short, we store 2 copies of your data, across 2 different providers, in 2 different countries.
 
 ### How does Ente's encryption compare to industry standards? {#encryption-comparison}
 
 Our encryption model goes beyond industry standards. While many services use server-side encryption, we implement end-to-end encryption. This means that even in the unlikely event of a server breach, your data remains protected.
+
+## Post-quantum encryption
+
+### Is Ente ready for quantum computers? {#post-quantum}
+
+Yes for what you store, and soon for what you share.
+
+The encryption that protects your photos, files and Auth codes is already safe against quantum computers. What has to change is the smaller set of methods Ente uses whenever something is shared: an album or a Locker collection shared with another person, an album you join from a link, the recovery key held for a [Legacy](/photos/features/account/legacy/) trusted contact, Legacy Kits, links to Locker items, casting to a TV, and signing in.
+
+We are moving each of these to a hybrid of two methods: X25519, which has been tested for decades, and ML-KEM-768, which is safe against quantum computers. Think of it as two locks on the same box. If either holds, the box stays shut.
+
+The move happens in steps, and each one is backward compatible, and generally there is nothing special you need to do if you keep using new apps (and updating your museum if you self host):
+
+1. **August 2026: Cast.** Pairing with a TV, or with [cast.ente.com](https://cast.ente.com), uses the hybrid. No action was needed. Learn more in [First steps to post-quantum](https://ente.com/blog/first-steps-to-post-quantum/).
+2. **From December 2026: sharing, Legacy and sign-in.** As each app is updated, it gives your account a post-quantum key and uses it for everything else in the list above, alongside the existing key so that older apps keep working. The one change you may notice is that your [Verification ID](/photos/faq/sharing-and-collaboration#verification-id) changes once. Update your apps when you can. Learn more in [Post-quantum sharing](https://ente.com/blog/post-quantum-sharing/).
+3. **March 2027, tentative: older apps need an update.** Updated apps start sharing in the post-quantum form only. An app that has not been updated by then may stop syncing until you update it. Update Ente on all your devices before then. If you use the old Go CLI (versions before 0.4), [switch to the new CLI](/cli/migration).
+4. **Later.** Ente's servers move what was shared earlier into the post-quantum form. No action will be needed.
+
+Separately, we are also moving to post-quantum TLS key exchange for the network traffic. Our servers and the web apps already use it, and the other apps will also start using it as their upcoming versions roll out.
+
+If you self-host, there is nothing to configure, just keep museum up to date along with your apps. Learn more in [Upgrade](/self-hosting/installation/upgrade#post-quantum-encryption).
 
 ## Account Security
 
@@ -77,7 +102,7 @@ Before you ask for this:
 
 To request deletion, email [support@ente.com](mailto:support@ente.com) from the email address of your Ente account.
 
-Once the account is deleted, sign up again with the same email address. Save the new [recovery key](#recovery-key-importance) somewhere safe.
+Once the account is deleted, sign up again with the same email address. You can do this straight away; you don't need to wait for the 7 days mentioned in the account deletion email. Save the new [recovery key](#recovery-key-importance) somewhere safe.
 
 ### What is my recovery key and why is it critical? {#recovery-key-importance}
 
@@ -110,7 +135,7 @@ If you previously downloaded your recovery key, search your Downloads folder for
 
 Open `Settings > Account > Recovery key`, enter your password to view your 24-word recovery key, and save it in a secure location. Keep that device signed in while you resolve any access problems.
 
-On the web app or desktop app, open the sidebar and go to `Account > Recovery key`. If your phone will not open the Recovery key screen, sign in at [photos.ente.com](https://photos.ente.com) and get it there.
+On the web app or desktop app, open `Settings > Account > Recovery key`. If your phone will not open the Recovery key screen, sign in at [photos.ente.com](https://photos.ente.com) and get it there.
 
 **If you're logged out of all devices:**
 
@@ -191,6 +216,8 @@ You can set up 2FA in the settings of our mobile or desktop apps.
 
 Warning: if you use the same account in Ente Auth, enabling 2FA in Ente Photos also enables it for Ente Auth, which can be a problem if you store your Ente account's 2FA code inside Ente Auth itself. See [Enteception](/auth/faq/enteception/).
 
+Ente doesn't give you separate backup codes when you turn on two-factor authentication. Your account's recovery key does that job, so keep it somewhere safe.
+
 If you lose access to your authenticator or passkey, use your Ente recovery key through the recovery option shown during sign-in. If you also cannot find the recovery key but still know your password, contact [support@ente.com](mailto:support@ente.com) from your registered email address. After verifying account ownership, support may be able to help with the lost second factor. Email access alone is not sufficient, and assistance is not guaranteed.
 
 Tell support whether you are being asked for an authenticator code, a passkey, or both, since these can be separate sign-in checks. Never send your password, recovery key, authenticator setup key, or current codes. Support cannot decrypt your data or replace a forgotten password without an available recovery method.
@@ -227,7 +254,7 @@ Yes. You can send encrypted messages to [pgp@ente.com](mailto:pgp@ente.com). The
 
 The information required to decrypt an album is encrypted with the recipient's public key such that only they can decrypt them.
 
-You can read more about this [here](https://ente.com/architecture#sharing).
+You can read more about this [here](https://ente.com/architecture#sharing). Learn more about how sharing is moving to [post-quantum encryption](#post-quantum).
 
 In case of sharable links, the key to decrypt the album is appended by the client as a [fragment to the URL](https://en.wikipedia.org/wiki/URI_fragment), and is never sent to our servers.
 
@@ -318,7 +345,7 @@ If you can't find the email, check your spam folder, or contact [support@ente.co
 
 - Your data is preserved with end-to-end encryption
 - Our open-source apps have been [externally audited](https://ente.com/blog/cryptography-audit/) by Cure53
-- We store 3 copies of your data across 3 different providers in 3 different EU countries
+- We store 2 copies of your data across 2 different providers in 2 different EU countries
 - Our [reliability documentation](https://ente.com/reliability) transparently details our data replication and disaster recovery plans
 
 **Long-term commitment**: We love what we do, have no reasons to be distracted by other ventures, and are committed to being as reliable as any service can be.

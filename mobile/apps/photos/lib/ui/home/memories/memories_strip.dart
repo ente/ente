@@ -3,8 +3,8 @@ import "dart:math";
 import "dart:typed_data";
 
 import "package:collection/collection.dart";
-import 'package:flutter/material.dart';
 import "package:flutter_animate/flutter_animate.dart";
+import 'package:material_ui/material_ui.dart';
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/ml/db.dart";
@@ -25,6 +25,7 @@ import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
+import "package:photos/services/memories/memory_faces.dart";
 import "package:photos/services/memory_lane/memory_lane_cache_service.dart";
 import "package:photos/services/memory_lane/memory_lane_service.dart";
 import "package:photos/ui/home/memories/all_memories_page.dart";
@@ -253,8 +254,16 @@ class _MemoriesStripWidgetState extends State<MemoriesStripWidget> {
         (onTap) => MemoryCardWrapper(
           id: memory.id,
           widget: () => switch (memory) {
-            SpecialMemory() => SpecialMemoryCard(
+            ThenAndNowMemory() => SpecialMemoryCard(
               memory: memory,
+              cover: ThenAndNowCover(memory),
+              width: _cardWidth,
+              height: cardHeight,
+              onTap: onTap,
+            ),
+            YearInAFlashMemory() => SpecialMemoryCard(
+              memory: memory,
+              cover: YearInAFlashCover(memory),
               width: _cardWidth,
               height: cardHeight,
               onTap: onTap,
@@ -361,6 +370,7 @@ class _MemoriesStripWidgetState extends State<MemoriesStripWidget> {
         _scrollController.jumpTo(0);
       }
       if (memories.isEmpty || !memoriesCacheService.showAnyMemories) {
+        clearMemoryFaces();
         _cancelPendingWarm();
         setState(() => _memories = []);
         if (!_emptyMemoriesLoaded.isCompleted) {
@@ -370,6 +380,7 @@ class _MemoriesStripWidgetState extends State<MemoriesStripWidget> {
       }
       _scheduleWarmCovers(memories);
       setState(() => _memories = memories);
+      unawaited(warmMemoryFaces(memories));
     } catch (_) {
       if (mounted && fetchGeneration == _fetchMemoriesGeneration) {
         _cancelPendingWarm();
@@ -472,17 +483,23 @@ class _MemoriesStripWidgetState extends State<MemoriesStripWidget> {
   }
 
   void _onMLConsentChanged(MLConsentChangedEvent event) {
-    if (event.enabled || !mounted) {
-      return;
-    }
-    _hideMemoryLane();
+    if (!mounted) return;
+    unawaited(warmMemoryFaces(_memories));
+    if (!event.enabled) _hideMemoryLane();
   }
 
   Future<void> _onPeopleChanged(PeopleChangedEvent event) async {
+    if (!mounted) return;
+    if (event.person != null ||
+        event.persons != null ||
+        event.type != PeopleEventType.defaultType) {
+      clearMemoryFaces();
+      unawaited(warmMemoryFaces(_memories));
+    } else {
+      invalidateMemoryFaces();
+    }
     final memoryLane = _memoryLane;
-    if (!mounted ||
-        memoryLane == null ||
-        event.type == PeopleEventType.syncDone) {
+    if (memoryLane == null || event.type == PeopleEventType.syncDone) {
       return;
     }
     if (event.persons == null && (event.person?.data.isIgnored ?? false)) {

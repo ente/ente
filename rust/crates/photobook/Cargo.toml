@@ -2,9 +2,20 @@
 name = "ente-photobook"
 edition.workspace = true
 
+[features]
+default = ["pdf"]
+import = ["dep:ente-collections", "dep:ente-core", "dep:serde", "dep:serde_json", "dep:thiserror", "dep:url"]
+pdf = ["dep:jpeg-encoder", "dep:moxcms"]
+
 [dependencies]
-jpeg-encoder.workspace = true
-moxcms.workspace = true
+ente-collections = { workspace = true, optional = true }
+ente-core = { workspace = true, optional = true }
+jpeg-encoder = { workspace = true, optional = true }
+moxcms = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
 
 [lints]
 workspace = true

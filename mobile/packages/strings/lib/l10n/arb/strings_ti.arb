@@ -2,7 +2,6 @@
   "account": "ጸብጻብ",
   "all": "ኩሉ",
   "blog": "ብሎግ",
-  "bothIssuerAndAccountCanNotBeEmpty": "እቲ ኣወሃሃዲ ዀነ እቲ ሕሳብ ባዶ ኪኸውን ኣይክእልን እዩ",
   "changePassword": "ቃለ-ምስጢር ቀያይር",
   "codeIssuerHint": "ኣዋጂ",
   "contactSupport": "ደገፍ ኣድራሻ",
@@ -11,9 +10,9 @@
   },
   "crashAndErrorReporting": "ጸብጻብ ውድቀትን ጌጋን",
   "data": "ሓበሬታ",
-  "deleteCodeMessage": "ነዚ ኮድ ክትድምስሶ ከም እትደሊ ርግጸኛ ዲኻ፧ እዚ ተግባር ንድሕሪት ዘይምለስ ኣይኮነን።",
+  "deleteCodeMessage": "ነዚ ኮድ ክትድምስሶ ከም እትደሊ ርግጸኛ ዲኻ፧ እዚ ተግባር ንድሕሪት ዘይምለስ እዩ።",
   "deleteCodeTitle": "ኮድ ይደምሰሰ፧",
-  "doNotSignOut": "ኣውጽኡኒ።",
+  "doNotSignOut": "ኣይተውጽኡኒ።",
   "@doNotSignOut": {
     "description": "Do not sign out button label"
   },
@@ -82,7 +81,6 @@
   "@save": {
     "description": "Label for save button"
   },
-  "secretCanNotBeEmpty": "ምስጢር ባዶ ኪኸውን ኣይክእልን እዩ",
   "security": "ድሕንነት",
   "sessionExpired": "ክፍለ ግዜኡ ኣኺሉ።",
   "@sessionExpired": {

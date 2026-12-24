@@ -1,8 +1,8 @@
 import "dart:async";
 
 import "package:ente_components/ente_components.dart";
-import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 
 void main() {
   testWidgets("TextInputComponent unfocuses when tapping outside", (
@@ -32,6 +32,22 @@ void main() {
     await tester.pump();
 
     expect(focusNode.hasFocus, isFalse);
+  });
+
+  testWidgets("TextInputComponent wraps a long label", (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        const SizedBox(
+          width: 200,
+          child: TextInputComponent(
+            label: "How did you hear about Ente? (optional)",
+            isRequired: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

@@ -1,0 +1,3 @@
+[bindings.swift]
+cdylib_name = "ente_auth_autofill_uniffi"
+link_frameworks = ["Foundation"]

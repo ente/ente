@@ -41,8 +41,8 @@ Use these album actions for photos already in Ente. **Upload** selects new files
 
 **On web/desktop:**
 
-1. Open the Uncategorized album
-2. Click the clean icon (broom)
+1. Click **Albums** in the navigation rail and select **Uncategorized**
+2. Click the clean icon (broom) at the top right
 
 ![Clean Uncategorized control highlighted on Ente Photos web](https://docs-assets.ente.com/screenshots/web-uncategorized-clean-callout.png){width=720px}
 

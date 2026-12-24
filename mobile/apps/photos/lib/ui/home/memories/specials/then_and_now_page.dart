@@ -1,11 +1,14 @@
 import "dart:async";
 import "dart:math";
 
+import "package:ente_components/hugeicons.dart";
+import "package:ente_components/theme/radii.dart";
+import "package:ente_components/theme/spacing.dart";
 import "package:ente_components/theme/text_styles.dart" as component;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
-import "package:intl/intl.dart";
+import "package:intl/intl.dart" show DateFormat;
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/memories_changed_event.dart";
 import "package:photos/models/file/file.dart";
@@ -36,49 +39,26 @@ class ThenAndNowPage extends StatefulWidget {
 }
 
 class _ThenAndNowPageState extends State<ThenAndNowPage>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _showDuration = Duration(seconds: 11);
-  static const _fallbackAspectRatio = 3 / 4;
-  static const _tallestAspectRatio = 0.68;
-  static const _widestAspectRatio = 1.5;
+  static const _restingSplit = 0.5;
 
-  late final _reveal = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3800),
-  );
+  final _viewerPreview = flagService.specialMemoriesViewerPreview;
   late final _snap = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 320),
+    duration: const Duration(milliseconds: 360),
   );
-  late final Animation<double> _revealedSplit = TweenSequence<double>([
-    TweenSequenceItem(tween: ConstantTween(1), weight: 10),
-    TweenSequenceItem(
-      tween: Tween<double>(
-        begin: 1,
-        end: 0,
-      ).chain(CurveTween(curve: Curves.easeInOutCubic)),
-      weight: 15,
-    ),
-    TweenSequenceItem(tween: ConstantTween(0), weight: 6),
-    TweenSequenceItem(
-      tween: Tween<double>(
-        begin: 0,
-        end: 0.5,
-      ).chain(CurveTween(curve: Curves.easeOutCubic)),
-      weight: 7,
-    ),
-  ]).animate(_reveal);
-  final _split = ValueNotifier<double>(1);
+  final _split = ValueNotifier<double>(_restingSplit);
+  final _comparisonKey = GlobalKey();
   Animation<double>? _snappedSplit;
   AnimationController? _progress;
-  Size? _nowSize;
+  bool _isNowReady = false;
   bool _isThenReady = false;
   bool _hasFailed = false;
   int _attempt = 0;
   bool _hasStarted = false;
-  bool _hasRevealed = false;
-  bool _hasCompared = false;
   bool _isHeld = false;
+  bool _isSharing = false;
   bool _isRouteCurrent = true;
   bool _isAppResumed = true;
   MemoryAudioScope? _memoryAudio;
@@ -87,26 +67,21 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   late final Memory _then = widget.memory.then;
   late final Memory _now = widget.memory.now;
 
-  bool get _isReady => _nowSize != null && _isThenReady;
+  bool get _isReady => _isNowReady && _isThenReady;
 
   bool get _isPlaying =>
       widget.isActive &&
       _isRouteCurrent &&
       _isAppResumed &&
       _isReady &&
-      !_isHeld;
+      !_isHeld &&
+      !_isSharing;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _isAppResumed = _isResumed(WidgetsBinding.instance.lifecycleState);
-    _reveal.addListener(() => _split.value = _revealedSplit.value);
-    _reveal.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) {
-        setState(() => _hasRevealed = true);
-      }
-    });
     _snap.addListener(() {
       final snappedSplit = _snappedSplit;
       if (snappedSplit != null) _split.value = snappedSplit.value;
@@ -140,10 +115,8 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
     if (oldWidget.isActive == widget.isActive) return;
     if (widget.isActive) {
       _hasStarted = false;
-      _hasRevealed = false;
-      _hasCompared = false;
-      _split.value = 1;
-      _reveal.reset();
+      _snap.stop();
+      _split.value = _restingSplit;
       _progress?.reset();
     }
     _sync();
@@ -153,7 +126,6 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _memoriesChanged.cancel();
-    _reveal.dispose();
     _snap.dispose();
     _split.dispose();
     super.dispose();
@@ -164,11 +136,10 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
       _memoryAudio?.activateMusic(
         widget.memory.id,
         currentItemIsVideo: false,
-        viewerActionPaused: !_isRouteCurrent,
+        viewerActionPaused: !_isRouteCurrent || _isSharing,
       );
     }
     if (!_isPlaying) {
-      _reveal.stop();
       _progress?.stop();
       return;
     }
@@ -177,12 +148,11 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
       unawaited(memoriesCacheService.markMemoryAsSeen(_then, false));
       unawaited(memoriesCacheService.markMemoryAsSeen(_now, true));
     }
-    if (!_hasCompared && !_reveal.isCompleted) _reveal.forward();
     _progress?.forward();
   }
 
-  void _onNowReady(Size size) {
-    setState(() => _nowSize = size);
+  void _onNowReady(Size _) {
+    setState(() => _isNowReady = true);
     _sync();
   }
 
@@ -198,7 +168,7 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   void _retry() {
     setState(() {
       _hasFailed = false;
-      _nowSize = null;
+      _isNowReady = false;
       _isThenReady = false;
       _attempt++;
     });
@@ -209,31 +179,28 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
     _sync();
   }
 
-  void _dragTo(double split) {
-    _reveal.stop();
+  Future<void> _share() async {
+    _isSharing = true;
+    _sync();
+    await shareSpecialMemoryLink(context, widget.memory);
+    if (!mounted) return;
+    _isSharing = false;
+    _sync();
+  }
+
+  void _dragBy(double fraction) {
     _snap.stop();
-    if (!_hasCompared) setState(() => _hasCompared = true);
-    final clamped = split.clamp(0.0, 1.0);
-    if ((clamped - 0.5) * (_split.value - 0.5) < 0) tickHaptic();
-    _split.value = clamped;
+    final split = (_split.value + fraction).clamp(0.0, 1.0);
+    if ((split - 0.5) * (_split.value - 0.5) < 0) tickHaptic();
+    _split.value = split;
   }
 
   void _snapTo(double split) {
-    _reveal.stop();
-    if (!_hasCompared) setState(() => _hasCompared = true);
     _snappedSplit = Tween<double>(
       begin: _split.value,
-      end: split.clamp(0.0, 1.0),
+      end: split,
     ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(_snap);
     _snap.forward(from: 0);
-  }
-
-  double get _aspectRatio {
-    final size = _nowSize;
-    final aspectRatio = size == null || size.isEmpty
-        ? _fallbackAspectRatio
-        : size.width / size.height;
-    return aspectRatio.clamp(_tallestAspectRatio, _widestAspectRatio);
   }
 
   Future<void> _openDate(EnteFile file) async {
@@ -256,393 +223,483 @@ class _ThenAndNowPageState extends State<ThenAndNowPage>
   Widget build(BuildContext context) {
     final memory = widget.memory;
     final safePadding = MediaQuery.paddingOf(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    String dateOf(EnteFile file) =>
-        DateFormat.yMMMd(locale).format(wallClockOf(file));
+    final size = MediaQuery.sizeOf(context);
+    final isLandscape = size.width > size.height;
+    final audio = MemoryAudioScope.maybeOf(context);
+    final onShare = isLocalGalleryMode ? null : _share;
+    final header = SpecialMemoryHeader(
+      memoryID: memory.id,
+      title: memory.title,
+      isPreview: _viewerPreview,
+      subtitle: _viewerPreview
+          ? context.strings.thenAndNowYearsApart(count: memory.yearsApart)
+          : null,
+      onShare: _viewerPreview ? null : onShare,
+      progress: MemoryProgressIndicator(
+        totalSteps: 1,
+        currentIndex: 0,
+        duration: _showDuration,
+        height: _viewerPreview ? kMemoryProgressHeight : 3,
+        unselectedColor: Colors.white.withValues(
+          alpha: _viewerPreview ? 0.4 : 0.35,
+        ),
+        animationController: (controller) {
+          _progress = controller;
+          if (_isPlaying) controller.forward();
+        },
+        onAnimationControllerDisposed: (controller) {
+          if (_progress == controller) _progress = null;
+        },
+        onComplete: () => widget.onNextMemory?.call(),
+      ),
+    );
+    final comparison = memory.isShowable
+        ? _comparison(
+            context,
+            aspectRatio: _viewerPreview && isLandscape
+                ? 16 / 9
+                : kSpecialMemoryPhotoAspectRatio,
+            compact:
+                _viewerPreview &&
+                SpecialMemoryHeader.useCompactLandscape(context),
+            audio: audio,
+          )
+        : null;
     return SpecialMemoryGestures(
       onHold: _hold,
       onPreviousMemory: widget.onPreviousMemory,
       onNextMemory: widget.onNextMemory,
       child: Stack(
         fit: StackFit.expand,
-        children: [
-          if (memory.isShowable)
-            Stack(
-              fit: StackFit.expand,
-              children: [
-                SpecialMemoryBackdrop(_now.file, key: ValueKey(_attempt)),
+        children: _viewerPreview
+            ? [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    safePadding.top + 132,
-                    16,
-                    safePadding.bottom + 88,
+                  padding: EdgeInsets.only(
+                    bottom: safePadding.bottom + kSpecialMemoryActionsHeight,
                   ),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        context.strings.yearsApart(count: memory.yearsApart),
-                        style: specialDisplayStyle(36),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 20),
-                      Flexible(
-                        child: AnimatedSize(
-                          duration: const Duration(milliseconds: 250),
-                          curve: Curves.easeOutCubic,
-                          child: AspectRatio(
-                            aspectRatio: _aspectRatio,
-                            child: _hasFailed
-                                ? SpecialMemoryLoadFailure(onRetry: _retry)
-                                : AnimatedOpacity(
-                                    opacity: _isReady ? 1 : 0,
-                                    duration: const Duration(milliseconds: 350),
-                                    child: _CompareFrame(
-                                      split: _split,
-                                      then: MemoryPhoto(
-                                        _then.file,
-                                        key: ValueKey("then-$_attempt"),
-                                        loadsOriginal: true,
-                                        onReady: _onThenReady,
-                                        onFailed: _onFailed,
-                                      ),
-                                      now: MemoryPhoto(
-                                        _now.file,
-                                        key: ValueKey("now-$_attempt"),
-                                        loadsOriginal: true,
-                                        onReady: _onNowReady,
-                                        onFailed: _onFailed,
-                                      ),
-                                      thenYear: memory.thenYear,
-                                      nowYear: memory.nowYear,
-                                      onDrag: _dragTo,
-                                      onTap: _snapTo,
-                                      invitesDrag:
-                                          _hasRevealed && !_hasCompared,
-                                    ),
-                                  ),
+                      header,
+                      if (comparison != null)
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              safePadding.left + Spacing.lg,
+                              isLandscape ? Spacing.sm : Spacing.xl,
+                              safePadding.right + Spacing.lg,
+                              0,
+                            ),
+                            child: comparison,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          _DateLink(
-                            dateOf(_then.file),
-                            onTap: () => _openDate(_then.file),
-                          ),
-                          const Spacer(),
-                          _DateLink(
-                            dateOf(_now.file),
-                            onTap: () => _openDate(_now.file),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      AnimatedOpacity(
-                        opacity: _hasCompared || _hasFailed ? 0 : 0.8,
-                        duration: const Duration(milliseconds: 300),
-                        child: Text(
-                          context.strings.dragToCompare,
-                          style: component.TextStyles.mini.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
+                SpecialMemoryActions(audio: audio, onShare: onShare),
+              ]
+            : [
+                if (comparison != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      safePadding.left,
+                      safePadding.top + kSpecialMemoryPhotoTop - 48,
+                      safePadding.right,
+                      safePadding.bottom + 24,
+                    ),
+                    child: comparison,
+                  ),
+                header,
               ],
-            )
-          else
-            const SizedBox.shrink(),
-          SpecialMemoryHeader(
-            memoryID: memory.id,
-            title: memory.title,
-            subtitle: "${memory.thenYear} – ${memory.nowYear}",
-            progress: MemoryProgressIndicator(
-              totalSteps: 1,
-              currentIndex: 0,
-              duration: _showDuration,
-              unselectedColor: Colors.white.withValues(alpha: 0.4),
-              animationController: (controller) {
-                _progress = controller;
-                if (_isPlaying) controller.forward();
-              },
-              onAnimationControllerDisposed: (controller) {
-                if (_progress == controller) _progress = null;
-              },
-              onComplete: () => widget.onNextMemory?.call(),
-            ),
-          ),
-          const SpecialMemoryMuteButton(),
-        ],
       ),
     );
   }
-}
 
-class _CompareFrame extends StatelessWidget {
-  static const _handleSize = 44.0;
-  static const _edgeFade = 0.07;
-
-  final ValueNotifier<double> split;
-  final Widget then;
-  final Widget now;
-  final int thenYear;
-  final int nowYear;
-  final ValueChanged<double> onDrag;
-  final ValueChanged<double> onTap;
-  final bool invitesDrag;
-
-  const _CompareFrame({
-    required this.split,
-    required this.then,
-    required this.now,
-    required this.thenYear,
-    required this.nowYear,
-    required this.onDrag,
-    required this.onTap,
-    required this.invitesDrag,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (details) =>
-              onDrag(details.localPosition.dx / size.width),
-          onHorizontalDragUpdate: (details) =>
-              onDrag(details.localPosition.dx / size.width),
-          onTapUp: (details) => onTap(details.localPosition.dx / size.width),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 32,
-                  offset: Offset(0, 14),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(22),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  now,
-                  ValueListenableBuilder<double>(
-                    valueListenable: split,
-                    child: then,
-                    builder: (context, value, child) =>
-                        ClipRect(clipper: LeftPartClipper(value), child: child),
-                  ),
-                  ValueListenableBuilder<double>(
-                    valueListenable: split,
-                    builder: (context, value, _) {
-                      final x = value * size.width;
-                      final awayFromEdge = (min(value, 1 - value) / _edgeFade)
-                          .clamp(0.0, 1.0);
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Positioned(
-                            left: 12,
-                            top: 12,
-                            child: _YearChip(
-                              thenYear,
-                              opacity: ((value - 0.14) / 0.14).clamp(0.0, 1.0),
-                            ),
-                          ),
-                          Positioned(
-                            right: 12,
-                            top: 12,
-                            child: _YearChip(
-                              nowYear,
-                              opacity: ((0.86 - value) / 0.14).clamp(0.0, 1.0),
-                            ),
-                          ),
-                          Positioned(
-                            left: x - 1.5,
-                            top: 0,
-                            bottom: 0,
-                            width: 3,
-                            child: Opacity(
-                              opacity: awayFromEdge,
-                              child: const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Color(0x59000000),
-                                      blurRadius: 6,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: x - _handleSize / 2,
-                            top: (size.height - _handleSize) / 2,
-                            child: Opacity(
-                              opacity: awayFromEdge,
-                              child: _Handle(
-                                _handleSize,
-                                invitesDrag: invitesDrag,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+  Widget _comparison(
+    BuildContext context, {
+    required double aspectRatio,
+    required bool compact,
+    required MemoryAudioScope? audio,
+  }) {
+    final locale = _viewerPreview
+        ? specialMemoryDateLocale(context)
+        : Localizations.localeOf(context);
+    final tag = locale.toLanguageTag();
+    var formatter = compact ? DateFormat.yMd(tag) : DateFormat.yMMMd(tag);
+    // Avoid ambiguous numeric dates when intl falls back to the language alone.
+    if (compact &&
+        locale.countryCode != null &&
+        !formatter.locale.endsWith("_${locale.countryCode}")) {
+      formatter = DateFormat.yMMMd(tag);
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: _split,
+      child: LayoutBuilder(
+        key: _comparisonKey,
+        builder: (context, constraints) {
+          final width = min(
+            constraints.maxWidth,
+            (constraints.maxHeight - _CompareFrame.gripOverhang) * aspectRatio,
+          );
+          if (width <= 0) return const SizedBox.shrink();
+          final photoSize = Size(width, width / aspectRatio);
+          if (_hasFailed) {
+            return SizedBox(
+              width: photoSize.width,
+              height: photoSize.height + _CompareFrame.gripOverhang,
+              child: SpecialMemoryLoadFailure(
+                onRetry: _retry,
+                isPreview: _viewerPreview,
               ),
+            );
+          }
+          return AnimatedOpacity(
+            opacity: _isReady ? 1 : 0,
+            duration: const Duration(milliseconds: 350),
+            child: _CompareFrame(
+              photoSize: photoSize,
+              radius: _viewerPreview ? Radii.lg : 14,
+              split: _split,
+              then: MemoryPhoto(
+                _then.file,
+                key: ValueKey("then-$_attempt"),
+                loadsOriginal: true,
+                onReady: _onThenReady,
+                onFailed: _onFailed,
+              ),
+              now: MemoryPhoto(
+                _now.file,
+                key: ValueKey("now-$_attempt"),
+                loadsOriginal: true,
+                onReady: _onNowReady,
+                onFailed: _onFailed,
+              ),
+              onDrag: _dragBy,
+              onSnap: _snapTo,
             ),
-          ),
+          );
+        },
+      ),
+      builder: (context, split, comparison) {
+        final showsNow = split <= 0.5;
+        final thenPill = _DatePill(
+          formatter.format(_then.file.captureDateTime),
+          isActive: !showsNow,
+          onTap: () => _openDate(_then.file),
+          isPreview: _viewerPreview,
+          compact: compact,
+        );
+        final nowPill = _DatePill(
+          formatter.format(_now.file.captureDateTime),
+          isActive: showsNow,
+          onTap: () => _openDate(_now.file),
+          isPreview: _viewerPreview,
+          compact: compact,
+        );
+        if (compact) {
+          return Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              Flexible(
+                child: Align(alignment: Alignment.centerLeft, child: thenPill),
+              ),
+              const SizedBox(width: Spacing.sm),
+              Flexible(child: Center(child: comparison)),
+              const SizedBox(width: Spacing.sm),
+              Flexible(
+                child: Align(alignment: Alignment.centerRight, child: nowPill),
+              ),
+            ],
+          );
+        }
+        final dates = Row(
+          textDirection: _viewerPreview ? TextDirection.ltr : null,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: _viewerPreview
+              ? [
+                  Flexible(child: thenPill),
+                  const SizedBox(width: Spacing.sm),
+                  Flexible(child: nowPill),
+                ]
+              : [thenPill, nowPill],
+        );
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_viewerPreview)
+              dates
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: dates,
+              ),
+            const SizedBox(height: Spacing.md),
+            Flexible(
+              child: _viewerPreview
+                  ? comparison!
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: comparison,
+                    ),
+            ),
+            if (!_viewerPreview && audio != null) ...[
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: MemoryAudioMuteButton(
+                    audio,
+                    backgroundColor: const Color(0x26FFFFFF),
+                  ),
+                ),
+              ),
+            ],
+          ],
         );
       },
     );
   }
 }
 
-class _Handle extends StatefulWidget {
-  final double size;
-  final bool invitesDrag;
+class _CompareFrame extends StatelessWidget {
+  static const gripOverhang = 13.0;
+  static const _seamWidth = 3.0;
+  static const _gripWidth = 44.0;
 
-  const _Handle(this.size, {required this.invitesDrag});
+  final Size photoSize;
+  final double radius;
+  final ValueNotifier<double> split;
+  final Widget then;
+  final Widget now;
+  final ValueChanged<double> onDrag;
+  final ValueChanged<double> onSnap;
+
+  const _CompareFrame({
+    required this.photoSize,
+    required this.radius,
+    required this.split,
+    required this.then,
+    required this.now,
+    required this.onDrag,
+    required this.onSnap,
+  });
 
   @override
-  State<_Handle> createState() => _HandleState();
+  Widget build(BuildContext context) {
+    final width = photoSize.width;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (details) => onDrag(details.delta.dx / width),
+      onTapUp: (details) =>
+          onSnap(details.localPosition.dx < width / 2 ? 1 : 0),
+      child: SizedBox(
+        width: width,
+        height: photoSize.height + gripOverhang,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fromRect(
+              rect: Offset.zero & photoSize,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const ColoredBox(color: Color(0xFF0B0C0C)),
+                    now,
+                    ValueListenableBuilder<double>(
+                      valueListenable: split,
+                      child: then,
+                      builder: (context, value, child) => ClipRect(
+                        clipper: LeftPartClipper(value),
+                        child: child,
+                      ),
+                    ),
+                    const Align(
+                      alignment: Alignment.bottomCenter,
+                      child: SizedBox(
+                        height: 96,
+                        width: double.infinity,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Color(0x66000000)],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder<double>(
+                      valueListenable: split,
+                      builder: (context, value, _) => Positioned(
+                        left: value * width - _seamWidth / 2,
+                        top: 0,
+                        bottom: 0,
+                        width: _seamWidth,
+                        child: const ColoredBox(color: Colors.black),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(radius),
+                        border: Border.all(color: const Color(0x14FFFFFF)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            ValueListenableBuilder<double>(
+              valueListenable: split,
+              builder: (context, value, _) => Positioned(
+                left: value * width - _gripWidth / 2,
+                top: photoSize.height - gripOverhang,
+                child: const _Grip(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _HandleState extends State<_Handle> with SingleTickerProviderStateMixin {
-  late final _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
+class _Grip extends StatelessWidget {
+  const _Grip();
+
+  @override
+  Widget build(BuildContext context) {
+    const ridge = SizedBox(
+      width: 1.5,
+      height: 10,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color(0x59000000),
+          borderRadius: BorderRadius.all(Radius.circular(1)),
+        ),
+      ),
+    );
+    return Container(
+      width: _CompareFrame._gripWidth,
+      height: _CompareFrame.gripOverhang * 2,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(_CompareFrame.gripOverhang),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x99000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [ridge, SizedBox(width: 5), ridge, SizedBox(width: 5), ridge],
+      ),
+    );
+  }
+}
+
+class _DatePill extends StatelessWidget {
+  static const _style = TextStyle(
+    fontFamily: component.TextStyles.outfitFontFamily,
+    package: component.TextStyles.fontPackage,
+    fontSize: 14,
+    height: 1,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
 
-  @override
-  void initState() {
-    super.initState();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(covariant _Handle oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.invitesDrag != widget.invitesDrag) _sync();
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  void _sync() {
-    if (widget.invitesDrag) {
-      _pulse.repeat(reverse: true);
-    } else {
-      _pulse.animateTo(0, duration: const Duration(milliseconds: 150));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ScaleTransition(
-      scale: Tween<double>(
-        begin: 1,
-        end: 1.16,
-      ).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
-      child: Container(
-        width: widget.size,
-        height: widget.size,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x59000000),
-              blurRadius: 12,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.chevron_left_rounded,
-              size: 20,
-              color: SpecialMemoryColors.ink,
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: SpecialMemoryColors.ink,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _YearChip extends StatelessWidget {
-  final int year;
-  final double opacity;
-
-  const _YearChip(this.year, {required this.opacity});
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: opacity,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0x8C000000),
-          borderRadius: BorderRadius.circular(100),
-        ),
-        child: Text(
-          "$year",
-          style: specialDisplayStyle(16).copyWith(height: 1.2),
-        ),
-      ),
-    );
-  }
-}
-
-class _DateLink extends StatelessWidget {
   final String date;
+  final bool isActive;
   final VoidCallback onTap;
+  final bool isPreview;
+  final bool compact;
 
-  const _DateLink(this.date, {required this.onTap});
+  const _DatePill(
+    this.date, {
+    required this.isActive,
+    required this.onTap,
+    required this.isPreview,
+    required this.compact,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              date,
-              style: component.TextStyles.mini.copyWith(color: Colors.white),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: isActive ? 1 : 0),
+        duration: const Duration(milliseconds: 200),
+        builder: (context, active, _) {
+          final foreground = Color.lerp(
+            const Color(0xB8FFFFFF),
+            Colors.white,
+            active,
+          )!;
+          final label = Text(
+            date,
+            maxLines: compact ? 1 : (isPreview ? 2 : null),
+            overflow: isPreview ? TextOverflow.ellipsis : null,
+            style: _style.copyWith(color: foreground),
+          );
+          return Container(
+            constraints: isPreview
+                ? const BoxConstraints(minHeight: 36)
+                : const BoxConstraints.tightFor(height: 36),
+            padding: isPreview
+                ? const EdgeInsets.symmetric(
+                    horizontal: Spacing.md,
+                    vertical: Spacing.xs,
+                  )
+                : const EdgeInsets.only(left: 14, right: 12),
+            decoration: ShapeDecoration(
+              color: Color.lerp(
+                const Color(0x12FFFFFF),
+                const Color(0x22FFFFFF),
+                active,
+              ),
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: Color.lerp(
+                    const Color(0x1AFFFFFF),
+                    const Color(0x33FFFFFF),
+                    active,
+                  )!,
+                ),
+              ),
             ),
-            const Icon(Icons.chevron_right, size: 14, color: Colors.white),
-          ],
-        ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isPreview)
+                  Flexible(
+                    child: compact
+                        ? FittedBox(fit: BoxFit.scaleDown, child: label)
+                        : label,
+                  )
+                else
+                  label,
+                const SizedBox(width: 4),
+                HugeIcon(
+                  icon: HugeIcons.strokeRoundedArrowRight01,
+                  size: 14,
+                  strokeWidth: 2,
+                  color: foreground.withValues(alpha: foreground.a * 0.7),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

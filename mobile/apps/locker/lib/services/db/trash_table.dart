@@ -49,6 +49,14 @@ extension TrashTable on LockerDB {
     return files;
   }
 
+  Future<List<int>> getTrashFileIDs() async {
+    final rows = await database.query(
+      LockerDB.trashTable,
+      columns: ['uploaded_file_id'],
+    );
+    return rows.map((row) => row['uploaded_file_id'] as int).toList();
+  }
+
   Future<void> clearTrashFilesTable() async {
     await database.delete(LockerDB.trashTable);
   }
@@ -175,8 +183,7 @@ Future<Uint8List> _getTrashFileKey(LockerDB db, TrashFile file) async {
     );
   }
 
-  final collection = await db.getCollection(file.collectionID!);
-  final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+  final collectionKey = await db.getCollectionKey(file.collectionID!);
   return CryptoHelper.instance.getFileKey(
     file.encryptedKey!,
     file.keyDecryptionNonce!,
@@ -200,8 +207,7 @@ Future<Uint8List> _getTrashFileKeyFromRow(
     );
   }
 
-  final collection = await db.getCollection(collectionID);
-  final collectionKey = CryptoHelper.instance.getCollectionKey(collection);
+  final collectionKey = await db.getCollectionKey(collectionID);
   return CryptoHelper.instance.getFileKey(
     encryptedKey,
     keyDecryptionNonce,

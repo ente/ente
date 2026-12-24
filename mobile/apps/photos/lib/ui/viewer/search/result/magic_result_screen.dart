@@ -1,7 +1,7 @@
 import "dart:async";
 
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/event_bus.dart';
 import "package:photos/db/offline_files_db.dart";
 import 'package:photos/events/files_updated_event.dart';
@@ -22,6 +22,7 @@ import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.da
 import "package:photos/ui/viewer/gallery/state/inherited_search_filter_data.dart";
 import "package:photos/ui/viewer/gallery/state/search_filter_data_provider.dart";
 import "package:photos/ui/viewer/gallery/state/selection_state.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 class MagicResultScreen extends StatefulWidget {
   // Files must be ordered from most to least relevant.
@@ -109,7 +110,7 @@ class _MagicResultScreenState extends State<MagicResultScreen> {
         });
       } else if (event.sortType == MagicSortType.mostRecent) {
         if (!_enableGrouping) {
-          files.sort((a, b) => b.creationTime!.compareTo(a.creationTime!));
+          sortFilesByGalleryTime(files);
         }
         setState(() {
           _enableGrouping = true;

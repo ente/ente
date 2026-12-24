@@ -1,7 +1,7 @@
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:locker/core/locale.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -10,6 +10,16 @@ void main() {
   test('normalizes Portuguese to pt-PT', () {
     expect(_resolve(const Locale('pt')), const Locale('pt', 'PT'));
     expect(_resolve(const Locale('pt', 'BR')), const Locale('pt', 'PT'));
+  });
+
+  test('resolves Chinese device variants to the enabled translation', () {
+    for (final locale in [
+      const Locale('zh'),
+      const Locale('zh', 'TW'),
+      const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+    ]) {
+      expect(_resolve(locale), const Locale('zh', 'CN'));
+    }
   });
 
   test('restores the generic Portuguese selector as pt-PT', () async {

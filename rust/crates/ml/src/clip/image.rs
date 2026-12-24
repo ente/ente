@@ -1,28 +1,37 @@
 use crate::{
     error::MlResult,
+    inference::{BackendSession, PreparedF32Input},
     models::Model,
-    onnx, preprocess,
+    preprocess::{self, TensorLayout},
     runtime::MlRuntimeView,
     types::{ClipResult, DecodedImage},
 };
 
 use super::{CLIP_IMAGE_INPUT_SIZE, finish_embedding};
 
+pub(crate) struct ClipImageInput {
+    tensor: PreparedF32Input,
+    layout: TensorLayout,
+}
+
+pub(crate) fn prepare_clip_image_input(
+    decoded: &DecodedImage,
+    layout: TensorLayout,
+) -> MlResult<ClipImageInput> {
+    Ok(ClipImageInput {
+        tensor: PreparedF32Input::new(preprocess::preprocess_clip(decoded, layout)?),
+        layout,
+    })
+}
+
 pub(crate) fn run_clip_image(
     runtime: &MlRuntimeView<'_>,
-    decoded: &DecodedImage,
+    input: &ClipImageInput,
 ) -> MlResult<ClipResult> {
-    let input = onnx::PreparedF32Input::new(preprocess::preprocess_clip(decoded)?);
     let (shape, output) = runtime.run(Model::ClipImage, |session| {
-        onnx::run_f32(
-            session,
-            &input,
-            [
-                1,
-                3,
-                CLIP_IMAGE_INPUT_SIZE as i64,
-                CLIP_IMAGE_INPUT_SIZE as i64,
-            ],
+        session.run_f32(
+            &input.tensor,
+            &input.layout.input_shape(CLIP_IMAGE_INPUT_SIZE),
         )
     })?;
 

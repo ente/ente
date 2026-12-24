@@ -125,6 +125,7 @@ Search matches against:
 
 - Item titles and names
 - Collection names
+- Note text, usernames, locations, and contact details
 
 Search is case-insensitive and finds partial matches. Use descriptive titles to make items easier to find.
 

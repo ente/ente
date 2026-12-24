@@ -84,10 +84,12 @@ mod tests {
             .flat_map(|week| (0..per_week).map(move |shot| (week, shot)))
             .map(|(week, shot)| {
                 let mut file = photo(first_id + week * per_week + shot, "2026-01-04T00:00:00");
-                file.creation_time = first_sunday
-                    + week * 7 * 86_400_000_000
-                    + i64::from(hour) * 3_600_000_000
-                    + shot * 60_000_000;
+                file.set_time(
+                    first_sunday
+                        + week * 7 * 86_400_000_000
+                        + i64::from(hour) * 3_600_000_000
+                        + shot * 60_000_000,
+                );
                 file
             })
             .collect()
@@ -100,12 +102,12 @@ mod tests {
         files.extend(sundays(2000, 10, 9, 1));
         let mut monday = sundays(3000, 30, 12, 1);
         for file in &mut monday {
-            file.creation_time += 86_400_000_000;
+            file.shift_time(86_400_000_000);
         }
         files.extend(monday);
         let mut junk = sundays(4000, 1, 3, 40);
         for file in &mut junk {
-            file.creation_time += 2 * 86_400_000_000;
+            file.shift_time(2 * 86_400_000_000);
             file.is_junk = true;
         }
         files.extend(junk);
@@ -123,11 +125,11 @@ mod tests {
         files.extend(sundays(1000, 10, 9, 1));
         let mut later = sundays(2000, 4, 9, 1);
         for file in &mut later {
-            file.creation_time += 10 * 7 * 86_400_000_000;
+            file.shift_time(10 * 7 * 86_400_000_000);
         }
         files.extend(later);
         files.extend(sundays(3000, 40, 12, 1).into_iter().map(|mut file| {
-            file.creation_time += 86_400_000_000;
+            file.shift_time(86_400_000_000);
             file
         }));
         let habit_request = request(files);
@@ -155,7 +157,7 @@ mod tests {
         }
         files.extend(sundays(1000, 10, 9, 1));
         files.extend(sundays(3000, 40, 12, 1).into_iter().map(|mut file| {
-            file.creation_time += 86_400_000_000;
+            file.shift_time(86_400_000_000);
             file
         }));
         let habit_request = request(files);
@@ -177,7 +179,7 @@ mod tests {
         let mut burst = sundays(1, 7, 18, 20);
         burst.extend(sundays(1000, 7, 18, 1));
         for file in &mut burst[140..] {
-            file.creation_time += 86_400_000_000;
+            file.shift_time(86_400_000_000);
         }
         let bursty = request(burst);
         let library = Library::of_year(&bursty).unwrap();

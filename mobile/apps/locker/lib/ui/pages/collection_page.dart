@@ -4,7 +4,6 @@ import 'package:ente_components/ente_components.dart';
 import "package:ente_components/hugeicons.dart";
 import 'package:ente_events/event_bus.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:locker/events/collections_updated_event.dart';
 import "package:locker/extensions/collection_extension.dart";
 import 'package:locker/models/selected_files.dart';
@@ -23,17 +22,14 @@ import 'package:locker/ui/pages/uploader_page.dart';
 import "package:locker/ui/sharing/share_collection_bottom_sheet.dart";
 import "package:locker/ui/viewer/actions/file_selection_overlay_bar.dart";
 import "package:locker/utils/error_sheet.dart";
+import "package:locker/utils/file_sort_util.dart";
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 
 class CollectionPage extends UploaderPage {
   final Collection collection;
-  final bool isUncategorized;
 
-  const CollectionPage({
-    super.key,
-    required this.collection,
-    this.isUncategorized = false,
-  });
+  const CollectionPage({super.key, required this.collection});
 
   @override
   State<CollectionPage> createState() => _CollectionPageState();
@@ -50,7 +46,6 @@ class _CollectionPageState extends UploaderPageState<CollectionPage>
   List<EnteFile> _filteredFiles = [];
   late CollectionViewType collectionViewType;
   bool isQuickLink = false;
-  bool isFavorite = false;
 
   final _selectedFiles = SelectedFiles();
   final _scrollController = ScrollController();
@@ -156,13 +151,19 @@ class _CollectionPageState extends UploaderPageState<CollectionPage>
       _collection,
       Configuration.instance.getUserID()!,
     );
-    isFavorite = collectionViewType == CollectionViewType.favorite;
     isQuickLink = collectionViewType == CollectionViewType.quickLink;
   }
 
   Future<void> _initializeData(Collection collection) async {
     _collection = collection;
-    _files = await CollectionService.instance.getFilesInCollection(_collection);
+    final files = await CollectionService.instance.getFilesInCollection(
+      collection,
+    );
+    sortFilesByName(
+      files,
+      ascending: collection.pubMagicMetadata.isNameAscending,
+    );
+    _files = files;
     if (!mounted) return;
     if (isSearchActive) {
       refreshSearch();
@@ -221,7 +222,9 @@ class _CollectionPageState extends UploaderPageState<CollectionPage>
           alignment: Alignment.bottomCenter,
           children: [
             AppBarComponent(
-              title: _collection.displayName ?? context.strings.untitled,
+              title: _collection.type == CollectionType.uncategorized
+                  ? context.strings.uncategorized
+                  : _collection.displayName ?? context.strings.untitled,
               subtitle: context.strings.itemCount(
                 count: _displayedFiles.length,
               ),
@@ -243,10 +246,6 @@ class _CollectionPageState extends UploaderPageState<CollectionPage>
   }
 
   List<Widget> _buildActions() {
-    if (widget.isUncategorized || isFavorite) {
-      return const [];
-    }
-
     final actions = <Widget>[];
 
     final canShare =
@@ -267,10 +266,7 @@ class _CollectionPageState extends UploaderPageState<CollectionPage>
       );
     }
 
-    final canManageCollection = canShare;
-    if (canManageCollection) {
-      actions.add(CollectionPopupMenuWidget(collection: _collection));
-    }
+    actions.add(CollectionPopupMenuWidget(collection: _collection));
 
     return actions;
   }

@@ -1,6 +1,6 @@
 use crate::error::MlResult;
-use crate::onnx::{
-    ExecutionMode, GpuOptions, OnnxSession, ProviderUsage, SessionHandle, SessionRunResult,
+use crate::inference::{
+    ActiveSession, ExecutionMode, GpuOptions, InferenceSession, ProviderUsage, SessionRunResult,
 };
 
 #[derive(Clone, Copy)]
@@ -11,7 +11,7 @@ pub(super) enum OcrModel {
 }
 
 pub(super) struct OcrSession {
-    session: OnnxSession,
+    session: InferenceSession,
 }
 
 impl OcrSession {
@@ -25,6 +25,7 @@ impl OcrSession {
             subgraphs: !matches!(model, OcrModel::Classification),
             #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
             prefer_nhwc: matches!(model, OcrModel::Detection),
+            ..GpuOptions::default()
         };
         let execution = if cfg!(target_os = "android") {
             ExecutionMode::CpuOnly
@@ -32,7 +33,7 @@ impl OcrSession {
             ExecutionMode::GpuPreferred
         };
         Self {
-            session: OnnxSession::new(model_path, namespace, execution)
+            session: InferenceSession::new(model_path, namespace, execution)
                 .with_gpu_options(options)
                 .with_unvalidated_acceleration(),
         }
@@ -48,7 +49,7 @@ impl OcrSession {
 
     pub(super) fn run<T>(
         &mut self,
-        operation: impl FnMut(&mut SessionHandle) -> SessionRunResult<T>,
+        operation: impl FnMut(&mut ActiveSession<'_>) -> SessionRunResult<T>,
     ) -> MlResult<(T, ProviderUsage)> {
         self.session.run(operation)
     }

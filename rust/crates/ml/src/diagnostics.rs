@@ -37,14 +37,18 @@ pub(crate) struct AnalysisContext {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AnalysisStage {
     ValidateRequest,
-    RuntimeSetup,
+    QueuedForDecode,
     DecodeImage,
     YoloPreprocess,
+    ClipPreprocess,
+    QueuedForInference,
+    RuntimeSetup,
     FaceDetection,
     FaceAlignment,
     FaceEmbedding,
     FaceCrops,
     ClipEmbedding,
+    FaceAndClipEmbedding,
     PetFaceDetection,
     PetBodyDetection,
     PetFaceAlignment,
@@ -57,14 +61,18 @@ impl AnalysisStage {
     fn label(self) -> &'static str {
         match self {
             Self::ValidateRequest => "validate_request",
-            Self::RuntimeSetup => "runtime_setup",
+            Self::QueuedForDecode => "queued_for_decode",
             Self::DecodeImage => "decode_image",
             Self::YoloPreprocess => "yolo_preprocess",
+            Self::ClipPreprocess => "clip_preprocess",
+            Self::QueuedForInference => "queued_for_inference",
+            Self::RuntimeSetup => "runtime_setup",
             Self::FaceDetection => "face_detection",
             Self::FaceAlignment => "face_alignment",
             Self::FaceEmbedding => "face_embedding",
             Self::FaceCrops => "face_crops",
             Self::ClipEmbedding => "clip_embedding",
+            Self::FaceAndClipEmbedding => "face_and_clip_embedding",
             Self::PetFaceDetection => "pet_face_detection",
             Self::PetBodyDetection => "pet_body_detection",
             Self::PetFaceAlignment => "pet_face_alignment",
@@ -188,7 +196,10 @@ fn log_analysis_error(
     );
 
     match error {
-        MlError::Decode(_) | MlError::Image(_) => log::warn!("{message}"),
+        MlError::Decode(_)
+        | MlError::UnsupportedImage(_)
+        | MlError::ImageTooLarge(_)
+        | MlError::Image(_) => log::warn!("{message}"),
         MlError::InvalidRequest(_)
         | MlError::Preprocess(_)
         | MlError::Ort(_)
@@ -201,7 +212,7 @@ fn log_analysis_error(
 fn error_kind(error: &MlError) -> &'static str {
     match error {
         MlError::InvalidRequest(_) => "invalid_request",
-        MlError::Decode(_) => "decode",
+        MlError::Decode(_) | MlError::UnsupportedImage(_) | MlError::ImageTooLarge(_) => "decode",
         MlError::Image(_) => "image",
         MlError::Preprocess(_) => "preprocess",
         MlError::Ort(_) => "ort",

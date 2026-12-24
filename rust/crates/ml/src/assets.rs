@@ -10,6 +10,26 @@ use super::models::{self, Model, ModelPaths};
 
 const MODELS: &str = "models";
 const DESKTOP_VERIFICATION_RECEIPT: &str = ".photos-model-sha256";
+const PRODUCTION_MODEL_HOST: &str = "https://models.ente.com";
+const INTERNAL_MODEL_HOST: &str = "https://models-internal.ente.com";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModelFormat {
+    #[default]
+    Onnx,
+    LiteRt,
+}
+
+const CLIP_TEXT_MODEL_FILE: ModelAssetFile = ModelAssetFile {
+    name: "mobileclip_s2_text_opset18_quant.onnx",
+    size: 67_144_712,
+    sha256: "d92f33dfcff83077fc2e0d3414250710efbb51795dfd89767bdbefb5fdc47322",
+};
+const CLIP_TEXT_VOCAB_FILE: ModelAssetFile = ModelAssetFile {
+    name: "bpe_simple_vocab_16e6.txt",
+    size: 3_194_984,
+    sha256: "67603cfda2e032ad77b5f8808af37789d590db664b26df8705d2bf8b3c553fc8",
+};
 
 const RETIRED_MODEL_KEYS: &[&str] = &[];
 
@@ -40,8 +60,8 @@ pub struct DesktopModelMigrationError {
     pub warnings: Vec<String>,
 }
 
-fn model_asset(model: Model) -> Asset {
-    let spec = model_asset_spec(model);
+fn model_asset(model: Model, format: ModelFormat) -> Asset {
+    let spec = model_asset_spec(model, format);
     #[expect(
         clippy::expect_used,
         reason = "The built-in model catalog has valid asset keys and checksums"
@@ -52,7 +72,7 @@ fn model_asset(model: Model) -> Asset {
             .iter()
             .map(|file| AssetFile {
                 name: file.name.to_string(),
-                url: format!("https://models.ente.com/{}", file.name),
+                url: format!("{}/{}", spec.host, file.name),
                 size: file.size,
                 sha256: file.sha256.to_string(),
             })
@@ -61,9 +81,14 @@ fn model_asset(model: Model) -> Asset {
     .expect("valid Photos model catalog")
 }
 
-pub fn indexing_assets(run_faces: bool, run_clip: bool, run_pets: bool) -> Vec<Asset> {
+pub fn indexing_assets(
+    run_faces: bool,
+    run_clip: bool,
+    run_pets: bool,
+    format: ModelFormat,
+) -> Vec<Asset> {
     models::selected_indexing_models(run_faces, run_clip, run_pets)
-        .map(model_asset)
+        .map(|model| model_asset(model, format))
         .collect()
 }
 
@@ -72,37 +97,37 @@ pub fn indexing_model_paths(
     run_faces: bool,
     run_clip: bool,
     run_pets: bool,
+    format: ModelFormat,
 ) -> ModelPaths {
     let mut model_paths = ModelPaths::default();
     for model in models::selected_indexing_models(run_faces, run_clip, run_pets) {
-        *model_paths.get_mut(model) = model_path(store, model);
+        *model_paths.get_mut(model) = model_path(store, model, format);
     }
     model_paths
 }
 
 pub fn clip_text_paths(store: &AssetStore) -> ClipTextPaths {
     let asset = clip_text_asset();
-    let files = model_asset_spec(Model::ClipText).files;
     ClipTextPaths {
         #[expect(
             clippy::expect_used,
             reason = "The filename and asset come from the same CLIP catalog entry"
         )]
         model: store
-            .file_path(&asset, files[0].name)
+            .file_path(&asset, CLIP_TEXT_MODEL_FILE.name)
             .expect("CLIP text model file"),
         #[expect(
             clippy::expect_used,
             reason = "The filename and asset come from the same CLIP catalog entry"
         )]
         vocab: store
-            .file_path(&asset, files[1].name)
+            .file_path(&asset, CLIP_TEXT_VOCAB_FILE.name)
             .expect("CLIP text vocabulary file"),
     }
 }
 
 pub fn clip_text_asset() -> Asset {
-    model_asset(Model::ClipText)
+    model_asset(Model::ClipText, ModelFormat::Onnx)
 }
 
 pub async fn ensure_indexing_models(
@@ -111,15 +136,18 @@ pub async fn ensure_indexing_models(
     run_faces: bool,
     run_clip: bool,
     run_pets: bool,
+    format: ModelFormat,
 ) -> Result<ModelPaths, DownloadError> {
     ensure_mobile_models(
         store,
         legacy_dir,
-        &indexing_assets(run_faces, run_clip, run_pets),
+        &indexing_assets(run_faces, run_clip, run_pets, format),
         |_| {},
     )
     .await?;
-    Ok(indexing_model_paths(store, run_faces, run_clip, run_pets))
+    Ok(indexing_model_paths(
+        store, run_faces, run_clip, run_pets, format,
+    ))
 }
 
 pub async fn ensure_clip_text(
@@ -130,7 +158,7 @@ pub async fn ensure_clip_text(
     Ok(clip_text_paths(store))
 }
 
-pub async fn ensure_mobile_models(
+async fn ensure_mobile_models(
     store: &AssetStore,
     legacy_dir: &Path,
     assets: &[Asset],
@@ -143,8 +171,12 @@ pub async fn ensure_mobile_models(
             CancellationToken::default(),
             |asset, staging| {
                 for model in Model::ALL {
-                    if model_asset(model) == *asset {
-                        import_mobile_model(legacy_dir, staging, model_asset_spec(model).files)?;
+                    if model_asset(model, ModelFormat::Onnx) == *asset {
+                        import_mobile_model(
+                            legacy_dir,
+                            staging,
+                            model_asset_spec(model, ModelFormat::Onnx).files,
+                        )?;
                         break;
                     }
                 }
@@ -154,12 +186,68 @@ pub async fn ensure_mobile_models(
         .await
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MobileModelReadiness {
+    pub indexing: bool,
+    pub clip_text: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MobileModelProgress {
+    pub model: &'static str,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+}
+
+fn mobile_models(indexing: bool, clip_text: bool, run_pets: bool) -> Vec<Model> {
+    models::selected_indexing_models(indexing, indexing, indexing && run_pets)
+        .chain(clip_text.then_some(Model::ClipText))
+        .collect()
+}
+
+pub fn mobile_model_readiness(
+    store: &AssetStore,
+    run_pets: bool,
+    format: ModelFormat,
+) -> MobileModelReadiness {
+    let is_downloaded = |model| store.is_downloaded(&model_asset(model, format));
+    MobileModelReadiness {
+        indexing: mobile_models(true, false, run_pets)
+            .into_iter()
+            .all(is_downloaded),
+        clip_text: is_downloaded(Model::ClipText),
+    }
+}
+
+pub async fn download_mobile_models(
+    store: &AssetStore,
+    legacy_dir: &Path,
+    indexing: bool,
+    clip_text: bool,
+    run_pets: bool,
+    format: ModelFormat,
+    mut on_progress: impl FnMut(MobileModelProgress) + Send,
+) -> Result<(), DownloadError> {
+    let models = mobile_models(indexing, clip_text, run_pets);
+    let assets: Vec<Asset> = models
+        .iter()
+        .map(|&model| model_asset(model, format))
+        .collect();
+    ensure_mobile_models(store, legacy_dir, &assets, |update| {
+        on_progress(MobileModelProgress {
+            model: models[update.asset_index].namespace(),
+            downloaded_bytes: update.asset_progress.downloaded_bytes,
+            total_bytes: update.asset_progress.total_bytes,
+        });
+    })
+    .await
+}
+
 pub fn is_clip_text_available(store: &AssetStore, legacy_dir: &Path, include_vocab: bool) -> bool {
-    let spec = model_asset_spec(Model::ClipText);
     let files = if include_vocab {
-        spec.files
+        model_asset_spec(Model::ClipText, ModelFormat::Onnx).files
     } else {
-        &spec.files[..1]
+        std::slice::from_ref(&CLIP_TEXT_MODEL_FILE)
     };
     files.iter().all(|file| {
         store
@@ -229,18 +317,18 @@ pub fn migrate_desktop_models(
     for model in Model::ALL {
         verify_desktop_asset(
             store,
-            &model_asset(model),
-            model_asset_spec(model).files,
+            &model_asset(model, ModelFormat::Onnx),
+            model_asset_spec(model, ModelFormat::Onnx).files,
             &mut warnings,
         )?;
     }
     if legacy_dir.exists() {
         for model in Model::ALL {
-            let spec = model_asset_spec(model);
+            let spec = model_asset_spec(model, ModelFormat::Onnx);
             if let Err(error) = migrate_desktop_asset(
                 store,
                 legacy_dir,
-                &model_asset(model),
+                &model_asset(model, ModelFormat::Onnx),
                 spec.files,
                 &mut warnings,
             ) {
@@ -265,9 +353,43 @@ pub fn migrate_desktop_models(
     Ok(warnings)
 }
 
-fn model_asset_spec(model: Model) -> ModelAssetSpec {
+fn model_asset_spec(model: Model, format: ModelFormat) -> ModelAssetSpec {
+    match (format, model) {
+        (ModelFormat::LiteRt, Model::FaceDetection) => ModelAssetSpec {
+            key: "yolov5s_face_640_640_rawhead",
+            host: INTERNAL_MODEL_HOST,
+            files: &[ModelAssetFile {
+                name: "yolov5s_face_640_640_rawhead.tflite",
+                size: 28_311_208,
+                sha256: "25d6a169001ff55401cd94a2f375bf2f01ec2a0a1f8cc25dc81d8f9231262e98",
+            }],
+        },
+        (ModelFormat::LiteRt, Model::FaceEmbedding) => ModelAssetSpec {
+            key: "mobilefacenet_prelu_fp16w",
+            host: INTERNAL_MODEL_HOST,
+            files: &[ModelAssetFile {
+                name: "mobilefacenet_prelu_fp16w.tflite",
+                size: 2_665_304,
+                sha256: "4d5150c8f14ddab046b3e3e27fc4963f496ee599324246e860c867a5504fa090",
+            }],
+        },
+        (ModelFormat::LiteRt, Model::ClipImage) => ModelAssetSpec {
+            key: "mobileclip_s2_image_static_fp16w",
+            host: INTERNAL_MODEL_HOST,
+            files: &[ModelAssetFile {
+                name: "mobileclip_s2_image_static_fp16w.tflite",
+                size: 71_739_320,
+                sha256: "2d90081000819fa7086b0d966914caf8e0f51f9f178785380d764766d60a0ec0",
+            }],
+        },
+        _ => onnx_model_asset_spec(model),
+    }
+}
+
+fn onnx_model_asset_spec(model: Model) -> ModelAssetSpec {
     match model {
         Model::FaceDetection => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "yolov5s_face_640_640_static_b1",
             files: &[ModelAssetFile {
                 name: "yolov5s_face_640_640_static_b1.onnx",
@@ -276,6 +398,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::FaceEmbedding => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "mobilefacenet_portable_static_b1",
             files: &[ModelAssetFile {
                 name: "mobilefacenet_portable_static_b1.onnx",
@@ -284,6 +407,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::ClipImage => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "mobileclip_s2_image_gelu_opset20",
             files: &[ModelAssetFile {
                 name: "mobileclip_s2_image_gelu_opset20.onnx",
@@ -292,21 +416,12 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::ClipText => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "mobileclip_s2_text_opset18_quant",
-            files: &[
-                ModelAssetFile {
-                    name: "mobileclip_s2_text_opset18_quant.onnx",
-                    size: 67_144_712,
-                    sha256: "d92f33dfcff83077fc2e0d3414250710efbb51795dfd89767bdbefb5fdc47322",
-                },
-                ModelAssetFile {
-                    name: "bpe_simple_vocab_16e6.txt",
-                    size: 3_194_984,
-                    sha256: "67603cfda2e032ad77b5f8808af37789d590db664b26df8705d2bf8b3c553fc8",
-                },
-            ],
+            files: &[CLIP_TEXT_MODEL_FILE, CLIP_TEXT_VOCAB_FILE],
         },
         Model::PetFaceDetection => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "yolov5s_pet_face_fp16_V2",
             files: &[ModelAssetFile {
                 name: "yolov5s_pet_face_fp16_V2.onnx",
@@ -315,6 +430,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::PetFaceEmbeddingDog => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "dog_face_embedding128",
             files: &[ModelAssetFile {
                 name: "dog_face_embedding128.onnx",
@@ -323,6 +439,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::PetFaceEmbeddingCat => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "cat_face_embedding128",
             files: &[ModelAssetFile {
                 name: "cat_face_embedding128.onnx",
@@ -331,6 +448,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::PetBodyDetection => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "yolov5s_object_fp16",
             files: &[ModelAssetFile {
                 name: "yolov5s_object_fp16.onnx",
@@ -339,6 +457,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::PetBodyEmbeddingDog => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "dog_body_embedding192",
             files: &[ModelAssetFile {
                 name: "dog_body_embedding192.onnx",
@@ -347,6 +466,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
             }],
         },
         Model::PetBodyEmbeddingCat => ModelAssetSpec {
+            host: PRODUCTION_MODEL_HOST,
             key: "cat_body_embedding192",
             files: &[ModelAssetFile {
                 name: "cat_body_embedding192.onnx",
@@ -359,6 +479,7 @@ fn model_asset_spec(model: Model) -> ModelAssetSpec {
 
 struct ModelAssetSpec {
     key: &'static str,
+    host: &'static str,
     files: &'static [ModelAssetFile],
 }
 
@@ -368,14 +489,14 @@ struct ModelAssetFile {
     sha256: &'static str,
 }
 
-fn model_path(store: &AssetStore, model: Model) -> String {
-    let asset = model_asset(model);
+fn model_path(store: &AssetStore, model: Model, format: ModelFormat) -> String {
+    let asset = model_asset(model, format);
     #[expect(
         clippy::expect_used,
         reason = "The filename and asset come from the same model catalog entry"
     )]
     store
-        .file_path(&asset, model_asset_spec(model).files[0].name)
+        .file_path(&asset, model_asset_spec(model, format).files[0].name)
         .expect("model file")
         .to_string_lossy()
         .into_owned()
@@ -741,6 +862,125 @@ mod tests {
         }
     }
 
+    fn publish_mobile_models(store: &AssetStore, models: impl IntoIterator<Item = Model>) {
+        for model in models {
+            let asset = model_asset(model, ModelFormat::Onnx);
+            fs::create_dir_all(store.asset_dir(&asset)).unwrap();
+            for file in model_asset_spec(model, ModelFormat::Onnx).files {
+                fs::write(store.file_path(&asset, file.name).unwrap(), b"published").unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn mobile_model_readiness_requires_every_file_of_each_group() {
+        let root = TempDir::new().unwrap();
+        let store = AssetStore::new(root.path());
+        let not_ready = MobileModelReadiness {
+            indexing: false,
+            clip_text: false,
+        };
+        assert_eq!(
+            mobile_model_readiness(&store, false, ModelFormat::Onnx),
+            not_ready
+        );
+
+        publish_mobile_models(&store, models::selected_indexing_models(true, true, false));
+        let indexing_only = MobileModelReadiness {
+            indexing: true,
+            clip_text: false,
+        };
+        assert_eq!(
+            mobile_model_readiness(&store, false, ModelFormat::Onnx),
+            indexing_only
+        );
+        assert_eq!(
+            mobile_model_readiness(&store, true, ModelFormat::Onnx),
+            not_ready
+        );
+
+        let clip_text = clip_text_paths(&store);
+        fs::create_dir_all(clip_text.model.parent().unwrap()).unwrap();
+        fs::write(&clip_text.model, b"published").unwrap();
+        assert_eq!(
+            mobile_model_readiness(&store, false, ModelFormat::Onnx),
+            indexing_only
+        );
+        fs::write(&clip_text.vocab, b"published").unwrap();
+        let all_ready = MobileModelReadiness {
+            indexing: true,
+            clip_text: true,
+        };
+        assert_eq!(
+            mobile_model_readiness(&store, false, ModelFormat::Onnx),
+            all_ready
+        );
+        assert_eq!(
+            mobile_model_readiness(&store, true, ModelFormat::Onnx),
+            MobileModelReadiness {
+                indexing: false,
+                clip_text: true,
+            }
+        );
+
+        publish_mobile_models(&store, models::selected_indexing_models(false, false, true));
+        assert_eq!(
+            mobile_model_readiness(&store, true, ModelFormat::Onnx),
+            all_ready
+        );
+    }
+
+    #[tokio::test]
+    async fn mobile_download_reports_progress_for_each_selected_model() {
+        let root = TempDir::new().unwrap();
+        let store = AssetStore::new(root.path());
+        publish_mobile_models(&store, Model::ALL);
+        let downloaded = |indexing, clip_text, run_pets| {
+            let store = &store;
+            let legacy_dir = root.path();
+            async move {
+                let mut models = Vec::new();
+                download_mobile_models(
+                    store,
+                    legacy_dir,
+                    indexing,
+                    clip_text,
+                    run_pets,
+                    ModelFormat::Onnx,
+                    |update| {
+                        if !models.contains(&update.model) {
+                            models.push(update.model);
+                        }
+                    },
+                )
+                .await
+                .unwrap();
+                models
+            }
+        };
+
+        assert_eq!(
+            downloaded(true, false, false).await,
+            ["face-detection", "face-embedding", "clip-image"]
+        );
+        assert_eq!(downloaded(false, true, true).await, ["clip-text"]);
+        assert_eq!(
+            downloaded(true, true, true).await,
+            [
+                "face-detection",
+                "face-embedding",
+                "clip-image",
+                "pet-face-detection",
+                "pet-body-detection",
+                "pet-face-embedding-dog",
+                "pet-face-embedding-cat",
+                "pet-body-embedding-dog",
+                "pet-body-embedding-cat",
+                "clip-text",
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn mobile_ensure_returns_only_the_requested_published_paths() {
         let root = TempDir::new().unwrap();
@@ -750,12 +990,17 @@ mod tests {
             .join("models_ente_io_mobilefacenet_opset15_onnx");
         fs::write(&retired, b"retired").unwrap();
         for model in models::selected_indexing_models(true, false, false) {
-            fs::create_dir_all(store.asset_dir(&model_asset(model))).unwrap();
-            fs::write(model_path(&store, model), b"trusted published bytes").unwrap();
-        }
-        let paths = ensure_indexing_models(&store, root.path(), true, false, false)
-            .await
+            fs::create_dir_all(store.asset_dir(&model_asset(model, ModelFormat::Onnx))).unwrap();
+            fs::write(
+                model_path(&store, model, ModelFormat::Onnx),
+                b"trusted published bytes",
+            )
             .unwrap();
+        }
+        let paths =
+            ensure_indexing_models(&store, root.path(), true, false, false, ModelFormat::Onnx)
+                .await
+                .unwrap();
         assert_eq!(
             fs::read(paths.face_detection).unwrap(),
             b"trusted published bytes"
@@ -774,7 +1019,7 @@ mod tests {
     fn mobile_clip_readiness_keeps_model_only_admission() {
         let root = TempDir::new().unwrap();
         let store = AssetStore::new(root.path());
-        let files = model_asset_spec(Model::ClipText).files;
+        let files = model_asset_spec(Model::ClipText, ModelFormat::Onnx).files;
         fs::write(
             &legacy_mobile_paths(root.path(), files[0].name)[0],
             b"model",
@@ -795,7 +1040,7 @@ mod tests {
         let root = Path::new("assets");
         let store = AssetStore::new(root);
         let paths = Model::ALL
-            .map(|model| store.asset_dir(&model_asset(model)))
+            .map(|model| store.asset_dir(&model_asset(model, ModelFormat::Onnx)))
             .to_vec();
         for (index, path) in paths.iter().enumerate() {
             assert!(path.starts_with(root));
@@ -817,13 +1062,43 @@ mod tests {
             let name = model["file_name"].as_str().unwrap();
             let size = model["size"].as_u64().unwrap();
             let sha256 = model["sha256"].as_str().unwrap();
-            let catalog_file = Model::ALL
-                .iter()
-                .flat_map(|model| model_asset_spec(*model).files)
-                .find(|file| file.name == name)
+            let url = model["url"].as_str().unwrap();
+            let (host, catalog_file) = [ModelFormat::Onnx, ModelFormat::LiteRt]
+                .into_iter()
+                .flat_map(|format| Model::ALL.map(|model| model_asset_spec(model, format)))
+                .find_map(|spec| {
+                    spec.files
+                        .iter()
+                        .find(|file| file.name == name)
+                        .map(|file| (spec.host, file))
+                })
                 .unwrap_or_else(|| panic!("{name} is missing from the Photos model catalog"));
             assert_eq!(catalog_file.size, size, "{name}");
             assert_eq!(catalog_file.sha256, sha256, "{name}");
+            assert_eq!(format!("{host}/{name}"), url, "{name}");
+        }
+    }
+
+    #[test]
+    fn litert_catalog_replaces_only_the_gpu_indexing_models_from_the_internal_host() {
+        for model in Model::ALL {
+            let onnx = model_asset_spec(model, ModelFormat::Onnx);
+            let litert = model_asset_spec(model, ModelFormat::LiteRt);
+            assert_eq!(onnx.host, PRODUCTION_MODEL_HOST);
+            let litert_key = match model {
+                Model::FaceDetection => "yolov5s_face_640_640_rawhead",
+                Model::FaceEmbedding => "mobilefacenet_prelu_fp16w",
+                Model::ClipImage => "mobileclip_s2_image_static_fp16w",
+                _ => {
+                    assert_eq!(litert.host, PRODUCTION_MODEL_HOST);
+                    assert_eq!(litert.key, onnx.key);
+                    continue;
+                }
+            };
+            assert_eq!(litert.host, INTERNAL_MODEL_HOST);
+            assert_eq!(litert.key, litert_key);
+            assert_eq!(litert.files.len(), 1);
+            assert_eq!(litert.files[0].name, format!("{litert_key}.tflite"));
         }
     }
 
@@ -881,7 +1156,7 @@ mod tests {
         let legacy = temp.path().join("models");
         fs::create_dir(&legacy).unwrap();
         for model in [Model::FaceEmbedding, Model::ClipText] {
-            for file in model_asset_spec(model).files {
+            for file in model_asset_spec(model, ModelFormat::Onnx).files {
                 create_legacy_file(&legacy, file);
             }
         }
@@ -890,8 +1165,8 @@ mod tests {
 
         assert!(migrate_desktop_models(&store, &legacy).unwrap().is_empty());
 
-        assert!(!store.is_downloaded(&model_asset(Model::ClipText)));
-        assert!(!store.is_downloaded(&model_asset(Model::FaceEmbedding)));
+        assert!(!store.is_downloaded(&model_asset(Model::ClipText, ModelFormat::Onnx)));
+        assert!(!store.is_downloaded(&model_asset(Model::FaceEmbedding, ModelFormat::Onnx)));
         assert!(!legacy.exists());
     }
 
@@ -961,12 +1236,12 @@ mod tests {
     async fn desktop_fatal_migration_error_preserves_warnings_from_earlier_model_removals() {
         let temp = TempDir::new().unwrap();
         let store = AssetStore::new(temp.path().join("assets"));
-        let earlier = model_asset(Model::FaceDetection);
-        let earlier_files = model_asset_spec(Model::FaceDetection).files;
+        let earlier = model_asset(Model::FaceDetection, ModelFormat::Onnx);
+        let earlier_files = model_asset_spec(Model::FaceDetection, ModelFormat::Onnx).files;
         fs::create_dir_all(store.asset_dir(&earlier)).unwrap();
         create_legacy_file(&store.asset_dir(&earlier), &earlier_files[0]);
-        let asset = model_asset(Model::FaceEmbedding);
-        let files = model_asset_spec(Model::FaceEmbedding).files;
+        let asset = model_asset(Model::FaceEmbedding, ModelFormat::Onnx);
+        let files = model_asset_spec(Model::FaceEmbedding, ModelFormat::Onnx).files;
         let legacy = temp.path().join("missing-legacy");
 
         let error = store

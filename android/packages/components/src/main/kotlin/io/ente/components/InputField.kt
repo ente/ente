@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -66,8 +67,8 @@ public fun InputField(
     val border =
         when {
             state != InputState.Normal -> statusColor
-            focused -> palette.hintText
-            else -> palette.faintBorder
+            focused -> palette.primary
+            else -> Color.Transparent
         }
     val textColor = if (enabled) palette.text else palette.disabledText
     val hintColor = if (enabled) palette.hintText else palette.disabledText
@@ -105,10 +106,10 @@ public fun InputField(
                     Row(
                         modifier =
                             Modifier.fillMaxWidth()
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 56.dp)
                                 .clip(shape)
                                 .background(if (enabled) palette.surface else palette.fill)
-                                .border(1.dp, border, shape)
+                                .border(2.dp, border, shape)
                                 .padding(
                                     horizontal = EnteSpacing.lg,
                                     vertical = if (singleLine) 0.dp else EnteSpacing.lg,

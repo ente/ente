@@ -2,7 +2,7 @@ import 'package:ente_components/components/divider_component.dart';
 import 'package:ente_components/src/components/menu_component_surface_style.dart';
 import 'package:ente_components/theme/radii.dart';
 import 'package:ente_components/theme/theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MenuGroupComponent extends StatelessWidget {
   const MenuGroupComponent({

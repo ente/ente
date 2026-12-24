@@ -1,7 +1,10 @@
 package testutil
 
 import (
+	"crypto/hpke"
 	"database/sql"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -260,6 +263,15 @@ func InsertUsage(t *testing.T, db *sql.DB, userID int64, storageConsumed int64) 
 	}
 }
 
+func InsertUsageWithFileCounts(t *testing.T, db *sql.DB, userID, storage, photos, locker int64) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO usage(user_id, storage_consumed, photos_file_count, locker_file_count)
+		VALUES ($1, $2, $3, $4)`, userID, storage, photos, locker)
+	if err != nil {
+		t.Fatalf("failed to insert usage for user %d: %v", userID, err)
+	}
+}
+
 func InsertSubscription(t *testing.T, db *sql.DB, fixture SubscriptionFixture) {
 	t.Helper()
 	if fixture.UserID == 0 {
@@ -344,4 +356,29 @@ func serverRootPath() string {
 		panic(serverRootErr)
 	}
 	return serverRoot
+}
+
+func PQKeyPair(t *testing.T) (hpke.PrivateKey, string) {
+	t.Helper()
+	key, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key, base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+}
+
+func OpenPQ(key hpke.PrivateKey, sealed string, info string, aad []byte) ([]byte, error) {
+	const encLength = ente.PQSealOverhead - 16
+	data, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) < encLength {
+		return nil, errors.New("sealed value is too short")
+	}
+	recipient, err := hpke.NewRecipient(data[:encLength], key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(info))
+	if err != nil {
+		return nil, err
+	}
+	return recipient.Open(aad, data[encLength:])
 }

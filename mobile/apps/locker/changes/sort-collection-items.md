@@ -1,0 +1,1 @@
+- Added sorting items in a collection by name.

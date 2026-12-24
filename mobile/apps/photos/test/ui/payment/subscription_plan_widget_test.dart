@@ -1,23 +1,21 @@
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
-import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/ui/payment/subscription_common_widgets.dart";
 import "package:photos/ui/payment/subscription_locker_sheet.dart";
 import "package:photos/ui/payment/subscription_page_scaffold.dart";
 import "package:photos/ui/payment/subscription_plan_widget.dart";
 
+import "../component_fonts.dart";
+
 void main() {
+  setUpAll(() => loadComponentFont("Outfit", ["Bold"]));
+
   testWidgets("subscription selection preserves taps and readable Continue", (
     tester,
   ) async {
-    final font = FontLoader("packages/ente_components/Outfit")
-      ..addFont(
-        rootBundle.load("packages/ente_components/fonts/Outfit-Bold.ttf"),
-      );
-    await font.load();
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

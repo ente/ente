@@ -4,8 +4,8 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
 import "package:photos/events/people_changed_event.dart";
@@ -19,6 +19,7 @@ import "package:photos/services/machine_learning/face_ml/person/person_service.d
 import 'package:photos/ui/actions/collection/collection_sharing_actions.dart';
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/notification/toast.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import 'package:photos/ui/sharing/share_person_sheet.dart';
 import "package:photos/ui/viewer/gallery/gallery_app_bar_actions.dart";
 import "package:photos/ui/viewer/gallery/gallery_app_bar_config.dart";
@@ -287,10 +288,7 @@ class _AppBarWidgetState extends State<PeopleAppBar> {
       actions.add(
         IconButtonComponent(
           key: shareButtonKey,
-          icon: HugeIcon(
-            icon: HugeIcons.strokeRoundedShare08,
-            color: foregroundColor,
-          ),
+          icon: HugeIcon(icon: sharePlatformHugeIcon, color: foregroundColor),
           variant: onCover
               ? IconButtonComponentVariant.unfilled
               : IconButtonComponentVariant.primary,

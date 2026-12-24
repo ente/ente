@@ -1,21 +1,22 @@
 import "dart:io" show File;
-import "dart:math" show max;
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
+import "package:flutter_rust_bridge/flutter_rust_bridge.dart" show Int64List;
 import 'package:logging/logging.dart';
 import "package:path_provider/path_provider.dart";
+import "package:photos/db/ml/clip_vector_db.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/similar_files.dart";
 import "package:photos/services/favorites_service.dart";
-import "package:photos/services/machine_learning/ml_computer.dart";
-import "package:photos/services/machine_learning/ml_result.dart";
 import "package:photos/services/search_service.dart";
+import "package:photos/src/rust/api/ml_db_api.dart" as rust;
 import "package:photos/utils/cache_util.dart";
 
 class SimilarImagesService {
+  static const double closeDistanceThreshold = 0.001;
   static const double _groupedClipEmbeddingLossRefreshRatio = 0.05;
 
   final _logger = Logger("SimilarImagesService");
@@ -67,40 +68,27 @@ class SimilarImagesService {
       await SearchService.instance.getAllFilesForSearch(),
     );
     final allFileIdsToFile = <int, EnteFile>{};
-    final fileIDs = <int>[];
+    final candidates = <rust.Candidate>[];
     for (final file in allFiles) {
       if (file.uploadedFileID != null &&
           file.isOwner &&
           !file.isVideo &&
           clipIndexedFileIDs.contains(file.uploadedFileID!)) {
         allFileIdsToFile[file.uploadedFileID!] = file;
-        fileIDs.add(file.uploadedFileID!);
+        candidates.add(
+          rust.Candidate(
+            fileId: file.uploadedFileID!,
+            createdAtMicros: file.creationTime ?? 0,
+          ),
+        );
       }
     }
     w?.log("getAllFilesForSearch");
 
-    final fileIDToPersonIDs = <int, Set<String>>{};
-    final dbPersonClusterInfo = await mlDataDB.getPersonToClusterIdToFaceIds();
-    for (final personID in dbPersonClusterInfo.keys) {
-      final clusterInfo = dbPersonClusterInfo[personID]!;
-      for (final faceIDs in clusterInfo.values) {
-        for (final faceID in faceIDs) {
-          final fileID = getFileIdFromFaceId<int>(faceID);
-          if (allFileIdsToFile.containsKey(fileID)) {
-            fileIDToPersonIDs
-                .putIfAbsent(fileID, () => <String>{})
-                .add(personID);
-          }
-        }
-      }
-    }
-    w?.log("getFileIDToPersonIDs");
-
     if (forceRefresh) {
       return _performFullSearch(
-        fileIDs,
+        candidates,
         allFileIdsToFile,
-        fileIDToPersonIDs,
         distanceThreshold,
         exact,
       );
@@ -118,7 +106,7 @@ class SimilarImagesService {
     bool needsFullRefresh = false;
     if (cachedData != null) {
       final Set<int> cachedFileIDs = cachedData.allCheckedFileIDs;
-      final currentFileIDs = fileIDs.toSet();
+      final currentFileIDs = allFileIdsToFile.keys.toSet();
 
       if (cachedData.version != SimilarFilesCache.currentVersion ||
           cachedData.distanceThreshold != distanceThreshold ||
@@ -171,18 +159,16 @@ class SimilarImagesService {
 
     if (cachedData == null || needsFullRefresh) {
       return _performFullSearch(
-        fileIDs,
+        candidates,
         allFileIdsToFile,
-        fileIDToPersonIDs,
         distanceThreshold,
         exact,
       );
     } else {
       return await _performIncrementalUpdate(
         cachedData,
-        fileIDs,
+        candidates,
         allFileIdsToFile,
-        fileIDToPersonIDs,
         distanceThreshold,
         exact,
       );
@@ -191,16 +177,23 @@ class SimilarImagesService {
 
   Future<List<SimilarFiles>> _performIncrementalUpdate(
     SimilarFilesCache cachedData,
-    List<int> currentFileIDs,
+    List<rust.Candidate> candidates,
     Map<int, EnteFile> allFileIdsToFile,
-    Map<int, Set<String>> fileIDToPersonIDs,
     double distanceThreshold,
     bool exact,
   ) async {
     _logger.info("Performing incremental update for similar files");
-    final existingGroups = await cachedData.similarFilesList();
     final cachedFileIDs = cachedData.allCheckedFileIDs;
-    final currentFileIDsSet = currentFileIDs.toSet();
+    final currentFileIDsSet = allFileIdsToFile.keys.toSet();
+    if (_closeGroupLostFile(cachedData, currentFileIDsSet)) {
+      return _performFullSearch(
+        candidates,
+        allFileIdsToFile,
+        distanceThreshold,
+        exact,
+      );
+    }
+    final existingGroups = await cachedData.similarFilesList();
     final deletedFiles = cachedFileIDs.difference(currentFileIDsSet);
 
     if (deletedFiles.isNotEmpty) {
@@ -232,202 +225,97 @@ class SimilarImagesService {
       return existingGroups;
     }
 
-    final newFileMatches = await MLComputer.instance.bulkVectorSearchWithKeys(
-      newFileIDs.toList(),
+    final extended = await ClipVectorDB.instance.extendSimilarGroups(
+      candidates,
+      groups: [
+        for (final group in existingGroups)
+          rust.Group(
+            fileIds: Int64List.fromList(group.fileIds.toList()),
+            furthestDistance: group.furthestDistance,
+          ),
+      ],
+      checkedFileIDs: cachedFileIDs,
       maxDistance: distanceThreshold,
       exact: exact,
     );
-
-    final groupedFileIDs = existingGroups
-        .expand((group) => group.fileIds)
-        .toSet();
-    for (final entry in newFileMatches.entries) {
-      final newFileID = entry.key;
-      if (!allFileIdsToFile.containsKey(newFileID)) continue;
-      final newFilePersonIDs = fileIDToPersonIDs[newFileID] ?? <String>{};
-      for (final (otherFileID, distance) in entry.value) {
-        if (otherFileID == newFileID) continue;
-        if (distance > distanceThreshold) break;
-        if (cachedFileIDs.contains(otherFileID) &&
-            !groupedFileIDs.contains(otherFileID) &&
-            allFileIdsToFile.containsKey(otherFileID) &&
-            setsAreEqual(
-              newFilePersonIDs,
-              fileIDToPersonIDs[otherFileID] ?? <String>{},
-            )) {
-          return _performFullSearch(
-            currentFileIDs,
-            allFileIdsToFile,
-            fileIDToPersonIDs,
-            distanceThreshold,
-            exact,
-          );
-        }
-      }
-    }
-
-    final unassignedNewFiles = <int, List<(int, double)>>{};
-    for (final entry in newFileMatches.entries) {
-      final newFileID = entry.key;
-      final newFile = allFileIdsToFile[newFileID];
-      if (newFile == null) continue;
-      final newFilePersonIDs = fileIDToPersonIDs[newFileID] ?? <String>{};
-      bool assigned = false;
-      for (final (otherFileID, distance) in entry.value) {
-        if (otherFileID == newFileID) continue;
-        if (distance > distanceThreshold) break;
-        for (final group in existingGroups) {
-          if (group.fileIds.contains(otherFileID)) {
-            final otherPersonIDs = fileIDToPersonIDs[otherFileID] ?? <String>{};
-            if (setsAreEqual(newFilePersonIDs, otherPersonIDs)) {
-              group.addFile(newFile);
-              group.furthestDistance = max(group.furthestDistance, distance);
-              group.files.sort((a, b) {
-                if (FavoritesService.instance.isFavoriteCache(a)) {
-                  return -1;
-                } else if (FavoritesService.instance.isFavoriteCache(b)) {
-                  return 1;
-                }
-                final sizeComparison = (b.fileSize ?? 0).compareTo(
-                  a.fileSize ?? 0,
-                );
-                if (sizeComparison != 0) return sizeComparison;
-                return a.displayName.compareTo(b.displayName);
-              });
-              assigned = true;
-              break;
-            }
-          }
-        }
-        if (assigned) break;
-      }
-      if (!assigned) {
-        unassignedNewFiles[newFileID] = entry.value;
-      }
-    }
-
-    if (unassignedNewFiles.isNotEmpty) {
-      final alreadyUsedNewFiles = <int>{};
-      for (final entry in unassignedNewFiles.entries) {
-        final newFileID = entry.key;
-        if (alreadyUsedNewFiles.contains(newFileID)) continue;
-        final newFile = allFileIdsToFile[newFileID];
-        if (newFile == null) continue;
-        final newFilePersonIDs = fileIDToPersonIDs[newFileID] ?? <String>{};
-        final similarNewFiles = <EnteFile>[];
-        double furthestDistance = 0.0;
-        for (final (otherFileID, distance) in entry.value) {
-          if (otherFileID == newFileID) continue;
-          if (!unassignedNewFiles.containsKey(otherFileID)) continue;
-          if (alreadyUsedNewFiles.contains(otherFileID)) continue;
-          if (distance > distanceThreshold) break;
-          final otherFile = allFileIdsToFile[otherFileID];
-          if (otherFile == null) continue;
-          final otherPersonIDs = fileIDToPersonIDs[otherFileID] ?? <String>{};
-          if (!setsAreEqual(newFilePersonIDs, otherPersonIDs)) continue;
-          similarNewFiles.add(otherFile);
-          alreadyUsedNewFiles.add(otherFileID);
-          furthestDistance = max(furthestDistance, distance);
-        }
-        if (similarNewFiles.isNotEmpty) {
-          similarNewFiles.add(newFile);
-          alreadyUsedNewFiles.add(newFileID);
-          similarNewFiles.sort((a, b) {
-            if (FavoritesService.instance.isFavoriteCache(a)) {
-              return -1;
-            } else if (FavoritesService.instance.isFavoriteCache(b)) {
-              return 1;
-            }
-            final sizeComparison = (b.fileSize ?? 0).compareTo(a.fileSize ?? 0);
-            if (sizeComparison != 0) return sizeComparison;
-            return a.displayName.compareTo(b.displayName);
-          });
-          existingGroups.add(SimilarFiles(similarNewFiles, furthestDistance));
-        }
-      }
-    }
+    final groups = _similarFiles(extended.groups, allFileIdsToFile);
     await _cacheSimilarFiles(
-      existingGroups,
+      groups,
       currentFileIDsSet,
       distanceThreshold,
       exact,
-      cachedData.cachedTime,
+      extended.regrouped
+          ? DateTime.now().millisecondsSinceEpoch
+          : cachedData.cachedTime,
     );
+    return groups;
+  }
 
-    return existingGroups;
+  bool _closeGroupLostFile(
+    SimilarFilesCache cachedData,
+    Set<int> currentFileIDs,
+  ) {
+    return cachedData
+        .fileIDGroupsWithin(closeDistanceThreshold)
+        .any(
+          (fileIDs) =>
+              fileIDs.any(currentFileIDs.contains) &&
+              !currentFileIDs.containsAll(fileIDs),
+        );
   }
 
   Future<List<SimilarFiles>> _performFullSearch(
-    List<int> fileIDs,
+    List<rust.Candidate> candidates,
     Map<int, EnteFile> allFileIdsToFile,
-    Map<int, Set<String>> fileIDToPersonIDs,
     double distanceThreshold,
     bool exact,
   ) async {
     _logger.info("Performing full search for similar files");
     final w = (kDebugMode ? EnteWatch('getSimilarFiles') : null)?..start();
-    final fileMatches = await MLComputer.instance.bulkVectorSearchWithKeys(
-      fileIDs,
+    final groups = await ClipVectorDB.instance.similarGroups(
+      candidates,
       maxDistance: distanceThreshold,
       exact: exact,
     );
-    w?.log("bulkSearchVectors");
+    w?.log("similarGroups");
 
-    final alreadyUsedFileIDs = <int>{};
-    final allSimilarFiles = <SimilarFiles>[];
-    for (final entry in fileMatches.entries) {
-      final fileID = entry.key;
-      if (alreadyUsedFileIDs.contains(fileID)) continue;
-      final firstLoopFile = allFileIdsToFile[fileID];
-      if (firstLoopFile == null || firstLoopFile.uploadedFileID == null) {
-        continue;
-      }
-      final similarFilesList = <EnteFile>[];
-      final personIDs = fileIDToPersonIDs[fileID] ?? <String>{};
-      double furthestDistance = 0.0;
-      for (final (otherFileID, distance) in entry.value) {
-        if (otherFileID == fileID) continue;
-        if (alreadyUsedFileIDs.contains(otherFileID)) continue;
-        if (distance > distanceThreshold) break;
-        final otherFile = allFileIdsToFile[otherFileID];
-        if (otherFile == null || otherFile.uploadedFileID == null) {
-          continue;
-        }
-        final otherPersonIDs = fileIDToPersonIDs[otherFileID] ?? <String>{};
-        if (!setsAreEqual(personIDs, otherPersonIDs)) continue;
-        similarFilesList.add(otherFile);
-        furthestDistance = max(furthestDistance, distance);
-        alreadyUsedFileIDs.add(otherFileID);
-      }
-      if (similarFilesList.isNotEmpty) {
-        similarFilesList.add(firstLoopFile);
-        for (final file in similarFilesList) {
-          alreadyUsedFileIDs.add(file.uploadedFileID!);
-        }
-        similarFilesList.sort((a, b) {
-          if (FavoritesService.instance.isFavoriteCache(a)) {
-            return -1;
-          } else if (FavoritesService.instance.isFavoriteCache(b)) {
-            return 1;
-          }
-          final sizeComparison = (b.fileSize ?? 0).compareTo(a.fileSize ?? 0);
-          if (sizeComparison != 0) return sizeComparison;
-          return a.displayName.compareTo(b.displayName);
-        });
-        final similarFiles = SimilarFiles(similarFilesList, furthestDistance);
-        allSimilarFiles.add(similarFiles);
-      }
-    }
-    w?.log("going through files");
-
+    final allSimilarFiles = _similarFiles(groups, allFileIdsToFile);
     await _cacheSimilarFiles(
       allSimilarFiles,
-      fileIDs.toSet(),
+      allFileIdsToFile.keys.toSet(),
       distanceThreshold,
       exact,
       DateTime.now().millisecondsSinceEpoch,
     );
     return allSimilarFiles;
+  }
+
+  List<SimilarFiles> _similarFiles(
+    List<rust.Group> groups,
+    Map<int, EnteFile> allFileIdsToFile,
+  ) {
+    return [
+      for (final group in groups)
+        SimilarFiles(
+          _sortGroupFiles([
+            for (final fileID in group.fileIds.inner) ?allFileIdsToFile[fileID],
+          ]),
+          group.furthestDistance,
+        ),
+    ];
+  }
+
+  List<EnteFile> _sortGroupFiles(List<EnteFile> files) {
+    return files..sort((a, b) {
+      if (FavoritesService.instance.isFavoriteCache(a)) {
+        return -1;
+      } else if (FavoritesService.instance.isFavoriteCache(b)) {
+        return 1;
+      }
+      final sizeComparison = (b.fileSize ?? 0).compareTo(a.fileSize ?? 0);
+      if (sizeComparison != 0) return sizeComparison;
+      return a.displayName.compareTo(b.displayName);
+    });
   }
 
   Future<String> _getCachePath() async {
@@ -482,8 +370,4 @@ class SimilarImagesService {
       rethrow;
     }
   }
-}
-
-bool setsAreEqual(Set<String> set1, Set<String> set2) {
-  return set1.length == set2.length && set1.containsAll(set2);
 }

@@ -4,19 +4,14 @@ import 'package:ente_accounts/widgets/account_app_bar_logo.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/buttons/dynamic_fab.dart';
 import 'package:ente_ui/theme/ente_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pinput/pinput.dart';
 
 class TwoFactorAuthenticationPage extends StatefulWidget {
-  final String sessionID;
-  final Uint8List? keyEncryptionKey;
+  final LoginChallenge challenge;
 
-  const TwoFactorAuthenticationPage(
-    this.sessionID, {
-    this.keyEncryptionKey,
-    super.key,
-  });
+  const TwoFactorAuthenticationPage(this.challenge, {super.key});
 
   @override
   State<TwoFactorAuthenticationPage> createState() =>
@@ -155,6 +150,7 @@ class _TwoFactorAuthenticationPageState
               const SizedBox(height: 32),
               Pinput(
                 length: 6,
+                enableInteractiveSelection: false,
                 controller: _pinController,
                 autofocus: true,
                 keyboardType: TextInputType.number,
@@ -179,7 +175,7 @@ class _TwoFactorAuthenticationPageState
                   onTap: () {
                     UserService.instance.recoverTwoFactor(
                       context,
-                      widget.sessionID,
+                      widget.challenge,
                       TwoFactorType.totp,
                     );
                   },
@@ -204,11 +200,6 @@ class _TwoFactorAuthenticationPageState
   }
 
   Future<void> _verifyTwoFactorCode(String code) async {
-    await UserService.instance.verifyTwoFactor(
-      context,
-      widget.sessionID,
-      code,
-      keyEncryptionKey: widget.keyEncryptionKey,
-    );
+    await UserService.instance.verifyTwoFactor(context, widget.challenge, code);
   }
 }

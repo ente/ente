@@ -70,8 +70,9 @@ import {
 } from "styles/colors";
 import { spaceTouchTargetSize } from "styles/touch-targets";
 import { firstNameFrom } from "utils/display";
+import { friendNotReadyMessage } from "utils/friend-errors";
 import { clampSpaceMessageText } from "utils/message-limits";
-import { spacePostDeletedEvent } from "utils/post-events";
+import { spacePostMediaChangedEvent } from "utils/post-events";
 import { postQuoteErrorState, postQuoteKey } from "utils/post-quote";
 
 const green = "#08C225";
@@ -1612,7 +1613,7 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
         React.useState<MessageContextMenuState | null>(null);
     const [reactionPickerMessage, setReactionPickerMessage] =
         React.useState<MessageContextMenuState | null>(null);
-    const [reactionError, setReactionError] = React.useState(false);
+    const [actionError, setActionError] = React.useState<string>();
     const [replyingTo, setReplyingTo] = React.useState<SpaceMessage | null>(
         null,
     );
@@ -1675,14 +1676,14 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
         invalidatePreviews();
         window.addEventListener("focus", invalidatePreviews);
         window.addEventListener("online", invalidatePreviews);
-        window.addEventListener(spacePostDeletedEvent, invalidatePreviews);
+        window.addEventListener(spacePostMediaChangedEvent, invalidatePreviews);
         document.addEventListener("visibilitychange", onVisibilityChange);
         return () => {
             cancelPreviewLoads();
             window.removeEventListener("focus", invalidatePreviews);
             window.removeEventListener("online", invalidatePreviews);
             window.removeEventListener(
-                spacePostDeletedEvent,
+                spacePostMediaChangedEvent,
                 invalidatePreviews,
             );
             document.removeEventListener(
@@ -1776,6 +1777,7 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
         smoothNextMessageScrollRef.current = true;
         setSendPhase("sending");
         setActionStatus("Sending message");
+        setActionError(undefined);
         setMessageText("");
         setReplyingTo(null);
         const sendPromise = repliedMessage
@@ -1797,6 +1799,11 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
                 setActionStatus(
                     "Couldn't send message. Your draft has been restored. Try again.",
                 );
+                const notReady = friendNotReadyMessage(
+                    error,
+                    selectedFriend.username,
+                );
+                if (notReady) setActionError(notReady);
             });
     };
 
@@ -1875,9 +1882,14 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
     };
 
     const reactToMessage = (message: SpaceMessage, emoji: string) => {
-        if (!canInteract || isCurrentProfileMessage(message, profile)) return;
+        if (
+            !selectedFriend ||
+            !canInteract ||
+            isCurrentProfileMessage(message, profile)
+        )
+            return;
         closeMessageActions();
-        setReactionError(false);
+        setActionError(undefined);
         const current = messageByID.get(message.id) ?? message;
         const reaction = current.reaction == emoji ? undefined : emoji;
         void onSetMessageReaction(message.id, reaction)
@@ -1890,7 +1902,10 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
             })
             .catch((error: unknown) => {
                 log.error("Failed to update message reaction", error);
-                setReactionError(true);
+                setActionError(
+                    friendNotReadyMessage(error, selectedFriend.username) ??
+                        "Couldn’t update your reaction. Try again.",
+                );
             });
     };
 
@@ -2002,7 +2017,7 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
         setReplyingTo(null);
         setMessageContextMenu(null);
         setReactionPickerMessage(null);
-        setReactionError(false);
+        setActionError(undefined);
         setMessageText("");
         stickToThreadBottomRef.current = true;
         smoothNextMessageScrollRef.current = false;
@@ -2112,10 +2127,10 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
                     }}
                 />
             )}
-            {reactionError && (
+            {actionError && (
                 <SpaceActionToast
                     animateEntrance
-                    closeLabel="Dismiss reaction error"
+                    closeLabel="Dismiss error"
                     icon={
                         <HugeiconsIcon
                             icon={Cancel01Icon}
@@ -2123,8 +2138,12 @@ export const MessagesScreen: React.FC<MessagesScreenProps> = ({
                             color={dangerColor}
                         />
                     }
-                    message="Couldn’t update your reaction. Try again."
-                    onClose={() => setReactionError(false)}
+                    message={
+                        <Box sx={{ py: "6px", whiteSpace: "normal" }}>
+                            {actionError}
+                        </Box>
+                    }
+                    onClose={() => setActionError(undefined)}
                     zIndex={1600}
                 />
             )}

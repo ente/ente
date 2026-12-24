@@ -9,6 +9,9 @@ members = [
     "bindings/frb/log",
     "bindings/frb/photos",
     "bindings/napi/photos",
+    "bindings/uniffi/accounts",
+    "bindings/uniffi/auth-autofill",
+    "bindings/uniffi/auth-watch",
     "bindings/uniffi/cast",
     "bindings/uniffi/ensu",
     "bindings/uniffi/log",
@@ -21,6 +24,7 @@ members = [
     "bindings/wasm/locker",
     "bindings/wasm/paste",
     "bindings/wasm/photobook",
+    "bindings/wasm/photobook-layout",
     "bindings/wasm/photos",
     "bindings/wasm/prelogin",
     "bindings/wasm/space",
@@ -38,6 +42,7 @@ members = [
     "crates/legacy",
     "crates/live-photo",
     "crates/location",
+    "crates/lock",
     "crates/locker",
     "crates/ml",
     "crates/paste",
@@ -56,6 +61,7 @@ edition = "2024"
 
 [workspace.dependencies]
 anyhow = "1.0.104"
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 chrono = { version = "0.4.45", default-features = false }
 clap = "4.6.7"
 clap_complete = "4.6.11"
@@ -77,10 +83,11 @@ ente-image = { path = "crates/image" }
 ente-legacy = { path = "crates/legacy" }
 ente-live-photo = { path = "crates/live-photo" }
 ente-location = { path = "crates/location" }
+ente-lock = { path = "crates/lock" }
 ente-locker = { path = "crates/locker" }
 ente-ml = { path = "crates/ml" }
 ente-paste = { path = "crates/paste" }
-ente-photobook = { path = "crates/photobook" }
+ente-photobook = { path = "crates/photobook", default-features = false }
 ente-photos = { path = "crates/photos" }
 ente-photos-export = { path = "crates/photos-export" }
 ente-space = { path = "crates/space" }
@@ -103,6 +110,7 @@ image = "0.25.10"
 jpeg-encoder = "0.7.1"
 js-sys = "0.3.102"
 keyring = { version = "3.6.3", default-features = false }
+libc = "0.2.191"
 log = "0.4.34"
 md-5 = "0.11.0"
 mockito = "1.7.2"
@@ -113,12 +121,12 @@ ort-sys = { version = "=2.0.0-rc.15", default-features = false }
 quick-xml = "0.42.0"
 rayon = "1.12.0"
 regex = "1.13.1"
-reqwest = { version = "0.12.28", default-features = false }
-rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 same-file = "1.0.6"
 serde = { version = "1.0.229", features = ["derive"] }
 serde-wasm-bindgen = "0.6.5"
-serde_json = "1.0.151"
+serde_json = "1.0.157"
 sha1 = "0.11.0"
 sha2 = "0.11.0"
 srp = { version = "0.7.0-rc.3", default-features = false }
@@ -129,9 +137,9 @@ thiserror = "2.0.21"
 tokio = "1.53.1"
 tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 unicode-normalization = "0.1.25"
-uniffi = { version = "=0.32.2" }
-uniffi_bindgen = { version = "=0.32.2", default-features = false, features = ["cargo-metadata"] }
-url = "2.5.8"
+uniffi = { version = "=0.33.0" }
+uniffi_bindgen = { version = "=0.33.0", default-features = false, features = ["cargo-metadata"] }
+url = "2.5.9"
 urlencoding = "2.1.3"
 uuid = "1.26.1"
 wasm-bindgen = "0.2.125"
@@ -185,4 +193,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.ente-vecdb]
+opt-level = 3
+
+# rav1d's debug borrow checks capture a backtrace per buffer borrow, so an AVIF decode takes hours.
+[profile.dev.package.rav1d]
+debug-assertions = false
 opt-level = 3

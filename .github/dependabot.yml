@@ -42,9 +42,6 @@ updates:
         versions: [">=2.0.0"]
       - dependency-name: "@types/react-window"
         versions: [">=2.0.0"]
-      # Remove after replacing the redirectToCheckout API used by Payments.
-      - dependency-name: "@stripe/stripe-js"
-        versions: [">=9.17.0"]
       # Remove after migrating Ensu's inference API usage.
       - dependency-name: "@wllama/wllama"
         versions: [">=3.6.1"]

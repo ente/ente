@@ -6,11 +6,11 @@ import "package:app_links/app_links.dart";
 import "package:ente_crypto/ente_crypto.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:flutter_local_notifications/flutter_local_notifications.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:media_extension/media_extension_action_types.dart";
 import "package:move_to_background/move_to_background.dart";
 import "package:package_info_plus/package_info_plus.dart";
@@ -53,9 +53,9 @@ import "package:photos/services/people_home_widget_service.dart";
 import "package:photos/services/sync/diff_fetcher.dart";
 import "package:photos/services/sync/local_sync_service.dart";
 import "package:photos/services/sync/remote_sync_service.dart";
-import "package:photos/services/update_service.dart";
 import "package:photos/states/user_details_state.dart";
 import "package:photos/theme/ente_theme.dart";
+import "package:photos/ui/account/recovery_key_page.dart";
 import "package:photos/ui/collections/collection_action_sheet.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
@@ -70,7 +70,7 @@ import "package:photos/ui/home/home_bottom_nav_bar.dart";
 import "package:photos/ui/home/home_gallery_widget.dart";
 import "package:photos/ui/home/landing_page_widget.dart";
 import "package:photos/ui/home/loading_photos_widget.dart";
-import "package:photos/ui/notification/update/change_log_page.dart";
+import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/rewind/entry/rewind_entry.dart";
 import "package:photos/ui/rituals/ritual_camera_page.dart";
 import "package:photos/ui/rituals/ritual_page.dart";
@@ -119,7 +119,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _mediaViewFallbackNavigationScheduled = false;
   bool _personSyncTriggered = false;
   bool _collectionsSyncTriggered = false;
-  bool _isShowingChangeLog = false;
+  bool _isLoadingPhotosOpen = false;
   bool _startWithoutAccount = localSettings.isLocalGalleryOnboardingPending;
   final isOnSearchTabNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _isAlbumsSearchActiveNotifier = ValueNotifier<bool>(
@@ -153,29 +153,16 @@ class _HomeWidgetState extends State<HomeWidget> {
 
   List<int> get _tabIndices => homeTabIndices(showFeed: !isLocalGalleryMode);
 
-  void _startWithoutAccountFlow() {
-    setState(() {
-      _startWithoutAccount = true;
-    });
-  }
-
-  void _handleMissingRecoveryKey() {
+  void _handleRecoveryKey() {
     final config = Configuration.instance;
-    if (!config.hasConfiguredAccount()) {
-      return;
-    }
-    final keyAttributes = config.getKeyAttributes();
-    if (keyAttributes == null) {
-      return;
-    }
-    final encryptedRecoveryKey =
-        keyAttributes.recoveryKeyEncryptedWithMasterKey;
-    final recoveryKeyNonce = keyAttributes.recoveryKeyDecryptionNonce;
-    if (encryptedRecoveryKey == null ||
-        encryptedRecoveryKey.isEmpty ||
-        recoveryKeyNonce == null ||
-        recoveryKeyNonce.isEmpty) {
+    if (config.isMissingRecoveryKey) {
       Bus.instance.fire(TriggerLogoutEvent());
+    } else if (config.shouldShowRecoveryKey &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      RecoveryKeyPage.showForSignup(
+        context,
+        CryptoUtil.bin2hex(config.getRecoveryKey()),
+      );
     }
   }
 
@@ -238,7 +225,7 @@ class _HomeWidgetState extends State<HomeWidget> {
       _startWithoutAccount = false;
       unawaited(localSettings.setLocalGalleryOnboardingPending(false));
       setState(() {});
-      _handleMissingRecoveryKey();
+      _handleRecoveryKey();
       if (!isLocalGalleryMode) {
         flagService.flags;
       }
@@ -250,6 +237,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     });
     _loggedOutEvent = Bus.instance.on<UserLoggedOutEvent>().listen((event) {
       _logger.info('logged out, selectTab index to 0');
+      _scaffoldKey.currentState?.closeDrawer();
       _selectedTabIndex = 0;
       _selectedTabIndexNotifier.value = 0;
       isOnSearchTabNotifier.value = false;
@@ -282,7 +270,6 @@ class _HomeWidgetState extends State<HomeWidget> {
                 ),
               );
             });
-            _scheduleChangeLogCheck(delay: const Duration(milliseconds: 250));
           }
         });
     _firstImportEvent = Bus.instance.on<SyncStatusUpdate>().listen((
@@ -326,7 +313,6 @@ class _HomeWidgetState extends State<HomeWidget> {
     _initDeepLinkSubscriptionForPublicAlbums();
 
     _initMediaShareSubscription();
-    _scheduleChangeLogCheck(delay: const Duration(seconds: 1));
 
     if (Platform.isAndroid &&
         !localSettings.hasConfiguredInAppLinkPermissions() &&
@@ -362,9 +348,8 @@ class _HomeWidgetState extends State<HomeWidget> {
       MemoryShareService.instance.listMemoryShares().ignore();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _handleMissingRecoveryKey();
-      }
+      if (!mounted) return;
+      _handleRecoveryKey();
     });
   }
 
@@ -375,16 +360,6 @@ class _HomeWidgetState extends State<HomeWidget> {
     await AlbumHomeWidgetService.instance.checkPendingAlbumsSync();
     await PeopleHomeWidgetService.instance.checkPendingPeopleSync();
     await MemoryHomeWidgetService.instance.checkPendingMemorySync();
-  }
-
-  void _scheduleChangeLogCheck({required Duration delay}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(delay, () {
-        if (mounted) {
-          showChangeLog(context);
-        }
-      });
-    });
   }
 
   final Map<Uri, (bool, int)> _linkedPublicAlbums = {};
@@ -483,11 +458,7 @@ class _HomeWidgetState extends State<HomeWidget> {
 
                         if (!mounted) return;
                         final List<EnteFile> sharedFiles = await _diffFetcher
-                            .getPublicFiles(
-                              context,
-                              collection.id,
-                              collection.pubMagicMetadata.asc ?? false,
-                            );
+                            .getPublicFiles(context, collection.id);
                         await dialog.hide();
                         if (!mounted || _isGuestViewActive) return;
                         Navigator.of(context).pop();
@@ -519,7 +490,6 @@ class _HomeWidgetState extends State<HomeWidget> {
         final List<EnteFile> sharedFiles = await _diffFetcher.getPublicFiles(
           context,
           collection.id,
-          collection.pubMagicMetadata.asc ?? false,
         );
         await dialog.hide();
 
@@ -742,12 +712,15 @@ class _HomeWidgetState extends State<HomeWidget> {
       return;
     }
 
-    if (value.isEmpty || !mounted || _isGuestViewActive) {
+    final sharedFiles = value
+        .where((file) => file.type != SharedMediaType.url)
+        .toList();
+    if (sharedFiles.isEmpty || !mounted || _isGuestViewActive) {
       return;
     }
 
     setState(() {
-      _sharedFiles = value;
+      _sharedFiles = sharedFiles;
       _shouldRenderCreateCollectionSheet = true;
     });
   }
@@ -767,7 +740,11 @@ class _HomeWidgetState extends State<HomeWidget> {
       if (!mounted || _isGuestViewActive) return false;
     }
 
-    AppLifecycleService.instance.setMediaExtensionAction(mediaExtensionAction);
+    AppLifecycleService.instance.setMediaExtensionAction(
+      mediaExtensionAction.action == IntentAction.view && !isMediaView
+          ? MediaExtentionAction(action: IntentAction.main)
+          : mediaExtensionAction,
+    );
     return isMediaView;
   }
 
@@ -874,6 +851,10 @@ class _HomeWidgetState extends State<HomeWidget> {
         Configuration.instance.hasConfiguredAccount() &&
         !isLocalGalleryMode &&
         _shouldShowPermissionWidget();
+    final isOnLocalGalleryPermissionScreen =
+        !Configuration.instance.hasConfiguredAccount() &&
+        _startWithoutAccount &&
+        (!isLocalGalleryMode || _shouldShowPermissionWidget());
     return UserDetailsStateWidget(
       child: PopScope(
         canPop: false,
@@ -933,7 +914,11 @@ class _HomeWidgetState extends State<HomeWidget> {
           drawerEnableOpenDragGesture: false,
           drawer: enableDrawer
               ? ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 430),
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width < 600
+                        ? double.infinity
+                        : 430,
+                  ),
                   child: Drawer(
                     width: double.infinity,
                     shape: const RoundedRectangleBorder(),
@@ -950,10 +935,12 @@ class _HomeWidgetState extends State<HomeWidget> {
           },
           body: Stack(
             children: [
-              Builder(
-                builder: (context) {
-                  return _getBody(context);
-                },
+              _TickerModeWhileRouteIsCurrent(
+                child: Builder(
+                  builder: (context) {
+                    return _getBody(context);
+                  },
+                ),
               ),
               if (isChristmasPeriod())
                 ValueListenableBuilder<double>(
@@ -988,7 +975,9 @@ class _HomeWidgetState extends State<HomeWidget> {
           ),
 
           // Keep an AppBar so the status bar color follows the current screen.
-          appBar: isOnOnlineGrantPermissionScreen
+          appBar:
+              isOnOnlineGrantPermissionScreen ||
+                  isOnLocalGalleryPermissionScreen
               ? null
               : PreferredSize(
                   preferredSize: const Size.fromHeight(0),
@@ -1037,6 +1026,7 @@ class _HomeWidgetState extends State<HomeWidget> {
     final bool localGalleryMode = isLocalGalleryMode;
     final tabIndices = _tabIndices;
     if (!Configuration.instance.hasConfiguredAccount()) {
+      _isLoadingPhotosOpen = false;
       _closeDrawerIfOpen();
       final shouldBootstrapLocalGalleryEntryFlow =
           _startWithoutAccount && !localGalleryMode;
@@ -1055,9 +1045,7 @@ class _HomeWidgetState extends State<HomeWidget> {
         return const GrantPermissionsWidget(startWithoutAccount: true);
       }
       if (!shouldUseLocalGalleryEntryFlow) {
-        return LandingPageWidget(
-          onStartWithoutAccount: _startWithoutAccountFlow,
-        );
+        return const LandingPageWidget();
       }
     }
     _ensurePersonSync();
@@ -1067,7 +1055,8 @@ class _HomeWidgetState extends State<HomeWidget> {
       return const GrantPermissionsWidget();
     }
     if (_shouldShowLoadingWidget()) {
-      return const LoadingPhotosWidget();
+      _isLoadingPhotosOpen = true;
+      return LoadingPhotosWidget(onDone: _closeLoadingPhotos);
     }
     if (_sharedFiles != null &&
         _sharedFiles!.isNotEmpty &&
@@ -1117,10 +1106,10 @@ class _HomeWidgetState extends State<HomeWidget> {
                       openDrawer: Scaffold.of(context).openDrawer,
                       physics: isPageScrollLocked
                           ? const NeverScrollableScrollPhysics()
-                          : const BouncingScrollPhysics(),
+                          : const NoLeftBounceScrollPhysics(),
                       children: [
-                        _buildTabHeroMode(0, selectedTabIndex, child!),
-                        _buildTabHeroMode(
+                        _buildTab(0, selectedTabIndex, child!),
+                        _buildTab(
                           1,
                           selectedTabIndex,
                           AlbumsTab(
@@ -1133,8 +1122,8 @@ class _HomeWidgetState extends State<HomeWidget> {
                           ),
                         ),
                         if (!localGalleryMode)
-                          _buildTabHeroMode(2, selectedTabIndex, _feedTab),
-                        _buildTabHeroMode(
+                          _buildTab(2, selectedTabIndex, _feedTab),
+                        _buildTab(
                           3,
                           selectedTabIndex,
                           SearchTab(
@@ -1193,6 +1182,13 @@ class _HomeWidgetState extends State<HomeWidget> {
             );
           },
         ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: MediaQuery.systemGestureInsetsOf(context).bottom,
+          child: const AbsorbPointer(child: SizedBox.expand()),
+        ),
         Align(
           alignment: Alignment.bottomCenter,
           child: ValueListenableBuilder(
@@ -1217,9 +1213,13 @@ class _HomeWidgetState extends State<HomeWidget> {
     );
   }
 
-  Widget _buildTabHeroMode(int tabIndex, int selectedTabIndex, Widget child) {
+  Widget _buildTab(int tabIndex, int selectedTabIndex, Widget child) {
+    final isSelected = tabIndex == selectedTabIndex;
     return ClipRect(
-      child: HeroMode(enabled: tabIndex == selectedTabIndex, child: child),
+      child: HeroMode(
+        enabled: isSelected,
+        child: TickerMode(enabled: isSelected, child: child),
+      ),
     );
   }
 
@@ -1243,7 +1243,9 @@ class _HomeWidgetState extends State<HomeWidget> {
         _logger.info("Initial link received: host ${initialLink.host}");
         if (!mounted) return false;
         _getCredentials(context, initialLink);
-        return true;
+        if (initialLink.queryParameters["ott"]?.isNotEmpty == true) {
+          return true;
+        }
       } else {
         _logger.info("No initial link received.");
       }
@@ -1274,32 +1276,6 @@ class _HomeWidgetState extends State<HomeWidget> {
       return;
     }
     UserService.instance.verifyEmail(context, ott);
-  }
-
-  Future<void> showChangeLog(BuildContext context) async {
-    if (_isShowingChangeLog || !mounted) {
-      return;
-    }
-    _isShowingChangeLog = true;
-    try {
-      final action = await updateService.getChangeLogAction(
-        locale: Localizations.localeOf(context),
-        isLocalGallery: isLocalGalleryMode,
-        isSignedIn: Configuration.instance.isLoggedIn(),
-      );
-      if (!mounted || action == ChangeLogAction.skip) {
-        return;
-      }
-      if (action == ChangeLogAction.consumeWithoutShowing) {
-        updateService.hideChangeLog().ignore();
-        return;
-      }
-      if (!context.mounted) return;
-      await showChangeLogSheet(context);
-      await updateService.hideChangeLog();
-    } finally {
-      _isShowingChangeLog = false;
-    }
   }
 
   void _onDidReceiveNotificationResponse(
@@ -1385,7 +1361,7 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _shouldEnableDrawer() {
     final isFirstImportCompleted = LocalSyncService.instance
         .hasCompletedFirstImportOrBypassed();
-    return isFirstImportCompleted;
+    return isFirstImportCompleted && !_shouldShowLoadingWidget();
   }
 
   bool _shouldShowPermissionWidget() {
@@ -1393,12 +1369,28 @@ class _HomeWidgetState extends State<HomeWidget> {
         !backupPreferenceService.hasSkippedOnboardingPermission;
   }
 
+  void _closeLoadingPhotos() {
+    _isLoadingPhotosOpen = false;
+    if (!mounted) return;
+    setState(() {});
+    if (backupPreferenceService.isOnlyNewBackupEnabled) {
+      showToast(context, context.strings.backingUpLastSevenDaysPhotos);
+    }
+  }
+
   bool _shouldShowLoadingWidget() {
+    if (_isLoadingPhotosOpen) {
+      return true;
+    }
     if (isLocalGalleryMode) {
       return false;
     }
     if (!permissionService.hasGrantedPermissions()) {
       return false;
+    }
+    if (UserService.instance.shouldAskReferralSource &&
+        !backupPreferenceService.hasSkippedOnboardingPermission) {
+      return true;
     }
     final isFirstImportCompletedOrBypassed = LocalSyncService.instance
         .hasCompletedFirstImportOrBypassed();
@@ -1447,5 +1439,19 @@ class _HomeWidgetState extends State<HomeWidget> {
         setState(() {});
       }
     });
+  }
+}
+
+class _TickerModeWhileRouteIsCurrent extends StatelessWidget {
+  const _TickerModeWhileRouteIsCurrent({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TickerMode(
+      enabled: ModalRoute.isCurrentOf(context) ?? true,
+      child: child,
+    );
   }
 }

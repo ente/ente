@@ -2,8 +2,8 @@ import "dart:async";
 import "dart:typed_data";
 
 import "package:ente_strings/ente_strings.dart";
-import 'package:flutter/material.dart';
 import "package:logging/logging.dart";
+import 'package:material_ui/material_ui.dart';
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/events/people_changed_event.dart";
@@ -17,6 +17,7 @@ import "package:photos/ui/viewer/people/file_face_widget.dart";
 import "package:photos/ui/viewer/people/person_face_widget.dart";
 import "package:photos/ui/viewer/people/save_or_edit_person.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
+import "package:photos/utils/file_sort_util.dart";
 
 final _logger = Logger("PersonGallerySuggestion");
 
@@ -236,7 +237,7 @@ class _PersonGallerySuggestionState extends State<PersonGallerySuggestion>
     final List<EnteFile> sortedFiles = List<EnteFile>.from(
       currentSuggestion.filesInCluster,
     );
-    sortedFiles.sort((a, b) => b.creationTime!.compareTo(a.creationTime!));
+    sortFilesByGalleryTime(sortedFiles);
     final result = await Navigator.of(context).push<ClusterPageResult>(
       MaterialPageRoute(
         builder: (context) => ClusterPage(

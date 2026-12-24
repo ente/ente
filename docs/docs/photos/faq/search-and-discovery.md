@@ -251,6 +251,23 @@ De-merging a certain grouping can be done by going to the person, pressing `Revi
 
 Similarly, on desktop you can use the "Add a name" button to merge people by selecting an existing person, and use the "Review suggestions" sheet to de-merge previously merged persons (click the top right history icon on the suggestion sheet to see the previous merges, and if necessary, undo them).
 
+### How do I merge two face groups that already have names? {#merge-named-people}
+
+Choose the name you want to keep. Resetting the other person removes its face groupings, manual assignments and suggestion history, but does not delete any photos. If that person has several groups, you will need to add each one to the person you are keeping. You may need to assign manually added photos again.
+
+1. Open the duplicate person. On mobile, open the three-dot menu and tap **Remove** (or **Remove label** if shown). On desktop, open the three-dot menu and select **Reset**. Confirm the reset.
+2. Open an unnamed group from that person. If you can't find it in People, select **Show more faces**. Tap **Save person** on mobile, or select **Add a name** from the three-dot menu on desktop.
+3. On mobile, tap **Select person** under **Merge with existing**. Choose the name you want to keep from the list. On desktop, choose that existing person from the **Add a name** list. Repeat for every group that belonged to the duplicate person.
+4. Open the merged person. On mobile, tap **Review** in the menu to open **Review suggestions**. On desktop, open **Review suggestions**. Check for any other matching groups.
+
+See [Can I merge or de-merge persons recognized by the app?](#merge-persons) for the usual steps when one group has no name yet.
+
+### Why is the same person split into several groups? {#same-person-several-groups}
+
+Ente groups faces cautiously so that different people aren't mixed together. Because of this, the same person can start out in several groups, for example across different ages, angles or lighting.
+
+To bring them together, name the people who appear most often in your library first. On mobile, naming a person can automatically merge the closest matching groups. On desktop, open the person and use **Review suggestions**, or give matching groups the same name. You can also review suggestions on mobile and accept or reject the matches. Accepted merges sync across your devices. Rejected suggestions are remembered on the device where you rejected them. See [Can I merge or de-merge persons?](#merge-persons).
+
 ### How can I remove an incorrectly grouped face from a person? {#remove-incorrect-face}
 
 You can fix this in bulk on the mobile app:
@@ -376,6 +393,18 @@ No. ML results sync to your account and are available on your phone without re-r
 
 Not currently. There is no built-in option to reset the ML database and detected faces.
 
+### Will I lose my faces and search results if I turn machine learning off? {#ml-turn-back-on}
+
+No. Turning machine learning off pauses indexing, but it doesn't delete what Ente has already learned. When you turn it back on, your existing face groups, the names you've given people, your corrections and search results come back, and Ente continues indexing from where it left off.
+
+This makes it safe to turn machine learning off for a while, for example during a large upload.
+
+### How do I remove the machine learning banner, or turn off AI features? {#ml-banner-dismiss}
+
+The **Machine learning** banner appears at the top of your gallery until you decide about machine learning. To remove it without turning machine learning on, tap the banner, then tap **Cancel**. Ente keeps machine learning off and the banner doesn't come back.
+
+Machine learning is what powers face recognition and Magic search. To turn it on later, or to turn it off again, go to **Settings > Machine learning**.
+
 ### Does Ente adapt as I name people and clean up duplicate face clusters? {#ml-adapts-to-corrections}
 
 Yes. Naming a person triggers automatic merging of the closest matching clusters. Beyond that, Ente surfaces less-confident matches as suggestions for you to accept or reject, and rejected clusters won't be suggested again. All corrections sync across devices.
@@ -406,6 +435,12 @@ Some files may also be too large, damaged, or in a format the app cannot process
 Everything else is still indexed. Face search and magic search keep working for the files that succeeded.
 
 You do not need to do anything if search works for you. If you want help identifying the files still pending, please contact [support@ente.com](mailto:support@ente.com) and [share your logs](/photos/faq/troubleshooting#sharing-logs).
+
+### Why does Machine Learning say processing is paused? {#ml-indexing-paused}
+
+On mobile, Ente pauses face recognition and magic search indexing when your phone isn't in an optimum state for heavy work. This happens when the battery is below 20%, when the battery is too hot or reports a health problem, when the phone itself is running hot, or when Ente can't read your battery or temperature status. `Settings > Machine learning` then shows that processing is paused.
+
+Indexing resumes on its own once the phone is ready again. To help it along, charge your phone, let it cool down, and keep Ente open. Files that are already indexed stay searchable while indexing is paused.
 
 ### Why does my desktop app show different unnamed people than my phone? {#unnamed-people-differ}
 
@@ -462,6 +497,12 @@ You can then search for words in those descriptions to find the photos.
 
 Learn more in [Metadata and Editing FAQ](/photos/faq/metadata-and-editing#descriptions).
 
+### Can I search for keywords or tags I added in Lightroom or Apple Photos? {#search-keyword-tags}
+
+Not currently. Ente doesn't import keyword or tag fields from your photos, so you can't search for them.
+
+Ente does read the description (caption) saved in a photo, and you can search for words in descriptions. If your photo editor can copy keywords into the description or caption field before you export, those words become searchable in Ente.
+
 ## Memories
 
 ### How do I mute the music in Memories? {#mute-memories-music}
@@ -474,6 +515,17 @@ To watch a memory without music in the mobile app:
 Tap the speaker icon again to turn the music back on.
 
 Ente remembers this choice the next time you open a memory on the same device.
+
+### How do I keep screenshots or chat images out of Memories? {#exclude-from-memories}
+
+Memories skip most screenshots automatically, including photos with "screenshot" in the file name and photos in an album or device folder named Screenshots.
+
+Memories also skip anything you've archived or hidden. You can't choose which albums Memories use, so to keep other photos out, such as chat images:
+
+- To keep a whole album out, such as WhatsApp Images, archive the album.
+- To keep individual photos out, select them and archive them.
+
+Archived photos are also removed from your home timeline, but they still appear in their albums and in search. See [Archive](/photos/features/albums-and-organization/archive) and [Hide vs Archive](/photos/faq/albums-and-organization#hide-vs-archive).
 
 ## General Search
 

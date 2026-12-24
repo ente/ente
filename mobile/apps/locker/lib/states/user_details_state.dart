@@ -4,9 +4,9 @@ import "package:ente_accounts/models/user_details.dart";
 import "package:ente_accounts/services/user_service.dart";
 import "package:ente_events/event_bus.dart";
 import "package:ente_events/models/user_details_changed_event.dart";
-import "package:flutter/material.dart";
 import "package:locker/events/opened_settings_event.dart";
 import "package:locker/events/user_details_refresh_event.dart";
+import "package:material_ui/material_ui.dart";
 
 class UserDetailsStateWidget extends StatefulWidget {
   final Widget child;
@@ -64,10 +64,7 @@ class UserDetailsStateWidgetState extends State<UserDetailsStateWidget> {
   );
 
   void _fetchUserDetails() async {
-    _userDetails = await UserService.instance.getUserDetailsV2(
-      memoryCount: true,
-      shouldCache: true,
-    );
+    _userDetails = await UserService.instance.getUserDetails();
     _isCached = false;
     if (mounted) {
       setState(() {});

@@ -210,7 +210,7 @@ class OcrService with WidgetsBindingObserver {
     }
     try {
       final asset = await file.getAsset;
-      if (asset == null || !await asset.exists) return null;
+      if (asset == null || asset.isTrashed || !await asset.exists) return null;
       final refreshedFile = await asset.file;
       return refreshedFile != null && await refreshedFile.exists()
           ? refreshedFile

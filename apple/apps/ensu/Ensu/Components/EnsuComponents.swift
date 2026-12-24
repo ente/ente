@@ -3,14 +3,30 @@ import UIKit
 
 struct EnsuCard<Content: View>: View {
     var padding: CGFloat = EnsuSpacing.lg
+    var spacing: CGFloat = EnsuSpacing.sm
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: EnsuSpacing.sm, content: content)
+        VStack(alignment: .leading, spacing: spacing, content: content)
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(EnsuColor.fillFaint)
             .clipShape(RoundedRectangle(cornerRadius: EnsuCornerRadius.card, style: .continuous))
+    }
+}
+
+extension View {
+    func ensuNavigationTitle(_ title: String) -> some View {
+        navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(EnsuTypography.large)
+                        .foregroundStyle(EnsuColor.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
     }
 }
 
@@ -21,21 +37,21 @@ struct AttributionSheet<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            SheetScrollView {
                 VStack(alignment: .leading, spacing: EnsuSpacing.lg, content: content)
                     .padding(EnsuSpacing.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(EnsuColor.backgroundBase)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetPage()
+            .ensuNavigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Done") { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .contentSizedSheet()
         .presentationDragIndicator(.visible)
     }
 }
@@ -49,7 +65,7 @@ struct CompactButton: View {
         Button(action: action) {
             Text(text)
                 .font(prominent ? EnsuTypography.body.weight(.semibold) : EnsuTypography.small)
-                .foregroundColor(prominent ? .black : nil)
+                .foregroundColor(.black)
                 .padding(.horizontal, prominent ? EnsuSpacing.sm : EnsuSpacing.xs)
                 .frame(minHeight: prominent ? EnsuSpacing.xxl : nil)
         }

@@ -1,7 +1,7 @@
 import 'package:ente_auth/locale.dart';
 import 'package:ente_strings/ente_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   setUp(() => autoDetectedLocale = null);

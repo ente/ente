@@ -2,7 +2,10 @@ package s3config
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
+	"strings"
+	"sync/atomic"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/credentials"
@@ -19,9 +22,13 @@ type S3Config struct {
 	buckets                   map[string]string
 	hotDC                     string
 	secondaryHotDC            string
+	canFailoverHotStorage     bool
+	hotStorageFailedOver      atomic.Bool
+	uploadFailover            uploadFailover
 	derivedStorageDC          string
 	s3Configs                 map[string]*aws.Config
 	s3Clients                 map[string]s3.S3
+	httpClient                *http.Client
 	isWasabiComplianceEnabled bool
 	// Indicates if local minio buckets are being used. Enables various
 	// debugging workarounds; not tested/intended for production.
@@ -58,6 +65,22 @@ var (
 // before we can delete the object.
 const WasabiObjectConditionalHoldDays = 21
 
+const (
+	s3MaxIdleConns        = 512
+	s3MaxIdleConnsPerHost = 128
+)
+
+func newS3HTTPClient() *http.Client {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return &http.Client{}
+	}
+	transport := base.Clone()
+	transport.MaxIdleConns = s3MaxIdleConns
+	transport.MaxIdleConnsPerHost = s3MaxIdleConnsPerHost
+	return &http.Client{Transport: transport}
+}
+
 func NewS3Config() *S3Config {
 	s3Config := new(S3Config)
 	s3Config.initialize()
@@ -92,20 +115,27 @@ func (config *S3Config) initialize() {
 	usePathStyleURLs := viper.GetBool("s3.use_path_style_urls")
 	areLocalBuckets := viper.GetBool("s3.are_local_buckets")
 	config.areLocalBuckets = areLocalBuckets
+	httpClient := newS3HTTPClient()
+	config.httpClient = httpClient
 
 	for _, dc := range dcs {
-		config.buckets[dc] = viper.GetString("s3." + dc + ".bucket")
+		bucket := viper.GetString("s3." + dc + ".bucket")
+		if dc == dcSCWEuropeFrance_v3 && strings.TrimSpace(bucket) == "" {
+			continue
+		}
+		config.buckets[dc] = bucket
 		s3Config := aws.Config{
 			Credentials: credentials.NewStaticCredentials(viper.GetString("s3."+dc+".key"),
 				viper.GetString("s3."+dc+".secret"), ""),
-			Endpoint: aws.String(viper.GetString("s3." + dc + ".endpoint")),
-			Region:   aws.String(viper.GetString("s3." + dc + ".region")),
+			Endpoint:   new(viper.GetString("s3." + dc + ".endpoint")),
+			Region:     new(viper.GetString("s3." + dc + ".region")),
+			HTTPClient: httpClient,
 		}
 		if usePathStyleURLs || viper.GetBool("s3."+dc+".use_path_style_urls") || areLocalBuckets {
-			s3Config.S3ForcePathStyle = aws.Bool(true)
+			s3Config.S3ForcePathStyle = new(true)
 		}
 		if areLocalBuckets || viper.GetBool("s3."+dc+".disable_ssl") {
-			s3Config.DisableSSL = aws.Bool(true)
+			s3Config.DisableSSL = new(true)
 		}
 		s3Session, err := session.NewSession(&s3Config)
 		if err != nil {
@@ -127,6 +157,7 @@ func (config *S3Config) initialize() {
 		log.Fatalf("Unable to decode into struct: %v\n", err)
 		return
 	}
+	config.canFailoverHotStorage = config.hasFailoverHotStorage()
 
 }
 
@@ -180,25 +211,52 @@ func (config *S3Config) GetS3Client(dcOrBucketID string) s3.S3 {
 	return config.s3Clients[dcOrBucketID]
 }
 
+func (config *S3Config) HTTPClient() *http.Client {
+	return config.httpClient
+}
+
 func (config *S3Config) GetHotDataCenter() string {
-	return config.hotDC
+	primary, _ := config.GetHotDataCenters()
+	return primary
 }
 
-func (config *S3Config) GetSecondaryHotDataCenter() string {
-	return config.secondaryHotDC
+func (config *S3Config) GetHotDataCenters() (string, string) {
+	if config.hotStorageFailedOver.Load() {
+		return config.secondaryHotDC, config.hotDC
+	}
+	return config.hotDC, config.secondaryHotDC
 }
 
-func (config *S3Config) GetHotBucket() *string {
-	return config.GetBucket(config.hotDC)
+func (config *S3Config) CanFailoverHotStorage() bool {
+	return config.canFailoverHotStorage
 }
 
-func (config *S3Config) GetHotS3Config() *aws.Config {
-	return config.GetS3Config(config.hotDC)
+func (config *S3Config) hasFailoverHotStorage() bool {
+	if !viper.GetBool("s3.hot_storage.auto_failover") {
+		return false
+	}
+	if !((config.hotDC == dcB2EuropeCentral && config.secondaryHotDC == dcWasabiEuropeCentral_v3) ||
+		(config.hotDC == dcWasabiEuropeCentral_v3 && config.secondaryHotDC == dcB2EuropeCentral)) {
+		return false
+	}
+	for _, dc := range []string{config.hotDC, config.secondaryHotDC} {
+		s3Config := config.s3Configs[dc]
+		if config.buckets[dc] == "" || aws.StringValue(s3Config.Endpoint) == "" || aws.StringValue(s3Config.Region) == "" {
+			return false
+		}
+		if _, err := s3Config.Credentials.Get(); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
-func (config *S3Config) GetHotS3Client() *s3.S3 {
-	s3Client := config.GetS3Client(config.hotDC)
-	return &s3Client
+func (config *S3Config) FailoverHotStorage() bool {
+	return config.CanFailoverHotStorage() && config.hotStorageFailedOver.CompareAndSwap(false, true)
+}
+
+func (config *S3Config) HasHotStorageFailedOver() bool {
+	return config.hotStorageFailedOver.Load()
 }
 
 func (config *S3Config) GetDerivedStorageDataCenter() string {
@@ -229,7 +287,14 @@ func (config *S3Config) GetColdScalewayDC() string {
 	return dcSCWEuropeFrance_v3
 }
 
+func (config *S3Config) IsColdScalewayActive() bool {
+	return config.IsBucketActive(dcSCWEuropeFrance_v3)
+}
+
 func (config *S3Config) ShouldDeleteFromDataCenter(dc string) bool {
+	if dc == dcSCWEuropeFrance_v3 {
+		return config.IsBucketActive(dc)
+	}
 	return dc != dcSCWEuropeFranceDeprecated && dc != dcSCWEuropeFranceLockedDeprecated && dc != dcWasabiEuropeCentralDeprecated
 }
 

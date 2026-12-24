@@ -185,15 +185,36 @@ If you see a green "Play Original" button, the streamed version is being used.
 
 Open the video and click the gear icon in the player. If it shows **Auto**, the video is being streamed.
 
+### Can I list or filter videos that don't have a stream yet? {#filter-unstreamed-videos}
+
+No. There is currently no list or filter in Ente Photos that shows which videos do not have a streamable version. To check whether a specific video has a stream, open it and check using the steps in [How can I check if a video is being streamed?](#check-streaming-detection).
+
+### Why does a video look lower quality than the original? {#video-lower-quality}
+
+Ente may be playing the streamable version of the video, which is 720p, instead of your original file. Your original is still stored at full quality.
+
+To watch the original:
+
+- **On desktop and web:** click the gear icon in the video player, choose **Quality**, then **Original**
+- **On mobile:** tap **Play original**
+
+The original may take longer to start, because the whole file has to download first.
+
 ### Why does my shared video start downloading instead of playing immediately? {#shared-video-downloads-instead-of-playing}
 
 If a video hasn't had a stream generated yet, the browser may start downloading the entire file (or a large portion of it) before playback begins. This can happen with large files like 1–2 GB videos.
 
 To avoid this, ensure video streaming is enabled so that streamable versions are generated for your videos. Learn more in the [Video Streaming feature guide](/photos/features/utilities/video-streaming).
 
+### Can I watch a video in picture in picture? {#video-picture-in-picture}
+
+Yes, in the mobile apps. Open the video, tap the three dots in the top right corner and select **Picture in picture**. The video keeps playing in a small window from the same position, even after you close the viewer or switch to another app. Pinch the picture in picture window to resize it. The option appears only on devices that support picture in picture.
+
 ### How does Cast work? {#how-does-cast-work}
 
 Ente Cast lets you play slideshow albums on Chromecast TVs or any internet-connected large screen. You can pair using auto-pair (Chromium browsers with Chromecast) or PIN pairing (works with any device). You can also manage multiple active cast sessions and disconnect screens you are no longer using.
+
+Your photos stay end-to-end encrypted while casting, and the pairing uses [post-quantum encryption](/photos/faq/security-and-privacy#post-quantum).
 
 For setup instructions, see the [Cast feature guide](/photos/features/utilities/cast/).
 
@@ -209,6 +230,12 @@ Yes, in two common ways:
 No. Cast plays the album you selected as a slideshow on the TV. Scrolling through photos on your phone does not change the photo shown on the TV.
 
 To show photos from another album, start Cast from that album.
+
+### Can I change how long each photo stays on the TV when casting? {#cast-slide-timing}
+
+No. Cast shows each photo for about 12 seconds, in a random order, and you can't change the timing or skip photos from your phone.
+
+If you want to choose the time per photo or move through photos yourself, play an [album slideshow](/photos/faq/albums-and-organization#album-slideshow-settings) on a tablet or computer instead.
 
 ### Can I use Cast without Chromecast? {#cast-without-chromecast}
 

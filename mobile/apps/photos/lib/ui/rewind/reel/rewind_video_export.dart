@@ -1,22 +1,36 @@
 import "dart:async";
 import "dart:io";
-import "dart:ui" as ui;
+import "dart:math";
 
-import "package:flutter/material.dart";
-import "package:flutter/rendering.dart";
+import "package:dio/dio.dart";
+import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
+import "package:photo_manager/photo_manager.dart";
 import "package:photos/core/configuration.dart";
+import "package:photos/core/event_bus.dart";
+import "package:photos/db/files_db.dart";
+import "package:photos/events/force_reload_home_gallery_event.dart";
+import "package:photos/models/ffmpeg/ffprobe_keys.dart";
+import "package:photos/models/file/file.dart";
+import "package:photos/models/file/file_type.dart";
 import "package:photos/models/memories/memory_music_track.dart";
+import "package:photos/models/user_details.dart";
+import "package:photos/module/download/file.dart" show getSharedMediaFilePath;
+import "package:photos/module/upload/service/file_uploader.dart";
 import "package:photos/service_locator.dart";
-import "package:photos/services/memories/memory_music_service.dart";
-import "package:photos/services/remote_assets_service.dart";
-import "package:photos/services/video_preview_service.dart";
+import "package:photos/services/account/user_service.dart";
+import "package:photos/services/collections_service.dart";
+import "package:photos/services/ffmpeg_service.dart";
+import "package:photos/services/rewind/rewind_edition.dart";
 import "package:photos/services/wake_lock_service.dart";
-import "package:photos/ui/rewind/reel/rewind_frame_stepper.dart";
+import "package:photos/ui/actions/collection/collection_file_actions.dart";
+import "package:photos/ui/actions/collection/collection_sharing_actions.dart";
+import "package:photos/ui/notification/toast.dart";
+import "package:photos/ui/rewind/copy/rewind_copy.dart";
 import "package:photos/ui/rewind/reel/rewind_reel.dart";
-import "package:photos/ui/rewind/reel/rewind_video_format.dart";
-import "package:photos/ui/rewind/reel/rewind_video_sink.dart";
+import "package:photos/ui/rewind/reel/rewind_video_job.dart";
 import "package:photos/ui/rewind/shell/rewind_page.dart";
 import "package:photos/ui/rewind/theme/rewind_assets.dart";
 import "package:photos/ui/rewind/theme/rewind_colors.dart";
@@ -30,42 +44,541 @@ import "package:photos/ui/rewind/widgets/rewind_stage.dart";
 import "package:photos/ui/rewind/widgets/rewind_swap_in.dart";
 import "package:photos/ui/rewind/widgets/rewind_text.dart";
 import "package:photos/utils/dialog_util.dart";
+import "package:photos/utils/ffprobe_util.dart";
+import "package:photos/utils/gallery_save_title.dart";
+import "package:receive_sharing_intent/receive_sharing_intent.dart";
 import "package:share_plus/share_plus.dart";
 
-final _videos = Expando<File>();
+typedef _ExportedVideo = ({File file, RewindVideoAudio audio});
+
+final _videos = Expando<_ExportedVideo>();
+final _pendingGallerySaves = Expando<Map<RewindVideoAudio, AssetEntity>>();
+final _saveLogger = Logger("RewindVideoSave");
+final _pregenerationLogger = Logger("RewindVideoPregeneration");
+const _saveCheckTimeout = Duration(seconds: 10);
+const _headroomFrames = 120;
+const _headroomTimeout = Duration(seconds: 5);
+const _headroomShare = 0.5;
+
+Future<RewindVideoJob?> pregenerateRewindVideo(
+  BuildContext context, {
+  required List<RewindPage> pages,
+  required bool Function() wanted,
+  required RewindVideoAudio audio,
+  Future<bool> Function(List<RewindPage> pages)? loadMedia,
+  MemoryMusicTrack? track,
+}) async {
+  if (!context.mounted) return null;
+  final key = _videoKeyOf(context, pages, audio);
+  if (await _cachedVideo(pages, audio, key) != null) return null;
+  if (!context.mounted) return null;
+  final refreshRate = View.of(context).display.refreshRate;
+  if (!await _hasFrameHeadroom(refreshRate) || !context.mounted || !wanted()) {
+    return null;
+  }
+  return _fullVideoJob(
+    context,
+    pages: pages,
+    audio: audio,
+    videoKey: key,
+    loadMedia: loadMedia,
+    track: track,
+  );
+}
+
+typedef _VideoKey = ({String fingerprint, int generation});
+
+_VideoKey? _videoKeyOf(
+  BuildContext context,
+  List<RewindPage> pages,
+  RewindVideoAudio audio,
+) {
+  final fingerprint = rewindService.videoFingerprint(
+    pages,
+    Localizations.maybeLocaleOf(context) ??
+        WidgetsBinding.instance.platformDispatcher.locale,
+  );
+  if (fingerprint == null) return null;
+  return (
+    fingerprint: "$fingerprint|${audio.name}",
+    generation: rewindService.videoGeneration,
+  );
+}
+
+Future<_ExportedVideo?> _cachedVideo(
+  Object cacheKey,
+  RewindVideoAudio audio,
+  _VideoKey? key,
+) async {
+  final cached = _videos[cacheKey];
+  if (cached != null && cached.audio == audio && await cached.file.exists()) {
+    return cached;
+  }
+  if (key == null) return null;
+  final kept = await rewindService.keptVideo(key.fingerprint);
+  if (kept == null) return null;
+  return _videos[cacheKey] = (file: kept, audio: audio);
+}
+
+RewindVideoJob _fullVideoJob(
+  BuildContext context, {
+  required List<RewindPage> pages,
+  required RewindVideoAudio audio,
+  required _VideoKey? videoKey,
+  Future<bool> Function(List<RewindPage> pages)? loadMedia,
+  MemoryMusicTrack? track,
+  bool foreground = false,
+}) {
+  final job = RewindVideoJob(
+    context,
+    pages: pages,
+    audio: audio,
+    directory: videoKey == null ? null : rewindService.videoDirectory,
+    loadMedia: loadMedia,
+    track: track,
+    foreground: foreground,
+  );
+  job.video.then((video) async {
+    if (job.exportedAudio != audio) return;
+    _videos[pages] = (file: video, audio: audio);
+    if (videoKey != null) {
+      await rewindService.keepVideo(
+        videoKey.fingerprint,
+        videoKey.generation,
+        video,
+      );
+    }
+  }).ignore();
+  return job;
+}
+
+Future<bool> _hasFrameHeadroom(double refreshRate) async {
+  final timings = <FrameTiming>[];
+  final enough = Completer<void>();
+  void collect(List<FrameTiming> batch) {
+    timings.addAll(batch);
+    if (timings.length >= _headroomFrames && !enough.isCompleted) {
+      enough.complete();
+    }
+  }
+
+  SchedulerBinding.instance.addTimingsCallback(collect);
+  await enough.future.timeout(_headroomTimeout, onTimeout: () {});
+  SchedulerBinding.instance.removeTimingsCallback(collect);
+  if (timings.length < _headroomFrames) {
+    _pregenerationLogger.info(
+      "Skipped: only ${timings.length} frames drawn in "
+      "${_headroomTimeout.inSeconds} s",
+    );
+    return false;
+  }
+  final costs = [
+    for (final timing in timings)
+      max(
+        timing.buildDuration.inMicroseconds,
+        timing.rasterDuration.inMicroseconds,
+      ),
+  ]..sort();
+  final cost = costs[costs.length ~/ 2];
+  final budget = Duration.microsecondsPerSecond / refreshRate;
+  final fits = cost < budget * _headroomShare;
+  _pregenerationLogger.info(
+    "${fits ? "Starting" : "Skipped"}: median frame cost "
+    "${(cost / 1000).toStringAsFixed(1)} ms of a "
+    "${(budget / 1000).toStringAsFixed(1)} ms budget over "
+    "${timings.length} frames",
+  );
+  return fits;
+}
 
 Future<void> shareRewindVideo(
   BuildContext context, {
   required List<RewindPage> pages,
+  required RewindVideoAudio audio,
+  Future<bool> Function(List<RewindPage> pages)? loadMedia,
+  MemoryMusicTrack? track,
+  RewindVideoJob? job,
+  Rect? origin,
+}) async {
+  final video = await _exportRewindVideo(
+    context,
+    pages: pages,
+    audio: audio,
+    loadMedia: loadMedia,
+    track: track,
+    job: job,
+  );
+  if (!context.mounted) return;
+  await _shareVideoFile(context, video?.file, origin);
+}
+
+Future<void> shareRewindClip(
+  BuildContext context, {
+  required RewindPage page,
+  required RewindVideoAudio audio,
   Future<bool> Function(List<RewindPage> pages)? loadMedia,
   MemoryMusicTrack? track,
   Rect? origin,
 }) async {
-  var video = _videos[pages];
-  if (video == null || !await video.exists()) {
-    if (!context.mounted) return;
-    final result = await Navigator.of(context).push(
-      RewindVideoExportPage(
-        pages: pages,
-        loadMedia: loadMedia,
-        track: track,
-      ).route(),
-    );
-    if (result is! File) {
-      if (result != null && context.mounted) {
-        await showGenericErrorBottomSheet(context: context, error: result);
-      }
-      return;
-    }
-    video = _videos[pages] = result;
-  }
-  if (!context.mounted || !_isInFront(context)) return;
+  final video = await _export(
+    context,
+    cacheKey: page.clipKey,
+    audio: audio,
+    start: () => RewindVideoJob(
+      context,
+      pages: [?page.clipIntro, page],
+      audio: audio,
+      reelOf: RewindReel.clipOf,
+      filePrefix: "ente-rewind-${page.key}-",
+      loadMedia: loadMedia,
+      track: track,
+      foreground: true,
+    ),
+  );
+  if (!context.mounted) return;
+  await _shareVideoFile(context, video?.file, origin);
+}
+
+Future<void> _shareVideoFile(
+  BuildContext context,
+  File? video,
+  Rect? origin,
+) async {
+  if (video == null || !_isInFront(context)) return;
   await SharePlus.instance.share(
     ShareParams(
       files: [XFile(video.path, mimeType: "video/mp4")],
       sharePositionOrigin: origin,
     ),
   );
+}
+
+Future<RewindVideoAudio?> saveRewindVideo(
+  BuildContext context, {
+  required List<RewindPage> pages,
+  required RewindVideoAudio audio,
+  Future<bool> Function(List<RewindPage> pages)? loadMedia,
+  MemoryMusicTrack? track,
+  RewindVideoJob? job,
+}) async {
+  final tappedAt = DateTime.now();
+  final uncategorized = await CollectionsService.instance
+      .getUncategorizedCollection()
+      .timeout(_saveCheckTimeout);
+  final savedAudio = await _savedVideoAudioModes(
+    uncategorized.id,
+    tappedAt,
+    audio,
+  );
+  if (savedAudio.contains(audio)) {
+    if (context.mounted) {
+      showShortToast(context, RewindCopy.of(context).alreadySaved);
+    }
+    return audio;
+  }
+  if (!context.mounted) return null;
+  final exported = await _exportRewindVideo(
+    context,
+    pages: pages,
+    audio: audio,
+    loadMedia: loadMedia,
+    track: track,
+    job: job,
+  );
+  if (exported == null || !context.mounted) return null;
+  if (savedAudio.contains(exported.audio)) {
+    showShortToast(context, RewindCopy.of(context).alreadySaved);
+    return exported.audio;
+  }
+  final video = exported.file;
+  final fits = await _fitsInFreeStorage(video);
+  if (!context.mounted) return null;
+  if (!fits) {
+    await showStorageFullSheet(context);
+    return null;
+  }
+  final appContext = Navigator.of(context, rootNavigator: true).context;
+  final name = "${_savedVideoTitle(exported.audio)}.mp4";
+  final asset = await _saveToGallery(exported, pages, tappedAt, name);
+  if (!appContext.mounted) return null;
+  final saved = asset == null
+      ? await _uploadFromAppStorage(
+          appContext,
+          video,
+          name,
+          uncategorized.id,
+          pages,
+        )
+      : await CollectionActions(CollectionsService.instance)
+            .addToCollection(
+              appContext,
+              uncategorized.id,
+              false,
+              picketAssets: [asset],
+            )
+            .catchError((_) => false);
+  if (!saved) return null;
+  _pendingGallerySaves[pages]?.remove(exported.audio);
+  Bus.instance.fire(ForceReloadHomeGalleryEvent("rewindVideoSaved"));
+  if (appContext.mounted) {
+    final copy = RewindCopy.of(appContext);
+    showShortToast(
+      appContext,
+      asset == null ? copy.backingUp : copy.savedAndBackingUp,
+    );
+  }
+  return exported.audio;
+}
+
+const _legacySavedVideoTitle = "Ente Rewind ${RewindEdition.year}";
+
+String _savedVideoTitle(RewindVideoAudio audio) =>
+    "$_legacySavedVideoTitle "
+    "(${audio == RewindVideoAudio.music ? "with music" : "without music"})";
+
+RegExp _savedVideoTitlePattern(String title) => RegExp(
+  "^${RegExp.escape(title)}( \\(\\d+\\))?\\.mp4\$",
+  caseSensitive: false,
+);
+
+Future<Set<RewindVideoAudio>> _savedVideoAudioModes(
+  int collectionID,
+  DateTime tappedAt,
+  RewindVideoAudio requestedAudio,
+) async {
+  final since = tappedAt.year > RewindEdition.year
+      ? DateTime(RewindEdition.year + 1)
+      : DateTime(tappedAt.year, tappedAt.month, tappedAt.day);
+  final until = DateTime(tappedAt.year, tappedAt.month, tappedAt.day + 1);
+  final result = await FilesDB.instance.getFilesInCollection(
+    collectionID,
+    since.microsecondsSinceEpoch,
+    until.microsecondsSinceEpoch,
+  );
+  final videos = result.files.where(
+    (file) => file.localID != null && file.fileType == FileType.video,
+  );
+  final titles = videos.map((file) => file.title ?? "");
+  final modes = {
+    for (final audio in RewindVideoAudio.values)
+      if (titles.any(_savedVideoTitlePattern(_savedVideoTitle(audio)).hasMatch))
+        audio,
+  };
+  final legacyTitle = _savedVideoTitlePattern(_legacySavedVideoTitle);
+  final elapsed = Stopwatch()..start();
+  for (final file in videos) {
+    if (modes.contains(requestedAudio)) break;
+    if (!legacyTitle.hasMatch(file.title ?? "")) continue;
+    final remaining = _saveCheckTimeout - elapsed.elapsed;
+    if (remaining <= Duration.zero) break;
+    try {
+      final audio = await _readSavedVideoAudio(file).timeout(remaining);
+      if (audio != null) modes.add(audio);
+    } on TimeoutException {
+      break;
+    } catch (error, stackTrace) {
+      _saveLogger.warning(
+        "Could not read saved Rewind audio",
+        error,
+        stackTrace,
+      );
+    }
+  }
+  return modes;
+}
+
+Future<RewindVideoAudio?> _readSavedVideoAudio(EnteFile file) async {
+  final File? video;
+  if (file.isSharedMediaToAppSandbox) {
+    video = File(getSharedMediaFilePath(file));
+  } else {
+    final asset = await file.getAsset;
+    if (asset == null || !await asset.isLocallyAvailable(isOrigin: true)) {
+      return null;
+    }
+    video = await asset.originFile;
+  }
+  if (video == null || !await video.exists()) return null;
+  final info = await FfmpegService.instance.getVideoInfo(video.path);
+  final streams = info[FFProbeUtil.streamsKey];
+  if (streams is! List) return null;
+  final types = streams.whereType<Map>().map((stream) {
+    return stream[FFProbeKeys.streamType];
+  }).toSet();
+  if (!types.contains(MediaStreamTypes.video)) return null;
+  return types.contains(MediaStreamTypes.audio)
+      ? RewindVideoAudio.music
+      : RewindVideoAudio.silent;
+}
+
+Future<AssetEntity?> _saveToGallery(
+  _ExportedVideo exported,
+  List<RewindPage> pages,
+  DateTime tappedAt,
+  String name,
+) async {
+  if (!permissionService.hasGrantedPermissions()) return null;
+  try {
+    final pending = _pendingGallerySaves[pages] ??= {};
+    final previous = pending[exported.audio];
+    if (previous != null && await previous.exists) return previous;
+    final asset = await PhotoManager.editor.saveVideo(
+      exported.file,
+      title: await getMediaStoreCompatibleTitle(name),
+      creationDate: tappedAt,
+    );
+    return pending[exported.audio] = asset.copyWith(
+      title: name,
+      createDateSecond: tappedAt.millisecondsSinceEpoch ~/ 1000,
+    );
+  } catch (error, stackTrace) {
+    _saveLogger.warning(
+      "Could not save the Rewind video to the gallery",
+      error,
+      stackTrace,
+    );
+    return null;
+  }
+}
+
+Future<bool> _uploadFromAppStorage(
+  BuildContext context,
+  File video,
+  String name,
+  int collectionID,
+  List<RewindPage> pages,
+) async {
+  final staging = await Directory(
+    Configuration.instance.getTempDirectory(),
+  ).createTemp("rewind-save-");
+  try {
+    final staged = await video.copy("${staging.path}/$name");
+    if (!context.mounted) return false;
+    return await CollectionActions(CollectionsService.instance)
+        .addToCollection(
+          context,
+          collectionID,
+          false,
+          sharedFiles: [
+            SharedMediaFile(
+              path: staged.path,
+              type: SharedMediaType.video,
+              duration: RewindReel.of(pages).videoDuration.inMilliseconds,
+            ),
+          ],
+        )
+        .catchError((_) => false);
+  } finally {
+    await _deleteStaging(staging);
+  }
+}
+
+Future<void> _deleteStaging(Directory staging) async {
+  try {
+    await staging.delete(recursive: true);
+  } on FileSystemException catch (error, stackTrace) {
+    _saveLogger.warning(
+      "Could not delete the staged Rewind video",
+      error,
+      stackTrace,
+    );
+  }
+}
+
+Future<bool> _fitsInFreeStorage(File video) async {
+  if (await _isOverQuota()) return false;
+  final userDetails = await _latestUserDetails();
+  if (userDetails == null) return true;
+  final freeStorage = userDetails.getFreeStorage();
+  return await video.length() <= freeStorage + FileUploader.k20MBStorageBuffer;
+}
+
+Future<bool> _isOverQuota() async {
+  try {
+    await fileUploadGateway.validateUploadEligibility().timeout(
+      _saveCheckTimeout,
+    );
+    return false;
+  } on DioException catch (error) {
+    return error.response?.statusCode == 426;
+  } on TimeoutException {
+    return false;
+  }
+}
+
+Future<UserDetails?> _latestUserDetails() async {
+  try {
+    return await UserService.instance.getUserDetails().timeout(
+      _saveCheckTimeout,
+    );
+  } catch (_) {
+    return UserService.instance.getCachedUserDetails();
+  }
+}
+
+Future<_ExportedVideo?> _exportRewindVideo(
+  BuildContext context, {
+  required List<RewindPage> pages,
+  required RewindVideoAudio audio,
+  Future<bool> Function(List<RewindPage> pages)? loadMedia,
+  MemoryMusicTrack? track,
+  RewindVideoJob? job,
+}) async {
+  final videoKey = _videoKeyOf(context, pages, audio);
+  return _export(
+    context,
+    cacheKey: pages,
+    audio: audio,
+    videoKey: videoKey,
+    job: job,
+    start: () => _fullVideoJob(
+      context,
+      pages: pages,
+      audio: audio,
+      videoKey: videoKey,
+      loadMedia: loadMedia,
+      track: track,
+      foreground: true,
+    ),
+  );
+}
+
+Future<_ExportedVideo?> _export(
+  BuildContext context, {
+  required Object cacheKey,
+  required RewindVideoAudio audio,
+  required RewindVideoJob Function() start,
+  _VideoKey? videoKey,
+  RewindVideoJob? job,
+}) async {
+  final matchingJob = job?.audio == audio ? job : null;
+  if (job != null && matchingJob == null) await job.abort();
+  final cached = await _cachedVideo(cacheKey, audio, videoKey);
+  if (cached != null) return cached;
+  final completed = matchingJob?.file;
+  if (completed != null &&
+      matchingJob?.exportedAudio == audio &&
+      await completed.exists()) {
+    return _videos[cacheKey] = (file: completed, audio: audio);
+  }
+  final adoptableJob = matchingJob?.adoptable == true ? matchingJob : null;
+  if (matchingJob != null && adoptableJob == null) await matchingJob.abort();
+  if (!context.mounted) return null;
+  final videoJob = adoptableJob ?? start();
+  final export = RewindVideoExportPage(
+    job: videoJob,
+    keepsJob: adoptableJob != null,
+  );
+  final result = await Navigator.of(context).push(export.route());
+  if (result is File) {
+    final exported = (file: result, audio: videoJob.exportedAudio);
+    if (exported.audio == audio) _videos[cacheKey] = exported;
+    return exported;
+  }
+  if (result != null && context.mounted) {
+    await showGenericErrorBottomSheet(context: context, error: result);
+  }
+  return null;
 }
 
 bool _isInFront(BuildContext context) =>
@@ -79,23 +592,16 @@ bool _isOnTop(BuildContext context) {
 
 class RewindVideoExportPage extends StatefulWidget {
   const RewindVideoExportPage({
-    required this.pages,
-    this.format = RewindVideoFormat.fullHd,
-    this.loadMedia,
-    this.track,
+    required this.job,
+    required this.keepsJob,
     super.key,
   });
 
-  final List<RewindPage> pages;
-  final RewindVideoFormat format;
-  final Future<bool> Function(List<RewindPage> pages)? loadMedia;
-  final MemoryMusicTrack? track;
-
-  static const previewHeroTag = "rewind_video_preview";
-  static const previewTilt = -0.026;
+  final RewindVideoJob job;
+  final bool keepsJob;
 
   Route<Object?> route() => PageRouteBuilder<Object?>(
-    transitionDuration: const Duration(milliseconds: 420),
+    transitionDuration: const Duration(milliseconds: 260),
     reverseTransitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (_, _, _) => this,
     transitionsBuilder: (_, animation, _, child) =>
@@ -106,48 +612,36 @@ class RewindVideoExportPage extends StatefulWidget {
   State<RewindVideoExportPage> createState() => _RewindVideoExportPageState();
 }
 
-enum _Stage { preparing, rendering, finishing }
-
-class _Cancelled implements Exception {
-  const _Cancelled();
-}
-
-class _RewindVideoExportPageState extends State<RewindVideoExportPage>
-    with WidgetsBindingObserver {
-  static final _logger = Logger("RewindVideoExport");
-  static const _filePrefix = "ente-rewind-";
-  static const _musicTimeout = Duration(seconds: 10);
+class _RewindVideoExportPageState extends State<RewindVideoExportPage> {
   static const _wrapHold = Duration(milliseconds: 900);
   static const _longestCountedFrame = Duration(milliseconds: 500);
+  static const _warmUpFrames = 30;
   static const _background = Color(0xFF1A2A8F);
   static const _stripes = Color(0xFF22349F);
   static const _frame = Rect.fromLTWH(77, 160, 236, 420);
   static const _ducky = Rect.fromLTWH(2, 498, 148, 186);
   static const _bar = Rect.fromLTWH(164, 648, 202, 24);
-  static const _quips = [
-    "Rewinding the tape",
-    "Picking your best angles",
-    "Teaching Ducky to edit",
-    "Adding the soundtrack",
-    "Polishing every frame",
-    "Rolling the credits",
-  ];
 
-  final _boundary = GlobalKey();
-  final _time = ValueNotifier(Duration.zero);
-  final _frameIndex = ValueNotifier(0);
-  final _clock = Stopwatch();
   final _cancellation = Completer<void>();
+  final _lap = Stopwatch();
+  final _finishing = Stopwatch();
   var _rendered = Duration.zero;
-  RewindFrameStepper? _stepper;
-  RewindReel? _reel;
-  var _stage = _Stage.preparing;
+  var _timedFrames = 0;
+  late var _stage = _job.progress.value.stage;
+
+  RewindVideoJob get _job => widget.job;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    unawaited(_run());
+    wakeLockService.updateWakeLock(
+      enable: true,
+      wakeLockFor: WakeLockFor.rewindVideoExport,
+    );
+    _job.foreground = true;
+    _job.progress.addListener(_onProgress);
+    _onProgress();
+    unawaited(_wait());
   }
 
   @override
@@ -159,25 +653,28 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
   @override
   void dispose() {
     _cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    _time.dispose();
-    _frameIndex.dispose();
+    _job.progress.removeListener(_onProgress);
+    _job.foreground = false;
+    wakeLockService.updateWakeLock(
+      enable: false,
+      wakeLockFor: WakeLockFor.rewindVideoExport,
+    );
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _stepper?.resume();
-  }
-
-  Future<void> _run() async {
+  Future<void> _wait() async {
     Object? result;
     try {
-      result = await _export();
-    } on _Cancelled {
-      result = null;
-    } catch (error, stackTrace) {
-      _logger.severe("Failed to export the Rewind video", error, stackTrace);
+      final video = await Future.any<File?>([
+        _job.video,
+        _cancellation.future.then((_) => null),
+      ]);
+      if (video != null) {
+        final wrap = _wrapHold - _finishing.elapsed;
+        if (wrap > Duration.zero) await Future<void>.delayed(wrap);
+      }
+      result = video;
+    } catch (error) {
       result = error;
     }
     if (!mounted) return;
@@ -190,221 +687,75 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
     }
   }
 
-  Future<File> _export() async {
-    final previews = VideoPreviewService.instance;
-    wakeLockService.updateWakeLock(
-      enable: true,
-      wakeLockFor: WakeLockFor.rewindVideoExport,
-    );
-    RewindVideoSink? sink;
-    try {
-      await previews.pauseForExport();
-      final music = await _unlessCancelled(_music());
-      final reel = await _unlessCancelled(_loadReel());
-      final directory = Configuration.instance.getTempDirectory();
-      await _deleteOldVideos(directory);
-      sink = RewindVideoSink.open(
-        output: File(
-          "$directory$_filePrefix${DateTime.now().millisecondsSinceEpoch}.mp4",
-        ),
-        format: widget.format,
-        frameRate: RewindReel.frameRate,
-        duration: reel.duration + reel.timeOf(1),
-        music: music,
-      );
-      await _unlessCancelled(sink.ready);
-      await _unlessCancelled(_settled());
-      await _render(reel, sink);
-      if (mounted) setState(() => _stage = _Stage.finishing);
-      final wrap = Future<void>.delayed(_wrapHold);
-      final video = await sink.finish();
-      await wrap;
-      return video;
-    } catch (_) {
-      await sink?.abort();
-      rethrow;
-    } finally {
-      previews.resumeAfterExport();
-      wakeLockService.updateWakeLock(
-        enable: false,
-        wakeLockFor: WakeLockFor.rewindVideoExport,
-      );
-    }
-  }
-
-  Future<void> _settled() {
-    final animation = ModalRoute.of(context)?.animation;
-    if (animation == null || animation.isCompleted) return Future.value();
-    final settled = Completer<void>();
-    void listen(AnimationStatus status) {
-      if (status != AnimationStatus.completed &&
-          status != AnimationStatus.dismissed) {
-        return;
-      }
-      animation.removeStatusListener(listen);
-      settled.complete();
-    }
-
-    animation.addStatusListener(listen);
-    return settled.future;
-  }
-
-  Future<void> _deleteOldVideos(String directory) async {
-    try {
-      await for (final entry in Directory(directory).list()) {
-        if (entry is File &&
-            entry.uri.pathSegments.last.startsWith(_filePrefix)) {
-          await entry.delete();
-        }
-      }
-    } on FileSystemException catch (error, stackTrace) {
-      _logger.warning("Could not clear old Rewind videos", error, stackTrace);
-    }
-  }
-
-  Future<File?> _music() async {
-    try {
-      final track = widget.track ?? await _firstTrack();
-      if (track == null) return null;
-      return await RemoteAssetsService.instance
-          .getAsset(
-            track.url,
-            cacheFileName: memoryMusicCacheFileName(track.url),
-          )
-          .timeout(_musicTimeout);
-    } catch (error, stackTrace) {
-      _logger.warning("Exporting without music", error, stackTrace);
-      return null;
-    }
-  }
-
-  Future<MemoryMusicTrack?> _firstTrack() async {
-    final tracks = await MemoryMusicService.instance.prepare().timeout(
-      _musicTimeout,
-    );
-    return tracks.firstOrNull;
-  }
-
-  Future<RewindReel> _loadReel() async {
-    final warmed = await Future.wait([
-      for (final page in widget.pages) page.warmUp(),
-    ]);
-    final reel = RewindReel.of(widget.pages);
-    final ready =
-        !warmed.contains(false) &&
-        (await widget.loadMedia?.call(reel.pages) ?? true);
-    if (!ready) {
-      throw StateError("Some Rewind cards could not load their photos");
-    }
-    return reel;
-  }
-
-  Future<void> _render(RewindReel reel, RewindVideoSink sink) async {
-    if (!mounted) throw const _Cancelled();
-    _throwIfCancelled();
-    setState(() => _reel = reel);
-    final stepper = _stepper = RewindFrameStepper(RewindReel.frameRate)
-      ..install();
-    var written = Future<void>.value();
-    try {
-      written = sink.add(await _cover(reel, stepper));
-      if (!mounted) throw const _Cancelled();
-      setState(() => _stage = _Stage.rendering);
-      _clock.start();
-      for (var frame = 0; frame < reel.frameCount; frame++) {
-        _time.value = reel.timeOf(frame);
-        _frameIndex.value = frame;
-        await _unlessCancelled(stepper.step());
-        await _unlessCancelled(rewindRiveFilesLoaded());
-        final pixels = _read(await _capture())..ignore();
-        final previous = written;
-        written = previous.then((_) => pixels).then(sink.add);
-        await previous;
-        final lap = _clock.elapsed;
-        _clock.reset();
+  void _onProgress() {
+    final progress = _job.progress.value;
+    if (progress.stage == RewindVideoStage.rendering) {
+      if (_lap.isRunning) {
+        final lap = _lap.elapsed;
         _rendered += lap < _longestCountedFrame ? lap : _longestCountedFrame;
+        _timedFrames++;
       }
-      await _unlessCancelled(written);
-    } catch (_) {
-      written.ignore();
-      rethrow;
-    } finally {
-      _clock.stop();
-      _stepper = null;
-      stepper.uninstall();
+      _lap
+        ..reset()
+        ..start();
+    } else {
+      _lap
+        ..stop()
+        ..reset();
     }
-  }
-
-  Future<ByteData> _cover(RewindReel reel, RewindFrameStepper stepper) async {
-    for (var frame = 0; frame <= reel.coverFrame; frame++) {
-      _time.value = reel.timeOf(frame);
-      await _unlessCancelled(stepper.step());
+    if (progress.stage == RewindVideoStage.finishing) {
+      _finishing.start();
+    } else {
+      _finishing
+        ..stop()
+        ..reset();
     }
-    await _unlessCancelled(rewindRiveFilesLoaded());
-    await _unlessCancelled(stepper.step());
-    return _read(await _capture());
-  }
-
-  Future<ui.Image> _capture() {
-    final boundary =
-        _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    return boundary.toImage(pixelRatio: widget.format.pixelRatio);
-  }
-
-  Future<ByteData> _read(ui.Image image) async {
-    try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (data == null) throw StateError("Could not read a Rewind video frame");
-      return data;
-    } finally {
-      image.dispose();
-    }
-  }
-
-  Future<T> _unlessCancelled<T>(Future<T> work) async {
-    final result = await Future.any([
-      work,
-      _cancellation.future.then((_) => throw const _Cancelled()),
-    ]);
-    _throwIfCancelled();
-    return result;
-  }
-
-  void _throwIfCancelled() {
-    if (_cancellation.isCompleted) throw const _Cancelled();
+    if (progress.stage != _stage) setState(() => _stage = progress.stage);
   }
 
   void _cancel() {
-    if (_stage == _Stage.finishing || _cancellation.isCompleted) return;
+    if (_cancellation.isCompleted ||
+        _job.progress.value.stage == RewindVideoStage.finishing) {
+      return;
+    }
     _cancellation.complete();
+    if (widget.keepsJob) {
+      _job.foreground = false;
+    } else {
+      unawaited(_job.abort());
+    }
   }
 
-  double _progress(int frame) => switch (_stage) {
-    _Stage.preparing => 0,
-    _Stage.rendering => frame / _reel!.frameCount,
-    _Stage.finishing => 1,
-  };
+  RewindCopy get _copy => RewindCopy.of(context);
 
-  String _quip(int frame) => switch (_stage) {
-    _Stage.preparing => "Getting your photos ready",
-    _Stage.rendering =>
-      _quips[(_progress(frame) * _quips.length).floor().clamp(
-        0,
-        _quips.length - 1,
-      )],
-    _Stage.finishing => "That’s a wrap!",
-  };
+  String _quip(RewindVideoProgress progress) {
+    final quips = _copy.videoQuips;
+    return switch (progress.stage) {
+      RewindVideoStage.preparing => _copy.videoPreparing,
+      RewindVideoStage.rendering =>
+        quips[(progress.fraction * quips.length).floor().clamp(
+          0,
+          quips.length - 1,
+        )],
+      RewindVideoStage.finishing =>
+        _celebrates ? _copy.videoWrapped : quips.last,
+    };
+  }
 
-  String _timeLeft(int frame) {
-    const warmUpFrames = 30;
-    if (_stage == _Stage.finishing) return "Ready to share";
-    if (_stage == _Stage.preparing || frame < warmUpFrames) {
-      return "Keep Ente open, this won’t take long";
+  bool get _celebrates => !_job.isClip;
+
+  String _timeLeft(RewindVideoProgress progress) {
+    if (progress.stage == RewindVideoStage.finishing) return _copy.videoDone;
+    if (progress.stage == RewindVideoStage.rendering &&
+        _timedFrames >= _warmUpFrames) {
+      final left =
+          _rendered.inMilliseconds /
+          _timedFrames *
+          (progress.frameCount - progress.frame) /
+          1000;
+      if (left < 5) return _copy.videoAlmostDone;
     }
-    final left =
-        _rendered.inMilliseconds / frame * (_reel!.frameCount - frame) / 1000;
-    if (left < 5) return "Almost there";
-    return "About ${(left / 5).ceil() * 5} seconds left";
+    return _copy.videoKeepOpen;
   }
 
   @override
@@ -432,31 +783,26 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
                     right: 0,
                     top: 84,
                     child: Center(
-                      child: RewindOutlinedText(
-                        "MAKING YOUR VIDEO",
-                        style: RewindTextStyles.display(
-                          31,
-                          color: RewindColors.yellow,
-                          height: 1,
-                          letterSpacing: 0.4,
+                      child: RewindFitWidth(
+                        width: 350,
+                        alignment: Alignment.center,
+                        child: RewindOutlinedText(
+                          _copy.videoTitle,
+                          style: RewindTextStyles.display(
+                            31,
+                            color: RewindColors.yellow,
+                            height: 1,
+                            letterSpacing: 0.4,
+                          ),
+                          outline: 2.6,
+                          shadow: const Offset(2, 3),
                         ),
-                        outline: 2.6,
-                        shadow: const Offset(2, 3),
                       ),
                     ),
                   ),
                   Positioned.fromRect(
                     rect: _frame,
-                    child: HeroMode(
-                      enabled: _stage == _Stage.preparing,
-                      child: Hero(
-                        tag: RewindVideoExportPage.previewHeroTag,
-                        child: Transform.rotate(
-                          angle: RewindVideoExportPage.previewTilt,
-                          child: _preview(),
-                        ),
-                      ),
-                    ),
+                    child: Transform.rotate(angle: -0.026, child: _preview()),
                   ),
                   Positioned.fromRect(
                     rect: _ducky,
@@ -465,8 +811,8 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
                     ),
                   ),
                   ValueListenableBuilder(
-                    valueListenable: _frameIndex,
-                    builder: (context, frame, _) => _status(frame),
+                    valueListenable: _job.progress,
+                    builder: (context, progress, _) => _status(progress),
                   ),
                   Positioned(
                     left: 0,
@@ -474,7 +820,7 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
                     top: 766,
                     child: Center(child: _cancelButton()),
                   ),
-                  if (_stage == _Stage.finishing)
+                  if (_stage == RewindVideoStage.finishing && _celebrates)
                     const Positioned.fill(
                       child: IgnorePointer(
                         child: RewindConfetti(count: 70, active: true),
@@ -489,16 +835,16 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
     );
   }
 
-  Widget _status(int frame) {
-    final progress = _progress(frame);
-    final quip = _quip(frame);
+  Widget _status(RewindVideoProgress progress) {
+    final fraction = progress.fraction;
+    final quip = _quip(progress);
     return Stack(
       children: [
         Positioned(
           left: _bar.left,
           top: 594,
           child: RewindOutlinedText(
-            "${(progress * 100).floor()}%",
+            "${(fraction * 100).floor()}%",
             style: RewindTextStyles.display(
               44,
               color: RewindColors.white,
@@ -508,7 +854,7 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
             shadow: const Offset(2.4, 3.2),
           ),
         ),
-        Positioned.fromRect(rect: _bar, child: _ProgressBar(progress)),
+        Positioned.fromRect(rect: _bar, child: _ProgressBar(fraction)),
         Positioned(
           left: 20,
           right: 20,
@@ -527,7 +873,7 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
           right: 20,
           top: 730,
           child: Text(
-            _timeLeft(frame),
+            _timeLeft(progress),
             textAlign: TextAlign.center,
             style: RewindTextStyles.body(
               14,
@@ -542,10 +888,10 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
 
   Widget _cancelButton() {
     return Opacity(
-      opacity: _stage == _Stage.finishing ? 0 : 1,
+      opacity: _stage == RewindVideoStage.finishing ? 0 : 1,
       child: Semantics(
         button: true,
-        label: "Cancel",
+        label: _copy.cancel,
         child: RewindPressable(
           onTap: _cancel,
           child: Container(
@@ -559,7 +905,7 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
             ),
             child: ExcludeSemantics(
               child: Text(
-                "Cancel",
+                _copy.cancel,
                 style: RewindTextStyles.body(15, height: 1.2),
               ),
             ),
@@ -570,71 +916,19 @@ class _RewindVideoExportPageState extends State<RewindVideoExportPage>
   }
 
   Widget _preview() {
-    return RewindVideoFrame(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_reel case final reel?)
-            FittedBox(
-              fit: BoxFit.cover,
-              child: SizedBox.fromSize(
-                size: RewindReel.canvas,
-                child: RepaintBoundary(
-                  key: _boundary,
-                  child: RewindReelView(
-                    key: ValueKey(_stage == _Stage.preparing),
-                    reel: reel,
-                    time: _time,
-                    pixelRatio: widget.format.pixelRatio,
-                  ),
-                ),
-              ),
-            ),
-          if (_stage == _Stage.preparing) const RewindVideoCover(),
-          Positioned(
-            left: 10,
-            top: 10,
-            child: _RecordingTag(active: _stage == _Stage.rendering),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class RewindVideoFrame extends StatelessWidget {
-  const RewindVideoFrame({
-    required this.child,
-    this.inset = standardInset,
-    this.radius = standardRadius,
-    this.shadow = standardShadow,
-    super.key,
-  });
-
-  static const standardInset = 8.0;
-  static const standardRadius = 20.0;
-  static const standardShadow = Offset(6, 7);
-
-  final Widget child;
-  final double inset;
-  final double radius;
-  final Offset shadow;
-
-  @override
-  Widget build(BuildContext context) {
     return Stack(
       clipBehavior: Clip.none,
       fit: StackFit.expand,
       children: [
-        Positioned.fill(
-          left: shadow.dx,
-          top: shadow.dy,
-          right: -shadow.dx,
-          bottom: -shadow.dy,
+        const Positioned.fill(
+          left: 6,
+          top: 7,
+          right: -6,
+          bottom: -7,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: RewindColors.ink,
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: BorderRadius.all(Radius.circular(20)),
             ),
           ),
         ),
@@ -642,36 +936,40 @@ class RewindVideoFrame extends StatelessWidget {
           decoration: BoxDecoration(
             color: RewindColors.cream,
             border: Border.all(color: RewindColors.ink, width: 3),
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: Padding(
-            padding: EdgeInsets.all(inset),
+            padding: const EdgeInsets.all(8),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(11),
-              child: child,
+              child: ValueListenableBuilder(
+                valueListenable: _job.preview,
+                builder: (context, frame, _) =>
+                    frame == null || _stage == RewindVideoStage.preparing
+                    ? ColoredBox(
+                        color: RewindColors.green,
+                        child: Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Image.file(
+                            RewindAssets.file(RewindAssets.coverLockup),
+                          ),
+                        ),
+                      )
+                    : RawImage(
+                        image: frame,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
+                      ),
+              ),
             ),
           ),
         ),
+        Positioned(
+          left: 18,
+          top: 18,
+          child: _RecordingTag(active: _stage == RewindVideoStage.rendering),
+        ),
       ],
-    );
-  }
-}
-
-class RewindVideoCover extends StatelessWidget {
-  const RewindVideoCover({this.inset = standardInset, super.key});
-
-  static const standardInset = 22.0;
-
-  final double inset;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: RewindColors.green,
-      child: Padding(
-        padding: EdgeInsets.all(inset),
-        child: Image.file(RewindAssets.file(RewindAssets.coverLockup)),
-      ),
     );
   }
 }

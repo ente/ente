@@ -2,17 +2,17 @@ import "dart:async";
 
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import "package:flutter/material.dart";
+import "package:intl/intl.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/db/ml/db.dart";
-import "package:photos/db/ml/rust_db.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/models/ml/face/person.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/machine_learning/face_ml/face_clustering/face_clustering_service.dart";
 import "package:photos/services/machine_learning/face_ml/person/person_service.dart";
-import "package:photos/services/machine_learning/ml_indexing_isolate.dart";
+import "package:photos/services/machine_learning/ml_indexing_runtime.dart";
 import "package:photos/services/machine_learning/ml_model_download_service.dart";
 import "package:photos/services/machine_learning/ml_process_lock.dart";
 import "package:photos/services/machine_learning/ml_run_control.dart";
@@ -27,11 +27,20 @@ import "package:photos/ui/components/settings/settings_grouped_card.dart";
 import "package:photos/ui/components/toggle_switch_widget.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/rewind/debug/rewind_gallery_page.dart";
+import "package:photos/ui/settings/debug/clustering_comparison_page.dart";
 import "package:photos/ui/settings/debug/memories_debug_page.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/ml_util.dart";
+import "package:photos/utils/share_util.dart";
+import "package:share_plus/share_plus.dart";
 
 typedef _VectorIndexStatus = ({rust.FillState state, int vectors});
+typedef _VectorStatus = ({
+  Map<rust.Index, _VectorIndexStatus> indexes,
+  rust.VectorStorage storage,
+  int databaseSize,
+});
 
 class MLDebugSettingsPage extends StatefulWidget {
   const MLDebugSettingsPage({super.key});
@@ -118,10 +127,8 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
                     children: [
                       _buildMLControlsCard(context),
                       const SizedBox(height: 8),
-                      if (MLDataDB.isRustBackend) ...[
-                        _buildVectorIndexCard(context),
-                        const SizedBox(height: 8),
-                      ],
+                      _buildVectorIndexCard(context),
+                      const SizedBox(height: 8),
                       _buildThresholdsCard(context),
                       const SizedBox(height: 8),
                       _buildMLActionsCard(context),
@@ -187,17 +194,6 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           ),
         ),
         MenuItemWidgetNew(
-          title: "Run ML on interactions",
-          leadingIconWidget: _buildIconWidget(
-            context,
-            HugeIcons.strokeRoundedPlay,
-          ),
-          trailingWidget: ToggleSwitchWidget(
-            value: () => localSettings.runMLDuringInteractionOverride,
-            onChanged: _onRunMLDuringInteractionChanged,
-          ),
-        ),
-        MenuItemWidgetNew(
           title: "Pet recognition",
           leadingIconWidget: _buildIconWidget(
             context,
@@ -244,6 +240,28 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingIcon: Icons.chevron_right_outlined,
           trailingIconIsMuted: true,
           onTap: () async => _onTriggerClustering(context),
+        ),
+        if (flagService.clusteringV2)
+          MenuItemWidgetNew(
+            title: "Regroup faces now",
+            leadingIconWidget: _buildIconWidget(
+              context,
+              HugeIcons.strokeRoundedUserMultiple,
+            ),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onRegroupFaces(context),
+          ),
+        MenuItemWidgetNew(
+          title: "Compare clustering",
+          leadingIconWidget: _buildIconWidget(
+            context,
+            HugeIcons.strokeRoundedUserGroup,
+          ),
+          trailingIcon: Icons.chevron_right_outlined,
+          trailingIconIsMuted: true,
+          onTap: () async =>
+              routeToPage(context, const ClusteringComparisonPage()),
         ),
         MenuItemWidgetNew(
           title: "ML process lock state",
@@ -323,28 +341,41 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   }
 
   Widget _buildVectorIndexCard(BuildContext context) {
-    return FutureBuilder<Map<rust.Index, _VectorIndexStatus>>(
-      future: _getVectorIndexStatuses(),
+    return FutureBuilder<_VectorStatus>(
+      future: _getVectorStatus(),
       builder: (context, snapshot) {
-        final statuses = snapshot.data;
+        final status = snapshot.data;
         return SettingsGroupedCard(
           children: [
             for (final index in rust.Index.values)
               MenuItemWidgetNew(
                 title: _vectorIndexTitle(index),
-                subText: statuses == null
+                subText: status == null
                     ? null
-                    : "${statuses[index]!.vectors} vectors",
+                    : "${status.indexes[index]!.vectors} vectors",
                 leadingIconWidget: _buildIconWidget(
                   context,
                   _vectorIndexIcon(index),
                 ),
                 trailingWidget: _buildVectorIndexStatusWidget(
                   context,
-                  status: statuses?[index],
+                  status: status?.indexes[index],
                   hasError: snapshot.hasError,
                 ),
               ),
+            MenuItemWidgetNew(
+              title: "Stored vectors",
+              subText: status == null ? null : _storedVectorsSubText(status),
+              leadingIconWidget: _buildIconWidget(
+                context,
+                HugeIcons.strokeRoundedDatabase,
+              ),
+              trailingWidget: _buildStoredVectorsStatusWidget(
+                context,
+                storage: status?.storage,
+                hasError: snapshot.hasError,
+              ),
+            ),
             MenuItemWidgetNew(
               title: "Refresh vector index status",
               leadingIconWidget: _buildIconWidget(
@@ -368,12 +399,14 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   static String _vectorIndexTitle(rust.Index index) => switch (index) {
     rust.Index.clip => "Clip vector index",
     rust.Index.clusterCentroid => "Cluster centroid vector index",
+    rust.Index.face => "Face vector index",
   };
 
   static List<List<dynamic>> _vectorIndexIcon(rust.Index index) =>
       switch (index) {
         rust.Index.clip => HugeIcons.strokeRoundedAiSearch,
         rust.Index.clusterCentroid => HugeIcons.strokeRoundedUserMultiple,
+        rust.Index.face => HugeIcons.strokeRoundedFaceId,
       };
 
   Widget _buildVectorIndexStatusWidget(
@@ -406,15 +439,55 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
     return Text(label, style: textTheme.miniBold.copyWith(color: color));
   }
 
-  Future<Map<rust.Index, _VectorIndexStatus>> _getVectorIndexStatuses() async {
-    final store = await RustMLDataDB.instance.store;
-    return {
-      for (final index in rust.Index.values)
-        index: (
-          state: await store.fillState(index: index),
-          vectors: (await store.stats(index: index)).liveCount,
-        ),
+  static String _storedVectorsSubText(_VectorStatus status) {
+    final size = formatBytes(status.databaseSize, 1);
+    final storage = status.storage;
+    if (storage is! rust.VectorStorage_CompactionFailed) {
+      return size;
+    }
+    final failedOn = DateTime.fromMillisecondsSinceEpoch(
+      storage.failedAt.toInt() * 1000,
+    );
+    return "$size, failed on ${DateFormat.yMMMd().format(failedOn)}";
+  }
+
+  Widget _buildStoredVectorsStatusWidget(
+    BuildContext context, {
+    required rust.VectorStorage? storage,
+    required bool hasError,
+  }) {
+    final colorScheme = getEnteColorScheme(context);
+    final textTheme = getEnteTextTheme(context);
+    final (label, color) = switch (storage) {
+      _ when hasError => ("Error", colorScheme.warning500),
+      null => ("Loading", colorScheme.textMuted),
+      rust.VectorStorage_Rewriting() => ("Rewriting", colorScheme.warning500),
+      rust.VectorStorage_AwaitingCompaction() => (
+        "Waiting for compaction",
+        colorScheme.warning500,
+      ),
+      rust.VectorStorage_CompactionFailed() => (
+        "Compaction failed",
+        colorScheme.warning500,
+      ),
+      rust.VectorStorage_Compacted() => ("Compacted", colorScheme.greenBase),
     };
+    return Text(label, style: textTheme.miniBold.copyWith(color: color));
+  }
+
+  Future<_VectorStatus> _getVectorStatus() async {
+    final store = await MLDataDB.instance.store;
+    return (
+      indexes: {
+        for (final index in rust.Index.values)
+          index: (
+            state: await store.fillState(index: index),
+            vectors: (await store.stats(index: index)).liveCount,
+          ),
+      },
+      storage: await MLDataDB.instance.vectorStorage(),
+      databaseSize: await MLDataDB.instance.databaseSize(),
+    );
   }
 
   Widget _buildThresholdsCard(BuildContext context) {
@@ -574,6 +647,16 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
   Widget _buildResetActionsCard(BuildContext context) {
     return SettingsGroupedCard(
       children: [
+        MenuItemWidgetNew(
+          title: "Show Ente Rewind status",
+          leadingIconWidget: _buildIconWidget(
+            context,
+            HugeIcons.strokeRoundedInformationCircle,
+          ),
+          trailingIcon: Icons.chevron_right_outlined,
+          trailingIconIsMuted: true,
+          onTap: () async => showToast(context, rewindService.diagnosis),
+        ),
         if (RewindEdition.isAvailable(DateTime.now())) ...[
           MenuItemWidgetNew(
             title: "Recompute Ente Rewind",
@@ -594,6 +677,13 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             trailingIcon: Icons.chevron_right_outlined,
             trailingIconIsMuted: true,
             onTap: () async => _onExportRewindSnapshot(context),
+          ),
+          MenuItemWidgetNew(
+            title: "Share Ente Rewind badge signals",
+            leadingIconWidget: _buildIconWidget(context, sharePlatformHugeIcon),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onShareRewindBadgeSignals(context),
           ),
           MenuItemWidgetNew(
             title: "Open Ente Rewind gallery",
@@ -660,18 +750,17 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           trailingIconIsMuted: true,
           onTap: () async => _onResetAllLocalClip(context),
         ),
-        if (MLDataDB.isRustBackend)
-          for (final index in rust.Index.values)
-            MenuItemWidgetNew(
-              title: "Rebuild ${_vectorIndexTitle(index).toLowerCase()}",
-              leadingIconWidget: _buildIconWidget(
-                context,
-                _vectorIndexIcon(index),
-              ),
-              trailingIcon: Icons.chevron_right_outlined,
-              trailingIconIsMuted: true,
-              onTap: () async => _onRebuildVectorIndex(context, index),
+        for (final index in rust.Index.values)
+          MenuItemWidgetNew(
+            title: "Rebuild ${_vectorIndexTitle(index).toLowerCase()}",
+            leadingIconWidget: _buildIconWidget(
+              context,
+              _vectorIndexIcon(index),
             ),
+            trailingIcon: Icons.chevron_right_outlined,
+            trailingIconIsMuted: true,
+            onTap: () async => _onRebuildVectorIndex(context, index),
+          ),
       ],
     );
   }
@@ -693,7 +782,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       logger.info('ML consent turned ${mlConsent ? 'on' : 'off'}');
       if (!mlConsent) {
         MLService.instance.stopActiveRun(MlStopReason.manual);
-        unawaited(MLIndexingIsolate.instance.cleanupLocalIndexingModels());
+        unawaited(MLIndexingRuntime.instance.releaseRustRuntime());
       } else {
         await MLService.instance.init();
         await SemanticSearchService.instance.init();
@@ -733,7 +822,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       unawaited(MLService.instance.runAllML(force: true));
     } else {
       MLService.instance.stopActiveRun(MlStopReason.manual);
-      unawaited(MLIndexingIsolate.instance.cleanupLocalIndexingModels());
+      unawaited(MLIndexingRuntime.instance.releaseRustRuntime());
     }
     if (mounted) {
       setState(() {});
@@ -760,30 +849,12 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
     }
   }
 
-  Future<void> _onRunMLDuringInteractionChanged() async {
-    try {
-      final enabled = !localSettings.runMLDuringInteractionOverride;
-      await computeController.setMLInteractionOverride(turnOn: enabled);
-      logger.info(
-        'run ML during interaction is turned ${enabled ? 'on' : 'off'}',
-      );
-      if (mounted) {
-        setState(() {});
-      }
-    } catch (e, s) {
-      logger.warning('run ML during interaction toggle failed ', e, s);
-      if (mounted) {
-        await showGenericErrorDialog(context: context, error: e);
-      }
-    }
-  }
-
   Future<void> _onPetRecognitionChanged() async {
     try {
       await localSettings.togglePetRecognition();
       // Invalidate cached runtime args so pet model paths are rebuilt
       // with the new toggle state on the next indexing run.
-      await MLIndexingIsolate.instance.releaseRustRuntime();
+      await MLIndexingRuntime.instance.releaseRustRuntime();
       MLModelDownloadService.instance.invalidateModelDownloadCache();
       logger.info(
         'Pet recognition is turned ${localSettings.petRecognitionEnabled ? 'on' : 'off'}',
@@ -849,6 +920,18 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       showShortToast(context, "Done");
     } catch (e, s) {
       logger.warning('clustering failed ', e, s);
+      if (!context.mounted) return;
+      await showGenericErrorDialog(context: context, error: e);
+    }
+  }
+
+  Future<void> _onRegroupFaces(BuildContext context) async {
+    try {
+      final regrouped = await MLService.instance.regroupFacesNow();
+      if (!context.mounted) return;
+      showShortToast(context, regrouped ? "Done" : "Not regrouped, see logs");
+    } catch (e, s) {
+      logger.warning('regrouping faces failed ', e, s);
       if (!context.mounted) return;
       await showGenericErrorDialog(context: context, error: e);
     }
@@ -935,6 +1018,23 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
       showShortToast(context, "Ente Rewind request: $snapshot");
     } catch (e, s) {
       logger.warning('Ente Rewind snapshot export failed', e, s);
+      if (!context.mounted) return;
+      await showGenericErrorDialog(context: context, error: e);
+    }
+  }
+
+  Future<void> _onShareRewindBadgeSignals(BuildContext context) async {
+    try {
+      final signals = await exportRewindBadgeSignals();
+      if (!context.mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(signals.path, mimeType: "application/json")],
+          sharePositionOrigin: shareButtonRect(context, null),
+        ),
+      );
+    } catch (e, s) {
+      logger.warning('Ente Rewind badge signals export failed', e, s);
       if (!context.mounted) return;
       await showGenericErrorDialog(context: context, error: e);
     }
@@ -1064,6 +1164,9 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
             ),
             rust.Index.clusterCentroid =>
               mlDataDB.checkMigrateFillClusterCentroidVectorDB(force: true),
+            rust.Index.face => mlDataDB.checkMigrateFillFaceVectorDB(
+              force: true,
+            ),
           };
           if (!context.mounted) return;
           showShortToast(context, "Done");

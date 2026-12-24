@@ -1,0 +1,1 @@
+- Share buttons on iPhone and iPad now use the iOS share icon.

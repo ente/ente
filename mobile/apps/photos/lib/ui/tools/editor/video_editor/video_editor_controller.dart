@@ -42,7 +42,12 @@ class VideoEditorController extends ChangeNotifier {
   VideoEditorController.file(
     this.file, {
     this.minDuration = const Duration(seconds: 1),
-  }) : video = VideoPlayerController.file(file);
+  }) : video = VideoPlayerController.file(
+         file,
+         videoPlayerOptions: Platform.isAndroid
+             ? VideoPlayerOptions(mixWithOthers: false)
+             : null,
+       );
 
   final File file;
   final Duration minDuration;

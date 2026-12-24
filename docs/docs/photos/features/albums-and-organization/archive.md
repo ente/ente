@@ -45,10 +45,10 @@ You can remove a photo (owned by you) or an album from your **home timeline** by
 
 **On web/desktop:**
 
-- Open **Albums**
-- Select **Archive**
+- Click **Albums** in the navigation rail
+- Select **Archive** in the list
 
-![Archive view showing archived albums and photos on Ente Photos web](https://docs-assets.ente.com/screenshots/web-archive-view.png){width=720px}
+![Archive view showing an archived album on Ente Photos web](https://docs-assets.ente.com/screenshots/web-archive-view.png){width=720px}
 
 ### Metadata Privacy
 

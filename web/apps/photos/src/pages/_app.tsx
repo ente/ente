@@ -16,6 +16,7 @@ import { photosLogout } from "@/services/logout";
 import { runMigrations } from "@/services/migration";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
+import "@fontsource/gochi-hand";
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { CssBaseline, Typography } from "@mui/material";
 import { styled, ThemeProvider, useColorScheme } from "@mui/material/styles";
@@ -33,7 +34,10 @@ import {
 } from "ente-base/components/loaders";
 import { AttributedMiniDialog } from "ente-base/components/MiniDialog";
 import { ThemedLoadingBar } from "ente-base/components/ThemedLoadingBar";
-import { useAttributedMiniDialog } from "ente-base/components/utils/dialog";
+import {
+    errorDialogAttributes,
+    useAttributedMiniDialog,
+} from "ente-base/components/utils/dialog";
 import {
     useIsRouteChangeInProgress,
     useNotification,
@@ -43,6 +47,7 @@ import {
 import { photosTheme } from "ente-base/components/utils/theme";
 import { useLoadingBar } from "ente-base/components/utils/use-loading-bar";
 import { BaseContext, deriveBaseContext } from "ente-base/context";
+import { HTTPError } from "ente-base/http";
 import log from "ente-base/log";
 import { logStartupBanner } from "ente-base/log-web";
 import type { AppUpdate } from "ente-base/types/ipc";
@@ -53,6 +58,8 @@ import {
 import { useAppLockSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import { initML, isMLSupported } from "ente-new/photos/services/ml";
 import { PhotosAppContext } from "ente-new/photos/types/context";
+import "ente-photobook/brand.css";
+import "ente-photobook/cover.css";
 import { t } from "i18next";
 import type { AppProps } from "next/app";
 import { useRouter } from "next/router";
@@ -148,7 +155,23 @@ const App: React.FC<PhotosAppProps> = ({ Component, pageProps }) => {
     }, []);
 
     const baseContext = useMemo(
-        () => deriveBaseContext({ logout, showMiniDialog }),
+        () =>
+            deriveBaseContext({
+                logout,
+                showMiniDialog,
+                getErrorDialogAttributes: (error) => {
+                    if (
+                        error instanceof HTTPError &&
+                        error.res.status === 426 &&
+                        new URL(error.res.url).pathname.endsWith("/files/copy")
+                    ) {
+                        return errorDialogAttributes(
+                            t("storage_quota_exceeded"),
+                        );
+                    }
+                    return undefined;
+                },
+            }),
         [logout, showMiniDialog],
     );
     const appContext = useMemo(
@@ -185,7 +208,10 @@ const App: React.FC<PhotosAppProps> = ({ Component, pageProps }) => {
                     {title}
                 </WindowTitlebar>
             )}
-            <PhotosToastStack notificationProps={notificationProps}>
+            <PhotosToastStack
+                notificationProps={notificationProps}
+                hasFloatingUpload={router.pathname === "/gallery"}
+            >
                 <BaseContext value={baseContext}>
                     <PhotosAppContext value={appContext}>
                         <AuthPageProvider value={authPageConfig}>

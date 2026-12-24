@@ -6,7 +6,7 @@ edition.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-ente-wasm-lib = { workspace = true, features = ["collections", "contacts", "crypto-file", "crypto-seal", "legacy", "locker"] }
+ente-wasm-lib = { workspace = true, features = ["collections", "contacts", "crypto-file", "legacy", "locker", "pq-key"] }
 
 [lints]
 workspace = true

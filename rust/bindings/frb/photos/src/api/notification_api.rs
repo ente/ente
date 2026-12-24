@@ -18,5 +18,5 @@ pub fn get_notification_public_key(private_key: Vec<u8>) -> Result<Vec<u8>, Stri
 pub fn decrypt_notification(ciphertext: Vec<u8>, private_key: Vec<u8>) -> Result<Vec<u8>, String> {
     let private_key =
         hpke::SecretKey::try_from_slice(&private_key).map_err(|error| error.to_string())?;
-    hpke::open(&ciphertext, &private_key, HPKE_INFO).map_err(|error| error.to_string())
+    hpke::open(&ciphertext, &private_key, HPKE_INFO, &[]).map_err(|error| error.to_string())
 }

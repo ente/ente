@@ -1,61 +1,110 @@
 import { useBook } from "@/context/book";
+import {
+    getSpineTitle,
+    getSpineTitleError,
+    MAX_SPINE_TITLE_LENGTH,
+} from "@/lib/printProducts";
 import { headerButtonSx } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
-import { Box, useMediaQuery } from "@mui/material";
-import { useEffect, useState } from "react";
+import { Box, Tooltip, useMediaQuery } from "@mui/material";
+import { useState } from "react";
 import { MOBILE_QUERY } from "./editorLayout";
-import MobileTextDialog from "./MobileTextDialog";
 
 export default function BookTitleInput({
     disabled = false,
+    onValidate,
 }: {
     disabled?: boolean;
+    onValidate?: (valid: boolean) => void;
 }) {
     const compact = useMediaQuery(MOBILE_QUERY);
-    const [editing, setEditing] = useState(false);
     const { book, setBook } = useBook("book", "setBook");
-    const bookTitle =
-        book.title === "Untitled photobook (for spine)"
-            ? ""
-            : (book.title ?? "");
-    const [title, setTitle] = useState(bookTitle);
-    const [focused, setFocused] = useState(false);
-
-    useEffect(() => {
-        if (!focused) setTitle(bookTitle);
-    }, [bookTitle, focused]);
+    const bookTitle = getSpineTitle(book.title);
+    const [draft, setDraft] = useState<string>();
+    const title = draft ?? bookTitle;
+    const titleError = getSpineTitleError(title);
 
     return (
-        <>
+        <Tooltip
+            title={titleError ?? "Printed on the book's spine"}
+            describeChild
+            open={
+                draft !== undefined &&
+                !compact &&
+                (!!titleError || !title.trim())
+            }
+            disableFocusListener
+            disableHoverListener
+            disableTouchListener
+            disableInteractive
+            placement="right"
+            slotProps={{
+                tooltip: {
+                    sx: {
+                        bgcolor: titleError ? "#B71C1C" : uiColors.surface,
+                        color: titleError ? "#FFFFFF" : uiColors.muted,
+                        fontSize: 14,
+                        fontWeight: 400,
+                        borderRadius: "8px",
+                        px: "10px",
+                        py: "8px",
+                        "&.MuiTooltip-tooltipPlacementRight": { ml: "8px" },
+                    },
+                },
+            }}
+        >
             <Box
                 component="input"
                 aria-label="Photobook title"
+                aria-invalid={!!titleError}
                 value={title}
-                placeholder="Untitled photobook (for the spine)"
+                placeholder="Book spine title (optional)"
                 autoComplete="off"
+                enterKeyHint={compact ? "done" : undefined}
                 disabled={disabled}
-                readOnly={compact}
-                onClick={compact ? () => setEditing(true) : undefined}
-                onChange={(event) => setTitle(event.target.value)}
-                onFocus={() => {
-                    if (!compact) setFocused(true);
+                onMouseDown={(event) => {
+                    if (
+                        !compact ||
+                        document.activeElement === event.currentTarget
+                    )
+                        return;
+                    const { userAgent, maxTouchPoints } = navigator;
+                    const isIOS =
+                        /iPad|iPhone|iPod/.test(userAgent) ||
+                        (userAgent.includes("Macintosh") && maxTouchPoints > 1);
+                    if (!isIOS) return;
+                    event.preventDefault();
+                    event.currentTarget.focus({ preventScroll: true });
                 }}
+                onChange={(event) =>
+                    setDraft(
+                        Array.from(event.target.value)
+                            .slice(0, MAX_SPINE_TITLE_LENGTH)
+                            .join(""),
+                    )
+                }
+                onFocus={() => setDraft(bookTitle)}
                 onBlur={() => {
-                    setFocused(false);
-                    if (title !== bookTitle) {
-                        setBook((previous) => ({ ...previous, title }));
-                    }
+                    setDraft(undefined);
+                    onValidate?.(!titleError);
+                    const nextTitle = getSpineTitle(title);
+                    if (nextTitle !== bookTitle)
+                        setBook((previous) => ({
+                            ...previous,
+                            title: nextTitle,
+                        }));
                 }}
                 onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                        if (compact) setEditing(true);
-                        else event.currentTarget.blur();
-                    }
+                    if (
+                        event.key === "Enter" &&
+                        (!compact || !event.nativeEvent.isComposing)
+                    )
+                        event.currentTarget.blur();
                 }}
                 sx={{
-                    width: "auto",
+                    width: { xs: 198, sm: 206 },
                     fieldSizing: "content",
-                    maxWidth: "100%",
+                    maxWidth: "max-content",
                     minWidth: 0,
                     height: headerButtonSx.height,
                     p: { xs: "8px 12px", sm: "9px 16px" },
@@ -66,30 +115,17 @@ export default function BookTitleInput({
                     color: uiColors.text,
                     textAlign: "left",
                     bgcolor: "transparent",
-                    border: compact
-                        ? "1px solid #484848"
-                        : "1px solid transparent",
+                    border: "1px solid #484848",
+                    borderColor: titleError ? uiColors.danger : undefined,
                     borderRadius: headerButtonSx.borderRadius,
                     outline: "none",
                     transition: "border-color 120ms ease",
-                    "&:enabled:hover": { borderColor: "#484848" },
                     "&:enabled:focus, &:enabled:active": {
-                        borderColor: "#707070",
+                        borderColor: titleError ? uiColors.danger : "#707070",
                     },
                     "&:disabled": { opacity: 0.45 },
                 }}
             />
-            {editing && (
-                <MobileTextDialog
-                    title="Book title"
-                    description="Shown on the spine of your photobook."
-                    value={bookTitle}
-                    onSave={(value) =>
-                        setBook((previous) => ({ ...previous, title: value }))
-                    }
-                    onClose={() => setEditing(false)}
-                />
-            )}
-        </>
+        </Tooltip>
     );
 }

@@ -1,5 +1,5 @@
 import 'package:ente_ui/theme/ente_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CaptionedTextWidgetV2 extends StatelessWidget {
   final String title;

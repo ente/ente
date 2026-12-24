@@ -1,8 +1,27 @@
 {
-  "bringMemoriesTogether": "Reúna as suas memórias",
-  "createMyAccount": "Criar a minha conta",
+  "bringMemoriesTogether": "Junte as suas memórias",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
+  "createMyAccount": "Crie a sua conta",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "Dê permissão para aceder e organizar as suas fotografias com reconhecimento facial. Todo o processamento é feito no seu dispositivo.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "Organize as suas fotografias e vídeos. Todas as memórias num só lugar.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
+  "wallpaper": "Imagem de fundo",
+  "setWallpaper": "Definir imagem fundo",
+  "wallpaperHome": "Ecrã inicial",
+  "wallpaperLock": "Ecrã de bloqueio",
+  "wallpaperBoth": "Ecrã inicial e de bloqueio",
+  "wallpaperSet": "Imagem de fundo definida",
+  "wallpaperFailed": "Não foi possível definir a imagem de fundo",
   "about": "Sobre",
   "acceptTrustInvite": "Aceite o convite",
   "account": "Conta",
@@ -18,6 +37,7 @@
       }
     }
   },
+  "accountRecovery": "Recuperação de conta",
   "accountSetupIncompleteCreateAccount": "Configuração de conta incompleta. Crie conta para acabar a configuração.",
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
@@ -28,6 +48,8 @@
     "description": "Title for active sessions page"
   },
   "add": "Adicionar",
+  "addANameAndPhoto": "Adicione um nome e uma foto",
+  "addAnyway": "Adicionar mesmo assim",
   "addCode": "Adicionar código",
   "addedBy": "Adicionado por {emailOrName}",
   "@addedBy": {
@@ -233,7 +255,6 @@
   "beach": "A areia e o mar",
   "birthday": "Aniversário",
   "birthdays": "Aniversários",
-  "bothIssuerAndAccountCanNotBeEmpty": "O emissor e a conta não podem estar em branco",
   "bringYourFamilyAlong": "Traga a sua família consigo",
   "brushColor": "Cor do pincel",
   "cachedData": "Dados em cache",
@@ -442,7 +463,7 @@
     "description": "Delete account button label"
   },
   "deleteAlbum": "Apagar álbum",
-  "deleteAlbumDialog": "Eliminar também as fotos (e vídeos) presentes neste álbum de <bold>all</bold>  os outros álbuns de que fazem parte?",
+  "deleteAlbumDialog": "Eliminar também as fotos (e vídeos) presentes neste álbum de <bold>todos</bold> os outros álbuns de que fazem parte?",
   "deleteAlbumsDialogBody": "Esta ação elimina todos os álbuns vazios. Isto é útil quando pretende reduzir a confusão na sua lista de álbuns.",
   "deleteAll": "Apagar tudo",
   "deleteCodeAuthMessage": "Autenticar para eliminar código",
@@ -500,7 +521,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "Dispositivo não encontrado",
-  "didYouKnow": "Você sabia?",
   "digits": "Dígitos",
   "disableDownloadWarningBody": "Visualizadores ainda podem fazer capturas de tela ou salvar uma cópia das suas fotos usando ferramentas externas",
   "disableDownloadWarningTitle": "Por favor, observe",
@@ -1022,7 +1042,7 @@
     }
   },
   "legacyPageDesc": "A Revivência permite que contactos de confiança acessem a sua conta na sua inatividade.",
-  "legacyPageDesc2": "Contactos de confiança podem restaurar a sua conta, e se não lhes impedir em 30 dias, redefine a sua palavra-passe e acesse a sua conta.",
+  "legacyPageDesc2": "Contactos de confiança podem iniciar a recuperação da sua conta e, se não os impedir em 30 dias, redefinir a sua palavra-passe e aceder à sua conta.",
   "lightTheme": "Claro",
   "linkCopiedToClipboard": "Link copiado para a área de transferência",
   "linkDeletedSuccessfully": "Link excluído com sucesso",
@@ -1035,7 +1055,7 @@
       "expiryTime": {}
     }
   },
-  "linkExpiry": "Link expirado",
+  "linkExpiry": "Expiração do link",
   "linkHasExpired": "O link expirou",
   "linkNeverExpires": "Nunca",
   "linkRequestLimitExceeded": "Este álbum já foi visto em demasiados dispositivos",
@@ -1044,23 +1064,6 @@
   "loadingGallery": "Carregando galeria...",
   "loadingModel": "Transferindo modelos...",
   "loadingYourPhotos": "Carregar as suas fotos...",
-  "loadMessage1": "Pode partilhar a sua subscrição com a sua família",
-  "loadMessage3": "Mantemos 3 cópias dos seus dados, uma em um abrigo subterrâneo",
-  "loadMessage4": "Todos os nossos aplicativos são de código aberto",
-  "loadMessage5": "Nosso código-fonte e criptografia foram auditadas externamente",
-  "loadMessage6": "Deixar o álbum partilhado?",
-  "loadMessage7": "Nossos aplicativos móveis são executados em segundo plano para criptografar e fazer backup de quaisquer novas fotos que você clique",
-  "loadMessage8": "{webUrl} tem um envio mais rápido",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Nós usamos Xchacha20Poly1305 para criptografar seus dados com segurança",
   "localBackupDailyManualCopy": "A aplicação cria uma cópia de segurança local por dia ao ser aberta. Utilize \"Fazer cópia de segurança agora\" para executar uma cópia de segurança manual. As cópias de segurança armazenam até 5 ficheiros.",
   "localBackupSidebarTitle": "Cópia de segurança local",
   "localGallery": "Galeria local",
@@ -1186,7 +1189,7 @@
   "newLocation": "Novo Lugar",
   "newPhotosEmoji": " novo 📸",
   "newRange": "Novo intervalo",
-  "nextTotpTitle": "avançar",
+  "nextTotpTitle": "Avançar",
   "no": "Não",
   "noChangesWereMade": "Nenhuma alteração foi feita",
   "noCollections": "Nenhuma coleção",
@@ -1451,7 +1454,7 @@
     }
   },
   "rawCodeData": "Dados do código bruto",
-  "readyToBackupSubtitle": "As suas fotos sincronizaram no fundo. A primeira cópia de segurança poderá levar algum tempo.",
+  "readyToBackupSubtitle": "As suas fotos serão sincronizadas em segundo plano. A primeira cópia de segurança poderá levar algum tempo.",
   "readyToBackupTitle": "Pronto para cópia de segurança",
   "reassignedToName": "Retribuiu tu a {name}",
   "@reassignedToName": {
@@ -1691,7 +1694,6 @@
     }
   },
   "secret": "Segredo",
-  "secretCanNotBeEmpty": "A chave secreta é obrigatória",
   "security": "Segurança",
   "seeAllCollections": "Ver todas as coleções",
   "seePublicAlbumLinksInApp": "Ver Ligações Públicas na Aplicação",
@@ -1775,7 +1777,7 @@
   },
   "sendInvite": "Enviar convite",
   "sendLink": "Enviar link",
-  "sendLogsDescription": "Isto enviará registos para ajudar-nos a resolver o seu problema. Enquanto nós tomamos precauções para garantir que a informação sensível não inicie sessão, nós encorajamos-lhe a ver estes registos antes de compartilhá-los.",
+  "sendLogsDescription": "Isto enviará registos para nos ajudar a resolver o seu problema. Embora tomemos precauções para garantir que informações sensíveis não sejam registadas, recomendamos que veja estes registos antes de os partilhar.",
   "sendQrCode": "Partilhar Código QR",
   "serverEndpoint": "Endpoint do servidor",
   "@serverEndpoint": {
@@ -1834,7 +1836,7 @@
   "sharing": "Partilhar...",
   "shiftDatesAndTime": "Mude as Datas e Horas",
   "shouldHideCode": "Ocultar códigos",
-  "shouldRemoveFilesSmartAlbumsDesc": "Deve eliminar os ficheiros relacionados à pessoa selecionada anteriormente nos álbuns inteligentes?",
+  "shouldRemoveFilesSmartAlbumsDesc": "Deve remover os ficheiros relacionados à pessoa selecionada anteriormente nos álbuns inteligentes?",
   "showLargeIcons": "Mostrar ícones largos",
   "showMemories": "Mostrar memórias",
   "showMoreFaces": "Mostrar mais rostos",

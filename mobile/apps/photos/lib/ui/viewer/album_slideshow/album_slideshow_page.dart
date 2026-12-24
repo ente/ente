@@ -12,8 +12,8 @@ import "package:ente_components/theme/spacing.dart";
 import "package:ente_components/theme/text_styles.dart";
 import "package:ente_components/theme/theme.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/download/thumbnail.dart";
@@ -405,6 +405,7 @@ class _AlbumSlideshowPageState extends State<AlbumSlideshowPage>
               tagPrefix: "album_slideshow",
               backgroundDecoration: const BoxDecoration(),
               isFromMemories: true,
+              isSelectedViewerPage: true,
               onFinalFileLoad: ({required int memoryDuration}) =>
                   _onSlideReady(file.tag),
             ),

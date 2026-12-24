@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:collection/collection.dart';
@@ -9,8 +10,9 @@ import 'package:ente_pure_utils/ente_pure_utils.dart';
 import "package:ente_strings/ente_strings.dart";
 import "package:fast_base58/fast_base58.dart";
 import 'package:flutter/foundation.dart';
-import "package:flutter/material.dart";
+import "package:flutter/services.dart" show MethodChannel;
 import 'package:logging/logging.dart';
+import "package:material_ui/material_ui.dart";
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/constants.dart';
 import 'package:photos/core/errors.dart';
@@ -31,6 +33,7 @@ import "package:photos/gateways/collections/models/collection_share.dart";
 import 'package:photos/gateways/collections/models/create_request.dart';
 import "package:photos/gateways/collections/models/metadata.dart";
 import "package:photos/gateways/collections/models/public_url.dart";
+import "package:photos/gateways/users/users_gateway.dart";
 import "package:photos/models/api/collection/user.dart";
 import 'package:photos/models/collection/action.dart';
 import 'package:photos/models/collection/collection.dart';
@@ -40,12 +43,15 @@ import "package:photos/models/files_split.dart";
 import "package:photos/models/metadata/collection_magic.dart";
 import "package:photos/service_locator.dart";
 import 'package:photos/services/app_lifecycle_service.dart';
+import "package:photos/services/authenticated_session.dart";
 import "package:photos/services/favorites_service.dart";
 import 'package:photos/services/memory_share_service.dart';
 import 'package:photos/services/sync/local_sync_service.dart';
 import 'package:photos/services/sync/remote_sync_service.dart';
 import "package:photos/settings/local_settings.dart";
-import "package:photos/src/rust/api/cast_api.dart";
+import "package:photos/src/rust/api/photobook_api.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/collections.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/session.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/file_key.dart";
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,6 +82,7 @@ class CollectionsService {
   StreamSubscription<CollectionUpdatedEvent>? _collectionUpdatedSubscription;
 
   final _localPathToCollectionID = <String, int>{};
+  bool _hasDeferredFolderPaths = false;
   final _collectionIDToCollections = <int, Collection>{};
   final _cachedKeys = <int, Uint8List>{};
   final _cachedUserIdToUser = <int, User>{};
@@ -104,14 +111,8 @@ class CollectionsService {
 
   Future<void> init(SharedPreferences preferences) async {
     _prefs = preferences;
-    final collections = await _db.getAllCollections();
-
-    for (final collection in collections) {
-      // using deprecated method because the path is stored in encrypted
-      // format in the DB
-      // ignore: deprecated_member_use_from_same_package
-      _cacheCollectionAttributes(collection);
-    }
+    _cacheSavedCollections(await _db.getAllCollections());
+    await _shareAlbumVisibilityWithNSE();
     if (_collectionUpdatedSubscription != null) {
       await _collectionUpdatedSubscription!.cancel();
     }
@@ -126,6 +127,21 @@ class CollectionsService {
             _countCache.remove(event.collectionID);
           }
         });
+  }
+
+  void _cacheSavedCollections(Iterable<Collection> collections) {
+    final missingRecoveryKey = _config.isMissingRecoveryKey;
+
+    for (final collection in collections) {
+      // using deprecated method because the path is stored in encrypted
+      // format in the DB
+      // ignore: deprecated_member_use_from_same_package
+      _cacheCollectionAttributes(
+        collection,
+        missingRecoveryKey: missingRecoveryKey,
+      );
+    }
+    _hasDeferredFolderPaths = missingRecoveryKey;
   }
 
   Configuration get config => _config;
@@ -152,6 +168,7 @@ class CollectionsService {
     watch.log("remote fetch collections ${fetchedCollections.length}");
 
     if (fetchedCollections.isEmpty) {
+      await _encryptOldNames();
       await _ensureUncategorizedCollectionExists();
       return;
     }
@@ -161,9 +178,7 @@ class CollectionsService {
     bool shouldFireDeleteEvent = false;
     for (final collection in fetchedCollections) {
       if (collection.isDeleted) {
-        await _filesDB.deleteCollection(collection.id);
-        await _cleanupSocialData(collection.id);
-        await setCollectionSyncTime(collection.id, null);
+        await clearDeletedCollectionData(collection.id);
         if (_collectionIDToCollections.containsKey(collection.id)) {
           shouldFireDeleteEvent = true;
         }
@@ -198,6 +213,7 @@ class CollectionsService {
       _cacheLocalPathAndCollection(collection);
     }
 
+    await _shareAlbumVisibilityWithNSE();
     _logger.info("Collections synced");
     watch.log("${fetchedCollections.length} collection cached refreshed ");
 
@@ -212,11 +228,59 @@ class CollectionsService {
       );
     }
 
+    await _encryptOldNames();
     await _ensureUncategorizedCollectionExists();
+  }
+
+  Future<void> _encryptOldNames() async {
+    final userID = _config.getUserID()!;
+    bool isOldFolder(Collection c) =>
+        c.attributes.encryptedPath != null &&
+        c.attributes.pathDecryptionNonce != null &&
+        (c.attributes.version ?? 0) < 1;
+    final candidates = _collectionIDToCollections.values
+        .where(
+          (c) =>
+              c.isOwner(userID) &&
+              !c.isDeleted &&
+              (c.encryptedName ?? '').isEmpty &&
+              (isOldFolder(c) || c.type == CollectionType.favorites),
+        )
+        .toList();
+    if (!candidates.any(isOldFolder) ||
+        !RemoteSyncService.instance.isFirstRemoteSyncDone()) {
+      return;
+    }
+    try {
+      final names = encryptOldNames(
+        session: authenticatedSession(),
+        collections: [
+          for (final c in candidates)
+            PlainNamedCollection(
+              collectionId: c.id,
+              collectionKey: getCollectionKey(c.id),
+              isFavorites: c.type == CollectionType.favorites,
+              name: c.name,
+              encryptedPath: c.attributes.encryptedPath,
+              pathDecryptionNonce: c.attributes.pathDecryptionNonce,
+            ),
+        ],
+      );
+      for (final name in names) {
+        await collectionsGateway.renameCollection(
+          collectionID: name.collectionId,
+          encryptedName: name.encryptedName,
+          nameDecryptionNonce: name.nameDecryptionNonce,
+        );
+      }
+    } catch (e, s) {
+      _logger.warning("Failed to encrypt old names", e, s);
+    }
   }
 
   void clearCache() {
     _localPathToCollectionID.clear();
+    _hasDeferredFolderPaths = false;
     _collectionIDToCollections.clear();
     cachedDefaultHiddenCollection = null;
     _cachedPublicAlbumToken.clear();
@@ -363,12 +427,15 @@ class CollectionsService {
   List<Collection> getHiddenCollections({bool includeDefaultHidden = true}) {
     if (includeDefaultHidden) {
       return _collectionIDToCollections.values
-          .where((c) => c.isHidden())
+          .where((c) => !c.isDeleted && c.isHidden())
           .toList();
     } else {
       return _collectionIDToCollections.values
           .where(
-            (c) => c.isHidden() && c.id != cachedDefaultHiddenCollection?.id,
+            (c) =>
+                !c.isDeleted &&
+                c.isHidden() &&
+                c.id != cachedDefaultHiddenCollection?.id,
           )
           .toList();
     }
@@ -376,14 +443,32 @@ class CollectionsService {
 
   Set<int> getHiddenCollectionIds() {
     return _collectionIDToCollections.values
-        .where((c) => c.isHidden())
+        .where((c) => !c.isDeleted && c.isHidden())
         .map((e) => e.id)
         .toSet();
   }
 
+  Future<void> _shareAlbumVisibilityWithNSE() async {
+    if (!Platform.isIOS || !_config.isLoggedIn() || !hasSyncedCollections()) {
+      return;
+    }
+    final userID = _config.getUserID();
+    if (userID == null) return;
+    try {
+      await const MethodChannel(
+        'io.ente.frame.notifications',
+      ).invokeMethod<void>('setExcludedCollectionIDs', {
+        'userID': userID,
+        'collectionIDs': archivedOrHiddenCollectionIds().toList(),
+      });
+    } catch (e, s) {
+      _logger.warning('Could not share album visibility with the NSE', e, s);
+    }
+  }
+
   Set<int> archivedOrHiddenCollectionIds() {
     return _collectionIDToCollections.values
-        .where((c) => c.isArchived() || c.isHidden())
+        .where((c) => !c.isDeleted && (c.isArchived() || c.isHidden()))
         .map((e) => e.id)
         .toSet();
   }
@@ -397,8 +482,12 @@ class CollectionsService {
 
   Future<Map<int, int>> getCollectionIDToNewestFileTime() {
     _collectionIDToNewestFileTime ??= _filesDB
-        .getCollectionIDToMaxCreationTime();
+        .getCollectionIDToNewestFileTime();
     return _collectionIDToNewestFileTime!;
+  }
+
+  void invalidateNewestFileTimes() {
+    _collectionIDToNewestFileTime = null;
   }
 
   Future<void> sortCollectionsByAlbumPreferences(
@@ -457,7 +546,7 @@ class CollectionsService {
 
     return (Collection first, Collection second) {
       final comparison = switch (effectiveSortKey) {
-        AlbumSortKey.albumName => compareAsciiLowerCaseNatural(
+        AlbumSortKey.albumName => compareNames(
           first.displayName,
           second.displayName,
         ),
@@ -476,8 +565,7 @@ class CollectionsService {
   }
 
   Future<EnteFile?> getCover(Collection c) async {
-    final int localSyncTime = getCollectionSyncTime(c.id);
-    final String coverKey = '${c.id}_${localSyncTime}_${c.updationTime}';
+    final coverKey = _coverCacheKey(c);
     if (_coverCache.containsKey(coverKey)) {
       return Future.value(_coverCache[coverKey]!);
     }
@@ -504,9 +592,13 @@ class CollectionsService {
   }
 
   EnteFile? getCoverCache(Collection c) {
-    final int localSyncTime = getCollectionSyncTime(c.id);
-    final String coverKey = '${c.id}_${localSyncTime}_${c.updationTime}';
-    return _coverCache[coverKey];
+    return _coverCache[_coverCacheKey(c)];
+  }
+
+  String _coverCacheKey(Collection c) {
+    final metadata = c.pubMagicMetadata;
+    return '${c.id}_${getCollectionSyncTime(c.id)}_${c.updationTime}_'
+        '${metadata.asc ?? false}_${metadata.coverID ?? 0}';
   }
 
   Future<int> getFileCount(Collection c, {bool useCache = true}) async {
@@ -840,34 +932,60 @@ class CollectionsService {
     unawaited(_db.insert([updatedCollection]));
   }
 
-  PreparedCastPayload prepareCastPayloadForCollection(
-    Collection collection,
-    String publicKey,
-    String? pqPublicKey,
+  Uint8List _shareableCollectionKey(int collectionID) {
+    final collection = _collectionIDToCollections[collectionID];
+    final collectionKey = getCollectionKey(collectionID);
+    ensureCollectionKeyShareable(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: collectionKey,
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+    );
+    return collectionKey;
+  }
+
+  Future<Uri> createPhotobookURL(int collectionID, Uri origin) async {
+    final collection = _collectionIDToCollections[collectionID];
+    final url = await createPhotobookImportLink(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: getCollectionKey(collectionID),
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+      editorOrigin: origin.toString(),
+    );
+    return Uri.parse(url);
+  }
+
+  SealedCollectionKey _sealCollectionKey(
+    int collectionID,
+    PublicKeys recipient,
   ) {
-    return prepareCastPayload(
-      publicKey: publicKey,
-      pqPublicKey: pqPublicKey,
-      collectionId: collection.id,
-      collectionKey: CryptoUtil.bin2base64(getCollectionKey(collection.id)),
+    final collection = _collectionIDToCollections[collectionID];
+    return sealCollectionKey(
+      session: authenticatedSession(),
+      collectionId: collectionID,
+      collectionKey: getCollectionKey(collectionID),
+      encryptedName: collection?.encryptedName,
+      nameDecryptionNonce: collection?.nameDecryptionNonce,
+      recipientPublicKey: recipient.publicKey,
+      recipientPqPublicKey: recipient.pqPublicKey,
     );
   }
 
   Future<List<User>> share(
     int collectionID,
     String email,
-    String publicKey,
+    PublicKeys publicKey,
     CollectionParticipantRole role,
   ) async {
-    final encryptedKey = CryptoUtil.sealSync(
-      getCollectionKey(collectionID),
-      CryptoUtil.base642bin(publicKey),
-    );
+    final sealedKey = _sealCollectionKey(collectionID, publicKey);
     try {
       final sharees = await collectionShareGateway.share(
         collectionID: collectionID,
         email: email,
-        encryptedKey: CryptoUtil.bin2base64(encryptedKey),
+        sealedKey: sealedKey,
         role: role.toStringVal(),
       );
       _cacheSharees(_collectionIDToCollections[collectionID]!, sharees);
@@ -883,28 +1001,23 @@ class CollectionsService {
 
   Future<List<User>> shareBatch(
     int collectionID,
-    Map<String, String> publicKeys,
+    Map<String, PublicKeys> publicKeys,
     CollectionParticipantRole role,
   ) async {
     var sharees = List<User>.from(
       _collectionIDToCollections[collectionID]!.sharees,
     );
-    final collectionKey = getCollectionKey(collectionID);
     final shareRole = role.toStringVal();
     try {
       for (final batch in publicKeys.entries.toList().chunks(_shareBatchSize)) {
-        final encryptedKeys = <String, String>{};
+        final sealedKeys = <String, SealedCollectionKey>{};
         for (final entry in batch) {
-          final encryptedKey = CryptoUtil.sealSync(
-            collectionKey,
-            CryptoUtil.base642bin(entry.value),
-          );
-          encryptedKeys[entry.key] = CryptoUtil.bin2base64(encryptedKey);
+          sealedKeys[entry.key] = _sealCollectionKey(collectionID, entry.value);
         }
 
         sharees = await collectionShareGateway.shareBatch(
           collectionID: collectionID,
-          encryptedKeys: encryptedKeys,
+          sealedKeys: sealedKeys,
           role: shareRole,
         );
         _cacheSharees(_collectionIDToCollections[collectionID]!, sharees);
@@ -937,21 +1050,16 @@ class CollectionsService {
   Future<Map<int, CollectionShareStatus>> shareBulk({
     required int recipientUserID,
     required String recipientEmail,
-    required String publicKey,
+    required PublicKeys publicKey,
     required Map<int, CollectionParticipantRole> roles,
     required CollectionShareSource source,
   }) async {
-    final recipientPublicKey = CryptoUtil.base642bin(publicKey);
     final items = <BulkCollectionShareItem>[];
     for (final entry in roles.entries) {
-      final encryptedKey = CryptoUtil.sealSync(
-        getCollectionKey(entry.key),
-        recipientPublicKey,
-      );
       items.add(
         BulkCollectionShareItem(
           collectionID: entry.key,
-          encryptedKey: CryptoUtil.bin2base64(encryptedKey),
+          sealedKey: _sealCollectionKey(entry.key, publicKey),
           role: entry.value.toStringVal(),
         ),
       );
@@ -1155,6 +1263,12 @@ class CollectionsService {
     LocalSyncService.instance.syncAll().ignore();
   }
 
+  Future<void> clearDeletedCollectionData(int collectionID) async {
+    await _filesDB.deleteCollection(collectionID);
+    await _cleanupSocialData(collectionID);
+    await setCollectionSyncTime(collectionID, null);
+  }
+
   Future<void> _cleanupSocialData(int collectionID, {int attempt = 0}) async {
     try {
       await SocialDB.instance.deleteCollectionData(collectionID);
@@ -1221,9 +1335,7 @@ class CollectionsService {
       );
     }
 
-    final String collectionKey = Base58Encode(
-      CollectionsService.instance.getCollectionKey(c.id),
-    );
+    final String collectionKey = Base58Encode(_shareableCollectionKey(c.id));
 
     String finalUrl = publicUrl.toString();
 
@@ -1253,9 +1365,7 @@ class CollectionsService {
       );
     }
 
-    final String collectionKey = Base58Encode(
-      CollectionsService.instance.getCollectionKey(c.id),
-    );
+    final String collectionKey = Base58Encode(_shareableCollectionKey(c.id));
 
     String finalUrl = publicUrl.toString();
 
@@ -1281,39 +1391,38 @@ class CollectionsService {
       "Compute collection decryption key for ${collection.id} source"
       " $source",
     );
-    final encryptedKey = CryptoUtil.base642bin(collection.encryptedKey);
-    Uint8List? collectionKey;
-    if (collection.owner.id == _config.getUserID()) {
-      if (_config.getKey() == null) {
-        // Possible during AppStore account migration, where SecureStorage
-        // would become inaccessible to the new Developer Account
-        throw Exception("key can not be null");
-      }
-      collectionKey = CryptoUtil.decryptSync(
-        encryptedKey,
-        _config.getKey()!,
-        CryptoUtil.base642bin(collection.keyDecryptionNonce!),
-      );
-    } else {
-      collectionKey = CryptoUtil.openSealSync(
-        encryptedKey,
-        CryptoUtil.base642bin(_config.getKeyAttributes()!.publicKey),
-        _config.getSecretKey()!,
-      );
+    if (_config.getKey() == null) {
+      // Possible during AppStore account migration, where SecureStorage
+      // would become inaccessible to the new Developer Account
+      throw Exception("key can not be null");
     }
+    final collectionKey = openCollectionKey(
+      session: authenticatedSession(),
+      stored: StoredCollectionKey(
+        collectionId: collection.id,
+        ownerId: collection.owner.id,
+        encryptedKey: collection.encryptedKey,
+        keyDecryptionNonce: collection.keyDecryptionNonce,
+        kekEncryptedKey: collection.kekEncryptedKey,
+        kekKeyDecryptionNonce: collection.kekKeyDecryptionNonce,
+        pqEncryptedKey: collection.pqEncryptedKey,
+        pqWrappedEncryptedKey: collection.pqWrappedEncryptedKey,
+      ),
+    );
     _cachedKeys[collection.id] = collectionKey;
     return collectionKey;
   }
 
   Future<void> rename(Collection collection, String newName) async {
     try {
+      final collectionKey = _shareableCollectionKey(collection.id);
       // Renaming a quick-share album makes it a regular album.
       if (collection.isQuickLinkCollection()) {
         await updateMagicMetadata(collection, {"subType": 0});
       }
       final encryptedName = CryptoUtil.encryptSync(
         utf8.encode(newName),
-        getCollectionKey(collection.id),
+        collectionKey,
       );
       await collectionsGateway.renameCollection(
         collectionID: collection.id,
@@ -1383,6 +1492,7 @@ class CollectionsService {
       collection.magicMetadata = CollectionMagicMetadata.fromJson(jsonToUpdate);
       collection.mMdVersion = currentVersion + 1;
       _collectionIDToCollections[collection.id] = collection;
+      await _shareAlbumVisibilityWithNSE();
 
       sync().ignore();
     } on DioException catch (e) {
@@ -1491,6 +1601,7 @@ class CollectionsService {
       );
       collection.sharedMmdVersion = currentVersion + 1;
       _cacheLocalPathAndCollection(collection);
+      await _shareAlbumVisibilityWithNSE();
       sync().ignore();
     } on DioException catch (e) {
       if (e.response != null && e.response?.statusCode == 409) {
@@ -1510,6 +1621,7 @@ class CollectionsService {
     bool enableJoin = false,
   }) async {
     try {
+      _shareableCollectionKey(collection.id);
       final publicUrl = await collectionShareGateway.createShareUrl(
         collectionID: collection.id,
         enableCollect: enableCollect,
@@ -1546,7 +1658,11 @@ class CollectionsService {
       await _db.insert(List.from([collection]));
       _collectionIDToCollections[collection.id] = collection;
       Bus.instance.fire(
-        CollectionUpdatedEvent(collection.id, <EnteFile>[], "updateUrl"),
+        CollectionUpdatedEvent(
+          collection.id,
+          <EnteFile>[],
+          prop.containsKey('requireApproval') ? 'updateApproval' : 'updateUrl',
+        ),
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 402) {
@@ -1580,9 +1696,15 @@ class CollectionsService {
 
   Future<List<Collection>> _fetchCollections(int sinceTime) async {
     try {
+      final current = authenticatedSession();
+      final session = await authenticatedSessionWithPqKey().onError((e, s) {
+        _logger.warning("Failed to get the PQ key", e, s);
+        return current;
+      });
       final response = await collectionsGateway.getAll(
         sinceTime: sinceTime,
         source: AppLifecycleService.instance.isForeground ? "fg" : "bg",
+        pq: acceptsPq(session: session),
       );
       final List<Collection> collections = [];
       final c = response["collections"];
@@ -1839,15 +1961,14 @@ class CollectionsService {
       throw Exception("Collection key not found");
     }
     final collectionKey = getPublicCollectionKey(collectionID);
-    final encryptedKey = CryptoUtil.sealSync(
-      collectionKey,
-      CryptoUtil.base642bin(
-        Configuration.instance.getKeyAttributes()!.publicKey,
-      ),
+    final sealedKey = sealCollectionKeyForSelf(
+      session: await authenticatedSessionWithPqKey(),
+      collectionId: collectionID,
+      collectionKey: collectionKey,
     );
     await collectionsGateway.joinViaLink(
       collectionID: collectionID,
-      encryptedKey: CryptoUtil.bin2base64(encryptedKey),
+      sealedKey: sealedKey,
       headers: publicCollectionHeaders(collectionID),
     );
   }
@@ -1945,18 +2066,16 @@ class CollectionsService {
 
   Future<Collection> createAlbum(String albumName) async {
     final collectionKey = CryptoUtil.generateKey();
-    final encryptedKeyData = CryptoUtil.encryptSync(
-      collectionKey,
-      _config.getKey()!,
-    );
     final encryptedName = CryptoUtil.encryptSync(
       utf8.encode(albumName),
       collectionKey,
     );
     final collection = await createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: collectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encryptedName.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encryptedName.nonce!),
         type: CollectionType.album,
@@ -1971,10 +2090,12 @@ class CollectionsService {
       _logger.info('fetching collectionByID $collectionID');
       final collectionData = await collectionsGateway.getCollection(
         collectionID,
+        pq: acceptsPq(session: await authenticatedSessionWithPqKey()),
       );
       final collection = await _fromRemoteCollection(collectionData);
       await _db.insert(List.from([collection]));
       _cacheLocalPathAndCollection(collection);
+      await _shareAlbumVisibilityWithNSE();
       return collection;
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 401) {
@@ -1986,6 +2107,9 @@ class CollectionsService {
   }
 
   Future<Collection> getOrCreateForPath(String path) async {
+    if (_hasDeferredFolderPaths && !_config.isMissingRecoveryKey) {
+      _cacheSavedCollections(_collectionIDToCollections.values.toList());
+    }
     if (_localPathToCollectionID.containsKey(path)) {
       final Collection? cachedCollection =
           _collectionIDToCollections[_localPathToCollectionID[path]];
@@ -1995,18 +2119,16 @@ class CollectionsService {
       }
     }
     final collectionKey = CryptoUtil.generateKey();
-    final encryptedKeyData = CryptoUtil.encryptSync(
-      collectionKey,
-      _config.getKey()!,
-    );
     final encryptedPath = CryptoUtil.encryptSync(
       utf8.encode(path),
       collectionKey,
     );
     final collection = await createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encryptedKeyData.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encryptedKeyData.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: collectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encryptedPath.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encryptedPath.nonce!),
         type: CollectionType.folder,
@@ -2639,18 +2761,16 @@ class CollectionsService {
 
   Future<Collection> _createUncategorizedCollection() async {
     final uncategorizedCollectionKey = CryptoUtil.generateKey();
-    final encKey = CryptoUtil.encryptSync(
-      uncategorizedCollectionKey,
-      _config.getKey()!,
-    );
     final encName = CryptoUtil.encryptSync(
       utf8.encode("Uncategorized"),
       uncategorizedCollectionKey,
     );
     return createAndCacheCollection(
       CreateRequest(
-        encryptedKey: CryptoUtil.bin2base64(encKey.encryptedData!),
-        keyDecryptionNonce: CryptoUtil.bin2base64(encKey.nonce!),
+        key: lockCollectionKey(
+          session: authenticatedSession(),
+          collectionKey: uncategorizedCollectionKey,
+        ),
         encryptedName: CryptoUtil.bin2base64(encName.encryptedData!),
         nameDecryptionNonce: CryptoUtil.bin2base64(encName.nonce!),
         type: CollectionType.uncategorized,
@@ -2660,10 +2780,14 @@ class CollectionsService {
   }
 
   @Deprecated("Use _cacheLocalPathAndCollection instead")
-  Collection _cacheCollectionAttributes(Collection collection) {
+  Collection _cacheCollectionAttributes(
+    Collection collection, {
+    required bool missingRecoveryKey,
+  }) {
     final String decryptedName = _getDecryptedCollectionName(collection);
     collection.setName(decryptedName);
-    if (collection.canLinkToDevicePath(_config.getUserID()!)) {
+    if (collection.canLinkToDevicePath(_config.getUserID()!) &&
+        (collection.attributes.version! < 1 || !missingRecoveryKey)) {
       _localPathToCollectionID[_decryptCollectionPath(collection)] =
           collection.id;
     }

@@ -1,7 +1,8 @@
 use ente_core::b64;
-use ente_core::crypto::{self, Key, SecretString, SecretVec, argon, kdf, secretbox};
+use ente_core::crypto::{self, Key, SecretString, SecretVec, argon, hpke, kdf, secretbox};
+use ente_core::pq;
 
-use super::{KeyAttributes, KeyGenResult, PrivateKeyAttributes};
+use super::{KeyAttributes, KeyGenResult, PrivateKeyAttributes, decrypt_secret_key};
 use crate::error::{Error, Result};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -67,6 +68,10 @@ pub fn generate_keys_with_strength(
         master_key_decryption_nonce: Some(nonce_master_recovery),
         recovery_key_encrypted_with_master_key: Some(enc_recovery_with_master),
         recovery_key_decryption_nonce: Some(nonce_recovery_master),
+        pq_key_attributes: Some(pq::KeyAttributes::lock(
+            &hpke::SecretKey::generate(),
+            &master_key,
+        )),
     };
 
     let private_key_attributes = PrivateKeyAttributes {
@@ -84,7 +89,7 @@ pub fn generate_keys_with_strength(
 }
 
 pub fn generate_key_attributes_for_new_password(
-    master_key: &[u8],
+    master_key: &Key,
     existing_attributes: &KeyAttributes,
     password: &str,
 ) -> Result<(KeyAttributes, SecretVec)> {
@@ -98,15 +103,18 @@ pub fn generate_key_attributes_for_new_password(
 
 // Changing the password must not rotate the account or recovery keys.
 pub fn generate_key_attributes_for_new_password_with_strength(
-    master_key: &[u8],
+    master_key: &Key,
     existing_attributes: &KeyAttributes,
     password: &str,
     strength: KeyDerivationStrength,
 ) -> Result<(KeyAttributes, SecretVec)> {
+    // A key that isn't this account's would lock it out of the new password.
+    decrypt_secret_key(master_key, existing_attributes)?;
+
     let derived = strength.derive(password)?;
     let login_key = kdf::derive_login_key(&derived.key);
 
-    let (enc_key, key_nonce) = encrypt_to_b64(master_key, &derived.key)?;
+    let (enc_key, key_nonce) = encrypt_to_b64(master_key.as_bytes(), &derived.key)?;
 
     let key_attributes = KeyAttributes {
         kek_salt: b64::encode(derived.salt.as_bytes()),
@@ -125,6 +133,7 @@ pub fn generate_key_attributes_for_new_password_with_strength(
             .recovery_key_encrypted_with_master_key
             .clone(),
         recovery_key_decryption_nonce: existing_attributes.recovery_key_decryption_nonce.clone(),
+        pq_key_attributes: existing_attributes.pq_key_attributes.clone(),
     };
 
     Ok((key_attributes, login_key))
@@ -227,7 +236,7 @@ mod tests {
         let master_key = b64::decode(&initial.private_key_attributes.key).unwrap();
 
         let (new_attrs, new_login_key) = generate_key_attributes_for_new_password_with_strength(
-            &master_key,
+            &Key::try_from_slice(&master_key).unwrap(),
             &initial.key_attributes,
             "new_password",
             KeyDerivationStrength::Interactive,
@@ -252,6 +261,20 @@ mod tests {
         let nonce = b64::decode(&new_attrs.key_decryption_nonce).unwrap();
         let decrypted = decrypt_raw(&encrypted, &nonce, kek.as_bytes());
         assert_eq!(decrypted, master_key);
+    }
+
+    #[test]
+    fn test_password_change_rejects_other_master_key() {
+        let initial = generate_test_keys("old_password").unwrap();
+
+        let result = generate_key_attributes_for_new_password_with_strength(
+            &Key::generate(),
+            &initial.key_attributes,
+            "new_password",
+            KeyDerivationStrength::Interactive,
+        );
+
+        assert!(matches!(result, Err(Error::InvalidKeyAttributes)));
     }
 
     #[test]

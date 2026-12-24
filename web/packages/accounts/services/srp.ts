@@ -12,12 +12,16 @@ import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
 import { withAccountsClient } from "./accounts-client";
 import {
+    savedKeyAttributes,
     savedOriginalKeyAttributes,
+    saveKeyAttributes,
+    saveOriginalKeyAttributes,
     saveSRPAttributes,
     unstashAfterUseSRPSetupAttributes,
 } from "./accounts-db";
 import {
     RemoteEmailOrSRPVerificationResponse,
+    RemoteKeyAttributes,
     type EmailOrSRPVerificationResponse,
 } from "./user";
 
@@ -78,13 +82,17 @@ export const completePendingSignup = async (email: string, token: string) => {
     const attributes = savedOriginalKeyAttributes();
     if (!attributes) return;
     await unstashAfterUseSRPSetupAttributes(async (setup) => {
-        saveSRPAttributes(
-            RemoteSRPAttributes.parse(
+        const [srpAttributes, { pqKeyAttributes }] = z
+            .tuple([RemoteSRPAttributes, RemoteKeyAttributes])
+            .parse(
                 await withAccountsClient((client) =>
                     rustCompleteSignup(client, email, token, attributes, setup),
                 ),
-            ),
-        );
+            );
+        saveSRPAttributes(srpAttributes);
+        saveOriginalKeyAttributes({ ...attributes, pqKeyAttributes });
+        const saved = savedKeyAttributes();
+        if (saved) saveKeyAttributes({ ...saved, pqKeyAttributes });
     });
 };
 

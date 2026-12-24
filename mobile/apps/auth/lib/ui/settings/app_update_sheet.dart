@@ -1,7 +1,7 @@
 import "package:ente_auth/services/update_service.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_ui/components/app_update_sheet.dart" as shared;
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 const _changelogUrl = "https://ente.com/help/auth/changelog";
 

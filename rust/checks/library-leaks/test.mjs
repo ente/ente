@@ -10,20 +10,20 @@ let result = run({
     "rust/crates/domain/src/lib.rs":
         'pub fn f() {\n    let s = "println!(x)";\n    let sql = "SELECT 1 -- note";\n}\n// eprintln!("use --adopt")\n#[cfg(test)]\nuse std::fmt;\n#[cfg(test)]\nfn helper() {\n    eprintln!("test");\n}\n#[cfg(test)]\nmod tests;\n#[cfg(test)]\nmod inline {\n    #[test]\n    fn t() {\n        println!("{}", 1);\n        let args = ["--exact"];\n    }\n}\n',
     "rust/crates/domain/src/tests.rs": 'fn t() {\n    println!("--json");\n}\n',
-    "rust/crates/ml/src/onnx/golden_test/tooling.rs":
+    "rust/crates/ml/src/inference/golden_test/tooling.rs":
         'const HEADER: &str = "cargo run --example goldens";\n',
 });
 assert.equal(result.status, 0, result.stderr);
 assert.equal(result.stderr, "");
 
 result = run({
-    "rust/crates/ml/src/onnx/golden_test/tooling.rs":
+    "rust/crates/ml/src/inference/golden_test/tooling.rs":
         'const HEADER: &str = "cargo run --example goldens --release";\n',
 });
 assert.equal(result.status, 1, result.stderr);
 assert.equal(
     result.stderr,
-    'rust/crates/ml/src/onnx/golden_test/tooling.rs:1: "--release" in a library string; CLI wording belongs in the CLI\n',
+    'rust/crates/ml/src/inference/golden_test/tooling.rs:1: "--release" in a library string; CLI wording belongs in the CLI\n',
 );
 
 result = run({

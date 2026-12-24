@@ -1,4 +1,5 @@
 import "package:photos/models/file/file.dart";
+import "package:photos/models/file/local_date_time.dart";
 
 enum ReviewDecision {
   keep(0),
@@ -21,8 +22,8 @@ enum ReviewMonthState { normal, inProgress, completed }
 class ReviewMonthKey implements Comparable<ReviewMonthKey> {
   const ReviewMonthKey(this.year, this.month);
 
-  factory ReviewMonthKey.fromCreationTime(int creationTimeMicros) {
-    final date = DateTime.fromMicrosecondsSinceEpoch(creationTimeMicros);
+  factory ReviewMonthKey.forFile(EnteFile file) {
+    final date = wallClockDateTime(file.localDateTime ?? file.creationTime!);
     return ReviewMonthKey(date.year, date.month);
   }
 
@@ -33,9 +34,9 @@ class ReviewMonthKey implements Comparable<ReviewMonthKey> {
 
   DateTime get start => DateTime(year, month);
 
-  int get startMicros => start.microsecondsSinceEpoch;
+  int get startMicros => DateTime.utc(year, month).microsecondsSinceEpoch;
 
-  int get endMicros => DateTime(year, month + 1).microsecondsSinceEpoch - 1;
+  int get endMicros => DateTime.utc(year, month + 1).microsecondsSinceEpoch - 1;
 
   @override
   int compareTo(ReviewMonthKey other) {

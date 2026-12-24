@@ -4,6 +4,8 @@ def ndkVersion = "28.2.13676358"
 def jvmTarget = "1.8"
 def javaVersion = JavaVersion.toVersion(jvmTarget)
 def mobileDirectory = rootProject.file("../../..").toPath().normalize()
+def pubCachePath = providers.environmentVariable("PUB_CACHE").orNull
+def pubCache = pubCachePath ? rootDir.toPath().parent.resolve(pubCachePath).normalize() : null
 def configureAndroid = { extension ->
     extension.compileSdk = compileSdk
     extension.ndkVersion = ndkVersion
@@ -11,8 +13,25 @@ def configureAndroid = { extension ->
     extension.compileOptions.targetCompatibility = javaVersion
 }
 
-subprojects {
-    if (!projectDir.toPath().normalize().startsWith(mobileDirectory)) return
+subprojects { subproject ->
+    def directory = projectDir.toPath().normalize()
+    if (!directory.startsWith(mobileDirectory) || (pubCache != null && directory.startsWith(pubCache))) {
+        pluginManager.withPlugin("com.android.library") {
+            if (subproject.name == "file_picker") {
+                // file_picker assumes AGP 9's built-in Kotlin is enabled.
+                pluginManager.apply("org.jetbrains.kotlin.android")
+                kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+            } else if (subproject.name == "cronet_http") {
+                dependencies.constraints.add("implementation", "org.chromium.net:cronet-embedded:143.7445.0") {
+                    because("Cronet 141 modules share the org.chromium.net namespace")
+                }
+            }
+            androidComponents.finalizeDsl { extension ->
+                if (extension.compileSdk < compileSdk) extension.compileSdk = compileSdk
+            }
+        }
+        return
+    }
 
     pluginManager.withPlugin("com.android.application") {
         configureAndroid(android)
@@ -22,6 +41,6 @@ subprojects {
         configureAndroid(android)
     }
     pluginManager.withPlugin("org.jetbrains.kotlin.android") {
-        android.kotlinOptions.jvmTarget = jvmTarget
+        kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(jvmTarget)
     }
 }

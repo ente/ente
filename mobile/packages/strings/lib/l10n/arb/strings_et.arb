@@ -126,7 +126,6 @@
   "backupPasswordHint": "Sinu varukoopia krüptitakse selle salasõnaga.",
   "backupSettings": "Varundamise seadistused",
   "blog": "Blogi",
-  "bothIssuerAndAccountCanNotBeEmpty": "Nii kasutajakonto kui väljaandja ei tohi tühjaks jääda",
   "camera": "Kaamera",
   "cancel": "Katkesta",
   "@cancel": {
@@ -562,7 +561,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "järgmine",
+  "nextTotpTitle": "Järgmine",
   "no": "Ei",
   "noDeviceLimit": "Puudub",
   "@noDeviceLimit": {
@@ -696,7 +695,7 @@
   },
   "recoveryKeyVerified": "Taastevõti on kontrollitud",
   "recoveryKeyVerifyReason": "Sinu taastevõti on ainus viis oma fotodele ligipääsu taastamiseks olukorras, kus unustad oma salasõna. Taastevõti asub menüüs „Seadistused“ > „Kasutajakonto“.\n\nPalun sisesta siia oma taastevõti, et veenduda, et oled selle õigesti salvestanud.",
-  "recoveryReady": "Sa võid taastada ligipääsu oma {email} aadressiga seotud kasutajakontole, kuid seadistad uue salasõna.",
+  "recoveryReady": "Sa saad nüüd taastada kasutaja {email} kasutajakonto, seadistades uue salasõna.",
   "@recoveryReady": {
     "placeholders": {
       "email": {
@@ -764,7 +763,6 @@
   "searchHint": "Otsi...",
   "searchSettings": "Otsinguseadistused",
   "secret": "Saladus",
-  "secretCanNotBeEmpty": "Saladus ei tohi jääda tühjaks",
   "security": "Turvalisus",
   "selectAll": "Vali kõik",
   "selectExportFormat": "Vali ekspordivorming",

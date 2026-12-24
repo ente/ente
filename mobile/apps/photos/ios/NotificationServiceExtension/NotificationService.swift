@@ -6,8 +6,10 @@ final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var fallback: UNNotificationContent?
 
-  override func didReceive(_ request: UNNotificationRequest,
-    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+  override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+  ) {
     guard request.content.userInfo["notificationCiphertext"] != nil,
       let content = request.content.mutableCopy() as? UNMutableNotificationContent
     else {
@@ -25,8 +27,20 @@ final class NotificationService: UNNotificationServiceExtension {
     if let ciphertext = request.content.userInfo["notificationCiphertext"] as? String,
       let recipient = try? NotificationKeyStore.read(),
       let event = NotificationEvent.decrypt(ciphertext, recipient: recipient),
-      event.eventType == "album_shared" {
-      content.body = "An album was shared with you"
+      event.canShowDetails
+    {
+      switch event.eventType {
+      case "album_shared":
+        content.body = "An album was shared with you"
+      case "file_liked":
+        content.body = "Someone liked a shared memory"
+      case "file_commented":
+        content.body = "Someone commented on a shared memory"
+      case "comment_replied":
+        content.body = "Someone replied to your comment"
+      default:
+        break
+      }
     }
     finish(content)
   }
@@ -48,6 +62,17 @@ final class NotificationService: UNNotificationServiceExtension {
 
 private struct NotificationEvent: Decodable {
   let eventType: String
+  let collectionIDs: [Int64]?
+
+  var canShowDetails: Bool {
+    guard let ids = collectionIDs else { return true }
+    guard !ids.isEmpty, let excluded = NotificationKeyStore.excludedCollectionIDs else {
+      return false
+    }
+    if ids.count == 1 { return !excluded.contains(ids[0]) }
+    let excludedIDs = Set(excluded)
+    return ids.contains { !excludedIDs.contains($0) }
+  }
 
   static func decrypt(_ ciphertext: String, recipient: NotificationRecipient) -> Self? {
     guard recipient.isValid, ciphertext.utf8.count <= 4096,

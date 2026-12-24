@@ -1,7 +1,7 @@
 import "package:android_intent_plus/android_intent.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/utils/dialog_util.dart";
@@ -20,7 +20,11 @@ Future<void> requestPermissionToOpenLinksInApp(
       body: context.strings.allowAppToOpenSharedAlbumLinks,
       firstButtonLabel: context.strings.allow,
     );
-    if (choice!.action == ButtonAction.first) {
+    if (choice == null) {
+      logger.info("In-app links permission sheet dismissed");
+      return;
+    }
+    if (choice.action == ButtonAction.first) {
       final AndroidIntent intent;
       if (packageName == 'io.ente.photos.independent') {
         intent = const AndroidIntent(

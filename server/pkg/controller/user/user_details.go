@@ -22,7 +22,7 @@ func (c *UserController) GetUser(userID int64) (ente.User, error) {
 	return user, err
 
 }
-func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemoryCount bool, app ente.App) (details.UserDetailsResponse, error) {
+func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, app ente.App) (details.UserDetailsResponse, error) {
 
 	g := new(errgroup.Group)
 	var user *ente.User
@@ -91,7 +91,12 @@ func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemor
 	})
 
 	g.Go(func() error {
-		return recover.Int64ToInt64RecoverWrapper(userID, c.UsageRepo.GetUsage, &usage)
+		if !app.IsValidForCollection() {
+			return recover.Int64ToInt64RecoverWrapper(userID, c.UsageRepo.GetUsage, &usage)
+		}
+		var err error
+		usage, fileCount, err = c.UserCacheController.GetUsageAndFileCount(ctx, userID, app)
+		return err
 	})
 	g.Go(func() error {
 		cnt, err := c.PasskeyRepo.GetPasskeyCount(userID)
@@ -101,17 +106,6 @@ func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemor
 		passkeyCount = cnt
 		return nil
 	})
-
-	if fetchMemoryCount {
-		g.Go(func() error {
-			fCount, err := c.UserCacheController.GetUserFileCountWithCache(userID, app)
-			if err == nil {
-				fileCount = fCount
-			}
-
-			return err
-		})
-	}
 
 	if err := g.Wait(); err != nil {
 		return details.UserDetailsResponse{}, stacktrace.Propagate(err, "")
@@ -125,19 +119,20 @@ func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemor
 		planStoreForBonusComputation = 0
 	}
 	if familyData != nil {
-		if (familyData.ExpiryTime + expiryBuffer) < time.Microseconds() {
+		familyGracePeriod := billing.ProviderToExpiryGracePeriodMap[familyData.PaymentProvider]
+		if familyData.ExpiryTime+familyGracePeriod < time.Microseconds() {
 			familyData.Storage = 0
-		} else {
-			planStoreForBonusComputation = familyData.Storage
 		}
+		planStoreForBonusComputation = familyData.Storage
 	}
-	storageBonus := bonus.GetUsableBonus(planStoreForBonusComputation)
+	storageBonus, referralStorageCap := bonus.GetUsableBonusAndReferralCap(planStoreForBonusComputation)
 	var result = details.UserDetailsResponse{
-		Email:        user.Email,
-		FamilyData:   familyData,
-		Subscription: *subscription,
-		Usage:        usage,
-		StorageBonus: storageBonus,
+		Email:              user.Email,
+		FamilyData:         familyData,
+		Subscription:       *subscription,
+		Usage:              usage,
+		StorageBonus:       storageBonus,
+		ReferralStorageCap: referralStorageCap,
 		ProfileData: &ente.ProfileData{
 			CanDisableEmailMFA: canDisableEmailMFA,
 			IsEmailMFAEnabled:  *user.IsEmailMFAEnabled,
@@ -146,7 +141,7 @@ func (c *UserController) GetDetailsV2(ctx *gin.Context, userID int64, fetchMemor
 		},
 		BonusData: bonus,
 	}
-	if fetchMemoryCount {
+	if app.IsValidForCollection() {
 		result.FileCount = &fileCount
 		// Note: SharedCollectionsCount is deprecated. Returning default value as 0
 		result.SharedCollectionsCount = &sharedCollectionCount

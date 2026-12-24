@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:rive/rive.dart" as rive;
 
 class ChristmasPullOverlay extends StatefulWidget {
@@ -51,6 +51,7 @@ class _ChristmasPullOverlayState extends State<ChristmasPullOverlay> {
 
   void _onRiveLoaded(rive.RiveLoaded loaded) {
     final controller = loaded.controller;
+    // ignore: deprecated_member_use
     _triggerInput = controller.stateMachine.boolean("Trigger");
   }
 

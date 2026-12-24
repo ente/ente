@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:ente_pure_utils/ente_pure_utils.dart";
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
 import "package:photos/core/user_config.dart";
@@ -40,6 +40,16 @@ class HomeGalleryWidget extends StatefulWidget {
     required this.selectedFiles,
   });
 
+  static DBFilterOptions filterOptions({required bool hideSharedItems}) =>
+      DBFilterOptions(
+        hideIgnoredForUpload: true,
+        dedupeUploadID: true,
+        ignoredCollectionIDs: CollectionsService.instance
+            .archivedOrHiddenCollectionIds(),
+        ignoreSavedFiles: true,
+        ignoreSharedItems: hideSharedItems,
+      );
+
   @override
   State<HomeGalleryWidget> createState() => _HomeGalleryWidgetState();
 }
@@ -55,14 +65,8 @@ class _HomeGalleryWidgetState extends State<HomeGalleryWidget> {
     const Duration(milliseconds: 500),
   );
 
-  DBFilterOptions get _filterOptions => DBFilterOptions(
-    hideIgnoredForUpload: true,
-    dedupeUploadID: true,
-    ignoredCollectionIDs: CollectionsService.instance
-        .archivedOrHiddenCollectionIds(),
-    ignoreSavedFiles: true,
-    ignoreSharedItems: _shouldHideSharedItems,
-  );
+  DBFilterOptions get _filterOptions =>
+      HomeGalleryWidget.filterOptions(hideSharedItems: _shouldHideSharedItems);
 
   Future<List<EnteFile>?> _resolveNewLocalFiles(
     LocalPhotosAddedEvent event,
@@ -102,7 +106,13 @@ class _HomeGalleryWidgetState extends State<HomeGalleryWidget> {
             .toList(growable: false);
       }
     }
-    return applyDBFilters(candidates, filterOptions);
+    final resolvedFiles = await applyDBFilters(candidates, filterOptions);
+    if (await FilesDB.instance.ordersByLocalDateTime()) {
+      for (final file in resolvedFiles) {
+        file.localDateTime = file.metadataWallClock;
+      }
+    }
+    return resolvedFiles;
   }
 
   @override

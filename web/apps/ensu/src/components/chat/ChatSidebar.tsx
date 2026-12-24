@@ -54,6 +54,7 @@ export interface ChatSidebarProps {
     requestRenameSession: (session: ChatSession) => void;
     requestDeleteSession: (sessionId: string) => void;
     openSettingsModal: () => void;
+    openTodos?: () => void;
 }
 
 export const ChatSidebar = memo(
@@ -124,6 +125,7 @@ const ChatSidebarView = memo(
         requestRenameSession,
         requestDeleteSession,
         openSettingsModal,
+        openTodos,
     }: ChatSidebarViewProps) => (
         <Stack
             sx={{
@@ -290,12 +292,12 @@ const ChatSidebarView = memo(
                 </Stack>
 
                 {groupedSessions.map(([label, group]) => (
-                    <Box key={label} sx={{ pb: 1 }}>
+                    <Box key={label} sx={{ pb: 0.5 }}>
                         <Typography
                             variant="mini"
                             sx={{
                                 px: 1,
-                                pt: 2,
+                                pt: 1,
                                 pb: 0.5,
                                 letterSpacing: "0.12em",
                                 color: "text.muted",
@@ -316,10 +318,8 @@ const ChatSidebarView = memo(
                                         handleSelectSession(session.sessionUuid)
                                     }
                                     sx={{
-                                        alignItems: "flex-start",
-                                        py: 1.5,
+                                        py: 0.25,
                                         borderRadius: 2,
-                                        my: 0.5,
                                         "&:hover": {
                                             backgroundColor: "fill.faintHover",
                                         },
@@ -336,75 +336,49 @@ const ChatSidebarView = memo(
                                             { visibility: "visible" },
                                     }}
                                 >
-                                    <Stack
-                                        direction="row"
-                                        sx={{
-                                            width: "100%",
-                                            alignItems: "flex-start",
-                                            gap: 1,
+                                    <Tooltip title={sessionTitle}>
+                                        <Typography
+                                            variant="small"
+                                            noWrap
+                                            sx={{
+                                                flex: 1,
+                                                minWidth: 0,
+                                                fontWeight: 600,
+                                                fontFamily: "inherit",
+                                            }}
+                                        >
+                                            {sessionTitle}
+                                        </Typography>
+                                    </Tooltip>
+                                    <IconButton
+                                        className="rename-chat-button"
+                                        aria-label="Rename chat"
+                                        sx={actionButtonSx}
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            requestRenameSession(session);
                                         }}
                                     >
-                                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                                            <Tooltip title={sessionTitle}>
-                                                <Typography
-                                                    variant="small"
-                                                    sx={{
-                                                        fontWeight: 600,
-                                                        fontFamily: "inherit",
-                                                        whiteSpace: "nowrap",
-                                                        overflow: "hidden",
-                                                        textOverflow:
-                                                            "ellipsis",
-                                                    }}
-                                                >
-                                                    {sessionTitle}
-                                                </Typography>
-                                            </Tooltip>
-                                            <Typography
-                                                variant="mini"
-                                                sx={{
-                                                    color: "text.muted",
-                                                    fontFamily: "inherit",
-                                                    display: "-webkit-box",
-                                                    WebkitLineClamp: 1,
-                                                    WebkitBoxOrient: "vertical",
-                                                    overflow: "hidden",
-                                                }}
-                                            >
-                                                {session.lastMessagePreview ??
-                                                    "Nothing here"}
-                                            </Typography>
-                                        </Box>
-                                        <IconButton
-                                            className="rename-chat-button"
-                                            aria-label="Rename chat"
-                                            sx={actionButtonSx}
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-                                                requestRenameSession(session);
-                                            }}
-                                        >
-                                            <HugeiconsIcon
-                                                icon={Edit01Icon}
-                                                {...actionIconProps}
-                                            />
-                                        </IconButton>
-                                        <IconButton
-                                            aria-label="Delete chat"
-                                            sx={actionButtonSx}
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-                                                requestDeleteSession(
-                                                    session.sessionUuid,
-                                                );
-                                            }}
-                                        >
-                                            <HugeiconsIcon
-                                                icon={Delete01Icon}
-                                                {...actionIconProps}
-                                            />
-                                        </IconButton>
-                                    </Stack>
+                                        <HugeiconsIcon
+                                            icon={Edit01Icon}
+                                            {...actionIconProps}
+                                        />
+                                    </IconButton>
+                                    <IconButton
+                                        aria-label="Delete chat"
+                                        sx={actionButtonSx}
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            requestDeleteSession(
+                                                session.sessionUuid,
+                                            );
+                                        }}
+                                    >
+                                        <HugeiconsIcon
+                                            icon={Delete01Icon}
+                                            {...actionIconProps}
+                                        />
+                                    </IconButton>
                                 </ListItemButton>
                             );
                         })}
@@ -413,7 +387,37 @@ const ChatSidebarView = memo(
             </List>
 
             {!drawerCollapsed && (
-                <Stack sx={{ p: 1 }}>
+                <Stack sx={{ p: 1, gap: 1 }}>
+                    {openTodos && (
+                        <ListItemButton
+                            onClick={openTodos}
+                            sx={{
+                                alignItems: "center",
+                                gap: 1,
+                                px: 2,
+                                py: 1.25,
+                                width: "100%",
+                                borderRadius: 2,
+                                border: "1px solid",
+                                borderColor: "divider",
+                                bgcolor: "background.paper",
+                                "&:hover": {
+                                    backgroundColor: "fill.faintHover",
+                                },
+                            }}
+                        >
+                            <Typography
+                                variant="small"
+                                sx={{ flex: 1, fontWeight: 600 }}
+                            >
+                                To Do
+                            </Typography>
+                            <HugeiconsIcon
+                                icon={ArrowRight01Icon}
+                                {...smallIconProps}
+                            />
+                        </ListItemButton>
+                    )}
                     <ListItemButton
                         onClick={openSettingsModal}
                         sx={{

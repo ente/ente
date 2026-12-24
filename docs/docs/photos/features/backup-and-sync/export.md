@@ -24,9 +24,9 @@ The desktop app offers continuous export, which automatically exports new items 
 
 **How to set up:**
 
-1. Open `Settings > Export data`
-2. Choose a destination folder on your computer
-3. Enable "Continuous export"
+1. Open `Settings > Export data` and enter your password if asked
+2. Click **Change Folder** to choose a destination folder on your computer
+3. Click **Start export** to export your library, and turn on **Continuous export** to keep exporting new items
 4. The app will automatically export new items in the background
 
 **Important notes:**
@@ -37,9 +37,9 @@ The desktop app offers continuous export, which automatically exports new items 
 - Incremental exports only download new or changed files
 - The web app does not support export; use the desktop app or CLI
 
-![Export data dialog with destination folder on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-export-data.png){width=720px}
+![Export data in Settings on Ente Photos desktop with the export folder, Change Folder, Continuous export, and Start export](https://docs-assets.ente.com/screenshots/desktop-export-data.png){width=720px}
 
-![Start button highlighted in the Export data dialog on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-export-data-start-callout.png){width=720px}
+![Start export highlighted in Export data on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-export-data-start-callout.png){width=720px}
 
 ### CLI export
 

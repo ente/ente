@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:photos/core/configuration.dart';
 import "package:photos/service_locator.dart";
 import "package:photos/ui/payment/store_subscription_page.dart";

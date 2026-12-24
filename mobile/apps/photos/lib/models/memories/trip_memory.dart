@@ -10,6 +10,7 @@ class TripMemory extends SmartMemory {
 
   final Location location;
   final String? tripKey;
+  final String? secondLocationName;
 
   String? locationName;
   int? tripYear;
@@ -21,10 +22,9 @@ class TripMemory extends SmartMemory {
     this.location, {
     super.id,
     this.locationName,
+    this.secondLocationName,
     this.tripYear,
     this.tripKey,
-    super.firstCreationTime,
-    super.lastCreationTime,
     super.capMemories,
   }) : super(memories, MemoryType.trips, '', firstDateToShow, lastDateToShow);
 
@@ -36,34 +36,18 @@ class TripMemory extends SmartMemory {
   bool get isBase =>
       locationName != null && _baseNamePattern.hasMatch(locationName!);
 
-  TripMemory copyWith({
-    List<Memory>? memories,
-    int? firstDateToShow,
-    int? lastDateToShow,
-    String? locationName,
-    int? tripYear,
-    String? tripKey,
-  }) {
-    return TripMemory(
-      memories ?? this.memories,
-      firstDateToShow ?? this.firstDateToShow,
-      lastDateToShow ?? this.lastDateToShow,
-      location,
-      id: id,
-      locationName: locationName ?? this.locationName,
-      tripYear: tripYear ?? this.tripYear,
-      tripKey: tripKey ?? this.tripKey,
-      firstCreationTime: firstCreationTime,
-      lastCreationTime: lastCreationTime,
-    );
-  }
-
   @override
   String createTitle(StringsLocalizations locals, String languageCode) {
     assert(locationName != null || tripYear != null);
     if (locationName != null) {
       if (isBase) return locationName!;
-      return locals.tripToLocation(location: locationName!);
+      final location = secondLocationName == null
+          ? locationName!
+          : locals.tripLocationPair(
+              firstLocation: locationName!,
+              secondLocation: secondLocationName!,
+            );
+      return locals.tripToLocation(location: location);
     }
     if (tripYear != null) {
       if (tripYear == DateTime.now().year - 1) {

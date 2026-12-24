@@ -1,8 +1,20 @@
 {
-  "bringMemoriesTogether": "Adună-ți amintirile",
-  "createMyAccount": "Creează contul meu",
-  "localGalleryPermissionDesc": "Acordă permisiunea de a accesa și organiza fotografiile cu recunoaștere facială. Toată procesarea are loc pe dispozitivul tău.",
-  "onboardingOrganizeDesc": "Organizează-ți fotografiile și videoclipurile. Toate amintirile într-un singur loc.",
+  "bringMemoriesTogether": "Adunați-vă amintirile",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
+  "createMyAccount": "Creați contul meu",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
+  "localGalleryPermissionDesc": "Acordați permisiunea de a accesa și organiza fotografiile cu recunoaștere facială. Toată procesarea are loc pe dispozitivul dvs.",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
+  "onboardingOrganizeDesc": "Organizați-vă fotografiile și videoclipurile. Toate amintirile într-un singur loc.",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "about": "Despre",
   "acceptTrustInvite": "Acceptați invitația",
   "account": "Cont",
@@ -128,6 +140,7 @@
   },
   "areYouSureYouWantToRenew": "Sunteți sigur că doriți să reînnoiți?",
   "areYouSureYouWantToResetThisPerson": "Sunteți sigur că doriți să resetaţi această persoană?",
+  "askAQuestion": "Pune o întrebare",
   "askCancelReason": "Abonamentul dvs. a fost anulat. Doriți să ne comunicați motivul?",
   "authenticateGeneric": "Va rugam autentificati-va",
   "authenticating": "Autentificare...",
@@ -396,7 +409,6 @@
     "description": "Device lock option title"
   },
   "deviceNotFound": "Dispozitivul nu a fost găsit",
-  "didYouKnow": "Știați că?",
   "disableDownloadWarningBody": "Observatorii pot să facă capturi de ecran sau să salveze o copie a fotografiilor dvs. folosind instrumente externe",
   "disableDownloadWarningTitle": "Rețineți",
   "disableLinkMessage": "Urmează să eliminați linkul public pentru accesarea „{albumName}”.",
@@ -863,23 +875,6 @@
   "loadingGallery": "Se încarcă galeria...",
   "loadingModel": "Se descarcă modelele...",
   "loadingYourPhotos": "Se încarcă fotografiile dvs...",
-  "loadMessage1": "Puteți împărți abonamentul cu familia dvs.",
-  "loadMessage3": "Păstrăm 3 copii ale datelor dvs., dintre care una într-un adăpost antiatomic subteran",
-  "loadMessage4": "Toate aplicațiile noastre sunt open source",
-  "loadMessage5": "Codul nostru sursă și criptografia au fost evaluate extern",
-  "loadMessage6": "Puteți distribui linkuri către albumele dvs. celor dragi",
-  "loadMessage7": "Aplicațiile noastre mobile rulează în fundal pentru a cripta și salva orice fotografie nouă pe care o realizați",
-  "loadMessage8": "{webUrl} are un instrument de încărcare sofisticat",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Folosim Xchacha20Poly1305 pentru a vă cripta datele în siguranță",
   "localGallery": "Galerie locală",
   "localSyncErrorMessage": "Se pare că ceva nu a mers bine, deoarece sincronizarea fotografiilor locale durează mai mult decât ne așteptam. Vă rugăm să contactați echipa noastră de asistență",
   "location": "Locație",
@@ -982,7 +977,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "următor",
+  "nextTotpTitle": "Următor",
   "no": "Nu",
   "noChangesWereMade": "Nu au fost facute modificari",
   "noCollections": "Nicio colectie",
@@ -1169,6 +1164,7 @@
     }
   },
   "publicLinkEnabled": "Link public activat",
+  "publicLinkViewDescription": "Oricine cu acest link vă poate accesa albumul.",
   "qrCode": "Cod QR",
   "radius": "Rază",
   "raiseTicket": "Solicitați asistență",
@@ -1367,7 +1363,6 @@
       }
     }
   },
-  "secretCanNotBeEmpty": "Secretul nu poate fi gol",
   "security": "Securitate",
   "seeAllCollections": "Vezi toate colectiile",
   "seePublicAlbumLinksInApp": "Vedeți linkurile albumelor publice în aplicație",

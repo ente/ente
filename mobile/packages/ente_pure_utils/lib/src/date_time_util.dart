@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 const Set<int> monthWith31Days = {1, 3, 5, 7, 8, 10, 12};
 const Set<int> monthWith30Days = {4, 6, 9, 11};
@@ -58,7 +58,6 @@ Map<int, String> _days = {
 };
 
 final currentYear = int.parse(DateTime.now().year.toString());
-const searchStartYear = 1970;
 
 String getMonthAndYear(DateTime dateTime) {
   return "${_months[dateTime.month]!} ${dateTime.year}";
@@ -276,9 +275,7 @@ DateTime startOfNextISOWeek(DateTime date) {
       : DateTime(start.year, start.month, start.day + 7);
 }
 
-String getNameForDateRange(int firstCreationTime, int secondCreationTime) {
-  final startTime = DateTime.fromMicrosecondsSinceEpoch(firstCreationTime);
-  final endTime = DateTime.fromMicrosecondsSinceEpoch(secondCreationTime);
+String getNameForDateRange(DateTime startTime, DateTime endTime) {
   if (startTime.year != endTime.year) {
     return "${_shortMonths[startTime.month]!} ${startTime.day}, ${startTime.year} - "
         "${_shortMonths[endTime.month]!} ${endTime.day}, ${endTime.year}";

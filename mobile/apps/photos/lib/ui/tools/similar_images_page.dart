@@ -4,10 +4,10 @@ import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/fading_circle_progress_indicator.dart";
 import "package:flutter/foundation.dart" show kDebugMode;
-import 'package:flutter/material.dart';
 import "package:flutter_svg/svg.dart";
 import "package:intl/intl.dart";
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import "package:photos/core/configuration.dart";
 import 'package:photos/core/constants.dart';
 import "package:photos/models/file/file.dart";
@@ -51,7 +51,8 @@ class _SimilarImagesPageState extends State<SimilarImagesPage> {
   static const crossAxisCount = 3;
   static const crossAxisSpacing = 12.0;
   static const double _similarThreshold = 0.02;
-  static const double _closeThreshold = 0.001;
+  static const double _closeThreshold =
+      SimilarImagesService.closeDistanceThreshold;
 
   final _logger = Logger("SimilarImagesPage");
   bool _isDisposed = false;

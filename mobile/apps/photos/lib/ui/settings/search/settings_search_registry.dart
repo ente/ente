@@ -4,13 +4,14 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/models/settings_search_item.dart";
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/ui/settings/about/about_us_page.dart";
 import "package:photos/ui/settings/account/account_settings_page.dart";
 import "package:photos/ui/settings/appearance/appearance_settings_page.dart";
 import "package:photos/ui/settings/backup/backup_settings_page.dart";
+import "package:photos/ui/settings/backup/backup_status_screen.dart";
 import "package:photos/ui/settings/backup/free_space_options.dart";
 import "package:photos/ui/settings/gallery_settings_screen.dart";
 import "package:photos/ui/settings/memories_settings_screen.dart";
@@ -124,7 +125,7 @@ class SettingsSearchRegistry {
           subtitle: l10n.backup,
           sectionPath: l10n.backup,
           icon: HugeIcons.strokeRoundedCloudSavingDone01,
-          routeBuilder: (_) => const BackupSettingsPage(),
+          routeBuilder: (_) => const BackupStatusScreen(),
           isSubPage: true,
           keywords: ["status", "progress", "queue", "sync status"],
         ),

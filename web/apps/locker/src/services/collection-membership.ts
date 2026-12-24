@@ -33,11 +33,10 @@ const appendMapValue = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
     map.set(key, [value]);
 };
 
-const createCachedUncategorizedResolver = (masterKey: string) => {
+const createCachedUncategorizedResolver = () => {
     let uncategorizedCollection: EncryptedCollectionRecord | undefined;
     return async () => {
-        uncategorizedCollection ??=
-            await ensureUncategorizedCollection(masterKey);
+        uncategorizedCollection ??= await ensureUncategorizedCollection();
         return uncategorizedCollection;
     };
 };
@@ -88,13 +87,11 @@ const resolveAutoMoveTargetCollectionID = async ({
 export const updateItemCollections = async (
     fileID: number,
     collectionIDs: number[],
-    masterKey: string,
 ): Promise<void> => {
     const currentUserID = ensureLocalUser().id;
     const session = await ensureAuthenticatedSession();
     const currentCollectionIDs = getCollectionIDsForFile(fileID);
-    const getUncategorizedCollection =
-        createCachedUncategorizedResolver(masterKey);
+    const getUncategorizedCollection = createCachedUncategorizedResolver();
     const nextCollectionIDs = Array.from(
         new Set(
             collectionIDs.length > 0
@@ -171,13 +168,11 @@ export const updateItemCollections = async (
 
 export const deleteCollectionKeepingFiles = async (
     collection: LockerCollection,
-    masterKey: string,
 ): Promise<void> => {
     const currentUserID = ensureLocalUser().id;
     const session = await ensureAuthenticatedSession();
     const collectionID = collection.id;
-    const getUncategorizedCollection =
-        createCachedUncategorizedResolver(masterKey);
+    const getUncategorizedCollection = createCachedUncategorizedResolver();
 
     const fileIDsToRemove: number[] = [];
     const filesToMoveByTargetCollectionID = new Map<

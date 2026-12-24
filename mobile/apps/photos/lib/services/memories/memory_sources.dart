@@ -1,3 +1,4 @@
+import "package:collection/collection.dart";
 import "package:photos/db/files_db.dart";
 import "package:photos/db/memories_db.dart";
 import "package:photos/db/offline_files_db.dart";
@@ -5,7 +6,9 @@ import "package:photos/models/file/file.dart";
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
+import "package:photos/services/filter/db_filters.dart";
 import "package:photos/services/search_service.dart";
+import "package:photos/src/rust/api/memories_api.dart" as rust;
 
 MemoriesDB get memoriesDB =>
     isLocalGalleryMode ? MemoriesDB.localGalleryInstance : MemoriesDB.instance;
@@ -14,24 +17,43 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   bool useGeneratedIds = false,
   bool requireLocalId = false,
   bool useLocalIntIds = false,
+  List<int>? uploadedFileIDs,
+  bool excludeScreenshots = false,
 }) async {
-  final allFilesFromSearchService = await SearchService.instance
-      .getAllFilesForSearch();
-  final archivedOrHiddenCollectionIDs = CollectionsService.instance
-      .archivedOrHiddenCollectionIds();
+  final uploadRows = uploadedFileIDs == null
+      ? null
+      : await FilesDB.instance.getAllRowsForUploadedFileIDs(uploadedFileIDs);
+  final sourceFiles = uploadRows == null
+      ? await SearchService.instance.getAllFilesForSearch()
+      : await applyDBFilters(
+          uploadRows.sorted(_galleryOrder),
+          DBFilterOptions(dedupeUploadID: true),
+        );
+  final skippedCollectionIDs = {
+    ...CollectionsService.instance.archivedOrHiddenCollectionIds(),
+    if (excludeScreenshots) ..._screenshotCollectionIDs(),
+  };
+  final screenshotFolders = excludeScreenshots
+      ? _screenshotNames(sourceFiles.map((file) => file.deviceFolder))
+      : const <String>{};
   final excludedUploadFileIDs = <int>{};
-  if (archivedOrHiddenCollectionIDs.isNotEmpty) {
-    final filesInArchivedCollections = await FilesDB.instance
-        .getAllFilesFromCollections(archivedOrHiddenCollectionIDs);
-    for (final archivedFile in filesInArchivedCollections) {
-      final archivedUploadID = archivedFile.uploadedFileID;
-      if (archivedUploadID != null && archivedUploadID != -1) {
-        excludedUploadFileIDs.add(archivedUploadID);
+  if (skippedCollectionIDs.isNotEmpty) {
+    final filesInSkippedCollections = uploadRows == null
+        ? await FilesDB.instance.getAllFilesFromCollections(
+            skippedCollectionIDs,
+          )
+        : uploadRows.where(
+            (file) => skippedCollectionIDs.contains(file.collectionID),
+          );
+    for (final skippedFile in filesInSkippedCollections) {
+      final skippedUploadID = skippedFile.uploadedFileID;
+      if (skippedUploadID != null && skippedUploadID != -1) {
+        excludedUploadFileIDs.add(skippedUploadID);
       }
     }
   }
   final candidateFiles = <EnteFile>[];
-  for (final file in allFilesFromSearchService) {
+  for (final file in sourceFiles) {
     final localId = file.localID;
     final hasLocalId = localId != null && localId.isNotEmpty;
     if (requireLocalId && !hasLocalId) {
@@ -51,9 +73,11 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
           file.magicMetadata.visibility == hiddenVisibility) {
         continue;
       }
+      if (screenshotFolders.contains(file.deviceFolder)) {
+        continue;
+      }
       final collectionID = file.collectionID;
-      if (collectionID != null &&
-          archivedOrHiddenCollectionIDs.contains(collectionID)) {
+      if (collectionID != null && skippedCollectionIDs.contains(collectionID)) {
         continue;
       }
       candidateFiles.add(file);
@@ -71,7 +95,8 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   for (final file in candidateFiles) {
     final localIntId = useLocalIntIds ? localIdToIntId[file.localID] : null;
     final mappedFile = localIntId != null
-        ? file.copyWith(generatedID: localIntId)
+        ? (file.copyWith(generatedID: localIntId)
+            ..localDateTime = file.localDateTime)
         : file;
     final key = useLocalIntIds
         ? localIntId
@@ -85,44 +110,50 @@ Future<Map<int, EnteFile>> getFilesAndMapForMemories({
   return allFileIdsToFile;
 }
 
+int _galleryOrder(EnteFile a, EnteFile b) {
+  final byTime = (b.localDateTime ?? b.creationTime ?? 0).compareTo(
+    a.localDateTime ?? a.creationTime ?? 0,
+  );
+  if (byTime != 0) return byTime;
+  final byModification = (b.modificationTime ?? 0).compareTo(
+    a.modificationTime ?? 0,
+  );
+  if (byModification != 0) return byModification;
+  return (b.generatedID ?? 0).compareTo(a.generatedID ?? 0);
+}
+
+bool isJunkAlbumName(String? name) =>
+    name != null && rust.isJunkAlbumName(name: name.toLowerCase());
+
+Set<String> _screenshotNames(Iterable<String?> names) => {
+  for (final name in names.nonNulls.toSet())
+    if (rust.isScreenshotName(name: name)) name,
+};
+
+Set<int> _screenshotCollectionIDs() {
+  if (isLocalGalleryMode) {
+    return <int>{};
+  }
+  return {
+    for (final collection in CollectionsService.instance.getCollectionsForUI(
+      includedShared: true,
+    ))
+      if (rust.isScreenshotName(name: collection.displayName)) collection.id,
+  };
+}
+
 Future<Set<int>> getCollectionIDsToExclude() async {
   if (isLocalGalleryMode) {
     return <int>{};
   }
   final collections = CollectionsService.instance.getCollectionsForUI();
 
-  const excludedNames = {
-    'screenshot',
-    'whatsapp',
-    'telegram',
-    'download',
-    'facebook',
-    'instagram',
-    'messenger',
-    'twitter',
-    'reddit',
-    'discord',
-    'signal',
-    'viber',
-    'wechat',
-    'line',
-    'meme',
-    'internet',
-    'saved images',
-    'document',
-  };
-
   final excludedCollectionIDs = Set<int>.from(
     CollectionsService.instance.archivedOrHiddenCollectionIds(),
   );
-  collectionLoop:
   for (final collection in collections) {
-    final collectionName = collection.displayName.toLowerCase();
-    for (final excludedName in excludedNames) {
-      if (collectionName.contains(excludedName)) {
-        excludedCollectionIDs.add(collection.id);
-        continue collectionLoop;
-      }
+    if (isJunkAlbumName(collection.displayName)) {
+      excludedCollectionIDs.add(collection.id);
     }
   }
 

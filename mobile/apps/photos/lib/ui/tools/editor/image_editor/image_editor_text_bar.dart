@@ -1,7 +1,7 @@
 import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/ui/tools/editor/image_editor/image_editor_app_bar.dart";
 import "package:photos/ui/tools/editor/image_editor/image_editor_color_picker.dart";
 import "package:pro_image_editor/core/models/styles/sub_editor_page_style.dart";
@@ -29,8 +29,8 @@ TextEditorConfigs imageEditorTextConfigs(BuildContext context) {
   final colors = context.componentColors;
   final textScaler = MediaQuery.textScalerOf(context);
   return TextEditorConfigs(
-    initialPrimaryColor: Colors.white,
-    initialSecondaryColor: Colors.black,
+    initialPrimaryColor: Colors.black,
+    initialSecondaryColor: Colors.white,
     initialBackgroundColorMode: LayerBackgroundMode.backgroundAndColor,
     customTextStyles: const [
       TextStyle(
@@ -196,6 +196,18 @@ class _ImageEditorTextBarState extends State<ImageEditorTextBar> {
     } else {
       _editor.primaryColor = value;
     }
+  }
+
+  void _selectSwatch(Color swatch) {
+    final textColor = _editor.primaryColor;
+    final backgroundColor = _editor.secondaryColor;
+    if (_forBackground && swatch == textColor.withValues(alpha: 1)) {
+      _editor.primaryColor = backgroundColor.withValues(alpha: 1);
+    } else if (!_forBackground &&
+        swatch == backgroundColor.withValues(alpha: 1)) {
+      _editor.secondaryColor = textColor.withValues(alpha: backgroundColor.a);
+    }
+    _selectColor(swatch);
   }
 
   void _selectHue(double value) {
@@ -679,7 +691,7 @@ class _ImageEditorTextBarState extends State<ImageEditorTextBar> {
                     color: swatch,
                     label: name,
                     isSelected: _color == swatch,
-                    onTap: () => _selectColor(swatch),
+                    onTap: () => _selectSwatch(swatch),
                   ),
               ],
             ),

@@ -3,14 +3,12 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:ente_auth/theme/colors.dart';
-import 'package:ente_auth/theme/ente_theme.dart';
-import 'package:ente_components/ente_components.dart' hide textBaseLight;
+import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -85,9 +83,9 @@ class AuthQrDialogState extends State<AuthQrDialog> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final double qrSize = min(screenWidth - 80, 300.0);
-    final enteTextTheme = getEnteTextTheme(context);
-
-    const qrTextColor = textBaseLight;
+    final colors = context.componentColors;
+    final qrBoxColor = ColorTokens.light.fillLight;
+    final qrTextColor = ColorTokens.light.textBase;
 
     return Semantics(
       identifier: 'auth_qr_sheet',
@@ -105,7 +103,7 @@ class AuthQrDialogState extends State<AuthQrDialog> {
                 borderRadius: BorderRadius.circular(Radii.sheet),
                 child: Container(
                   width: double.infinity,
-                  decoration: const BoxDecoration(color: qrBoxColor),
+                  decoration: BoxDecoration(color: qrBoxColor),
                   child: Stack(
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
@@ -135,9 +133,8 @@ class AuthQrDialogState extends State<AuthQrDialog> {
                               ),
                               child: Text(
                                 widget.title,
-                                style: enteTextTheme.largeBold.copyWith(
+                                style: TextStyles.h1.copyWith(
                                   color: qrTextColor,
-                                  fontSize: 20,
                                 ),
                                 textAlign: TextAlign.center,
                                 maxLines: 1,
@@ -148,9 +145,8 @@ class AuthQrDialogState extends State<AuthQrDialog> {
                               const SizedBox(height: Spacing.xs),
                               Text(
                                 widget.subtitle!,
-                                style: enteTextTheme.small.copyWith(
+                                style: TextStyles.body.copyWith(
                                   color: qrTextColor.withValues(alpha: 0.7),
-                                  fontSize: 14,
                                 ),
                                 textAlign: TextAlign.center,
                                 maxLines: 1,
@@ -171,9 +167,9 @@ class AuthQrDialogState extends State<AuthQrDialog> {
                                   eyeShape: QrEyeShape.square,
                                   color: _useBlackFinderPatterns
                                       ? qrTextColor
-                                      : context.componentColors.primary,
+                                      : colors.primary,
                                 ),
-                                dataModuleStyle: const QrDataModuleStyle(
+                                dataModuleStyle: QrDataModuleStyle(
                                   dataModuleShape: QrDataModuleShape.square,
                                   color: qrTextColor,
                                 ),
@@ -187,8 +183,8 @@ class AuthQrDialogState extends State<AuthQrDialog> {
                               child: SvgPicture.asset(
                                 'assets/svg/app-logo.svg',
                                 height: 16,
-                                colorFilter: const ColorFilter.mode(
-                                  accentColor,
+                                colorFilter: ColorFilter.mode(
+                                  colors.primary,
                                   BlendMode.srcIn,
                                 ),
                               ),

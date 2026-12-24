@@ -6,8 +6,8 @@ import 'package:ente_contacts/contacts.dart';
 import 'package:ente_sharing/models/user.dart';
 import 'package:ente_sharing/resolved_user_builder.dart';
 import 'package:ente_sharing/user_avatar_widget.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   late ContactsDisplayService displayService;
@@ -107,6 +107,13 @@ class _TestConfiguration extends BaseConfiguration {
   @override
   String recoveryKeyToMnemonic(String recoveryKeyHex) =>
       throw UnimplementedError();
+
+  @override
+  String verificationId(String publicKey, {String? pqPublicKey}) =>
+      throw UnimplementedError();
+
+  @override
+  String ownVerificationId() => throw UnimplementedError();
 
   @override
   String? getEmail() => 'me@test.test';

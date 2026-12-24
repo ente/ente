@@ -6,10 +6,10 @@ import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/components/loading_widget.dart";
-import "package:flutter/material.dart";
 import "package:flutter_animate/flutter_animate.dart";
 import "package:flutter_map/flutter_map.dart";
 import "package:latlong2/latlong.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/location_tag_updated_event.dart";
 import "package:photos/models/file/file.dart";
@@ -216,7 +216,6 @@ class _InfoMapState extends State<InfoMap> {
                           minZoom: _enabledMapZoom,
                           maxZoom: _enabledMapZoom,
                           initialZoom: _enabledMapZoom,
-                          bottomSheetDraggableAreaHeight: 0,
                           showControls: false,
                           interactiveFlags: InteractiveFlag.none,
                           mapAttributionOptions: MapAttributionOptions(
@@ -255,7 +254,6 @@ class _InfoMapState extends State<InfoMap> {
                                     minZoom: _disabledMapZoom,
                                     maxZoom: _disabledMapZoom,
                                     initialZoom: _disabledMapZoom,
-                                    bottomSheetDraggableAreaHeight: 0,
                                     showControls: false,
                                     interactiveFlags: InteractiveFlag.none,
                                     mapAttributionOptions:

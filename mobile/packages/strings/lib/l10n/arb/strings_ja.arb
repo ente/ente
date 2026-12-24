@@ -1,8 +1,20 @@
 {
   "bringMemoriesTogether": "思い出をひとつにまとめよう",
+  "@bringMemoriesTogether": {
+    "description": "Title on the Local Gallery photo permission screen"
+  },
   "createMyAccount": "アカウントを作成",
+  "@createMyAccount": {
+    "description": "Create account button on the Photos onboarding screen"
+  },
   "localGalleryPermissionDesc": "写真へのアクセスを許可すると、顔認識で整理できます。すべての処理はデバイス上で行われます。",
+  "@localGalleryPermissionDesc": {
+    "description": "Photo permission explanation shown during Local Gallery onboarding"
+  },
   "onboardingOrganizeDesc": "写真や動画を整理。すべての思い出をひとつの場所に。",
+  "@onboardingOrganizeDesc": {
+    "description": "Description on the Photos onboarding screen"
+  },
   "acceptTrustInvite": "招待を受け入れる",
   "account": "アカウント",
   "accountCredentials": "シークレット",
@@ -242,7 +254,6 @@
   "birthday": "誕生日",
   "birthdays": "誕生日",
   "blog": "ブログ",
-  "bothIssuerAndAccountCanNotBeEmpty": "発行者とアカウントの両方を空欄にはできません",
   "browseHelpPages": "ヘルプを見る",
   "brushColor": "ブラシの色",
   "byAgreeing": "続行すると、 お客様は<terms>サービス規約</terms> および <policy>プライバシーポリシー</policy>に同意したものとします。",
@@ -540,7 +551,6 @@
     "description": "Instructions for enabling device lock"
   },
   "deviceNotFound": "デバイスが見つかりません",
-  "didYouKnow": "ご存知ですか?",
   "digits": "桁",
   "disableDownloadWarningBody": "ビューアーはスクリーンショットを撮ったり、外部ツールを使用して写真のコピーを保存したりすることができます",
   "disableDownloadWarningTitle": "ご注意ください",
@@ -911,7 +921,7 @@
   "groupByWeek": "週",
   "groupByYear": "年",
   "guestView": "ゲストビュー",
-  "guestViewEnablePreSteps": "アプリのロックを有効にするには、システム設定でデバイスのパスコードまたは画面ロックを設定してください。",
+  "guestViewEnablePreSteps": "ゲストビューを有効にするには、システム設定でデバイスのパスコードまたは画面ロックを設定してください。",
   "happyBirthday": "お誕生日おめでとうございます! 🥳",
   "hearUsWhereOptionalTitle": "Ente についてどのようにお聞きになりましたか？（任意）",
   "@hearUsWhereOptionalTitle": {
@@ -1102,23 +1112,6 @@
   "loadingGallery": "ギャラリーを読み込み中...",
   "loadingModel": "モデルをダウンロード中",
   "loadingYourPhotos": "写真を読み込んでいます...",
-  "loadMessage1": "サブスクリプションを家族と共有できます",
-  "loadMessage3": "私たちはあなたのデータのコピーを3つ保管しています。1つは地下のシェルターにあります。",
-  "loadMessage4": "すべてのアプリはオープンソースです",
-  "loadMessage5": "当社のソースコードと暗号方式は外部から監査されています",
-  "loadMessage6": "アルバムへのリンクを共有できます",
-  "loadMessage7": "当社のモバイルアプリはバックグラウンドで実行され、新しい写真を暗号化してバックアップします",
-  "loadMessage8": "{webUrl}にはアップローダーがあります",
-  "@loadMessage8": {
-    "description": "Loading screen message about the web uploader.",
-    "placeholders": {
-      "webUrl": {
-        "type": "String",
-        "example": "photos.ente.com"
-      }
-    }
-  },
-  "loadMessage9": "Xchacha20Poly1305を使用してデータを安全に暗号化します。",
   "localBackupSidebarTitle": "ローカルバックアップ",
   "localGallery": "デバイス上のギャラリー",
   "localIndexing": "ローカル処理",
@@ -1451,7 +1444,7 @@
   "peopleWidgetDesc": "ホーム画面で表示したい人を選択してください。",
   "period": "期間",
   "permanentlyDelete": "完全に削除",
-  "permDeleteWarning": "ゴミ箱を空にしました\n\nこの操作はもとに戻せません",
+  "permDeleteWarning": "ゴミ箱内のすべてのアイテムが完全に削除されます\n\nこの操作は元に戻せません",
   "personalNote": "メモ",
   "personalNoteDescription": "考えや指示を書き留めます。",
   "personIsAge": "{name}が{age}才！",
@@ -1916,7 +1909,6 @@
   },
   "searchSettings": "設定を検索",
   "secret": "シークレット",
-  "secretCanNotBeEmpty": "秘密鍵は空欄にできません",
   "security": "セキュリティ",
   "seeAllCollections": "すべてのコレクションを見る",
   "seePublicAlbumLinksInApp": "アプリ内で公開アルバムのリンクを見る",

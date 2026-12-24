@@ -122,12 +122,14 @@ func (a *ActiveStorageBonus) GetAddonStorage() int64 {
 }
 
 func (a *ActiveStorageBonus) GetUsableBonus(subStorage int64) int64 {
-	refBonus := a.GetReferralBonus()
-	totalSubAndAddOnStorage := a.GetAddonStorage() + subStorage
-	if refBonus > totalSubAndAddOnStorage {
-		refBonus = totalSubAndAddOnStorage
-	}
-	return a.GetAddonStorage() + refBonus
+	usableBonus, _ := a.GetUsableBonusAndReferralCap(subStorage)
+	return usableBonus
+}
+
+func (a *ActiveStorageBonus) GetUsableBonusAndReferralCap(subStorage int64) (usableBonus, referralCap int64) {
+	addonStorage := a.GetAddonStorage()
+	referralCap = subStorage + addonStorage
+	return addonStorage + min(a.GetReferralBonus(), referralCap), referralCap
 }
 
 type GetBonusResult struct {

@@ -10,37 +10,63 @@ import { useMemo } from "react";
 
 const THUMB_W = 44;
 
+interface PhotoThumbnail {
+    url: string;
+    rotation: number;
+}
+
 interface LayoutPickerProps {
+    side: "left" | "right";
     photoCount: number;
     currentVariant?: string;
-    thumbnailUrls: string[];
+    thumbnails: PhotoThumbnail[];
     onSelect: (variantKey: string) => void;
     isFrontCover?: boolean;
+    allowFullSpread?: boolean;
+    fullSpreadThumbnailWidth: number;
 }
 
 function VariantThumbnail({
     variant,
     isActive,
-    thumbnailUrls,
+    thumbnails,
     onClick,
+    width = THUMB_W,
 }: {
-    variant: LayoutVariant;
+    variant: Pick<LayoutVariant, "key">;
     isActive: boolean;
-    thumbnailUrls: string[];
+    thumbnails: PhotoThumbnail[];
     onClick: () => void;
+    width?: number;
 }) {
-    const slots = useMemo(() => getVariantPreview(variant.key), [variant.key]);
-    const isFullBleed = variant.key === "1-full";
+    const isFullSpread = variant.key === "1-spread";
+    const slots = useMemo(
+        () =>
+            getVariantPreview(
+                variant.key === "1-spread" ? "1-full" : variant.key,
+            ),
+        [variant.key],
+    );
+    const isFullBleed = variant.key === "1-full" || isFullSpread;
+    const thumbWidth = width;
 
     return (
         <Box
+            component="button"
+            type="button"
+            aria-label={
+                isFullSpread ? "Fill both pages" : `Layout ${variant.key}`
+            }
+            aria-pressed={isActive}
             onClick={(e) => {
                 e.stopPropagation();
                 onClick();
             }}
             sx={{
-                width: THUMB_W,
+                width: thumbWidth,
                 height: THUMB_W,
+                p: 0,
+                border: 0,
                 bgcolor: uiColors.paper,
                 borderRadius: 0.5,
                 position: "relative",
@@ -60,11 +86,13 @@ function VariantThumbnail({
             }}
         >
             {slots.map((slot, i) => {
-                const url = thumbnailUrls[i];
+                const thumbnail = thumbnails[i];
+                const rotation = thumbnail?.rotation ?? 0;
+                const sideways = rotation % 180 !== 0;
                 const GAP = isFullBleed ? 0 : 1.5;
-                const left = (slot.x / 100) * THUMB_W + GAP;
+                const left = (slot.x / 100) * thumbWidth + GAP;
                 const top = (slot.y / 100) * THUMB_W + GAP;
-                const width = (slot.width / 100) * THUMB_W - GAP * 2;
+                const width = (slot.width / 100) * thumbWidth - GAP * 2;
                 const height = (slot.height / 100) * THUMB_W - GAP * 2;
                 return (
                     <Box
@@ -75,18 +103,22 @@ function VariantThumbnail({
                             top: `${top}px`,
                             width: `${width}px`,
                             height: `${height}px`,
-                            bgcolor: url ? undefined : "#b0b0b0",
+                            bgcolor: thumbnail?.url ? undefined : "#b0b0b0",
                             borderRadius: isFullBleed ? 0 : "1px",
                             overflow: "hidden",
                         }}
                     >
-                        {url && (
+                        {thumbnail?.url && (
                             <img
-                                src={url}
+                                src={thumbnail.url}
                                 alt=""
                                 style={{
-                                    width: "100%",
-                                    height: "100%",
+                                    position: "absolute",
+                                    left: "50%",
+                                    top: "50%",
+                                    width: sideways ? height : width,
+                                    height: sideways ? width : height,
+                                    transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
                                     objectFit: "cover",
                                     display: "block",
                                 }}
@@ -100,11 +132,14 @@ function VariantThumbnail({
 }
 
 export default function LayoutPicker({
+    side,
     photoCount,
     currentVariant,
-    thumbnailUrls,
+    thumbnails,
     onSelect,
     isFrontCover = false,
+    allowFullSpread = false,
+    fullSpreadThumbnailWidth,
 }: LayoutPickerProps) {
     const variants = useMemo(
         () =>
@@ -122,7 +157,8 @@ export default function LayoutPicker({
                 display: "flex",
                 flexDirection: "column",
                 gap: 1,
-                alignItems: "center",
+                width: THUMB_W,
+                alignItems: side === "left" ? "flex-end" : "flex-start",
             }}
         >
             {variants.map((v) => {
@@ -136,7 +172,7 @@ export default function LayoutPicker({
                         key={v.key}
                         variant={v}
                         isActive={isActive}
-                        thumbnailUrls={thumbnailUrls}
+                        thumbnails={thumbnails}
                         onClick={() => {
                             if (isActive) {
                                 const mirror = getMirrorVariant(
@@ -150,6 +186,15 @@ export default function LayoutPicker({
                     />
                 );
             })}
+            {allowFullSpread && (
+                <VariantThumbnail
+                    variant={{ key: "1-spread" }}
+                    isActive={currentVariant === "1-spread"}
+                    thumbnails={thumbnails}
+                    onClick={() => onSelect("1-spread")}
+                    width={fullSpreadThumbnailWidth}
+                />
+            )}
         </Box>
     );
 }

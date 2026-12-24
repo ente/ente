@@ -30,6 +30,8 @@ PODS:
     - Flutter
   - ente_screen_cover (0.0.1):
     - Flutter
+  - ente_secure_storage (0.0.1):
+    - Flutter
   - ente_vision (0.0.1):
     - Flutter
   - EnteOnnxRuntime (1.31.0-r1)
@@ -188,11 +190,11 @@ PODS:
   - SDWebImageWebPCoder (0.15.0):
     - libwebp (~> 1.0)
     - SDWebImage/Core (~> 5.17)
-  - Sentry/HybridSDK (8.52.1)
-  - sentry_flutter (9.6.0):
+  - Sentry/HybridSDK (8.58.4)
+  - sentry_flutter (9.30.2):
     - Flutter
     - FlutterMacOS
-    - Sentry/HybridSDK (= 8.52.1)
+    - Sentry/HybridSDK (= 8.58.4)
   - share_plus (0.0.1):
     - Flutter
   - shared_preferences_foundation (0.0.1):
@@ -255,6 +257,7 @@ DEPENDENCIES:
   - ente_qr (from `.symlinks/plugins/ente_qr/ios`)
   - ente_screen_brightness (from `.symlinks/plugins/ente_screen_brightness/ios`)
   - ente_screen_cover (from `.symlinks/plugins/ente_screen_cover/ios`)
+  - ente_secure_storage (from `.symlinks/plugins/ente_secure_storage/ios`)
   - ente_vision (from `.symlinks/plugins/ente_vision/ios`)
   - EnteOnnxRuntime (from `../../../../apple/packages/EnteOnnxRuntime/EnteOnnxRuntime.podspec`)
   - file_saver (from `.symlinks/plugins/file_saver/ios`)
@@ -350,6 +353,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ente_screen_brightness/ios"
   ente_screen_cover:
     :path: ".symlinks/plugins/ente_screen_cover/ios"
+  ente_secure_storage:
+    :path: ".symlinks/plugins/ente_secure_storage/ios"
   ente_vision:
     :path: ".symlinks/plugins/ente_vision/ios"
   EnteOnnxRuntime:
@@ -447,11 +452,12 @@ SPEC CHECKSUMS:
   ente_mail: f0569c7ea17e8324ef28f36a93c49fa1f3de724f
   ente_notification_uniffi: 51004b2f6928f8fa748c870298e3788b046ae59e
   ente_panorama_viewer: 16357cfb314c3f3f6abc0374ce17bfe371e528c2
-  ente_photos_frb: c693c36243f0f65df25e7674552879cc74588fea
-  ente_photos_platform: 08757c7e4977863732f75ce0f85cc6144600e3d2
+  ente_photos_frb: 065eb421e6f92f33b175fcab58f819e27e333df4
+  ente_photos_platform: 53fe3f2942df83ee7661550324fe63b488cb6dbf
   ente_qr: 86beaf5d2644705db9b565b32dd8b82c05fb36af
   ente_screen_brightness: 7dd13c361508ee6098a2578908ebf35e9f567e28
   ente_screen_cover: 6792566774f1c83939f9c1d03ed0a1f1ded45ae4
+  ente_secure_storage: f130d898a5a6b2e13286b58aa0d583a4ad679ba8
   ente_vision: 260965fb4a3bda0c0cb72c5f15eb8748fef7c897
   EnteOnnxRuntime: e8cd50b12fc3dc8ecd2102dfdf52c8ca9352e296
   file_saver: 6cdbcddd690cb02b0c1a0c225b37cd805c2bf8b6
@@ -470,10 +476,10 @@ SPEC CHECKSUMS:
   flutter_secure_storage: 2c2ff13db9e0a5647389bff88b0ecac56e3f3418
   flutter_sodium: e09c1b44d52949ffbd42afc22c023c13b4728223
   flutter_timezone: 7c838e17ffd4645d261e87037e5bebf6d38fe544
-  fluttertoast: 2c67e14dce98bbdb200df9e1acf610d7a6264ea1
+  fluttertoast: 1a1c71b9fbdf68f5fef34d2c548d5038ac51c0ea
   GoogleDataTransport: a24e58982ab3ba2f64d79613e027fe7f57e88539
   GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
-  home_widget: f169fc41fd807b4d46ab6615dc44d62adbf9f64f
+  home_widget: 54b4f6b36ed8d64cfee594a476225c35c3e45091
   in_app_purchase_storekit: 22cca7d08eebca9babdf4d07d0baccb73325d3c8
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
   just_audio: 4e391f57b79cad2b0674030a00453ca5ce817eed
@@ -495,11 +501,11 @@ SPEC CHECKSUMS:
   pro_image_editor: e57a76b305fd8c2e06d57f92aec82b9c6a6e8d9f
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   receive_sharing_intent: 222384f00ffe7e952bbfabaa9e3967cb87e5fe00
-  rive_native: a57df296c558867395bfe82fafe857ec67640f58
+  rive_native: c8fbe631855835dc84f7d59befcdb43de3ac48d4
   SDWebImage: e9c98383c7572d713c1a0d7dd2783b10599b9838
   SDWebImageWebPCoder: 0e06e365080397465cc73a7a9b472d8a3bd0f377
-  Sentry: 2cbbe3592f30050c60e916c63c7f5a2fa584005e
-  sentry_flutter: 9b1e3e6934cb7040ffb71383c95a35f73523180c
+  Sentry: 5321d74bdd28d6f6f8beaa1ca06f1fdc746bff49
+  sentry_flutter: e376a1d10df21c352898bfcfcf4650e50c7aed05
   share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   sqflite_darwin: 20b2a3a3b70e43edae938624ce550a3cbf66a3d0
@@ -507,7 +513,7 @@ SPEC CHECKSUMS:
   sqlite3_flutter_libs: d13b8b3003f18f596e542bcb9482d105577eff41
   ua_client_hints: 64dff09b3f846e425fc1a8d174f264a64c5b76c6
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
-  video_player_avfoundation: 33f12ee023e354af9d062d2c366503424a914d10
+  video_player_avfoundation: a0f7b0f7f7d91c3d33f7a746bc3fbb57a6fae803
   wakelock_plus: e29112ab3ef0b318e58cfa5c32326458be66b556
   workmanager_apple: 904529ae31e97fc5be632cf628507652294a0778
 

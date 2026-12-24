@@ -4,12 +4,11 @@ import "dart:ui" as ui;
 
 import "package:collection/collection.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/db/files_db.dart";
-import "package:photos/db/ml/base.dart";
 import "package:photos/db/ml/db.dart";
 import "package:photos/ente_theme_data.dart";
 import "package:photos/models/file/file.dart";
@@ -89,7 +88,7 @@ class _MemoryLanePageState extends State<MemoryLanePage>
   static const int _frameBuildConcurrency = 6;
 
   final Logger _logger = Logger("MemoryLanePage");
-  IMLDataDB<int> get _mlDataDB =>
+  MLDataDB get _mlDataDB =>
       isLocalGalleryMode ? MLDataDB.localGalleryInstance : MLDataDB.instance;
   late final AnimationController _cardTransitionController;
   double _stackProgress = 0;
@@ -662,7 +661,7 @@ class _MemoryLanePageState extends State<MemoryLanePage>
                         if (_showShareAction)
                           _buildAppBarActionButton(
                             context: context,
-                            icon: Icons.share,
+                            icon: Icons.adaptive.share,
                             tooltip: l10n.shareLink,
                             onTap: () async {
                               _pausePlayback();

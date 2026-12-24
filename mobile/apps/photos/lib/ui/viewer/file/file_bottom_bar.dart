@@ -1,13 +1,13 @@
 import "dart:async";
 
+import "package:cupertino_ui/cupertino_ui.dart";
 import "package:ente_components/hugeicons.dart";
+import "package:ente_photos_platform/ente_photos_platform.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:ente_ui/utils/toast_util.dart";
-import "package:flutter/cupertino.dart";
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_svg/flutter_svg.dart";
-import "package:photo_manager/photo_manager.dart";
+import "package:material_ui/material_ui.dart";
 import "package:photos/core/event_bus.dart";
 import "package:photos/events/force_reload_trash_page_event.dart";
 import "package:photos/events/guest_view_event.dart";
@@ -158,8 +158,15 @@ class FileBottomBarState extends State<FileBottomBar> {
           child: FileShareButton(
             key: shareButtonKey,
             canSendLink: file.isUploaded && file.isOwner && !isFileHidden,
-            onSendFile: () =>
-                share(context, [file], shareButtonKey: shareButtonKey),
+            shareOptionsEnabled: flagService.shareOptions,
+            getDefaultShareMode: localSettings.getShareModeDefault,
+            onSaveDefaultShareMode: localSettings.setShareModeDefault,
+            onSendFile: (mode) => share(
+              context,
+              [file],
+              shareButtonKey: shareButtonKey,
+              mode: mode,
+            ),
             onSendLink: () => _sendLink(file),
           ),
         ),
@@ -374,10 +381,10 @@ class FileBottomBarState extends State<FileBottomBar> {
   }
 
   Future<bool> _restoreFromDeviceTrash() async {
-    final restoredIDs = await PhotoManager.editor.android.restoreFromTrash([
-      widget.file.asDeviceTrashFile!.toAssetEntity(),
-    ]);
-    if (restoredIDs.isEmpty) return false;
+    final localID = widget.file.localID;
+    if (localID == null) return false;
+    final result = await LocalMediaClient.instance.restoreFromTrash([localID]);
+    if (result.affectedIDs.isEmpty) return false;
     Bus.instance.fire(ForceReloadTrashPageEvent());
     await widget.onFileRemoved(widget.file);
     return true;

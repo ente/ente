@@ -10,7 +10,7 @@ import {
     type CGroup,
 } from "../user-entity";
 import type { FaceCluster } from "./cluster";
-import { savedFaceClusters, savedFaceIndexes, saveFaceClusters } from "./db";
+import { forEachFaceIndex, savedFaceClusters, saveFaceClusters } from "./db";
 import { fileIDFromFaceID } from "./face";
 import {
     savedRejectedClustersForCGroup,
@@ -74,8 +74,7 @@ export const reconstructPeopleState = async (): Promise<PeopleState> => {
         { faceID: string; file: EnteFile; score: number; sortTime: number }
     >();
 
-    const faceIndexes = await savedFaceIndexes();
-    for (const { faces } of faceIndexes) {
+    await forEachFaceIndex(({ faces }) => {
         for (const { faceID, score } of faces) {
             const fileID = fileIDFromFaceID(faceID);
             if (!fileID) continue;
@@ -88,7 +87,7 @@ export const reconstructPeopleState = async (): Promise<PeopleState> => {
                 sortTime: fileCreationPhotoSortTime(file),
             });
         }
-    }
+    });
 
     const personFacesSortedNewestFirst = (faceIDs: string[]) =>
         faceIDs
@@ -279,17 +278,28 @@ export const _suggestionsAndChoicesForPerson = async (
     );
 
     const localClusters = await savedFaceClusters();
-    const faceIndexes = await savedFaceIndexes();
-
-    const embeddingByFaceID = new Map(
-        faceIndexes
-            .map(({ faces }) =>
-                faces.map(
-                    (f) => [f.faceID, new Float32Array(f.embedding)] as const,
-                ),
-            )
-            .flat(),
+    const sampledFacesByClusterID = new Map<string, string[]>(
+        localClusters.map((cluster) => [
+            cluster.id,
+            randomSample(cluster.faces, 50),
+        ]),
     );
+    const neededFaceIDs = new Set<string>();
+    for (const cluster of personClusters) {
+        for (const id of cluster.faces) neededFaceIDs.add(id);
+    }
+    for (const sampledFaces of sampledFacesByClusterID.values()) {
+        for (const id of sampledFaces) neededFaceIDs.add(id);
+    }
+
+    const embeddingByFaceID = new Map<string, Float32Array>();
+    await forEachFaceIndex(({ faces }) => {
+        for (const f of faces) {
+            if (neededFaceIDs.has(f.faceID)) {
+                embeddingByFaceID.set(f.faceID, new Float32Array(f.embedding));
+            }
+        }
+    });
 
     const personFaceEmbeddings = personClusters
         .map(({ faces }) => faces.map((id) => embeddingByFaceID.get(id)))
@@ -324,9 +334,11 @@ export const _suggestionsAndChoicesForPerson = async (
     const scoreClustersByMedianSimilarity = (clusters: FaceCluster[]) => {
         const clustersAndSimilarity: [FaceCluster, number][] = [];
         for (const cluster of clusters) {
-            const { faces } = cluster;
+            const sampledFaces =
+                sampledFacesByClusterID.get(cluster.id) ??
+                randomSample(cluster.faces, 50);
 
-            const sampledOtherEmbeddings = randomSample(faces, 50)
+            const sampledOtherEmbeddings = sampledFaces
                 .map((id) => embeddingByFaceID.get(id))
                 .filter((e) => !!e);
 
@@ -462,6 +474,7 @@ export const _applyPersonSuggestionUpdates = async (
 
     let assignedClusters = [...cgroup.data.assigned];
     let rejectedClusterIDs = await savedRejectedClustersForCGroup(cgroup.id);
+    let previouslyRejectedFaceIDs = cgroup.data.rejectedFaceIDs;
     let newlyRejectedFaceIDs: string[] = [];
 
     let assignUpdateCount = 0;
@@ -473,6 +486,11 @@ export const _applyPersonSuggestionUpdates = async (
     const assign = (clusterID: string) => {
         const cluster = clusterWithID(clusterID);
         assignedClusters.push(cluster);
+        const clusterFaceIDs = new Set(cluster.faces);
+        const isOutsideCluster = (id: string) => !clusterFaceIDs.has(id);
+        previouslyRejectedFaceIDs =
+            previouslyRejectedFaceIDs.filter(isOutsideCluster);
+        newlyRejectedFaceIDs = newlyRejectedFaceIDs.filter(isOutsideCluster);
         assignUpdateCount += 1;
     };
 
@@ -543,7 +561,7 @@ export const _applyPersonSuggestionUpdates = async (
     if (assignUpdateCount > 0 || newlyRejectedFaceIDs.length > 0) {
         const assigned = assignedClusters;
         const rejectedFaceIDs =
-            cgroup.data.rejectedFaceIDs.concat(newlyRejectedFaceIDs);
+            previouslyRejectedFaceIDs.concat(newlyRejectedFaceIDs);
         await updateOrCreateUserEntities(
             "cgroup",
             [

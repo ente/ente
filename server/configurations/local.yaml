@@ -146,11 +146,15 @@ db:
 # the key names have to be one of those in the list below.
 s3:
     # Override the primary and secondary hot storage. The commented out values
-    # are the defaults.
+    # are the defaults. When auto_failover is true and both B2 and Wasabi hot
+    # buckets are configured, switch until restart after two minutes without
+    # staged upload registrations in the primary bucket while 50 distinct users
+    # have POST upload URL successes or storage initiation failures (no gap over 30s).
     #
     #hot_storage:
     #    primary: b2-eu-cen
     #    secondary: wasabi-eu-central-2-v3
+    #    auto_failover: false
     b2-eu-cen:
         # Uncomment to override top-level bucket configuration for URL addressing and external buckets
         # are_local_buckets: true
@@ -173,14 +177,17 @@ s3:
         #
         # Currently this flag is only honoured for the Wasabi v3 bucket.
         compliance: true
-    scw-eu-fr-v3:
-        # are_local_buckets: true
-        # use_path_style_urls: true
-        key:
-        secret:
-        endpoint:
-        region:
-        bucket:
+    # Optional cold storage. If omitted (or if bucket is empty), no Scaleway
+    # cold storage operations are attempted; existing self-hoster configs that
+    # define s3.scw-eu-fr-v3 continue working unchanged.
+    #scw-eu-fr-v3:
+    #    # are_local_buckets: true
+    #    # use_path_style_urls: true
+    #    key:
+    #    secret:
+    #    endpoint:
+    #    region:
+    #    bucket:
     wasabi-eu-central-2-derived:
         key:
         secret:
@@ -273,6 +280,8 @@ smtp:
     # be used for all emails sent by the instance (default is email specific).
     sender-name:
     # Optional encryption method. If tls or ssl is chosen, encryption is enabled.
+    # If left empty, STARTTLS is used when the server offers it. Set to none for
+    # plaintext SMTP to a trusted relay without authentication.
     encryption:
 
 # Apple config (optional)
@@ -332,6 +341,27 @@ listmonk:
     username:
     password:
     list-ids:
+    dynamic-lists: {}
+
+# Postmark configuration (optional)
+#
+# Use a Broadcast Message Stream for Product Mails.
+postmark:
+    # Server API token for the Postmark server that owns the stream.
+    server-token:
+    # Sender email address verified in Postmark.
+    from:
+    # ID of the Product Mails Broadcast Message Stream.
+    product-mails-stream:
+
+# Product Mails unsubscribe links (optional)
+email-subscriptions:
+    # Public HTTPS URL of Museum used to build unsubscribe links.
+    # For local testing, an HTTP loopback URL can be used.
+    public-url:
+    # Keys used to sign unsubscribe links. Generate a key with openssl rand -hex 32.
+    # List the active key first. Retain older keys to verify links already sent.
+    unsubscribe-signing-keys: []
 
 # Various low-level configuration options
 internal:
@@ -372,6 +402,9 @@ internal:
     # During sign up, the client will get an unauthorized error and
     # thus cannot create new accounts.
     disable-registration: false
+    # When running in a local environment, disable API rate limiting
+    # (used by local E2E runs against with-museum).
+    disable-rate-limit: false
 
 # Replication config
 #
@@ -400,6 +433,3 @@ jobs:
         # Number of go routines to spawn for object cleanup
         # Optional, default value is indicated here.
         worker-count: 1
-    prune-object-copies:
-        batch-size: 1000
-        batch-interval: 1s

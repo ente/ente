@@ -6,9 +6,9 @@ import 'package:ente_strings/ente_strings.dart';
 import 'package:ente_ui/components/loading_widget.dart';
 import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:photos/db/device_files_db.dart';
 import 'package:photos/db/files_db.dart';
 import 'package:photos/models/device_collection.dart';
@@ -70,7 +70,7 @@ class _BackupFolderSelectionPageState extends State<BackupFolderSelectionPage> {
       setState(() {
         _deviceCollections = files;
         _deviceCollections!.sort((first, second) {
-          return first.name.toLowerCase().compareTo(second.name.toLowerCase());
+          return compareNames(first.name, second.name);
         });
         for (final file in _deviceCollections!) {
           _allDevicePathIDs.add(file.id);

@@ -2,14 +2,13 @@ import "dart:async";
 import "dart:convert";
 import "dart:developer";
 
-import "package:computer/computer.dart";
 import "package:ente_contacts/contacts.dart" as contacts;
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:flutter/foundation.dart";
 import "package:logging/logging.dart";
 import "package:photos/core/configuration.dart";
 import "package:photos/core/event_bus.dart";
-import "package:photos/db/ml/base.dart";
+import "package:photos/db/ml/db.dart";
 import "package:photos/events/diff_sync_complete_event.dart";
 import "package:photos/events/people_changed_event.dart";
 import "package:photos/gateways/entity/models/type.dart";
@@ -28,6 +27,7 @@ import "package:photos/utils/contact_string_util.dart";
 import "package:photos/utils/face/face_thumbnail_cache.dart";
 import "package:photos/utils/face_crop_util.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:worker_pool/worker_pool.dart";
 
 typedef ManualPersonAssignmentResult = ({
   PersonEntity person,
@@ -44,7 +44,7 @@ class PersonService {
   static const String _appliedCGroupSyncTimeKeyPrefix =
       "person_feedback_applied_cgroup_sync_time";
   final EntityService entityService;
-  final IMLDataDB<int> faceMLDataDB;
+  final MLDataDB faceMLDataDB;
   final SharedPreferences prefs;
   final PhotosContactsService _contactsService;
   final Future<Uint8List?> Function(PersonEntity) _contactPhotoBuilder;
@@ -95,7 +95,7 @@ class PersonService {
 
   static void init(
     EntityService entityService,
-    IMLDataDB<int> faceMLDataDB,
+    MLDataDB faceMLDataDB,
     SharedPreferences prefs,
   ) {
     final bool isFirstInit = _instance == null;
@@ -222,21 +222,27 @@ class PersonService {
       _cachedRemoteSyncTime = remoteSyncTime;
       _invalidatePersonCache();
     }
-    if (_cachedPersonsFuture == null) {
-      final generation = _personCacheGeneration;
-      _cachedPersonsFuture = _fetchAndCachePersons(generation);
+    final cached = _cachedPersonsFuture;
+    if (cached != null) return cached;
+
+    final load = _fetchAndCachePersons(_personCacheGeneration);
+    _cachedPersonsFuture = load;
+    try {
+      return await load;
+    } catch (_) {
+      if (identical(_cachedPersonsFuture, load)) {
+        _cachedPersonsFuture = null;
+      }
+      rethrow;
     }
-    return _cachedPersonsFuture!;
   }
 
   Future<List<PersonEntity>> _fetchAndCachePersons(int generation) async {
     logger.finest("reading all persons from local db");
     final entities = await entityService.getEntities(EntityType.cgroup);
-    final persons = await Computer.shared().compute(
-      _decodePersonEntities,
-      param: {"entity": entities},
-      taskName: "decode_person_entities",
-    );
+    final persons = await WorkerPool.shared.run(_decodePersonEntities, {
+      "entity": entities,
+    }, name: "decode_person_entities");
     if (generation != _personCacheGeneration) {
       return persons;
     }
@@ -580,7 +586,7 @@ class PersonService {
         justName.data.toJson(),
         id: personID,
       );
-      await faceMLDataDB.removePerson(personID);
+      await _removeLocalPerson(personID);
       justName.data.logStats();
 
       if (entity.data.email != null) {
@@ -588,7 +594,7 @@ class PersonService {
       }
     } else {
       await entityService.deleteEntry(personID);
-      await faceMLDataDB.removePerson(personID);
+      await _removeLocalPerson(personID);
       _invalidatePersonCache();
 
       if (entity != null) {
@@ -608,9 +614,12 @@ class PersonService {
       logger.finest("Skip fetching remote clusters in local gallery mode");
       return false;
     }
-    final int changedEntities = await entityService.syncEntity(
-      EntityType.cgroup,
-    );
+    int changedEntities = 0;
+    try {
+      changedEntities = await entityService.syncEntity(EntityType.cgroup);
+    } catch (e, s) {
+      logger.severe("Failed to sync cgroup entities", e, s);
+    }
     final bool changed = changedEntities > 0;
     final downloadedSyncTime = lastRemoteSyncTime();
     final appliedSyncTime = prefs.getInt(_appliedCGroupSyncTimeKey) ?? 0;
@@ -620,20 +629,6 @@ class PersonService {
     }
 
     final entities = await entityService.getEntities(EntityType.cgroup);
-    final remotePersonIDs = entities.map((e) => e.id).toSet();
-    final localPersonMappings = await faceMLDataDB.getPersonToClusterIDs();
-    int removedOrphans = 0;
-    for (final localPersonID in localPersonMappings.keys) {
-      if (!remotePersonIDs.contains(localPersonID)) {
-        removedOrphans++;
-        await _removeOrphanedLocalPerson(localPersonID);
-      }
-    }
-    if (removedOrphans > 0) {
-      logger.info(
-        "Removed $removedOrphans orphaned local person mappings during sync",
-      );
-    }
     // todo: (neerajg) perf change, this can be expensive to do on every sync
     // especially when we have a lot of people. We should only do this when the
     // last sync time is updated for cgroup entity type. To avoid partial update,
@@ -679,6 +674,20 @@ class PersonService {
     logger.info("Storing feedback for ${faceIdToClusterID.length} faces");
     await faceMLDataDB.updateFaceIdToClusterId(faceIdToClusterID);
     await faceMLDataDB.bulkAssignClusterToPersonID(clusterToPersonID);
+    final remotePersonIDs = entities.map((e) => e.id).toSet();
+    final localPersonMappings = await faceMLDataDB.getPersonToClusterIDs();
+    int removedOrphans = 0;
+    for (final localPersonID in localPersonMappings.keys) {
+      if (!remotePersonIDs.contains(localPersonID)) {
+        removedOrphans++;
+        await _removeOrphanedLocalPerson(localPersonID);
+      }
+    }
+    if (removedOrphans > 0) {
+      logger.info(
+        "Removed $removedOrphans orphaned local person mappings during sync",
+      );
+    }
 
     if (shouldCheckRejectedFaces) {
       final dbPeopleClusterInfo = await faceMLDataDB
@@ -1060,10 +1069,23 @@ class PersonService {
     return result;
   }
 
+  Future<void> _removeLocalPerson(String personID) => flagService.clusteringV2
+      ? faceMLDataDB.ungroupPerson(personID)
+      : faceMLDataDB.removePerson(personID);
+
+  Future<Map<String, List<String>>> getRejectedFaceIDsByPerson() async {
+    final persons = await getPersons();
+    return {
+      for (final person in persons)
+        if (person.data.rejectedFaceIDs.isNotEmpty)
+          person.remoteID: person.data.rejectedFaceIDs,
+    };
+  }
+
   Future<void> _removeOrphanedLocalPerson(String personID) async {
     logger.warning(
       "Removing local ML mappings for person $personID because entity no longer exists",
     );
-    await faceMLDataDB.removePerson(personID);
+    await _removeLocalPerson(personID);
   }
 }

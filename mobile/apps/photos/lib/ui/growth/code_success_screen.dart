@@ -3,17 +3,17 @@ import "package:ente_components/ente_components.dart";
 import "package:ente_components/hugeicons.dart";
 import "package:ente_pure_utils/ente_pure_utils.dart";
 import "package:ente_strings/ente_strings.dart";
-import "package:flutter/material.dart";
-import "package:photos/gateways/storage_bonus/models/storage_bonus.dart";
-import "package:photos/models/user_details.dart";
+import "package:material_ui/material_ui.dart";
+import "package:photos/src/rust/third_party/ente_frb_lib/referrals.dart";
 import "package:photos/ui/growth/storage_details_screen.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/utils/share_util.dart";
 
 class CodeSuccessScreen extends StatelessWidget {
   final ReferralView referralView;
-  final UserDetails userDetails;
+  final int? storageCap;
 
-  const CodeSuccessScreen(this.referralView, this.userDetails, {super.key});
+  const CodeSuccessScreen(this.referralView, this.storageCap, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -37,9 +37,7 @@ class CodeSuccessScreen extends StatelessWidget {
             ),
             const SizedBox(height: Spacing.md),
             Text(
-              l10n.storageClaimed(
-                storageAmountInGB: referralView.planInfo.storageInGB,
-              ),
+              l10n.storageClaimed(storageAmountInGB: referralView.storageInGb),
               style: TextStyles.h1.copyWith(color: colors.textBase),
             ),
             const SizedBox(height: 40),
@@ -53,7 +51,7 @@ class CodeSuccessScreen extends StatelessWidget {
               onTap: () async {
                 await routeToPage(
                   context,
-                  StorageDetailsScreen(referralView, userDetails),
+                  StorageDetailsScreen(referralView, storageCap),
                 );
               },
             ),
@@ -78,7 +76,7 @@ class CodeSuccessScreen extends StatelessWidget {
                       const SizedBox(height: Spacing.md),
                       Text(
                         l10n.referralStorageForBoth(
-                          storageAmountInGB: referralView.planInfo.storageInGB,
+                          storageAmountInGB: referralView.storageInGb,
                         ),
                         style: TextStyles.body.copyWith(
                           color: colors.textLight,
@@ -116,7 +114,7 @@ class CodeSuccessScreen extends StatelessWidget {
                       shouldSurfaceExecutionStates: false,
                       tooltip: l10n.share,
                       icon: HugeIcon(
-                        icon: HugeIcons.strokeRoundedShare08,
+                        icon: sharePlatformHugeIcon,
                         color: colors.textLight,
                       ),
                       onTap: () {
