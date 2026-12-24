@@ -175,6 +175,7 @@ class _LoginPasswordVerificationPageState
     } on AccountsError catch (e, s) {
       await dialog.hide();
       if (e == const AccountsError.keyDerivation()) {
+        _logger.severe('Password verification failed', e, s);
         if (!context.mounted) return;
         final dialogChoice = await showChoiceDialog(
           context,
