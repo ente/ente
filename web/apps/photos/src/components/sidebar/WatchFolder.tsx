@@ -28,7 +28,6 @@ import {
     suppressMainWindowBlurForTrustedPrompt,
 } from "ente-base/electron";
 import { dirname } from "ente-base/file-name";
-import { ut } from "ente-base/i18n";
 import log from "ente-base/log";
 import type { CollectionMapping, FolderWatch } from "ente-base/types/ipc";
 import { t } from "i18next";
@@ -176,7 +175,7 @@ export const WatchFolder: React.FC<NestedSidebarDrawerVisibilityProps> = ({
                                         {t("add_folder")}
                                     </Box>
                                 }
-                                subtitle={ut("Choose a folder to watch")}
+                                subtitle={t("choose_folder_to_watch")}
                                 onClick={addNewWatch}
                             />
                             <Divider sx={{ opacity: 0.4 }} />
@@ -235,7 +234,7 @@ const NoWatches: React.FC<{ onChooseFolder: () => void }> = ({
             sx={{ width: 104.4, height: "auto", flexShrink: 0 }}
         />
         <Typography sx={{ fontSize: 18, lineHeight: "26px", fontWeight: 600 }}>
-            {ut("Nothing watched yet")}
+            {t("watch_folders_empty_title")}
         </Typography>
         <Typography
             sx={{
@@ -245,9 +244,7 @@ const NoWatches: React.FC<{ onChooseFolder: () => void }> = ({
                 color: "text.muted",
             }}
         >
-            {ut(
-                "Point ente at a folder and everything inside it backs up and keeps backing up as you add to it.",
-            )}
+            {t("watch_folders_empty_message")}
         </Typography>
         <FocusVisibleButton
             color="accent"
@@ -263,7 +260,7 @@ const NoWatches: React.FC<{ onChooseFolder: () => void }> = ({
                 "& .MuiButton-startIcon": { m: 0, mr: 1 },
             }}
         >
-            {ut("Choose a folder")}
+            {t("choose_folder")}
         </FocusVisibleButton>
     </Stack>
 );
