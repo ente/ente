@@ -47,6 +47,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
           animationBehavior: AnimationBehavior.preserve,
         )..addStatusListener((status) {
           if (status == AnimationStatus.completed) {
+            updateService.hideChangeLog().ignore();
             _confetti.hide();
             _controller.reset();
           }
@@ -80,14 +81,14 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
       isSignedIn: Configuration.instance.isLoggedIn(),
     );
     if (!mounted || action == ChangeLogAction.skip) return;
-    final show = action == ChangeLogAction.show;
-    if (show && !_isHomeActive) return;
-    if (show && _isHeaderHidden) return _scheduleStart();
-    updateService.hideChangeLog().ignore();
-    if (show) {
-      _confetti.show();
-      unawaited(_controller.forward());
+    if (action == ChangeLogAction.consumeWithoutShowing) {
+      updateService.hideChangeLog().ignore();
+      return;
     }
+    if (!_isHomeActive || !_controller.isDismissed) return;
+    if (_isHeaderHidden) return _scheduleStart();
+    _confetti.show();
+    unawaited(_controller.forward());
   }
 
   bool get _isHomeActive {
@@ -106,6 +107,7 @@ class _WhatsNewHeaderState extends State<WhatsNewHeader>
   Future<void> _open() async {
     if (!_controller.isAnimating) return;
     _controller.stop();
+    updateService.hideChangeLog().ignore();
     await showChangeLogPage(context);
     if (!mounted) return;
     unawaited(_controller.forward(from: _leaveAt - 0.5));

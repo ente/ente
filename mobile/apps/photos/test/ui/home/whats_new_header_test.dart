@@ -77,12 +77,12 @@ void main() {
     expect(title, findsNothing);
     await pass(tester, 600);
     expect(title, findsOneWidget);
-    expect(ServiceLocator.instance.prefs.getInt(key), current);
 
     await pass(tester, 6300);
     expect(title, findsOneWidget);
     await pass(tester, 1800);
     expect(title, findsNothing);
+    expect(ServiceLocator.instance.prefs.getInt(key), current);
 
     await pass(tester, 8000);
     expect(title, findsNothing);
@@ -109,6 +109,7 @@ void main() {
       await tester.tap(title, warnIfMissed: false);
       await pass(tester, 8000);
       expect(find.byType(ChangeLogPage), findsOneWidget);
+      expect(ServiceLocator.instance.prefs.getInt(key), current);
 
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await pass(tester, 400);
@@ -118,6 +119,19 @@ void main() {
       expect(title, findsNothing);
     },
   );
+
+  testWidgets("a message cut short by a rebuilt header plays again", (
+    tester,
+  ) async {
+    await show(tester);
+    await pass(tester, 3000);
+    expect(title, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    await show(tester, seen: ServiceLocator.instance.prefs.getInt(key));
+    await pass(tester, 1700);
+    expect(title, findsOneWidget);
+  });
 
   testWidgets("waits while Home is not in front", (tester) async {
     Future<void> expectWaiting() async {
@@ -171,7 +185,6 @@ void main() {
       reveal(tester);
       await pass(tester, 1800);
       expect(title, findsOneWidget);
-      expect(ServiceLocator.instance.prefs.getInt(key), current);
     });
   }
 
