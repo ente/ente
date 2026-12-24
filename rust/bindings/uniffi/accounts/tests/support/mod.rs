@@ -1,11 +1,12 @@
-use accounts::{AccountItem, AccountReader, AccountStorage, RustLoginStore, StorageError};
-use std::collections::HashMap;
+use accounts::{AccountReader, AccountStorage, RustLoginStore, StorageError};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 pub struct Memory {
-    pub items: Mutex<HashMap<AccountItem, Vec<u8>>>,
+    pub vault: Mutex<Option<Vec<u8>>>,
+    pub key: Mutex<Option<Vec<u8>>>,
     pub locked: Mutex<bool>,
+    pub discard_key: Mutex<bool>,
     pub fail_commit: Mutex<bool>,
 }
 
@@ -25,21 +26,26 @@ impl Memory {
 }
 
 impl AccountStorage for Memory {
-    fn read(&self, item: AccountItem) -> Result<Option<Vec<u8>>, StorageError> {
+    fn read_vault(&self) -> Result<Option<Vec<u8>>, StorageError> {
         if *self.locked.lock().unwrap() {
             return Err(StorageError::Locked);
         }
-        Ok(self.items.lock().unwrap().get(&item).cloned())
+        Ok(self.vault.lock().unwrap().clone())
     }
-    fn write(&self, item: AccountItem, bytes: Vec<u8>) -> Result<(), StorageError> {
+    fn write_vault(&self, bytes: Vec<u8>) -> Result<(), StorageError> {
         if *self.fail_commit.lock().unwrap() {
             return Err(StorageError::Failed);
         }
-        self.items.lock().unwrap().insert(item, bytes);
+        *self.vault.lock().unwrap() = Some(bytes);
         Ok(())
     }
-    fn remove(&self, item: AccountItem) -> Result<(), StorageError> {
-        self.items.lock().unwrap().remove(&item);
+    fn read_key(&self) -> Result<Option<Vec<u8>>, StorageError> {
+        Ok(self.key.lock().unwrap().clone())
+    }
+    fn write_key(&self, bytes: Vec<u8>) -> Result<(), StorageError> {
+        if !*self.discard_key.lock().unwrap() {
+            *self.key.lock().unwrap() = Some(bytes);
+        }
         Ok(())
     }
 }

@@ -3,26 +3,22 @@
 use ente_accounts::{
     auth, sessions,
     store::{
-        self, AuthenticationStep as Step, Client, Error, Item, LoginStore, Reader, Request, Storage,
+        self, AuthenticationStep as Step, Client, Error, LoginStore, Reader, Request, Storage,
     },
 };
 use ente_test_support::{HARDCODED_OTT, Museum, TestResult, account_fixture};
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
-struct Items {
-    values: HashMap<Item, Vec<u8>>,
-    fail_publish: bool,
-    fail_login: bool,
-    signup_locked: bool,
-    fail_cleanup: bool,
+struct Files {
+    key: Option<Vec<u8>>,
+    vault: Option<Vec<u8>>,
+    writes_before_failure: Option<usize>,
+    locked: bool,
 }
 
 #[derive(Clone, Default)]
-struct Memory(Arc<Mutex<Items>>);
+struct Memory(Arc<Mutex<Files>>);
 
 fn client() -> Client {
     Client {
@@ -38,36 +34,32 @@ impl Memory {
 }
 
 impl Storage for Memory {
-    fn read(&self, item: Item) -> store::Result<Option<Vec<u8>>> {
-        let items = self.0.lock().map_err(|_| Error::Storage)?;
-        if matches!(item, Item::Signup(_)) && items.signup_locked {
-            return Err(Error::Locked);
-        }
-        Ok(items.values.get(&item).cloned())
+    fn read_vault(&self) -> store::Result<Option<Vec<u8>>> {
+        Ok(self.0.lock().map_err(|_| Error::Storage)?.vault.clone())
     }
 
-    fn write(&self, item: Item, bytes: &[u8]) -> store::Result<()> {
-        let mut items = self.0.lock().map_err(|_| Error::Storage)?;
-        if item == Item::Index
-            && items.fail_publish
-            && items.values.keys().any(|i| matches!(i, Item::Signup(_)))
-        {
-            items.fail_publish = false;
-            return Err(Error::Storage);
+    fn write_vault(&self, bytes: &[u8]) -> store::Result<()> {
+        let mut files = self.0.lock().map_err(|_| Error::Storage)?;
+        if let Some(remaining) = &mut files.writes_before_failure {
+            if *remaining == 0 {
+                return Err(Error::Storage);
+            }
+            *remaining -= 1;
         }
-        if items.fail_login && matches!(item, Item::Login(_)) {
-            return Err(Error::Storage);
-        }
-        items.values.insert(item, bytes.to_vec());
+        files.vault = Some(bytes.to_vec());
         Ok(())
     }
 
-    fn remove(&self, item: Item) -> store::Result<()> {
-        let mut items = self.0.lock().map_err(|_| Error::Storage)?;
-        if items.fail_cleanup {
-            return Err(Error::Storage);
+    fn read_key(&self) -> store::Result<Option<Vec<u8>>> {
+        let files = self.0.lock().map_err(|_| Error::Storage)?;
+        if files.locked {
+            return Err(Error::Locked);
         }
-        items.values.remove(&item);
+        Ok(files.key.clone())
+    }
+
+    fn write_key(&self, bytes: &[u8]) -> store::Result<()> {
+        self.0.lock().map_err(|_| Error::Storage)?.key = Some(bytes.to_vec());
         Ok(())
     }
 }
@@ -83,17 +75,18 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
                 server: Some(server.clone()),
             })
             .await?;
-        memory.0.lock().unwrap().fail_publish = true;
+        memory.0.lock().unwrap().writes_before_failure = Some(0);
         assert!(matches!(
             signup.submit(Request::Code(HARDCODED_OTT.into())).await?,
             Step::RetrySave
         ));
         assert!(memory.open().snapshot()?.signup.is_none());
+        memory.0.lock().unwrap().writes_before_failure = None;
         assert!(matches!(
             signup.submit(Request::RetrySave).await?,
             Step::Password
         ));
-        memory.0.lock().unwrap().fail_login = true;
+        memory.0.lock().unwrap().writes_before_failure = Some(1);
         assert!(matches!(
             signup
                 .submit(Request::Password(account_fixture::PASSWORD.into()))
@@ -112,15 +105,15 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
             Step::RetrySave
         ));
         {
-            let mut items = memory.0.lock().unwrap();
-            items.fail_login = false;
-            items.signup_locked = true;
+            let mut files = memory.0.lock().unwrap();
+            files.writes_before_failure = None;
+            files.locked = true;
         }
         assert!(matches!(
             resumed.submit(Request::RetrySave).await,
             Err(Error::Locked)
         ));
-        memory.0.lock().unwrap().signup_locked = false;
+        memory.0.lock().unwrap().locked = false;
         assert!(matches!(
             resumed.submit(Request::RetrySave).await?,
             Step::Complete
@@ -129,14 +122,7 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         let first = snapshot.selected.unwrap();
         assert!(snapshot.signup.is_none());
         let words = store.recovery_words(first)?;
-        let first_items = memory
-            .0
-            .lock()
-            .unwrap()
-            .values
-            .keys()
-            .copied()
-            .collect::<Vec<_>>();
+        let key = memory.0.lock().unwrap().key.clone().unwrap();
         let fixture = account_fixture::create_account(&server, "other-login").await?;
         let login = store.auth_flow();
         if matches!(
@@ -191,32 +177,21 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         again.submit(Request::Password(fixture.password)).await?;
         assert_eq!(restored.snapshot()?.selected, Some(first));
         assert!(restored.devices(second).await?.iter().any(|s| s.is_current));
-        {
-            let mut items = memory.0.lock().unwrap();
-            assert_eq!(items.values.len(), 3);
-            let index = std::str::from_utf8(&items.values[&Item::Index])?;
-            for field in ["token", "master_key", "recovery_key", "secret_key"] {
-                assert!(!index.contains(field));
-            }
-            let (_, credential) = items
-                .values
-                .iter_mut()
-                .find(|(item, _)| !first_items.contains(item))
-                .unwrap();
-            credential.clear();
-            items.fail_cleanup = true;
-        }
-        assert!(matches!(restored.select(second), Err(Error::Corrupt)));
+        let before = memory.0.lock().unwrap().vault.clone().unwrap();
+        memory.0.lock().unwrap().writes_before_failure = Some(0);
+        assert!(matches!(restored.logout(second), Err(Error::Storage)));
+        assert_eq!(memory.0.lock().unwrap().vault.as_ref(), Some(&before));
+        assert_eq!(memory.open().snapshot()?.logins.len(), 2);
+        memory.0.lock().unwrap().writes_before_failure = None;
         assert!(restored.recovery_words(first)? == words);
         restored.logout(second)?;
         assert_eq!(restored.snapshot()?.logins.len(), 1);
-        memory.0.lock().unwrap().fail_cleanup = false;
         let reopened = memory.open();
         assert_eq!(reopened.snapshot()?.selected, Some(first));
-        assert_eq!(memory.0.lock().unwrap().values.len(), 2);
         reopened.logout(first)?.unwrap().revoke().await?;
         assert!(reader.devices(first).await.is_err());
         assert!(memory.open().snapshot()?.logins.is_empty());
+        assert!(memory.0.lock().unwrap().key.as_ref() == Some(&key));
         Ok(())
     })
 }

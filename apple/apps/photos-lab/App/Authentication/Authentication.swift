@@ -236,7 +236,7 @@ extension AuthenticationError {
         case .NotRegistered: .notRegistered
         case .SignupIncomplete: .signupIncomplete
         case .Offline: .offline
-        case .Corrupt, .InvalidState, .Unavailable: .unavailable
+        case .Corrupt, .DamagedLogin, .InvalidState, .Unavailable: .unavailable
         }
     }
 }
