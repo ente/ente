@@ -710,6 +710,12 @@ An expired paid subscription does not automatically switch your account to the f
 
 Once your account has an active plan, try creating the link again. See [What happens when my subscription expires?](/photos/faq/storage-and-plans#subscription-expires) for details about the deletion timeline.
 
+### Can I see download counts or how many devices have accessed my public link? {#public-link-access-counts}
+
+No. Ente Photos does not currently show download counts, view counts, or how many devices have accessed a public link.
+
+If you want to limit access to a public link, you can set a device limit, add a password, set an expiry date, or disable downloads in the link's settings.
+
 ## Security and Privacy
 
 ### Are public links end-to-end encrypted? {#public-link-encryption}

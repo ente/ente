@@ -662,7 +662,7 @@ On Android, the app can run background processes more freely than iOS. However, 
 
 ### How do watch folders work? {#how-watch-folders-work}
 
-Watch folders allow the Ente desktop app to automatically monitor specific directories on your computer and sync new files and deletions to Ente. When you add new files in a watched folder, they're automatically uploaded.
+Watch folders allow the Ente desktop app to automatically monitor specific directories on your computer and sync new files and deletions to Ente. When you add new files in a watched folder, they're automatically uploaded. Watch folders sync only while the Ente desktop app is open (or running in the system tray). If you add or move files while the app is closed, it checks for those changes the next time you open the app.
 
 **Key features:**
 

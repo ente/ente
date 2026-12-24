@@ -185,6 +185,10 @@ If you see a green "Play Original" button, the streamed version is being used.
 
 Open the video and click the gear icon in the player. If it shows **Auto**, the video is being streamed.
 
+### Can I list or filter videos that don't have a stream yet? {#filter-unstreamed-videos}
+
+No. There is currently no list or filter in Ente Photos that shows which videos do not have a streamable version. To check whether a specific video has a stream, open it and check using the steps in [How can I check if a video is being streamed?](#check-streaming-detection).
+
 ### Why does a video look lower quality than the original? {#video-lower-quality}
 
 Ente may be playing the streamable version of the video, which is 720p, instead of your original file. Your original is still stored at full quality.

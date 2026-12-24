@@ -452,6 +452,7 @@ Jump to a category:
 - [Can I pay with PayPal?](/photos/faq/storage-and-plans#paypal-payment)
 - [Why is my card payment being declined?](/photos/faq/storage-and-plans#card-declined)
 - [Does Ente store my card details?](/photos/faq/storage-and-plans#card-security)
+- [Why does checkout ask for my phone number (Link)?](/photos/faq/storage-and-plans#stripe-link-phone)
 
 ### Managing Your Subscription
 
@@ -555,6 +556,7 @@ Jump to a category:
 - [What is a stream technically?](/photos/faq/advanced-features#what-is-a-stream)
 - [Will streams consume space in my storage?](/photos/faq/advanced-features#stream-storage)
 - [Video streaming isn't working correctly, what should I do?](/photos/faq/advanced-features#stream-issues)
+- [Can I list or filter videos that don't have a stream yet?](/photos/faq/advanced-features#filter-unstreamed-videos)
 - [Why is Streamable videos stuck just below 100%?](/photos/faq/advanced-features#stream-progress-stuck)
 - [Why does a video look lower quality than the original?](/photos/faq/advanced-features#video-lower-quality)
 - [Can I watch a video in picture in picture?](/photos/faq/advanced-features#video-picture-in-picture)
@@ -629,6 +631,7 @@ Jump to a category:
 - [Can I change permissions for collaborators after sharing?](/photos/faq/sharing-and-collaboration#change-permissions)
 - [What happens to shared albums if I cancel my subscription?](/photos/faq/sharing-and-collaboration#cancel-subscription-impact)
 - [Why can't I create a public link after my subscription expires?](/photos/faq/sharing-and-collaboration#expired-subscription-public-links)
+- [Can I see download counts or how many devices have accessed my public link?](/photos/faq/sharing-and-collaboration#public-link-access-counts)
 
 ### Security and Privacy
 
