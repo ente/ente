@@ -3,15 +3,13 @@ import 'dart:convert';
 import "dart:io";
 import "dart:math" as math;
 
-import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:logging/logging.dart";
+import "package:material_ui/material_ui.dart";
 import "package:media_extension/media_extension.dart";
 import "package:media_extension/media_extension_action_types.dart";
 import "package:photo_manager/photo_manager.dart";
 import "package:photo_manager_image_provider/photo_manager_image_provider.dart";
-import "package:photos/core/configuration.dart";
-import "package:photos/db/files_db.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/gallery_type.dart";
 import "package:photos/models/metadata/file_magic.dart";
@@ -290,13 +288,6 @@ class FileViewerState extends State<FileViewer> {
   }
 
   Future<EnteFile> _fileFromAsset(String pathName, AssetEntity asset) async {
-    final dbFile = await FilesDB.instance.getDeviceFileForLocalID(
-      asset.id,
-      Configuration.instance.getUserID(),
-    );
-    if (dbFile != null) {
-      return dbFile;
-    }
     final file = fileFromAsset(pathName, asset);
     file.pubMagicMetadata = PubMagicMetadata(
       w: asset.orientatedWidth,
