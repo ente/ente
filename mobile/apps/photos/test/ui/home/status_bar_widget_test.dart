@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ente_strings/ente_strings.dart";
+import "package:flutter/services.dart";
 import "package:flutter_svg/flutter_svg.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -21,15 +22,19 @@ import "package:photos/events/sync_status_update_event.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
 import "package:photos/models/metadata/common_keys.dart";
+import "package:photos/models/user_details.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import "package:photos/services/sync/sync_service.dart";
 import "package:photos/src/rust/frb_generated.dart";
+import "package:photos/states/user_details_state.dart";
+import "package:photos/ui/home/backup_milestone.dart";
 import "package:photos/ui/home/backup_status_indicator.dart";
 import "package:photos/ui/home/header_error_widget.dart";
 import "package:photos/ui/home/status_bar_widget.dart";
 
 import "../account/accounts_test_support.dart";
+import "../component_fonts.dart";
 import "../sharing/library_sharing_test_helpers.dart";
 
 void main() {
@@ -37,6 +42,7 @@ void main() {
   late PathProviderPlatform previousPathProvider;
 
   setUpAll(() async {
+    await loadComponentFont("Outfit", ["SemiBold"]);
     await initializeAccountsTest(FakeAccountsClient());
     await Configuration.instance.setUserID(1);
     await flagService.tryRefreshFlags();
@@ -73,12 +79,13 @@ void main() {
     Widget child, {
     double textScale = 1,
     double width = 320,
+    Locale locale = const Locale("en"),
   }) => tester.pumpWidget(
     MaterialApp(
       theme: darkThemeData,
       localizationsDelegates: StringsLocalizations.localizationsDelegates,
-      supportedLocales: StringsLocalizations.supportedLocales,
-      locale: const Locale("en"),
+      supportedLocales: [locale],
+      locale: locale,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
           context,
@@ -322,6 +329,225 @@ void main() {
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
   });
 
+  Future<void> showHeader(
+    WidgetTester tester,
+    int? count, {
+    required bool cached,
+  }) => show(
+    tester,
+    InheritedUserDetails(
+      isCached: cached,
+      userDetailsState: UserDetailsStateWidgetState(),
+      userDetails: count == null ? null : _Details(count),
+      child: const StatusBarWidget(),
+    ),
+    width: 240,
+    textScale: 2,
+  );
+  final milestone = find.byType(BackupMilestone);
+  EnteFile upload(int id) => EnteFile()
+    ..ownerID = 1
+    ..uploadedFileID = id;
+
+  testWidgets("the first Settings count can arrive during backup", (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await showHeader(tester, null, cached: true);
+    await fire(tester, syncing);
+    final backup = preparing(1001);
+    final session = SyncService.instance.largeBackupSessionTracker;
+    session.update(backup);
+    addTearDown(() => session.update(completed()));
+    await fire(tester, backup);
+    for (var i = 1; i <= 1000; i++) {
+      Bus.instance.fire(FileUploadedEvent(upload(i)));
+    }
+    await tester.pump();
+    expect(indicator, findsOneWidget);
+    expect(milestone, findsNothing);
+
+    await showHeader(tester, 4999, cached: false);
+    await fire(tester, FileUploadedEvent(upload(5000)));
+    expect(milestone, findsOneWidget);
+    expect(tester.widget<BackupMilestone>(milestone).count, 5000);
+  });
+
+  testWidgets("only new uploads advance the refreshed Settings count", (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await showHeader(tester, 4999, cached: true);
+    await showHeader(tester, 4998, cached: false);
+    await fire(tester, syncing);
+    await fire(
+      tester,
+      SyncStatusUpdate(SyncStatus.completedFirstGalleryImport),
+    );
+    final backup = preparing(3);
+    final session = SyncService.instance.largeBackupSessionTracker;
+    session.update(backup);
+    addTearDown(() => session.update(completed()));
+    await fire(tester, backup);
+    await tester.pump(const Duration(seconds: 2));
+    expect(indicator, findsOneWidget);
+    await showHeader(tester, 4999, cached: false);
+    await fire(tester, FileUploadedEvent(upload(1), isReupload: true));
+    await fire(tester, FileUploadedEvent(upload(2)..ownerID = 2));
+    await fire(tester, FileUploadedEvent(upload(4999)));
+    await showHeader(tester, 4998, cached: true);
+    await fire(tester, uploading(2, 3));
+    expect(milestone, findsNothing);
+    await fire(tester, FileUploadedEvent(upload(5000)));
+    await tester.pump(const Duration(milliseconds: 350));
+    final count = find.text("5,000");
+    expect(
+      tester.getRect(count).height,
+      closeTo(tester.getSize(count).height, 1),
+    );
+    expect(
+      tester.getSemantics(milestone),
+      isSemantics(
+        label: "5,000 memories preserved",
+        isButton: true,
+        isLiveRegion: true,
+        hasTapAction: true,
+      ),
+    );
+
+    await fire(tester, completed());
+    expect(milestone, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(milestone, findsNothing);
+    expect(tester.widget<BackupStatusIndicator>(indicator).isDone, isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(indicator, findsNothing);
+    expect(milestone, findsNothing);
+    await fire(tester, syncing);
+    await fire(tester, preparing(2));
+    await fire(tester, FileUploadedEvent(upload(5001)));
+    await fire(tester, FileUploadedEvent(upload(5002)));
+    expect(milestone, findsNothing);
+  });
+
+  testWidgets("leaving before the first frame cancels the milestone", (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await show(tester, SyncStatusWidget(onNewUpload: () => 1000));
+    await fire(tester, preparing(1));
+    final file = EnteFile()
+      ..ownerID = 1
+      ..uploadedFileID = 1;
+    Bus.instance.fire(FileUploadedEvent(file));
+    await tester.idle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byType(BackupMilestone), findsNothing);
+    expect(indicator, findsOneWidget);
+  });
+
+  testWidgets("milestones preserve the region in the number format", (
+    tester,
+  ) async {
+    await show(
+      tester,
+      BackupMilestone(count: 5000, onEnd: () {}, child: const SizedBox()),
+      locale: const Locale("de", "CH"),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text("5'000"), findsOneWidget);
+  });
+
+  for (final (platform, features) in [
+    ("Android", const FakeAccessibilityFeatures(disableAnimations: true)),
+    ("iOS", const FakeAccessibilityFeatures(reduceMotion: true)),
+  ]) {
+    testWidgets(
+      "reduced motion on $platform keeps the count without confetti",
+      (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        await show(
+          tester,
+          BackupMilestone(count: 1000, onEnd: () {}, child: const SizedBox()),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text("1,000"), findsOneWidget);
+        expect(find.byType(OverlayPortal), findsNothing);
+      },
+    );
+  }
+
+  testWidgets("milestone haptics skip missed frames", (tester) async {
+    var impacts = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == "HapticFeedback.vibrate") impacts++;
+        return null;
+      },
+    );
+    await show(
+      tester,
+      BackupMilestone(count: 1000, onEnd: () {}, child: const SizedBox()),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(impacts, 1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(impacts, 1);
+  });
+
+  for (final action in ["pause", "switch tabs", "open drawer", "scroll"]) {
+    testWidgets("confetti stops on $action", (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      Widget header({bool active = true}) => Scaffold(
+        drawer: const Drawer(),
+        body: TickerMode(
+          enabled: active,
+          child: ListView(
+            controller: scroll,
+            children: [
+              SyncStatusWidget(onNewUpload: () => 1000),
+              const SizedBox(height: 1000),
+            ],
+          ),
+        ),
+      );
+      await show(tester, header());
+      await fire(tester, preparing(2));
+      final file = EnteFile()
+        ..ownerID = 1
+        ..uploadedFileID = 1;
+      await fire(tester, FileUploadedEvent(file));
+      expect(find.text("1,000"), findsOneWidget);
+      switch (action) {
+        case "pause":
+          await fire(tester, paused);
+          expect(find.text(paused.reason), findsOneWidget);
+        case "switch tabs":
+          await show(tester, header(active: false));
+        case "open drawer":
+          Scaffold.of(tester.element(indicator)).openDrawer();
+        case "scroll":
+          scroll.jumpTo(50);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(BackupMilestone, skipOffstage: false), findsNothing);
+      expect(
+        find.byType(BackupStatusIndicator, skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+  }
+
   test("the album copies of an upload are found through an index", () async {
     final db = await FilesDB.instance.sqliteAsyncDB;
     final plan = await db.getAll(
@@ -382,6 +608,16 @@ void main() {
     expect(find.byType(HeaderErrorWidget), findsOneWidget);
     expect(logo, findsOneWidget);
   });
+}
+
+class _Details extends Fake implements UserDetails {
+  _Details(this.fileCount);
+
+  @override
+  final int fileCount;
+
+  @override
+  String get email => "person@example.com";
 }
 
 class _PathProvider extends PathProviderPlatform {

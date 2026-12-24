@@ -2701,6 +2701,16 @@
     }
   },
   "memories": "Memories",
+  "memoriesPreservedMilestone": "{count} memories preserved",
+  "@memoriesPreservedMilestone": {
+    "description": "Brief celebration in the home header during backup at milestones like 1,000 or 5,000 memories.",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "1,000"
+      }
+    }
+  },
   "memoriesReadyNotificationTitle": "Rediscover your memories ✨",
   "memoriesReadyNotificationBody": "Curated for you, on your phone",
   "memoriesWidgetDesc": "Select the kinds of memories you want to see on your home screen.",

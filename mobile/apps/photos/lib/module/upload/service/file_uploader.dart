@@ -838,7 +838,11 @@ class FileUploader {
         _logger.info("File upload complete for " + remoteFile.toString());
         uploadCompleted = true;
         Bus.instance.fire(
-          FileUploadedEvent(remoteFile, thumbnail: thumbnailData),
+          FileUploadedEvent(
+            remoteFile,
+            thumbnail: thumbnailData,
+            isReupload: isUpdatedFile,
+          ),
         );
         return remoteFile;
       } catch (e, s) {
