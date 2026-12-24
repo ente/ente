@@ -1,1 +1,0 @@
-- Updated download notifications to close automatically after successful downloads.

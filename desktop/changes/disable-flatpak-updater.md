@@ -1,1 +1,0 @@
-- Disabled the built-in update check in Flatpak builds. - @RajatX24

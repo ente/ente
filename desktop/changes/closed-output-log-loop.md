@@ -1,1 +1,0 @@
-- Fixed excessive CPU usage and log growth. - @VanshajPoonia

@@ -1,1 +1,0 @@
-- Added "Require approval" for guest uploads via public album links.

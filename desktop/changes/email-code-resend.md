@@ -1,1 +1,0 @@
-- Added the option to resend an email code after 30 seconds.
