@@ -21,6 +21,7 @@ import 'package:photos/models/location/location.dart';
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
+import "package:photos/utils/image_util.dart";
 import "package:sqlite_async/sqlite3_common.dart";
 import 'package:sqlite_async/sqlite_async.dart';
 import "package:worker_pool/worker_pool.dart";
@@ -1690,6 +1691,20 @@ class FilesDB with SqlDbBase {
       [creationTimeThreshold],
     );
     return rows.map((row) => row[columnLocalID] as String).toSet();
+  }
+
+  Future<Set<String>> getRawImageLocalIDs() async {
+    final db = await instance.sqliteAsyncDB;
+    final rows = await db.getAll('''
+      SELECT DISTINCT $columnLocalID, $columnTitle
+      FROM $filesTable
+      WHERE $columnLocalID IS NOT NULL AND $columnTitle IS NOT NULL
+    ''');
+    return {
+      for (final row in rows)
+        if (isRawImageName(row[columnTitle] as String))
+          row[columnLocalID] as String,
+    };
   }
 
   Future<void> deleteUnSyncedLocalFiles(List<String> localIDs) async {

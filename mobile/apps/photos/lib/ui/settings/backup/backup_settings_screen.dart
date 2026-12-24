@@ -60,6 +60,20 @@ class BackupSettingsScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 8),
+        _toggleItem(
+          context,
+          title: l10n.backupRawPhotos,
+          value: () => backupSettings.shouldBackupRawPhotos(),
+          onChanged: () async {
+            final shouldBackupRawPhotos = !backupSettings
+                .shouldBackupRawPhotos();
+            await backupSettings.setBackupRawPhotos(shouldBackupRawPhotos);
+            if (shouldBackupRawPhotos) {
+              SyncService.instance.sync().ignore();
+            }
+          },
+        ),
+        const SizedBox(height: 8),
         _BackupOnlyNewPhotosToggle(debouncer: _onlyNewToggleDebouncer),
         if (flagService.enableMobMultiPart) ...[
           const SizedBox(height: 8),

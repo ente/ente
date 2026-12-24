@@ -6,6 +6,7 @@ class BackupSettings {
   static const _keyShouldBackupOverMobileData =
       "should_backup_over_mobile_data";
   static const _keyShouldBackupVideos = "should_backup_videos";
+  static const _keyShouldBackupRawPhotos = "should_backup_raw_photos";
 
   final SharedPreferences _preferences;
 
@@ -23,5 +24,13 @@ class BackupSettings {
 
   Future<void> setBackupVideos(bool value) async {
     await _preferences.setBool(_keyShouldBackupVideos, value);
+  }
+
+  bool shouldBackupRawPhotos() {
+    return _preferences.getBool(_keyShouldBackupRawPhotos) ?? true;
+  }
+
+  Future<void> setBackupRawPhotos(bool value) async {
+    await _preferences.setBool(_keyShouldBackupRawPhotos, value);
   }
 }

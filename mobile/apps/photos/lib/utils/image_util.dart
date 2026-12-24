@@ -38,6 +38,8 @@ const Set<String> _rawImageExtensions = {
 bool isRawImageExtension(String extension) =>
     _rawImageExtensions.contains(extension.toLowerCase());
 
+bool isRawImageName(String name) => isRawImageExtension(name.split('.').last);
+
 Future<Size> getImageSize(ImageProvider imageProvider) {
   final completer = Completer<Size>();
   final imageStream = imageProvider.resolve(const ImageConfiguration());

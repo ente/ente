@@ -545,6 +545,7 @@
   "backupOverMobileData": "Backup over mobile data",
   "backupPasswordCleared": "Backup password cleared",
   "backupPasswordHint": "Your backup will be encrypted with this password.",
+  "backupRawPhotos": "Backup RAW photos",
   "backupSettings": "Backup settings",
   "backupStatus": "Backup status",
   "backupStatusDescription": "Items that have been backed up will show up here",
