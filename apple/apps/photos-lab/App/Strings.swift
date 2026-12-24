@@ -32,7 +32,7 @@ enum Strings {
     static let logInAgain = "Log in again"
     static let logout = "Log out"
     static let remove = "Remove"
-    static func damagedLogin(_ email: String) -> String {
+    static func removeDamagedLogin(_ email: String) -> String {
         "The saved login for \(email) is damaged. Remove it from this device?"
     }
     static func logOutOf(_ email: String) -> String { "Log out of \(email)?" }
@@ -96,6 +96,7 @@ enum Strings {
 
     static let unlockDevice = "Unlock your device and try again."
     static let saveAccountFailed = "Unable to save your account on this device. Please try again."
-    static let savedAccountsDamaged = "The saved accounts could not be decrypted."
+    static let damagedLogin = "This saved login is damaged."
+    static let savedAccountsDamaged = "Couldn’t open saved accounts on this device."
     static let savedAccountsUnavailable = "Unable to access the saved accounts. Please try again."
 }

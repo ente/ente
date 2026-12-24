@@ -115,8 +115,8 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
         update {
             try {
                 store.select(login.id)
-            } catch (_: AuthenticationException.Corrupt) {
-                error = Failure(Strings.damagedLogin(login.email), login)
+            } catch (_: AuthenticationException.DamagedLogin) {
+                error = Failure(Strings.removeDamagedLogin(login.email), login)
             }
         }
     }
@@ -169,6 +169,7 @@ internal val AuthenticationException.storageMessage: String
     get() =
         when (this) {
             is AuthenticationException.Locked -> Strings.unlockDevice
+            is AuthenticationException.DamagedLogin -> Strings.damagedLogin
             is AuthenticationException.Corrupt -> Strings.savedAccountsDamaged
             is AuthenticationException.RestartRequired -> Strings.sessionExpired
             is AuthenticationException.IncorrectPassword,

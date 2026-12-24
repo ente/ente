@@ -41,7 +41,7 @@ internal object Strings {
     const val logout = "Log out"
     const val remove = "Remove"
 
-    fun damagedLogin(email: String) =
+    fun removeDamagedLogin(email: String) =
         "The saved login for $email is damaged. Remove it from this device?"
 
     fun logOutOf(email: String) = "Log out of $email?"
@@ -109,6 +109,7 @@ internal object Strings {
 
     const val unlockDevice = "Unlock your device and try again."
     const val saveAccountFailed = "Unable to save your account on this device. Please try again."
-    const val savedAccountsDamaged = "The saved accounts could not be decrypted."
+    const val damagedLogin = "This saved login is damaged."
+    const val savedAccountsDamaged = "Couldn’t open saved accounts on this device."
     const val savedAccountsUnavailable = "Unable to access the saved accounts. Please try again."
 }

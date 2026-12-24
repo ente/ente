@@ -91,9 +91,9 @@ final class AccountModel: ObservableObject {
             await update {
                 do {
                     try await store.select(login.id)
-                } catch AuthenticationError.Corrupt {
+                } catch AuthenticationError.DamagedLogin {
                     self.error = Failure(
-                        message: Strings.damagedLogin(login.email), damagedLogin: login)
+                        message: Strings.removeDamagedLogin(login.email), damagedLogin: login)
                 }
             }
         }
@@ -140,6 +140,7 @@ final class AccountModel: ObservableObject {
     static func storageMessage(_ error: Error) -> String {
         switch error {
         case AuthenticationError.Locked: Strings.unlockDevice
+        case AuthenticationError.DamagedLogin: Strings.damagedLogin
         case AuthenticationError.Corrupt: Strings.savedAccountsDamaged
         case AuthenticationError.RestartRequired: Strings.sessionExpired
         default: Strings.savedAccountsUnavailable

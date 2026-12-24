@@ -1,4 +1,4 @@
-use super::{Client, Error, LoginStore, Registry, Result, Storage, credentials};
+use super::{Client, Error, LoginStore, Result, Storage, Vault, credentials};
 use crate::sessions::{self, ActiveSession};
 use ente_core::{Session, http};
 use uuid::Uuid;
@@ -8,14 +8,11 @@ pub struct Reader {
     storage: Box<dyn Storage>,
 }
 
-impl Registry {
-    fn open(&self, id: Uuid, client: &Client, storage: &dyn Storage) -> Result<(Uuid, Session)> {
+impl Vault {
+    fn open(&self, id: Uuid, client: &Client) -> Result<(Uuid, Session)> {
         let login = self.login(id)?;
         login.ensure_active()?;
-        Ok((
-            login.credential_id,
-            login.credentials(storage)?.open(client)?,
-        ))
+        Ok((login.credential_id, login.credentials.open(client)?))
     }
 }
 
@@ -26,9 +23,9 @@ impl Reader {
 
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {
         let storage = self.storage.as_ref();
-        let (revision, session) = Registry::load(storage)?.open(id, &self.client, storage)?;
+        let (revision, session) = Vault::load(storage)?.open(id, &self.client)?;
         let result = sessions::list(&session).await;
-        Registry::load(storage)?
+        Vault::load(storage)?
             .current(id, revision)?
             .ensure_active()?;
         devices(result)
@@ -37,8 +34,7 @@ impl Reader {
 
 impl LoginStore {
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {
-        let storage = self.storage.as_ref();
-        let (revision, session) = self.access(|index, _| index.open(id, &self.client, storage))?;
+        let (revision, session) = self.access(|vault, _| vault.open(id, &self.client))?;
         let result = sessions::list(&session).await;
         if let Err(crate::Error::Http(http::Error::Api {
             status: 401, code, ..
@@ -51,18 +47,18 @@ impl LoginStore {
                 .pending_pauses
                 .insert(revision);
         }
-        self.access(|index, _| {
-            index.current(id, revision)?.ensure_active()?;
+        self.access(|vault, _| {
+            vault.current(id, revision)?.ensure_active()?;
             devices(result)
         })
     }
 
     pub fn recovery_words(&self, id: Uuid) -> Result<String> {
-        self.access(|index, _| {
-            if index.selected != Some(id) {
+        self.access(|vault, _| {
+            if vault.selected != Some(id) {
                 return Err(Error::Invalid);
             }
-            let (_, session) = index.open(id, &self.client, self.storage.as_ref())?;
+            let (_, session) = vault.open(id, &self.client)?;
             credentials::recovery_words(&session)
         })
     }

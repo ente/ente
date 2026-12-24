@@ -44,78 +44,68 @@ extension AccountReader {
 }
 
 private final class DeviceStorage: AccountStorage {
-    private let keychain: Keychain
-    private let package: String
+    private let key: KeychainItem
     private let group: String
+    private let protection: Data.WritingOptions
 
     init(package: String, keychain: Keychain, appGroup: String) {
-        self.keychain = keychain
-        self.package = package
+        key = keychain.item(service: package + ".account", key: "installation")
         group = appGroup
+        protection =
+            switch keychain.access {
+            case .afterFirstUnlock: .completeFileProtectionUntilFirstUserAuthentication
+            case .whenUnlocked, .whenPasscodeSet: .completeFileProtection
+            }
     }
 
-    private func installation(create: Bool) throws -> UUID? {
+    private func directory() throws -> URL {
         guard
             let root = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group)
         else { throw StorageError.Failed }
-        var directory = root.appending(path: "global")
-        let marker = directory.appending(path: "installation")
-        do {
-            let data = try Data(contentsOf: marker)
-            guard let id = UUID(uuidString: String(decoding: data, as: UTF8.self))
-            else { throw StorageError.Corrupt }
-            return id
-        } catch CocoaError.fileReadNoSuchFile {
-            guard create else { return nil }
+        return root.appending(path: "global", directoryHint: .isDirectory)
+    }
+
+    func readVault() throws -> Data? {
+        try access {
+            do {
+                return try Data(contentsOf: directory().appending(path: "accounts.vault"))
+            } catch CocoaError.fileReadNoSuchFile {
+                return nil
+            }
+        }
+    }
+
+    func writeVault(bytes: Data) throws {
+        try access {
+            var directory = try directory()
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true)
             var attributes = URLResourceValues()
             attributes.isExcludedFromBackup = true
             try directory.setResourceValues(attributes)
-            let id = UUID()
-            try Data(id.uuidString.utf8).write(
-                to: marker, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            return id
+            directory.removeCachedResourceValue(forKey: .isExcludedFromBackupKey)
+            guard
+                try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+                    .isExcludedFromBackup == true
+            else { throw StorageError.Failed }
+            try bytes.write(
+                to: directory.appending(path: "accounts.vault"), options: [.atomic, protection])
         }
     }
 
-    private func key(_ item: AccountItem, installation: UUID) -> KeychainItem {
-        let service = package + ".account." + installation.uuidString
-        switch item {
-        case .index: return keychain.item(service: service, key: "index")
-        case .login(let id): return keychain.item(service: service + ".login", key: id)
-        case .signup(let id):
-            return Keychain(group: keychain.group, access: .whenUnlocked)
-                .item(service: service + ".signup", key: id)
-        }
+    func readKey() throws -> Data? {
+        try access { try key.read() }
     }
 
-    func read(item: AccountItem) throws -> Data? {
-        try access {
-            guard let id = try installation(create: false) else { return nil }
-            return try key(item, installation: id).read()
-        }
-    }
-
-    func write(item: AccountItem, bytes: Data) throws {
-        try access {
-            guard let id = try installation(create: true) else { throw StorageError.Failed }
-            try key(item, installation: id).write(bytes)
-        }
-    }
-
-    func remove(item: AccountItem) throws {
-        try access {
-            guard let id = try installation(create: false) else { return }
-            try key(item, installation: id).remove()
-        }
+    func writeKey(bytes: Data) throws {
+        try access { try key.write(bytes) }
     }
 
     private func access<T>(_ body: () throws -> T) throws -> T {
         do { return try body() } catch KeychainError.status(errSecInteractionNotAllowed) {
             throw StorageError.Locked
-        } catch CocoaError.fileReadNoPermission {
+        } catch CocoaError.fileReadNoPermission, CocoaError.fileWriteNoPermission {
             throw StorageError.Locked
         } catch let failure as StorageError {
             throw failure
