@@ -359,62 +359,28 @@ class _ConfettiPainter extends CustomPainter {
     };
   }
 
-  static final _pieces = () {
-    final range = _seededRange(41);
-    return [
-      for (var i = 0; i < 34; i++)
-        (
-          lean: -1.32 + 2.64 * (i * 0.618 % 1),
-          depth: range(0.62, 1),
-          speed: range(230, 620),
-          start: Offset(range(-5, 5), range(-2, 2)),
-          drag: range(4.2, 5.4),
-          drop: range(42, 68),
-          delay: range(0, 0.04),
-          life: range(1.15, 1.9),
-          width: range(5.5, 8),
-          height: range(3, 4.4),
-          sway: range(3, 9),
-          swayRate: range(2.4, 4),
-          phase: range(0, 6.28),
-          flipStart: range(0, 6.28),
-          flipRate: range(4, 8),
-          flipThrow: range(10, 24),
-          turnStart: range(0, 6.28),
-          turnRate: range(-1.2, 1.2),
-          turnThrow: range(-10, 10),
-        ),
-    ];
-  }();
-
   @override
   void paint(Canvas canvas, Size size) {
-    for (final (i, piece) in _pieces.indexed) {
-      final (
-        :lean,
-        :depth,
-        :speed,
-        :start,
-        :drag,
-        :drop,
-        :delay,
-        :life,
-        :width,
-        :height,
-        :sway,
-        :swayRate,
-        :phase,
-        :flipStart,
-        :flipRate,
-        :flipThrow,
-        :turnStart,
-        :turnRate,
-        :turnThrow,
-      ) = piece;
-      final age = time - delay;
+    final range = _seededRange(41);
+    for (var i = 0; i < 34; i++) {
+      final depth = range(0.62, 1);
+      final speed = range(230, 620);
+      final lean = -1.32 + 2.64 * (i * 0.618 % 1);
+      final start = Offset(range(-5, 5), range(-2, 2));
+      final drag = range(4.2, 5.4);
+      final fall = range(42, 68) * (0.7 + 0.3 * depth);
+      final age = time - range(0, 0.04);
+      final life = range(1.15, 1.9);
+      final width = range(5.5, 8), height = range(3, 4.4);
+      final sway = range(3, 9),
+          swayRate = range(2.4, 4),
+          phase = range(0, 6.28);
+      final flipStart = range(0, 6.28), flipRate = range(4, 8);
+      final flipThrow = range(10, 24);
+      final turnStart = range(0, 6.28), turnRate = range(-1.2, 1.2);
+      final turnThrow = range(-10, 10);
       if (age <= 0 || age >= life) continue;
 
-      final fall = drop * (0.7 + 0.3 * depth);
       final carried = (1 - exp(-drag * age)) / drag;
       final settled = 1 - exp(-2.2 * age);
       final flip = cos(flipStart + flipRate * age + flipThrow * carried);
