@@ -6,6 +6,7 @@ import "package:ente_strings/ente_strings.dart";
 import "package:material_ui/material_ui.dart";
 import "package:photos/src/rust/third_party/ente_frb_lib/referrals.dart";
 import "package:photos/ui/growth/storage_details_screen.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/utils/share_util.dart";
 
 class CodeSuccessScreen extends StatelessWidget {
@@ -113,7 +114,7 @@ class CodeSuccessScreen extends StatelessWidget {
                       shouldSurfaceExecutionStates: false,
                       tooltip: l10n.share,
                       icon: HugeIcon(
-                        icon: HugeIcons.strokeRoundedShare08,
+                        icon: sharePlatformHugeIcon,
                         color: colors.textLight,
                       ),
                       onTap: () {

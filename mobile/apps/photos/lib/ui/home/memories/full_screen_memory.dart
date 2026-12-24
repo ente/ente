@@ -48,6 +48,7 @@ import "package:photos/ui/home/memories/memory_video_prefetcher.dart";
 import "package:photos/ui/home/memories/memory_viewer_cards.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
 import "package:photos/ui/home/memories/specials/special_memory_chrome.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/social/widgets/file_social_overlay.dart";
 import "package:photos/ui/viewer/file/file_viewer_image_page_readiness.dart";
 import "package:photos/ui/viewer/file/file_widget.dart";
@@ -1298,8 +1299,8 @@ class _FullScreenMemoryState extends State<FullScreenMemory> {
                   ),
                   _MemoryActionButton(
                     tooltip: context.strings.share,
-                    icon: const HugeIcon(
-                      icon: HugeIcons.strokeRoundedShare08,
+                    icon: HugeIcon(
+                      icon: sharePlatformHugeIcon,
                       color: Colors.white,
                     ),
                     padding: const EdgeInsets.fromLTRB(9, 12, 15, 12),
@@ -1373,8 +1374,8 @@ class BottomIcons extends StatelessWidget {
             ),
             _MemoryActionButton(
               tooltip: l10n.share,
-              icon: const HugeIcon(
-                icon: HugeIcons.strokeRoundedShare08,
+              icon: HugeIcon(
+                icon: sharePlatformHugeIcon,
                 color: Colors.white,
                 size: 24,
               ),

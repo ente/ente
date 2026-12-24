@@ -21,6 +21,7 @@ import "package:photos/services/memory_share_service.dart";
 import "package:photos/ui/home/memories/memory_music_session.dart";
 import "package:photos/ui/home/memories/memory_progress_indicator.dart";
 import "package:photos/ui/home/memories/memory_viewer_constants.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/share_util.dart";
 
@@ -475,7 +476,7 @@ class SpecialMemoryHeader extends StatelessWidget {
                       if (onShare != null)
                         _MemoryChromeButton(
                           tooltip: context.strings.shareLink,
-                          icon: HugeIcons.strokeRoundedShare08,
+                          icon: sharePlatformHugeIcon,
                           onPressed: onShare,
                         ),
                     ],
@@ -517,7 +518,7 @@ class SpecialMemoryActions extends StatelessWidget {
           if (onShare != null)
             _MemoryChromeButton(
               tooltip: context.strings.shareLink,
-              icon: HugeIcons.strokeRoundedShare08,
+              icon: sharePlatformHugeIcon,
               padding: const EdgeInsets.fromLTRB(9, 12, 15, 12),
               onPressed: onShare,
             ),

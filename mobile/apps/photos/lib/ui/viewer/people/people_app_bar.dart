@@ -19,6 +19,7 @@ import "package:photos/services/machine_learning/face_ml/person/person_service.d
 import 'package:photos/ui/actions/collection/collection_sharing_actions.dart';
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/notification/toast.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import 'package:photos/ui/sharing/share_person_sheet.dart';
 import "package:photos/ui/viewer/gallery/gallery_app_bar_actions.dart";
 import "package:photos/ui/viewer/gallery/gallery_app_bar_config.dart";
@@ -287,10 +288,7 @@ class _AppBarWidgetState extends State<PeopleAppBar> {
       actions.add(
         IconButtonComponent(
           key: shareButtonKey,
-          icon: HugeIcon(
-            icon: HugeIcons.strokeRoundedShare08,
-            color: foregroundColor,
-          ),
+          icon: HugeIcon(icon: sharePlatformHugeIcon, color: foregroundColor),
           variant: onCover
               ? IconButtonComponentVariant.unfilled
               : IconButtonComponentVariant.primary,

@@ -46,6 +46,7 @@ import "package:photos/ui/components/bottom_action_bar/selection_action_sheet.da
 import 'package:photos/ui/components/buttons/button_widget.dart';
 import 'package:photos/ui/components/models/button_type.dart';
 import 'package:photos/ui/notification/toast.dart';
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/sharing/share_options_sheet.dart";
 import "package:photos/ui/tools/collage/collage_creator_page.dart";
 import "package:photos/ui/viewer/actions/suggest_delete_sheet.dart";
@@ -225,7 +226,7 @@ class _FileSelectionActionsWidgetState
           SelectionSheetAction(
             labelText: context.strings.share,
             gridOrder: 0,
-            hugeIcon: HugeIcons.strokeRoundedShare08,
+            hugeIcon: sharePlatformHugeIcon,
             key: shareButtonKey,
             onTap: _shareSelectedFiles,
             onLongPress: flagService.shareOptions
