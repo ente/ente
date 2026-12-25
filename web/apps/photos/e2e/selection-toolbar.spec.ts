@@ -127,6 +127,9 @@ for (const { contents, names, canPrint, livePhoto } of [
     test(`photobook toolbar and menu actions in ${contents} albums`, async ({
         page,
     }) => {
+        await page.route("**/remote-store/feature-flags", (route) =>
+            route.fulfill({ json: { internalUser: true } }),
+        );
         await signUp(page, createAccount());
         const [photo] = await testPhotos(page, 1);
         const video = {
@@ -194,6 +197,21 @@ for (const { contents, names, canPrint, livePhoto } of [
         }
     });
 }
+
+test("hides the photobook toolbar and menu actions for regular users", async ({
+    signedInPage: page,
+}) => {
+    await openAlbumWithPhotos(page, await testPhotos(page, 1), []);
+    const name = "Make a photobook";
+    const more = page.locator("#collection-options-trigger");
+    await expect(more).toBeVisible();
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+    await page.setViewportSize(mobile);
+    await more.click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name })).toHaveCount(0);
+});
 
 test("keeps album selection actions reachable across toolbar widths", async ({
     signedInPage: page,

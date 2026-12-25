@@ -142,12 +142,6 @@ const ChangelogContent: React.FC = () => {
     return (
         <Stack sx={{ gap: 2 }}>
             <UpdateEntry
-                title={ut("Ente Photobook")}
-                description={ut(
-                    "Your favorite moments, in a book. Turn the pages and tell the stories all over again. Make yours right from your albums.",
-                )}
-            />
-            <UpdateEntry
                 title={ut("Review guest uploads")}
                 description={ut(
                     "You can now require approval for photos and videos uploaded through public album links. Choose what gets added to your album.",

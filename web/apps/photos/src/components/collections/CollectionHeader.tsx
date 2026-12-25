@@ -49,6 +49,7 @@ import { ActivityIndicator } from "ente-base/components/mui/ActivityIndicator";
 import { useIsSmallWidth } from "ente-base/components/utils/hooks";
 import { useModalVisibility } from "ente-base/components/utils/modal";
 import { useBaseContext } from "ente-base/context";
+import { isDevBuild } from "ente-base/env";
 import type { AddSaveGroup } from "ente-gallery/components/utils/save-groups";
 import { uniqueFilesByID } from "ente-gallery/utils/file";
 import {
@@ -65,6 +66,7 @@ import {
     GalleryItemsSummary,
 } from "ente-new/photos/components/gallery/ListHeader";
 import { ItemCard } from "ente-new/photos/components/Tiles";
+import { useSettingsSnapshot } from "ente-new/photos/components/utils/use-snapshot";
 import {
     cleanUncategorized,
     defaultHiddenCollectionUserFacingName,
@@ -265,6 +267,7 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
         useModalVisibility();
     const { show: showReviewUploads, props: reviewUploadsVisibilityProps } =
         useModalVisibility();
+    const { isInternalUser } = useSettingsSnapshot();
 
     const { type: collectionSummaryType, fileCount } = collectionSummary;
     const [photobookURL, setPhotobookURL] = useState<string>();
@@ -272,6 +275,7 @@ const CollectionHeaderOptions: React.FC<CollectionHeaderProps> = ({
         void photobookAppURL().then(setPhotobookURL);
     }, []);
     const onPrint =
+        (isInternalUser || isDevBuild) &&
         photobookURL &&
         activeCollection &&
         (isAlbumSummary(collectionSummary) ||
