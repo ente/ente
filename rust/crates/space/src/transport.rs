@@ -449,133 +449,6 @@ pub(crate) struct WebPushTargetResponse {
     pub(crate) target_id: String,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{
-        AssetDownloadResponse, ConversationsResponse, MessageConversationActivity,
-        ProfileAvatarPayload, ProfileCoverPayload, SpaceProfileResponse, UpdateSpaceProfileRequest,
-    };
-
-    #[test]
-    fn asset_download_response_deserializes_camel_case() {
-        let response: AssetDownloadResponse =
-            serde_json::from_str(r#"{"url":"http://127.0.0.1:3900/example","expiresIn":900}"#)
-                .expect("asset download response should deserialize");
-        assert_eq!(response.url, "http://127.0.0.1:3900/example");
-        assert_eq!(response.expires_in, 900);
-    }
-
-    #[test]
-    fn message_conversation_activity_deserializes_outgoing() {
-        let activity: MessageConversationActivity = serde_json::from_str(
-            r#"{"id":"message:example","type":"message","kind":"regular","createdAt":"2026-05-25T00:00:00Z","outgoing":true,"messageId":"message-1","senderSpaceId":"space-a","recipientSpaceId":"space-b","messageCipher":"cipher","encryptedMessageKey":"key","replyMessageId":"parent-1"}"#,
-        )
-        .expect("activity should deserialize");
-        assert!(activity.outgoing);
-        assert_eq!(activity.kind, "regular");
-        assert_eq!(activity.message_id.as_deref(), Some("message-1"));
-        assert_eq!(activity.sender_space_id, "space-a");
-        assert_eq!(activity.recipient_space_id, "space-b");
-        assert_eq!(activity.message_cipher, "cipher");
-        assert_eq!(activity.encrypted_message_key, "key");
-        assert_eq!(activity.reply_message_id.as_deref(), Some("parent-1"));
-    }
-
-    #[test]
-    fn profile_asset_payloads_serialize_object_id_for_avatar_and_cover() {
-        let request = UpdateSpaceProfileRequest {
-            key_version: 3,
-            encrypted_profile: "encrypted-profile".to_owned(),
-            avatar: Some(ProfileAvatarPayload {
-                object_id: "avatar-object".to_owned(),
-                size: Some(123),
-            }),
-            cover: Some(ProfileCoverPayload {
-                object_id: "cover-object".to_owned(),
-                size: Some(456),
-            }),
-            remove_avatar: false,
-            remove_cover: false,
-        };
-
-        let value = serde_json::to_value(&request).expect("profile request should serialize");
-
-        assert_eq!(value["avatar"]["objectID"], "avatar-object");
-        assert_eq!(value["cover"]["objectID"], "cover-object");
-        assert!(value["avatar"].get("objectId").is_none());
-        assert!(value["cover"].get("objectId").is_none());
-    }
-
-    #[test]
-    fn profile_asset_responses_deserialize_object_id_for_avatar_and_cover() {
-        let response: SpaceProfileResponse = serde_json::from_str(
-            r#"{
-                "spaceId":"space_owner_main",
-                "spaceSlug":"owner-main",
-                "version":3,
-                "avatar":{"objectID":"avatar-object","keyVersion":2,"size":123,"updatedAt":"2026-04-16T00:00:00Z"},
-                "cover":{"objectID":"cover-object","keyVersion":3,"size":456,"updatedAt":"2026-04-17T00:00:00Z"}
-            }"#,
-        )
-        .expect("profile response should deserialize");
-
-        assert_eq!(
-            response
-                .avatar
-                .as_ref()
-                .map(|avatar| avatar.object_id.as_str()),
-            Some("avatar-object")
-        );
-        assert_eq!(
-            response
-                .cover
-                .as_ref()
-                .map(|cover| cover.object_id.as_str()),
-            Some("cover-object")
-        );
-        assert_eq!(
-            response.avatar.as_ref().map(|avatar| avatar.key_version),
-            Some(2)
-        );
-        assert_eq!(
-            response.cover.as_ref().map(|cover| cover.key_version),
-            Some(3)
-        );
-    }
-
-    #[test]
-    fn conversations_response_deserializes_thin_activity() {
-        let response: ConversationsResponse = serde_json::from_str(
-            r#"{
-                "friends":[{"friend":{"spaceId":"space_friend","spaceSlug":"friend-main"},"createdAt":"2026-05-25T00:00:00Z"}],
-                "pendingRequests":[],
-                "latestPostCreatedAt":"2026-05-26T00:00:00Z",
-                "chatSummaries":{
-                    "space_friend":{
-                        "latestActivity":{
-                        "id":"message:msg_1",
-                        "type":"message",
-                        "createdAt":"2026-05-25T00:00:00Z",
-                        "messageId":"msg_1"
-                        }
-                    }
-                }
-            }"#,
-        )
-        .expect("conversations response should deserialize");
-
-        let friend = &response.friends[0];
-        assert_eq!(friend.friend.space_slug, "friend-main");
-        let activity = &response.chat_summaries["space_friend"].latest_activity;
-        assert_eq!(activity.message_id.as_deref(), Some("msg_1"));
-        assert_eq!(activity.post_id, None);
-        assert_eq!(
-            response.latest_post_created_at.as_deref(),
-            Some("2026-05-26T00:00:00Z")
-        );
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddFriendPayload {
@@ -743,4 +616,131 @@ pub(crate) struct CommentResponse {
 pub(crate) struct CommentPageResponse {
     pub items: Vec<CommentResponse>,
     pub next_cursor: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AssetDownloadResponse, ConversationsResponse, MessageConversationActivity,
+        ProfileAvatarPayload, ProfileCoverPayload, SpaceProfileResponse, UpdateSpaceProfileRequest,
+    };
+
+    #[test]
+    fn asset_download_response_deserializes_camel_case() {
+        let response: AssetDownloadResponse =
+            serde_json::from_str(r#"{"url":"http://127.0.0.1:3900/example","expiresIn":900}"#)
+                .expect("asset download response should deserialize");
+        assert_eq!(response.url, "http://127.0.0.1:3900/example");
+        assert_eq!(response.expires_in, 900);
+    }
+
+    #[test]
+    fn message_conversation_activity_deserializes_outgoing() {
+        let activity: MessageConversationActivity = serde_json::from_str(
+            r#"{"id":"message:example","type":"message","kind":"regular","createdAt":"2026-05-25T00:00:00Z","outgoing":true,"messageId":"message-1","senderSpaceId":"space-a","recipientSpaceId":"space-b","messageCipher":"cipher","encryptedMessageKey":"key","replyMessageId":"parent-1"}"#,
+        )
+        .expect("activity should deserialize");
+        assert!(activity.outgoing);
+        assert_eq!(activity.kind, "regular");
+        assert_eq!(activity.message_id.as_deref(), Some("message-1"));
+        assert_eq!(activity.sender_space_id, "space-a");
+        assert_eq!(activity.recipient_space_id, "space-b");
+        assert_eq!(activity.message_cipher, "cipher");
+        assert_eq!(activity.encrypted_message_key, "key");
+        assert_eq!(activity.reply_message_id.as_deref(), Some("parent-1"));
+    }
+
+    #[test]
+    fn profile_asset_payloads_serialize_object_id_for_avatar_and_cover() {
+        let request = UpdateSpaceProfileRequest {
+            key_version: 3,
+            encrypted_profile: "encrypted-profile".to_owned(),
+            avatar: Some(ProfileAvatarPayload {
+                object_id: "avatar-object".to_owned(),
+                size: Some(123),
+            }),
+            cover: Some(ProfileCoverPayload {
+                object_id: "cover-object".to_owned(),
+                size: Some(456),
+            }),
+            remove_avatar: false,
+            remove_cover: false,
+        };
+
+        let value = serde_json::to_value(&request).expect("profile request should serialize");
+
+        assert_eq!(value["avatar"]["objectID"], "avatar-object");
+        assert_eq!(value["cover"]["objectID"], "cover-object");
+        assert!(value["avatar"].get("objectId").is_none());
+        assert!(value["cover"].get("objectId").is_none());
+    }
+
+    #[test]
+    fn profile_asset_responses_deserialize_object_id_for_avatar_and_cover() {
+        let response: SpaceProfileResponse = serde_json::from_str(
+            r#"{
+                "spaceId":"space_owner_main",
+                "spaceSlug":"owner-main",
+                "version":3,
+                "avatar":{"objectID":"avatar-object","keyVersion":2,"size":123,"updatedAt":"2026-04-16T00:00:00Z"},
+                "cover":{"objectID":"cover-object","keyVersion":3,"size":456,"updatedAt":"2026-04-17T00:00:00Z"}
+            }"#,
+        )
+        .expect("profile response should deserialize");
+
+        assert_eq!(
+            response
+                .avatar
+                .as_ref()
+                .map(|avatar| avatar.object_id.as_str()),
+            Some("avatar-object")
+        );
+        assert_eq!(
+            response
+                .cover
+                .as_ref()
+                .map(|cover| cover.object_id.as_str()),
+            Some("cover-object")
+        );
+        assert_eq!(
+            response.avatar.as_ref().map(|avatar| avatar.key_version),
+            Some(2)
+        );
+        assert_eq!(
+            response.cover.as_ref().map(|cover| cover.key_version),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn conversations_response_deserializes_thin_activity() {
+        let response: ConversationsResponse = serde_json::from_str(
+            r#"{
+                "friends":[{"friend":{"spaceId":"space_friend","spaceSlug":"friend-main"},"createdAt":"2026-05-25T00:00:00Z"}],
+                "pendingRequests":[],
+                "latestPostCreatedAt":"2026-05-26T00:00:00Z",
+                "chatSummaries":{
+                    "space_friend":{
+                        "latestActivity":{
+                        "id":"message:msg_1",
+                        "type":"message",
+                        "createdAt":"2026-05-25T00:00:00Z",
+                        "messageId":"msg_1"
+                        }
+                    }
+                }
+            }"#,
+        )
+        .expect("conversations response should deserialize");
+
+        let friend = &response.friends[0];
+        assert_eq!(friend.friend.space_slug, "friend-main");
+        let activity = &response.chat_summaries["space_friend"].latest_activity;
+        assert_eq!(activity.message_id.as_deref(), Some("msg_1"));
+        assert_eq!(activity.post_id, None);
+        assert_eq!(
+            response.latest_post_created_at.as_deref(),
+            Some("2026-05-26T00:00:00Z")
+        );
+    }
 }
