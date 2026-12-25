@@ -1,0 +1,1 @@
+- In empty albums, "Add photos" is now disabled during uploads and becomes available again when they end.

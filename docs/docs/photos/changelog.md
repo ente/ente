@@ -7,10 +7,6 @@ description: Release notes of recent updates to Ente Photos mobile and desktop a
 
 A short summary list of changes to the Ente Photos mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
-## Unreleased (desktop)
-
-- In empty albums, "Add photos" is now disabled while an upload is in progress and becomes available again when it ends.
-
 ## v1.3.72 (mobile) - Dec 2026
 
 - Redesigned the map: jump to a country or city, pull up the photos in view, and go to the nearest photos when there are none.
