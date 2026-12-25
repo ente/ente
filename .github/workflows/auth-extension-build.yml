@@ -1,0 +1,127 @@
+name: Build (Auth browser extension)
+
+on:
+    schedule:
+        - cron: "15 3 * * 1-5"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: auth-extension-beta
+    cancel-in-progress: false
+
+jobs:
+    build:
+        if: github.repository == 'ente/ente' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        outputs:
+            timestamp: ${{ steps.prepare.outputs.timestamp }}
+            release_tag: ${{ steps.prepare.outputs.release_tag }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 24
+                  cache: npm
+                  cache-dependency-path: web/package-lock.json
+
+            - name: Restore Rust cache
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              with:
+                  workspaces: rust
+                  shared-key: rust-wasm
+                  cache-targets: false
+                  save-if: false
+
+            - name: Restore Rust target
+              uses: $/.github/actions/restore-rust-target
+              with:
+                  shared-key: rust-wasm
+
+            - name: Build and test Auth extension
+              working-directory: web
+              run: |
+                  npm ci
+                  npm audit --audit-level critical
+                  npm run build:auth-extension
+                  npm test --workspace auth
+
+            - name: Prepare release
+              id: prepare
+              working-directory: web/apps/auth/dist/extension
+              run: |
+                  echo "timestamp=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S)" >> "$GITHUB_OUTPUT"
+                  release_version="$(jq -er '.version' manifest.json)"
+                  echo "release_tag=auth-extension-v${release_version}-beta" >> "$GITHUB_OUTPUT"
+                  jq --arg vn "${release_version}-beta (${GITHUB_SHA::7})" \
+                      '.name += " (Beta)" | .version_name = $vn' manifest.json > manifest.tmp
+                  mv manifest.tmp manifest.json
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ente-auth-extension
+                  path: web/apps/auth/dist/extension
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 7
+                  overwrite: true
+
+    publish:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        environment: production
+        env:
+            RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+        steps:
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: ente-auth-extension
+                  path: extension
+
+            - name: Package extension
+              env:
+                  TZ: UTC
+                  TIMESTAMP: ${{ needs.build.outputs.timestamp }}
+              run: |
+                  cd extension
+                  find . -type f -exec touch -t "$TIMESTAMP" {} +
+                  find . -type f | LC_ALL=C sort | zip -Xq "../ente-${RELEASE_TAG}.zip" -@
+                  cd ..
+                  sha256sum "ente-${RELEASE_TAG}.zip" > SHA256SUMS
+
+            - name: Mint nightly token
+              id: nightly
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+              with:
+                  client-id: ${{ secrets.ENTE_CI_GH_CLIENT_ID }}
+                  private-key: ${{ secrets.ENTE_CI_GH_APP_PRIVATE_KEY }}
+                  repositories: nightly
+                  permission-contents: write
+
+            - uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+              with:
+                  repo: nightly
+                  token: ${{ steps.nightly.outputs.token }}
+                  tag: ${{ env.RELEASE_TAG }}
+                  name: ${{ env.RELEASE_TAG }}
+                  body: |
+                      Requires Chrome or Edge 127 or later.
+
+                      To **install**, extract the ZIP into a dedicated folder. Open the browser's Extensions page, enable Developer mode, click **Load unpacked** and select that folder.
+
+                      To **update**, replace the contents of that folder with the files from the new ZIP. Click **Reload** on Ente Auth (Beta) on the Extensions page.
+
+                      [Source](https://github.com/ente/ente/commit/${{ github.sha }})
+                  artifacts: ente-${{ env.RELEASE_TAG }}.zip,SHA256SUMS
+                  artifactErrorsFailBuild: true
+                  prerelease: true
+                  makeLatest: false
+                  allowUpdates: true
+                  updateOnlyUnreleased: true
