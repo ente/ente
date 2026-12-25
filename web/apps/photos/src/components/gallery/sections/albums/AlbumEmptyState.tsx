@@ -4,19 +4,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, Stack, Typography } from "@mui/material";
 import { isDesktop } from "ente-base/app";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
-import { useInterval } from "ente-base/components/utils/hooks";
 import { t } from "i18next";
-import { useState } from "react";
 
 export function AlbumEmptyState({ onAddPhotos }: { onAddPhotos?: () => void }) {
-    const [isUploadInProgress, setIsUploadInProgress] = useState(
-        uploadManager.isUploadInProgress,
-    );
-    useInterval(
-        () => setIsUploadInProgress(uploadManager.isUploadInProgress()),
-        isDesktop && onAddPhotos ? 250 : null,
-    );
-
     return (
         <Stack
             sx={{
@@ -78,7 +68,9 @@ export function AlbumEmptyState({ onAddPhotos }: { onAddPhotos?: () => void }) {
                 {onAddPhotos && (
                     <FocusVisibleButton
                         color="secondary"
-                        disabled={isDesktop && isUploadInProgress}
+                        disabled={
+                            isDesktop && uploadManager.isUploadInProgress()
+                        }
                         onClick={onAddPhotos}
                         startIcon={
                             <HugeiconsIcon
