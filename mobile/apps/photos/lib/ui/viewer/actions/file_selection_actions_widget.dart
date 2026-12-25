@@ -144,8 +144,6 @@ class _FileSelectionActionsWidgetState
       return const SizedBox();
     }
     final ownedFilesCount = split.ownedByCurrentUser.length;
-    final ownedAndPendingUploadFilesCount =
-        ownedFilesCount + split.pendingUploads.length;
     final bool canRemoveOthersFiles = _canRemoveOthersFiles;
     final int removeCount =
         split.ownedByCurrentUser.length +
@@ -153,8 +151,6 @@ class _FileSelectionActionsWidgetState
 
     final bool anyOwnedFiles =
         split.pendingUploads.isNotEmpty || split.ownedByCurrentUser.isNotEmpty;
-    final bool allOwnedFiles =
-        ownedAndPendingUploadFilesCount > 0 && split.ownedByOtherUsers.isEmpty;
 
     final bool anyUploadedFiles = split.ownedByCurrentUser.isNotEmpty;
     final bool hasUploadedFileIDs = widget.selectedFiles.files.any(
@@ -355,7 +351,10 @@ class _FileSelectionActionsWidgetState
             labelText: context.strings.delete,
             gridOrder: 3,
             onTap: anyOwnedFiles ? _onDeleteClick : null,
-            shouldShow: allOwnedFiles,
+            shouldShow:
+                anyOwnedFiles &&
+                (split.ownedByOtherUsers.isEmpty ||
+                    widget.type.showDeleteForMixedSelection()),
             isCritical: true,
           ),
         );

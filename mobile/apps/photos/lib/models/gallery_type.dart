@@ -337,6 +337,15 @@ extension GalleyTypeExtension on GalleryType {
         this != GalleryType.cluster &&
         this != GalleryType.cleanupHiddenFromDevice;
   }
+
+  bool showDeleteForMixedSelection() {
+    return this == GalleryType.homepage ||
+        this == GalleryType.searchResults ||
+        this == GalleryType.locationTag ||
+        this == GalleryType.peopleTag ||
+        this == GalleryType.cluster ||
+        this == GalleryType.magic;
+  }
 }
 
 extension GalleryAppBarExtn on GalleryType {

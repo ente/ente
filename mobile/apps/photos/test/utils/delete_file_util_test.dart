@@ -153,6 +153,7 @@ void main() {
 
         expect(remoteDeleteCalls, 1);
         expect(remoteDeleteFiles, [file]);
+        expect(find.text('Moved to trash'), findsOneWidget);
         expect(find.byType(BottomSheetComponent), findsNothing);
         expect(selectedFiles.files, isEmpty);
 
@@ -244,6 +245,76 @@ void main() {
       expect(selectedFiles.files, contains(file));
 
       await _settleToast(tester);
+    });
+
+    testWidgets('Delete from Ente skips shared files and pending uploads', (
+      tester,
+    ) async {
+      final ownFile = _file(generatedID: 12, uploadedID: 22);
+      final sharedFile = _file(generatedID: 13, uploadedID: 23, ownerID: 2);
+      final pendingFile = _file(generatedID: 16, localID: 'local-16');
+      final selectedFiles = SelectedFiles()
+        ..selectAll({ownFile, sharedFile, pendingFile});
+      List<EnteFile>? remoteDeleteFiles;
+
+      await _pumpDeleteSheet(
+        tester,
+        selectedFiles: selectedFiles,
+        split: FilesSplit(
+          pendingUploads: [pendingFile],
+          ownedByCurrentUser: [ownFile],
+          ownedByOtherUsers: [sharedFile],
+        ),
+        deleteFromRemoteOnlyOverride: (context, files) async {
+          remoteDeleteFiles = List.of(files);
+        },
+      );
+
+      expect(find.text('Delete 2 items?'), findsOneWidget);
+
+      await tester.tap(find.text('Delete from Ente'));
+      await tester.pumpAndSettle();
+
+      expect(remoteDeleteFiles, [ownFile]);
+      expect(selectedFiles.files, isEmpty);
+      expect(
+        find.text(
+          '1 file shared with you was skipped. '
+          '1 file not backed up yet was skipped.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Moved to trash'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('cancelling a mixed ownership delete shows no skipped toast', (
+      tester,
+    ) async {
+      final ownFile = _file(generatedID: 14, uploadedID: 24);
+      final sharedFile = _file(generatedID: 15, uploadedID: 25, ownerID: 2);
+      final selectedFiles = SelectedFiles()..selectAll({ownFile, sharedFile});
+
+      await _pumpDeleteSheet(
+        tester,
+        selectedFiles: selectedFiles,
+        split: FilesSplit(
+          pendingUploads: const [],
+          ownedByCurrentUser: [ownFile],
+          ownedByOtherUsers: [sharedFile],
+        ),
+      );
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      expect(selectedFiles.files, {ownFile, sharedFile});
+      expect(
+        find.textContaining('1 file shared with you was skipped.'),
+        findsNothing,
+      );
     });
 
     testWidgets(
