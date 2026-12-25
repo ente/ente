@@ -26,6 +26,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"github.com/stripe/stripe-go/v87"
+	"github.com/stripe/stripe-go/v87/webhook"
 	"golang.org/x/text/currency"
 )
 
@@ -177,7 +178,7 @@ func (c *StripeController) getVerifiedSubscription(ctx context.Context, userID i
 		return ente.Subscription{}, stacktrace.Propagate(err, "")
 	}
 	log.Info("Received stripe subscription with ID: " + stripeSubscription.ID)
-	subscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription, nil)
+	subscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription)
 	if err != nil {
 		return ente.Subscription{}, stacktrace.Propagate(err, "")
 	}
@@ -186,7 +187,7 @@ func (c *StripeController) getVerifiedSubscription(ctx context.Context, userID i
 }
 
 func (c *StripeController) HandleUSNotification(payload []byte, header string) error {
-	event, err := constructStripeWebhookEvent(payload, header, viper.GetString("stripe.us.webhook-secret"))
+	event, err := webhook.ConstructEvent(payload, header, viper.GetString("stripe.us.webhook-secret"))
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -194,7 +195,7 @@ func (c *StripeController) HandleUSNotification(payload []byte, header string) e
 }
 
 func (c *StripeController) HandleINNotification(payload []byte, header string) error {
-	event, err := constructStripeWebhookEvent(payload, header, viper.GetString("stripe.in.webhook-secret"))
+	event, err := webhook.ConstructEvent(payload, header, viper.GetString("stripe.in.webhook-secret"))
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -322,7 +323,7 @@ func (c *StripeController) handleCustomerSubscriptionUpdated(ctx context.Context
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
 	userID := currentSubscription.UserID
-	newSubscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription, event.Data.Raw)
+	newSubscription, err := c.getEnteSubscriptionFromStripeSubscription(userID, stripeSubscription)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
@@ -391,7 +392,7 @@ func (c *StripeController) handleInvoicePaid(ctx context.Context, event stripe.E
 	if err := json.Unmarshal(event.Data.Raw, &invoice); err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
-	stripeSubscriptionID := extractStripeInvoiceSubscriptionID(event.Data.Raw, invoice)
+	stripeSubscriptionID := stripeInvoiceSubscriptionID(invoice)
 	if stripeSubscriptionID == "" {
 		log.Warn("Ignoring invoice.paid webhook without subscription ID:", invoice.ID)
 		return ente.StripeEventLog{}, nil
@@ -423,7 +424,7 @@ func (c *StripeController) handleInvoicePaid(ctx context.Context, event stripe.E
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
 
-	periodEnd, ok := extractStripeSubscriptionCurrentPeriodEnd(nil, *stripeSubscription)
+	periodEnd, ok := stripeSubscriptionCurrentPeriodEnd(*stripeSubscription)
 	if !ok {
 		return ente.StripeEventLog{}, stacktrace.NewError("missing current_period_end on stripe subscription %s", stripeSubscription.ID)
 	}
@@ -457,7 +458,7 @@ func (c *StripeController) handlePaymentIntentFailed(ctx context.Context, event 
 	if err != nil {
 		return ente.StripeEventLog{}, err
 	}
-	invoiceID, err := resolvePaymentIntentInvoiceID(ctx, stripeClient, paymentIntent.ID, event.Data.Raw)
+	invoiceID, err := resolvePaymentIntentInvoiceID(ctx, stripeClient, paymentIntent.ID)
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
@@ -469,7 +470,7 @@ func (c *StripeController) handlePaymentIntentFailed(ctx context.Context, event 
 	if err != nil {
 		return ente.StripeEventLog{}, stacktrace.Propagate(err, "")
 	}
-	stripeSubscriptionID := extractStripeInvoiceSubscriptionID(nil, *invoice)
+	stripeSubscriptionID := stripeInvoiceSubscriptionID(*invoice)
 	if stripeSubscriptionID == "" {
 		log.Info("Ignoring payment intent failed event for invoice without subscription:", invoiceID)
 		return ente.StripeEventLog{}, nil
@@ -843,14 +844,14 @@ func (c *StripeController) getPlanAndAccount(stripeID string) (ente.BillingPlan,
 	return ente.BillingPlan{}, "", stacktrace.Propagate(ente.ErrNotFound, "")
 }
 
-func (c *StripeController) getEnteSubscriptionFromStripeSubscription(userID int64, stripeSubscription stripe.Subscription, raw json.RawMessage) (ente.Subscription, error) {
+func (c *StripeController) getEnteSubscriptionFromStripeSubscription(userID int64, stripeSubscription stripe.Subscription) (ente.Subscription, error) {
 	if stripeSubscription.Items == nil || len(stripeSubscription.Items.Data) == 0 || stripeSubscription.Items.Data[0].Price == nil {
 		return ente.Subscription{}, stacktrace.NewError("missing subscription item price on stripe subscription %s", stripeSubscription.ID)
 	}
 	if stripeSubscription.Customer == nil {
 		return ente.Subscription{}, stacktrace.NewError("missing customer on stripe subscription %s", stripeSubscription.ID)
 	}
-	periodEnd, ok := extractStripeSubscriptionCurrentPeriodEnd(raw, stripeSubscription)
+	periodEnd, ok := stripeSubscriptionCurrentPeriodEnd(stripeSubscription)
 	if !ok {
 		return ente.Subscription{}, stacktrace.NewError("missing current_period_end on stripe subscription %s", stripeSubscription.ID)
 	}
@@ -1011,6 +1012,22 @@ func isPaidStripeInvoice(invoice *stripe.Invoice) bool {
 	return invoice != nil && invoice.Status == stripe.InvoiceStatusPaid
 }
 
+func stripeInvoiceSubscriptionID(invoice stripe.Invoice) string {
+	if invoice.Parent != nil &&
+		invoice.Parent.SubscriptionDetails != nil &&
+		invoice.Parent.SubscriptionDetails.Subscription != nil {
+		return invoice.Parent.SubscriptionDetails.Subscription.ID
+	}
+	return ""
+}
+
+func stripeSubscriptionCurrentPeriodEnd(sub stripe.Subscription) (int64, bool) {
+	if sub.Items != nil && len(sub.Items.Data) > 0 && sub.Items.Data[0].CurrentPeriodEnd > 0 {
+		return sub.Items.Data[0].CurrentPeriodEnd, true
+	}
+	return 0, false
+}
+
 type invoicePaymentPicker struct {
 	firstOpen          string
 	defaultNonCanceled string
@@ -1063,10 +1080,7 @@ func invoicePaymentIntentID(ip *stripe.InvoicePayment) string {
 	return ip.Payment.PaymentIntent.ID
 }
 
-func resolvePaymentIntentInvoiceID(ctx context.Context, stripeClient *stripe.Client, paymentIntentID string, raw json.RawMessage) (string, error) {
-	if invoiceID := extractLegacyPaymentIntentInvoiceID(raw); invoiceID != "" {
-		return invoiceID, nil
-	}
+func resolvePaymentIntentInvoiceID(ctx context.Context, stripeClient *stripe.Client, paymentIntentID string) (string, error) {
 	if paymentIntentID == "" {
 		return "", nil
 	}

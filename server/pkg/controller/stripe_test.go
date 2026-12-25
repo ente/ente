@@ -20,9 +20,11 @@ import (
 	"github.com/ente/museum/pkg/controller/offer"
 	"github.com/ente/museum/pkg/repo"
 	log "github.com/sirupsen/logrus"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v87"
+	"github.com/stripe/stripe-go/v87/webhook"
 )
 
 type stubStripeLogEntry struct {
@@ -2261,15 +2263,15 @@ func TestStripeGetVerifiedSubscriptionAndOfferLineItems(t *testing.T) {
 		},
 	}
 
-	t.Run("reads basil item current_period_end", func(t *testing.T) {
+	t.Run("reads item current_period_end", func(t *testing.T) {
 		stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions/cs_basil" {
+			if r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions/cs_verify_1" {
 				writeJSONResponse(t, w, http.StatusOK, map[string]any{
-					"id":                  "cs_basil",
+					"id":                  "cs_verify_1",
 					"object":              "checkout.session",
 					"client_reference_id": "2003",
 					"subscription": map[string]any{
-						"id":       "sub_basil",
+						"id":       "sub_verify_1",
 						"object":   "subscription",
 						"status":   "active",
 						"customer": "cus_verify",
@@ -2300,9 +2302,9 @@ func TestStripeGetVerifiedSubscriptionAndOfferLineItems(t *testing.T) {
 				},
 			},
 		}
-		verified, err := ctrl.GetVerifiedSubscription(userID, "cs_basil")
+		verified, err := ctrl.GetVerifiedSubscription(userID, "cs_verify_1")
 		require.NoError(t, err)
-		require.Equal(t, "sub_basil", verified.OriginalTransactionID)
+		require.Equal(t, "sub_verify_1", verified.OriginalTransactionID)
 		require.Equal(t, "price_200_y", verified.ProductID)
 		require.Equal(t, periodEnd*1000*1000, verified.ExpiryTime)
 	})
@@ -2370,22 +2372,22 @@ func TestStripeGetVerifiedSubscriptionAndOfferLineItems(t *testing.T) {
 	})
 }
 
-func TestStripeInvoicePaidAndPaymentIntentFailedBasil(t *testing.T) {
-	t.Run("invoice.paid reads basil parent subscription_details", func(t *testing.T) {
+func TestStripeInvoicePaidAndPaymentIntentFailed(t *testing.T) {
+	t.Run("invoice.paid reads parent subscription_details", func(t *testing.T) {
 		sub := &ente.Subscription{
 			ID:                    4,
 			UserID:                2004,
 			ProductID:             "price_yearly",
-			OriginalTransactionID: "sub_basil_inv",
+			OriginalTransactionID: "sub_inv_paid",
 			ExpiryTime:            1700000000000000,
 			PaymentProvider:       ente.Stripe,
 			Attributes:            ente.SubscriptionAttributes{CustomerID: "cus_1", StripeAccountCountry: ente.StripeUS},
 		}
 		const newPeriodEnd = int64(1750000000)
 		stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/sub_basil_inv" {
+			if r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/sub_inv_paid" {
 				writeJSONResponse(t, w, http.StatusOK, map[string]any{
-					"id":     "sub_basil_inv",
+					"id":     "sub_inv_paid",
 					"object": "subscription",
 					"status": "active",
 					"items": map[string]any{
@@ -2404,19 +2406,19 @@ func TestStripeInvoicePaidAndPaymentIntentFailedBasil(t *testing.T) {
 			BillingRepo:   billingRepo,
 		}
 		rawInv, err := json.Marshal(map[string]any{
-			"id":     "in_basil_1",
+			"id":     "in_inv_paid_1",
 			"object": "invoice",
 			"status": "paid",
 			"parent": map[string]any{
 				"type": "subscription_details",
 				"subscription_details": map[string]any{
-					"subscription": "sub_basil_inv",
+					"subscription": "sub_inv_paid",
 				},
 			},
 		})
 		require.NoError(t, err)
 		err = ctrl.handleWebhookEvent(stripe.Event{
-			ID:   "evt_basil_inv",
+			ID:   "evt_inv_paid",
 			Type: "invoice.paid",
 			Data: &stripe.EventData{Raw: rawInv},
 		}, ente.StripeUS)
@@ -2444,7 +2446,7 @@ func TestStripeInvoicePaidAndPaymentIntentFailedBasil(t *testing.T) {
 			ID:                    5,
 			UserID:                2005,
 			ProductID:             "price_yearly",
-			OriginalTransactionID: "sub_basil_pi",
+			OriginalTransactionID: "sub_pi_failed",
 			ExpiryTime:            1700000000000000,
 			PaymentProvider:       ente.Stripe,
 			Attributes:            ente.SubscriptionAttributes{CustomerID: "cus_1", StripeAccountCountry: ente.StripeUS},
@@ -2452,28 +2454,28 @@ func TestStripeInvoicePaidAndPaymentIntentFailedBasil(t *testing.T) {
 		stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case r.Method == http.MethodGet && r.URL.Path == "/v1/invoice_payments":
-				assert.Equal(t, "pi_basil_1", r.URL.Query().Get("payment[payment_intent]"))
+				assert.Equal(t, "pi_failed_1", r.URL.Query().Get("payment[payment_intent]"))
 				assert.Equal(t, "payment_intent", r.URL.Query().Get("payment[type]"))
 				writeJSONResponse(t, w, http.StatusOK, map[string]any{
 					"object":   "list",
 					"has_more": false,
 					"data": []map[string]any{
-						{"id": "inpay_1", "object": "invoice_payment", "invoice": "in_basil_pi"},
+						{"id": "inpay_1", "object": "invoice_payment", "invoice": "in_pi_failed"},
 					},
 				})
-			case r.Method == http.MethodGet && r.URL.Path == "/v1/invoices/in_basil_pi":
+			case r.Method == http.MethodGet && r.URL.Path == "/v1/invoices/in_pi_failed":
 				writeJSONResponse(t, w, http.StatusOK, map[string]any{
-					"id":     "in_basil_pi",
+					"id":     "in_pi_failed",
 					"object": "invoice",
 					"status": "paid",
 					"parent": map[string]any{
 						"type":                 "subscription_details",
-						"subscription_details": map[string]any{"subscription": "sub_basil_pi"},
+						"subscription_details": map[string]any{"subscription": "sub_pi_failed"},
 					},
 				})
-			case r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/sub_basil_pi":
+			case r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/sub_pi_failed":
 				writeJSONResponse(t, w, http.StatusOK, map[string]any{
-					"id":     "sub_basil_pi",
+					"id":     "sub_pi_failed",
 					"object": "subscription",
 					"status": "active",
 					"items": map[string]any{
@@ -2492,7 +2494,7 @@ func TestStripeInvoicePaidAndPaymentIntentFailedBasil(t *testing.T) {
 			BillingRepo:   billingRepo,
 		}
 		rawPI, err := json.Marshal(map[string]any{
-			"id":     "pi_basil_1",
+			"id":     "pi_failed_1",
 			"object": "payment_intent",
 			"last_payment_error": map[string]any{
 				"payment_method": map[string]any{"type": "upi"},
@@ -2500,7 +2502,7 @@ func TestStripeInvoicePaidAndPaymentIntentFailedBasil(t *testing.T) {
 		})
 		require.NoError(t, err)
 		err = ctrl.handleWebhookEvent(stripe.Event{
-			ID:   "evt_basil_pi",
+			ID:   "evt_pi_failed",
 			Type: "payment_intent.payment_failed",
 			Data: &stripe.EventData{Raw: rawPI},
 		}, ente.StripeUS)
@@ -3132,4 +3134,205 @@ func TestInvoicePaymentPickerPrioritizesDefaultNonCanceledWhenNoOpen(t *testing.
 		require.True(t, picker.add(&stripe.InvoicePayment{Status: "open", IsDefault: true}, "pi_default_open"))
 		require.Equal(t, "pi_default_open", picker.pick())
 	})
+}
+
+func TestStripeWebhookSignedNotifications(t *testing.T) {
+	const (
+		usSecret = "whsec_us_test"
+		inSecret = "whsec_in_test"
+	)
+	prevUS := viper.GetString("stripe.us.webhook-secret")
+	prevIN := viper.GetString("stripe.in.webhook-secret")
+	t.Cleanup(func() {
+		viper.Set("stripe.us.webhook-secret", prevUS)
+		viper.Set("stripe.in.webhook-secret", prevIN)
+	})
+	viper.Set("stripe.us.webhook-secret", usSecret)
+	viper.Set("stripe.in.webhook-secret", inSecret)
+
+	for _, tc := range []struct {
+		name         string
+		country      ente.StripeAccountCountry
+		secret       string
+		userID       int64
+		subID        string
+		customerID   string
+		newPeriodEnd int64
+		handle       func(*StripeController, []byte, string) error
+	}{
+		{
+			name:         "US",
+			country:      ente.StripeUS,
+			secret:       usSecret,
+			userID:       3010,
+			subID:        "sub_signed_us",
+			customerID:   "cus_signed_us",
+			newPeriodEnd: 1731000000,
+			handle:       (*StripeController).HandleUSNotification,
+		},
+		{
+			name:         "IN",
+			country:      ente.StripeIN,
+			secret:       inSecret,
+			userID:       3011,
+			subID:        "sub_signed_in",
+			customerID:   "cus_signed_in",
+			newPeriodEnd: 1732000000,
+			handle:       (*StripeController).HandleINNotification,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const initialExpiry int64 = 1700000000000000
+			sub := &ente.Subscription{
+				ID:                    30,
+				UserID:                tc.userID,
+				ProductID:             "price_yearly",
+				Storage:               50 * 1024 * 1024 * 1024,
+				OriginalTransactionID: tc.subID,
+				ExpiryTime:            initialExpiry,
+				PaymentProvider:       ente.Stripe,
+				Attributes: ente.SubscriptionAttributes{
+					CustomerID:           tc.customerID,
+					StripeAccountCountry: tc.country,
+				},
+			}
+			retrieved := false
+			stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/"+tc.subID {
+					retrieved = true
+					writeJSONResponse(t, w, http.StatusOK, map[string]any{
+						"id":     tc.subID,
+						"object": "subscription",
+						"status": "active",
+						"items": map[string]any{
+							"object": "list",
+							"data": []map[string]any{
+								{
+									"id":                 "si_1",
+									"current_period_end": tc.newPeriodEnd,
+									"price":              map[string]any{"id": "price_yearly"},
+								},
+							},
+						},
+					})
+					return
+				}
+				t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
+				w.WriteHeader(http.StatusInternalServerError)
+			})
+			billingRepo, dbState := newTestBillingRepo(t, sub)
+			ctrl := &StripeController{
+				StripeClients: ente.StripeClientPerAccount{tc.country: stripeClient},
+				BillingRepo:   billingRepo,
+			}
+
+			payload, err := json.Marshal(map[string]any{
+				"id":          "evt_matching_ver",
+				"object":      "event",
+				"api_version": stripe.APIVersion,
+				"type":        "invoice.paid",
+				"data": map[string]any{
+					"object": map[string]any{
+						"id":     "in_signed",
+						"object": "invoice",
+						"status": "paid",
+						"parent": map[string]any{
+							"type": "subscription_details",
+							"subscription_details": map[string]any{
+								"subscription": tc.subID,
+							},
+						},
+					},
+				},
+			})
+			require.NoError(t, err)
+
+			signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{
+				Payload:   payload,
+				Secret:    tc.secret,
+				Timestamp: time.Now(),
+			})
+			require.NoError(t, tc.handle(ctrl, signed.Payload, signed.Header))
+			require.True(t, retrieved)
+
+			dbState.mu.Lock()
+			defer dbState.mu.Unlock()
+			require.Equal(t, tc.newPeriodEnd*1000*1000, dbState.subscription.ExpiryTime)
+			require.Len(t, dbState.logs, 1)
+		})
+	}
+}
+
+func TestStripeCustomerSubscriptionUpdatedReadsItemPeriodEnd(t *testing.T) {
+	sub := &ente.Subscription{
+		ID:                    40,
+		UserID:                3020,
+		ProductID:             "price_old",
+		Storage:               50 * 1024 * 1024 * 1024,
+		OriginalTransactionID: "sub_upd_item",
+		ExpiryTime:            1700000000000000,
+		PaymentProvider:       ente.Stripe,
+		Attributes: ente.SubscriptionAttributes{
+			CustomerID:           "cus_upd_1",
+			StripeAccountCountry: ente.StripeUS,
+		},
+	}
+	const newPeriodEnd int64 = 1740000000
+	stripeClient := newTestStripeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/sub_upd_item" {
+			writeJSONResponse(t, w, http.StatusOK, map[string]any{
+				"id":                     "sub_upd_item",
+				"object":                 "subscription",
+				"status":                 "active",
+				"default_payment_method": map[string]any{"id": "pm_1", "type": "card"},
+			})
+			return
+		}
+		t.Errorf("unexpected Stripe request: %s %s", r.Method, r.URL.String())
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	billingRepo, dbState := newTestBillingRepo(t, sub)
+	ctrl := &StripeController{
+		StripeClients: ente.StripeClientPerAccount{ente.StripeUS: stripeClient},
+		BillingRepo:   billingRepo,
+		BillingPlansPerAccount: ente.BillingPlansPerAccount{
+			ente.StripeUS: {
+				"US": {
+					{ID: "200gb_yearly_v4", StripeID: "price_new", Storage: 200 * 1024 * 1024 * 1024},
+				},
+			},
+		},
+	}
+
+	rawSub, err := json.Marshal(map[string]any{
+		"id":       "sub_upd_item",
+		"object":   "subscription",
+		"status":   "active",
+		"customer": "cus_upd_1",
+		"items": map[string]any{
+			"object": "list",
+			"data": []map[string]any{
+				{
+					"id":                 "si_1",
+					"current_period_end": newPeriodEnd,
+					"price":              map[string]any{"id": "price_new"},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	err = ctrl.handleWebhookEvent(stripe.Event{
+		ID:   "evt_sub_upd_item",
+		Type: "customer.subscription.updated",
+		Data: &stripe.EventData{Raw: rawSub},
+	}, ente.StripeUS)
+	require.NoError(t, err)
+
+	dbState.mu.Lock()
+	defer dbState.mu.Unlock()
+	require.Equal(t, "price_new", dbState.subscription.ProductID)
+	require.Equal(t, int64(200*1024*1024*1024), dbState.subscription.Storage)
+	require.Equal(t, newPeriodEnd*1000*1000, dbState.subscription.ExpiryTime)
+	require.Len(t, dbState.logs, 1)
 }
