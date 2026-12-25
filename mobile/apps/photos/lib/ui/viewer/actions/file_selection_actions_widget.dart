@@ -964,10 +964,14 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _onHideClick() async {
-    await CollectionsService.instance.hideFiles(
+    final skipped = split.skippedFilesMessage(context.strings);
+    final didHide = await CollectionsService.instance.hideFiles(
       context,
       split.ownedByCurrentUser,
     );
+    if (didHide && skipped.isNotEmpty && mounted) {
+      showToast(context, skipped);
+    }
     widget.selectedFiles.clearAll();
   }
 
