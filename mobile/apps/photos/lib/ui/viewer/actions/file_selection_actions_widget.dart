@@ -941,11 +941,16 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _onArchiveClick() async {
+    final skipped = split.skippedFilesMessage(context.strings);
     await changeVisibility(
       context,
       split.ownedByCurrentUser,
       archiveVisibility,
+      showSuccessToast: skipped.isEmpty,
     );
+    if (skipped.isNotEmpty && mounted) {
+      showToast(context, skipped, iosLongToastLengthInSec: 4);
+    }
     widget.selectedFiles.clearAll();
   }
 

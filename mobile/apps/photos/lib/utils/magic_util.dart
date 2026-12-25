@@ -33,8 +33,9 @@ enum _VisibilityAction { hide, unHide, archive, unarchive }
 Future<void> changeVisibility(
   BuildContext context,
   List<EnteFile> files,
-  int newVisibility,
-) async {
+  int newVisibility, {
+  bool showSuccessToast = true,
+}) async {
   final dialog = createProgressDialog(
     context,
     newVisibility == archiveVisibility
@@ -45,7 +46,7 @@ Future<void> changeVisibility(
   try {
     await FileMagicService.instance.changeVisibility(files, newVisibility);
     await dialog.hide();
-    if (context.mounted) {
+    if (showSuccessToast && context.mounted) {
       showShortToast(
         context,
         newVisibility == archiveVisibility
