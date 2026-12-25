@@ -114,6 +114,11 @@ const onOpenEnteURL = (cb: ((url: string) => void) | undefined) => {
     if (cb) ipcRenderer.on("openEnteURL", (_, url: string) => cb(url));
 };
 
+const onOpenSettings = (cb: (() => void) | undefined) => {
+    ipcRenderer.removeAllListeners("openSettings");
+    if (cb) ipcRenderer.on("openSettings", () => cb());
+};
+
 const onAppUpdateAvailable = (
     cb: ((update: AppUpdate) => void) | undefined,
 ) => {
@@ -302,6 +307,7 @@ contextBridge.exposeInMainWorld("electron", {
     onMainWindowBlur,
     setTitleBarOverlay,
     onOpenEnteURL,
+    onOpenSettings,
 
     onAppUpdateAvailable,
     updateAndRestart,

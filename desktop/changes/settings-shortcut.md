@@ -1,0 +1,1 @@
+- Added a Settings item to the app menu on macOS, with the standard Cmd+, shortcut.
