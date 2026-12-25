@@ -239,7 +239,7 @@ jobs:
 
             - name: Build and release Tauri app
               id: tauri
-              uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+              uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
               env:
                   GITHUB_TOKEN: ${{ steps.nightly_token.outputs.token }}
                   TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.ENSU_TAURI_SIGNING_PRIVATE_KEY }}
