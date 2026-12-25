@@ -145,7 +145,7 @@ class FilesService {
     }
   }
 
-  Future<void> bulkEditLocationData(
+  Future<bool> bulkEditLocationData(
     List<EnteFile> files,
     LatLng location,
     BuildContext context,
@@ -156,7 +156,7 @@ class FilesService {
 
     final List<EnteFile> remoteFilesToUpdate = [];
     final Map<int, Map<String, dynamic>> fileIDToUpdateMetadata = {};
-    await showActionSheet(
+    final result = await showActionSheet(
       context: context,
       body: context.strings.changeLocationOfSelectedItems,
       buttons: [
@@ -187,6 +187,7 @@ class FilesService {
         ),
       ],
     );
+    return result?.action == ButtonAction.first;
   }
 
   Future<void> _editLocationData(

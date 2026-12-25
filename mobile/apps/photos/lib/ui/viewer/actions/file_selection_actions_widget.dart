@@ -589,7 +589,8 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _editLocation() async {
-    await showBarModalBottomSheet(
+    final skipped = split.skippedFilesMessage(context.strings);
+    final didEdit = await showBarModalBottomSheet<bool>(
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(5)),
       ),
@@ -619,6 +620,9 @@ class _FileSelectionActionsWidgetState
         UpdateLocationDataWidget(widget.selectedFiles.files.toList()),
       ),
     );
+    if (didEdit == true && skipped.isNotEmpty && mounted) {
+      showToast(context, skipped, iosLongToastLengthInSec: 4);
+    }
   }
 
   Future<void> _shareSelectedFiles() async {
