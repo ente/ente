@@ -3529,4 +3529,40 @@
       "slug": "zyxel-nebula"
     }
   ]
-}
+},
+{
+      "title": "Choice Cheapies",
+      "slug": "choicecheapies"
+    },
+    {
+      "title": "Air New Zealand",
+      "slug": "airnewzealand"
+		"altNames": [
+        "air nz",
+        "air",
+      ]
+    },
+    {
+      "title": "Kmart",
+      "slug": "kmart"
+    },
+    {
+      "title": "Sharesight",
+      "slug": "sharesight"
+    },
+    {
+      "title": "Sharesies NZ",
+      "slug": "sharesiesnz",
+      "altNames": [
+        "Sharesies"
+      ]
+    },
+    {
+      "title": "Inland Revenue NZ",
+      "slug": "inlandrevenuenz",
+      "altNames": [
+        "Inland Revenue",
+        "IRD",
+        "myIR"
+      ]
+    }
