@@ -550,7 +550,7 @@ class _FileSelectionActionsWidgetState
               );
               if (newDate != null) {
                 if (skipped.isNotEmpty && context.mounted) {
-                  showToast(context, skipped, iosLongToastLengthInSec: 4);
+                  showToast(context, skipped);
                 }
                 widget.selectedFiles.clearAll();
               }
@@ -621,7 +621,7 @@ class _FileSelectionActionsWidgetState
       ),
     );
     if (didEdit == true && skipped.isNotEmpty && mounted) {
-      showToast(context, skipped, iosLongToastLengthInSec: 4);
+      showToast(context, skipped);
     }
   }
 
@@ -949,7 +949,7 @@ class _FileSelectionActionsWidgetState
       showSuccessToast: skipped.isEmpty,
     );
     if (skipped.isNotEmpty && mounted) {
-      showToast(context, skipped, iosLongToastLengthInSec: 4);
+      showToast(context, skipped);
     }
     widget.selectedFiles.clearAll();
   }

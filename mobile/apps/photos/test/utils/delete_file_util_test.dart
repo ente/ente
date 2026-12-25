@@ -286,7 +286,7 @@ void main() {
       );
       expect(find.text('Moved to trash'), findsNothing);
 
-      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
     });
 

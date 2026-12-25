@@ -1125,7 +1125,7 @@ Future<void> showDeleteSheet(
     includePendingUploads: !didDeleteLocalFiles,
   );
   if (skipped.isNotEmpty) {
-    showToast(context, skipped, iosLongToastLengthInSec: 4);
+    showToast(context, skipped);
   } else if (!didDeleteLocalFiles) {
     showShortToast(context, l10n.movedToTrash);
   }
