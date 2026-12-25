@@ -248,7 +248,6 @@ class FolderWatcher {
 
             this.activeWatch = watch;
             this.uploadRunning = true;
-            uploadManager.notifyUploadActivityChanged();
 
             const collectionName = event.collectionName;
             log.info(
@@ -386,7 +385,6 @@ class FolderWatcher {
 
         this.activeWatch = undefined;
         this.uploadRunning = false;
-        uploadManager.notifyUploadActivityChanged();
 
         this.debouncedRunNextEvent();
     }

@@ -11,7 +11,7 @@ vi.mock("ente-base/app", async (importOriginal) => ({
     isDesktop: true,
 }));
 vi.mock("@/services/upload-manager", () => ({
-    uploadManager: { isUploadInProgress, subscribeToUploadActivity: vi.fn() },
+    uploadManager: { isUploadInProgress },
 }));
 
 const renderAlbum = (onAddPhotos?: () => void) =>

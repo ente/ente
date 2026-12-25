@@ -4,14 +4,17 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, Stack, Typography } from "@mui/material";
 import { isDesktop } from "ente-base/app";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
+import { useInterval } from "ente-base/components/utils/hooks";
 import { t } from "i18next";
-import { useSyncExternalStore } from "react";
+import { useState } from "react";
 
 export function AlbumEmptyState({ onAddPhotos }: { onAddPhotos?: () => void }) {
-    const isUploadInProgress = useSyncExternalStore(
-        uploadManager.subscribeToUploadActivity,
+    const [isUploadInProgress, setIsUploadInProgress] = useState(
         uploadManager.isUploadInProgress,
-        uploadManager.isUploadInProgress,
+    );
+    useInterval(
+        () => setIsUploadInProgress(uploadManager.isUploadInProgress()),
+        isDesktop && onAddPhotos ? 250 : null,
     );
 
     return (

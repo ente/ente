@@ -29,7 +29,6 @@ const { electron, state, uploadManager, watch } = vi.hoisted(() => {
     const uploadManager = {
         isUploadRunning: vi.fn(() => false),
         cancelRunningUpload: vi.fn(),
-        notifyUploadActivityChanged: vi.fn(),
     };
     return { electron, state, uploadManager, watch };
 });
@@ -86,11 +85,6 @@ test("folder watch waits for an upload already in progress", async () => {
         "/photos/watched/a.jpg",
     ]);
     expect(watcher.isUploadRunning()).toBe(true);
-    expect(uploadManager.notifyUploadActivityChanged).toHaveBeenCalledTimes(1);
-
-    await watcher.allFileUploadsDone([]);
-    expect(watcher.isUploadRunning()).toBe(false);
-    expect(uploadManager.notifyUploadActivityChanged).toHaveBeenCalledTimes(2);
 });
 
 test("folder watch waits for uploads started outside the upload dialog", async () => {

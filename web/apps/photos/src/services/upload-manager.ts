@@ -312,7 +312,6 @@ class UploadManager {
     private onUploadFile: ((file: EnteFile) => void) | undefined;
     private collections = new Map<number, Collection>();
     private uploadInProgress = false;
-    private uploadListeners = new Set<() => void>();
     private fatalUploadError: Error | undefined;
     private shouldUploadBeCancelled = false;
 
@@ -369,7 +368,6 @@ class UploadManager {
 
         log.info(`Uploading ${itemsWithCollection.length} files`);
         this.uploadInProgress = true;
-        this.notifyUploadActivityChanged();
 
         const logInterval = setInterval(logAboutMemoryPressureIfNeeded, 1000);
 
@@ -418,7 +416,6 @@ class UploadManager {
                 this.comlinkCryptoWorkers[i]?.terminate();
             }
             this.uploadInProgress = false;
-            this.notifyUploadActivityChanged();
             clearInterval(logInterval);
         }
 
@@ -663,17 +660,6 @@ class UploadManager {
     private updateExistingFiles(file: EnteFile) {
         this.existingFiles.push(file);
         this.onUploadFile!(file);
-    }
-
-    public subscribeToUploadActivity = (listener: () => void) => {
-        this.uploadListeners.add(listener);
-        return () => {
-            this.uploadListeners.delete(listener);
-        };
-    };
-
-    public notifyUploadActivityChanged() {
-        this.uploadListeners.forEach((listener) => listener());
     }
 
     public isUploadInProgress = () => {
