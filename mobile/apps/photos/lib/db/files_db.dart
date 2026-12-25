@@ -21,6 +21,7 @@ import 'package:photos/models/location/location.dart';
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/services/filter/db_filters.dart";
+import "package:photos/utils/image_util.dart";
 import "package:sqlite_async/sqlite3_common.dart";
 import 'package:sqlite_async/sqlite_async.dart';
 import "package:worker_pool/worker_pool.dart";
@@ -1689,6 +1690,21 @@ class FilesDB with SqlDbBase {
     ''',
       [creationTimeThreshold],
     );
+    return rows.map((row) => row[columnLocalID] as String).toSet();
+  }
+
+  Future<Set<String>> getRawImageLocalIDs(Set<String> localIDs) async {
+    if (localIDs.isEmpty) return {};
+    final inParam = localIDs.map((id) => "'$id'").join(',');
+    final isRaw = rawImageExtensions
+        .map((extension) => "$columnTitle LIKE '%.$extension'")
+        .join(' OR ');
+    final db = await instance.sqliteAsyncDB;
+    final rows = await db.getAll('''
+      SELECT DISTINCT $columnLocalID
+      FROM $filesTable
+      WHERE $columnLocalID IN ($inParam) AND ($isRaw)
+    ''');
     return rows.map((row) => row[columnLocalID] as String).toSet();
   }
 

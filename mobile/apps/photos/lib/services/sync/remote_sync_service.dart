@@ -455,6 +455,7 @@ class RemoteSyncService {
         .where((folder) => folder.uploadStrategy == UploadStrategy.ifMissing)
         .length;
     Set<String>? claimedLocalIDs;
+    final rawImageLocalIDs = <String>{};
     bool moreFilesMarkedForBackup = false;
     for (final deviceCollection in deviceCollections) {
       final Set<String> localIDsToSync =
@@ -488,6 +489,11 @@ class RemoteSyncService {
 
       if (backNewPhotosOnly) {
         localIDsToSync.retainAll(newerLocalIDs);
+      }
+      if (!backupSettings.shouldBackupRawPhotos()) {
+        localIDsToSync.removeAll(rawImageLocalIDs);
+        rawImageLocalIDs.addAll(await _db.getRawImageLocalIDs(localIDsToSync));
+        localIDsToSync.removeAll(rawImageLocalIDs);
       }
 
       if (localIDsToSync.isEmpty) {
@@ -689,8 +695,8 @@ class RemoteSyncService {
   }
 
   Future<List<EnteFile>> _getFilesToBeUploaded() async {
-    // Only-new filtering happens while auto-backup mappings are created. Do
-    // not apply it here; this queue also includes manually selected files.
+    // Only-new and RAW filtering happen while auto-backup mappings are created.
+    // Do not apply them here; this queue also includes manually selected files.
     final List<EnteFile> originalFiles = await _db.getFilesPendingForUpload();
     if (originalFiles.isEmpty) {
       return originalFiles;

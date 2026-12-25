@@ -157,6 +157,26 @@ void registerPreparationTests({
     },
   );
 
+  runTest(
+    'RAW photos are left out of automatic backup until re-enabled',
+    () async {
+      await fixture.file('cover');
+      await fixture.file('original', extension: 'dng');
+      await fixture.file('picked', extension: 'DNG', collection: 9000);
+      await fixture.folder('camera', 1000, ['cover', 'original', 'picked']);
+      await fixture.folder('album', 1001, ['original']);
+
+      await backupSettings.setBackupRawPhotos(false);
+      await fixture.prepare();
+      expect(await fixture.pendingIDs(), ['cover', 'picked']);
+      expect(fixture.db.rawLookupIDs, unorderedEquals(['cover', 'original']));
+
+      await backupSettings.setBackupRawPhotos(true);
+      await fixture.prepare();
+      expect(await fixture.pendingIDs(), ['cover', 'original', 'picked']);
+    },
+  );
+
   for (final failsAfterDelete in [false, true]) {
     runTest(
       'refreshes claims after ${failsAfterDelete ? 'partially failed' : 'successful'} stale cleanup',
@@ -363,6 +383,7 @@ class PreparationFixture {
       await raw.execute('DELETE FROM $table');
     }
     await backupPreferenceService.clearOnlyNewSinceEpoch();
+    await backupSettings.setBackupRawPhotos(true);
     db.beforeMapping = null;
     db.afterLocalRead = null;
     db.failCleanupBeforeDelete = false;
@@ -381,6 +402,7 @@ class PreparationFixture {
     db.cleanupCalls = 0;
     db.mappingCalls = 0;
     db.trackedMappings = 0;
+    db.rawLookupIDs.clear();
     db.claimedQueryMs = 0;
     final watch = Stopwatch()..start();
     await service.syncDeviceCollectionFilesForUpload();
@@ -400,11 +422,12 @@ class PreparationFixture {
     int? uploaded,
     int? collection,
     int created = 100,
+    String extension = 'jpg',
   }) => raw.execute(
     '''INSERT INTO files
     (local_id,owner_id,uploaded_file_id,collection_id,title,file_type,creation_time,modification_time)
     VALUES (?,?,?,?,?,0,?,100)''',
-    [id, owner, uploaded, collection, '$id.jpg', created],
+    [id, owner, uploaded, collection, '$id.$extension', created],
   );
 
   Future<void> folder(
@@ -453,6 +476,7 @@ class PreparationDatabase extends Fake implements FilesDB {
   int cleanupCalls = 0;
   int mappingCalls = 0;
   int trackedMappings = 0;
+  final rawLookupIDs = <String>[];
   bool failCleanupBeforeDelete = false;
   bool failCleanupOnce = false;
   Future<void> Function(int, Set<String>)? beforeMapping;
@@ -506,6 +530,12 @@ class PreparationDatabase extends Fake implements FilesDB {
   @override
   Future<Set<String>> getAllLocalIDsNewerThan(int time) =>
       real.getAllLocalIDsNewerThan(time);
+  @override
+  Future<Set<String>> getRawImageLocalIDs(Set<String> localIDs) {
+    rawLookupIDs.addAll(localIDs);
+    return real.getRawImageLocalIDs(localIDs);
+  }
+
   @override
   Future<List<EnteFile>> getLocalFiles(
     List<String> ids, {

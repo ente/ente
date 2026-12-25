@@ -136,7 +136,7 @@ class SettingsSearchRegistry {
           icon: HugeIcons.strokeRoundedSettings01,
           routeBuilder: (_) => const BackupSettingsPage(),
           isSubPage: true,
-          keywords: ["mobile data", "videos", "only new", "resumable"],
+          keywords: ["mobile data", "videos", "raw", "only new", "resumable"],
         ),
         SettingsSearchItem(
           title: l10n.backupOverMobileData,
@@ -155,6 +155,15 @@ class SettingsSearchRegistry {
           routeBuilder: (_) => const BackupSettingsPage(),
           isSubPage: true,
           keywords: ["videos", "movies", "backup video"],
+        ),
+        SettingsSearchItem(
+          title: l10n.backupRawPhotos,
+          subtitle: l10n.backupSettings,
+          sectionPath: "${l10n.backup} > ${l10n.backupSettings}",
+          icon: HugeIcons.strokeRoundedImage02,
+          routeBuilder: (_) => const BackupSettingsPage(),
+          isSubPage: true,
+          keywords: ["raw", "dng", "backup raw", "raw photos"],
         ),
         SettingsSearchItem(
           title: l10n.backupOnlyNewPhotos,

@@ -1,0 +1,1 @@
+- Turn off "Backup RAW photos" in backup settings to leave RAW photos out of automatic backup.

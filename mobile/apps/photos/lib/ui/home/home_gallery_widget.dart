@@ -25,6 +25,7 @@ import 'package:photos/ui/viewer/gallery/gallery.dart';
 import "package:photos/ui/viewer/gallery/state/gallery_boundaries_provider.dart";
 import "package:photos/ui/viewer/gallery/state/gallery_files_inherited_widget.dart";
 import "package:photos/ui/viewer/gallery/state/selection_state.dart";
+import "package:photos/utils/image_util.dart";
 
 class HomeGalleryWidget extends StatefulWidget {
   final Widget? header;
@@ -93,6 +94,11 @@ class _HomeGalleryWidgetState extends State<HomeGalleryWidget> {
         if (onlyNewSince != null) {
           candidates = candidates
               .where((file) => file.creationTime! >= onlyNewSince)
+              .toList(growable: false);
+        }
+        if (!backupSettings.shouldBackupRawPhotos()) {
+          candidates = candidates
+              .where((file) => !isRawImageName(file.displayName))
               .toList(growable: false);
         }
         final localIDs = candidates.map((file) => file.localID!).toSet();

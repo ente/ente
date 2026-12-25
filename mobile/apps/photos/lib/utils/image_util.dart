@@ -14,7 +14,7 @@ import "package:photos/module/metadata/exif.dart" show getExif;
 
 final _logger = Logger("ImageUtil");
 
-const Set<String> _rawImageExtensions = {
+const Set<String> rawImageExtensions = {
   'arw', // Sony
   'cr2', 'cr3', // Canon
   'nef', 'nrw', // Nikon
@@ -36,7 +36,9 @@ const Set<String> _rawImageExtensions = {
 };
 
 bool isRawImageExtension(String extension) =>
-    _rawImageExtensions.contains(extension.toLowerCase());
+    rawImageExtensions.contains(extension.toLowerCase());
+
+bool isRawImageName(String name) => isRawImageExtension(name.split('.').last);
 
 Future<Size> getImageSize(ImageProvider imageProvider) {
   final completer = Completer<Size>();
