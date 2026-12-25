@@ -1,6 +1,8 @@
+import { uploadManager } from "@/services/upload-manager";
 import { ImageAdd02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, Stack, Typography } from "@mui/material";
+import { isDesktop } from "ente-base/app";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { t } from "i18next";
 
@@ -66,6 +68,9 @@ export function AlbumEmptyState({ onAddPhotos }: { onAddPhotos?: () => void }) {
                 {onAddPhotos && (
                     <FocusVisibleButton
                         color="secondary"
+                        disabled={
+                            isDesktop && uploadManager.isUploadInProgress()
+                        }
                         onClick={onAddPhotos}
                         startIcon={
                             <HugeiconsIcon

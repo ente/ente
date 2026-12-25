@@ -1,0 +1,1 @@
+- Disabled "Add photos" in empty albums while an upload is in progress.
