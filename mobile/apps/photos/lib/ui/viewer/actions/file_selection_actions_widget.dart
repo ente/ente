@@ -58,6 +58,7 @@ import 'package:photos/utils/delete_file_util.dart';
 import "package:photos/utils/dialog_util.dart";
 import 'package:photos/utils/magic_util.dart';
 import "package:photos/utils/share_util.dart";
+import "package:share_plus/share_plus.dart" show ShareResultStatus;
 
 class FileSelectionActionsWidget extends StatefulWidget {
   final GalleryType type;
@@ -1011,6 +1012,7 @@ class _FileSelectionActionsWidgetState
       );
       return;
     }
+    final skipped = split.skippedFilesMessage(context.strings);
     final dialog = createProgressDialog(
       context,
       context.strings.creatingLink,
@@ -1034,8 +1036,11 @@ class _FileSelectionActionsWidgetState
     }
     await dialog.hide();
     if (!mounted) return;
-    await _sendLink();
+    final didShare = await _sendLink();
     if (!mounted) return;
+    if (didShare && skipped.isNotEmpty) {
+      showToast(context, skipped);
+    }
     widget.selectedFiles.clearAll();
     setState(() => {});
   }
@@ -1167,18 +1172,17 @@ class _FileSelectionActionsWidgetState
     }
   }
 
-  Future<void> _sendLink() async {
-    if (_cachedCollectionForSharedLink != null) {
-      final String url = CollectionsService.instance.getPublicUrl(
-        _cachedCollectionForSharedLink!,
-      );
-      unawaited(Clipboard.setData(ClipboardData(text: url)));
-      await shareLinkWithDescription(
-        url,
-        context: context,
-        key: sendLinkButtonKey,
-      );
-    }
+  Future<bool> _sendLink() async {
+    final collection = _cachedCollectionForSharedLink;
+    if (collection == null) return false;
+    final url = CollectionsService.instance.getPublicUrl(collection);
+    unawaited(Clipboard.setData(ClipboardData(text: url)));
+    final result = await shareLinkWithDescription(
+      url,
+      context: context,
+      key: sendLinkButtonKey,
+    );
+    return result.status == ShareResultStatus.success;
   }
 
   void _restore() {
