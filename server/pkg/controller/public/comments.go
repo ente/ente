@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/ente/museum/ente"
@@ -170,10 +172,18 @@ func (c *CommentsController) Participants(ctx context.Context, collectionID int6
 		ids[id] = struct{}{}
 	}
 	participants := make([]participant, 0, len(ids))
+	if len(ids) == 0 {
+		return participants, nil
+	}
+	users, batchErr := c.UserRepo.GetActiveUsersForIds(slices.Collect(maps.Keys(ids)))
 	for id := range ids {
-		user, err := c.UserRepo.GetUserByIDInternal(id)
-		if err != nil {
-			continue
+		user := users[id]
+		if batchErr != nil || user == nil {
+			fallback, err := c.UserRepo.GetUserByIDInternal(id)
+			if err != nil {
+				continue
+			}
+			user = &fallback
 		}
 		participants = append(participants, participant{
 			UserID:      id,
