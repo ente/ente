@@ -118,6 +118,7 @@ class _LoginPasswordVerificationPageState
       }
 
       if (e == const AccountsError.keyDerivation()) {
+        _logger.severe('Password verification failed', e, s);
         final result = await showAlertBottomSheet<bool>(
           context,
           title: context.strings.recreatePasswordTitle,

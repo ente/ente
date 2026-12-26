@@ -53,7 +53,6 @@ import "package:photos/services/people_home_widget_service.dart";
 import "package:photos/services/sync/diff_fetcher.dart";
 import "package:photos/services/sync/local_sync_service.dart";
 import "package:photos/services/sync/remote_sync_service.dart";
-import "package:photos/services/update_service.dart";
 import "package:photos/states/user_details_state.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/account/recovery_key_page.dart";
@@ -72,7 +71,6 @@ import "package:photos/ui/home/home_gallery_widget.dart";
 import "package:photos/ui/home/landing_page_widget.dart";
 import "package:photos/ui/home/loading_photos_widget.dart";
 import "package:photos/ui/notification/toast.dart";
-import "package:photos/ui/notification/update/change_log_page.dart";
 import "package:photos/ui/rewind/entry/rewind_entry.dart";
 import "package:photos/ui/rituals/ritual_camera_page.dart";
 import "package:photos/ui/rituals/ritual_page.dart";
@@ -122,7 +120,6 @@ class _HomeWidgetState extends State<HomeWidget> {
   bool _personSyncTriggered = false;
   bool _collectionsSyncTriggered = false;
   bool _isLoadingPhotosOpen = false;
-  bool _isShowingChangeLog = false;
   bool _startWithoutAccount = localSettings.isLocalGalleryOnboardingPending;
   final isOnSearchTabNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _isAlbumsSearchActiveNotifier = ValueNotifier<bool>(
@@ -273,7 +270,6 @@ class _HomeWidgetState extends State<HomeWidget> {
                 ),
               );
             });
-            _scheduleChangeLogCheck(delay: const Duration(milliseconds: 250));
           }
         });
     _firstImportEvent = Bus.instance.on<SyncStatusUpdate>().listen((
@@ -317,7 +313,6 @@ class _HomeWidgetState extends State<HomeWidget> {
     _initDeepLinkSubscriptionForPublicAlbums();
 
     _initMediaShareSubscription();
-    _scheduleChangeLogCheck(delay: const Duration(seconds: 1));
 
     if (Platform.isAndroid &&
         !localSettings.hasConfiguredInAppLinkPermissions() &&
@@ -365,16 +360,6 @@ class _HomeWidgetState extends State<HomeWidget> {
     await AlbumHomeWidgetService.instance.checkPendingAlbumsSync();
     await PeopleHomeWidgetService.instance.checkPendingPeopleSync();
     await MemoryHomeWidgetService.instance.checkPendingMemorySync();
-  }
-
-  void _scheduleChangeLogCheck({required Duration delay}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(delay, () {
-        if (mounted) {
-          showChangeLog(context);
-        }
-      });
-    });
   }
 
   final Map<Uri, (bool, int)> _linkedPublicAlbums = {};
@@ -1291,32 +1276,6 @@ class _HomeWidgetState extends State<HomeWidget> {
       return;
     }
     UserService.instance.verifyEmail(context, ott);
-  }
-
-  Future<void> showChangeLog(BuildContext context) async {
-    if (_isShowingChangeLog || !mounted) {
-      return;
-    }
-    _isShowingChangeLog = true;
-    try {
-      final action = await updateService.getChangeLogAction(
-        locale: Localizations.localeOf(context),
-        isLocalGallery: isLocalGalleryMode,
-        isSignedIn: Configuration.instance.isLoggedIn(),
-      );
-      if (!mounted || action == ChangeLogAction.skip) {
-        return;
-      }
-      if (action == ChangeLogAction.consumeWithoutShowing) {
-        updateService.hideChangeLog().ignore();
-        return;
-      }
-      if (!context.mounted) return;
-      updateService.hideChangeLog().ignore();
-      await showChangeLogPage(context);
-    } finally {
-      _isShowingChangeLog = false;
-    }
   }
 
   void _onDidReceiveNotificationResponse(

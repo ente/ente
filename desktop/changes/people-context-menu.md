@@ -1,1 +1,0 @@
-- Added a right-click menu for people with quick actions such as Ignore.
