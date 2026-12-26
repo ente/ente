@@ -11,7 +11,7 @@ import {
     tryParseTakeoutMetadataJSON,
     tryParseXMPSidecar,
 } from "ente-gallery/services/upload/metadata-json";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const dateCases = [
     ["Screenshot_20220807-195908_Firefox", "2022-08-07 19:59:08"],
@@ -34,7 +34,6 @@ const dateCases = [
 ] as const;
 
 const epochMicrosecondCases = [
-    ["20170923_220934000_iOS.jpg", "2017-09-23 22:09:34"],
     ["IMG - 3613 2024-06-29.heic", "2024-06-29 00:00:00"],
     ["IMG - 3613 2024.06.29.heic", "2024-06-29 00:00:00"],
     ["IMG - 3613 2024-06-29 09:50:00.heic", "2024-06-29 09:50:00"],
@@ -154,6 +153,35 @@ describe("upload filename metadata", () => {
             expect(
                 formatLocalDateTime(new Date(epochMicroseconds / 1000)),
             ).toBe(expected);
+        },
+    );
+
+    describe.each(["UTC", "Australia/Sydney", "America/New_York"])(
+        "_iOS names in %s",
+        (timeZone) => {
+            beforeEach(() => void vi.stubEnv("TZ", timeZone));
+            afterEach(() => void vi.unstubAllEnvs());
+
+            test.each([
+                ["20220401_084650000_iOS.jpg", "2022-04-01T08:46:50.000Z"],
+                // These local times are skipped by daylight saving in Sydney
+                // and New York.
+                ["20221002_023000000_iOS.jpg", "2022-10-02T02:30:00.000Z"],
+                ["20220313_023000000_iOS.heic", "2022-03-13T02:30:00.000Z"],
+            ])("parses %s as UTC", (fileName, expected) => {
+                expect(tryParseEpochMicrosecondsFromFileName(fileName)).toBe(
+                    Date.parse(expected) * 1000,
+                );
+            });
+
+            test.each([
+                "20220230_084650000_iOS.jpg",
+                "19700101_000001000_iOS.jpg",
+            ])("does not parse %s", (fileName) => {
+                expect(
+                    tryParseEpochMicrosecondsFromFileName(fileName),
+                ).toBeUndefined();
+            });
         },
     );
 
