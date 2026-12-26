@@ -52,6 +52,7 @@ impl From<Error> for AccountsError {
             Error::TwoFactorRecoveryNotConfigured => Self::TwoFactorRecoveryNotConfigured,
             Error::InsufficientMemory
             | Error::Crypto(ente_core::crypto::Error::KeyDerivationFailed)
+            | Error::Crypto(ente_core::crypto::Error::Argon2(_))
             | Error::Crypto(ente_core::crypto::Error::InvalidKeyDerivationParams(_)) => {
                 Self::KeyDerivation
             }

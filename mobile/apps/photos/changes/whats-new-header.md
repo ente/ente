@@ -1,0 +1,1 @@
+- Tap "What's new" in the home screen's app bar to see what changed after an update. It no longer opens on its own.

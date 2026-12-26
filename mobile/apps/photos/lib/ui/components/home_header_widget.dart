@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import "package:photos/service_locator.dart";
 import "package:photos/ui/common/backup_flow_helper.dart";
 import 'package:photos/ui/components/buttons/icon_button_widget.dart';
+import "package:photos/ui/home/whats_new_header.dart";
 
 class HomeHeaderWidget extends StatefulWidget {
   final Widget centerWidget;
@@ -33,9 +34,11 @@ class _HomeHeaderWidgetState extends State<HomeHeaderWidget> {
           ],
         ),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: widget.centerWidget,
+          child: WhatsNewHeader(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: widget.centerWidget,
+            ),
           ),
         ),
         showAddAlbumAction

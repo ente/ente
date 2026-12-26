@@ -85,7 +85,7 @@ pub struct Rational {
 
 impl Rational {
     pub fn as_f64(self) -> Option<f64> {
-        (self.denominator != 0).then(|| self.numerator as f64 / self.denominator as f64)
+        (self.denominator != 0).then_some(self.numerator as f64 / self.denominator as f64)
     }
 }
 
