@@ -1,0 +1,3 @@
+- On Home and in search results, Delete now skips photos shared with you.
+- Edit time now skips photos shared with you, even in albums you own.
+- Actions like Move to album now show how many files were skipped and why.
