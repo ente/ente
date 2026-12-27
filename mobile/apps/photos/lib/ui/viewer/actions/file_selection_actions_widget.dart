@@ -618,7 +618,7 @@ class _FileSelectionActionsWidgetState
       context: context,
       builder: materialSheetBuilder(
         context,
-        UpdateLocationDataWidget(widget.selectedFiles.files.toList()),
+        UpdateLocationDataWidget(split.ownedByCurrentUser),
       ),
     );
     if (didEdit == true && skipped.isNotEmpty && mounted) {

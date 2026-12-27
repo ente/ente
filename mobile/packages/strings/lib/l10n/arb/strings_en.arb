@@ -4497,7 +4497,7 @@
   },
   "skip": "Skip",
   "skippedFiles": "Skipped files",
-  "skippedNotBackedUpItems": "{count, plural, one{1 file not backed up yet was skipped.} other{{count} files not backed up yet were skipped.}}",
+  "skippedNotBackedUpItems": "{count, plural, one{{count} file not backed up yet was skipped.} other{{count} files not backed up yet were skipped.}}",
   "@skippedNotBackedUpItems": {
     "placeholders": {
       "count": {
@@ -4505,7 +4505,7 @@
       }
     }
   },
-  "skippedSharedItems": "{count, plural, one{1 file shared with you was skipped.} other{{count} files shared with you were skipped.}}",
+  "skippedSharedItems": "{count, plural, one{{count} file shared with you was skipped.} other{{count} files shared with you were skipped.}}",
   "@skippedSharedItems": {
     "placeholders": {
       "count": {
