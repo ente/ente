@@ -18,7 +18,7 @@ Future<void> showShareRequestSheet(
   if (decision == null) return;
   final (accept, autoAcceptFuture) = decision;
 
-  Future<void> submit() async {
+  while (true) {
     if (!context.mounted) return;
     final dialog = createProgressDialog(context, strings.pleaseWait);
     await dialog.show();
@@ -31,19 +31,15 @@ Future<void> showShareRequestSheet(
       await dialog.hide();
     }
     if (!context.mounted) return;
-    await showErrorBottomSheetComponent<void>(
+    final retry = await showErrorBottomSheetComponent<bool>(
       context: context,
       title: strings.error,
       message: strings.somethingWentWrongMessage,
       actionLabel: strings.retry,
-      onActionTap: () {
-        Navigator.of(context).pop();
-        return submit();
-      },
+      onActionTap: () => Navigator.of(context).pop(true),
     );
+    if (retry != true) return;
   }
-
-  await submit();
 }
 
 class _ShareRequestSheet extends StatefulWidget {

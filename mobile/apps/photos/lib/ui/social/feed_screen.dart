@@ -627,6 +627,7 @@ class _FeedScreenState extends State<FeedScreen> {
                   if (row < requests.length) {
                     final request = requests[row];
                     return ShareRequestItem(
+                      key: ValueKey(request.collectionID),
                       request: request,
                       onTap: () => _openShareRequest(request),
                     );
