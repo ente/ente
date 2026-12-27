@@ -42,7 +42,7 @@ export const ShareRequestRow = ({
             await respondToCollectionShareRequest(
                 share,
                 decision,
-                autoAcceptFuture,
+                decision === "accept" && autoAcceptFuture,
             );
             onResponded();
         };
@@ -53,7 +53,16 @@ export const ShareRequestRow = ({
                 <Stack sx={{ gap: 2, overflowWrap: "anywhere" }}>
                     {t("share_request_message", { email, album })}
                     <FormControlLabel
-                        sx={{ m: 0, textAlign: "start", color: "text.base" }}
+                        sx={{
+                            m: 0,
+                            textAlign: "start",
+                            color: "text.base",
+                            '[aria-busy="true"] &': {
+                                interactivity: "inert",
+                                pointerEvents: "none",
+                                color: "text.muted",
+                            },
+                        }}
                         control={
                             <Checkbox
                                 size="small"
@@ -95,8 +104,9 @@ export const ShareRequestRow = ({
                 }}
             >
                 <FeedActivityIcon type="shareRequest" />
-                <Stack sx={{ flex: 1, minWidth: 0, gap: 0.5 }}>
+                <Stack component="span" sx={{ flex: 1, minWidth: 0, gap: 0.5 }}>
                     <Avatar
+                        component="span"
                         alt=""
                         src={avatarURL}
                         sx={{
@@ -135,8 +145,10 @@ export const ShareRequestRow = ({
                     >
                         <Trans
                             i18nKey="feed_share_request"
-                            values={{ album }}
-                            components={{ strong: <strong /> }}
+                            components={{
+                                strong: <strong />,
+                                album: <>{album}</>,
+                            }}
                         />
                     </Typography>
                 </Stack>

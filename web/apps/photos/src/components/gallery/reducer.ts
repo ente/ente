@@ -24,6 +24,7 @@ import {
     isArchivedCollection,
     isDefaultHiddenCollection,
     isHiddenCollection,
+    sharedFavoritesName,
     type PendingCollectionShare,
 } from "ente-new/photos/services/collection";
 import {
@@ -1035,12 +1036,7 @@ const createCollectionSummaries = (
 
         if (type == "sharedIncoming" && collectionType == "favorites") {
             // TODO: Use the person name when avail
-            const initial = collection.owner.email?.at(0)?.toUpperCase();
-            if (initial) {
-                name = t("person_favorites", { name: initial });
-            } else {
-                name = t("shared_favorites");
-            }
+            name = sharedFavoritesName(collection.owner.email);
         }
 
         const collectionFiles = filesByCollection.get(collection.id);

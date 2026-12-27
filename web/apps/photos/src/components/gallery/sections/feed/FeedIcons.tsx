@@ -18,6 +18,7 @@ export const FeedActivityIcon = ({
     const commentLike = type === "commentLike" || type === "replyLike";
     return (
         <Box
+            component="span"
             aria-hidden
             sx={{
                 width: 32,
@@ -49,6 +50,7 @@ export const FeedActivityIcon = ({
             />
             {commentLike && (
                 <Box
+                    component="span"
                     sx={{
                         position: "absolute",
                         right: 3,

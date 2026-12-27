@@ -18,6 +18,10 @@ import {
     initialGalleryState,
 } from "../src/components/gallery/reducer";
 
+vi.mock("i18next", () => ({
+    t: (key: string, options?: { name: string }) =>
+        key == "person_favorites" ? `${options?.name}'s favorites` : key,
+}));
 vi.mock("ente-base/crypto", () => import("ente-base/crypto/libsodium"));
 vi.mock("ente-base/http", () => ({
     authenticatedRequestHeaders: () => Promise.resolve({}),
@@ -100,6 +104,29 @@ test("an empty collection diff can include separate invitations from one sender"
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(saveCollections).not.toHaveBeenCalled();
     expect(saveCollectionsUpdationTime).not.toHaveBeenCalled();
+});
+
+test("shared Favorites use the owner's initial, not the inviting admin's", async () => {
+    const favorites = {
+        ...album,
+        type: "favorites",
+        name: "Favorites",
+        invitedBy,
+    };
+    fetchMock.mockResolvedValueOnce(
+        Response.json({
+            collections: [],
+            pendingShares: [
+                favorites,
+                { ...favorites, id: 11, owner: { id: 4 } },
+            ],
+        }),
+    );
+
+    expect((await pullCollections(true)).pendingShares).toEqual([
+        { collectionID: 10, albumName: "O's favorites", invitedBy },
+        { collectionID: 11, albumName: "shared_favorites", invitedBy },
+    ]);
 });
 
 test("a bad invitation does not block regular album sync", async () => {

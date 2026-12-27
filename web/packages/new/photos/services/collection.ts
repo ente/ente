@@ -43,6 +43,7 @@ import {
     type Session,
 } from "ente-photos-wasm";
 import { batch, splitByPredicate } from "ente-utils/array";
+import { t } from "i18next";
 import { z } from "zod";
 import { batched, type UpdateMagicMetadataRequest } from "./file";
 import {
@@ -334,10 +335,13 @@ const decryptPendingShares = async (shares: unknown[]) => {
     for (const share of shares) {
         try {
             const remote = RemotePendingShare.parse(share);
-            const { id, name } = await decryptRemoteKeyAndCollection(remote);
+            const album = await decryptRemoteKeyAndCollection(remote);
             pending.push({
-                collectionID: id,
-                albumName: name,
+                collectionID: album.id,
+                albumName:
+                    album.type == "favorites"
+                        ? sharedFavoritesName(album.owner.email)
+                        : album.name,
                 invitedBy: remote.invitedBy,
             });
         } catch (e) {
@@ -473,6 +477,13 @@ export const collectionUserFacingName = (collection: Collection) =>
     isDefaultHiddenCollection(collection)
         ? defaultHiddenCollectionUserFacingName
         : collection.name;
+
+export const sharedFavoritesName = (ownerEmail?: string) => {
+    const initial = ownerEmail?.at(0)?.toUpperCase();
+    return initial
+        ? t("person_favorites", { name: initial })
+        : t("shared_favorites");
+};
 
 interface CollectionFileItem {
     id: number;
