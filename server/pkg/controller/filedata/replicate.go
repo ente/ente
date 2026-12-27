@@ -139,7 +139,9 @@ func (c *Controller) replicateRowData(ctx context.Context, row filedata.Row) err
 					return stacktrace.Propagate(err, "error replicating video objects")
 				}
 			}
-			return c.Repo.MoveBetweenBuckets(row, bucketID, fileDataRepo.InflightRepColumn, fileDataRepo.ReplicationColumn)
+			if err := c.Repo.MoveBetweenBuckets(row, bucketID, fileDataRepo.InflightRepColumn, fileDataRepo.ReplicationColumn); err != nil {
+				return stacktrace.Propagate(err, "error moving bucket %s to replicated", bucketID)
+			}
 		}
 	} else {
 		log.Infof("No replication pending for file %d and type %s", row.FileID, string(row.Type))
