@@ -1293,7 +1293,7 @@
     "feed_and_others_one": "and {{count}} other",
     "feed_and_others_other": "and {{count}} others",
     "feed_shared_album": "shared <strong>{{album}}</strong> with you",
-    "feed_share_request": "wants to share the album <strong>“<album/>”</strong>",
+    "feed_share_request": "wants to share the album <strong>“{{album}}”</strong>",
     "approve_request_question": "Approve request?",
     "share_request_message": "{{email}} wants to share the album “{{album}}”.",
     "accept_future_albums_from": "Auto-accept future albums from {{email}}",

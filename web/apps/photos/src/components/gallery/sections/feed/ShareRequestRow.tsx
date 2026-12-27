@@ -145,6 +145,7 @@ export const ShareRequestRow = ({
                     >
                         <Trans
                             i18nKey="feed_share_request"
+                            values={{ album: "<album/>" }}
                             components={{
                                 strong: <strong />,
                                 album: <>{album}</>,
