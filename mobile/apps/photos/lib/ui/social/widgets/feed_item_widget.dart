@@ -17,6 +17,8 @@ import "package:photos/ui/social/widgets/resolved_social_user_name.dart";
 import "package:photos/ui/social/widgets/shared_photos_grid.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 
+const _albumNamePlaceholder = "\uFFFC";
+
 class FeedItemWidget extends StatelessWidget {
   final FeedItem feedItem;
   final String heroTagPrefix;
@@ -252,17 +254,22 @@ class ShareRequestItem extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Text(
-                    request.inviter.email,
-                    style: TextStyles.bodyBold.copyWith(color: colors.textBase),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ResolvedSocialUserName(
+                    user: request.inviter,
+                    builder: (context, name) => Text(
+                      name,
+                      style: TextStyles.bodyBold.copyWith(
+                        color: colors.textBase,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(height: Spacing.sm),
                   Text.rich(
                     _FeedTextContent._buildAlbumNameHighlightedSpan(
                       fullText: context.strings.shareRequestInvitation(
-                        albumName: request.albumName,
+                        albumName: _albumNamePlaceholder,
                       ),
                       albumName: request.albumName,
                       baseStyle: TextStyles.mini.copyWith(
@@ -675,7 +682,7 @@ class _FeedTextContent extends StatelessWidget {
       case FeedItemType.sharedCollection:
         final albumName = feedItem.collectionName ?? l10n.albums;
         return _buildAlbumNameHighlightedSpan(
-          fullText: l10n.sharedAlbumWithYou(albumName: albumName),
+          fullText: l10n.sharedAlbumWithYou(albumName: _albumNamePlaceholder),
           albumName: albumName,
           baseStyle: baseStyle,
         );
@@ -691,8 +698,8 @@ class _FeedTextContent extends StatelessWidget {
     final albumName = feedItem.collectionName ?? l10n.albums;
 
     final fullText = count == 1
-        ? l10n.addedAMemoryTo(albumName: albumName)
-        : l10n.addedNMemoriesTo(count: count, albumName: albumName);
+        ? l10n.addedAMemoryTo(albumName: _albumNamePlaceholder)
+        : l10n.addedNMemoriesTo(count: count, albumName: _albumNamePlaceholder);
     return _buildAlbumNameHighlightedSpan(
       fullText: fullText,
       albumName: albumName,
@@ -705,27 +712,19 @@ class _FeedTextContent extends StatelessWidget {
     required String albumName,
     required TextStyle baseStyle,
   }) {
-    if (albumName.isEmpty) {
-      return TextSpan(text: fullText, style: baseStyle);
+    final parts = fullText.split(_albumNamePlaceholder);
+    if (parts.length != 2) {
+      return TextSpan(text: parts.join(albumName), style: baseStyle);
     }
-
-    final startIndex = fullText.indexOf(albumName);
-    if (startIndex < 0) {
-      return TextSpan(text: fullText, style: baseStyle);
-    }
-
-    final beforeText = fullText.substring(0, startIndex);
-    final afterText = fullText.substring(startIndex + albumName.length);
-
     return TextSpan(
       style: baseStyle,
       children: [
-        if (beforeText.isNotEmpty) TextSpan(text: beforeText),
+        TextSpan(text: parts.first),
         TextSpan(
           text: albumName,
           style: baseStyle.copyWith(fontWeight: FontWeight.w700),
         ),
-        if (afterText.isNotEmpty) TextSpan(text: afterText),
+        TextSpan(text: parts.last),
       ],
     );
   }

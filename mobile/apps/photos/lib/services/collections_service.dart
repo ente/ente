@@ -100,6 +100,7 @@ class CollectionsService {
   final Map<int, int> _countCache = <int, int>{};
 
   int _shareRequestGeneration = 0;
+  int _lastAppliedShareRequestGeneration = 0;
   final _pendingShareRequests = ValueNotifier<List<PendingShareRequest>>(
     const [],
   );
@@ -174,9 +175,11 @@ class CollectionsService {
     int? generation,
   }) {
     if (requests == null) return;
-    if (generation != null && generation != _shareRequestGeneration) return;
-    _shareRequestGeneration++;
-    _pendingShareRequests.value = List.unmodifiable(requests);
+    generation ??= beginShareRequestRefresh();
+    if (generation <= _lastAppliedShareRequestGeneration) return;
+    final next = List<PendingShareRequest>.unmodifiable(requests);
+    _lastAppliedShareRequestGeneration = generation;
+    _pendingShareRequests.value = next.isEmpty ? const [] : next;
   }
 
   @visibleForTesting
@@ -202,8 +205,7 @@ class CollectionsService {
   }
 
   void clearPendingShareRequests() {
-    _shareRequestGeneration++;
-    _pendingShareRequests.value = const [];
+    replacePendingShareRequests(const []);
   }
 
   Future<void> sync() async {

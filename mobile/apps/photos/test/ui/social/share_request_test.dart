@@ -62,7 +62,7 @@ void main() {
   });
 
   final request = (
-    inviter: User(id: 2, email: "ivy@example.com"),
+    inviter: User(id: 2, email: "ivy@example.com", label: "Ivy"),
     collectionID: 10,
     albumName: "Camping",
   );
@@ -112,6 +112,27 @@ void main() {
     expect(find.byType(RefreshProgressIndicator), findsNothing);
   });
 
+  testWidgets("Feed highlights the album name even when it repeats a word", (
+    tester,
+  ) async {
+    final service = CollectionsService.instance;
+    addTearDown(service.clearPendingShareRequests);
+    service.replacePendingShareRequests([
+      (inviter: request.inviter, collectionID: 10, albumName: "album"),
+    ]);
+    await tester.pumpWidget(_app(const FeedScreen()));
+    await tester.pumpAndSettle();
+
+    const text = "wants to share the album “album”";
+    final span = tester
+        .widget<RichText>(find.text(text, findRichText: true))
+        .text;
+    final title = span.getSpanForPosition(
+      TextPosition(offset: text.lastIndexOf("album")),
+    );
+    expect(title?.style?.fontWeight, FontWeight.w700);
+  });
+
   testWidgets(
     "Feed can approve and reject separate albums from the same sender",
     (tester) async {
@@ -138,6 +159,7 @@ void main() {
         findRichText: true,
       );
       expect(find.byTooltip("Review"), findsNWidgets(2));
+      expect(find.text("Ivy"), findsNWidgets(2));
       expect(hiking, findsOneWidget);
       await tester.tap(camping);
       await tester.pumpAndSettle();
@@ -219,6 +241,31 @@ void main() {
     await tap(tester, find.byType(CheckboxComponent));
     await tap(tester, find.text("Reject"));
     expect(calls, [(false, false)]);
+  });
+
+  testWidgets("the sheet waits for a retry to finish", (tester) async {
+    await tester.pumpWidget(_app(const SizedBox.shrink()));
+    final retry = Completer<void>();
+    var finished = false;
+    final result = showShareRequestSheet(
+      tester.element(find.byType(Scaffold)),
+      request: request,
+      onRespond: (accept, future) async {
+        calls.add((accept, future));
+        if (calls.length == 1) throw Exception("offline");
+        await retry.future;
+      },
+    ).whenComplete(() => finished = true);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text("Approve"));
+    await tester.tap(find.text("Retry"));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, [(true, false), (true, false)]);
+    expect(finished, isFalse);
+    retry.complete();
+    await tester.pumpAndSettle();
+    await result;
   });
 
   testWidgets("Retry preserves the album decision and opt-in", (tester) async {

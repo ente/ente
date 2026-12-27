@@ -25,6 +25,41 @@ void main() {
       expect(requests.value, isEmpty);
     });
 
+    test("empty refreshes invalidate older results without notifying", () {
+      var notifications = 0;
+      void onChange() => notifications++;
+      requests.addListener(onChange);
+      addTearDown(() => requests.removeListener(onChange));
+
+      final earlier = service.beginShareRequestRefresh();
+      service.replacePendingShareRequests([]);
+      service.replacePendingShareRequests([camping], generation: earlier);
+      expect(requests.value, isEmpty);
+      expect(notifications, 0);
+
+      service.replacePendingShareRequests([camping]);
+      service.replacePendingShareRequests([]);
+      service.replacePendingShareRequests([]);
+      expect(notifications, 2);
+    });
+
+    test("a newer refresh without a snapshot keeps the earlier result", () {
+      final first = service.beginShareRequestRefresh();
+      final second = service.beginShareRequestRefresh();
+      service.replacePendingShareRequests(null, generation: second);
+      service.replacePendingShareRequests([camping], generation: first);
+      expect(requests.value, [camping]);
+    });
+
+    test("refreshes can finish in order while both are in flight", () {
+      final first = service.beginShareRequestRefresh();
+      final second = service.beginShareRequestRefresh();
+      service.replacePendingShareRequests([camping], generation: first);
+      expect(requests.value, [camping]);
+      service.replacePendingShareRequests([hiking], generation: second);
+      expect(requests.value, [hiking]);
+    });
+
     test("a slower refresh cannot replace a newer invitation list", () {
       final first = service.beginShareRequestRefresh();
       final second = service.beginShareRequestRefresh();
@@ -35,7 +70,9 @@ void main() {
 
     test("logout clears requests", () {
       service.replacePendingShareRequests([camping]);
+      final refresh = service.beginShareRequestRefresh();
       service.clearPendingShareRequests();
+      service.replacePendingShareRequests([camping], generation: refresh);
       expect(requests.value, isEmpty);
     });
   });
