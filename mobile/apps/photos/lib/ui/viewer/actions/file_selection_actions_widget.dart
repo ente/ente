@@ -686,20 +686,16 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _moveFiles() async {
-    if (split.pendingUploads.isNotEmpty || split.ownedByOtherUsers.isNotEmpty) {
-      widget.selectedFiles.unSelectAll(
-        split.pendingUploads.toSet(),
-        skipNotify: true,
-      );
-      widget.selectedFiles.unSelectAll(
-        split.ownedByOtherUsers.toSet(),
-        skipNotify: true,
-      );
+    final skipped = split.skippedFilesMessage(context.strings);
+    final selectedFiles = widget.selectedFiles;
+    if (split.count != split.ownedByCurrentUser.length) {
+      selectedFiles.replaceSelection(split.ownedByCurrentUser.toSet());
     }
     await showCollectionActionSheet(
       context,
-      selectedFiles: widget.selectedFiles,
+      selectedFiles: selectedFiles,
       actionType: CollectionActionType.moveFiles,
+      skippedFilesMessage: skipped,
     );
   }
 

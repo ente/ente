@@ -82,6 +82,7 @@ Future<void> showCollectionActionSheet(
   CollectionActionType actionType = CollectionActionType.addFiles,
   bool showOptionToCreateNewAlbum = true,
   List<String>? selectedPeople,
+  String skippedFilesMessage = "",
 }) {
   const sheetHeaderHeight = 76.0;
   final filesCount = sharedFiles != null
@@ -119,6 +120,7 @@ Future<void> showCollectionActionSheet(
             actionType: actionType,
             showOptionToCreateNewAlbum: showOptionToCreateNewAlbum,
             selectedPeople: selectedPeople,
+            skippedFilesMessage: skippedFilesMessage,
           ),
         ),
       );
@@ -132,11 +134,13 @@ class CollectionActionSheet extends StatefulWidget {
   final List<String>? selectedPeople;
   final CollectionActionType actionType;
   final bool showOptionToCreateNewAlbum;
+  final String skippedFilesMessage;
   const CollectionActionSheet({
     required this.selectedFiles,
     required this.sharedFiles,
     required this.actionType,
     required this.showOptionToCreateNewAlbum,
+    required this.skippedFilesMessage,
     this.selectedPeople,
     super.key,
   });
@@ -382,6 +386,7 @@ class _CollectionActionSheetState extends State<CollectionActionSheet> {
                             widget.selectedPeople,
                             _searchQuery,
                             shouldShowCreateAlbum,
+                            skippedFilesMessage: widget.skippedFilesMessage,
                             recentCollections: recentCollections,
                             sharedCollections: sharedCollections,
                             enableSelection: _enableSelection,

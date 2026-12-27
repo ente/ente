@@ -37,6 +37,7 @@ class AlbumVerticalListWidget extends StatefulWidget {
   final SelectedFiles? selectedFiles;
   final List<SharedMediaFile>? sharedFiles;
   final String searchQuery;
+  final String skippedFilesMessage;
   final bool shouldShowCreateAlbum;
   final bool enableSelection;
   final List<Collection> selectedCollections;
@@ -53,6 +54,7 @@ class AlbumVerticalListWidget extends StatefulWidget {
     this.searchQuery,
     this.shouldShowCreateAlbum, {
     required this.selectedCollections,
+    required this.skippedFilesMessage,
     this.recentCollections = const [],
     this.sharedCollections = const [],
     this.enableSelection = false,
@@ -354,11 +356,15 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
             collection,
             showProgressDialog: false,
           )) {
-            if (widget.actionType == CollectionActionType.restoreFiles) {
-              if (!context.mounted) return;
+            if (!context.mounted) return;
+            if (widget.skippedFilesMessage.isNotEmpty) {
+              final moved = context.strings.movedSuccessfullyTo(
+                albumName: albumName,
+              );
+              showToast(context, "$moved. ${widget.skippedFilesMessage}");
+            } else if (widget.actionType == CollectionActionType.restoreFiles) {
               showShortToast(context, 'Restored files to album ' + albumName);
             } else {
-              if (!context.mounted) return;
               showShortToast(context, "Album '" + albumName + "' created.");
             }
 
@@ -433,7 +439,11 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
       }
       if (toastMessage.isNotEmpty) {
         if (!context.mounted) return;
-        showShortToast(context, toastMessage);
+        if (widget.skippedFilesMessage.isNotEmpty) {
+          showToast(context, "$toastMessage. ${widget.skippedFilesMessage}");
+        } else {
+          showShortToast(context, toastMessage);
+        }
       }
       if (shouldNavigateToCollection) {
         if (!context.mounted) return;
