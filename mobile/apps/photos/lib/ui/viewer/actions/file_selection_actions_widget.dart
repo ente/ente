@@ -1001,7 +1001,8 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _onSendLinkTapped() async {
-    if (split.ownedByCurrentUser.isEmpty) {
+    final filesToShare = split.ownedByCurrentUser;
+    if (filesToShare.isEmpty) {
       showShortToast(
         context,
         context.strings.canOnlyCreateLinkForFilesOwnedByYou,
@@ -1020,7 +1021,7 @@ class _FileSelectionActionsWidgetState
       return;
     }
     _cachedCollectionForSharedLink ??= await collectionActions
-        .createSharedCollectionLink(context, split.ownedByCurrentUser);
+        .createSharedCollectionLink(context, filesToShare);
 
     if (!mounted) {
       await dialog.hide();
