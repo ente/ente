@@ -57,17 +57,34 @@ func TestResolveViewerEnforcesTokenAppPolicy(t *testing.T) {
 	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
 	space, err := testCreateSpace(ctx, repos, aliceID, "alice", "alice-space-key", "alice-public", "alice-secret", "alice-secret-nonce", "alice-profile")
 	require.NoError(t, err)
-	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-token", "127.0.0.1", "space-test"))
-	ginCtx := newPublicSpaceContext()
-	ginCtx.Request.Header.Set("X-Auth-Token", "alice-token")
-	ginCtx.Request.Header.Set("X-Client-Package", "io.ente.space.web")
-	ginCtx.Request.Header.Set("X-Auth-User-ID", "999999")
+	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Space, "alice-space-token", "127.0.0.1", "space-test"))
+	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-photos-token", "127.0.0.1", "space-test"))
 
-	resp, err := module.Spaces.GetProfile(ginCtx, models.GetSpaceProfileRequest{SpaceID: space.SpaceID})
+	for _, tc := range []struct {
+		token         string
+		clientPackage string
+	}{
+		{"alice-space-token", "io.ente.space.web"},
+		{"alice-photos-token", "io.ente.photos"},
+	} {
+		ginCtx := newPublicSpaceContext()
+		ginCtx.Request.Header.Set("X-Auth-Token", tc.token)
+		ginCtx.Request.Header.Set("X-Client-Package", tc.clientPackage)
+		ginCtx.Request.Header.Set("X-Auth-User-ID", "999999")
 
-	require.NoError(t, err)
-	require.NotNil(t, resp)
-	require.Equal(t, space.SpaceID, resp.SpaceID)
+		resp, err := module.Spaces.GetProfile(ginCtx, models.GetSpaceProfileRequest{SpaceID: space.SpaceID})
+
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+		require.Equal(t, space.SpaceID, resp.SpaceID)
+	}
+
+	mismatchedCtx := newPublicSpaceContext()
+	mismatchedCtx.Request.Header.Set("X-Auth-Token", "alice-photos-token")
+	mismatchedCtx.Request.Header.Set("X-Client-Package", "io.ente.space.web")
+	resp, err := module.Spaces.GetProfile(mismatchedCtx, models.GetSpaceProfileRequest{SpaceID: space.SpaceID})
+	require.Nil(t, resp)
+	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
 
 	for _, app := range []ente.App{ente.Auth, ente.Locker} {
 		token := "alice-" + string(app) + "-token"

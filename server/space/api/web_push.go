@@ -3,6 +3,7 @@ package api
 import (
 	"strings"
 
+	"github.com/ente/museum/ente"
 	"github.com/ente/museum/space/controller"
 	"github.com/ente/museum/space/models"
 	"github.com/gin-gonic/gin"
@@ -14,21 +15,29 @@ func (h *Handlers) GetWebPushVAPIDKey(c *gin.Context) {
 }
 
 func (h *Handlers) UpsertWebPushSubscription(c *gin.Context) {
+	sessionToken := strings.TrimSpace(c.GetHeader(controller.SpaceBrowserSessionTokenHeader))
+	if sessionToken == "" {
+		respondJSON(c, nil, ente.NewPermissionDeniedError("space browser session is required"))
+		return
+	}
 	var req models.SpaceWebPushSubscriptionRequest
 	if !bindJSON(c, &req) {
 		return
 	}
-	sessionToken := strings.TrimSpace(c.GetHeader(controller.SpaceBrowserSessionTokenHeader))
 	resp, err := h.Module.WebPush.UpsertAccountSubscription(c, sessionToken, req)
 	respondJSON(c, resp, err)
 }
 
 func (h *Handlers) DeleteWebPushSubscription(c *gin.Context) {
+	sessionToken := strings.TrimSpace(c.GetHeader(controller.SpaceBrowserSessionTokenHeader))
+	if sessionToken == "" {
+		respondStatus(c, ente.NewPermissionDeniedError("space browser session is required"))
+		return
+	}
 	var req models.SpaceWebPushUnsubscriptionRequest
 	if !bindJSON(c, &req) {
 		return
 	}
-	sessionToken := strings.TrimSpace(c.GetHeader(controller.SpaceBrowserSessionTokenHeader))
 	err := h.Module.WebPush.DeleteAccountSubscription(c, sessionToken, req)
 	respondStatus(c, err)
 }

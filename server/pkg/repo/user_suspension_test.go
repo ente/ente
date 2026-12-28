@@ -22,7 +22,7 @@ func TestAccountSuspension(t *testing.T) {
 	otherID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "other@example.com", CreationTime: 1})
 	r := &UserAuthRepository{DB: db}
 	ctx := context.Background()
-	for _, app := range []ente.App{ente.Photos, ente.Auth, ente.Locker} {
+	for _, app := range []ente.App{ente.Photos, ente.Auth, ente.Locker, ente.Space} {
 		require.NoError(t, r.AddToken(userID, app, string(app), "", ""))
 	}
 	require.NoError(t, r.AddToken(otherID, ente.Photos, "other", "", ""))
@@ -32,7 +32,7 @@ func TestAccountSuspension(t *testing.T) {
 
 	tokens, err := r.SetUserSuspended(ctx, userID, true)
 	require.NoError(t, err)
-	require.Len(t, tokens, 3)
+	require.Len(t, tokens, 4)
 	var activeTokens int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM tokens WHERE user_id = $1 AND is_deleted = false`, userID).Scan(&activeTokens))
 	require.Zero(t, activeTokens)
@@ -45,7 +45,7 @@ func TestAccountSuspension(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT is_suspended FROM users WHERE user_id = $1`, userID).Scan(&suspended))
 	require.True(t, suspended)
 
-	for _, app := range []ente.App{ente.Photos, ente.Auth, ente.Locker} {
+	for _, app := range []ente.App{ente.Photos, ente.Auth, ente.Locker, ente.Space} {
 		t.Run(string(app), func(t *testing.T) {
 			require.ErrorIs(t, r.AddToken(userID, app, "new", "", ""), ente.ErrUserSuspended)
 			require.ErrorIs(t, r.AddLoginResult(ctx, userID, nil, nil, app, "new", "", "", "", "", 0, false), ente.ErrUserSuspended)
