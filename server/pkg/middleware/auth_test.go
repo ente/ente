@@ -20,6 +20,7 @@ type authRouteTestTokens struct {
 	auth    string
 	photos  string
 	locker  string
+	space   string
 	family  string
 	payment string
 }
@@ -146,6 +147,69 @@ func TestAppScopedRoutes(t *testing.T) {
 			clientPkg:  "io.ente.auth",
 			wantStatus: http.StatusForbidden,
 		},
+		{
+			name:       "space token cannot access auth route",
+			path:       "/authenticator/entity/diff?sinceTime=0&limit=1",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "space token cannot access storage route",
+			path:       "/collections/v2",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "space token cannot access user entity route",
+			path:       "/user-entity/entity/diff?type=contact&sinceTime=0&limit=1",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "space token cannot access contact route",
+			path:       "/contacts/diff?sinceTime=0&limit=1",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "space token cannot access contact attachment route",
+			path:       "/attachments/profile_picture/ua_test",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "space token still blocked when header changes after token auth",
+			path:       "/files/download/123",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "photos token with space header remains invalid",
+			path:       "/family/test",
+			token:      tokens.photos,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name:       "space token with photos header remains invalid",
+			path:       "/collections/v2",
+			token:      tokens.space,
+			clientPkg:  "io.ente.photos",
+			wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name:       "space token can access user or JWT route",
+			path:       "/family/test",
+			token:      tokens.space,
+			clientPkg:  "io.ente.space",
+			wantStatus: http.StatusNoContent,
+		},
 	}
 
 	for _, tt := range tests {
@@ -235,6 +299,7 @@ func setupAuthRouteTest(t *testing.T) (*gin.Engine, authRouteTestTokens, *userco
 		auth:   "auth-route-test-auth-token",
 		photos: "auth-route-test-photos-token",
 		locker: "auth-route-test-locker-token",
+		space:  "auth-route-test-space-token",
 	}
 	authCache := cache.New(time.Minute, time.Minute)
 	userController := &usercontroller.UserController{
@@ -245,6 +310,7 @@ func setupAuthRouteTest(t *testing.T) (*gin.Engine, authRouteTestTokens, *userco
 	addTokenForTest(t, userAuthRepo, userID, ente.Auth, tokens.auth)
 	addTokenForTest(t, userAuthRepo, userID, ente.Photos, tokens.photos)
 	addTokenForTest(t, userAuthRepo, userID, ente.Locker, tokens.locker)
+	addTokenForTest(t, userAuthRepo, userID, ente.Space, tokens.space)
 	var err error
 	tokens.family, err = userController.GetSessionJWTToken(userID, jwt.FAMILIES, tokens.auth, ente.Auth)
 	if err != nil {
@@ -276,7 +342,7 @@ func setupAuthRouteTest(t *testing.T) (*gin.Engine, authRouteTestTokens, *userco
 	})
 
 	storageAPI := privateAPI.Group("/")
-	storageAPI.Use(RejectAuthApp())
+	storageAPI.Use(RequireStorageApp())
 	storageAPI.GET("/collections/v2", func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
@@ -294,7 +360,7 @@ func setupAuthRouteTest(t *testing.T) (*gin.Engine, authRouteTestTokens, *userco
 	headerMutatingStorageAPI.Use(func(c *gin.Context) {
 		c.Request.Header.Set("X-Client-Package", "io.ente.photos")
 		c.Next()
-	}, RejectAuthApp())
+	}, RequireStorageApp())
 	headerMutatingStorageAPI.GET("/files/download/:fileID", func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})

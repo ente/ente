@@ -226,7 +226,7 @@ func newSpaceWebPushAPITestConfig(
 func TestSpaceWebPushAccountSubscriptionRejectsAccountToken(t *testing.T) {
 	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
 	token := "space-web-push-account-token"
-	require.NoError(t, (&baserepo.UserAuthRepository{DB: repos.Sessions.DB}).AddToken(userID, ente.Photos, token, "127.0.0.1", "space-test"))
+	require.NoError(t, (&baserepo.UserAuthRepository{DB: repos.Sessions.DB}).AddToken(userID, ente.Space, token, "127.0.0.1", "space-test"))
 
 	sessionHash := sha256.Sum256([]byte("existing-browser-session"))
 	require.NoError(t, repos.Sessions.CreateBrowserSession(context.Background(), sessionHash[:], userID, "wrap-key", timeutil.NDaysFromNow(1)))
@@ -263,7 +263,7 @@ func TestSpaceWebPushAccountSubscriptionRejectsAccountToken(t *testing.T) {
 	} {
 		req := httptest.NewRequest(tc.method, "/account/space/push/subscription", bytes.NewReader(tc.body))
 		req.Header.Set("X-Auth-Token", token)
-		req.Header.Set("X-Client-Package", "io.ente.photos")
+		req.Header.Set("X-Client-Package", "io.ente.space")
 		req.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, req)

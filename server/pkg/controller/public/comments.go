@@ -213,6 +213,9 @@ func (c *CommentsController) resolveModeratorActor(ctx *gin.Context) (*socialcon
 		return nil, nil
 	}
 	app := auth.GetApp(ctx)
+	if !app.IsValidForCollection() {
+		return nil, ente.ErrPermissionDenied
+	}
 	tokenHash := auth.HashToken(token)
 	userID, expired, err := c.UserAuthRepo.GetUserIDWithTokenHash(tokenHash[:], app)
 	if err != nil {

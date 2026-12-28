@@ -18,7 +18,7 @@ func (h *Handlers) RequireSpaceBrowserSession(tokenAuth gin.HandlerFunc) gin.Han
 		sessionToken := strings.TrimSpace(c.GetHeader(controller.SpaceBrowserSessionTokenHeader))
 		if sessionToken == "" {
 			if auth.GetToken(c) != "" {
-				if auth.GetApp(c) != ente.Photos {
+				if auth.GetApp(c) != ente.Space {
 					respondJSON(c, nil, ente.ErrPermissionDenied)
 					return
 				}
@@ -51,7 +51,7 @@ func (h *Handlers) RequireSelectedSpace() gin.HandlerFunc {
 }
 
 func (h *Handlers) CreateBrowserSession(c *gin.Context) {
-	if app, ok := auth.GetAuthenticatedApp(c); !ok || app != ente.Photos {
+	if app, ok := auth.GetAuthenticatedApp(c); !ok || (app != ente.Space && app != ente.Photos) {
 		respondJSON(c, nil, ente.ErrPermissionDenied)
 		return
 	}
