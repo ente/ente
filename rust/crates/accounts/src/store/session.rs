@@ -32,9 +32,27 @@ impl Reader {
     }
 }
 
+pub struct OpenedSession {
+    pub session: Session,
+    pub revision: Uuid,
+}
+
 impl LoginStore {
-    pub fn session(&self, id: Uuid) -> Result<Session> {
-        Ok(self.access(|vault, _| vault.open(id, &self.client))?.1)
+    pub fn session(&self, id: Uuid) -> Result<OpenedSession> {
+        let (revision, session) = self.access(|vault, _| vault.open(id, &self.client))?;
+        Ok(OpenedSession { session, revision })
+    }
+
+    pub fn pause_session(&self, id: Uuid, revision: Uuid) -> Result<()> {
+        self.writer
+            .lock()
+            .map_err(|_| Error::Invalid)?
+            .pending_pauses
+            .insert(revision);
+        self.access(|vault, _| {
+            let _ = vault.current(id, revision);
+            Ok(())
+        })
     }
 
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {

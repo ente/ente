@@ -26,7 +26,7 @@ pub use rules::{
     MAX_POST_PHOTOS, MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS, MIN_CLIP_DURATION_MS, UsernameProblem,
     clip_dimensions, sanitize_username, validate_username,
 };
-pub use sign_in::{SpaceCredential, sign_in};
+pub use sign_in::ensure_root_key;
 pub use transport::{
     ConversationChatSummaryResponse, ConversationsResponse, FriendRelationshipResponse,
     FriendShareResponse, FriendStatusResponse, LikeMessageResponse, LikePostResponse,

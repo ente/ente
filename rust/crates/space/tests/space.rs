@@ -110,39 +110,29 @@ fn space_e2e() -> TestResult {
 async fn run(museum: &Museum) -> TestResult {
     let endpoint = museum.endpoint();
     space_comments_suite(museum).await;
-    space_sign_in_suite(endpoint).await;
+    space_root_key_suite(endpoint).await;
     space_bootstrap_posts_and_friend_share_suite(endpoint).await;
     space_unfriend_revokes_reciprocal_account_access_suite(endpoint).await;
     space_friend_who_accepts_later_is_readable_suite(endpoint).await;
     Ok(())
 }
 
-async fn space_sign_in_suite(endpoint: &str) {
-    let account = auth::create_account(endpoint, "space-sign-in").await;
+async fn space_root_key_suite(endpoint: &str) {
+    let account = auth::create_account(endpoint, "space-root-key").await;
     let session = space::session(endpoint, &account);
-    let first = ente_space::sign_in(&session)
+    let first = ente_space::ensure_root_key(&session)
         .await
-        .expect("first sign-in should succeed");
-    space::assert_http_status(ente_space::sign_in(&session).await, 401);
+        .expect("first ensure_root_key should succeed");
+    let repeated = ente_space::ensure_root_key(&session)
+        .await
+        .expect("second ensure_root_key should reuse the account token");
+    assert!(first == repeated);
 
     let again = auth::log_in_again(endpoint, &account).await;
-    let second = ente_space::sign_in(&space::session(endpoint, &again))
+    let second = ente_space::ensure_root_key(&space::session(endpoint, &again))
         .await
-        .expect("second sign-in should succeed");
-    assert!(first.root_key == second.root_key);
-    assert!(first.session_token != second.session_token);
-
-    let ctx = space::open_ctx(endpoint, &auth::log_in_again(endpoint, &account).await).await;
-    let other = space::open_ctx(endpoint, &auth::log_in_again(endpoint, &account).await).await;
-    assert!(other.refresh_owned_spaces().await.unwrap().is_empty());
-    ctx.end_sessions().await.unwrap();
-    for ended in [&ctx, &other] {
-        assert!(matches!(
-            ended.refresh_owned_spaces().await,
-            Err(ente_space::Error::SessionUnauthorized)
-        ));
-        ended.end_sessions().await.unwrap();
-    }
+        .expect("ensure_root_key on a fresh login should succeed");
+    assert!(first == second);
 }
 
 async fn space_friend_who_accepts_later_is_readable_suite(endpoint: &str) {

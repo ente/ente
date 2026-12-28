@@ -6,7 +6,6 @@ use ente_accounts::{
         self, AuthenticationStep as Step, Client, Error, LoginStore, Reader, Request, Storage,
     },
 };
-use ente_core::crypto::{Key, kdf};
 use ente_test_support::{HARDCODED_OTT, Museum, TestResult, account_fixture};
 use std::sync::{Arc, Mutex};
 
@@ -185,6 +184,22 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         assert_eq!(memory.open().snapshot()?.logins.len(), 2);
         memory.0.lock().unwrap().writes_before_failure = None;
         assert!(restored.recovery_words(first)? == words);
+        let opened = restored.session(second)?;
+        restored.pause_session(second, uuid::Uuid::new_v4())?;
+        assert!(restored.session(second).is_ok());
+        restored.pause_session(second, opened.revision)?;
+        assert!(
+            restored
+                .snapshot()?
+                .logins
+                .iter()
+                .find(|l| l.id == second)
+                .is_some_and(|l| l.paused)
+        );
+        assert!(matches!(
+            restored.session(second),
+            Err(Error::Auth(ente_accounts::Error::SessionInvalid))
+        ));
         restored.logout(second)?;
         assert_eq!(restored.snapshot()?.logins.len(), 1);
         let reopened = memory.open();
@@ -193,38 +208,6 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         assert!(reader.devices(first).await.is_err());
         assert!(memory.open().snapshot()?.logins.is_empty());
         assert!(memory.0.lock().unwrap().key.as_ref() == Some(&key));
-        Ok(())
-    })
-}
-
-#[test]
-fn derived_keys_last_as_long_as_the_vault() -> TestResult {
-    Museum::run_async(|server| async move {
-        let memory = Memory::default();
-        let store = memory.open();
-        assert!(matches!(store.derived_key("one"), Err(Error::Invalid)));
-        let signup = store.auth_flow();
-        signup
-            .submit(Request::Signup {
-                email: "derived-key@example.org".into(),
-                server: Some(server),
-            })
-            .await?;
-        memory.0.lock().unwrap().writes_before_failure = Some(0);
-        signup.submit(Request::Code(HARDCODED_OTT.into())).await?;
-        assert!(memory.0.lock().unwrap().key.is_some());
-        assert!(matches!(store.derived_key("one"), Err(Error::Invalid)));
-        memory.0.lock().unwrap().writes_before_failure = None;
-        signup.submit(Request::RetrySave).await?;
-
-        let key = store.derived_key("one")?;
-        assert!(store.derived_key("one")? == key);
-        assert!(memory.open().derived_key("one")? == key);
-        assert!(store.derived_key("two")? != key);
-        let label = "ente.accounts.vault.v1";
-        let installation_key = memory.0.lock().unwrap().key.clone().unwrap();
-        let vault_key = kdf::hkdf_sha256(&Key::try_from_slice(&installation_key)?, label);
-        assert!(store.derived_key(label)? != vault_key);
         Ok(())
     })
 }

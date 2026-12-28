@@ -1,30 +1,24 @@
 use std::{
     future::Future,
     path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use chrono::DateTime;
 use ente_core::{Session, crypto::Key, http};
-use ente_space::{
-    AccountSpaceCtx, OpenAccountSpaceCtxInput, SpaceCredential, SpaceKeyResponse, SpaceProfile,
-};
+use ente_space::{AccountSpaceCtx, SpaceKeyResponse, SpaceProfile};
 use uuid::Uuid;
 
-use crate::{Person, SpaceStore, pictures};
+use crate::{Person, pictures, store::SpaceStore};
 
 const OWNED_SPACES: &str = "owned-spaces/1";
 const OWN_SPACE: &str = "own-space/2";
-
-// Serializes `sign_in`/`end_sessions`: tokens spend once, late logout cannot end a new session.
-static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const ROOT_KEY: &str = "root-key/1";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
     #[error("Space session is no longer valid")]
     SignedOut,
-    #[error("Saved Space login cannot be read")]
-    Unreadable,
     #[error("Username is taken")]
     UsernameTaken,
     #[error("Username is reserved")]
@@ -54,7 +48,6 @@ pub enum SessionError {
 pub type SessionResult<T> = std::result::Result<T, SessionError>;
 
 impl SessionError {
-    // Not `From`, so `?` in `SpaceSession` cannot bypass `call`.
     pub(crate) fn told(error: ente_space::Error) -> Self {
         use ente_space::Error;
         match error {
@@ -85,135 +78,68 @@ impl SessionError {
     }
 }
 
-impl From<crate::Error> for SessionError {
-    fn from(error: crate::Error) -> Self {
-        match error {
-            crate::Error::Unreadable => Self::Unreadable,
-            _ => Self::Failed,
-        }
-    }
-}
-
-pub struct SpaceClient {
-    pub package: String,
-    pub version: String,
-}
-
 pub enum AvatarChange {
     Keep,
     Remove,
     Replace { picture: Vec<u8> },
 }
 
-pub(crate) struct SessionInner {
+pub struct SpaceSession {
     ctx: AccountSpaceCtx,
     store: SpaceStore,
-    credential: SpaceCredential,
     own_posts_edits: Mutex<u64>,
 }
 
-impl SessionInner {
-    async fn call<T>(
-        &self,
-        request: impl Future<Output = ente_space::Result<T>>,
-    ) -> SessionResult<T> {
-        let answer = request.await.map_err(SessionError::told);
-        if let Err(SessionError::SignedOut) = answer {
-            self.store.forget_credential(&self.credential);
-        }
-        answer
-    }
-}
-
-pub struct SpaceSession {
-    inner: Arc<SessionInner>,
-}
-
-async fn spend(session: &Session, store: &SpaceStore) -> SessionResult<()> {
-    store.check_writable()?;
-    let credential = ente_space::sign_in(session)
-        .await
-        .map_err(SessionError::told)?;
-    store.save_credential(&credential)?;
-    Ok(())
+fn cached_root_key(store: &SpaceStore) -> Option<Vec<u8>> {
+    store
+        .get::<Vec<u8>>(ROOT_KEY)
+        .filter(|bytes| bytes.len() == Key::BYTES)
 }
 
 impl SpaceSession {
-    // Consumes the login's account token on the server; call once after account sign-in.
-    pub async fn sign_in(
+    pub fn open_cached(
         session: Session,
-        server: String,
         login_id: Uuid,
-        vault_key: &Key,
-        client: SpaceClient,
-        root: &Path,
-    ) -> SessionResult<Self> {
-        let store = SpaceStore::open(root, login_id, vault_key)?;
-        let held = TURN.try_lock().ok();
-        // Detached so cancellation cannot drop the single-use token before saving it.
-        let spending = tokio::spawn(async move {
-            let _held = match held {
-                Some(guard) => guard,
-                None => TURN.lock().await,
-            };
-            (spend(&session, &store).await, store)
-        });
-        let (spent, store) = spending.await.map_err(|_| SessionError::Failed)?;
-        match spent {
-            // An earlier call can have spent the token and saved the session without returning it.
-            Ok(()) | Err(SessionError::SignedOut) => {
-                let credential = store.credential()?.ok_or(SessionError::SignedOut)?;
-                Self::open(server, client, store, credential)
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    pub fn saved(root: &Path, login_id: Uuid) -> SessionResult<bool> {
-        if SpaceStore::has_ended(root, login_id)? {
-            return Err(SessionError::SignedOut);
-        }
-        Ok(SpaceStore::has_credential(root, login_id)?)
-    }
-
-    pub fn restore(
-        server: String,
-        login_id: Uuid,
-        vault_key: &Key,
-        client: SpaceClient,
         root: &Path,
     ) -> SessionResult<Option<Self>> {
-        let store = SpaceStore::open(root, login_id, vault_key)?;
-        let Some(credential) = store.credential()? else {
+        let store = SpaceStore::open(root, login_id, &session.master_key)
+            .map_err(|_| SessionError::Failed)?;
+        let Some(root_key) = cached_root_key(&store) else {
             return Ok(None);
         };
-        Self::open(server, client, store, credential).map(Some)
+        Ok(Some(Self::from_parts(session.api, root_key, store)))
     }
 
-    fn open(
-        server: String,
-        client: SpaceClient,
-        store: SpaceStore,
-        credential: SpaceCredential,
-    ) -> SessionResult<Self> {
-        let ctx = AccountSpaceCtx::open(OpenAccountSpaceCtxInput {
-            base_url: server,
-            space_session_token: Some(credential.session_token.clone()),
-            space_root_key: credential.root_key.as_bytes().to_vec(),
-            initial_owned_spaces: store.get(OWNED_SPACES),
-            user_agent: None,
-            client_package: Some(client.package),
-            client_version: Some(client.version),
-        })
-        .map_err(SessionError::told)?;
-        Ok(Self {
-            inner: Arc::new(SessionInner {
-                ctx,
-                store,
-                credential,
-                own_posts_edits: Mutex::default(),
-            }),
-        })
+    pub async fn open(session: Session, login_id: Uuid, root: &Path) -> SessionResult<Self> {
+        let store = SpaceStore::open(root, login_id, &session.master_key)
+            .map_err(|_| SessionError::Failed)?;
+        let root_key = match cached_root_key(&store) {
+            Some(root_key) => root_key,
+            None => {
+                let root_key = ente_space::ensure_root_key(&session)
+                    .await
+                    .map_err(SessionError::told)?
+                    .as_bytes()
+                    .to_vec();
+                store.put(ROOT_KEY, &root_key);
+                root_key
+            }
+        };
+        Ok(Self::from_parts(session.api, root_key, store))
+    }
+
+    pub fn remove(root: &Path, login_id: Uuid) -> SessionResult<()> {
+        SpaceStore::remove(root, login_id).map_err(|_| SessionError::Failed)
+    }
+
+    fn from_parts(api: http::Api, root_key: Vec<u8>, store: SpaceStore) -> Self {
+        let owned = store.get(OWNED_SPACES);
+        let ctx = AccountSpaceCtx::open_with_api(api, root_key, owned);
+        Self {
+            ctx,
+            store,
+            own_posts_edits: Mutex::default(),
+        }
     }
 
     pub fn cached_space(&self) -> Option<Person> {
@@ -289,34 +215,16 @@ impl SpaceSession {
         self.profile(&space_id).await
     }
 
-    // Server ends every Space session for this account, including web and other devices.
-    pub async fn end_sessions(&self) -> SessionResult<()> {
-        let inner = Arc::clone(&self.inner);
-        let held = TURN.try_lock().ok();
-        // Hold the turn until the server has answered, even when the caller stops waiting.
-        let ending = tokio::spawn(async move {
-            let _held = match held {
-                Some(guard) => guard,
-                None => TURN.lock().await,
-            };
-            inner.call(inner.ctx.end_sessions()).await?;
-            inner.store.forget_credential(&inner.credential);
-            Ok(())
-        });
-        ending.await.map_err(|_| SessionError::Failed)?
-    }
-
     pub(crate) fn ctx(&self) -> &AccountSpaceCtx {
-        &self.inner.ctx
+        &self.ctx
     }
 
     pub(crate) fn store(&self) -> &SpaceStore {
-        &self.inner.store
+        &self.store
     }
 
     pub(crate) fn own_posts_edits(&self) -> MutexGuard<'_, u64> {
-        self.inner
-            .own_posts_edits
+        self.own_posts_edits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
@@ -325,7 +233,7 @@ impl SpaceSession {
         &self,
         request: impl Future<Output = ente_space::Result<T>>,
     ) -> SessionResult<T> {
-        self.inner.call(request).await
+        request.await.map_err(SessionError::told)
     }
 
     async fn refresh_owned(&self) -> SessionResult<Vec<SpaceKeyResponse>> {

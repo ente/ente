@@ -182,7 +182,6 @@ pub struct AccountSpaceCtx {
 
 impl AccountSpaceCtx {
     pub fn open(input: OpenAccountSpaceCtxInput) -> Result<Self> {
-        let space_root_key = SecretVec::new(input.space_root_key);
         let api = build_api(
             &input.base_url,
             input.space_session_token,
@@ -190,14 +189,26 @@ impl AccountSpaceCtx {
             input.client_package,
             input.client_version,
         )?;
-        Ok(Self {
+        Ok(Self::open_with_api(
             api,
-            space_root_key,
+            input.space_root_key,
+            input.initial_owned_spaces,
+        ))
+    }
+
+    pub fn open_with_api(
+        api: Api,
+        space_root_key: Vec<u8>,
+        initial_owned_spaces: Option<Vec<SpaceKeyResponse>>,
+    ) -> Self {
+        Self {
+            api,
+            space_root_key: SecretVec::new(space_root_key),
             space_identity_cache: Mutex::new(BTreeMap::new()),
-            owned_spaces_cache: Mutex::new(input.initial_owned_spaces),
+            owned_spaces_cache: Mutex::new(initial_owned_spaces),
             friend_shares_cache: Mutex::new(BTreeMap::new()),
             old_space_keys: Mutex::default(),
-        })
+        }
     }
 
     pub fn api(&self) -> &Api {

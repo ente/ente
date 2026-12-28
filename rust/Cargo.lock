@@ -3111,7 +3111,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "thumbhash",
- "tokio",
  "uuid",
  "zeroize",
 ]

@@ -1,22 +1,44 @@
 use ente_core::Session;
+use ente_core::b64;
 use ente_core::crypto::{Key, SecretKey};
 use ente_core::http::{self, ApiConfig, Auth};
 use ente_space::{AccountSpaceCtx, Error, OpenAccountSpaceCtxInput};
+use serde::Deserialize;
 
 use super::{CLIENT_PACKAGE, USER_AGENT, auth::TestAccount};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpaceBrowserSessionResponse {
+    session_token: String,
+}
 
 pub async fn open_ctx(endpoint: &str, account: &TestAccount) -> AccountSpaceCtx {
     AccountSpaceCtx::open(sign_in(endpoint, account).await).expect("space context should open")
 }
 
 pub async fn sign_in(endpoint: &str, account: &TestAccount) -> OpenAccountSpaceCtxInput {
-    let credential = ente_space::sign_in(&session(endpoint, account))
+    let root_key = ente_space::ensure_root_key(&session(endpoint, account))
         .await
-        .expect("space sign-in should succeed");
+        .expect("space root key should ensure");
+    let created = http::Http::new()
+        .expect("HTTP client")
+        .post(&format!("{endpoint}/account/space/sessions"))
+        .header("X-Auth-Token", &account.auth_token)
+        .header("X-Client-Package", CLIENT_PACKAGE)
+        .json(&serde_json::json!({ "sessionWrapKey": b64::encode(Key::generate().as_bytes()) }))
+        .send()
+        .await
+        .expect("space session create request failed")
+        .error_for_status()
+        .expect("space session create should succeed")
+        .json::<SpaceBrowserSessionResponse>()
+        .await
+        .expect("space session create response parse failed");
     OpenAccountSpaceCtxInput {
         base_url: endpoint.to_string(),
-        space_session_token: Some(credential.session_token.clone()),
-        space_root_key: credential.root_key.as_bytes().to_vec(),
+        space_session_token: Some(created.session_token),
+        space_root_key: root_key.as_bytes().to_vec(),
         initial_owned_spaces: None,
         user_agent: Some(USER_AGENT.to_string()),
         client_package: Some(CLIENT_PACKAGE.to_string()),

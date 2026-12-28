@@ -1,13 +1,12 @@
 use std::{
     collections::HashMap,
     fs,
-    io::{self, ErrorKind, Write},
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use ente_core::crypto::{Key, Nonce, aead, hash, kdf};
-use ente_space::SpaceCredential;
 use rusqlite::{Connection, ErrorCode};
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
@@ -18,25 +17,7 @@ const SCHEMA: &str = "CREATE TABLE cache (
     sealed BLOB NOT NULL
 ) STRICT, WITHOUT ROWID;";
 
-const VAULT: &str = "vault/1";
-
-static VAULT_FILES: Mutex<()> = Mutex::new(());
-
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("sqlite error: {0}")]
-    Sqlite(#[from] rusqlite::Error),
-    #[error("io error: {0}")]
-    Io(#[from] io::Error),
-    #[error("crypto error: {0}")]
-    Crypto(#[from] ente_core::crypto::Error),
-    #[error("saved Space credential cannot be opened with this key")]
-    Unreadable,
-}
-
-pub type Result<T> = std::result::Result<T, Error>;
-
-pub struct SpaceStore {
+pub(crate) struct SpaceStore {
     folder: PathBuf,
     cache: Mutex<Cache>,
     key: Key,
@@ -49,18 +30,14 @@ struct Cache {
 }
 
 impl SpaceStore {
-    pub fn path(root: &Path, login_id: Uuid) -> PathBuf {
-        folder(root, login_id).join("space.db")
-    }
-
-    pub fn open(root: &Path, login_id: Uuid, vault_key: &Key) -> Result<Self> {
+    pub(crate) fn open(root: &Path, login_id: Uuid, master_key: &Key) -> io::Result<Self> {
         let folder = folder(root, login_id);
         fs::create_dir_all(&folder)?;
-        let path = Self::path(root, login_id);
+        let path = db_path(root, login_id);
         let conn = match current(&path) {
             Ok(Some(conn)) => Some(conn),
             Ok(None) => rebuild(&path).ok(),
-            Err(Error::Sqlite(error)) if damaged(&error) => rebuild(&path).ok(),
+            Err(error) if damaged(&error) => rebuild(&path).ok(),
             Err(_) => None,
         };
         Ok(Self {
@@ -70,21 +47,12 @@ impl SpaceStore {
                 conn,
                 unsaved: HashMap::new(),
             }),
-            key: kdf::hkdf_sha256(vault_key, &format!("ente-space-store-v1:{login_id}")),
+            key: kdf::hkdf_sha256(master_key, &format!("ente-space-store-v1:{login_id}")),
         })
     }
 
-    pub fn has_credential(root: &Path, login_id: Uuid) -> Result<bool> {
-        Ok(folder(root, login_id).join("vault").try_exists()?)
-    }
-
-    pub fn has_ended(root: &Path, login_id: Uuid) -> Result<bool> {
-        Ok(folder(root, login_id).join("ended").try_exists()?)
-    }
-
-    pub fn remove(root: &Path, login_id: Uuid) -> Result<()> {
+    pub(crate) fn remove(root: &Path, login_id: Uuid) -> io::Result<()> {
         let folder = folder(root, login_id);
-        absent(fs::remove_file(folder.join("vault")))?;
         loop {
             match fs::remove_dir_all(&folder) {
                 Err(error) if error.kind() == ErrorKind::DirectoryNotEmpty => {}
@@ -93,62 +61,7 @@ impl SpaceStore {
         }
     }
 
-    pub fn check_writable(&self) -> Result<()> {
-        let _held = vault_files();
-        Ok(fs::remove_file(self.write_new(&[0; 512])?)?)
-    }
-
-    pub fn save_credential(&self, credential: &SpaceCredential) -> Result<()> {
-        let token = credential.session_token.as_bytes();
-        // Growing would leave a copy of the key in the buffer it grew out of.
-        let mut text = Zeroizing::new(Vec::with_capacity(Key::BYTES + token.len()));
-        text.extend_from_slice(credential.root_key.as_bytes());
-        text.extend_from_slice(token);
-        let sealed = self.seal(VAULT, text)?;
-        let _held = vault_files();
-        let new = self.write_new(&sealed)?;
-        absent(fs::remove_file(self.folder.join("ended")))?;
-        fs::rename(new, self.folder.join("vault"))?;
-        let _ = fs::File::open(&self.folder).and_then(|folder| folder.sync_all());
-        Ok(())
-    }
-
-    fn write_new(&self, bytes: &[u8]) -> Result<PathBuf> {
-        let path = self.folder.join("vault.new");
-        let mut file = fs::File::create(&path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(path)
-    }
-
-    pub fn credential(&self) -> Result<Option<SpaceCredential>> {
-        let sealed = match fs::read(self.folder.join("vault")) {
-            Ok(sealed) => sealed,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        let text = self.unseal(VAULT, &sealed)?;
-        let (root_key, session_token) = text
-            .split_first_chunk::<{ Key::BYTES }>()
-            .ok_or(Error::Unreadable)?;
-        Ok(Some(SpaceCredential {
-            session_token: String::from_utf8(session_token.to_vec())
-                .map_err(|_| Error::Unreadable)?,
-            root_key: Key::from_bytes(*root_key),
-        }))
-    }
-
-    pub fn forget_credential(&self, credential: &SpaceCredential) {
-        let _held = vault_files();
-        if let Ok(Some(saved)) = self.credential()
-            && saved.session_token == credential.session_token
-        {
-            let _ = fs::write(self.folder.join("ended"), []);
-            let _ = fs::remove_file(self.folder.join("vault"));
-        }
-    }
-
-    pub fn put(&self, name: &str, value: &impl Serialize) {
+    pub(crate) fn put(&self, name: &str, value: &impl Serialize) {
         let sealed = serde_json::to_vec(value)
             .ok()
             .and_then(|text| self.seal(&row_context(name), Zeroizing::new(text)).ok());
@@ -157,22 +70,22 @@ impl SpaceStore {
         }
     }
 
-    pub fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+    pub(crate) fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         let sealed = self.cache().get(name)?;
-        let text = self.unseal(&row_context(name), &sealed).ok()?;
+        let text = self.unseal(&row_context(name), &sealed)?;
         serde_json::from_slice(&text).ok()
     }
 
-    pub fn put_picture(&self, id: &str, bytes: &[u8]) {
+    pub(crate) fn put_picture(&self, id: &str, bytes: &[u8]) {
         let _ = fs::create_dir(self.folder.join("pictures"));
         if let Ok(sealed) = self.seal(&picture_context(id), Zeroizing::new(bytes.to_vec())) {
             let _ = fs::write(self.picture_path(id), sealed);
         }
     }
 
-    pub fn picture(&self, id: &str) -> Option<Vec<u8>> {
+    pub(crate) fn picture(&self, id: &str) -> Option<Vec<u8>> {
         let sealed = fs::read(self.picture_path(id)).ok()?;
-        let mut bytes = self.unseal(&picture_context(id), &sealed).ok()?;
+        let mut bytes = self.unseal(&picture_context(id), &sealed)?;
         Some(std::mem::take(&mut *bytes))
     }
 
@@ -182,18 +95,18 @@ impl SpaceStore {
             .join(hex::encode(hash::sha256(id.as_bytes())))
     }
 
-    fn seal(&self, context: &str, mut text: Zeroizing<Vec<u8>>) -> Result<Vec<u8>> {
+    fn seal(
+        &self,
+        context: &str,
+        mut text: Zeroizing<Vec<u8>>,
+    ) -> ente_core::crypto::Result<Vec<u8>> {
         let (nonce, tag) = aead::encrypt_detached(&mut text, context.as_bytes(), &self.key)?;
         Ok([nonce.as_bytes().as_slice(), &tag, text.as_slice()].concat())
     }
 
-    fn unseal(&self, context: &str, sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-        let (nonce, rest) = sealed
-            .split_first_chunk::<{ Nonce::BYTES }>()
-            .ok_or(Error::Unreadable)?;
-        let (tag, text) = rest
-            .split_first_chunk::<{ aead::TAG_BYTES }>()
-            .ok_or(Error::Unreadable)?;
+    fn unseal(&self, context: &str, sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+        let (nonce, rest) = sealed.split_first_chunk::<{ Nonce::BYTES }>()?;
+        let (tag, text) = rest.split_first_chunk::<{ aead::TAG_BYTES }>()?;
         let mut text = Zeroizing::new(text.to_vec());
         aead::decrypt_detached(
             &mut text,
@@ -202,8 +115,8 @@ impl SpaceStore {
             &Nonce::from_bytes(*nonce),
             &self.key,
         )
-        .map_err(|_| Error::Unreadable)?;
-        Ok(text)
+        .ok()?;
+        Some(text)
     }
 
     fn cache(&self) -> MutexGuard<'_, Cache> {
@@ -251,10 +164,6 @@ impl Cache {
     }
 }
 
-fn vault_files() -> MutexGuard<'static, ()> {
-    VAULT_FILES.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 fn row_context(name: &str) -> String {
     format!("cache/1:{name}")
 }
@@ -267,14 +176,18 @@ fn folder(root: &Path, login_id: Uuid) -> PathBuf {
     root.join("sessions").join(login_id.to_string())
 }
 
-fn absent(result: io::Result<()>) -> Result<()> {
+fn db_path(root: &Path, login_id: Uuid) -> PathBuf {
+    folder(root, login_id).join("space.db")
+}
+
+fn absent(result: io::Result<()>) -> io::Result<()> {
     match result {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }
 
-fn connect(path: &Path) -> Result<Connection> {
+fn connect(path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     // `busy_timeout` must precede `journal_mode = WAL` so concurrent opens wait.
     conn.execute_batch(
@@ -287,17 +200,17 @@ fn connect(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-fn current(path: &Path) -> Result<Option<Connection>> {
+fn current(path: &Path) -> rusqlite::Result<Option<Connection>> {
     let conn = connect(path)?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     Ok((version == fingerprint()).then_some(conn))
 }
 
-fn rebuild(path: &Path) -> Result<Connection> {
+fn rebuild(path: &Path) -> rusqlite::Result<Connection> {
     for suffix in ["", "-wal", "-shm"] {
         let mut file = path.as_os_str().to_owned();
         file.push(suffix);
-        absent(fs::remove_file(file))?;
+        let _ = absent(fs::remove_file(file));
     }
     let conn = connect(path)?;
     conn.execute_batch(&format!(
@@ -319,4 +232,222 @@ fn fingerprint() -> i64 {
         (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
     });
     i64::from(hash % 0x7fff_fffe) + 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ente_space::SpaceKeyResponse;
+
+    const SLUG: &str = "a-slug-that-must-not-leak";
+    const OWNED: &str = "owned-spaces";
+
+    fn owned() -> Vec<SpaceKeyResponse> {
+        vec![SpaceKeyResponse {
+            space_id: "space-1".to_owned(),
+            space_slug: SLUG.to_owned(),
+            root_wrapped_space_key: "wrapped".to_owned(),
+            public_key: "public".to_owned(),
+            encrypted_secret_key: "secret".to_owned(),
+            pq_encrypted_secret_key: String::new(),
+            encrypted_profile: "profile".to_owned(),
+            key_version: 1,
+        }]
+    }
+
+    fn holds(dir: &Path, needle: &[u8]) -> bool {
+        fs::read_dir(dir)
+            .unwrap_or_else(|error| panic!("login folder: {error}"))
+            .map(|entry| {
+                entry
+                    .and_then(|entry| fs::read(entry.path()))
+                    .unwrap_or_else(|error| panic!("store file: {error}"))
+            })
+            .any(|bytes| bytes.windows(needle.len()).any(|window| window == needle))
+    }
+
+    #[test]
+    fn a_saved_cache_survives_a_relaunch_and_stays_sealed_on_disk() {
+        let root = tempfile::tempdir().expect("root");
+        let login = Uuid::new_v4();
+        let master_key = Key::generate();
+        let dir = folder(root.path(), login);
+
+        let store = SpaceStore::open(root.path(), login, &master_key).expect("open");
+        assert_eq!(db_path(root.path(), login), dir.join("space.db"));
+        assert!(store.get::<Vec<SpaceKeyResponse>>(OWNED).is_none());
+        store.put(OWNED, &owned());
+        assert!(!holds(&dir, SLUG.as_bytes()));
+        drop(store);
+        assert!(!holds(&dir, SLUG.as_bytes()));
+
+        let reopened = SpaceStore::open(root.path(), login, &master_key).expect("reopen");
+        let spaces = reopened.get::<Vec<SpaceKeyResponse>>(OWNED).expect("cache");
+        assert_eq!(spaces[0].space_slug, SLUG);
+
+        let wrong_key = SpaceStore::open(root.path(), login, &Key::generate()).expect("wrong key");
+        assert!(wrong_key.get::<Vec<SpaceKeyResponse>>(OWNED).is_none());
+
+        let other = Uuid::new_v4();
+        let other_dir = folder(root.path(), other);
+        fs::create_dir_all(&other_dir).expect("other dir");
+        fs::copy(dir.join("space.db"), other_dir.join("space.db")).expect("copy");
+        let moved = SpaceStore::open(root.path(), other, &master_key).expect("moved");
+        assert!(moved.get::<Vec<SpaceKeyResponse>>(OWNED).is_none());
+    }
+
+    #[test]
+    fn a_changed_or_damaged_database_starts_again() {
+        let root = tempfile::tempdir().expect("root");
+        let login = Uuid::new_v4();
+        let master_key = Key::generate();
+        let path = db_path(root.path(), login);
+        let fill = || {
+            let store = SpaceStore::open(root.path(), login, &master_key).expect("open");
+            store.put(OWNED, &owned());
+            assert!(store.get::<Vec<SpaceKeyResponse>>(OWNED).is_some());
+        };
+        let reopened_empty = || {
+            let store = SpaceStore::open(root.path(), login, &master_key).expect("reopen");
+            assert!(store.get::<Vec<SpaceKeyResponse>>(OWNED).is_none());
+        };
+
+        fill();
+        Connection::open(&path)
+            .expect("raw")
+            .pragma_update(None, "user_version", 7)
+            .expect("another schema");
+        reopened_empty();
+
+        fill();
+        fs::write(&path, b"not a database").expect("damage");
+        reopened_empty();
+
+        fill();
+        let whole = fs::read(&path).expect("database");
+        let mut overwritten = whole.clone();
+        overwritten[4096..].fill(0xff);
+        for damage in [&whole[..4096], &overwritten] {
+            fs::write(&path, damage).expect("damage");
+            reopened_empty();
+            fs::write(&path, damage).expect("damage");
+            fill();
+            let refilled = SpaceStore::open(root.path(), login, &master_key).expect("reopen");
+            assert!(refilled.get::<Vec<SpaceKeyResponse>>(OWNED).is_some());
+        }
+    }
+
+    #[test]
+    fn a_cache_the_disk_refuses_lasts_until_the_store_closes() {
+        let root = tempfile::tempdir().expect("root");
+        let login = Uuid::new_v4();
+        let master_key = Key::generate();
+        let dir = folder(root.path(), login);
+        let open = || SpaceStore::open(root.path(), login, &master_key).expect("open");
+        let store = open();
+        store.put(OWNED, &"before");
+
+        let raw = Connection::open(db_path(root.path(), login)).expect("raw");
+        raw.execute_batch(
+            "CREATE TABLE tries (name TEXT);
+             CREATE TRIGGER full BEFORE INSERT ON cache BEGIN
+                 INSERT INTO tries VALUES (new.name);
+                 SELECT RAISE(FAIL, 'full');
+             END",
+        )
+        .expect("refuse writes");
+        fs::write(dir.join("pictures"), b"in the way").expect("refuse pictures");
+        store.put(OWNED, &"after");
+        store.put_picture("one", b"one");
+        assert_eq!(store.get::<String>(OWNED).as_deref(), Some("after"));
+        assert!(store.picture("one").is_none());
+        let tries: i64 = raw
+            .query_row("SELECT count(*) FROM tries", [], |row| row.get(0))
+            .expect("tries");
+        assert_eq!(tries, 1);
+        drop((store, raw));
+        assert_eq!(open().get::<String>(OWNED).as_deref(), Some("before"));
+
+        let database = db_path(root.path(), login);
+        fs::remove_file(&database).expect("remove");
+        fs::create_dir(&database).expect("in the way");
+        let store = open();
+        store.put(OWNED, &"memory");
+        assert_eq!(store.get::<String>(OWNED).as_deref(), Some("memory"));
+    }
+
+    #[test]
+    fn a_picture_that_arrives_late_does_not_bring_a_removed_login_back() {
+        let root = tempfile::tempdir().expect("root");
+        let master_key = Key::generate();
+        for _ in 0..20 {
+            let login = Uuid::new_v4();
+            let dir = folder(root.path(), login);
+            let store = SpaceStore::open(root.path(), login, &master_key).expect("open");
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    for count in 0..200 {
+                        store.put_picture(&count.to_string(), b"picture");
+                    }
+                });
+                SpaceStore::remove(root.path(), login).expect("remove");
+            });
+            store.put_picture("late", b"picture");
+            store.put(OWNED, &"late");
+            assert!(!dir.exists());
+        }
+    }
+
+    #[test]
+    fn pictures_survive_a_relaunch_and_stay_sealed_on_disk() {
+        let root = tempfile::tempdir().expect("root");
+        let login = Uuid::new_v4();
+        let master_key = Key::generate();
+        let pictures = folder(root.path(), login).join("pictures");
+        let store = SpaceStore::open(root.path(), login, &master_key).expect("open");
+        assert!(store.picture("one").is_none());
+        store.put_picture("one", SLUG.as_bytes());
+        store.put_picture("two", b"two");
+        assert!(!holds(&pictures, SLUG.as_bytes()));
+        drop(store);
+
+        let reopened = SpaceStore::open(root.path(), login, &master_key).expect("reopen");
+        assert_eq!(reopened.picture("one").as_deref(), Some(SLUG.as_bytes()));
+
+        let files: Vec<_> = fs::read_dir(&pictures)
+            .expect("pictures")
+            .map(|entry| entry.expect("picture").path())
+            .collect();
+        let [first, second] = files.as_slice() else {
+            panic!("expected two pictures");
+        };
+        fs::copy(first, second).expect("swap");
+        fs::write(first, b"damaged").expect("damage");
+        assert!(reopened.picture("one").is_none());
+        assert!(reopened.picture("two").is_none());
+
+        SpaceStore::remove(root.path(), login).expect("remove");
+        assert!(!pictures.exists());
+    }
+
+    #[test]
+    fn a_cache_row_does_not_open_as_a_picture() {
+        let root = tempfile::tempdir().expect("root");
+        let login = Uuid::new_v4();
+        let dir = folder(root.path(), login);
+        let store = SpaceStore::open(root.path(), login, &Key::generate()).expect("open");
+        store.put("picture/1:one", &SLUG);
+        let raw = Connection::open(db_path(root.path(), login)).expect("raw");
+        let row: Vec<u8> = raw
+            .query_row(
+                "SELECT sealed FROM cache WHERE name = ?1",
+                ["picture/1:one"],
+                |row| row.get(0),
+            )
+            .expect("row");
+        fs::create_dir(dir.join("pictures")).expect("pictures");
+        let picture = dir.join("pictures").join(hex::encode(hash::sha256(b"one")));
+        fs::write(picture, row).expect("copy");
+        assert!(store.picture("one").is_none());
+    }
 }
