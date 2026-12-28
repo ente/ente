@@ -210,20 +210,48 @@ func TestMarkReplicationAsDoneChecksUpdatedAt(t *testing.T) {
 	reset()
 	t.Cleanup(reset)
 
-	_, err := db.Exec(`INSERT INTO file_data (file_id, user_id, data_type, size, latest_bucket, pending_sync, updated_at)
-		VALUES (1, 10, $1, 1, 'b2-eu-cen', true, 200)`, string(ente.MlData))
+	const lockTime = int64(9_999_999_999_999_999)
+	_, err := db.Exec(`INSERT INTO file_data (file_id, user_id, data_type, size, latest_bucket, pending_sync, updated_at, sync_locked_till)
+		VALUES (1, 10, $1, 1, 'b2-eu-cen', true, 200, $2)`, string(ente.MlData), lockTime)
 	require.NoError(t, err)
 
+	readState := func() (bool, int64) {
+		t.Helper()
+		var pending bool
+		var lockedTill int64
+		require.NoError(t, db.QueryRow(`SELECT pending_sync, sync_locked_till FROM file_data WHERE file_id = 1 AND data_type = $1`, string(ente.MlData)).Scan(&pending, &lockedTill))
+		return pending, lockedTill
+	}
+
 	repo := &Repository{DB: db}
-	row := enteFileData.Row{FileID: 1, UserID: 10, Type: ente.MlData, UpdatedAt: 100}
-	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), row))
 
-	var pending bool
-	require.NoError(t, db.QueryRow(`SELECT pending_sync FROM file_data WHERE file_id = 1 AND data_type = $1`, string(ente.MlData)).Scan(&pending))
+	// Same version still pending: lock must stay held.
+	same := enteFileData.Row{FileID: 1, UserID: 10, Type: ente.MlData, UpdatedAt: 200}
+	require.NoError(t, repo.ResetSyncLock(t.Context(), same, lockTime))
+	pending, lockedTill := readState()
 	require.True(t, pending)
+	require.Equal(t, lockTime, lockedTill)
 
-	row.UpdatedAt = 200
-	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), row))
-	require.NoError(t, db.QueryRow(`SELECT pending_sync FROM file_data WHERE file_id = 1 AND data_type = $1`, string(ente.MlData)).Scan(&pending))
+	// Stale version with a different lock owner: lock must stay held.
+	stale := enteFileData.Row{FileID: 1, UserID: 10, Type: ente.MlData, UpdatedAt: 100}
+	require.NoError(t, repo.ResetSyncLock(t.Context(), stale, lockTime+1))
+	pending, lockedTill = readState()
+	require.True(t, pending)
+	require.Equal(t, lockTime, lockedTill)
+
+	// Stale version: keep pending_sync true, but release the lock for retry.
+	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), stale))
+	require.NoError(t, repo.ResetSyncLock(t.Context(), stale, lockTime))
+	pending, lockedTill = readState()
+	require.True(t, pending)
+	require.Less(t, lockedTill, lockTime)
+
+	// Matching version: clear pending_sync and release the lock.
+	_, err = db.Exec(`UPDATE file_data SET sync_locked_till = $1 WHERE file_id = 1 AND data_type = $2`, lockTime, string(ente.MlData))
+	require.NoError(t, err)
+	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), same))
+	require.NoError(t, repo.ResetSyncLock(t.Context(), same, lockTime))
+	pending, lockedTill = readState()
 	require.False(t, pending)
+	require.Less(t, lockedTill, lockTime)
 }
