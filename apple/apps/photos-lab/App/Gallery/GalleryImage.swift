@@ -55,7 +55,7 @@ struct GalleryImage: View {
                 let sharp = try await display(local, .localOnly)
                 if sharp && local == pixels { return }
             }
-            guard opened || pixels > PhotoSize.onDevice else { return }
+            guard opened || pixels > PhotoSize.onDevice || image == nil else { return }
             if !opened { try await Task.sleep(for: .milliseconds(250)) }
             _ = try await display(pixels, .allowNetwork())
         } catch is CancellationError, DeviceMediaError.cancelled {
