@@ -525,7 +525,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "Neste",
   "no": "Nei",
   "noDefaultBackupFolder": "Klarte ikke opprette standard sikkerhetskopi-mappe.",
   "noDuplicates": "✨ Ingen duplikater",

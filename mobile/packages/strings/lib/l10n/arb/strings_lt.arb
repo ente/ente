@@ -1,4 +1,13 @@
 {
+  "allCleanedUp": "Viskas išvalyta!",
+  "collectionCount": "{count, plural, one {{count} rinkinys} few {{count} rinkiniai} many {{count} rinkinio} other {{count} rinkinių}}",
+  "@collectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "bringMemoriesTogether": "Atsineškite savo prisiminimus kartu",
   "@bringMemoriesTogether": {
     "description": "Title on the Local Gallery photo permission screen"
@@ -14,6 +23,20 @@
   "onboardingOrganizeDesc": "Sutvarkykite savo nuotraukas ir vaizdo įrašus. Kiekvienas prisiminimas – vienoje vietoje.",
   "@onboardingOrganizeDesc": {
     "description": "Description on the Photos onboarding screen"
+  },
+  "thenAndNow": "Tada ir dabar",
+  "@thenAndNow": {
+    "description": "Title of a memory comparing two photos of the same scene taken years apart"
+  },
+  "thenAndNowInPlace": "{place} – tada ir dabar",
+  "@thenAndNowInPlace": {
+    "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "Zandvoort"
+      }
+    }
   },
   "wallpaper": "Fonas",
   "setWallpaper": "Nustatyti foną",
@@ -43,6 +66,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
+  "accountsWithoutTags": "Paskyros be žymių",
   "actionNotSupportedForSharedFiles": "{count, plural, one {Veiksmas nepalaikomas {count} bendrintam failui} few {Veiksmas nepalaikomas {count} bendrintiems failams} many {Veiksmas nepalaikomas {count} bendrintam failui} other {Veiksmas nepalaikomas {count} bendrintiems failams}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
@@ -1430,6 +1454,13 @@
   "limit": "Riba",
   "linkCopiedToClipboard": "Nuoroda nukopijuota į iškarpinę",
   "linkDeviceLimit": "Įrenginių riba",
+  "linkDeviceLimitUpgrade": "Leiskite daugiau įrenginių su mokamu „{plan}“.",
+  "@linkDeviceLimitUpgrade": {
+    "placeholders": {
+      "plan": {}
+    }
+  },
+  "linkDeviceLimitUpgradePlan": "„Ente“ nuotraukos“ planas",
   "linkEnabled": "Įjungta",
   "linkExpired": "Nebegalioja",
   "linkExpiresOn": "Nuoroda nebegalios {expiryTime}",
@@ -1668,7 +1699,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "Sekantis",
   "no": "Ne",
   "noDefaultBackupFolder": "Nepavyko sukurti numatytosios atsarginės kopijos aplanko.",
   "noDeviceFound": "Įrenginys nerastas",
@@ -2158,10 +2188,16 @@
       "storageInGB": {}
     }
   },
-  "referralStep3": "3. Gaunate {storageInGB} GB nemokamai, kai jie pakeičia planą į mokamą",
+  "referralStep3": "3. Gaunate {storageInGB} GB nemokamai, kai jie pakeičia į mokamą planą",
   "@referralStep3": {
     "placeholders": {
       "storageInGB": {}
+    }
+  },
+  "referralStorageForBoth": "{storageAmountInGB} GB jiems + {storageAmountInGB} GB jums, kai jie pakeičia į mokamą planą.",
+  "@referralStorageForBoth": {
+    "placeholders": {
+      "storageAmountInGB": {}
     }
   },
   "rejectRecovery": "Atmesti atkūrimą",
@@ -3011,6 +3047,7 @@
   "usageFamily": "Šeima",
   "useAsCover": "Naudoti kaip viršelį",
   "usedSpace": "Naudojama vieta",
+  "usedYourCode": "panuodojo jūsų kodą",
   "useMLToFindSimilarImages": "Pašalinkite elementus, kurie atrodo panašūs.",
   "useOffline": "Naudoti be atsarginių kopijų",
   "useRecoveryKey": "Naudoti atkūrimo raktą",
@@ -3021,6 +3058,8 @@
   "@useTwoFactorInstead": {
     "description": "Link on the passkey verification screen to verify with an authenticator code instead"
   },
+  "username": "Naudotojo vardas",
+  "usernameHint": "Prisijungimo ID arba el. paštas",
   "useSelectedPhoto": "Naudoti pasirinktą nuotrauką",
   "usingStorage": "Naudojama {amount}",
   "@usingStorage": {
@@ -3056,7 +3095,10 @@
   "@verifyPassword": {
     "description": "Verify password button label"
   },
+  "video": "Vaizdo įrašas",
+  "videoAlreadyInQueue": "Vaizdo įrašo failas jau eilėje.",
   "videoInfo": "Vaizdo įrašo informacija",
+  "videoPreviewAlreadyExists": "Vaizdo įrašo peržiūra jau yra.",
   "videos": "Vaizdo įrašai",
   "videoStreaming": "Srautiniai vaizdo įrašai",
   "videoStreamingNote": "Tik per pastaruosius 60 dienų ir trumpesni nei 1 minutės vaizdo įrašai apdorojami šiame įrenginyje. Dėl senesnių ir (arba) ilgesnių vaizdo įrašų įjunkite srautinį perdavimą kompiuterio programoje.",
@@ -3081,6 +3123,7 @@
   "viewPlans": "Peržiūrėti planus",
   "viewRawCodes": "Peržiūrėti neapdorotus kodus",
   "viewRecoveryKey": "Peržiūrėti atkūrimo raktą",
+  "vintageVibes": "Vintažiniai vaibai",
   "visitWebToManage": "Aplankykite {webUrl}, kad tvarkytumėte savo prenumeratą",
   "@visitWebToManage": {
     "description": "Shown when a Stripe subscriber needs to manage their subscription on the web.",
@@ -3095,14 +3138,24 @@
   "@waitingForVerification": {
     "description": "Waiting for verification message"
   },
-  "waitingForWifi": "Laukiama „WiFi“...",
+  "waitingForWifi": "Laukiama „Wi-Fi“...",
   "warning": "Įspėjimas",
+  "waterfalls": "Krioklių paieškos",
   "weakStrength": "Silpna",
   "@weakStrength": {
     "description": "Weak password strength label"
   },
   "weAreOpenSource": "Esame atviro kodo!",
+  "weddingMoments": "Vestuvių dienos spindesys",
   "weDontSupportEditingPhotosAndAlbumsThatYouDont": "Nepalaikome nuotraukų ir albumų redagavimo, kurių dar neturite.",
+  "weHaveSentCode": "Išsiuntėme kodą adresu {email}.",
+  "@weHaveSentCode": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "weHaveSentCodeTo": "Išsiuntėme kodą adresu {email}.",
   "@weHaveSentCodeTo": {
     "description": "Text to indicate that we have sent a verification code to the user's email",
@@ -3120,10 +3173,21 @@
     "description": "Heading asking why the user is deleting their account"
   },
   "widgets": "Valdikliai",
+  "wildlife": "Į laukinę gamtą",
   "wishThemAHappyBirthday": "Palinkėkite {name} su gimtadieniu! 🎉",
   "@wishThemAHappyBirthday": {
     "placeholders": {
       "name": {}
+    }
+  },
+  "yearInAFlash": "{year} m. akimirksniu",
+  "@yearInAFlash": {
+    "description": "Title of a memory that flips quickly through the photos of one year",
+    "placeholders": {
+      "year": {
+        "type": "int",
+        "example": "2023"
+      }
     }
   },
   "yearly": "Metinis",
@@ -3136,6 +3200,10 @@
     "placeholders": {
       "count": {}
     }
+  },
+  "year": "metus",
+  "@year": {
+    "description": "Billing period suffix on the pricing page (/year)"
   },
   "yearShort": "m.",
   "@yearShort": {
@@ -3174,6 +3242,7 @@
     }
   },
   "youAreOnTheLatestVersion": "Esate naujausioje versijoje",
+  "youCannotAddYourselfAsLegacyContact": "Negali įtraukti savęs kaip paveldėjimo kontakto.",
   "youCannotDowngradeToThisPlan": "Negalite pakeisti į šį planą",
   "youCannotShareWithYourself": "Negalite bendrinti su savimi.",
   "youHaveSuccessfullyFreedUp": "Sėkmingai atlaisvinote {storageSaved}!",
@@ -3188,6 +3257,10 @@
     }
   },
   "yourMap": "Jūsų žemėlapis",
+  "yourPhotosAreReady": "Jūsų nuotraukos parengtos",
+  "@yourPhotosAreReady": {
+    "description": "Title on the first-import screen once the device library has been processed"
+  },
   "yourPhotosLookUnique": "Jūsų nuotraukos atrodo ypatingos",
   "yourPlanSupportsFamily": "Jūsų planas jau palaiko šeimą.",
   "yourPlanWasSuccessfullyDowngraded": "Jūsų planas sėkmingai pakeistas į žemesnį",
@@ -3277,5 +3350,46 @@
       }
     }
   },
-  "grantAccess": "Suteikti prieigą"
+  "grantAccess": "Suteikti prieigą",
+  "sharePhotos": "Bendrinti nuotraukas",
+  "sharePersonPhotos": "Bendrinti {name} nuotraukas",
+  "@sharePersonPhotos": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "unnamedPersonAlbumName": "Portretas – {date}",
+  "@unnamedPersonAlbumName": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "shareAllPersonPhotos": "Bendrinti visas nuotraukas",
+  "personShareFailedTitle": "Nepavyko bendrinti nuotraukų",
+  "sharedByYou": "Bendrino jūs",
+  "sharedByOwner": "Bendrino {owner}",
+  "@sharedByOwner": {
+    "placeholders": {
+      "owner": {
+        "type": "String"
+      }
+    }
+  },
+  "permissions": "Leidimai",
+  "shareALinkInline": "Bendrinkite nuorodą.",
+  "personAlreadyHasAccess": "Šis asmuo jau turi prieigą.",
+  "removePersonTitle": "Pašalinti {name}?",
+  "@removePersonTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notEnoughStorageTitle": "Nepakanka saugyklos",
+  "allowFullPhotoAccess": "Leisti visą nuotraukų prieigą"
 }

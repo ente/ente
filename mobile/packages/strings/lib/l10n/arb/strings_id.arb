@@ -2753,7 +2753,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "Berikutnya",
   "nHours": "{count} jam",
   "@nHours": {
     "placeholders": {
