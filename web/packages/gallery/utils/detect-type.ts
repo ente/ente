@@ -18,6 +18,7 @@ export const detectFileTypeInfoFromChunk = async (
     try {
         const typeResult = await detectFileTypeFromBuffer(
             (await readInitialChunk())!,
+            fileNameOrPath,
         );
 
         const mimeType = typeResult.mime;
@@ -62,9 +63,34 @@ const readInitialChunkOfFile = async (file: File) => {
     return new Uint8Array(await chunk.arrayBuffer());
 };
 
-const detectFileTypeFromBuffer = async (buffer: Uint8Array) => {
+const detectFileTypeFromBuffer = async (
+    buffer: Uint8Array,
+    fileNameOrPath: string,
+) => {
     const result = await fileTypeFromBuffer(buffer);
-    if (!result)
-        throw Error("Could not deduce file type from the file's contents");
-    return result;
+    if (result) return result;
+
+    // TIFF and DNG can store their first image directory after the image data.
+    if (hasLateTIFFDirectory(buffer)) {
+        const extension = lowercaseExtension(fileNameOrPath);
+        if (extension == "dng")
+            return { ext: "dng", mime: "image/x-adobe-dng" };
+        if (extension == "tif" || extension == "tiff")
+            return { ext: "tif", mime: "image/tiff" };
+    }
+
+    throw Error("Could not deduce file type from the file's contents");
+};
+
+const hasLateTIFFDirectory = (buffer: Uint8Array) => {
+    if (buffer.length < 8) return false;
+    const view = new DataView(
+        buffer.buffer,
+        buffer.byteOffset,
+        buffer.byteLength,
+    );
+    const signature = view.getUint32(0);
+    const littleEndian = signature == 0x49492a00;
+    if (!littleEndian && signature != 0x4d4d002a) return false;
+    return view.getUint32(4, littleEndian) >= buffer.length;
 };
