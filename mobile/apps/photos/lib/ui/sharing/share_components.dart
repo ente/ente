@@ -273,6 +273,10 @@ Widget shareIcon(
   );
 }
 
+List<List<dynamic>> get sharePlatformHugeIcon => Platform.isIOS
+    ? HugeIcons.strokeRoundedShare03
+    : HugeIcons.strokeRoundedShare08;
+
 Widget sharePlatformGlyph(BuildContext context, {Color? color, double? size}) {
   final effectiveColor = color ?? context.componentColors.textLight;
   return Platform.isAndroid

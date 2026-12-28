@@ -29,6 +29,7 @@ import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/rewind/debug/rewind_gallery_page.dart";
 import "package:photos/ui/settings/debug/clustering_comparison_page.dart";
 import "package:photos/ui/settings/debug/memories_debug_page.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/ml_util.dart";
 import "package:photos/utils/share_util.dart";
@@ -679,10 +680,7 @@ class _MLDebugSettingsPageState extends State<MLDebugSettingsPage> {
           ),
           MenuItemWidgetNew(
             title: "Share Ente Rewind badge signals",
-            leadingIconWidget: _buildIconWidget(
-              context,
-              HugeIcons.strokeRoundedShare08,
-            ),
+            leadingIconWidget: _buildIconWidget(context, sharePlatformHugeIcon),
             trailingIcon: Icons.chevron_right_outlined,
             trailingIconIsMuted: true,
             onTap: () async => _onShareRewindBadgeSignals(context),

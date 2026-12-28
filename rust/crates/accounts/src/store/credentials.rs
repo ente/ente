@@ -9,7 +9,7 @@ use ente_core::{
 use serde::{Deserialize, Serialize};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-#[derive(Serialize, Deserialize, ZeroizeOnDrop)]
+#[derive(Clone, Serialize, Deserialize, ZeroizeOnDrop)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Credentials {
     pub server: String,
@@ -34,9 +34,9 @@ impl Credentials {
             .public_key
             .as_slice()
             .try_into()
-            .map_err(|_| Error::Corrupt)?;
+            .map_err(|_| crate::Error::InvalidKeyAttributes)?;
         if b64::encode(&account.secrets.public_key) != account.key_attributes.public_key {
-            return Err(Error::Corrupt);
+            return Err(crate::Error::InvalidKeyAttributes.into());
         }
         let value = Self {
             public_key,
@@ -49,7 +49,9 @@ impl Credentials {
             secret_key: std::mem::take(&mut account.secrets.secret_key),
             pq_key_attributes: account.key_attributes.pq_key_attributes,
         };
-        value.validate()?;
+        value
+            .validate()
+            .map_err(|_| crate::Error::InvalidKeyAttributes)?;
         Ok(value)
     }
 
@@ -59,22 +61,23 @@ impl Credentials {
 
     fn keys(&self) -> Result<Keys> {
         if self.token.is_empty() {
-            return Err(Error::Corrupt);
+            return Err(Error::DamagedLogin);
         }
-        let master_key = Key::try_from_slice(&self.master_key).map_err(|_| Error::Corrupt)?;
+        let master_key = Key::try_from_slice(&self.master_key).map_err(|_| Error::DamagedLogin)?;
         let pq_secret_key = self
             .pq_key_attributes
             .as_ref()
             .map(|attributes| attributes.unlock(&master_key))
             .transpose()
-            .map_err(|_| Error::Corrupt)?;
-        let secret = SecretKey::try_from_slice(&self.secret_key).map_err(|_| Error::Corrupt)?;
+            .map_err(|_| Error::DamagedLogin)?;
+        let secret =
+            SecretKey::try_from_slice(&self.secret_key).map_err(|_| Error::DamagedLogin)?;
         if secret.public_key().as_bytes() != &self.public_key {
-            return Err(Error::Corrupt);
+            return Err(Error::DamagedLogin);
         }
         Ok(Keys {
             master: master_key,
-            recovery: Key::try_from_slice(&self.recovery_key).map_err(|_| Error::Corrupt)?,
+            recovery: Key::try_from_slice(&self.recovery_key).map_err(|_| Error::DamagedLogin)?,
             secret,
             pq: pq_secret_key,
         })

@@ -1,1 +1,0 @@
-- Reduced memory use when grouping faces in large libraries. - @Sabari-Vasan-SM

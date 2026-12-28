@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:ui" as ui;
 
 import "package:dio/dio.dart";
 import "package:ente_strings/ente_strings.dart";
@@ -11,6 +12,7 @@ import "package:photos/ente_theme_data.dart";
 import "package:photos/locale.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/ui/notification/update/change_log_page.dart";
+import "package:photos/ui/notification/update/kit/change_log_art.dart";
 import "package:photos/ui/notification/update/kit/change_log_kit.dart";
 import "package:photos/ui/notification/update/release/change_log_release.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -19,6 +21,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    ChangeLogArt.debugScale = 0.05;
     SharedPreferences.setMockInitialValues({});
     final dio = Dio();
     ServiceLocator.instance.init(
@@ -81,6 +84,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
+  }
+
+  Future<void> paint(WidgetTester tester, bool Function() isDone) async {
+    for (var frame = 0; frame < 200 && !isDone(); frame++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
   }
 
   Future<void> swipe(WidgetTester tester) async {
@@ -208,6 +220,84 @@ void main() {
     }
   });
 
+  testWidgets("photos are painted over several frames and freed", (
+    tester,
+  ) async {
+    var alive = 0;
+    ui.Image.onCreate = (_) => alive++;
+    ui.Image.onDispose = (_) => alive--;
+    addTearDown(() => ui.Image.onCreate = ui.Image.onDispose = null);
+    final art = ChangeLogArt();
+    bool isPainted(ChangeLogPhoto photo) => art.image(photo) != null;
+    art.prepare(ChangeLogPhoto.values);
+    var frames = 0;
+    await paint(tester, () {
+      if (ChangeLogPhoto.values.any(isPainted)) frames++;
+      return ChangeLogPhoto.values.every(isPainted);
+    });
+    expect(ChangeLogPhoto.values.every(isPainted), isTrue);
+    expect(frames, greaterThan(ChangeLogPhoto.values.length));
+    art.dispose();
+    expect(alive, 0);
+  });
+
+  testWidgets("closing while a photo is half painted frees it", (tester) async {
+    var alive = 0;
+    ui.Image.onCreate = (_) => alive++;
+    ui.Image.onDispose = (_) => alive--;
+    addTearDown(() => ui.Image.onCreate = ui.Image.onDispose = null);
+    final art = ChangeLogArt()..prepare([ChangeLogPhoto.goldenSea]);
+    await paint(tester, () => alive > 1);
+    expect(art.image(ChangeLogPhoto.goldenSea), isNull);
+    art.dispose();
+    expect(alive, 0);
+  });
+
+  testWidgets("photos wait while the app is in the background", (tester) async {
+    final art = ChangeLogArt();
+    addTearDown(art.dispose);
+    art.prepare([ChangeLogPhoto.openSea]);
+    bool isPainted() => art.image(ChangeLogPhoto.openSea) != null;
+    for (final state in [
+      AppLifecycleState.resumed,
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await paint(tester, isPainted);
+    expect(isPainted(), isFalse);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await paint(tester, isPainted);
+    expect(isPainted(), isTrue);
+  });
+
+  testWidgets("a slow first frame does not skip the opening fade", (
+    tester,
+  ) async {
+    const release = ChangeLogRelease(summary: "", stories: [], notes: []);
+    await show(tester, const Locale("en"), release, disableAnimations: false);
+    final navigator = Navigator.of(tester.element(find.byType(ChangeLogPage)));
+    final route =
+        ChangeLogPage.route(release: release, appTheme: lightThemeData)
+            as PageRoute<void>;
+    unawaited(navigator.push(route));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(route.animation!.value, lessThan(0.1));
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(route.animation!.isCompleted, isTrue);
+  });
+
   testWidgets(
     "closing an overlapping story preserves the visible demo images",
     (tester) async {
@@ -218,8 +308,8 @@ void main() {
           ChangeLogStory(
             title: "Map",
             description: "Places",
-            tone: ChangeLogTone.blue,
-            visual: ChangeLogSample(0),
+            tone: ChangeLogTone.pink,
+            visual: ChangeLogSample(ChangeLogPhoto.openSea),
           ),
         ],
       );
@@ -229,6 +319,7 @@ void main() {
         of: find.byType(ChangeLogSample),
         matching: find.byType(RawImage),
       );
+      await paint(tester, () => sample.evaluate().isNotEmpty);
       final navigator = Navigator.of(tester.element(sample));
       unawaited(
         navigator.push(
@@ -257,7 +348,7 @@ void main() {
           ChangeLogStory(
             title: "Map",
             description: "Places",
-            tone: ChangeLogTone.blue,
+            tone: ChangeLogTone.pink,
             visual: const SizedBox(),
             onTakeALook: (_) async {
               opens++;

@@ -107,6 +107,29 @@ func TestPublicCollectionFileRateLimitMatchesUploadLimit(t *testing.T) {
 	}
 }
 
+func TestCollectionShareRequestRateLimits(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rl := NewRateLimitMiddleware(discord.NewDiscordController(nil, "test", "test"), 1000, 1000, time.Minute)
+	t.Cleanup(rl.Stop)
+	router := gin.New()
+	router.Use(rl.APIRateLimitForUserMiddleware((*gin.Context).FullPath))
+	for _, path := range []string{"/collections/share-requests/accept", "/collections/share-requests/decline"} {
+		router.POST(path, func(c *gin.Context) { c.Status(http.StatusNoContent) })
+		post := func(userID string) int {
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req.Header.Set("X-Auth-User-ID", userID)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			return w.Code
+		}
+		for range 60 {
+			require.Equal(t, http.StatusNoContent, post("1"), path)
+		}
+		require.Equal(t, http.StatusTooManyRequests, post("1"), path)
+		require.Equal(t, http.StatusNoContent, post("2"), path)
+	}
+}
+
 func TestPhotobookRateLimits(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rl := NewRateLimitMiddleware(discord.NewDiscordController(nil, "test", "test"), 1000, 1000, time.Minute)

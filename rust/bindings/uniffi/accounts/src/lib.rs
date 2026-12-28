@@ -31,6 +31,8 @@ pub enum AuthenticationError {
     #[error("The saved login belongs to a different account")]
     IdentityMismatch,
     #[error("Invalid saved account")]
+    DamagedLogin,
+    #[error("Invalid account vault")]
     Corrupt,
     #[error("Storage locked")]
     Locked,
@@ -76,6 +78,7 @@ impl From<store::Error> for AuthenticationError {
             store::Error::Cancelled => Self::Cancelled,
             store::Error::Invalid => Self::InvalidState,
             store::Error::IdentityMismatch => Self::IdentityMismatch,
+            store::Error::DamagedLogin => Self::DamagedLogin,
             store::Error::Corrupt => Self::Corrupt,
         }
     }
@@ -101,41 +104,28 @@ impl From<StorageError> for store::Error {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum AccountItem {
-    Index,
-    Login { id: String },
-    Signup { id: String },
-}
-
-impl From<store::Item> for AccountItem {
-    fn from(value: store::Item) -> Self {
-        match value {
-            store::Item::Index => Self::Index,
-            store::Item::Login(id) => Self::Login { id: id.to_string() },
-            store::Item::Signup(id) => Self::Signup { id: id.to_string() },
-        }
-    }
-}
-
 #[uniffi::export(with_foreign)]
 pub trait AccountStorage: Send + Sync {
-    fn read(&self, item: AccountItem) -> Result<Option<Vec<u8>>, StorageError>;
-    fn write(&self, item: AccountItem, bytes: Vec<u8>) -> Result<(), StorageError>;
-    fn remove(&self, item: AccountItem) -> Result<(), StorageError>;
+    fn read_vault(&self) -> Result<Option<Vec<u8>>, StorageError>;
+    fn write_vault(&self, bytes: Vec<u8>) -> Result<(), StorageError>;
+    fn read_key(&self) -> Result<Option<Vec<u8>>, StorageError>;
+    fn write_key(&self, bytes: Vec<u8>) -> Result<(), StorageError>;
 }
 
 struct Storage(Arc<dyn AccountStorage>);
 
 impl store::Storage for Storage {
-    fn read(&self, item: store::Item) -> store::Result<Option<Vec<u8>>> {
-        Ok(self.0.read(item.into())?)
+    fn read_vault(&self) -> store::Result<Option<Vec<u8>>> {
+        Ok(self.0.read_vault()?)
     }
-    fn write(&self, item: store::Item, bytes: &[u8]) -> store::Result<()> {
-        Ok(self.0.write(item.into(), bytes.to_vec())?)
+    fn write_vault(&self, bytes: &[u8]) -> store::Result<()> {
+        Ok(self.0.write_vault(bytes.to_vec())?)
     }
-    fn remove(&self, item: store::Item) -> store::Result<()> {
-        Ok(self.0.remove(item.into())?)
+    fn read_key(&self) -> store::Result<Option<Vec<u8>>> {
+        Ok(self.0.read_key()?)
+    }
+    fn write_key(&self, bytes: &[u8]) -> store::Result<()> {
+        Ok(self.0.write_key(bytes.to_vec())?)
     }
 }
 

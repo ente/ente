@@ -212,7 +212,7 @@ The path depends on the app:
 - **Mobile (Android and iOS):** Open `Settings > Family`.
 - **Web and desktop:** Open `Settings > Account > Manage subscription`, then select **Manage family**. You can also open your subscription from the storage card at the top of Settings. There is no separate **Family** item in web or desktop Settings.
 
-On mobile, **Family** appears only when you are signed in to an Ente account. It is not shown in gallery mode. If you use the free plan and are not in a family, this page shows an overview with **View plans**. On web and desktop, **Manage family** appears after you subscribe to a paid plan.
+On mobile, **Family** appears only when you are signed in to an Ente account. If you use the free plan and are not in a family, this page shows an overview with **View plans**. On web and desktop, **Manage family** appears after you subscribe to a paid plan.
 
 If you manage the family plan, you can see shared storage and members. From there, you can invite people, resend or revoke pending invitations, set storage limits, and remove members.
 
@@ -224,7 +224,7 @@ Each member's photos stay private unless they choose to share them.
 
 The Family entry is not in the same place on every platform.
 
-- **Mobile (Android and iOS):** Open `Settings > Family`. This item appears when you are signed in. It is not shown in gallery mode.
+- **Mobile (Android and iOS):** Open `Settings > Family`. This item appears when you are signed in.
 - **Web and desktop:** There is no separate **Family** row in Settings. Open `Settings > Account > Manage subscription`, then **Manage family**. You can also open your subscription from the storage card at the top of Settings.
 
 For invites, limits, and leaving a family, see [Where do I manage my family plan?](#manage-family-plan).
@@ -495,7 +495,7 @@ Learn more in the [Referral program](/photos/features/account/referral-program/)
 
 ### For how long do I have access to referred storage? {#referral-duration}
 
-Earned storage will be accessible as long as your subscription is active, provided there has been no abuse.
+Referral bonus storage has no set expiry date, provided there has been no abuse. If you apply a referral code on the free plan, you keep the full 20 GB (10 GB free plus 10 GB referral bonus) without needing a paid subscription, as long as your account stays active. Additional storage earned by referring paid customers remains accessible as long as your plan is active.
 
 ### What happens if I refer more people than my plan allows? {#referral-overflow}
 
@@ -565,6 +565,12 @@ We use [Stripe](https://stripe.com) to handle our card payments, and all of your
 Stripe has been audited by a PCI-certified auditor and is certified to [PCI Service Provider Level 1](https://www.visa.com/splisting/searchGrsp.do?companyNameCriteria=stripe). This is the most stringent level of certification available in the payments industry.
 
 All of this said, if you would still like to pay without sharing your card details, you can pay using PayPal.
+
+### Why does checkout ask for my phone number (Link)? {#stripe-link-phone}
+
+On web, desktop and Android, card payments are processed by Stripe. Stripe may offer **Link**, Stripe's own autofill service for saved payment details, which asks for a phone number to save or verify your Link profile.
+
+Ente does not require your phone number to subscribe. You can skip Link and enter your card details directly on the checkout form.
 
 ## Managing Your Subscription
 

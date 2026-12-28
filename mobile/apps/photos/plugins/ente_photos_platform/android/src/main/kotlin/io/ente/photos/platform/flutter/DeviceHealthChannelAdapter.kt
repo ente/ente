@@ -73,6 +73,7 @@ internal class DeviceHealthChannelAdapter :
                     put("levelPercent", value.levelPercent)
                     value.temperatureCelsius?.let { put("temperatureCelsius", it) }
                     put("health", value.health.channelValue)
+                    value.rawHealthCode?.let { put("rawHealthCode", it) }
                 }
 
             DeviceSignal.Unsupported -> mapOf("status" to "unsupported")

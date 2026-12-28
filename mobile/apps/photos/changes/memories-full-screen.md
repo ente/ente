@@ -1,1 +1,0 @@
-- Photos and portrait videos in Memories now fill the screen where they can, and photos move gently towards the people in them.

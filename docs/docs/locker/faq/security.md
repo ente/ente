@@ -80,12 +80,10 @@ Your account cannot be recovered unless you previously set up [Legacy recovery](
 
 ### Does Locker support two-factor authentication? {#locker-2fa-support}
 
-Yes. Enable 2FA in `Settings > Account > Two-factor authentication`.
+Yes. Ente Locker supports two types of second factors:
 
-We support:
-
-- Time-based One-Time Passwords (TOTP)
-- Hardware security keys (WebAuthn/FIDO2)
+- **Authenticator app (TOTP)**: In Locker, TOTP two-factor authentication can be set up only on the web. Open [locker.ente.com](https://locker.ente.com), open the menu, then open `Security > Two-factor` to scan the QR code or enter the setup key in an authenticator app such as Ente Auth. The Locker mobile apps do not have a TOTP setup option.
+- **Passkeys and hardware security keys (WebAuthn/FIDO2, such as YubiKey)**: On mobile, open `Settings > Security > Passkey`. On Locker web, open the menu, then open `Security > Passkeys`.
 
 ### Can I change my password? {#locker-change-password}
 

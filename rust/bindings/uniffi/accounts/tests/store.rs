@@ -1,11 +1,11 @@
 #![cfg(test)]
 
 mod support;
-use accounts::{AccountItem, AuthenticationError};
+use accounts::AuthenticationError;
 use ente_accounts::auth::{KeyDerivationStrength, generate_keys_with_strength};
 use ente_accounts::store::AuthenticationStep;
 use ente_core::b64;
-use ente_core::crypto::{PublicKey, sealed};
+use ente_core::crypto::{Key, PublicKey, blob, kdf, sealed};
 use mockito::{Matcher, Server};
 use serde_json::json;
 use std::sync::Arc;
@@ -23,17 +23,26 @@ async fn signup_checkpoint_is_resumable_but_not_a_login() {
     let memory = Arc::new(Memory::default());
     let missing = "00000000-0000-4000-8000-000000000001";
     assert!(memory.reader().devices(missing.into()).await.is_err());
-    assert!(memory.items.lock().unwrap().is_empty());
+    assert!(memory.vault.lock().unwrap().is_none());
+    assert!(memory.key.lock().unwrap().is_none());
     let accounts = memory.open().auth_flow();
     accounts
         .signup("user@example.org".into(), Some(server.url()))
         .await
         .unwrap();
-    *memory.fail_commit.lock().unwrap() = true;
+    *memory.discard_key.lock().unwrap() = true;
     assert!(matches!(
         accounts.submit_code("123456".into()).await,
         Ok(AuthenticationStep::RetrySave)
     ));
+    assert!(memory.vault.lock().unwrap().is_none());
+    *memory.discard_key.lock().unwrap() = false;
+    *memory.fail_commit.lock().unwrap() = true;
+    assert!(matches!(
+        accounts.retry_save().await,
+        Err(AuthenticationError::Storage)
+    ));
+    let orphan = memory.key.lock().unwrap().clone().unwrap();
     assert!(memory.open().snapshot().unwrap().signup.is_none());
     assert!(matches!(
         accounts.resend_code().await,
@@ -44,6 +53,9 @@ async fn signup_checkpoint_is_resumable_but_not_a_login() {
         accounts.retry_save().await.unwrap(),
         AuthenticationStep::Password
     ));
+    let key = memory.key.lock().unwrap().clone().unwrap();
+    assert_eq!(key.len(), Key::BYTES);
+    assert!(key != orphan);
     let restored = memory.open();
     assert!(restored.snapshot().unwrap().selected.is_none());
     let snapshot = restored.snapshot().unwrap();
@@ -109,6 +121,7 @@ async fn signup_checkpoint_is_resumable_but_not_a_login() {
         Err(AuthenticationError::Cancelled)
     ));
     assert!(restored.snapshot().unwrap().signup.is_none());
+    assert!(memory.key.lock().unwrap().as_ref() == Some(&key));
     logout.assert_async().await;
 }
 
@@ -349,29 +362,98 @@ async fn email_login_retries_password_and_restores_account() {
 }
 
 #[test]
-fn login_index_format_stays_readable() {
+fn vault_requires_the_original_key_and_a_supported_schema() {
     let memory = Arc::new(Memory::default());
+    let key = Key::generate();
+    let vault_key = kdf::hkdf_sha256(&key, "ente.accounts.vault.v1");
+    let encode = |version: u32, encryption_key: &Key| {
+        let state = json!({
+            "schema_version": version,
+            "logins": [],
+            "selected": null,
+            "signup": null,
+        });
+        blob::encrypt_combined(state.to_string().as_bytes(), encryption_key).unwrap()
+    };
+    let store = memory.open();
+    *memory.vault.lock().unwrap() = Some(encode(1, &vault_key));
+    let unreadable = || {
+        let before = memory.vault.lock().unwrap().clone();
+        let original_key = memory.key.lock().unwrap().clone();
+        assert!(matches!(
+            store.snapshot(),
+            Err(AuthenticationError::Corrupt)
+        ));
+        assert!(matches!(
+            store.logout("00000000-0000-4000-8000-000000000001".into()),
+            Err(AuthenticationError::Corrupt)
+        ));
+        assert_eq!(*memory.vault.lock().unwrap(), before);
+        assert!(*memory.key.lock().unwrap() == original_key);
+    };
+    unreadable();
+    *memory.key.lock().unwrap() = Some(Key::generate().as_bytes().to_vec());
+    unreadable();
+    *memory.key.lock().unwrap() = Some(key.as_bytes().to_vec());
+    for other in [&key, &kdf::hkdf_sha256(&key, "other")] {
+        *memory.vault.lock().unwrap() = Some(encode(1, other));
+        unreadable();
+    }
+    *memory.vault.lock().unwrap() = Some(encode(1, &vault_key));
+    assert!(store.snapshot().unwrap().logins.is_empty());
+    memory.vault.lock().unwrap().as_mut().unwrap()[0] ^= 1;
+    unreadable();
+    *memory.vault.lock().unwrap() = Some(encode(2, &vault_key));
+    unreadable();
+}
+
+#[tokio::test]
+async fn a_damaged_login_can_be_removed_from_a_readable_vault() {
+    let memory = Arc::new(Memory::default());
+    let key = Key::generate();
     let id = "00000000-0000-4000-8000-000000000001";
-    let index = json!({
+    let state = json!({
+        "schema_version": 1,
         "logins": [{
             "id": id,
-            "server": "https://api.ente.com",
-            "user_id": 1,
-            "email": "user@example.org",
-            "paused": false,
             "credential_id": "00000000-0000-4000-8000-000000000002",
-            "public_key": vec![0; 32],
+            "paused": false,
+            "credentials": {
+                "user_id": 1,
+                "server": "https://api.ente.com",
+                "email": "user@example.org",
+                "public_key": vec![0; 32],
+                "master_key": [],
+                "recovery_key": [],
+                "secret_key": [],
+                "token": [],
+            }
         }],
         "selected": id,
         "signup": null,
-        "cleanup": [],
     });
-    memory
-        .items
-        .lock()
-        .unwrap()
-        .insert(AccountItem::Index, index.to_string().into_bytes());
-    let snapshot = memory.open().snapshot().unwrap();
-    assert_eq!(snapshot.selected.as_deref(), Some(id));
-    assert_eq!(snapshot.logins[0].email, "user@example.org");
+    *memory.key.lock().unwrap() = Some(key.as_bytes().to_vec());
+    let vault_key = kdf::hkdf_sha256(&key, "ente.accounts.vault.v1");
+    *memory.vault.lock().unwrap() =
+        Some(blob::encrypt_combined(state.to_string().as_bytes(), &vault_key).unwrap());
+    let store = memory.open();
+    assert_eq!(store.snapshot().unwrap().logins[0].id, id);
+    assert!(matches!(
+        store.select(id.into()),
+        Err(AuthenticationError::DamagedLogin)
+    ));
+    assert!(matches!(
+        store.recovery_words(id.into()),
+        Err(AuthenticationError::DamagedLogin)
+    ));
+    assert!(matches!(
+        store.devices(id.into()).await,
+        Err(AuthenticationError::DamagedLogin)
+    ));
+    assert!(matches!(
+        memory.reader().devices(id.into()).await,
+        Err(AuthenticationError::DamagedLogin)
+    ));
+    store.logout(id.into()).unwrap();
+    assert!(memory.open().snapshot().unwrap().logins.is_empty());
 }

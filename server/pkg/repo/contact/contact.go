@@ -123,11 +123,13 @@ func (r *Repository) hasCommonSharedCollection(ctx context.Context, actorUserID 
 			SELECT collection_id
 			FROM collection_shares
 			WHERE collection_shares.is_deleted = FALSE
+			  AND collection_shares.acceptance_status = 'ACCEPTED'
 			  AND (collection_shares.to_user_id = $1 OR collection_shares.from_user_id = $1)
 		), contact_shared_access AS (
 			SELECT collection_id
 			FROM collection_shares
 			WHERE collection_shares.is_deleted = FALSE
+			  AND collection_shares.acceptance_status = 'ACCEPTED'
 			  AND (collection_shares.to_user_id = $2 OR collection_shares.from_user_id = $2)
 		)
 		SELECT EXISTS(

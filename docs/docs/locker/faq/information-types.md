@@ -86,6 +86,10 @@ There is no practical character limit for Notes. Store as much text as you need.
 
 File attachments are not currently supported in Notes. For file storage, use the Document item type instead.
 
+### Can I import notes from Google Keep or other note apps? {#locker-import-notes}
+
+Not in bulk. Ente Locker does not currently support importing notes from Google Keep (including Google Takeout exports) or other note apps. You can copy and paste notes into Locker one at a time.
+
 ## Secret
 
 ### Can I import passwords from other password managers? {#locker-import-passwords}

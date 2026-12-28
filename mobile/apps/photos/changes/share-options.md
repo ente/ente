@@ -1,1 +1,0 @@
-- (i) Added share options for internal users: long-press Share to send photos and videos without metadata or as originals.

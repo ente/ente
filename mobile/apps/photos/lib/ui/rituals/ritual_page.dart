@@ -25,6 +25,7 @@ import "package:photos/ui/rituals/ritual_day_thumbnail.dart";
 import "package:photos/ui/rituals/ritual_editor_dialog.dart";
 import "package:photos/ui/rituals/ritual_emoji_icon.dart";
 import "package:photos/ui/rituals/ritual_share_card.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
 import "package:photos/ui/viewer/gallery/collection_page.dart";
 import "package:photos/utils/file_sort_util.dart";
@@ -224,7 +225,7 @@ class _RitualPageState extends State<RitualPage> {
               const SizedBox(width: 8),
               _TopActionButton(
                 background: actionBackground,
-                icon: HugeIcons.strokeRoundedShare08,
+                icon: sharePlatformHugeIcon,
                 buttonKey: _shareButtonKey,
                 onPressed: _sharing
                     ? null

@@ -79,6 +79,7 @@ Jump to a category:
 
 - [What file formats are supported for documents?](/locker/faq/information-types#locker-document-formats)
 - [Can I format text in Notes?](/locker/faq/information-types#locker-notes-formatting)
+- [Can I import notes from Google Keep or other note apps?](/locker/faq/information-types#locker-import-notes)
 - [Does Locker have browser integration for passwords?](/locker/faq/information-types#locker-browser-integration)
 - [Can I attach photos of physical documents?](/locker/faq/information-types#locker-attach-photos)
 

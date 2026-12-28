@@ -93,6 +93,10 @@ If a PDF is password protected, enter its password and tap **Unlock** on iOS or 
 
 Files are decrypted on your device for viewing and remain encrypted in storage.
 
+### Selecting and copying text
+
+When you open an image or PDF in the Locker mobile app, you can select text directly on the document and copy it. Text recognition runs on your device so your document contents stay private.
+
 ### Document details
 
 Each document can include:

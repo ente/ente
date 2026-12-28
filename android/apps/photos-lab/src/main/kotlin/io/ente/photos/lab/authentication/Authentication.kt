@@ -293,6 +293,7 @@ internal val AuthenticationException.accountError: AccountError
             is AuthenticationException.Locked -> AccountError.StorageLocked
             is AuthenticationException.Offline -> AccountError.Offline
             is AuthenticationException.Corrupt,
+            is AuthenticationException.DamagedLogin,
             is AuthenticationException.InvalidState,
             is AuthenticationException.Unavailable -> AccountError.Unavailable
         }

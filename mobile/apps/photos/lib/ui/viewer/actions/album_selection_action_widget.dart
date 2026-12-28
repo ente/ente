@@ -1,5 +1,3 @@
-import "dart:io";
-
 import "package:ente_components/hugeicons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:logging/logging.dart";
@@ -21,6 +19,7 @@ import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
 import "package:photos/ui/notification/toast.dart";
 import "package:photos/ui/sharing/add_people_sheet.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/viewer/album_slideshow/album_slideshow.dart";
 import "package:photos/utils/dialog_util.dart";
 import "package:photos/utils/file_sort_util.dart";
@@ -105,9 +104,7 @@ class _AlbumSelectionActionWidgetState
       items.add(
         SelectionSheetAction(
           labelText: context.strings.share,
-          hugeIcon: Platform.isIOS
-              ? HugeIcons.strokeRoundedShare03
-              : HugeIcons.strokeRoundedShare08,
+          hugeIcon: sharePlatformHugeIcon,
           onTap: _shareCollection,
         ),
       );
@@ -355,12 +352,14 @@ class _AlbumSelectionActionWidgetState
   }
 
   Future<void> _onPinClick() async {
-    for (final collection in widget.selectedAlbums.albums) {
+    final selectedAlbums = widget.selectedAlbums.albums.toList(growable: false);
+    for (final collection in selectedAlbums) {
       if (collection.type == CollectionType.favorites || collection.isPinned) {
         continue;
       }
 
       await updateOrder(context, collection, collection.isPinned ? 1 : 1);
+      if (!mounted) return;
     }
     if (hasFavorites) {
       _showFavToast();
@@ -369,12 +368,14 @@ class _AlbumSelectionActionWidgetState
   }
 
   Future<void> _onUnpinClick() async {
-    for (final collection in widget.selectedAlbums.albums) {
+    final selectedAlbums = widget.selectedAlbums.albums.toList(growable: false);
+    for (final collection in selectedAlbums) {
       if (collection.type == CollectionType.favorites || !collection.isPinned) {
         continue;
       }
 
       await updateOrder(context, collection, collection.isPinned ? 0 : 0);
+      if (!mounted) return;
     }
     if (hasFavorites) {
       _showFavToast();

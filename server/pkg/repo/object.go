@@ -123,7 +123,7 @@ func (repo *ObjectRepository) GetAccessibleObjectWithDCs(ctx context.Context, fi
 						AND cf.action IS DISTINCT FROM $4
 						AND (cf.moderation_status IS DISTINCT FROM $5 OR (cs.to_user_id = $2 AND cs.role_type = $6))
 						AND cs.is_deleted = FALSE
-						AND (cs.to_user_id = $2 OR cs.from_user_id = $2)
+						AND (cs.from_user_id = $2 OR (cs.to_user_id = $2 AND cs.acceptance_status = 'ACCEPTED'))
 				)
 			END AS can_access,
 			ok.object_key,

@@ -1,1 +1,0 @@
-- Fixed participant details staying stale when reopening the sharing drawer. - @y9ndra

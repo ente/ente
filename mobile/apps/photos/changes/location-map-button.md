@@ -1,1 +1,0 @@
-- Added a map button to locations, next to the slideshow button.

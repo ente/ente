@@ -1,0 +1,1 @@
+- Fixed pinning or unpinning several albums stopping partway if you changed the selection.

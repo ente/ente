@@ -7,6 +7,27 @@ description: Release notes of recent updates to Ente Photos mobile and desktop a
 
 A short summary list of changes to the Ente Photos mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
+## v2.0.1 (desktop) - Dec 2026
+
+- Added support for importing Apple Photos folders with XMP sidecars, preserving dates, locations, and captions.
+- Added the option to select and ignore multiple people at once in the People tab.
+- Added Back buttons to the Duplicates and Large files screens.
+- Fixed excessive CPU usage and log growth. - @VanshajPoonia
+- Reduced memory use when uploading large files.
+- Fixed notifications covering buttons in dialogs.
+- Disabled the built-in update check in Flatpak builds. - @RajatX24
+- Updated download notifications to close automatically after successful downloads.
+- Added the option to resend an email code after 30 seconds.
+- Reduced memory use when grouping faces in large libraries. - @Sabari-Vasan-SM
+- Fixed available storage in Settings for family plan members.
+- Added a right-click menu for people with quick actions such as Ignore.
+- Added post-quantum encryption to sharing and other flows.
+- Updated referral details to show usable storage only when a cap applies.
+- Fixed an issue where previously rejected faces remained hidden even after accepting a person suggestion.
+- Added "Require approval" for guest uploads via public album links.
+- Fixed participant details staying stale when reopening the sharing drawer. - @y9ndra
+- Added Up and Down arrow key shortcuts to adjust video volume in 5% steps. - @y9ndra
+
 ## v1.3.72 (mobile) - Dec 2026
 
 - Redesigned the map: jump to a country or city, pull up the photos in view, and go to the nearest photos when there are none.

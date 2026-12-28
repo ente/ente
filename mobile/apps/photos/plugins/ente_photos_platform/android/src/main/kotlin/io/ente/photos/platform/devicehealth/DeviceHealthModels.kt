@@ -24,6 +24,7 @@ data class BatteryReading(
     val levelPercent: Int,
     val temperatureCelsius: Double?,
     val health: BatteryHealth,
+    val rawHealthCode: Int? = null,
 ) {
     init {
         require(levelPercent in 0..100) { "Battery level is outside 0..100" }

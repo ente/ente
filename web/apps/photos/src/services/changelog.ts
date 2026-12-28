@@ -1,6 +1,6 @@
 import type { Electron } from "ente-base/types/ipc";
 
-const changelogVersion = 18;
+const changelogVersion = 19;
 
 export const shouldShowWhatsNew = async (electron: Electron) => {
     const lastShownVersion = await electron.lastShownChangelogVersion();

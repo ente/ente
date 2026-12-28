@@ -333,7 +333,9 @@ func (r *RateLimitMiddleware) getLimiter(reqPath string, reqMethod string) *limi
 	}
 	if reqPath == "/collections/share/bulk" ||
 		reqPath == "/collections/share/batch" ||
-		reqPath == "/collections/unshare/bulk" {
+		reqPath == "/collections/unshare/bulk" ||
+		reqPath == "/collections/share-requests/accept" ||
+		reqPath == "/collections/share-requests/decline" {
 		return r.limit60ReqPerMin
 	}
 	if reqPath == "/users/public-key" || reqPath == "/users/public-keys" {

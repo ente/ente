@@ -1,1 +1,0 @@
-- Fixed a case where backup could get stuck if a photo was removed from the device during upload.

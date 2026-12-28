@@ -126,6 +126,7 @@ pub struct MlInputs<'m> {
 pub struct PeopleInputs {
     pub face_counts: HashMap<i64, u32>,
     pub person_file_ids: HashMap<String, HashSet<i64>>,
+    pub file_ids_hidden_from_memories: HashSet<i64>,
     pub unnamed_clusters: Vec<UnnamedCluster>,
 }
 

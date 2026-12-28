@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY collection_shares_pending_recipient_idx;

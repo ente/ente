@@ -8,6 +8,14 @@ public enum DeviceMediaType: String, Sendable, Codable, Hashable {
     case video
     case livePhoto
     case other
+
+    init(photoKitMediaType: PHAssetMediaType, subtypes: DeviceMediaSubtypes) {
+        switch photoKitMediaType {
+        case .image: self = subtypes.contains(.livePhoto) ? .livePhoto : .image
+        case .video: self = .video
+        default: self = .other
+        }
+    }
 }
 
 public enum PlaybackStyle: String, Sendable, Codable, Hashable {
@@ -183,21 +191,12 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
 
     static func revisionStamp(for asset: PHAsset) -> String {
         let subtypes = DeviceMediaSubtypes(photoKitSubtypes: asset.mediaSubtypes)
-        let mediaType: DeviceMediaType
-        switch asset.mediaType {
-        case .image:
-            mediaType = subtypes.contains(.livePhoto) ? .livePhoto : .image
-        case .video:
-            mediaType = .video
-        default:
-            mediaType = .other
-        }
         return makeRevisionStamp(
             modificationDate: asset.modificationDate,
             hasAdjustments: asset.hasAdjustments,
             pixelWidth: asset.pixelWidth,
             pixelHeight: asset.pixelHeight,
-            mediaType: mediaType,
+            mediaType: DeviceMediaType(photoKitMediaType: asset.mediaType, subtypes: subtypes),
             subtypes: subtypes
         )
     }
@@ -264,20 +263,11 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
 
     init(asset: PHAsset) {
         let subtypes = DeviceMediaSubtypes(photoKitSubtypes: asset.mediaSubtypes)
-        let mediaType: DeviceMediaType
-        switch asset.mediaType {
-        case .image:
-            mediaType = subtypes.contains(.livePhoto) ? .livePhoto : .image
-        case .video:
-            mediaType = .video
-        default:
-            mediaType = .other
-        }
         let sourceType = DeviceAssetSourceType(photoKitSourceType: asset.sourceType)
         let sharedStatus: SharedLibraryStatus = sourceType == .cloudShared ? .sharedAlbum : .unknown
         self.init(
             localIdentifier: asset.localIdentifier,
-            mediaType: mediaType,
+            mediaType: DeviceMediaType(photoKitMediaType: asset.mediaType, subtypes: subtypes),
             subtypes: subtypes,
             sourceType: sourceType,
             sharedLibraryStatus: sharedStatus,
@@ -297,8 +287,7 @@ public struct DeviceAsset: Sendable, Codable, Hashable {
                 canEditContent: asset.canPerform(.content),
                 canEditProperties: asset.canPerform(.properties)
             ),
-            // Reading PHAsset.adjustmentFormatIdentifier faults an un-prefetched CoreData/XPC
-            // property set (~940 us/asset, ~20s for 11k assets on iPhone 13 Pro / iOS 26.4).
+            // Reading the adjustment format here makes library scans expensive.
             adjustmentFormatIdentifier: nil,
             playbackStyle: PlaybackStyle(asset.playbackStyle),
             addedDate: Self.readAddedDate(asset)

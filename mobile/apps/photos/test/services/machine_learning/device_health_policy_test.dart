@@ -49,6 +49,43 @@ void main() {
     );
   });
 
+  test('allows unknown Android battery health when thermal is available', () {
+    expect(
+      issues(
+        _snapshot(
+          now,
+          battery: _androidBattery(health: DeviceBatteryHealth.unknown),
+        ),
+      ),
+      isEmpty,
+    );
+    expect(
+      issues(
+        _snapshot(
+          now,
+          battery: _androidBattery(health: DeviceBatteryHealth.overheating),
+        ),
+      ),
+      contains(DeviceHealthIssue.batteryUnhealthy),
+    );
+    expect(
+      issues(
+        _snapshot(
+          now,
+          battery: _androidBattery(health: DeviceBatteryHealth.unknown),
+          thermal: const DeviceThermalSnapshot(
+            status: DeviceSignalStatus.unavailable,
+            errorCode: 'thermal_read_failed',
+          ),
+        ),
+      ),
+      containsAll([
+        DeviceHealthIssue.batteryHealthUnavailable,
+        DeviceHealthIssue.thermalUnavailable,
+      ]),
+    );
+  });
+
   test('uses battery evidence when Android thermal APIs are unsupported', () {
     const unsupportedThermal = DeviceThermalSnapshot(
       status: DeviceSignalStatus.unsupported,
@@ -63,7 +100,10 @@ void main() {
           thermal: unsupportedThermal,
         ),
       ),
-      contains(DeviceHealthIssue.thermalUnavailable),
+      containsAll([
+        DeviceHealthIssue.batteryHealthUnavailable,
+        DeviceHealthIssue.thermalUnavailable,
+      ]),
     );
   });
 

@@ -862,8 +862,10 @@ class _PickerState extends State<_Picker> with WidgetsBindingObserver {
                           showGalleryFilmstrip: true,
                           selectionLimit: widget.allowMultiple ? null : 1,
                           onBackPressed: (context) => Navigator.pop(context),
-                          onSelectionRemoved: (file) =>
-                              _selectedFiles.unSelectAll({file}),
+                          onSelectionRemoved: (file) {
+                            files.remove(file);
+                            _selectedFiles.unSelectAll({file});
+                          },
                         ),
                         bottomBar: _PickerActionBar(
                           selectedFiles: _selectedFiles,

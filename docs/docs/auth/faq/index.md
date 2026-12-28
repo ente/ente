@@ -51,6 +51,7 @@ Ente Auth checks the details when you save a code you added with **Enter details
 - **Secret can not be empty**: the **Secret** field is blank. Enter the service's setup key in **Secret**.
 - **Please verify the details and try again**: Ente Auth couldn't create a code from what you entered in **Secret**. This happens when the text isn't a valid setup key, for example if you entered a password or a 6-digit code instead. Spaces and lowercase letters in the setup key are fine.
 - **Digits must be between 1 and 10**: the **Digits** value under **Advanced** is outside 1 to 10, for example 0. Set it to the number of digits the service uses, usually 6.
+- **Enter an issuer or account**: both the **Issuer** and **Account** fields are blank. Enter a name in at least one of those fields (for example, the service name in **Issuer**) before saving.
 
 To fix a Secret error:
 

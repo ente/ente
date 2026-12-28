@@ -1,4 +1,4 @@
-use super::{Credentials, Error, Item, LoginStore, PendingSignup, Registry, Result, endpoint};
+use super::{Credentials, Error, LoginStore, Result, Vault, endpoint};
 use crate::{
     AccountsClient,
     login::{LoginFlow, LoginStep},
@@ -94,11 +94,11 @@ impl Target {
         matches!(self, Self::Signup(_))
     }
 
-    fn check(self, index: &Registry) -> Result<()> {
+    fn check(self, vault: &Vault) -> Result<()> {
         match self {
             Self::Add => Ok(()),
-            Self::Login { id, credential_id } => index.current(id, credential_id).map(|_| ()),
-            Self::Signup(id) if index.signup.as_ref().map(|s| s.id) != id => Err(Error::Cancelled),
+            Self::Login { id, credential_id } => vault.current(id, credential_id).map(|_| ()),
+            Self::Signup(id) if vault.signup.as_ref().map(|s| s.id) != id => Err(Error::Cancelled),
             Self::Signup(_) => Ok(()),
         }
     }
@@ -149,7 +149,7 @@ impl Authentication {
             State::Active(attempt) => {
                 let checked = self
                     .store
-                    .access(|index, writer| self.check(attempt, index, writer));
+                    .access(|vault, writer| self.check(attempt, vault, writer));
                 if matches!(checked, Err(Error::Cancelled)) {
                     *state = State::Closed;
                 }
@@ -164,15 +164,15 @@ impl Authentication {
         }
     }
 
-    fn check(&self, attempt: &Attempt, index: &Registry, writer: &super::Writer) -> Result<()> {
+    fn check(&self, attempt: &Attempt, vault: &Vault, writer: &super::Writer) -> Result<()> {
         if writer.attempt != Some(self.id) {
             return Err(Error::Cancelled);
         }
-        attempt.target.check(index)
+        attempt.target.check(vault)
     }
 
     fn start(&self, request: &Request) -> Result<Box<Attempt>> {
-        let (email, server, target, flow) = self.store.access(|index, writer| {
+        let (email, server, target, flow) = self.store.access(|vault, writer| {
             let start = match request {
                 Request::Login { email, server } => (
                     email.clone(),
@@ -180,7 +180,7 @@ impl Authentication {
                     Target::Add,
                     Flow::Start,
                 ),
-                Request::Signup { .. } if index.signup.is_some() => {
+                Request::Signup { .. } if vault.signup.is_some() => {
                     return Err(Error::Cancelled);
                 }
                 Request::Signup { email, server } => (
@@ -190,14 +190,16 @@ impl Authentication {
                     Flow::Start,
                 ),
                 Request::ResumeSignup(id) => {
-                    let saved = index
-                        .pending(*id)?
-                        .checkpoint(self.store.storage.as_ref())?;
-                    if let Some(login) = index.account(&saved.server, saved.signup.user_id)
+                    let saved = vault
+                        .signup
+                        .take()
+                        .filter(|s| s.id == *id)
+                        .ok_or(Error::Cancelled)?;
+                    if let Some(login) = vault.account(&saved.server, saved.signup.user_id)
                         && saved
                             .signup
                             .public_key()
-                            .is_some_and(|key| key != b64::encode(&login.public_key))
+                            .is_some_and(|key| key != b64::encode(&login.credentials.public_key))
                     {
                         return Err(Error::IdentityMismatch);
                     }
@@ -209,10 +211,10 @@ impl Authentication {
                     )
                 }
                 Request::Reauthenticate(id) => {
-                    let login = index.login(*id)?;
+                    let login = vault.login(*id)?;
                     (
-                        login.email.clone(),
-                        login.server.clone(),
+                        login.credentials.email.clone(),
+                        login.credentials.server.clone(),
                         Target::Login {
                             id: *id,
                             credential_id: login.credential_id,
@@ -266,13 +268,13 @@ impl Authentication {
         if matches!(state, State::Closed) || reply.is_closed() {
             return Err(Error::Cancelled);
         }
-        self.store.access(|index, writer| {
+        self.store.access(|vault, writer| {
             if reply.is_closed() {
                 return Err(Error::Cancelled);
             }
-            self.check(attempt, index, writer)?;
+            self.check(attempt, vault, writer)?;
             let step = result?;
-            attempt.persist(index)?;
+            attempt.persist(vault)?;
             Ok(step)
         })
     }
@@ -315,11 +317,11 @@ impl Authentication {
 }
 
 impl Attempt {
-    fn persist(&mut self, index: &mut Registry) -> Result<()> {
+    fn persist(&mut self, vault: &mut Vault) -> Result<()> {
         let store = &self.store;
         match &self.flow {
             Flow::Save { credentials, .. } => {
-                for old in store.publish(index, credentials, self.target)? {
+                for old in store.publish(vault, credentials, self.target)? {
                     tokio::spawn(async move {
                         let _ = old.revoke().await;
                     });
@@ -328,25 +330,12 @@ impl Attempt {
             }
             Flow::Verified(value, _) | Flow::Prepared(value) => {
                 if matches!(self.flow, Flow::Verified(..))
-                    && index.account(&value.server, value.signup.user_id).is_some()
+                    && vault.account(&value.server, value.signup.user_id).is_some()
                 {
                     return Err(Error::IdentityMismatch);
                 }
-                let mut next = index.clone();
-                if let Some(old) = next.signup.replace(PendingSignup {
-                    id: value.id,
-                    email: value.signup.email.clone(),
-                    server: value.server.clone(),
-                    user_id: value.signup.user_id,
-                }) {
-                    next.cleanup.push(Item::Signup(old.id));
-                }
-                index.publish(
-                    store.storage.as_ref(),
-                    Item::Signup(value.id),
-                    value.as_ref(),
-                    next,
-                )?;
+                vault.signup = Some(value.as_ref().clone());
+                vault.commit(store.storage.as_ref())?;
                 self.target = Target::Signup(Some(value.id));
                 self.flow = Flow::Checkpoint(value.clone());
             }
@@ -472,7 +461,7 @@ impl Drop for Attempt {
         let token = Zeroizing::new(token.to_vec());
         runtime.spawn(async move {
             if let Ok(Some(revocation)) =
-                store.access(|index, _| Ok(store.revocation(index, &server, user_id, &token)))
+                store.access(|vault, _| Ok(store.revocation(vault, &server, user_id, &token)))
             {
                 let _ = revocation.revoke().await;
             }

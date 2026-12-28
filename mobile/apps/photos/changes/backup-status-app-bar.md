@@ -1,1 +1,0 @@
-- See backup progress and the latest backed-up photo in the home screen’s app bar.

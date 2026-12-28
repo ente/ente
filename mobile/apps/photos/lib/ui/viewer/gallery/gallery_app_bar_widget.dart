@@ -45,6 +45,7 @@ import 'package:photos/ui/sharing/album_participants_page.dart';
 import "package:photos/ui/sharing/manage_links_widget.dart";
 import 'package:photos/ui/sharing/moderation/review_uploads_page.dart';
 import 'package:photos/ui/sharing/share_collection_page.dart';
+import "package:photos/ui/sharing/share_components.dart";
 import 'package:photos/ui/tools/free_space_page.dart';
 import "package:photos/ui/viewer/album_slideshow/album_slideshow.dart";
 import "package:photos/ui/viewer/file/detail_page.dart";
@@ -778,7 +779,7 @@ class _GalleryAppBarWidgetState extends State<GalleryAppBarWidget> {
           icon: HugeIcon(
             icon: isQuickLink && (widget.collection!.hasLink)
                 ? HugeIcons.strokeRoundedLink02
-                : HugeIcons.strokeRoundedShare08,
+                : sharePlatformHugeIcon,
             color: foregroundColor,
           ),
           variant: iconButtonVariant,

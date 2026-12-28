@@ -1,1 +1,0 @@
-- Archived albums are now treated like hidden albums for notifications about likes, comments, replies and new photos.

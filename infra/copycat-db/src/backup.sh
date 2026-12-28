@@ -38,6 +38,27 @@ else
     exit 1
 fi
 
+RESTORE_NODE_TYPES=()
+if test "$BACKUP_MODE" = "snapshot-scw-export" || test "$BACKUP_MODE" = "snapshot-pgdump"
+then
+    IFS=',' read -r -a RAW_RESTORE_NODE_TYPES <<< "$SCW_RESTORE_NODE_TYPES"
+    for RAW_NODE_TYPE in "${RAW_RESTORE_NODE_TYPES[@]}"
+    do
+        NODE_TYPE="${RAW_NODE_TYPE#"${RAW_NODE_TYPE%%[![:space:]]*}"}"
+        NODE_TYPE="${NODE_TYPE%"${NODE_TYPE##*[![:space:]]}"}"
+        if test -n "$NODE_TYPE"
+        then
+            RESTORE_NODE_TYPES+=("$NODE_TYPE")
+        fi
+    done
+
+    if test "${#RESTORE_NODE_TYPES[@]}" -eq 0
+    then
+        echo "copycat-db: SCW_RESTORE_NODE_TYPES must be set for $BACKUP_MODE"
+        exit 1
+    fi
+fi
+
 EXPIRYS="$(( 30 * 24 * 60 * 60 + $NOWS ))"
 
 EXPIRY="$(date -Iseconds --utc --date "@$EXPIRYS")"
@@ -58,19 +79,59 @@ then
         exit 1
     fi
 
-    BACKUP_INSTANCE_ID=$(
-        scw rdb snapshot restore "$LATEST_SNAPSHOT_ID" \
+    RESTORE_OUT_FILE="$(mktemp)"
+    RESTORE_ERR_FILE="$(mktemp)"
+    BACKUP_INSTANCE_ID=
+
+    for NODE_TYPE in "${RESTORE_NODE_TYPES[@]}"
+    do
+        : > "$RESTORE_OUT_FILE"
+        : > "$RESTORE_ERR_FILE"
+
+        if scw rdb snapshot restore "$LATEST_SNAPSHOT_ID" \
             instance-name=copycat-db-temp \
+            node-type="$NODE_TYPE" \
             is-ha-cluster=false \
             -o json \
-            | jq -r '.id'
-    )
+            >"$RESTORE_OUT_FILE" \
+            2>"$RESTORE_ERR_FILE"
+        then
+            if BACKUP_INSTANCE_ID=$(jq -r '.id' "$RESTORE_OUT_FILE") && test -n "$BACKUP_INSTANCE_ID" && test "$BACKUP_INSTANCE_ID" != "null"
+            then
+                break
+            fi
+
+            BACKUP_INSTANCE_ID=
+            cat "$RESTORE_OUT_FILE" >&2
+            cat "$RESTORE_ERR_FILE" >&2
+            rm -f "$RESTORE_OUT_FILE" "$RESTORE_ERR_FILE"
+            echo "copycat-db: failed to restore snapshot: $LATEST_SNAPSHOT_ID"
+            exit 1
+        fi
+
+        if grep -qi "out of stock" "$RESTORE_ERR_FILE" "$RESTORE_OUT_FILE"
+        then
+            echo "copycat-db: node type $NODE_TYPE out of stock, trying next candidate"
+            continue
+        fi
+
+        cat "$RESTORE_ERR_FILE" >&2
+        cat "$RESTORE_OUT_FILE" >&2
+        rm -f "$RESTORE_OUT_FILE" "$RESTORE_ERR_FILE"
+        echo "copycat-db: failed to restore snapshot: $LATEST_SNAPSHOT_ID"
+        exit 1
+    done
 
     if test -z "$BACKUP_INSTANCE_ID" || test "$BACKUP_INSTANCE_ID" = "null"
     then
+        cat "$RESTORE_ERR_FILE" >&2
+        cat "$RESTORE_OUT_FILE" >&2
+        rm -f "$RESTORE_OUT_FILE" "$RESTORE_ERR_FILE"
         echo "copycat-db: failed to restore snapshot: $LATEST_SNAPSHOT_ID"
         exit 1
     fi
+
+    rm -f "$RESTORE_OUT_FILE" "$RESTORE_ERR_FILE"
 
     scw rdb instance wait "$BACKUP_INSTANCE_ID" timeout=12h
 
