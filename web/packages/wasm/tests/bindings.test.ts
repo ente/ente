@@ -2,6 +2,7 @@ import * as cast from "ente-cast-wasm";
 import * as locker from "ente-locker-wasm";
 import * as legacy from "ente-locker-wasm/legacy";
 import * as photos from "ente-photos-wasm";
+import * as photosLegacy from "ente-photos-wasm/legacy";
 import { deriveKey, encryptBox, generateKey } from "ente-prelogin-wasm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { lockerPrepareFileLinkPayload } from "../locker/pkg/ente_locker_wasm";
@@ -569,6 +570,37 @@ test("Locker file-link payload survives cloning and unlocks its file key", async
             key,
         ),
     ).toBe(fileKey);
+});
+
+test("Photos distinguishes cancelling a recovery from rejecting one", async () => {
+    const masterKey = await generateKey();
+    const session = await photos.openSession({
+        baseUrl: "http://localhost",
+        authToken: "test-token",
+        masterKeyB64: masterKey,
+        ...(await sessionKeyAttributes(masterKey)),
+    });
+    const actions: string[] = [];
+    mockFetch(async (request) => {
+        expect(request.method).toBe("POST");
+        expect(await request.json()).toStrictEqual({
+            id: "recovery-id",
+            userID: 42,
+            emergencyContactID: 43,
+        });
+        actions.push(new URL(request.url).pathname);
+        return new Response(null, { status: 204 });
+    });
+    try {
+        await photosLegacy.stopRecovery(session, "recovery-id", 42, 43);
+        await photosLegacy.rejectRecovery(session, "recovery-id", 42, 43);
+        expect(actions).toEqual([
+            "/emergency-contacts/stop-recovery",
+            "/emergency-contacts/reject-recovery",
+        ]);
+    } finally {
+        session.free();
+    }
 });
 
 describe("Locker Legacy", () => {
