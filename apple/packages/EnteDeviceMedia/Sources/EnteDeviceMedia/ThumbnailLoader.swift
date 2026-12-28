@@ -204,15 +204,40 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         includeHiddenAssets: Bool = false,
         includeCloudSharedAssets: Bool = false
     ) -> UIImage? {
-        guard Self.isValidTargetSize(targetPixelSize) else { return nil }
-        guard !isHidden || includeHiddenAssets else { return nil }
-        guard !isCloudShared || includeCloudSharedAssets else { return nil }
-        let state = permissions.currentState()
-        guard state.permissions.canRead else { return nil }
+        try? lookupThumbnail(
+            localIdentifier: localIdentifier,
+            revisionStamp: revisionStamp,
+            targetPixelSize: targetPixelSize,
+            contentMode: contentMode,
+            isHidden: isHidden,
+            isCloudShared: isCloudShared,
+            includeHiddenAssets: includeHiddenAssets,
+            includeCloudSharedAssets: includeCloudSharedAssets
+        )
+    }
+
+    private func lookupThumbnail(
+        localIdentifier: String,
+        revisionStamp: String?,
+        targetPixelSize: CGSize,
+        contentMode: ThumbnailContentMode,
+        isHidden: Bool,
+        isCloudShared: Bool,
+        includeHiddenAssets: Bool,
+        includeCloudSharedAssets: Bool
+    ) throws -> UIImage? {
+        guard Self.isValidTargetSize(targetPixelSize) else {
+            throw DeviceMediaError.invalidInput(reason: "Invalid target pixel size")
+        }
+        let visibilityRevision = try permissions.requireReadAccess()
+        guard !isHidden || includeHiddenAssets, !isCloudShared || includeCloudSharedAssets else {
+            throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
+        }
+        guard let revisionStamp else { return nil }
         let key = cacheKey(
             localIdentifier: localIdentifier,
             revisionStamp: revisionStamp,
-            visibilityRevision: state.visibilityRevision,
+            visibilityRevision: visibilityRevision,
             isHidden: isHidden,
             isCloudShared: isCloudShared,
             size: targetPixelSize,
@@ -230,23 +255,15 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         includeHiddenAssets: Bool = false,
         includeCloudSharedAssets: Bool = false
     ) async throws -> ThumbnailResult {
-        guard !asset.isHidden || includeHiddenAssets else {
-            throw DeviceMediaError.notVisible(localIdentifier: asset.localIdentifier)
-        }
-        guard asset.sourceType != .cloudShared || includeCloudSharedAssets else {
-            throw DeviceMediaError.notVisible(localIdentifier: asset.localIdentifier)
-        }
-        return try await loadThumbnailInternal(
+        try await loadThumbnail(
             localIdentifier: asset.localIdentifier,
-            knownCacheHint: ThumbnailCacheHint(
-                revisionStamp: asset.revisionStamp,
-                isHidden: asset.isHidden,
-                isCloudShared: asset.sourceType == .cloudShared
-            ),
+            revisionStamp: asset.revisionStamp,
             targetPixelSize: targetPixelSize,
             contentMode: contentMode,
             networkPolicy: networkPolicy,
             workload: workload,
+            isHidden: asset.isHidden,
+            isCloudShared: asset.sourceType == .cloudShared,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
         )
@@ -264,66 +281,17 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         includeHiddenAssets: Bool = false,
         includeCloudSharedAssets: Bool = false
     ) async throws -> ThumbnailResult {
-        guard !isHidden || includeHiddenAssets else {
-            throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
-        }
-        guard !isCloudShared || includeCloudSharedAssets else {
-            throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
-        }
-        let hint = revisionStamp.map {
-            ThumbnailCacheHint(
-                revisionStamp: $0, isHidden: isHidden, isCloudShared: isCloudShared)
-        }
-        return try await loadThumbnailInternal(
+        if let hit = try lookupThumbnail(
             localIdentifier: localIdentifier,
-            knownCacheHint: hint,
+            revisionStamp: workload == .interactive ? revisionStamp : nil,
             targetPixelSize: targetPixelSize,
             contentMode: contentMode,
-            networkPolicy: networkPolicy,
-            workload: workload,
+            isHidden: isHidden,
+            isCloudShared: isCloudShared,
             includeHiddenAssets: includeHiddenAssets,
             includeCloudSharedAssets: includeCloudSharedAssets
-        )
-    }
-
-    private struct ThumbnailCacheHint: Sendable {
-        let revisionStamp: String
-        let isHidden: Bool
-        let isCloudShared: Bool
-    }
-
-    private func loadThumbnailInternal(
-        localIdentifier: String,
-        knownCacheHint: ThumbnailCacheHint?,
-        targetPixelSize: CGSize,
-        contentMode: ThumbnailContentMode,
-        networkPolicy: MediaNetworkPolicy,
-        workload: MediaWorkload,
-        includeHiddenAssets: Bool,
-        includeCloudSharedAssets: Bool
-    ) async throws -> ThumbnailResult {
-        guard Self.isValidTargetSize(targetPixelSize) else {
-            throw DeviceMediaError.invalidInput(reason: "Invalid target pixel size")
-        }
-        let startState = permissions.currentState()
-        guard startState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: startState.permissions.readAccess)
-        }
-
-        // Grid cache hits trust the caller's snapshot / revisionStamp hint.
-        if workload == .interactive, let knownCacheHint {
-            let key = cacheKey(
-                localIdentifier: localIdentifier,
-                revisionStamp: knownCacheHint.revisionStamp,
-                visibilityRevision: startState.visibilityRevision,
-                isHidden: knownCacheHint.isHidden,
-                isCloudShared: knownCacheHint.isCloudShared,
-                size: targetPixelSize,
-                mode: contentMode
-            )
-            if let hit = cache.object(forKey: key) {
-                return ThumbnailResult(image: hit, isDegraded: false)
-            }
+        ) {
+            return ThumbnailResult(image: hit, isDegraded: false)
         }
 
         let gate = workload == .onDeviceAI ? aiGate : interactiveGate
@@ -331,10 +299,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         try await gate.acquire()
         defer { gate.release() }
 
-        let gateState = permissions.currentState()
-        guard gateState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(readAccess: gateState.permissions.readAccess)
-        }
+        let visibilityRevision = try permissions.requireReadAccess()
         try Task.checkCancellation()
 
         let resolved:
@@ -358,25 +323,19 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
                     )
                 }
 
-        let preDecodeState = permissions.currentState()
-        guard preDecodeState.permissions.canRead else {
-            throw DeviceMediaError.permissionDenied(
-                readAccess: preDecodeState.permissions.readAccess
-            )
-        }
-        if preDecodeState.visibilityRevision == gateState.visibilityRevision {
-            let liveKey = cacheKey(
-                localIdentifier: localIdentifier,
-                revisionStamp: resolved.revisionStamp,
-                visibilityRevision: preDecodeState.visibilityRevision,
-                isHidden: resolved.isHidden,
-                isCloudShared: resolved.isCloudShared,
-                size: targetPixelSize,
-                mode: contentMode
-            )
-            if let hit = cache.object(forKey: liveKey) {
-                return ThumbnailResult(image: hit, isDegraded: false)
-            }
+        let key = cacheKey(
+            localIdentifier: localIdentifier,
+            revisionStamp: resolved.revisionStamp,
+            visibilityRevision: visibilityRevision,
+            isHidden: resolved.isHidden,
+            isCloudShared: resolved.isCloudShared,
+            size: targetPixelSize,
+            mode: contentMode
+        )
+        if try permissions.requireReadAccess() == visibilityRevision,
+            let hit = cache.object(forKey: key)
+        {
+            return ThumbnailResult(image: hit, isDegraded: false)
         }
 
         let options = makeThumbnailOptions(
@@ -403,8 +362,8 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         let needsPerAssetCheck =
             workload != .interactive
             || endState.permissions.readAccess == .limited
-            || endState.visibilityRevision != gateState.visibilityRevision
-        var cacheRevision: UInt64? = endState.visibilityRevision
+            || endState.visibilityRevision != visibilityRevision
+        var currentRevision = endState.visibilityRevision
         if needsPerAssetCheck {
             let stillVisible = try await runCancellableOffMain(on: fetchQueue) { cancel in
                 try cancel.throwIfCancelled()
@@ -417,29 +376,11 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             guard stillVisible else {
                 throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
             }
-            let postCheckState = permissions.currentState()
-            guard postCheckState.permissions.canRead else {
-                throw DeviceMediaError.permissionDenied(
-                    readAccess: postCheckState.permissions.readAccess
-                )
-            }
-            if postCheckState.visibilityRevision != endState.visibilityRevision {
-                cacheRevision = nil
-            }
+            currentRevision = try permissions.requireReadAccess()
         }
 
-        if !result.isDegraded, let cacheRevision {
-            let storeKey = cacheKey(
-                localIdentifier: localIdentifier,
-                revisionStamp: resolved.revisionStamp,
-                visibilityRevision: cacheRevision,
-                isHidden: resolved.isHidden,
-                isCloudShared: resolved.isCloudShared,
-                size: targetPixelSize,
-                mode: contentMode
-            )
-            let cost = estimateCostBytes(result.image)
-            cache.setObject(result.image, forKey: storeKey, cost: cost)
+        if !result.isDegraded, currentRevision == visibilityRevision {
+            cache.setObject(result.image, forKey: key, cost: estimateCostBytes(result.image))
         }
         return result
     }
