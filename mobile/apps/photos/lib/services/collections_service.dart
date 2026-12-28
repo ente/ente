@@ -295,12 +295,12 @@ class CollectionsService {
   void _applyPendingShares(List<dynamic>? shares, int generation) {
     if (shares == null) return;
     replacePendingShareRequests(
-      pendingShareRequestsFromSync(_decryptPendingShares(shares)),
+      pendingShareRequestsFromSync(decryptPendingShares(shares)),
       generation: generation,
     );
   }
 
-  Iterable<rust.DecryptedPendingShare> _decryptPendingShares(
+  Iterable<rust.DecryptedPendingShare> decryptPendingShares(
     List<dynamic> shares,
   ) sync* {
     for (final share in shares) {
@@ -324,7 +324,7 @@ class CollectionsService {
       yield (
         inviter: User(id: share.inviterId, email: share.inviterEmail),
         collectionID: share.collectionId,
-        albumName: share.isFavorites && email != null && email.contains("@")
+        albumName: share.isFavorites && email != null && email.indexOf("@") > 0
             ? Collection.sharedFavoritesName(
                 User(id: share.ownerId, email: email),
               )

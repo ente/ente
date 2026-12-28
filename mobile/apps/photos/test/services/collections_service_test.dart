@@ -71,11 +71,12 @@ void main() {
     expect(request.inviter.email, 'admin@example.com');
   });
 
-  test('shared Favorites keep the album name without an owner email', () {
-    final request = CollectionsService.instance.pendingShareRequestsFromSync([
+  test('shared Favorites keep the album name without a usable owner email', () {
+    final requests = CollectionsService.instance.pendingShareRequestsFromSync([
       _invitation(4, isFavorites: true, ownerEmail: null),
-    ]).single;
-    expect(request.albumName, 'Album 4');
+      _invitation(5, isFavorites: true, ownerEmail: '@example.org'),
+    ]);
+    expect(requests.map((r) => r.albumName), ['Album 4', 'Album 5']);
   });
 
   test(

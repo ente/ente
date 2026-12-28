@@ -80,6 +80,7 @@ async fn collection_share_requests(museum: &Museum) -> TestResult {
                 .await?
                 .json()
                 .await?;
+            assert_eq!(page["pendingShares"].as_array().map(Vec::len), Some(1));
             let share = serde_json::from_value(page["pendingShares"][0].clone())?;
             let invitation = client::decrypt_pending_share(&recipient, share)?;
             assert_eq!(invitation.collection_id, id);
