@@ -2742,6 +2742,13 @@
       "fill": true
     },
     {
+      "title": "SimpleFIN",
+      "altNames": [
+        "SimpleFIN Bridge"
+      ],
+      "fill": true
+    },
+    {
       "title": "SimpleLogin"
     },
     {
