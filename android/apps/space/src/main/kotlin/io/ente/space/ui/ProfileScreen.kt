@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,10 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,12 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -61,21 +59,28 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionVariant
+import io.ente.components.ConfirmDialog
 import io.ente.space.R
 import io.ente.space.SpaceAccount
 import io.ente.space.SpaceModel
+import io.ente.space.avatar
 import io.ente.space.bindings.AvatarChange
 import io.ente.space.bindings.SpaceException
 import io.ente.space.bindings.UsernameProblem
 import io.ente.space.bindings.sanitizeUsername
 import io.ente.space.bindings.validateUsername
-import io.ente.space.explanation
+import io.ente.space.displayName
+import io.ente.space.explanationText
+import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TypingPause = 350L
+private val Face = 148.dp
+private val CombiningMarks = Regex("\\p{InCombiningDiacriticalMarks}+")
 
 sealed interface UsernameState {
     data object Empty : UsernameState
@@ -91,23 +96,12 @@ sealed interface UsernameState {
     data class Problem(val problem: UsernameProblem) : UsernameState
 }
 
-internal fun SpaceException.usernameState(): UsernameState? =
+private fun SpaceException.usernameState(): UsernameState? =
     when (this) {
         is SpaceException.UsernameTaken -> UsernameState.Taken
         is SpaceException.UsernameReserved -> UsernameState.Problem(UsernameProblem.RESERVED)
         is SpaceException.UsernameInvalid -> UsernameState.Problem(UsernameProblem.CHARACTERS)
-        is SpaceException.SignedOut,
-        is SpaceException.Unreadable,
-        is SpaceException.Locked,
-        is SpaceException.SpaceExists,
-        is SpaceException.NotFound,
-        is SpaceException.FriendLimit,
-        is SpaceException.FriendNotReady,
-        is SpaceException.SelfFriend,
-        is SpaceException.PostLimit,
-        is SpaceException.Network,
-        is SpaceException.Invalid,
-        is SpaceException.Failed -> null
+        else -> null
     }
 
 val UsernameKeyboard =
@@ -139,7 +133,6 @@ fun ProfileField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (prefix != null) Text(prefix, style = SpaceType.proseLarge, color = Ink.dust)
-        // A plain String field starts with its cursor before any text it was given.
         var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
         if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
         Box(Modifier.weight(1f)) {
@@ -158,7 +151,7 @@ fun ProfileField(
                 keyboardOptions = keyboard,
                 keyboardActions = KeyboardActions(onAny = { onDone() }),
                 singleLine = true,
-                cursorBrush = SolidColor(Ink.accent),
+                cursorBrush = SolidColor(Ink.paper),
             )
         }
     }
@@ -188,8 +181,6 @@ fun NameField(
     )
 }
 
-// The rules are known here, so they answer at once. Whether the name is free is the server's
-// answer, so it waits until typing pauses.
 @Composable
 fun UsernameField(
     profile: SpaceAccount,
@@ -295,8 +286,6 @@ fun UsernameField(
     }
 }
 
-// Returns a launcher for the system photo picker, which needs no permission. The chosen photo
-// lands in the crop state, or `unreadable` is called when it cannot be decoded.
 @Composable
 fun rememberPicturePicker(crop: PictureCropState, unreadable: (Boolean) -> Unit): () -> Unit {
     val context = LocalContext.current
@@ -313,41 +302,53 @@ fun rememberPicturePicker(crop: PictureCropState, unreadable: (Boolean) -> Unit)
     return { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
 }
 
-@Composable
-fun TextAction(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tint: Color = Ink.paper,
-) {
-    Box(
-        modifier
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .background(Ink.lifted)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Gap.lg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = SpaceType.label, color = tint, maxLines = 1)
-    }
+private fun suggestedUsername(name: String): String {
+    val folded = Normalizer.normalize(name, Normalizer.Form.NFD).replace(CombiningMarks, "")
+    return sanitizeUsername(folded).dropWhile { it == '.' || it == '_' }
 }
 
-private val Face = 148.dp
-
 @Composable
-fun ProfileScreen(model: SpaceModel, profile: SpaceAccount) {
+fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
+    val nav = if (isSetup) null else LocalSpaceNav.current
     var leaving by remember { mutableStateOf(false) }
 
-    Column(Modifier.screenSurface().systemBarsPadding().imePadding()) {
-        Header()
+    Column(Modifier.fillMaxSize().screenSurface().systemBarsPadding().imePadding()) {
+        if (!isSetup) {
+            TopBar(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                stringResource(R.string.common_back),
+                onLeave = { nav?.profile = false },
+                middle = { BarTitle(stringResource(R.string.profile_title)) },
+            )
+        }
         Column(
             Modifier.verticalScroll(rememberScrollState())
                 .padding(horizontal = SpaceMetrics.margin, vertical = Gap.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Gap.lg),
         ) {
-            if (profile.loaded) Editor(model, profile) else Loading(model, profile)
+            if (isSetup) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = Gap.sm),
+                    verticalArrangement = Arrangement.spacedBy(Gap.xs),
+                ) {
+                    Text(
+                        stringResource(R.string.setup_title),
+                        Modifier.semantics { heading() },
+                        style = SpaceType.hero,
+                    )
+                    Text(
+                        stringResource(R.string.onboarding_username_note),
+                        style = SpaceType.label,
+                        color = Ink.dust,
+                    )
+                }
+            }
+            if (!isSetup && !profile.loaded) {
+                ProfileLoading(model, profile)
+            } else {
+                ProfileForm(model, profile, isSetup, onSaved = { nav?.profile = false })
+            }
             Spacer(Modifier.size(Gap.sm))
             TextAction(
                 stringResource(R.string.profile_log_out),
@@ -357,34 +358,32 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount) {
         }
     }
 
-    if (leaving) LogOutDialog(profile::logOut) { leaving = false }
+    if (leaving) {
+        ConfirmDialog(
+            stringResource(R.string.profile_log_out_title),
+            stringResource(R.string.profile_log_out_body),
+            stringResource(R.string.profile_log_out),
+            { leaving = false },
+            variant = ActionVariant.Critical,
+            confirm = profile::logOut,
+        )
+    }
 }
 
 @Composable
-private fun Header() {
-    val nav = LocalSpaceNav.current
-    TopBar(
-        Icons.AutoMirrored.Rounded.ArrowBack,
-        stringResource(R.string.common_back),
-        onLeave = { nav.profile = false },
-        middle = { BarTitle(stringResource(R.string.profile_title)) },
-    ) {}
-}
-
-@Composable
-private fun Loading(model: SpaceModel, profile: SpaceAccount) {
-    var failure by remember { mutableStateOf<Int?>(null) }
+private fun ProfileLoading(model: SpaceModel, profile: SpaceAccount) {
+    var failure by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(failure == null) {
         if (failure != null) return@LaunchedEffect
         try {
             profile.load()
         } catch (error: SpaceException) {
-            failure = error.explanation
+            failure = error.explanationText()
         }
     }
     PersonFace(model.me, Face)
     Text(
-        stringResource(failure ?: R.string.profile_loading),
+        failure ?: stringResource(R.string.profile_loading),
         style = SpaceType.label,
         color = Ink.dust,
         textAlign = TextAlign.Center,
@@ -393,39 +392,39 @@ private fun Loading(model: SpaceModel, profile: SpaceAccount) {
 }
 
 @Composable
-internal fun PictureNote(isPicked: Boolean, unreadable: Boolean) {
-    if (isPicked || unreadable) {
-        Text(
-            stringResource(
-                if (isPicked) R.string.profile_picture_hint else R.string.profile_picture_unreadable
-            ),
-            style = SpaceType.whisper,
-            color = if (isPicked) Ink.dust else Ink.ember,
-        )
-    }
-}
-
-@Composable
-private fun Editor(model: SpaceModel, profile: SpaceAccount) {
-    val nav = LocalSpaceNav.current
+private fun ProfileForm(
+    model: SpaceModel,
+    profile: SpaceAccount,
+    isSetup: Boolean,
+    onSaved: () -> Unit,
+) {
     val haptics = LocalHaptics.current
     val scope = rememberCoroutineScope()
     val me = model.me
-
-    var name by rememberSaveable { mutableStateOf(me.name) }
-    var username by rememberSaveable { mutableStateOf(me.username) }
-    var usernameState by remember { mutableStateOf<UsernameState>(UsernameState.Free) }
+    var name by rememberSaveable { mutableStateOf(if (isSetup) "" else me.displayName) }
+    var username by rememberSaveable { mutableStateOf(if (isSetup) "" else me.username) }
+    var usernameEdited by rememberSaveable { mutableStateOf(!isSetup) }
+    var usernameState by remember {
+        mutableStateOf<UsernameState>(if (isSetup) UsernameState.Empty else UsernameState.Free)
+    }
     var removed by rememberSaveable { mutableStateOf(false) }
     var unreadable by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<Int?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
     val crop = remember { PictureCropState() }
     val pick = rememberPicturePicker(crop) { unreadable = it }
 
     val picture = crop.picture
-    val draft = me.copy(name = name, username = username, avatar = if (removed) "" else me.avatar)
-    val changed = name != me.name || username != me.username || picture != null || removed
-    val ready = changed && usernameState == UsernameState.Free && name.isNotBlank() && !saving
+    val trimmed = name.trim()
+    val draft =
+        me.copy(
+            name = trimmed.ifEmpty { null },
+            username = username,
+            picture = if (removed || isSetup) null else me.picture,
+        )
+    val changed =
+        isSetup || name != me.displayName || username != me.username || picture != null || removed
+    val ready = changed && usernameState == UsernameState.Free && trimmed.isNotEmpty() && !saving
 
     fun save() {
         val change =
@@ -435,22 +434,37 @@ private fun Editor(model: SpaceModel, profile: SpaceAccount) {
         failure = null
         scope.launch {
             try {
-                profile.save(name.trim(), username, change)
+                profile.save(trimmed, username, change)
                 haptics.success()
-                nav.profile = false
+                if (!isSetup) onSaved()
             } catch (error: SpaceException) {
                 haptics.warning()
                 val problem = error.usernameState()
-                if (problem == null) failure = error.explanation else usernameState = problem
+                if (problem == null) failure = error.explanationText() else usernameState = problem
             }
             saving = false
         }
     }
 
     if (picture != null) PictureCrop(crop, picture, Face) else PersonFace(draft, Face)
-    PictureNote(picture != null, unreadable)
+    if (picture != null || unreadable) {
+        Text(
+            stringResource(
+                if (picture != null) R.string.profile_picture_hint
+                else R.string.profile_picture_unreadable
+            ),
+            style = SpaceType.whisper,
+            color = if (picture != null) Ink.dust else Ink.ember,
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
-        TextAction(stringResource(R.string.profile_picture_change), pick)
+        TextAction(
+            stringResource(
+                if (picture == null && draft.avatar.isEmpty()) R.string.profile_picture_add
+                else R.string.profile_picture_change
+            ),
+            pick,
+        )
         if (picture != null || draft.avatar.isNotEmpty()) {
             TextAction(
                 stringResource(R.string.profile_picture_remove),
@@ -464,46 +478,40 @@ private fun Editor(model: SpaceModel, profile: SpaceAccount) {
         }
     }
 
-    NameField(name, { name = it })
+    NameField(
+        name,
+        {
+            name = it
+            if (isSetup && !usernameEdited) username = suggestedUsername(it)
+        },
+    )
     UsernameField(
         profile,
-        mine = me.username,
+        mine = if (isSetup) null else me.username,
         username,
-        { username = it },
+        {
+            username = it
+            if (isSetup && it.isNotEmpty() && it != suggestedUsername(name)) usernameEdited = true
+        },
         usernameState,
         { usernameState = it },
     )
 
     failure?.let {
-        Text(
-            stringResource(it),
-            style = SpaceType.label,
-            color = Ink.ember,
-            textAlign = TextAlign.Center,
-        )
+        Text(it, style = SpaceType.label, color = Ink.ember, textAlign = TextAlign.Center)
     }
     SpaceButton(
-        stringResource(if (saving) R.string.profile_saving else R.string.profile_save),
+        stringResource(
+            when {
+                isSetup && saving -> R.string.onboarding_saving
+                isSetup -> R.string.onboarding_done
+                saving -> R.string.profile_saving
+                else -> R.string.profile_save
+            }
+        ),
         onClick = ::save,
         modifier = Modifier.fillMaxWidth(),
         enabled = ready,
-    )
-}
-
-@Composable
-fun LogOutDialog(onLogOut: () -> Unit, dismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.profile_log_out_title)) },
-        text = { Text(stringResource(R.string.profile_log_out_body), color = Ink.dust) },
-        confirmButton = {
-            TextButton(onClick = onLogOut) {
-                Text(stringResource(R.string.profile_log_out), color = Ink.ember)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = dismiss) { Text(stringResource(R.string.profile_cancel)) }
-        },
-        containerColor = Ink.lifted,
+        busy = saving,
     )
 }

@@ -27,7 +27,6 @@ struct WidgetPost: Codable, Equatable {
     let initial: String
     let isNamesake: Bool
     let createdAt: Date
-    // One for each picture the snapshot carries, in the post's order.
     var videos: [Bool]
 
     func link(to page: Int) -> URL? {

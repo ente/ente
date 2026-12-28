@@ -11,7 +11,6 @@ struct ClipEdit: Equatable {
     var isMuted = false
 
     private var shortest: Double { min(Self.shortest, duration) }
-
     var length: Double { end - start }
 
     init(duration: Double) {
@@ -36,7 +35,6 @@ struct ClipEdit: Equatable {
         moveCover(to: cover)
     }
 
-    // The very end belongs to the next frame.
     mutating func moveCover(to time: Double) {
         cover = max(min(time, end - 0.001), start)
     }

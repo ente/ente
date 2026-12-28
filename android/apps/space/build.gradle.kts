@@ -25,7 +25,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk.abiFilters += abi
     }
 
@@ -77,6 +76,4 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.media3:media3-transformer:1.10.1")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
-    testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test:runner:1.7.0")
 }

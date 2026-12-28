@@ -15,7 +15,7 @@ class SpaceApp : Application() {
     }
     val model by lazy { SpaceModel(savedWidget(), ::saveWidget) }
     val pictures by lazy { Pictures(model) }
-    private val widget by lazy { WidgetWriter(SpaceWidgetHost(this, pictures)) }
+    private val widget by lazy { WidgetSync(this, pictures) }
     val account by lazy { SpaceAccount(this, server, model, pictures, widget) }
     private val preferences by lazy { getSharedPreferences("widget", MODE_PRIVATE) }
     internal val hasWidgetFriends
@@ -23,7 +23,7 @@ class SpaceApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // One library carries both bindings. The Accounts classes read this when they load.
+        // Both bindings share libspace_unstable.so; Accounts reads this before loading.
         System.setProperty("uniffi.component.accounts.libraryOverride", "space_unstable")
     }
 
@@ -32,8 +32,9 @@ class SpaceApp : Application() {
         debug
             .edit()
             .apply {
-                if (intent.hasExtra(ServerExtra))
+                if (intent.hasExtra(ServerExtra)) {
                     putString(ServerExtra, intent.getStringExtra(ServerExtra))
+                }
             }
             .apply()
     }

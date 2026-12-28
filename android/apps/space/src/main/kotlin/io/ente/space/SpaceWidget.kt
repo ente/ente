@@ -12,139 +12,131 @@ import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.DrawableRes
 import androidx.annotation.LayoutRes
 import androidx.annotation.RequiresApi
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.IntSize
+import io.ente.widgets.WidgetRefreshService
 import io.ente.widgets.WidgetSnapshot
 import io.ente.widgets.WidgetStore
+import io.ente.widgets.keepRefreshing
 import io.ente.widgets.pinnedWidgets
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.time.Instant
-import kotlinx.coroutines.Dispatchers
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-private const val Note = "note"
-private const val TapID = "tap"
-private const val PostID = "post"
-private const val AuthorID = "authorID"
-private const val Name = "name"
-private const val AvatarID = "avatarID"
-private const val PictureIDs = "pictures"
-private const val Username = "username"
-private const val Author = "author"
-private const val PostedAt = "postedAt"
-private const val Videos = "videos"
-private const val Album = "album"
+internal const val MostWidgetPictures = 5
+internal const val AvatarPixels = 128 * 128
+internal const val WidgetAvatar = "avatar"
+private const val JobID = 1
 
-private fun store(context: Context) = WidgetStore(context, "friends")
+@get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+internal val stacksWidgets: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-private fun encode(content: WidgetContent): String =
+internal fun widgetPhoto(position: Int) = "photo$position"
+
+internal fun widgetStore(context: Context) = WidgetStore(context, "friends")
+
+internal fun IntSize.within(pixels: Int): IntSize {
+    val scale = sqrt(pixels / (width.toFloat() * height)).coerceAtMost(1f)
+    return IntSize(
+        (width * scale).toInt().coerceAtLeast(1),
+        (height * scale).toInt().coerceAtLeast(1),
+    )
+}
+
+internal fun coverBox(pixels: Int): IntSize =
+    sqrt(pixels.toFloat()).roundToInt().let { IntSize(it, it) }
+
+internal sealed interface WidgetContent {
+    data class Note(val text: String) : WidgetContent
+
+    data class Post(
+        val id: Long,
+        val authorID: String,
+        val name: String,
+        val username: String,
+        val author: String,
+        val avatarID: String,
+        val pictures: List<String>,
+        val videos: List<Boolean>,
+        val isAlbum: Boolean,
+        val postedAt: Long,
+        val tap: String = "",
+    ) : WidgetContent
+}
+
+internal fun encodeWidget(content: WidgetContent): String =
     when (content) {
-        is WidgetContent.Note -> JSONObject().put(Note, content.text)
+        is WidgetContent.Note -> JSONObject().put("note", content.text)
         is WidgetContent.Post ->
             JSONObject()
-                .put(PostID, content.id)
-                .put(AuthorID, content.authorID)
-                .put(Name, content.name)
-                .put(Username, content.username)
-                .put(Author, content.author)
-                .put(AvatarID, content.avatarID)
-                .put(PictureIDs, JSONArray(content.pictures))
-                .put(Videos, JSONArray(content.videos))
-                .put(Album, content.isAlbum)
-                .put(PostedAt, content.postedAt)
-                .put(TapID, content.tap)
+                .put("post", content.id)
+                .put("authorID", content.authorID)
+                .put("name", content.name)
+                .put("username", content.username)
+                .put("author", content.author)
+                .put("avatarID", content.avatarID)
+                .put("pictures", JSONArray(content.pictures))
+                .put("videos", JSONArray(content.videos))
+                .put("album", content.isAlbum)
+                .put("postedAt", content.postedAt)
+                .put("tap", content.tap)
     }.toString()
 
-// Null for what another version of the app has written in its own way.
-private fun decode(text: String): WidgetContent? =
+internal fun decodeWidget(text: String): WidgetContent? =
     try {
         val json = JSONObject(text)
-        if (json.has(Note)) WidgetContent.Note(json.getString(Note))
-        else {
-            val pictures = json.getJSONArray(PictureIDs)
-            val videos = json.getJSONArray(Videos)
+        if (json.has("note")) {
+            WidgetContent.Note(json.getString("note"))
+        } else {
+            val pictures = json.getJSONArray("pictures")
+            val videos = json.getJSONArray("videos")
             WidgetContent.Post(
-                id = json.getString(PostID),
-                authorID = json.getString(AuthorID),
-                name = json.getString(Name),
-                username = json.getString(Username),
-                author = json.getString(Author),
-                avatarID = json.getString(AvatarID),
+                id = json.getLong("post"),
+                authorID = json.getString("authorID"),
+                name = json.getString("name"),
+                username = json.getString("username"),
+                author = json.getString("author"),
+                avatarID = json.getString("avatarID"),
                 pictures = List(pictures.length(), pictures::getString),
                 videos = List(videos.length(), videos::getBoolean),
-                isAlbum = json.getBoolean(Album),
-                postedAt = json.getLong(PostedAt),
-                tap = json.getString(TapID),
+                isAlbum = json.getBoolean("album"),
+                postedAt = json.getLong("postedAt"),
+                tap = json.getString("tap"),
             )
         }
     } catch (_: JSONException) {
         null
     }
 
-// The picture a tap on the widget stands for, as long as the widget still shows that post.
 internal fun widgetTap(context: Context, tapID: String, position: String): WidgetTap? {
-    val snapshot = store(context).read() as? WidgetSnapshot.Current ?: return null
-    val post = decode(snapshot.content) as? WidgetContent.Post ?: return null
+    val snapshot = widgetStore(context).read() as? WidgetSnapshot.Current ?: return null
+    val post = decodeWidget(snapshot.content) as? WidgetContent.Post ?: return null
     if (post.tap != tapID) return null
     val image = position.toIntOrNull()?.takeIf { it in post.pictures.indices } ?: return null
     return WidgetTap(post.authorID, post.id, image)
 }
 
-internal class SpaceWidgetHost(private val context: Context, private val pictures: Pictures) :
-    WidgetHost {
-    private val store = store(context)
+class WidgetRefresh : WidgetRefreshService() {
+    override suspend fun refresh() {
+        (application as SpaceApp).account.refreshWidget()
+    }
 
-    override val pins
-        get() = SpaceWidget.pins
-
-    override val stacks
-        get() = stacksWidgets
-
-    override val screen: IntSize
-        get() = context.resources.displayMetrics.let { IntSize(it.widthPixels, it.heightPixels) }
-
-    override fun isPinned() = context.pinnedWidgets(SpaceWidget::class.java).isNotEmpty()
-
-    override fun text(line: Int): String = context.getString(line)
-
-    override fun published(): Published =
-        when (val snapshot = store.read()) {
-            WidgetSnapshot.Missing -> Published.Nothing
-            WidgetSnapshot.Expired -> Published.Expired
-            is WidgetSnapshot.Current ->
-                decode(snapshot.content)?.let { Published.Current(it, snapshot.expires) }
-                    ?: Published.Nothing
-        }
-
-    override suspend fun publish(
-        content: WidgetContent,
-        files: Map<String, ByteArray>,
-        expires: Instant,
-    ) = store.publish(encode(content), files, expires)
-
-    override suspend fun renew(expires: Instant) = store.renew(expires)
-
-    override suspend fun revoke() = store.revoke()
-
-    override suspend fun draw(firstCard: Boolean) =
-        withContext(Dispatchers.IO) { SpaceWidget.refresh(context, firstCard) }
-
-    override suspend fun jpeg(id: String, pixels: Int): ByteArray? {
-        val picture = pictures.load(id, coverBox(pixels)) ?: return null
-        return withContext(Dispatchers.Default) {
-            val size = IntSize(picture.width, picture.height).within(pixels)
-            val bytes = ByteArrayOutputStream()
-            Bitmap.createScaledBitmap(picture.asAndroidBitmap(), size.width, size.height, true)
-                .compress(Bitmap.CompressFormat.JPEG, 85, bytes)
-            bytes.toByteArray()
+    companion object {
+        internal fun keep(app: SpaceApp) {
+            app.keepRefreshing(
+                SpaceWidget::class.java,
+                WidgetRefresh::class.java,
+                JobID,
+                wanted = app.hasWidgetFriends,
+            )
         }
     }
 }
@@ -154,7 +146,6 @@ class SpaceWidget : AppWidgetProvider() {
         draw(context, ids, firstCard = false)
     }
 
-    // The first widget was added, or the last one removed.
     override fun onEnabled(context: Context) {
         WidgetRefresh.keep(context.applicationContext as SpaceApp)
         pins.value += 1
@@ -181,23 +172,22 @@ class SpaceWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) draw(context, ids, firstCard)
         }
 
-        // The system and the app ask from different threads. One at a time, or a drawing begun
-        // before a publication could land after the one that follows it, its files gone.
         @Synchronized
         private fun draw(context: Context, ids: IntArray, firstCard: Boolean) {
             val views = render(context)
-            // The launcher keeps the place in a stack. A new post starts at its first picture.
-            if (firstCard && views.layoutId == R.layout.widget_stack)
+            if (firstCard && views.layoutId == R.layout.widget_stack) {
                 views.setDisplayedChild(R.id.stack, 0)
+            }
             AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
         }
 
         private fun render(context: Context): RemoteViews {
-            val snapshot = store(context).read()
-            if (snapshot == WidgetSnapshot.Expired)
+            val snapshot = widgetStore(context).read()
+            if (snapshot == WidgetSnapshot.Expired) {
                 return note(context, context.getString(R.string.widget_expired), path = null)
+            }
             val current = snapshot as? WidgetSnapshot.Current
-            return when (val content = current?.let { decode(it.content) }) {
+            return when (val content = current?.let { decodeWidget(it.content) }) {
                 null -> note(context, context.getString(R.string.widget_select), "settings")
                 is WidgetContent.Note -> note(context, content.text, "settings")
                 is WidgetContent.Post -> post(context, content, current.files)
@@ -294,8 +284,6 @@ class SpaceWidget : AppWidgetProvider() {
             return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         }
 
-        // The launcher fills in the link of the card that was tapped, so this one has to be
-        // mutable.
         @RequiresApi(Build.VERSION_CODES.S)
         private fun cardTap(context: Context): PendingIntent =
             PendingIntent.getActivity(

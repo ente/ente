@@ -60,7 +60,6 @@ public struct WidgetSnapshots<Content: Codable & Sendable>: Sendable {
 
     public var isPublished: Bool { FileManager.default.fileExists(atPath: manifest.path) }
 
-    // The manifest goes first, so a widget never reads one whose files are being removed.
     public func revoke() throws {
         try remove(manifest)
         try remove(folder)
@@ -79,8 +78,6 @@ public struct WidgetSnapshots<Content: Codable & Sendable>: Sendable {
         return .current(Snapshot(content: saved.content, files: files, expires: saved.expires))
     }
 
-    // The widget itself keeps the page, so a person can leaf through a snapshot without the app.
-    // `id` is the content's own name for what has pages, and anything else starts at the first.
     public func page(of id: UUID) -> Int {
         guard let data = try? Data(contentsOf: folder.appending(path: Page.name)),
             let page = try? JSONDecoder().decode(Page.self, from: data), page.id == id
@@ -93,7 +90,6 @@ public struct WidgetSnapshots<Content: Codable & Sendable>: Sendable {
         try write(JSONEncoder().encode(page), to: folder.appending(path: Page.name))
     }
 
-    // A widget also draws while the phone is locked.
     private func write(_ data: Data, to file: URL) throws {
         try data.write(
             to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

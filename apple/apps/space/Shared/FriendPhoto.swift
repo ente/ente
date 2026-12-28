@@ -24,8 +24,6 @@ struct FriendPhoto<Photo: View, Avatar: View>: View {
         }
     }
 
-    // The widget's own outline rounds the leading corners, by a radius that differs between
-    // versions of iOS.
     private var card: UnevenRoundedRectangle {
         UnevenRoundedRectangle(bottomTrailingRadius: 24, topTrailingRadius: 24, style: .continuous)
     }

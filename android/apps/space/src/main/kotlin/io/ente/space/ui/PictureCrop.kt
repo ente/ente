@@ -57,7 +57,6 @@ private const val MinZoom = 1f
 private const val MaxZoom = 3f
 private const val Stretch = 0.2f
 
-// The offset is measured in crop widths, so a frame means the same at any size on screen.
 data class PictureFrame(val scale: Float = 1f, val offset: Offset = Offset.Zero) {
     fun settled(picture: Bitmap): PictureFrame {
         val zoom = scale.coerceIn(MinZoom, MaxZoom)
@@ -136,7 +135,7 @@ fun PictureCrop(
         val from = state.frame
         val to = from.settled(picture)
         if (from == to) return@LaunchedEffect
-        animate(0f, 1f, animationSpec = SpaceMotion.settle()) { t, _ ->
+        animate(0f, 1f) { t, _ ->
             state.frame =
                 PictureFrame(
                     lerp(from.scale, to.scale, t),
@@ -171,8 +170,6 @@ fun PictureCrop(
     }
 }
 
-// A camera original can be 50 megapixels. The crop only needs enough to fill 512 at 3x zoom.
-// Android 8 has no ImageDecoder, and its fallback leaves turning the photo upright to us.
 internal fun loadPicture(context: Context, uri: Uri): Bitmap? =
     try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) decoded(context.contentResolver, uri)
@@ -208,7 +205,6 @@ private fun uprighted(resolver: ContentResolver, uri: Uri): Bitmap? {
 private fun sample(width: Int, height: Int): Int =
     Integer.highestOneBit(max(1, max(width, height) / LongestEdge))
 
-// The web app posts photos at the same size and quality.
 internal fun postedPhoto(context: Context, uri: Uri): NewPhoto? =
     loadPicture(context, uri)?.let { postedPhoto(it, LongestPosted) }
 

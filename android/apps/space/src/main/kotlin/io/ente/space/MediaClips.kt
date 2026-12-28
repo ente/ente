@@ -52,11 +52,9 @@ internal val Context.clipFolder
     get() = File(cacheDir, "clips")
 
 @OptIn(UnstableApi::class)
-internal class MediaClips(private val context: Context) : ClipExporter {
-    // Phones have few encoders, so clips wait for one another.
+internal class MediaClips(private val context: Context) {
     private val encoding = Mutex()
 
-    // Null when nothing here can play it.
     suspend fun open(uri: Uri): ClipSource? =
         read({ setDataSource(context, uri) }) {
             val duration = number(MediaMetadataRetriever.METADATA_KEY_DURATION)
@@ -71,11 +69,11 @@ internal class MediaClips(private val context: Context) : ClipExporter {
         return read({ setDataSource(context, source.uri.toUri()) }) { cover(atMs, size) }
     }
 
-    override suspend fun cover(file: File, atMs: Long): NewPhoto =
+    suspend fun cover(file: File, atMs: Long): NewPhoto =
         read({ setDataSource(file.path) }) { videoSize()?.let { cover(atMs, it) } }
             ?: throw ClipException(R.string.clip_failed)
 
-    override suspend fun export(
+    suspend fun export(
         source: ClipSource,
         edit: ClipEdit,
         file: File,
@@ -84,7 +82,7 @@ internal class MediaClips(private val context: Context) : ClipExporter {
         file.parentFile?.mkdirs()
         try {
             transform(source, edit, file, onProgress)
-            withContext(Dispatchers.IO) { edit.rules.postedClipMs(file.length(), durationUs(file)) }
+            withContext(Dispatchers.IO) { postedClipMs(file.length(), durationUs(file)) }
         } catch (_: ExportException) {
             throw ClipException(R.string.clip_failed)
         } catch (_: IOException) {
@@ -98,8 +96,6 @@ internal class MediaClips(private val context: Context) : ClipExporter {
         file: File,
         onProgress: (Float) -> Unit,
     ) = coroutineScope {
-        // Setting only what the picture needs leaves AAC sound to be copied as it is, and other
-        // sound to become AAC at about 128 kbps.
         val encoders =
             DefaultEncoderFactory.Builder(context)
                 .setRequestedVideoEncoderSettings(
@@ -114,14 +110,15 @@ internal class MediaClips(private val context: Context) : ClipExporter {
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setEncoderFactory(SlowerFrames(encoders))
-                // Otherwise a tall video is written on its side, with a note to turn it.
+                // Avoids rotated portrait output with metadata flag.
                 .setPortraitEncodingEnabled(true)
                 .build()
         val watching = launch {
             val progress = ProgressHolder()
             while (true) {
-                if (transformer.getProgress(progress) == Transformer.PROGRESS_STATE_AVAILABLE)
+                if (transformer.getProgress(progress) == Transformer.PROGRESS_STATE_AVAILABLE) {
                     onProgress(progress.progress / 100f)
+                }
                 delay(100)
             }
         }
@@ -173,7 +170,6 @@ internal class MediaClips(private val context: Context) : ClipExporter {
                     .setEffects(Effects(emptyList(), video))
                     .build()
             )
-        // Asked for sound that is not there, Media3 would write a silent track.
         val sequence =
             if (hasSound) EditedMediaItemSequence.withAudioAndVideoFrom(edited)
             else EditedMediaItemSequence.withVideoFrom(edited)
@@ -183,8 +179,6 @@ internal class MediaClips(private val context: Context) : ClipExporter {
     }
 }
 
-// An encoder plans its key frames and its bitrate for the frames it is told to expect, which would
-// be the source's and not the ones that are left of them.
 @OptIn(UnstableApi::class)
 private class SlowerFrames(private val encoders: Codec.EncoderFactory) :
     Codec.EncoderFactory by encoders {
@@ -199,14 +193,12 @@ private class SlowerFrames(private val encoders: Codec.EncoderFactory) :
     override fun videoNeedsEncoding() = encoders.videoNeedsEncoding()
 }
 
-// Small frames for the editor, from a source that stays open while it is on screen.
 internal class ClipFrames(private val context: Context, private val source: ClipSource) {
     private val reading = Mutex()
     private val retriever = MediaMetadataRetriever()
     private var isOpen = false
     private val near = mutableMapOf<Long, ImageBitmap?>()
 
-    // The closest key frame, which is quick.
     suspend fun near(atMs: Long, side: Int): ImageBitmap? = reading.withLock {
         near.getOrPut(atMs) { read(atMs, side, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
     }
@@ -224,9 +216,9 @@ internal class ClipFrames(private val context: Context, private val source: Clip
                 isOpen = true
                 val us = atMs * 1000
                 val frame =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                         retriever.getScaledFrameAtTime(us, option, side, side)
-                    else retriever.getFrameAtTime(us, option)
+                    } else retriever.getFrameAtTime(us, option)
                 frame?.asImageBitmap()
             } catch (_: RuntimeException) {
                 null
@@ -234,7 +226,6 @@ internal class ClipFrames(private val context: Context, private val source: Clip
         }
 }
 
-// Android answers a file it cannot read with one of several runtime exceptions.
 private suspend fun <T> read(
     open: MediaMetadataRetriever.() -> Unit,
     work: MediaMetadataRetriever.() -> T?,
@@ -261,7 +252,6 @@ private fun MediaMetadataRetriever.videoSize(): IntSize? {
     return if (onItsSide) IntSize(height, width) else IntSize(width, height)
 }
 
-// The server is told the size of the cover as the size of the video, so they have to match.
 private fun MediaMetadataRetriever.cover(atMs: Long, size: IntSize): NewPhoto? {
     val frame: Bitmap =
         getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return null

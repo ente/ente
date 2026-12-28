@@ -13,14 +13,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
-// Keeps a pinned widget up to date while nobody has the app open. An app subclasses it, declares it
-// in its manifest with the BIND_JOB_SERVICE permission, and calls keepRefreshing whenever a widget
-// is pinned or removed or what it shows starts or stops needing a refresh.
 public abstract class WidgetRefreshService : JobService() {
     private val scope = MainScope()
     private var run: Job? = null
 
-    // Runs on the main thread, and is cancelled when the system stops the job.
     protected abstract suspend fun refresh()
 
     final override fun onStartJob(params: JobParameters): Boolean {
@@ -51,7 +47,6 @@ public fun Context.keepRefreshing(
 ) {
     val jobs = getSystemService(JobScheduler::class.java)
     if (!wanted || pinnedWidgets(provider).isEmpty()) return jobs.cancel(jobID)
-    // Scheduling it again would stop a run that is under way.
     if (jobs.getPendingJob(jobID) != null) return
     jobs.schedule(
         JobInfo.Builder(jobID, ComponentName(this, service))

@@ -5,12 +5,9 @@ struct ClipSource: Equatable {
     let file: URL
     let duration: Double
     let size: CGSize
-    // Editing counts from the first frame, which need not be at zero in the file.
     let origin: CMTime
     let hasSound: Bool
-}
 
-extension ClipSource {
     init(_ file: URL) async throws {
         guard let track = try await AVURLAsset(url: file).loadTracks(withMediaType: .video).first
         else { throw ClipError.failed }
@@ -30,7 +27,6 @@ extension ClipSource {
         origin + CMTime(seconds: seconds, preferredTimescale: 90_000)
     }
 
-    // Whole frames, so the first one is as long as the rest.
     func range(of edit: ClipEdit) -> CMTimeRange {
         let frames = max(1, (edit.length * 30 + 0.001).rounded(.down))
         return CMTimeRange(
@@ -38,11 +34,10 @@ extension ClipSource {
             duration: CMTime(value: Int64(frames), timescale: 30))
     }
 
-    func still(at seconds: Double) async throws -> SpaceUpload {
-        try await SpaceUpload(frameOf: file, at: time(seconds), edge: 960)
+    func still(at seconds: Double) async throws -> NewPhoto {
+        try await NewPhoto(frameOf: file, at: time(seconds), edge: 960)
     }
 
-    // A frame of the editor's film strip only has to be near its place.
     func frame(at seconds: Double) async throws -> CGImage {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
         generator.appliesPreferredTrackTransform = true
@@ -51,27 +46,27 @@ extension ClipSource {
     }
 }
 
-struct SpaceClip: Equatable {
+struct ExportedClip: Equatable {
     let file: URL
     let milliseconds: UInt32
 }
 
 enum ClipExport {
     static func cover(
-        _ source: ClipSource, _ edit: ClipEdit, of clip: SpaceClip
-    ) async throws -> SpaceUpload {
+        _ source: ClipSource, _ edit: ClipEdit, of clip: ExportedClip
+    ) async throws -> NewPhoto {
         let range = source.range(of: edit)
         let last = range.duration - CMTime(value: 1, timescale: 60)
         let time = min(max(source.time(edit.cover) - range.start, .zero), last)
-        var cover = try await SpaceUpload(frameOf: clip.file, at: time)
-        cover.clip = clip
+        var cover = try await NewPhoto(frameOf: clip.file, at: time)
+        cover.video = NewVideo(path: clip.file.path, durationMs: clip.milliseconds)
         return cover
     }
 
     static func run(
         _ source: ClipSource, _ edit: ClipEdit, to file: URL,
         progress: @MainActor @Sendable (Double) -> Void
-    ) async throws -> SpaceClip {
+    ) async throws -> ExportedClip {
         do {
             try await write(source, edit, to: file, progress: progress)
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -80,7 +75,7 @@ enum ClipExport {
             guard let milliseconds = ClipRules.milliseconds(duration) else {
                 throw ClipError.failed
             }
-            return SpaceClip(file: file, milliseconds: milliseconds)
+            return ExportedClip(file: file, milliseconds: milliseconds)
         } catch {
             try? FileManager.default.removeItem(at: file)
             throw error
@@ -162,8 +157,7 @@ enum ClipExport {
             .concatenating(.init(translationX: -upright.minX, y: -upright.minY))
             .concatenating(
                 .init(scaleX: size.width / upright.width, y: size.height / upright.height))
-        // A source slower than `frameDuration` keeps its own rate unless something moves, so this
-        // moves by a thousandth of a pixel.
+        // Sub-pixel ramp forces AVFoundation to emit at frameDuration for lower-fps sources.
         layer.setTransformRamp(
             fromStart: placed, toEnd: placed.translatedBy(x: 0.001, y: 0), timeRange: range)
         let instruction = AVMutableVideoCompositionInstruction()
@@ -173,7 +167,7 @@ enum ClipExport {
         composition.instructions = [instruction]
         composition.renderSize = size
         composition.frameDuration = CMTime(value: 1, timescale: 30)
-        // Naming the standard range here is what turns an HDR source into it.
+        // Forces HDR-to-SDR tone mapping.
         composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
         composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
         composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
@@ -235,8 +229,7 @@ enum ClipExport {
     }
 }
 
-extension SpaceUpload {
-    // An edge of zero keeps the frame's own size.
+extension NewPhoto {
     init(frameOf file: URL, at time: CMTime, edge: CGFloat = 0) async throws {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
         generator.appliesPreferredTrackTransform = true
@@ -244,14 +237,14 @@ extension SpaceUpload {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         let frame = try await generator.image(at: time).image
-        guard let upload = Self(frame) else { throw ClipError.failed }
-        self = upload
+        guard let photo = Self(frame) else { throw ClipError.failed }
+        self = photo
     }
 
     init?(_ image: CGImage) {
         guard let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.82) else {
             return nil
         }
-        self.init(jpeg: jpeg, width: image.width, height: image.height)
+        self.init(bytes: jpeg, width: Int32(image.width), height: Int32(image.height), video: nil)
     }
 }

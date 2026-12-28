@@ -7,7 +7,7 @@ struct SpaceApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        let model = SpaceModel(live: .shared)
+        let model = SpaceModel()
         _model = State(initialValue: model)
         _runtime = State(
             initialValue: SpaceRuntime(

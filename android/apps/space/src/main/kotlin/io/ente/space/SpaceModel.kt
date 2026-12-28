@@ -6,10 +6,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.ente.space.bindings.Comment
+import io.ente.space.bindings.Feed
+import io.ente.space.bindings.Friend
+import io.ente.space.bindings.FriendRequest
 import io.ente.space.bindings.FriendState
+import io.ente.space.bindings.LastMessage
+import io.ente.space.bindings.Message
 import io.ente.space.bindings.NewPhoto
+import io.ente.space.bindings.People
+import io.ente.space.bindings.Person
 import io.ente.space.bindings.Placeholder
+import io.ente.space.bindings.Post
+import io.ente.space.bindings.Quote
 import io.ente.space.bindings.SpaceException
+import io.ente.space.bindings.SpaceLogin
+import io.ente.space.bindings.placeholder as decodePlaceholder
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -24,108 +36,115 @@ import kotlinx.coroutines.sync.withLock
 
 private const val LocalID = "local-"
 
-data class SpacePerson(
-    val id: String,
-    val name: String,
-    val username: String,
-    val avatar: String,
-) {
-    // Only friends can read each other's names, so a username stands in for anyone else's.
-    val isStranger
-        get() = name == "@$username"
+private class PostPages(private val settled: (List<Post>) -> List<Post>) {
+    var posts by mutableStateOf(emptyList<Post>())
+    var next by mutableStateOf<String?>(null)
+        private set
+
+    var moreLoad by mutableStateOf(Load.Ready)
+        private set
+
+    private var firstPageIDs by mutableStateOf<Set<Long>>(emptySet())
+    val firstPage
+        get() = posts.filter { it.id in firstPageIDs }
+
+    private var paged = false
+    private var loads = 0
+
+    suspend fun load(fetch: suspend (cursor: String?) -> Feed): Boolean {
+        val load = ++loads
+        val page = fetch(null)
+        if (load != loads) return false
+        show(page)
+        paged = true
+        if (moreLoad == Load.Failed) moreLoad = Load.Ready
+        return true
+    }
+
+    suspend fun loadMore(fetch: suspend (cursor: String?) -> Feed) {
+        val cursor = next
+        if (cursor == null || moreLoad == Load.Loading) return
+        moreLoad = Load.Loading
+        try {
+            val page = fetch(cursor)
+            if (cursor == next) {
+                val shown = posts.mapTo(HashSet()) { it.id }
+                posts = posts + settled(page.posts.filter { it.id !in shown })
+                next = page.next
+            }
+            moreLoad = Load.Ready
+        } catch (failure: SpaceException) {
+            moreLoad = Load.Failed
+            throw failure
+        }
+    }
+
+    fun show(page: Feed) {
+        val fresh = settled(page.posts)
+        firstPageIDs = fresh.mapTo(HashSet()) { it.id }
+        val last = page.posts.lastOrNull()?.id
+        val at = posts.indexOfFirst { it.id == last }
+        if (paged && at >= 0) {
+            posts = fresh + posts.drop(at + 1)
+        } else {
+            posts = fresh
+            next = page.next
+        }
+    }
+
+    fun startOver() {
+        paged = false
+    }
+
+    fun clear() {
+        posts = emptyList()
+        firstPageIDs = emptySet()
+        next = null
+        paged = false
+        moreLoad = Load.Ready
+    }
 }
-
-data class SpacePost(
-    val id: String,
-    val author: SpacePerson,
-    val images: List<String>,
-    val caption: String,
-    val createdAtMs: Long,
-    val liked: Boolean,
-    val likes: Int,
-    val isNew: Boolean,
-    val isVideo: Boolean,
-    val unavailable: Boolean,
-    val aspect: Float? = null,
-    val videos: Set<String> = emptySet(),
-)
-
-data class WidgetTap(val authorID: String, val postID: String, val image: Int)
-
-// `key` outlives the change of id when the server takes something that was already on screen.
-data class SpaceComment(
-    val id: String,
-    val author: SpacePerson,
-    val text: String,
-    val key: String = id,
-    val canDelete: Boolean = false,
-)
-
-data class SpaceQuote(val postID: String, val index: Int, val picture: String? = null)
-
-data class SpaceMessage(
-    val id: String,
-    val author: SpacePerson,
-    val text: String,
-    val quote: SpaceQuote?,
-    val loved: Boolean = false,
-    val key: String = id,
-)
-
-enum class Load {
-    Loading,
-    Failed,
-    Ready,
-}
-
-class Notice(@get:StringRes val text: Int, val name: String? = null)
 
 class SpaceModel
 internal constructor(
     widget: Set<String>,
     private val persistWidget: (Set<String>) -> Unit,
 ) {
-    internal val guest = SpacePerson("", "", "", "")
+    private val guest = Person("", "", null, null)
     var me by mutableStateOf(guest)
         private set
 
-    var friends by mutableStateOf(emptyList<SpacePerson>())
+    var friends by mutableStateOf(emptyList<Friend>())
         private set
 
-    var requests by mutableStateOf(emptyList<SpacePerson>())
+    var requests by mutableStateOf(emptyList<FriendRequest>())
         private set
 
-    var sent by mutableStateOf(emptyList<SpacePerson>())
+    var sent by mutableStateOf(emptyList<FriendRequest>())
         private set
 
-    private val wall = PostPages(emptyList()) { settled(it) }
+    private val wall = PostPages(::settled)
     var posts
         get() = wall.posts
         private set(value) {
             wall.posts = value
         }
 
-    private val own = PostPages(emptyList()) { settled(it) }
+    private val own = PostPages(::settled)
     private var ownOpened = false
     var ownPostsLoad by mutableStateOf(Load.Loading)
         private set
 
-    // The feed mixes everyone's posts by time, so an older one of their own may not be loaded
-    // there.
     val ownPosts
         get() =
             (posts.filter { it.author.id == me.id } + own.posts)
                 .distinctBy { it.id }
-                .filterNot { it.unavailable }
+                .filter { it.readable }
                 .sortedByDescending { it.createdAtMs }
-
-    var unreadIDs by mutableStateOf(emptySet<String>())
-        private set
 
     var opening by mutableStateOf(Load.Loading)
         private set
 
-    // How often the server has answered with the feed since this person signed in here.
     internal var refreshes by mutableIntStateOf(0)
         private set
 
@@ -134,29 +153,31 @@ internal constructor(
     var deepLinkSettings by mutableStateOf(false)
 
     private var widget by mutableStateOf(widget)
-    private val discussions = mutableStateMapOf<String, List<SpaceComment>>()
-    private val discussionLoads = mutableStateMapOf<String, Load>()
-    private val conversations = mutableStateMapOf<String, List<SpaceMessage>>()
+    private val discussions = mutableStateMapOf<Long, List<Comment>>()
+    private val discussionLoads = mutableStateMapOf<Long, Load>()
+    private val conversations = mutableStateMapOf<String, List<Message>>()
     private val conversationLoads = mutableStateMapOf<String, Load>()
     private val earlier = mutableStateMapOf<String, String>()
     private val earlierLoads = mutableStateMapOf<String, Load>()
-    private val latest = mutableStateMapOf<String, SpaceMessage>()
-    private val visited = mutableStateMapOf<String, SpacePost>()
+    private val messageKeys = mutableMapOf<String, String>()
+    private val commentKeys = mutableMapOf<String, String>()
+    private val visited = mutableStateMapOf<Long, Post>()
+    private val thumbHashes = mutableMapOf<String, String>()
     private val picks = mutableMapOf<String, NewPhoto>()
     private var nextID = 0
 
-    private var source: SpaceSource? = null
+    private var account: SpaceAccount? = null
+    private var login: SpaceLogin? = null
     private var scope: CoroutineScope? = null
     private var loading: Job? = null
     private var inForeground = false
     private var widgetTap: (() -> Unit)? = null
     private var openingWidget: Job? = null
-    private var requestIDs = emptyMap<String, Long>()
     private var peopleLoads = 0
-    private val likes = mutableMapOf<String, Boolean>()
+    private val likes = mutableMapOf<Long, Boolean>()
     private val hearts = mutableMapOf<String, Boolean>()
-    private val removed = mutableSetOf<String>()
-    private val justPosted = mutableSetOf<String>()
+    private val removed = mutableSetOf<Long>()
+    private val justPosted = mutableSetOf<Long>()
     private val discussing = Mutex()
     private val chatting = Mutex()
 
@@ -172,14 +193,15 @@ internal constructor(
     val ownPostsCursor
         get() = own.next
 
+    val unreadCount
+        get() = friends.count { it.unread }
+
     val widgetIDs
         get() = confirmed(widget)
 
-    val widgetPost
-        get() = previewPost(widgetIDs)
-
-    internal fun attach(source: SpaceSource, scope: CoroutineScope) {
-        this.source = source
+    internal fun attach(account: SpaceAccount, login: SpaceLogin, scope: CoroutineScope) {
+        this.account = account
+        this.login = login
         this.scope = scope
         open()
     }
@@ -187,7 +209,8 @@ internal constructor(
     internal fun detach() {
         scope?.cancel()
         scope = null
-        source = null
+        account = null
+        login = null
         widgetTap = null
         openingWidget = null
         deepLinkPost = null
@@ -201,7 +224,6 @@ internal constructor(
         own.clear()
         ownOpened = false
         ownPostsLoad = Load.Loading
-        unreadIDs = emptySet()
         opening = Load.Loading
         notice = null
         discussions.clear()
@@ -210,10 +232,11 @@ internal constructor(
         conversationLoads.clear()
         earlier.clear()
         earlierLoads.clear()
-        latest.clear()
+        messageKeys.clear()
+        commentKeys.clear()
         visited.clear()
+        thumbHashes.clear()
         picks.clear()
-        requestIDs = emptyMap()
         likes.clear()
         hearts.clear()
         removed.clear()
@@ -222,16 +245,16 @@ internal constructor(
 
     fun open() {
         opening = Load.Loading
-        loading = quietly { source ->
+        loading = quietly { login ->
             try {
-                val people = source.savedPeople()
-                val feed = source.savedFeed()
+                val people = ask { login.cachedPeople() }
+                val feed = ask { login.cachedFeed() }
                 if (people != null && feed != null) {
                     show(people)
-                    wall.show(SpaceFeed(feed, next = null))
+                    wall.show(Feed(feed, next = null))
                     ready()
                 }
-                load(source)
+                load(login)
                 ready()
             } catch (failure: SpaceException) {
                 if (opening == Load.Loading) opening = Load.Failed
@@ -245,16 +268,14 @@ internal constructor(
         loadNow()
     }
 
-    // For a run in the background, which can be stopped part way. What it finds stays new until
-    // someone has looked at it.
     internal suspend fun refresh(): Boolean {
         val before = refreshes
         loadNow()
-        val loading = loading ?: return false
+        val job = loading ?: return false
         try {
-            loading.join()
+            job.join()
         } finally {
-            if (!inForeground) loading.cancel()
+            if (!inForeground) job.cancel()
         }
         return refreshes > before
     }
@@ -262,7 +283,7 @@ internal constructor(
     fun leaveForeground() {
         inForeground = false
         justPosted.clear()
-        quietly { it.markFeedSeen() }
+        quietly { ask { it.markFeedSeen() } }
     }
 
     private fun loadNow() {
@@ -270,20 +291,20 @@ internal constructor(
         if (opening == Load.Ready) loading = quietly(::load) else open()
     }
 
-    fun pullToRefresh(): Job? = quietly { source ->
+    fun pullToRefresh(): Job? = quietly { login ->
         try {
-            load(source)
+            load(login)
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException.Network) {
             notice = Notice(R.string.wall_offline)
-        } catch (failure: SpaceException) {
-            notice = Notice(failure.explanation)
+        } catch (_: SpaceException) {
+            notice = Notice(R.string.common_error)
         }
     }
 
     fun loadMore() {
-        quietly { wall.loadMore(it::feed) }
+        quietly { login -> wall.loadMore { cursor -> ask { login.feed(cursor) } } }
     }
 
     fun openOwnPosts() {
@@ -291,49 +312,43 @@ internal constructor(
     }
 
     fun loadMoreOwnPosts() {
-        quietly { own.loadMore(it::ownPosts) }
+        quietly { login -> own.loadMore { cursor -> ask { login.ownPosts(cursor) } } }
     }
 
-    internal fun placeholder(id: String): Placeholder? = source?.placeholder(id)
+    internal fun placeholder(id: String): Placeholder? = thumbHashes[id]?.let(::decodePlaceholder)
 
     internal suspend fun picture(id: String): ByteArray =
-        picks[id]?.bytes ?: (source ?: throw SpaceException.Failed()).picture(id)
+        picks[id]?.bytes ?: ask { activeLogin().picture(id) }
 
-    internal fun show(person: SpacePerson) {
+    internal fun show(person: Person) {
         me = person
         for (pages in listOf(wall, own)) {
             pages.posts =
                 pages.posts.map { if (it.author.id == person.id) it.copy(author = person) else it }
         }
-        for ((postID, comments) in discussions.toMap()) {
-            discussions[postID] = comments.map {
-                if (it.author.id == person.id) it.copy(author = person) else it
-            }
-        }
-        for ((friendID, messages) in conversations.toMap()) {
-            conversations[friendID] = messages.map {
+        for ((postID, list) in discussions.toMap()) {
+            discussions[postID] = list.map {
                 if (it.author.id == person.id) it.copy(author = person) else it
             }
         }
     }
 
-    // A quoted post can be older than the pages of the feed that have loaded.
-    fun post(id: String): SpacePost? =
+    fun post(id: Long): Post? =
         posts.firstOrNull { it.id == id } ?: own.posts.firstOrNull { it.id == id } ?: visited[id]
 
-    // Keeps a post that has been opened, which a refresh can push off the pages that are loaded.
-    fun visit(post: SpacePost) {
+    fun visit(post: Post) {
         visited[post.id] = post
     }
 
-    // Null when it is gone.
-    suspend fun findPost(authorID: String, postID: String): SpacePost? =
+    suspend fun findPost(authorID: String, postID: Long): Post? =
         post(postID) ?: fetchPost(authorID, postID)
 
-    internal suspend fun fetchPost(authorID: String, postID: String): SpacePost? {
-        val source = source ?: return null
+    internal suspend fun fetchPost(authorID: String, postID: Long): Post? {
+        val current = login ?: return null
         return try {
-            settled(source.post(authorID, postID)).also { visited[postID] = it }
+            val loaded = ask { current.post(authorID, postID) }
+            noteThumbs(loaded)
+            settled(loaded).also { visited[postID] = it }
         } catch (_: SpaceException.NotFound) {
             visited.remove(postID)
             null
@@ -341,9 +356,9 @@ internal constructor(
     }
 
     suspend fun saveVideo(picture: String, path: String): Boolean {
-        val source = source ?: return false
+        val current = login ?: return false
         return try {
-            source.saveVideo(picture, path)
+            ask { current.saveVideo(picture, path) }
             true
         } catch (_: SpaceException.SignedOut) {
             false
@@ -353,45 +368,51 @@ internal constructor(
         }
     }
 
-    fun toggleLike(postID: String) {
-        val post = post(postID) ?: return
-        if (post.author.id == me.id || post.unavailable) return
+    fun toggleLike(postID: Long) {
+        val target = post(postID) ?: return
+        if (target.author.id == me.id || !target.readable) return
         toggle(
             likes,
             postID,
-            from = post.liked,
+            from = target.liked,
             R.string.wall_like_failed,
             show = { showLike(postID, it) },
             refresh = ::loadFeed,
-        ) { source, like ->
-            source.like(post, like)
+        ) { login, like ->
+            ask { login.like(target.author.id, postID, like) }
         }
     }
 
-    fun comments(postID: String) = discussions[postID].orEmpty()
+    fun comments(postID: Long): List<Comment> = discussions[postID].orEmpty()
 
-    fun commentsLoad(postID: String) = discussionLoads[postID] ?: Load.Loading
+    fun commentKey(comment: Comment): String = commentKeys[comment.id] ?: comment.id
 
-    fun loadComments(postID: String) {
-        val post = post(postID) ?: return
-        quietly { source -> discussing.withLock { loadComments(source, post) } }
+    fun commentsLoad(postID: Long): Load = discussionLoads[postID] ?: Load.Loading
+
+    fun loadComments(postID: Long) {
+        val target = post(postID) ?: return
+        quietly { login -> discussing.withLock { loadComments(login, target) } }
     }
 
-    fun addComment(postID: String, text: String, onFailed: () -> Unit = {}) {
-        val post = post(postID)
-        if (text.isBlank() || post == null || post.unavailable) return
-        val comment = SpaceComment(newID(), me, text.trim())
-        discussions[postID] = comments(postID) + comment
-        quietly { source ->
+    fun addComment(postID: Long, text: String, onFailed: () -> Unit = {}) {
+        val target = post(postID)
+        if (text.isBlank() || target == null || !target.readable) return
+        val localID = newID()
+        val trimmed = text.trim()
+        val placeholder =
+            Comment(localID, me, trimmed, System.currentTimeMillis(), canDelete = false)
+        discussions[postID] = comments(postID) + placeholder
+        quietly { login ->
             discussing.withLock {
-                val added = addComment(source, post, comment)
+                val added = addComment(login, target, placeholder)
                 if (added != null) {
+                    commentKeys[added.id] = localID
                     discussions[postID] =
                         comments(postID)
                             .filterNot { it.id == added.id }
-                            .map { if (it.id == comment.id) added.copy(key = comment.key) else it }
+                            .map { if (it.id == localID) added else it }
                 } else {
-                    discussions[postID] = comments(postID).filterNot { it.id == comment.id }
+                    discussions[postID] = comments(postID).filterNot { it.id == localID }
                     notice = Notice(R.string.post_comment_failed)
                     onFailed()
                 }
@@ -399,39 +420,34 @@ internal constructor(
         }
     }
 
-    fun deleteComment(postID: String, comment: SpaceComment) {
+    fun deleteComment(postID: Long, comment: Comment) {
         val at = comments(postID).indexOf(comment)
         discussions[postID] = comments(postID) - comment
         change(
             R.string.post_comment_delete_failed,
             undo = { discussions[postID] = comments(postID).with(comment, at) { it.id } },
-        ) { source ->
-            discussing.withLock { source.deleteComment(postID, comment.id) }
+        ) { login ->
+            discussing.withLock { ask { login.deleteComment(postID, comment.id) } }
             discussions[postID] = comments(postID).filterNot { it.id == comment.id }
         }
     }
 
-    fun messages(friendID: String) = conversations[friendID].orEmpty()
+    fun messages(friendID: String): List<Message> = conversations[friendID].orEmpty()
 
-    fun messagesLoad(friendID: String) = conversationLoads[friendID] ?: Load.Loading
+    fun messageKey(message: Message): String = messageKeys[message.id] ?: message.id
 
-    fun latestMessage(friendID: String) = latest[friendID]
+    fun messagesLoad(friendID: String): Load = conversationLoads[friendID] ?: Load.Loading
 
     suspend fun loadMessages(friendID: String) {
-        val source = source ?: return
-        val friend = friends.firstOrNull { it.id == friendID } ?: return
+        val current = login ?: return
+        if (friends.none { it.person.id == friendID }) return
         if (messagesLoad(friendID) == Load.Failed) conversationLoads[friendID] = Load.Loading
         try {
             chatting.withLock {
-                val page = source.messages(friend, before = null)
-                if (!isFriend(friendID)) return
+                val page = ask { current.messages(friendID, before = null) }
+                if (friends.none { it.person.id == friendID }) return
                 val shown = messages(friendID)
-                val keys = shown.associate { it.id to it.key }
-                val loaded =
-                    page.messages.map {
-                        it.copy(key = keys[it.id] ?: it.id, loved = hearts[it.id] ?: it.loved)
-                    }
-                // Keeps the older pages, unless so much has arrived that there is a gap.
+                val loaded = page.messages.map { it.copy(loved = hearts[it.id] ?: it.loved) }
                 val start = shown.indexOfFirst { it.id == loaded.firstOrNull()?.id }
                 if (start <= 0) showEarlier(friendID, page.earlier)
                 conversations[friendID] =
@@ -445,22 +461,20 @@ internal constructor(
         }
     }
 
-    // Null when nothing is older than what is shown.
     fun earlierLoad(friendID: String): Load? =
         if (friendID in earlier) earlierLoads[friendID] ?: Load.Loading else null
 
-    // Changes with every page, even one that holds nothing to show.
     fun earlierPage(friendID: String): String? = earlier[friendID]
 
     suspend fun loadEarlier(friendID: String) {
-        val source = source ?: return
-        val friend = friends.firstOrNull { it.id == friendID } ?: return
+        val current = login ?: return
+        if (friends.none { it.person.id == friendID }) return
         earlierLoads.remove(friendID)
         try {
             chatting.withLock {
                 val before = earlier[friendID] ?: return
-                val page = source.messages(friend, before)
-                if (!isFriend(friendID)) return
+                val page = ask { current.messages(friendID, before) }
+                if (friends.none { it.person.id == friendID }) return
                 conversations[friendID] = page.messages + messages(friendID)
                 showEarlier(friendID, page.earlier)
             }
@@ -473,136 +487,143 @@ internal constructor(
         if (before == null) earlier.remove(friendID) else earlier[friendID] = before
     }
 
-    fun quotedPost(quote: SpaceQuote): SpacePost? =
-        post(quote.postID)?.takeIf { !it.unavailable && quote.index in it.images.indices }
-
-    fun quotedPicture(quote: SpaceQuote): String? = quote.picture
-
-    fun send(friendID: String, text: String, quote: SpaceQuote?, onFailed: () -> Unit = {}) {
-        val friend = friends.firstOrNull { it.id == friendID }
-        if (text.isBlank() || friend == null) return
-        val post = quote?.let(::quotedPost)
-        if (quote != null && post?.author?.id != friendID) return
-        val message = SpaceMessage(newID(), me, text.trim(), quote)
-        conversations[friendID] = messages(friendID) + message
+    fun send(friendID: String, text: String, quote: Quote?, onFailed: () -> Unit = {}) {
+        val target = friends.firstOrNull { it.person.id == friendID }?.person
+        if (text.isBlank() || target == null) return
+        val quoted = quote?.let { post(it.post)?.takeIf(Post::isShowable) }
+        if (quote != null && quoted?.author?.id != friendID) return
+        val localID = newID()
+        val nowMs = System.currentTimeMillis()
+        val trimmed = text.trim()
+        val local =
+            Message(localID, mine = true, trimmed, quote, loved = false, createdAtMs = nowMs)
+        conversations[friendID] = messages(friendID) + local
         change(
             R.string.chat_send_failed,
-            friend = friend,
+            friend = target,
             undo = {
-                conversations[friendID] = messages(friendID).filterNot { it.id == message.id }
+                conversations[friendID] = messages(friendID).filterNot { it.id == localID }
                 onFailed()
             },
-        ) { source ->
+        ) { login ->
             chatting.withLock {
                 val sent =
-                    if (post == null) source.send(friend, message.text)
-                    else source.reply(post, quote.picture, message.text)
+                    if (quoted == null) ask { login.sendMessage(friendID, trimmed) }
+                    else ask { login.replyToPost(friendID, quoted.id, quote.picture, trimmed) }
+                messageKeys[sent.id] = localID
                 conversations[friendID] =
-                    messages(friendID).map {
-                        if (it.id == message.id) sent.copy(key = message.key) else it
-                    }
-                latest[friendID] = sent
+                    messages(friendID).map { if (it.id == localID) sent else it }
+                friends = friends.map {
+                    if (it.person.id == friendID) {
+                        it.copy(
+                            last =
+                                LastMessage(trimmed, mine = true, heart = false, sent.createdAtMs)
+                        )
+                    } else it
+                }
             }
         }
     }
 
-    // Only the person a message was sent to can leave a heart on it.
     fun toggleHeart(friendID: String, messageID: String) {
         val message = messages(friendID).firstOrNull { it.id == messageID } ?: return
-        if (message.author.id == me.id) return
+        if (message.mine) return
+        val person = friends.firstOrNull { it.person.id == friendID }?.person
         toggle(
             hearts,
             messageID,
             from = message.loved,
             R.string.chat_heart_failed,
-            friend = message.author,
+            friend = person,
             show = { showHeart(friendID, messageID, it) },
             refresh = ::loadPeople,
-        ) { source, love ->
-            chatting.withLock { source.love(messageID, love) }
+        ) { login, love ->
+            chatting.withLock { ask { login.love(messageID, love) } }
         }
     }
 
     fun poke(friendID: String) {
-        val friend = friends.firstOrNull { it.id == friendID } ?: return
-        change(R.string.common_poke_failed, friend.name, friend, undo = {}) { it.poke(friendID) }
+        val target = friends.firstOrNull { it.person.id == friendID }?.person ?: return
+        change(R.string.common_poke_failed, target.displayName, target, undo = {}) { login ->
+            ask { login.poke(friendID) }
+        }
     }
 
     fun markRead(friendID: String) {
         ++peopleLoads
-        unreadIDs = unreadIDs - friendID
-        quietly { source ->
-            source.markRead(friendID)
-            loadPeople(source)
+        friends = friends.map { if (it.person.id == friendID) it.copy(unread = false) else it }
+        quietly { login ->
+            ask { login.markRead(friendID) }
+            loadPeople(login)
         }
     }
 
-    // Returns false when the other person had already asked, which makes the two friends at once.
     suspend fun addFriend(username: String): Boolean {
-        val source = source ?: throw SpaceException.SignedOut()
-        val adding = checkNotNull(scope).async { source.addFriend(username).also { reload() } }
+        val current = login ?: throw SpaceException.SignedOut()
+        val adding =
+            checkNotNull(scope).async { ask { current.addFriend(username) }.also { reload() } }
         return adding.await() == FriendState.REQUESTED
     }
 
-    fun accept(friendID: String) {
-        val at = requests.indexOfFirst { it.id == friendID }
-        val person = requests.getOrNull(at) ?: return
+    fun accept(request: FriendRequest) {
+        val at = requests.indexOf(request)
+        if (at < 0) return
         ++peopleLoads
-        arrange(friends = friends + person)
+        arrange(friends = friends + Friend(request.person, unread = false, last = null))
         change(
             R.string.friends_accept_failed,
-            friend = person,
+            friend = request.person,
             undo = {
                 arrange(
-                    friends = friends.filterNot { it.id == friendID },
-                    requests = requests.with(person, at) { it.id },
+                    friends = friends.filterNot { it.person.id == request.person.id },
+                    requests = requests.with(request, at) { it.person.id },
                 )
             },
-        ) { source ->
-            source.acceptRequest(requestIDs.getValue(friendID))
+        ) { login ->
+            ask { login.acceptRequest(request.id) }
             reload()
         }
     }
 
-    fun decline(friendID: String) {
-        val at = requests.indexOfFirst { it.id == friendID }
-        val person = requests.getOrNull(at) ?: return
+    fun decline(request: FriendRequest) {
+        val at = requests.indexOf(request)
+        if (at < 0) return
         ++peopleLoads
-        requests = requests - person
+        requests = requests - request
         change(
             R.string.friends_decline_failed,
-            undo = { arrange(requests = requests.with(person, at) { it.id }) },
-        ) { source ->
-            source.removeRequest(requestIDs.getValue(friendID))
+            undo = { arrange(requests = requests.with(request, at) { it.person.id }) },
+        ) { login ->
+            ask { login.removeRequest(request.id) }
             quietly(::loadPeople)
         }
     }
 
-    fun cancelRequest(friendID: String) {
-        val at = sent.indexOfFirst { it.id == friendID }
-        val person = sent.getOrNull(at) ?: return
+    fun cancelRequest(request: FriendRequest) {
+        val at = sent.indexOf(request)
+        if (at < 0) return
         ++peopleLoads
-        sent = sent - person
+        sent = sent - request
         change(
             R.string.friends_cancel_failed,
-            undo = { arrange(sent = sent.with(person, at) { it.id }) },
-        ) { source ->
-            source.removeRequest(requestIDs.getValue(friendID))
+            undo = { arrange(sent = sent.with(request, at) { it.person.id }) },
+        ) { login ->
+            ask { login.removeRequest(request.id) }
             quietly(::loadPeople)
         }
     }
 
     fun unfriend(friendID: String) {
-        val at = friends.indexOfFirst { it.id == friendID }
-        val person = friends.getOrNull(at) ?: return
+        val at = friends.indexOfFirst { it.person.id == friendID }
+        val entry = friends.getOrNull(at) ?: return
         ++peopleLoads
-        friends = friends - person
+        friends = friends - entry
         change(
             R.string.chat_remove_failed,
-            person.name,
-            undo = { arrange(friends = friends.with(person, at) { it.id }) },
-        ) { source ->
-            source.unfriend(friendID)
+            entry.person.displayName,
+            undo = { arrange(friends = friends.with(entry, at) { it.person.id }) },
+        ) { login ->
+            ask { login.unfriend(friendID) }
             forget(friendID)
             reload()
         }
@@ -619,15 +640,15 @@ internal constructor(
     }
 
     fun publish(images: List<String>, caption: String, request: String): Deferred<Boolean> {
-        val source = source ?: return CompletableDeferred(false)
+        val current = login ?: return CompletableDeferred(false)
         val photos = images.map(picks::getValue)
-        return checkNotNull(scope).async { publish(source, photos, caption.trim(), request) }
+        return checkNotNull(scope).async { publish(current, photos, caption.trim(), request) }
     }
 
-    fun removePost(postID: String) {
-        val post = post(postID)?.takeIf { it.author.id == me.id } ?: return
-        val at = posts.indexOf(post)
-        posts = posts - post
+    fun removePost(postID: Long) {
+        val target = post(postID)?.takeIf { it.author.id == me.id } ?: return
+        val at = posts.indexOf(target)
+        posts = posts - target
         own.posts = own.posts.filterNot { it.id == postID }
         visited.remove(postID)
         removed += postID
@@ -637,20 +658,19 @@ internal constructor(
             R.string.post_remove_failed,
             undo = {
                 removed -= postID
-                own.posts += post
-                if (at < 0) visited[postID] = post else posts = posts.with(post, at) { it.id }
+                own.posts += target
+                if (at < 0) visited[postID] = target
+                else posts = posts.with(target, at) { it.id.toString() }
             },
-        ) { source ->
-            source.deletePost(postID)
+        ) { login ->
+            ask { login.deletePost(postID) }
             reloadPosts()
         }
     }
 
-    fun previewPost(ids: Set<String>): SpacePost? {
+    fun previewPost(ids: Set<String>): Post? {
         val selected = confirmed(ids)
-        return wall.firstPage.firstOrNull {
-            it.author.id in selected && it.images.isNotEmpty() && !it.unavailable
-        }
+        return wall.firstPage.firstOrNull { it.author.id in selected && it.isShowable }
     }
 
     fun saveWidget(ids: Set<String>) {
@@ -663,15 +683,14 @@ internal constructor(
         when {
             opening != Load.Ready -> widgetTap = { openWidget(tap) }
             tap == null -> deepLinkSettings = true
-            // The widget can show a post that is not on the pages that have loaded.
             else -> openingWidget = quietly {
                     try {
                         findPost(tap.authorID, tap.postID)
                         deepLinkPost = tap
                     } catch (failure: SpaceException.SignedOut) {
                         throw failure
-                    } catch (failure: SpaceException) {
-                        notice = Notice(failure.explanation)
+                    } catch (_: SpaceException) {
+                        notice = Notice(R.string.common_error)
                     }
                 }
         }
@@ -683,12 +702,16 @@ internal constructor(
         widgetTap = null
     }
 
-    // Silent on failure. The runtime handles a login that has ended.
-    private fun quietly(work: suspend (SpaceSource) -> Unit): Job? {
-        val source = source ?: return null
+    private fun activeLogin(): SpaceLogin = login ?: throw SpaceException.Failed()
+
+    private suspend fun <T> ask(call: suspend () -> T): T =
+        (account ?: throw SpaceException.SignedOut()).ask(call)
+
+    private fun quietly(work: suspend (SpaceLogin) -> Unit): Job? {
+        val current = login ?: return null
         return scope?.launch {
             try {
-                work(source)
+                work(current)
             } catch (_: SpaceException) {}
         }
     }
@@ -696,12 +719,12 @@ internal constructor(
     private fun change(
         @StringRes failed: Int,
         name: String? = null,
-        friend: SpacePerson? = null,
+        friend: Person? = null,
         undo: () -> Unit,
-        call: suspend (SpaceSource) -> Unit,
-    ) = quietly { source ->
+        call: suspend (SpaceLogin) -> Unit,
+    ) = quietly { current ->
         try {
-            call(source)
+            call(current)
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException.FriendNotReady) {
@@ -715,36 +738,35 @@ internal constructor(
         }
     }
 
-    private suspend fun load(source: SpaceSource) = coroutineScope {
-        launch { loadPeople(source) }
-        if (ownOpened) launch { loadOwnPosts(source) }
-        loadFeed(source)
+    private suspend fun load(current: SpaceLogin) = coroutineScope {
+        launch { loadPeople(current) }
+        if (ownOpened) launch { loadOwnPosts(current) }
+        loadFeed(current)
     }
 
-    // Older pages may hold the posts of someone who has just come or gone.
     private fun reload() {
         wall.startOver()
         quietly(::load)
     }
 
-    private suspend fun loadPeople(source: SpaceSource) {
+    private suspend fun loadPeople(current: SpaceLogin) {
         val load = ++peopleLoads
-        val people = source.people()
+        val people = ask { current.people() }
         if (load == peopleLoads) show(people)
     }
 
-    private suspend fun loadFeed(source: SpaceSource) {
-        if (wall.load(source::feed)) refreshes += 1
+    private suspend fun loadFeed(current: SpaceLogin) {
+        if (wall.load { cursor -> ask { current.feed(cursor) } }) refreshes += 1
     }
 
-    private suspend fun loadOwnPosts(source: SpaceSource) {
+    private suspend fun loadOwnPosts(current: SpaceLogin) {
         if (ownPostsLoad == Load.Failed) ownPostsLoad = Load.Loading
         try {
             if (!ownOpened) {
                 ownOpened = true
-                source.savedOwnPosts()?.let { own.show(SpaceFeed(it, next = null)) }
+                ask { current.cachedOwnPosts() }?.let { own.show(Feed(it, next = null)) }
             }
-            if (own.load(source::ownPosts)) ownPostsLoad = Load.Ready
+            if (own.load { cursor -> ask { current.ownPosts(cursor) } }) ownPostsLoad = Load.Ready
         } catch (failure: SpaceException) {
             if (ownPostsLoad == Load.Loading) ownPostsLoad = Load.Failed
             throw failure
@@ -756,50 +778,50 @@ internal constructor(
         if (ownOpened) quietly(::loadOwnPosts)
     }
 
-    // One person is only ever in one of these, though the server gives them in three answers that
-    // can overlap.
     private fun arrange(
-        friends: List<SpacePerson> = this.friends,
-        requests: List<SpacePerson> = this.requests,
-        sent: List<SpacePerson> = this.sent,
+        friends: List<Friend> = this.friends,
+        requests: List<FriendRequest> = this.requests,
+        sent: List<FriendRequest> = this.sent,
     ) {
-        val known = friends.mapTo(HashSet()) { it.id }
+        val known = friends.mapTo(HashSet()) { it.person.id }
         this.friends = friends
-        this.requests = requests.filter { known.add(it.id) }
-        this.sent = sent.filter { known.add(it.id) }
+        this.requests = requests.filter { known.add(it.person.id) }
+        this.sent = sent.filter { known.add(it.person.id) }
     }
 
-    private fun show(people: SpacePeople) {
+    private fun show(people: People) {
         arrange(people.friends, people.requests, people.sent)
-        unreadIDs = people.unreadIDs
-        requestIDs = people.requestIDs
-        latest.clear()
-        latest.putAll(people.latest)
     }
 
-    private fun settled(posts: List<SpacePost>) =
-        posts.filterNot { it.id in removed }.map { settled(it) }
+    private fun noteThumbs(post: Post) {
+        for (photo in post.photos) {
+            photo.thumbHash?.let { thumbHashes[photo.picture] = it }
+        }
+    }
 
-    private fun settled(post: SpacePost) =
-        post.copy(
+    private fun settled(list: List<Post>): List<Post> =
+        list.filterNot { it.id in removed }.map(::settled)
+
+    private fun settled(post: Post): Post {
+        noteThumbs(post)
+        return post.copy(
             liked = likes[post.id] ?: post.liked,
-            isNew = post.isNew || post.id in justPosted,
+            fresh = post.fresh || post.id in justPosted,
         )
+    }
 
-    // Taps can outrun the server, so one call runs at a time and the last tap decides.
-    private fun toggle(
-        wanted: MutableMap<String, Boolean>,
-        id: String,
+    private fun <K> toggle(
+        wanted: MutableMap<K, Boolean>,
+        id: K,
         from: Boolean,
         @StringRes failed: Int,
-        friend: SpacePerson? = null,
+        friend: Person? = null,
         show: (Boolean) -> Unit,
-        refresh: suspend (SpaceSource) -> Unit,
-        send: suspend (SpaceSource, Boolean) -> Unit,
+        refresh: suspend (SpaceLogin) -> Unit,
+        send: suspend (SpaceLogin, Boolean) -> Unit,
     ) {
         show(!from)
-        val busy = wanted.put(id, !from) != null
-        if (busy) return
+        if (wanted.put(id, !from) != null) return
         var settled = from
         change(
             failed,
@@ -808,10 +830,10 @@ internal constructor(
                 wanted.remove(id)
                 show(settled)
             },
-        ) { source ->
+        ) { current ->
             while (wanted[id] != settled) {
                 val next = wanted.getValue(id)
-                send(source, next)
+                send(current, next)
                 settled = next
             }
             wanted.remove(id)
@@ -824,63 +846,60 @@ internal constructor(
             messages(friendID).map { if (it.id == messageID) it.copy(loved = loved) else it }
     }
 
-    private fun showLike(postID: String, liked: Boolean) {
-        fun show(post: SpacePost) =
+    private fun showLike(postID: Long, liked: Boolean) {
+        fun update(post: Post) =
             if (post.id != postID || post.liked == liked) post
             else post.copy(liked = liked, likes = post.likes + if (liked) 1 else -1)
-        posts = posts.map(::show)
-        visited[postID]?.let { visited[postID] = show(it) }
+        posts = posts.map(::update)
+        visited[postID]?.let { visited[postID] = update(it) }
     }
 
-    private suspend fun loadComments(source: SpaceSource, post: SpacePost) {
-        if (commentsLoad(post.id) == Load.Failed) discussionLoads[post.id] = Load.Loading
+    private suspend fun loadComments(current: SpaceLogin, target: Post) {
+        if (commentsLoad(target.id) == Load.Failed) discussionLoads[target.id] = Load.Loading
         try {
-            val loaded = source.comments(post)
-            val shown = comments(post.id)
-            val keys = shown.associate { it.id to it.key }
-            discussions[post.id] =
-                loaded.map { it.copy(key = keys[it.id] ?: it.id) } +
-                    shown.filter { it.id.startsWith(LocalID) }
-            discussionLoads[post.id] = Load.Ready
+            val loaded = ask { current.comments(target.author.id, target.id) }
+            discussions[target.id] =
+                loaded + comments(target.id).filter { it.id.startsWith(LocalID) }
+            discussionLoads[target.id] = Load.Ready
         } catch (failure: SpaceException) {
-            if (commentsLoad(post.id) == Load.Loading) discussionLoads[post.id] = Load.Failed
+            if (commentsLoad(target.id) == Load.Loading) discussionLoads[target.id] = Load.Failed
             throw failure
         }
     }
 
-    // The server can take a comment and still fail to answer, so look for it before giving up.
     private suspend fun addComment(
-        source: SpaceSource,
-        post: SpacePost,
-        comment: SpaceComment,
-    ): SpaceComment? {
+        current: SpaceLogin,
+        target: Post,
+        placeholder: Comment,
+    ): Comment? {
         val id = UUID.randomUUID().toString()
         try {
-            source.addComment(post, id, comment.text)
-            return comment.copy(id = id, canDelete = true)
+            ask { current.addComment(target.author.id, target.id, id, placeholder.text) }
+            return placeholder.copy(id = id, canDelete = true)
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException) {}
-        discussionLoads[post.id] = Load.Loading
+        discussionLoads[target.id] = Load.Loading
         try {
-            loadComments(source, post)
+            loadComments(current, target)
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException) {}
-        return comments(post.id).firstOrNull { it.id == id }
+        return comments(target.id).firstOrNull { it.id == id }
     }
 
     private suspend fun publish(
-        source: SpaceSource,
+        current: SpaceLogin,
         photos: List<NewPhoto>,
         caption: String,
         request: String,
     ): Boolean =
         try {
-            val post = source.publish(photos, caption, request)
-            justPosted += post.id
+            val created = ask { current.publish(photos, caption, request) }
+            justPosted += created.id
             for (pages in listOf(wall, own)) {
-                pages.posts = listOf(settled(post)) + pages.posts.filterNot { it.id == post.id }
+                pages.posts =
+                    listOf(settled(created)) + pages.posts.filterNot { it.id == created.id }
             }
             reloadPosts()
             true
@@ -901,12 +920,9 @@ internal constructor(
         conversationLoads.remove(friendID)
         earlier.remove(friendID)
         earlierLoads.remove(friendID)
-        latest.remove(friendID)
     }
 
-    private fun isFriend(id: String) = friends.any { it.id == id }
-
-    private fun confirmed(ids: Set<String>) = ids.intersect(friends.map { it.id }) - me.id
+    private fun confirmed(ids: Set<String>) = ids.intersect(friends.map { it.person.id }) - me.id
 
     private fun newID() = "$LocalID${++nextID}"
 }

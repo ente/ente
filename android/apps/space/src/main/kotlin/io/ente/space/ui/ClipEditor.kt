@@ -1,9 +1,6 @@
 package io.ente.space.ui
 
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaPlayer
-import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +30,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +39,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,16 +60,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.LifecycleStartEffect
 import io.ente.space.ClipEdit
 import io.ente.space.ClipFrames
 import io.ente.space.ClipSource
 import io.ente.space.R
 import io.ente.space.clipSeconds
 import io.ente.space.clipTime
-import java.io.IOException
+import io.ente.space.limits
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.NonCancellable
@@ -86,8 +79,6 @@ private val StripHeight = 64.dp
 private val Grip = 14.dp
 private val Reach = 48.dp
 private const val Tiles = 8
-
-// A long video shows this much of itself at a time, or its handles would be too close to hold.
 private const val LongestViewMs = 60_000L
 
 @Composable
@@ -101,7 +92,6 @@ internal fun ClipEditor(
     val context = LocalContext.current
     val haptics = LocalHaptics.current
     var edit by remember { mutableStateOf(initial) }
-    // What a finger is on, shown still. The clip plays while nothing is held.
     var held by remember { mutableStateOf<Long?>(null) }
     val frames = remember { ClipFrames(context, source) }
     LaunchedEffect(Unit) {
@@ -113,7 +103,7 @@ internal fun ClipEditor(
     }
     BackHandler(onBack = onCancel)
 
-    Column(Modifier.screenSurface().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().screenSurface().statusBarsPadding().navigationBarsPadding()) {
         TopBar(
             Icons.Rounded.Close,
             stringResource(R.string.clip_cancel),
@@ -124,30 +114,51 @@ internal fun ClipEditor(
                 stringResource(R.string.clip_done),
                 onClick = { onDone(edit) },
                 modifier = Modifier.height(48.dp),
-                container = Ink.accent,
-                ink = Ink.onAccent,
             )
         }
-        ClipPreview(
-            source,
-            edit,
-            held,
-            onFailed = {
-                nav.say(R.string.clip_unreadable, Ink.ember)
-                onCancel()
-            },
-            modifier =
-                Modifier.weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = SpaceMetrics.margin, vertical = Gap.xs),
-        )
+        BoxWithConstraints(
+            Modifier.weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = SpaceMetrics.margin, vertical = Gap.xs),
+            contentAlignment = Alignment.Center,
+        ) {
+            val aspect = source.width.toFloat() / source.height
+            MediaPlayerSurface(
+                setSource = { it.setDataSource(context, source.uri.toUri()) },
+                onError = {
+                    nav.say(R.string.clip_unreadable, Ink.ember)
+                    onCancel()
+                },
+                muted = !edit.sound,
+                requestAudioFocus = source.hasSound && edit.sound,
+                modifier =
+                    Modifier.aspectRatio(
+                            aspect,
+                            matchHeightConstraintsFirst = aspect < maxWidth / maxHeight,
+                        )
+                        .clip(SpaceShape.xl),
+                effectKey = Triple(held, edit.startMs, edit.endMs),
+                activeLoop = { player ->
+                    val target = held
+                    if (target != null) {
+                        if (player.isPlaying) player.pause()
+                        player.seekTo(target, MediaPlayer.SEEK_CLOSEST)
+                    } else {
+                        while (player.restart(edit.startMs)) {
+                            while (player.isBefore(edit.endMs)) delay(16)
+                            delay(16)
+                        }
+                    }
+                },
+            )
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = SpaceMetrics.margin, vertical = Gap.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(clipTime(edit.lengthMs), style = SpaceType.name)
-                if (source.durationMs > edit.rules.maxVideoDurationMs.toLong()) {
+                if (source.durationMs > limits.maxVideoDurationMs.toLong()) {
                     Text(
                         stringResource(R.string.clip_limit),
                         style = SpaceType.small,
@@ -168,7 +179,6 @@ internal fun ClipEditor(
                 )
             }
         }
-        // Time runs left to right in every language.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             TrimStrip(
                 frames,
@@ -199,80 +209,6 @@ internal fun ClipEditor(
     }
 }
 
-@Composable
-private fun ClipPreview(
-    source: ClipSource,
-    edit: ClipEdit,
-    held: Long?,
-    onFailed: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val audio = context.getSystemService(AudioManager::class.java)
-    val failed by rememberUpdatedState(onFailed)
-    val player = remember { MediaPlayer() }
-    val focus = remember {
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build()
-    }
-    var isPrepared by remember { mutableStateOf(false) }
-    var isVisible by remember { mutableStateOf(false) }
-
-    DisposableEffect(Unit) {
-        player.setOnPreparedListener { isPrepared = true }
-        player.setOnErrorListener { _, _, _ ->
-            isPrepared = false
-            failed()
-            true
-        }
-        try {
-            player.setDataSource(context, source.uri.toUri())
-            player.prepareAsync()
-        } catch (_: IOException) {
-            failed()
-        }
-        onDispose {
-            player.release()
-            audio.abandonAudioFocusRequest(focus)
-        }
-    }
-    LifecycleStartEffect(Unit) {
-        isVisible = true
-        onStopOrDispose { isVisible = false }
-    }
-    LaunchedEffect(edit.sound, isVisible) {
-        val volume = if (edit.sound) 1f else 0f
-        player.setVolume(volume, volume)
-        val isHeard = source.hasSound && edit.sound && isVisible
-        if (isHeard) audio.requestAudioFocus(focus) else audio.abandonAudioFocusRequest(focus)
-    }
-    LaunchedEffect(isPrepared, isVisible, held, edit.startMs, edit.endMs) {
-        if (!isPrepared) return@LaunchedEffect
-        if (held != null || !isVisible) {
-            if (player.isPlaying) player.pause()
-            if (held != null) player.seekTo(held, MediaPlayer.SEEK_CLOSEST)
-            return@LaunchedEffect
-        }
-        while (player.restart(edit.startMs)) {
-            while (player.isBefore(edit.endMs)) delay(16)
-            delay(16)
-        }
-    }
-
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val aspect = source.width.toFloat() / source.height
-        AndroidView(
-            factory = { TextureView(it).apply { show(player) } },
-            modifier =
-                Modifier.aspectRatio(
-                        aspect,
-                        matchHeightConstraintsFirst = aspect < maxWidth / maxHeight,
-                    )
-                    .clip(SpaceShape.xl),
-        )
-    }
-}
-
-// A player that has failed refuses every call, for the moment until its error listener is told.
 private fun MediaPlayer.restart(ms: Long): Boolean =
     try {
         seekTo(ms, MediaPlayer.SEEK_CLOSEST)
@@ -301,7 +237,6 @@ private fun TrimStrip(
     ) {
         val view = min(edit.durationMs, LongestViewMs)
         var shown by remember { mutableLongStateOf(0) }
-        // Slides along with a clip that is dragged past either side.
         val from =
             shown.coerceIn(edit.endMs - view, edit.startMs).coerceIn(0, edit.durationMs - view)
         SideEffect { shown = from }
@@ -329,11 +264,11 @@ private fun TrimStrip(
             Modifier.offset(start)
                 .width(end - start)
                 .fillMaxHeight()
-                .border(2.dp, Ink.accent)
+                .border(2.dp, Ink.paper)
                 .slides(
                     msPerPx,
-                    from = { edit.startMs },
-                    onSlide = { ms -> edit.movedTo(ms).let { onEdit(it, it.startMs) } },
+                    { edit.startMs },
+                    { ms -> edit.movedTo(ms).let { onEdit(it, it.startMs) } },
                     onRelease,
                 )
                 .adjusts(stringResource(R.string.clip_place), edit.startMs, edit.places) { ms ->
@@ -345,8 +280,8 @@ private fun TrimStrip(
             Modifier.offset(start - Reach)
                 .slides(
                     msPerPx,
-                    from = { edit.startMs },
-                    onSlide = { ms -> edit.startingAt(ms).let { onEdit(it, it.startMs) } },
+                    { edit.startMs },
+                    { ms -> edit.startingAt(ms).let { onEdit(it, it.startMs) } },
                     onRelease,
                 )
                 .adjusts(stringResource(R.string.clip_start), edit.startMs, edit.starts) { ms ->
@@ -359,8 +294,8 @@ private fun TrimStrip(
             Modifier.offset(end)
                 .slides(
                     msPerPx,
-                    from = { edit.endMs },
-                    onSlide = { ms -> edit.endingAt(ms).let { onEdit(it, it.endMs) } },
+                    { edit.endMs },
+                    { ms -> edit.endingAt(ms).let { onEdit(it, it.endMs) } },
                     onRelease,
                 )
                 .adjusts(stringResource(R.string.clip_end), edit.endMs, edit.ends) { ms ->
@@ -376,10 +311,10 @@ private fun TrimStrip(
 private fun TrimHandle(modifier: Modifier, side: Alignment) {
     Box(modifier.size(Reach, StripHeight), contentAlignment = side) {
         Box(
-            Modifier.size(Grip, StripHeight).clip(SpaceShape.xs).background(Ink.accent),
+            Modifier.size(Grip, StripHeight).clip(SpaceShape.xs).background(Ink.paper),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(3.dp, 20.dp).clip(CircleShape).background(Ink.onAccent))
+            Box(Modifier.size(3.dp, 20.dp).clip(CircleShape).background(Ink.canvas))
         }
     }
 }
@@ -407,12 +342,7 @@ private fun CoverStrip(
         Box(
             Modifier.offset(room * ((edit.coverMs - edit.startMs) / edit.lengthMs.toFloat()))
                 .size(Reach, StripHeight)
-                .slides(
-                    msPerPx,
-                    from = { edit.coverMs },
-                    onSlide = { onEdit(edit.coveredAt(it)) },
-                    onRelease,
-                )
+                .slides(msPerPx, { edit.coverMs }, { onEdit(edit.coveredAt(it)) }, onRelease)
                 .adjusts(stringResource(R.string.clip_cover), edit.coverMs, edit.covers) {
                     onEdit(edit.coveredAt(it))
                     onRelease()
@@ -421,7 +351,14 @@ private fun CoverStrip(
                 .background(Ink.raised)
                 .border(2.dp, Ink.paper, SpaceShape.xs)
         ) {
-            FrameImage(frame, Modifier.fillMaxSize())
+            frame?.let {
+                Image(
+                    it,
+                    contentDescription = null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         }
     }
 }
@@ -430,17 +367,9 @@ private fun CoverStrip(
 private fun NearFrame(frames: ClipFrames, atMs: Long, modifier: Modifier) {
     val side = with(LocalDensity.current) { StripHeight.roundToPx() }
     val frame by produceState<ImageBitmap?>(null, atMs) { value = frames.near(atMs, side) }
-    FrameImage(frame, modifier)
+    frame?.let { Image(it, contentDescription = null, modifier, contentScale = ContentScale.Crop) }
 }
 
-@Composable
-private fun FrameImage(frame: ImageBitmap?, modifier: Modifier) {
-    if (frame != null) {
-        Image(frame, contentDescription = null, modifier, contentScale = ContentScale.Crop)
-    }
-}
-
-// Counts on past a limit, so a finger that comes back finds the handle where it left it.
 private fun Modifier.slides(
     msPerPx: Float,
     from: () -> Long,
@@ -452,7 +381,6 @@ private fun Modifier.slides(
         at += it * msPerPx
         onSlide(at.toLong())
     }
-    // At their ends they lie where a swipe would go back.
     systemGestureExclusion()
         .draggable(
             state,

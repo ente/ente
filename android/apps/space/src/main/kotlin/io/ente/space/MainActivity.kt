@@ -48,8 +48,9 @@ class MainActivity : ComponentActivity() {
             intent.action != Intent.ACTION_VIEW ||
                 uri.scheme != "entespacedemo" ||
                 uri.host != "widget"
-        )
+        ) {
             return
+        }
         val path = uri.pathSegments
         when {
             path == listOf("settings") -> model.openWidget(null)

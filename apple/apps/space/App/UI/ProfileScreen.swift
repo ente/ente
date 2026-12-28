@@ -1,57 +1,6 @@
 import PhotosUI
 import SwiftUI
 
-struct PrimaryAction: View {
-    let title: LocalizedStringKey
-    var enabled = true
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.spaceName)
-                .foregroundStyle(enabled ? Ink.canvas : Ink.faint)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(enabled ? Ink.paper : Ink.lifted, in: Capsule())
-        }
-        .buttonStyle(.press)
-        .disabled(!enabled)
-        .animation(.quick, value: enabled)
-    }
-}
-
-struct SecondaryAction: View {
-    let title: LocalizedStringKey
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.spaceName)
-                .foregroundStyle(Ink.paper)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Ink.lifted, in: Capsule())
-        }
-        .buttonStyle(.press)
-    }
-}
-
-struct QuietAction: View {
-    let title: LocalizedStringKey
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.spaceLabel)
-                .foregroundStyle(Ink.dust)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.press)
-    }
-}
-
 struct NameField: View {
     @Binding var name: String
     var autofocus = false
@@ -62,7 +11,7 @@ struct NameField: View {
         TextField("", text: $name, prompt: Text("Your name").foregroundStyle(Ink.faint))
             .font(.spaceProseLarge)
             .foregroundStyle(Ink.paper)
-            .tint(Ink.accent)
+            .tint(Ink.paper)
             .textContentType(.name)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()
@@ -93,7 +42,7 @@ struct UsernameInput: View {
             TextField("", text: $username, prompt: Text("username").foregroundStyle(Ink.faint))
                 .font(.spaceProseLarge)
                 .foregroundStyle(Ink.paper)
-                .tint(Ink.accent)
+                .tint(Ink.paper)
                 .textContentType(.username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -104,9 +53,7 @@ struct UsernameInput: View {
         }
         .padding(.horizontal, Gap.lg)
         .frame(minHeight: 56)
-        .background(
-            Ink.lifted, in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
-        )
+        .background(Ink.lifted, in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
                 .strokeBorder(tint.edge, lineWidth: 1.2)
@@ -122,11 +69,7 @@ struct UsernameInput: View {
 }
 
 enum UsernameState: Equatable {
-    case empty
-    case checking
-    case free
-    case taken
-    case unknown
+    case empty, checking, free, taken, unknown
     case problem(UsernameProblem)
 
     init?(_ error: Error) {
@@ -141,7 +84,7 @@ enum UsernameState: Equatable {
 
 struct UsernameField: View {
     let model: SpaceModel
-    let profiles: SpaceRuntime
+    let runtime: SpaceRuntime
     @Binding var username: String
     @Binding var state: UsernameState
     var autofocus = false
@@ -150,55 +93,33 @@ struct UsernameField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Gap.sm) {
-            UsernameInput(
-                username: $username, tint: tint, autofocus: autofocus, submit: submit)
-
+            UsernameInput(username: $username, tint: tint, autofocus: autofocus, submit: submit)
             HStack(spacing: Gap.sm) {
                 if state == .checking {
                     ProgressView().controlSize(.mini).tint(Ink.dust)
                 } else if let symbol {
-                    Image(systemName: symbol).font(.spaceIcon(.small, weight: .bold))
+                    Image(systemName: symbol).font(.caption.bold())
                 }
                 Text(status).font(.spaceSmall)
                 if state == .unknown {
                     Button("Try again") { checks += 1 }
-                        .font(.spaceSmall)
-                        .foregroundStyle(Ink.accent)
-                        .frame(minHeight: 44)
+                        .font(.spaceSmall).foregroundStyle(Ink.paper).frame(minHeight: 44)
                 }
             }
             .foregroundStyle(tint)
             .padding(.leading, Gap.xs)
-            .frame(minHeight: 20, alignment: .leading)
-            .animation(.quick, value: state)
         }
-        .task(id: Check(username: username, count: checks)) { await check() }
+        .task(id: "\(username)#\(checks)") { await check() }
     }
 
-    private struct Check: Equatable {
-        let username: String
-        let count: Int
-    }
-
-    // The rules are known here, so they answer at once. Whether the name is free is the server's
-    // answer, so it waits until typing pauses.
     private func check() async {
-        guard !username.isEmpty else {
-            state = .empty
-            return
-        }
-        if mine {
-            state = .free
-            return
-        }
-        if let problem = validateUsername(username: username) {
-            state = .problem(problem)
-            return
-        }
+        guard !username.isEmpty else { return state = .empty }
+        if mine { return state = .free }
+        if let problem = validateUsername(username: username) { return state = .problem(problem) }
         state = .checking
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
-        let available = try? await profiles.usernameAvailable(username)
+        let available = try? await runtime.usernameAvailable(username)
         guard !Task.isCancelled else { return }
         switch available {
         case true?: state = .free
@@ -208,14 +129,13 @@ struct UsernameField: View {
         if state == .free { Haptics.tick() } else { Haptics.warning() }
     }
 
-    private var mine: Bool { profiles.hasProfile && username == model.me.username }
+    private var mine: Bool { runtime.hasProfile && username == model.me.username }
 
     private var tint: Color {
         switch state {
-        case .empty, .checking, .unknown: Ink.dust
         case .free: mine ? Ink.dust : Ink.leaf
         case .taken, .problem(.reserved): Ink.ember
-        case .problem: Ink.dust
+        default: Ink.dust
         }
     }
 
@@ -244,62 +164,76 @@ struct UsernameField: View {
 
 struct ProfileScreen: View {
     let model: SpaceModel
-    let profiles: SpaceRuntime
+    let runtime: SpaceRuntime
+    let isSetup: Bool
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String
     @State private var username: String
-    @State private var usernameState = UsernameState.free
+    @State private var usernameEdited: Bool
+    @State private var usernameState: UsernameState
     @State private var pick: PhotosPickerItem?
     @State private var picked = PickedPicture()
     @State private var removed = false
     @State private var saving = false
     @State private var failure: String?
+    @State private var leaving = false
 
     private let face: CGFloat = 148
 
-    init(model: SpaceModel, profiles: SpaceRuntime) {
+    init(model: SpaceModel, runtime: SpaceRuntime, isSetup: Bool) {
         self.model = model
-        self.profiles = profiles
-        _name = State(initialValue: model.me.name)
-        _username = State(initialValue: model.me.username)
+        self.runtime = runtime
+        self.isSetup = isSetup
+        _name = State(initialValue: isSetup ? "" : model.me.displayName)
+        _username = State(initialValue: isSetup ? "" : model.me.username)
+        _usernameEdited = State(initialValue: !isSetup)
+        _usernameState = State(initialValue: isSetup ? .empty : .free)
     }
 
-    private var draft: SpacePerson {
-        SpacePerson(
-            id: model.me.id, name: name, username: username,
-            avatar: removed ? "" : model.me.avatar)
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var draft: Person {
+        Person(
+            id: model.me.id, username: username, name: trimmedName.isEmpty ? nil : trimmedName,
+            picture: removed || isSetup ? nil : model.me.picture)
     }
 
     private var changed: Bool {
-        name != model.me.name || username != model.me.username || picked.picture != nil
-            || removed
+        isSetup
+            || name != model.me.displayName || username != model.me.username
+            || picked.picture != nil || removed
     }
 
     private var ready: Bool {
-        changed && !picked.isOpening && usernameState == .free
-            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        changed && !picked.isOpening && usernameState == .free && !trimmedName.isEmpty
     }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: Gap.xxl) {
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .font(.spaceLabel)
-                        .foregroundStyle(Ink.dust)
-                        .frame(minHeight: 44)
-                    Spacer()
-                    Text("Edit profile").font(.spaceName).foregroundStyle(Ink.paper)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button("Save", action: save)
-                        .font(.spaceLabel)
-                        .foregroundStyle(ready ? Ink.accent : Ink.faint)
-                        .frame(minHeight: 44)
-                        .disabled(!ready)
-                        .opacity(saving ? 0 : 1)
-                        .overlay { if saving { ProgressView().tint(Ink.accent) } }
+            VStack(spacing: Gap.xl) {
+                if isSetup {
+                    VStack(alignment: .leading, spacing: Gap.sm) {
+                        Text("Set up your Space").font(.spaceHero).foregroundStyle(Ink.paper)
+                        Text("Friends see your name and photo. Anyone can look up your username.")
+                            .font(.spaceLabel).foregroundStyle(Ink.dust)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, Gap.lg)
+                } else {
+                    HStack {
+                        Button("Cancel") { dismiss() }
+                            .font(.spaceLabel).foregroundStyle(Ink.dust).frame(minHeight: 44)
+                        Spacer()
+                        Text("Edit profile").font(.spaceName).foregroundStyle(Ink.paper)
+                        Spacer()
+                        Button("Save", action: save)
+                            .font(.spaceLabel)
+                            .foregroundStyle(ready ? Ink.paper : Ink.faint)
+                            .frame(minHeight: 44)
+                            .disabled(!ready || saving)
+                            .overlay { if saving { ProgressView().tint(Ink.paper) } }
+                    }
                 }
 
                 if let failure {
@@ -307,7 +241,7 @@ struct ProfileScreen: View {
                         .multilineTextAlignment(.center)
                 }
 
-                VStack(spacing: Gap.lg) {
+                VStack(spacing: Gap.md) {
                     Group {
                         if let picture = picked.picture {
                             PictureCrop(picture: picture, frame: $picked.frame, diameter: face)
@@ -316,64 +250,78 @@ struct ProfileScreen: View {
                         }
                     }
                     .overlay { if picked.isOpening { OpeningMark() } }
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
 
                     if picked.picture != nil {
-                        Text("Drag to move. Pinch to zoom.").font(.spaceWhisper)
-                            .foregroundStyle(Ink.dust)
+                        Text("Drag to move. Pinch to zoom.")
+                            .font(.spaceWhisper).foregroundStyle(Ink.dust)
                     } else if picked.isUnreadable {
-                        Text("That photo wouldn't open. Try another.").font(.spaceWhisper)
-                            .foregroundStyle(Ink.ember)
+                        Text("That photo wouldn't open. Try another.")
+                            .font(.spaceWhisper).foregroundStyle(Ink.ember)
                     }
 
+                    let hasPicture = picked.picture != nil || !draft.avatar.isEmpty
                     HStack(spacing: Gap.sm) {
                         PhotosPicker(selection: $pick, matching: .images) {
-                            Label("Change picture", systemImage: "photo")
-                                .font(.spaceLabel)
-                                .foregroundStyle(Ink.paper)
-                                .padding(.horizontal, Gap.lg)
-                                .frame(height: 44)
-                                .background(Ink.lifted, in: Capsule())
+                            Label(
+                                hasPicture ? "Change picture" : "Add picture",
+                                systemImage: "photo"
+                            )
+                            .font(.spaceLabel)
+                            .foregroundStyle(Ink.paper)
+                            .padding(.horizontal, Gap.lg)
+                            .frame(height: 44)
+                            .background(Ink.lifted, in: Capsule())
                         }
                         .buttonStyle(.press)
 
                         if picked.picture != nil || !draft.avatar.isEmpty {
-                            Button {
+                            SpaceButton(title: "Remove", style: .destructive) {
                                 Haptics.tap()
-                                withAnimation(.settle) {
-                                    picked.remove()
-                                    pick = nil
-                                    removed = true
-                                }
-                            } label: {
-                                Text("Remove")
-                                    .font(.spaceLabel)
-                                    .foregroundStyle(Ink.ember)
-                                    .padding(.horizontal, Gap.lg)
-                                    .frame(height: 44)
-                                    .background(Ink.lifted, in: Capsule())
+                                picked.remove()
+                                pick = nil
+                                removed = true
                             }
-                            .buttonStyle(.press)
-                            .accessibilityLabel("Remove picture")
                         }
                     }
                 }
 
                 VStack(alignment: .leading, spacing: Gap.md) {
-                    NameField(name: $name)
+                    NameField(name: $name, autofocus: isSetup)
                     UsernameField(
-                        model: model, profiles: profiles, username: $username,
-                        state: $usernameState)
+                        model: model, runtime: runtime, username: $username, state: $usernameState)
+                }
+                .onChange(of: name) { _, updated in
+                    if isSetup && !usernameEdited {
+                        let folded = updated.folding(options: .diacriticInsensitive, locale: nil)
+                        username = String(
+                            sanitizeUsername(typed: folded).drop { $0 == "." || $0 == "_" })
+                    }
+                }
+                .onChange(of: username) { _, updated in
+                    if isSetup && !updated.isEmpty && updated != suggested(name) {
+                        usernameEdited = true
+                    }
+                }
+
+                if isSetup {
+                    SpaceButton(title: "Continue", enabled: ready, loading: saving, action: save)
+                    SpaceButton(title: "Log out", style: .quiet) { leaving = true }
                 }
             }
             .padding(SpaceMetrics.margin)
             .disabled(saving)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Ink.raised.ignoresSafeArea())
+        .background((isSetup ? Ink.canvas : Ink.raised).ignoresSafeArea())
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(changed)
+        .interactiveDismissDisabled(!isSetup && changed)
+        .logOutDialog(isPresented: $leaving) { Task { await runtime.logOut() } }
         .task(id: pick) { if let pick { await picked.open(pick.picture) } }
+    }
+
+    private func suggested(_ value: String) -> String {
+        let folded = value.folding(options: .diacriticInsensitive, locale: nil)
+        return String(sanitizeUsername(typed: folded).drop { $0 == "." || $0 == "_" })
     }
 
     private func save() {
@@ -383,9 +331,10 @@ struct ProfileScreen: View {
         Task {
             defer { saving = false }
             do {
-                try await profiles.saveProfile(name: name, username: username, picture: change)
+                try await runtime.saveProfile(
+                    name: trimmedName, username: username, picture: change)
                 Haptics.success()
-                dismiss()
+                if !isSetup { dismiss() }
             } catch {
                 Haptics.warning()
                 if let state = UsernameState(error) {

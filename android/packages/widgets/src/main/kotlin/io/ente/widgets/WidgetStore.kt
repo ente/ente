@@ -36,9 +36,6 @@ private class Manifest(
     val entries: List<Pair<String, String>>,
 )
 
-// What an app has approved for the Home Screen, and nothing else: the widget draws from here and
-// never opens the app's catalog, credentials or originals. An app writes through one instance, so
-// that a revocation always comes after a publication that was under way.
 public class WidgetStore internal constructor(private val folder: File) {
     private val manifest = File(folder, "manifest")
     private val changing = Mutex()
@@ -56,7 +53,6 @@ public class WidgetStore internal constructor(private val folder: File) {
                 for ((name, bytes) in files) write(File(fresh, name)) { it.write(bytes) }
                 replaceManifest(expires, content, files.keys.map { it to "${fresh.name}/$it" })
             } catch (failure: IOException) {
-                // Most likely there is no room, so leave none of it behind.
                 fresh.deleteRecursively()
                 throw failure
             }
@@ -64,7 +60,6 @@ public class WidgetStore internal constructor(private val folder: File) {
         }
     }
 
-    // Keeps what is published for longer, without writing its files again.
     public suspend fun renew(expires: Instant) {
         change { readManifest()?.let { replaceManifest(expires, it.content, it.entries) } }
     }
@@ -86,7 +81,6 @@ public class WidgetStore internal constructor(private val folder: File) {
         )
     }
 
-    // A damaged file counts as none, so its lengths are checked before anything is made for them.
     private fun readManifest(): Manifest? =
         try {
             val input = ByteBuffer.wrap(manifest.readBytes())

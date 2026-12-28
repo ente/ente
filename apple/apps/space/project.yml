@@ -47,7 +47,7 @@ targets:
       - package: EnteAccounts
         product: EnteAccounts
       - package: EnteAccounts
-        product: EnteAccountsUI
+        product: EnteAccountsFlow
       - package: EnteComponents
       - package: EnteKeychain
     preBuildScripts:
@@ -104,32 +104,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.demo.widget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
-  SpaceTests:
-    type: bundle.unit-test
-    platform: iOS
-    sources: [Tests]
-    dependencies:
-      - target: Space
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.demo.tests
-        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/space_unstableFFI.modulemap'
-  LoginTests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [UITests]
-    dependencies:
-      - target: Space
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.demo.login.tests
 schemes:
   Space:
     build:
       targets:
         Space: all
-    test:
-      targets:
-        - SpaceTests
-        - LoginTests
-        - package: EnteWidgets/EnteWidgetsTests

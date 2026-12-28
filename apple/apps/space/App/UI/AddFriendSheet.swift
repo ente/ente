@@ -16,45 +16,36 @@ struct AddFriendSheet: View {
                 VStack(alignment: .leading, spacing: Gap.xs) {
                     Text("Add a friend").font(.spaceTitle).foregroundStyle(Ink.paper)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Ask for their Space username.").font(.spaceLabel)
-                        .foregroundStyle(Ink.dust)
+                    Text("Ask for their Space username.").font(.spaceLabel).foregroundStyle(
+                        Ink.dust)
                 }
 
                 VStack(alignment: .leading, spacing: Gap.sm) {
                     UsernameInput(
-                        username: $username, tint: problem == nil ? Ink.dust : Ink.ember,
-                        autofocus: true, submitLabel: .send, submit: send
+                        username: $username,
+                        tint: problem == nil ? Ink.dust : Ink.ember,
+                        autofocus: true,
+                        submitLabel: .send,
+                        submit: send
                     )
                     .disabled(sending)
                     if let problem {
                         Text(problem).font(.spaceSmall).foregroundStyle(Ink.ember)
                             .padding(.leading, Gap.xs)
-                            .transition(.opacity)
                     }
                 }
 
-                if sending {
-                    ProgressView().tint(Ink.paper).frame(maxWidth: .infinity, minHeight: 56)
-                } else {
-                    PrimaryAction(title: "Send request", enabled: ready, action: send)
-                }
+                SpaceButton(title: "Send request", enabled: ready, loading: sending, action: send)
 
                 HStack(spacing: Gap.md) {
                     Text("Friends can add you as @\(model.me.username)")
-                        .font(.spaceLabel)
-                        .foregroundStyle(Ink.dust)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .font(.spaceLabel).foregroundStyle(Ink.dust)
                     Spacer(minLength: 0)
-                    Button(action: copy) {
-                        Text("Copy")
-                            .font(.spaceLabel)
-                            .foregroundStyle(Ink.paper)
-                            .padding(.horizontal, Gap.lg)
-                            .frame(height: 44)
-                            .background(Ink.lifted, in: Capsule())
+                    SpaceButton(title: "Copy", style: .pill) {
+                        Haptics.tap()
+                        UIPasteboard.general.string = model.me.username
+                        ui.say(String(localized: "Username copied"), symbol: "doc.on.doc.fill")
                     }
-                    .buttonStyle(.press)
-                    .accessibilityLabel("Copy your username")
                 }
             }
             .padding(SpaceMetrics.margin)
@@ -67,13 +58,7 @@ struct AddFriendSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(sending)
-        .onChange(of: username) { withAnimation(.quick) { problem = nil } }
-    }
-
-    private func copy() {
-        Haptics.tap()
-        UIPasteboard.general.string = model.me.username
-        ui.say(String(localized: "Username copied"), symbol: "doc.on.doc.fill")
+        .onChange(of: username) { problem = nil }
     }
 
     private func send() {
@@ -106,7 +91,7 @@ struct AddFriendSheet: View {
 
     private func refuse(_ message: String) {
         Haptics.warning()
-        withAnimation(.quick) { problem = message }
+        problem = message
     }
 
     private static func message(_ error: Error, _ username: String) -> String {

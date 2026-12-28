@@ -6,7 +6,7 @@ import Observation
 final class ComposeClip {
     enum State {
         case preparing
-        case ready(SpaceUpload)
+        case ready(NewPhoto)
         case failed(ClipError)
     }
 
@@ -14,13 +14,11 @@ final class ComposeClip {
     private(set) var edit: ClipEdit
     private(set) var picture = UUID().uuidString
     private(set) var state = State.preparing
-    // On its own, because it changes with every frame and `state` decides what the composer shows.
     private(set) var progress = 0.0
     @ObservationIgnored private let pictures: SpacePictures
-    @ObservationIgnored private var exported: (edit: ClipEdit, clip: SpaceClip)?
+    @ObservationIgnored private var exported: (edit: ClipEdit, clip: ExportedClip)?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isDiscarded = false
-    // One export at a time, however many clips a post has.
     private static var latest: Task<Void, Never>?
 
     init(_ source: ClipSource, _ edit: ClipEdit, pictures: SpacePictures) {
@@ -29,11 +27,10 @@ final class ComposeClip {
         self.pictures = pictures
     }
 
-    var upload: SpaceUpload? {
+    var upload: NewPhoto? {
         if case .ready(let upload) = state { upload } else { nil }
     }
 
-    // The cover shows at once, taken from the source. The posted one comes from the export.
     func use(_ edit: ClipEdit) async throws {
         work?.cancel()
         state = .preparing
@@ -46,7 +43,6 @@ final class ComposeClip {
         self.edit = edit
     }
 
-    // iOS stops the encoder when someone leaves the app.
     func prepareAgain() {
         if case .failed(.failed) = state { prepare() }
     }
@@ -73,7 +69,7 @@ final class ComposeClip {
         Self.latest = work
     }
 
-    private func export(_ edit: ClipEdit) async throws -> SpaceClip {
+    private func export(_ edit: ClipEdit) async throws -> ExportedClip {
         if let exported, exported.edit.exportsTheSame(as: edit) { return exported.clip }
         if let old = exported?.clip.file { try? FileManager.default.removeItem(at: old) }
         exported = nil

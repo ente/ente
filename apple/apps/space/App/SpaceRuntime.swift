@@ -1,4 +1,5 @@
 import EnteAccounts
+import EnteAccountsFlow
 import EnteKeychain
 import EnteWidgets
 import Foundation
@@ -35,6 +36,8 @@ final class SpaceRuntime {
         static func == (one: Self, other: Self) -> Bool { one.message == other.message }
     }
 
+    static let widgetTask = "io.ente.space.demo.widget-refresh"
+
     private(set) var stage = Stage.starting {
         didSet {
             if case .authenticating(let form) = oldValue { form.retire() }
@@ -44,66 +47,49 @@ final class SpaceRuntime {
             }
         }
     }
+
     private var space: Person?
     private var starting: Task<Void, Never>?
     private var opening: Task<Void, Never>?
     private var isOpening = false
-
     private let model: SpaceModel
-    private let logins: any LoginVault
-    private let sessions: any SpaceDoor
+    private let logins: LoginStore
+    private let appGroup: String
     private let server: String?
-    private let defaults: UserDefaults
     private var saved: SavedLogin?
     private var login: SpaceLogin?
+    private let widgetRefresh = WidgetRefresh(task: widgetTask, kinds: [FriendWidget.kind])
 
     var hasProfile: Bool { space != nil }
-
     var hasSavedLogin: Bool { saved != nil }
 
-    // The words are only shown here, so a new account is not set up before they are confirmed.
     private var unconfirmedKey: String? {
-        get { defaults.string(forKey: "SpaceUnconfirmedRecoveryKey") }
-        set { defaults.set(newValue, forKey: "SpaceUnconfirmedRecoveryKey") }
+        get { UserDefaults.standard.string(forKey: "SpaceUnconfirmedRecoveryKey") }
+        set { UserDefaults.standard.set(newValue, forKey: "SpaceUnconfirmedRecoveryKey") }
     }
 
-    init(
-        model: SpaceModel, server: String?, logins: any LoginVault, sessions: any SpaceDoor,
-        defaults: UserDefaults
-    ) {
-        self.model = model
-        self.server = server
-        self.logins = logins
-        self.sessions = sessions
-        self.defaults = defaults
-    }
-
-    convenience init(model: SpaceModel, server: String?) {
+    init(model: SpaceModel, server: String?) {
         let info = Bundle.main.infoDictionary
         guard let version = info?["CFBundleShortVersionString"] as? String,
             let group = info?["AccountKeychainGroup"] as? String,
             let appGroup = info?["AccountAppGroup"] as? String
         else { preconditionFailure("Missing Space account configuration") }
         let keychain = Keychain(group: group, access: .afterFirstUnlock)
-        let logins = LoginStore(
+        self.model = model
+        self.server = server
+        self.appGroup = appGroup
+        self.logins = LoginStore(
             package: "io.ente.space", version: version,
             // TODO: Switch to a dedicated Space callback once Accounts web accepts it.
             passkeyRedirect: "ente-cli://passkey", keychain: keychain, appGroup: appGroup)
-        self.init(
-            model: model, server: server, logins: logins,
-            sessions: SpaceSessions(logins: logins, appGroup: appGroup),
-            defaults: .standard)
     }
 
-    // The window and a background refresh can both ask for this first.
     func start() async {
         let starting = starting ?? Task { await openSavedLogin() }
         self.starting = starting
         await starting.value
     }
 
-    // A background refresh can have gone through `start` hours before there was a window, so what
-    // it left behind may be old.
     func open() async {
         let isLate = starting != nil
         await start()
@@ -130,11 +116,14 @@ final class SpaceRuntime {
                 stage = .signInAgain(saved)
                 return
             }
-            guard let login = try await sessions.restore(saved) else {
+            guard
+                let login = try spaceRestore(
+                    logins: logins.rustStore, loginId: saved.id, root: spaceRoot())
+            else {
                 return try await setUp(saved)
             }
             self.login = login
-            if let cached = await sessions.cachedSpace(login) {
+            if let cached = login.cachedSpace() {
                 await goHome(login, as: cached)
                 await refresh()
             } else {
@@ -143,12 +132,7 @@ final class SpaceRuntime {
         }
     }
 
-    static let widgetTask = "io.ente.space.demo.widget-refresh"
-
-    private let widgetRefresh = WidgetRefresh(task: widgetTask, kinds: [FriendWidget.kind])
-
     func refreshWidget() async {
-        // iOS can cut a run short, so the next one is asked for before anything slow.
         await widgetRefresh.request(after: 30 * 60)
         let (done, end) = AsyncStream.makeStream(of: Never.self)
         Task {
@@ -158,11 +142,10 @@ final class SpaceRuntime {
             await scheduleWidgetRefresh()
             end.finish()
         }
-        // Calls into Rust cannot be cancelled. Waiting for them can, and iOS wants an answer.
+        // Uncancellable Rust calls can outlive BGTask expiration; wait on a cancellable stream.
         for await _ in done {}
     }
 
-    // A launch that failed is tried again by the next refresh.
     var needsWidgetRefresh: Bool {
         !stage.isSignedOut && (stage != .home || !model.widgetIDs.isEmpty)
     }
@@ -276,11 +259,10 @@ final class SpaceRuntime {
         stage = .leaving
         model.forgetWidget()
         unconfirmedKey = nil
-        // This device forgets the person before the server is asked for anything, so an app that
-        // is closed halfway does not come back signed in.
         await attempt { [self] in
+            let root = try spaceRoot()
             for login in try await logins.snapshot().logins {
-                try await sessions.remove(login)
+                try spaceRemove(loginId: login.id, root: root)
                 _ = try await logins.logout(login.id)
             }
             saved = nil
@@ -315,7 +297,8 @@ final class SpaceRuntime {
 
     private func setUp(_ saved: SavedLogin) async throws {
         stage = .settingUp
-        let login = try await sessions.signIn(saved)
+        let login = try await spaceSignIn(
+            logins: logins.rustStore, loginId: saved.id, root: spaceRoot())
         self.login = login
         await attempt { [self] in try await enter(login) }
     }
@@ -330,7 +313,7 @@ final class SpaceRuntime {
     }
 
     private func goHome(_ login: SpaceLogin, as space: Person) async {
-        await model.attach(LiveSpace(runtime: self, login: login))
+        await model.attach(login, runtime: self)
         guard self.login === login else { return }
         show(space)
         stage = .home
@@ -343,7 +326,20 @@ final class SpaceRuntime {
 
     private func show(_ space: Person) {
         self.space = space
-        model.show(SpacePerson(space))
+        model.show(space)
+    }
+
+    private func spaceRoot() throws -> String {
+        guard
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: appGroup)
+        else { throw SpaceError.Failed }
+        var root = container.appending(path: "space")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var attributes = URLResourceValues()
+        attributes.isExcludedFromBackup = true
+        try root.setResourceValues(attributes)
+        return root.path
     }
 
     private func call<T>(_ work: (SpaceLogin) async throws -> T) async throws -> T {
@@ -379,15 +375,12 @@ final class SpaceRuntime {
     }
 
     static func message(_ error: Error) -> String {
+        if let auth = error as? AuthenticationError { return auth.storageMessage }
         switch error {
-        case SpaceError.Network: Strings.offline
-        case SpaceError.Locked, AuthenticationError.Locked,
-            KeychainError.status(errSecInteractionNotAllowed):
-            Strings.unlockDevice
-        case AuthenticationError.DamagedLogin: Strings.damagedLogin
-        case AuthenticationError.Corrupt: Strings.savedAccountsDamaged
-        case AuthenticationError.Storage: Strings.savedAccountsUnavailable
-        default: Strings.somethingWentWrongPleaseTryAgain
+        case SpaceError.Network: return AccountError.offline.message
+        case SpaceError.Locked, KeychainError.status(errSecInteractionNotAllowed):
+            return AccountError.storageLocked.message
+        default: return AccountError.unavailable.message
         }
     }
 }

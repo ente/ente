@@ -1,10 +1,6 @@
 <resources>
-    <!-- App -->
     <string name="app_name">Space</string>
-
-    <!-- Shared by more than one screen -->
     <string name="common_back">Back</string>
-    <string name="common_like">Like</string>
     <string name="common_liked">Liked</string>
     <plurals name="common_likes">
         <item quantity="one">%1$d like</item>
@@ -22,29 +18,16 @@
     <string name="common_remove">Remove</string>
     <string name="common_send">Send</string>
     <string name="common_try_again">Try again</string>
-    <string name="common_unlike">Unlike</string>
     <string name="common_video">Video</string>
     <string name="common_you">You</string>
     <string name="common_you_poked">You poked %1$s</string>
-
-    <!-- How long ago, in the least room -->
     <string name="age_now">now</string>
     <string name="age_minutes">%1$dm</string>
     <string name="age_hours">%1$dh</string>
     <string name="age_days">%1$dd</string>
-
-    <!-- Navigation bar -->
     <string name="nav_friends">Friends</string>
-    <plurals name="nav_waiting">
-        <item quantity="one">%2$s, %1$d new</item>
-        <item quantity="other">%2$s, %1$d new</item>
-    </plurals>
     <string name="nav_wall">Wall</string>
-
-    <!-- Wall -->
     <string name="wall_caught_up">You\'re all caught up</string>
-    <string name="wall_check_post">Check this post</string>
-    <string name="wall_earlier">Earlier</string>
     <string name="wall_empty">No photos yet.</string>
     <string name="wall_empty_hint">Post one, or add a friend to see theirs.</string>
     <string name="wall_empty_post">Post a photo</string>
@@ -54,20 +37,9 @@
     </plurals>
     <string name="wall_gone">Post unavailable</string>
     <string name="wall_gone_by">%1$s, %2$s</string>
-    <plurals name="wall_label_photos">
-        <item quantity="one">%2$s, photo, %3$s</item>
-        <item quantity="other">%2$s, %1$d photos, %3$s</item>
-    </plurals>
-    <string name="wall_label_caption">%1$s. %2$s</string>
-    <plurals name="wall_label_mixed">
-        <item quantity="one">%2$s, %1$d photo or video, %3$s</item>
-        <item quantity="other">%2$s, %1$d photos and videos, %3$s</item>
-    </plurals>
-    <string name="wall_label_video">%1$s, video, %2$s</string>
     <string name="wall_like_failed">Couldn\'t save your like.</string>
     <string name="wall_more">Show earlier posts</string>
     <string name="wall_more_failed">Couldn\'t load earlier posts.</string>
-    <string name="wall_new">New photos</string>
     <string name="wall_none_from">Nothing from %1$s on the wall</string>
     <string name="wall_none_from_you">Nothing from you on the wall</string>
     <string name="wall_none_here">Nothing here</string>
@@ -75,16 +47,9 @@
     <string name="wall_offline">You\'re offline. Showing what was saved.</string>
     <string name="wall_only_person">Only %1$s. Tap the face again for everyone.</string>
     <string name="wall_only_you">Only you. Tap your face again for everyone.</string>
-    <string name="wall_open_post">Open post</string>
-    <plurals name="wall_photos">
-        <item quantity="one">%1$d photo</item>
-        <item quantity="other">%1$d photos</item>
-    </plurals>
     <string name="wall_own_failed">Couldn\'t load your posts.</string>
     <string name="wall_show_everyone">Show everyone</string>
     <string name="wall_widgets">Friends on your home screen</string>
-
-    <!-- One post -->
     <string name="post_add_comment">Add a comment</string>
     <string name="post_ago">%1$s ago</string>
     <string name="post_comment">Comment</string>
@@ -96,12 +61,10 @@
     <string name="post_more">More</string>
     <string name="post_no_comments">No comments yet.</string>
     <string name="post_no_comments_first">No comments yet. Yours could be the first.</string>
-    <string name="post_open_chat">Open the chat</string>
     <string name="post_photo_by">Photo %1$d of %2$d by %3$s</string>
     <string name="post_private_reply">Private reply</string>
     <string name="post_remove_body">It disappears for your friends too, along with its comments.</string>
     <string name="post_remove_failed">Couldn\'t delete the post.</string>
-    <string name="post_remove_keep">Keep</string>
     <string name="post_remove_menu">Remove post</string>
     <string name="post_remove_title">Remove this post?</string>
     <string name="post_removed">Post removed</string>
@@ -114,8 +77,6 @@
     <string name="post_video_sound_off">Sound off</string>
     <string name="post_video_sound_on">Sound on</string>
     <string name="post_video_unmute">Turn sound on</string>
-
-    <!-- Friends -->
     <string name="friends_accept">Accept</string>
     <string name="friends_accept_failed">Couldn\'t accept the request.</string>
     <string name="friends_cancel">Cancel</string>
@@ -152,8 +113,6 @@
     <string name="friends_widget_nobody">Nobody yet. Choose friends.</string>
     <string name="friends_you_loved">You loved “%1$s”</string>
     <string name="friends_you_said">You: %1$s</string>
-
-    <!-- Adding a friend -->
     <string name="add_friend">Add a friend</string>
     <string name="add_friend_copied">Username copied</string>
     <string name="add_friend_copy">Copy</string>
@@ -165,8 +124,6 @@
     <string name="add_friend_send">Send request</string>
     <string name="add_friend_sent">Request sent to \@%1$s</string>
     <string name="add_friend_unknown">No one has that username.</string>
-
-    <!-- Chat -->
     <string name="chat_gone">This conversation is no longer available.</string>
     <string name="chat_heart">Heart</string>
     <string name="chat_heart_failed">Couldn\'t save your heart.</string>
@@ -182,8 +139,6 @@
     <string name="chat_said">%1$s: %2$s</string>
     <string name="chat_say_hello">Say hello. Nobody else will see it.</string>
     <string name="chat_send_failed">Couldn\'t send your message.</string>
-
-    <!-- New post -->
     <string name="compose_add_more">Add more</string>
     <string name="compose_caption_hint">Say something, or don\'t</string>
     <string name="compose_choose">Choose photos and videos</string>
@@ -197,7 +152,6 @@
     <string name="compose_empty">Your post starts here</string>
     <string name="compose_empty_hint">Pick a photo or a video below</string>
     <string name="compose_failed">Couldn\'t post. Your photos are still here.</string>
-    <string name="compose_keep_editing">Keep editing</string>
     <string name="compose_limit">Ten is the most a post can hold</string>
     <string name="compose_move_earlier">Move this one earlier</string>
     <string name="compose_move_later">Move this one later</string>
@@ -205,23 +159,11 @@
     <string name="compose_one_video">One video so far</string>
     <string name="compose_photo_in_post">Photo %1$d of %2$d in the post</string>
     <string name="compose_pick">Pick up to ten photos and videos</string>
-    <string name="compose_picked_first">Photo %1$d, selected, first in the post</string>
-    <string name="compose_picked_second">Photo %1$d, selected, second in the post</string>
-    <string name="compose_picked_third">Photo %1$d, selected, third in the post</string>
-    <string name="compose_picked_fourth">Photo %1$d, selected, fourth in the post</string>
-    <string name="compose_picked_fifth">Photo %1$d, selected, fifth in the post</string>
-    <string name="compose_picked_sixth">Photo %1$d, selected, sixth in the post</string>
-    <string name="compose_picked_seventh">Photo %1$d, selected, seventh in the post</string>
-    <string name="compose_picked_eighth">Photo %1$d, selected, eighth in the post</string>
-    <string name="compose_picked_ninth">Photo %1$d, selected, ninth in the post</string>
-    <string name="compose_picked_tenth">Photo %1$d, selected, tenth in the post</string>
     <string name="compose_post">Post</string>
     <string name="compose_post_limit">You\'ve reached the 250-post limit. Delete a post to share another.</string>
     <string name="compose_posting">Posting</string>
     <string name="compose_take_out">Take this one out</string>
     <string name="compose_video_position">Video %1$d of %2$d</string>
-
-    <!-- Trimming a video for a post -->
     <string name="clip_cancel">Cancel</string>
     <string name="clip_cover">Cover</string>
     <string name="clip_done">Done</string>
@@ -243,8 +185,6 @@
     <string name="clip_title">Trim the video</string>
     <string name="clip_too_large">This video is too large. Try a shorter trim.</string>
     <string name="clip_unreadable">That video wouldn\'t open. Try another.</string>
-
-    <!-- Home screen widget and the screen that sets it up -->
     <string name="widget_name">Friends on Space</string>
     <string name="widget_description">The latest photo from friends you choose in Space.</string>
     <string name="widget_select">Choose friends</string>
@@ -263,7 +203,6 @@
     <string name="widget_save">Save</string>
     <string name="widget_saved">Saved</string>
     <string name="widget_small">2 × 2</string>
-    <string name="widget_small_label">Small widget, 2 by 2</string>
     <string name="widget_status_none">Choose friends to fill this widget.</string>
     <string name="widget_status_saved">Widget selection saved.</string>
     <string name="widget_status_selected">Selected %1$s.</string>
@@ -277,28 +216,13 @@
     <string name="widget_who">Whose photos appear</string>
     <string name="widget_who_detail">Only confirmed friends. They won’t be notified.</string>
     <string name="widget_wide">4 × 2</string>
-    <string name="widget_wide_label">Wide widget, 4 by 2</string>
-
-    <!-- Notification preview -->
-
-    <!-- Onboarding -->
     <string name="onboarding_welcome_title">More social, less media.</string>
     <string name="onboarding_welcome_photos">Everyday photos for your friends and family.</string>
     <string name="onboarding_sign_up">Create your Space</string>
     <string name="onboarding_sign_in">Log in</string>
-    <string name="onboarding_step">Step %1$d of %2$d</string>
-    <string name="onboarding_next">Next</string>
-    <string name="onboarding_name_title">What do friends call you?</string>
-    <string name="onboarding_name_note">Only your friends see your name. It is encrypted before it leaves your phone.</string>
-    <string name="onboarding_username_title">Pick a username</string>
     <string name="onboarding_username_note">This one is public. It is how a friend finds you.</string>
-    <string name="onboarding_picture_title">Add a face</string>
-    <string name="onboarding_picture_note">So friends know it\'s you. You can change it later.</string>
-    <string name="onboarding_skip">Skip for now</string>
     <string name="onboarding_done">Looks good</string>
     <string name="onboarding_saving">Setting up…</string>
-
-    <!-- Profile -->
     <string name="profile_title">Your profile</string>
     <string name="profile_name_hint">Your name</string>
     <string name="profile_username_hint">username</string>
@@ -311,10 +235,8 @@
     <string name="profile_username_characters">Start with a letter or a number.</string>
     <string name="profile_username_reserved">\@%1$s is reserved.</string>
     <string name="profile_username_unchecked">Couldn\'t check. Tap to try again.</string>
-    <string name="profile_picture_choose">Choose a picture</string>
     <string name="profile_picture_add">Add picture</string>
     <string name="profile_picture_change">Change picture</string>
-    <string name="profile_picture_another">Choose another</string>
     <string name="profile_picture_remove">Remove picture</string>
     <string name="profile_picture_hint">Drag to move. Pinch to zoom.</string>
     <string name="profile_picture_unreadable">That photo wouldn\'t open. Try another.</string>
@@ -325,78 +247,12 @@
     <string name="profile_log_out">Log out</string>
     <string name="profile_log_out_title">Log out of Space?</string>
     <string name="profile_log_out_body">This signs you out of Space on the web and on your other devices too.</string>
-    <string name="profile_cancel">Cancel</string>
-
-    <!-- Between signing in and the wall -->
     <string name="opening_title">Opening your space</string>
     <string name="opening_failed">Couldn\'t reach your space.</string>
     <string name="setup_title">Setting up your Space</string>
     <string name="setup_note">This only takes a moment.</string>
     <string name="setup_failed">That didn\'t work</string>
-
-    <!-- Ente account -->
-    <string name="account_close">Close</string>
-    <string name="account_continue">Continue</string>
-    <string name="account_retry">Retry</string>
-    <string name="account_verify">Verify</string>
-    <string name="account_go_back">Go back</string>
-    <string name="account_start_again">Start again</string>
-    <string name="account_again_title">Sign in again</string>
-    <string name="account_again_note">Space needs you to sign in as %1$s again. Everything on this phone stays.</string>
-    <string name="account_log_in_title">Log in to Ente</string>
-    <string name="account_log_in">Log in</string>
-    <string name="account_sign_up">Sign up</string>
-    <string name="account_have_account">Already have an account?</string>
-    <string name="account_no_account">Don\'t have an account?</string>
-    <string name="account_email_hint">Enter your email address</string>
-    <string name="account_password_hint">Enter your password</string>
-    <string name="account_create_title">Create an Ente account</string>
-    <string name="account_create">Create account</string>
-    <string name="account_create_password">Create password</string>
-    <plurals name="account_password_length">
-        <item quantity="one">Use at least %1$d character.</item>
-        <item quantity="other">Use at least %1$d characters.</item>
-    </plurals>
-    <string name="account_verify_email">Verify email</string>
-    <string name="account_verification_code">Verification code</string>
-    <string name="account_code_resent">Code resent!</string>
-    <string name="account_two_factor_title">Two-factor authentication</string>
-    <string name="account_two_factor_hint">Enter the 6-digit code from your authenticator app</string>
-    <string name="account_passkey_verify">Verify with passkey</string>
-    <string name="account_passkey_note">Complete verification in your browser, then return here.</string>
-    <string name="account_passkey_check">Check status</string>
-    <string name="account_recovery_key">Recovery key</string>
-    <string name="account_recovery_key_note">If you forget your password, the only way you can recover your data is with this key.</string>
-    <string name="account_recovery_key_keep">Ente doesn\'t store this key. Please save these 24 words in a safe place.</string>
-    <string name="account_recovery_key_copy">Copy</string>
-    <string name="account_recovery_key_copied">Copied</string>
-    <string name="account_recovery_key_save">Save</string>
-    <string name="account_recovery_key_share">Share recovery key</string>
-    <string name="account_recovery_key_question">Have you saved your recovery key?</string>
-    <string name="account_recovery_key_saved">I have saved my recovery key</string>
-    <string name="account_unfinished_title">Finish creating your account</string>
-    <string name="account_unfinished_resume">Resume signup</string>
-    <string name="account_unfinished_discard">Discard signup</string>
-    <string name="account_unfinished_discard_title">Discard saved signup for %1$s?</string>
-    <string name="account_unfinished_discard_body">This clears the saved setup on this device. It does not delete the account.</string>
-    <string name="account_save_title">Save account</string>
-    <string name="account_save_retry">Retry saving</string>
-    <string name="account_save_note">We couldn\'t finish saving your account. Please try again.</string>
-    <string name="account_error_mismatch">This account does not match the saved login.</string>
-    <string name="account_error_exists">An account with this email already exists. Please log in.</string>
-    <string name="account_error_not_registered">No account found for this email. Please sign up.</string>
-    <string name="account_error_incomplete">Finish creating this account before logging in.</string>
-    <string name="account_error_password">Incorrect password</string>
-    <string name="account_error_code">Incorrect code</string>
-    <string name="account_error_code_expired">This code has expired. Request a new code.</string>
-    <string name="account_error_expired">Verification has expired. Please start again.</string>
-    <string name="account_error_rate_limited">Too many attempts. Please try again later.</string>
-    <string name="account_error_pending">Verification is still pending</string>
-    <string name="account_error_offline">Can\'t reach Ente. Check your connection and try again.</string>
-    <string name="account_error_unavailable">Something went wrong, please try again</string>
-    <string name="account_error_locked">Unlock your device and try again.</string>
-    <string name="account_error_save">Unable to save your account on this device. Please try again.</string>
-    <string name="account_error_damaged">This saved login is damaged.</string>
-    <string name="account_error_corrupt">Couldn\'t open saved accounts on this device.</string>
-    <string name="account_error_storage">Unable to access the saved account. Please try again.</string>
+    <string name="sign_in_again_title">Sign in again</string>
+    <string name="sign_in_again_note">Space needs you to sign in as %1$s again. Everything on this phone stays.</string>
+    <string name="common_error">Something went wrong. Please try again.</string>
 </resources>

@@ -63,13 +63,7 @@ struct PictureCrop: View {
             .overlay { Circle().strokeBorder(Ink.glass, lineWidth: 1) }
             .contentShape(Circle())
             .gesture(drag.simultaneously(with: pinch))
-            .accessibilityElement()
             .accessibilityLabel("Your picture")
-            .accessibilityHint("Drag to move it. Pinch to zoom.")
-            .accessibilityAdjustableAction { direction in
-                frame.scale += direction == .increment ? 0.25 : -0.25
-                frame = frame.settled(for: picture)
-            }
     }
 
     private var drag: some Gesture {
@@ -83,7 +77,7 @@ struct PictureCrop: View {
             }
             .onEnded { _ in
                 dragStart = nil
-                settle()
+                withAnimation(.settle) { frame = frame.settled(for: picture) }
             }
     }
 
@@ -96,15 +90,8 @@ struct PictureCrop: View {
             }
             .onEnded { _ in
                 pinchStart = nil
-                settle()
+                withAnimation(.settle) { frame = frame.settled(for: picture) }
             }
-    }
-
-    private func settle() {
-        let settled = frame.settled(for: picture)
-        guard settled != frame else { return }
-        Haptics.soft(0.5)
-        withAnimation(.settle) { frame = settled }
     }
 }
 
@@ -118,12 +105,11 @@ final class PickedPicture {
 
     var change: AvatarChange? { picture.map { .replace(picture: frame.jpeg($0)) } }
 
-    // Another one can be picked while a slow one is still on its way.
     func open(_ load: () async -> UIImage?) async {
         isOpening = true
         let loaded = await load()
         guard !Task.isCancelled else { return }
-        withAnimation(.lift) {
+        withAnimation(.fade) {
             isOpening = false
             isUnreadable = loaded == nil
             if let loaded {
@@ -140,7 +126,6 @@ final class PickedPicture {
 }
 
 extension PhotosPickerItem {
-    // A camera original can be 48 megapixels. The crop only needs enough to fill 512 at 3x zoom.
     func picture() async -> UIImage? {
         guard let data = try? await loadTransferable(type: Data.self),
             let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -150,7 +135,6 @@ extension PhotosPickerItem {
     }
 }
 
-// A picture that is still in iCloud can take a while.
 struct OpeningMark: View {
     var body: some View {
         ProgressView()

@@ -16,18 +16,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal interface ClipExporter {
-    // Gives the length of the clip it wrote.
-    suspend fun export(
-        source: ClipSource,
-        edit: ClipEdit,
-        file: File,
-        onProgress: (Float) -> Unit,
-    ): Int
-
-    suspend fun cover(file: File, atMs: Long): NewPhoto
-}
-
 internal enum class Posting {
     No,
     Underway,
@@ -50,10 +38,9 @@ internal class DraftClip(val source: ClipSource, val edit: ClipEdit, val file: F
 internal class DraftPost(
     private val model: SpaceModel,
     private val scope: CoroutineScope,
-    private val exporter: ClipExporter,
+    private val exporter: MediaClips,
     private val folder: File,
 ) {
-    // Pictures and clips, a clip under the picture that covers it.
     val photos = mutableStateListOf<String>()
     var caption by mutableStateOf("")
 
@@ -69,7 +56,6 @@ internal class DraftPost(
     val isPrepared
         get() = clips.values.all { it.load == Load.Ready }
 
-    // The first clip that holds the post up, a failed one before one that is still being prepared.
     val unprepared: String?
         get() =
             photos.firstOrNull { clips[it]?.load == Load.Failed }
@@ -81,7 +67,6 @@ internal class DraftPost(
         photos += pick(photo)
     }
 
-    // Starts preparing it at once. `cover` stands in until the clip has one of its own.
     fun add(cover: NewPhoto, source: ClipSource, edit: ClipEdit) {
         val clip = DraftClip(source, edit, newFile())
         val id = pick(cover)
@@ -126,25 +111,21 @@ internal class DraftPost(
         clips.remove(id)?.drop()
     }
 
-    // Goes on after its composer has closed.
     fun send() {
         posting = Posting.Underway
-        scope.launch { posting = if (publish()) Posting.Done else Posting.No }
+        scope.launch {
+            val deferred = model.publish(photos.toList(), caption, request())
+            sending = deferred
+            posting = if (deferred.await()) Posting.Done else Posting.No
+        }
     }
 
-    suspend fun publish(): Boolean {
-        val sending = model.publish(photos.toList(), caption, request())
-        this.sending = sending
-        return sending.await()
-    }
-
-    // A post that is still on its way reads its clips until it is done.
     fun discard() {
         for (clip in clips.values) clip.job?.cancel()
         val files = clips.values.map { it.file }
-        val sending = sending
-        if (sending == null) files.forEach(File::delete)
-        else sending.invokeOnCompletion { files.forEach(File::delete) }
+        val job = sending
+        if (job == null) files.forEach(File::delete)
+        else job.invokeOnCompletion { files.forEach(File::delete) }
         model.dropPicks(picks)
     }
 
@@ -152,8 +133,6 @@ internal class DraftPost(
 
     private fun newFile() = File(folder, "${UUID.randomUUID()}.mp4")
 
-    // The server keeps one post for each request, so the same draft can be sent again safely. An
-    // edited one is a different post.
     private fun request(): String {
         val post = photos.toList() to caption.trim()
         if (sent != null && sent != post) request = UUID.randomUUID().toString()

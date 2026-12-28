@@ -18,8 +18,7 @@ enum SpaceVideos {
     }
 
     static func endSound() {
-        try? AVAudioSession.sharedInstance().setActive(
-            false, options: .notifyOthersOnDeactivation)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     static func removeAll() { try? FileManager.default.removeItem(at: folder) }
