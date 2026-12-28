@@ -70,7 +70,6 @@ const detectFileTypeFromBuffer = async (
     const result = await fileTypeFromBuffer(buffer);
     if (result) return result;
 
-    // TIFF and DNG can store their first image directory after the image data.
     if (hasLateTIFFDirectory(buffer)) {
         const extension = lowercaseExtension(fileNameOrPath);
         if (extension == "dng")
