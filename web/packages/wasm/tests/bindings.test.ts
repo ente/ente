@@ -97,10 +97,12 @@ test("Photos seals an album key only when it opens the album's name", async () =
         const name = Buffer.from("Trip").toString("base64");
         const key = await generateKey();
         const encryptedName = await encryptBox(name, key);
-        const shared = { collectionID: 9, ownerID: 7 };
+        const collectionID = 1_580_559_962_386_443;
+        const inviterID = 1_580_559_962_386_445;
+        const shared = { collectionID, ownerID: 7 };
         const sealed = await photos.sealCollectionKey(
             session,
-            9,
+            collectionID,
             key,
             encryptedName.encryptedData,
             encryptedName.nonce,
@@ -109,21 +111,21 @@ test("Photos seals an album key only when it opens the album's name", async () =
         );
         expect(sealed.pqEncryptedKey).toBeUndefined();
         const invitation = {
-            id: 9,
+            id: collectionID,
             type: "album",
             owner: { id: 7, email: "owner@example.org" },
-            invitedBy: { id: 3, email: "admin@example.org" },
-            updationTime: 60,
+            invitedBy: { id: inviterID, email: "admin@example.org" },
+            updationTime: 1_766_900_000_000_000,
             encryptedName: encryptedName.encryptedData,
             nameDecryptionNonce: encryptedName.nonce,
             ...sealed,
         };
         expect(await photos.decryptPendingShare(session, invitation)).toEqual({
-            collectionID: 9,
+            collectionID,
             albumName: "Trip",
             isFavorites: false,
             ownerEmail: "owner@example.org",
-            inviterID: 3,
+            inviterID,
             inviterEmail: "admin@example.org",
         });
         const favorites = await photos.decryptPendingShare(session, {
@@ -145,7 +147,11 @@ test("Photos seals an album key only when it opens the album's name", async () =
         expect(
             await photos.openCollectionKey(session, {
                 ...shared,
-                ...(await photos.sealCollectionKeyForSelf(session, 9, key)),
+                ...(await photos.sealCollectionKeyForSelf(
+                    session,
+                    collectionID,
+                    key,
+                )),
             }),
         ).toBe(key);
         const { kekEncryptedKey, ...locked } = await photos.lockCollectionKey(
