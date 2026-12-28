@@ -197,7 +197,7 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 		var data map[string]any
 		switch id {
 		case CustomerHelloTemplateID:
-			sender.From = "vishnu@ente.com"
+			sender.From = "vishnu@ente.io"
 			subject = CustomerHelloSubject
 		case FamilyNudgeTemplateID:
 			subject = FamilyNudgeSubject
