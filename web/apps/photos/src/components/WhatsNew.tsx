@@ -156,7 +156,7 @@ const ChangelogContent: React.FC = () => {
             <UpdateEntry
                 title={ut("And more")}
                 description={ut(
-                    "Bulk ignore in People, video volume shortcuts, lower memory use, and post-quantum encryption for sharing.",
+                    "Bulk ignore in People, lower memory use, and post-quantum encryption for sharing.",
                 )}
             />
         </Stack>
