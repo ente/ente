@@ -2591,8 +2591,11 @@
       ]
     },
 	{
-      "title": "RegisterIT",
-      "slug": "register-it"
+      "title": "Register.it",
+      "slug": "register-it",
+	  "altNames": [
+        "RegisterIT"
+      ]
     },
     {
       "title": "Registro br",
