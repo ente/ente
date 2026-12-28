@@ -1655,6 +1655,11 @@
       "title": "KuCoin"
     },
     {
+      "title": "Kwayzar",
+      "hex": "4650c8",
+      "fill": true
+    },
+    {
       "title": "La Poste",
       "slug": "laposte"
     },
