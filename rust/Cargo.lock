@@ -3043,6 +3043,7 @@ dependencies = [
  "ente-vecdb",
  "flutter_rust_bridge",
  "log",
+ "serde_json",
  "tempfile",
  "zip",
 ]

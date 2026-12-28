@@ -69,6 +69,28 @@ async fn collection_share_requests(museum: &Museum) -> TestResult {
         };
         if let Some(decision) = decision {
             assert_eq!(status()?, "PENDING", "{name}");
+            let page: Value = recipient
+                .api
+                .get("/collections/v2")
+                .query(&[("includePendingShares", true)])
+                .query(recipient.pq_marker())
+                .send()
+                .await?
+                .error_for_code()
+                .await?
+                .json()
+                .await?;
+            let share = serde_json::from_value(page["pendingShares"][0].clone())?;
+            let invitation = client::decrypt_pending_share(&recipient, share)?;
+            assert_eq!(invitation.collection_id, id);
+            assert_eq!(invitation.album_name, name);
+            assert_eq!(invitation.owner_id, owner.user_id);
+            assert_eq!(
+                invitation.owner_email.as_deref(),
+                Some(owner.email.as_str())
+            );
+            assert_eq!(invitation.inviter_id, owner.user_id);
+            assert_eq!(invitation.inviter_email, owner.email);
             client::respond_to_collection_share_request(&recipient, owner.user_id, id, decision)
                 .await?;
         }

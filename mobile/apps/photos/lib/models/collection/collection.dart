@@ -91,10 +91,13 @@ class Collection {
     if (!isDeleted &&
         type == CollectionType.favorites &&
         !isOwner(Configuration.instance.getUserID() ?? -1)) {
-      return '${owner.nameOrEmail}\'s favorites';
+      return sharedFavoritesName(owner);
     }
     return decryptedName ?? name ?? "Unnamed Album";
   }
+
+  static String sharedFavoritesName(User owner) =>
+      "${owner.nameOrEmail}'s favorites";
 
   // Keep the legacy name in sync until its migration is complete.
   void setName(String newName) {

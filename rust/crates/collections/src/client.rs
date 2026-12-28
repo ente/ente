@@ -211,6 +211,61 @@ pub async fn review_pending_files_with_progress(
     Ok(())
 }
 
+#[derive(Deserialize)]
+pub struct PendingShare {
+    #[serde(flatten)]
+    collection: Collection,
+    #[serde(rename = "invitedBy")]
+    invited_by: Inviter,
+}
+
+#[derive(Deserialize)]
+struct Inviter {
+    id: i64,
+    email: String,
+}
+
+pub struct DecryptedPendingShare {
+    pub collection_id: i64,
+    pub album_name: String,
+    pub is_favorites: bool,
+    pub owner_id: i64,
+    pub owner_email: Option<String>,
+    pub inviter_id: i64,
+    pub inviter_email: String,
+}
+
+pub fn decrypt_pending_share(
+    session: &Session,
+    share: PendingShare,
+) -> Result<DecryptedPendingShare> {
+    let PendingShare {
+        collection,
+        invited_by,
+    } = share;
+    let key = collection.open_key(session)?;
+    let album_name = String::from_utf8(collection.open_name_bytes(&key)?).map_err(|_| {
+        Error::InvalidCollection {
+            id: collection.id,
+            reason: "invalid album name",
+        }
+    })?;
+    Ok(DecryptedPendingShare {
+        collection_id: collection.id,
+        album_name,
+        is_favorites: collection.kind == "favorites",
+        owner_id: collection.owner.id,
+        owner_email: collection
+            .owner
+            .extra
+            .get("email")
+            .and_then(|email| email.as_str())
+            .map(str::to_owned),
+        inviter_id: invited_by.id,
+        inviter_email: invited_by.email,
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShareDecision {
     Accept { auto_accept_future: bool },
