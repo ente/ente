@@ -5,7 +5,7 @@ description: Gallery mode, the option to use Ente Photos without an account, has
 
 # Gallery mode (discontinued)
 
-> [!WARNING]
+> [!NOTE]
 >
 > **Gallery mode has been discontinued.** Starting with v1.3.73 of the Ente Photos mobile app, the welcome screen no longer has the **Continue without account** option. You need an Ente account to start using Ente Photos.
 
