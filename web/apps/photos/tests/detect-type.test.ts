@@ -1,4 +1,7 @@
-import { detectFileTypeInfoFromChunk } from "ente-gallery/utils/detect-type";
+import {
+    detectFileTypeInfo,
+    detectFileTypeInfoFromChunk,
+} from "ente-gallery/utils/detect-type";
 import { FileType } from "ente-media/file-type";
 import { describe, expect, test } from "vitest";
 
@@ -28,6 +31,34 @@ describe("TIFF and DNG detection", () => {
                 extension,
                 mimeType,
             });
+        },
+    );
+
+    test("recognises a late directory when reading a file for viewing", async () => {
+        const bytes = new Uint8Array(8192);
+        bytes.set([0x49, 0x49, 42, 0]);
+        new DataView(bytes.buffer).setUint32(4, 5000, true);
+        const file = new File([bytes], "scan.tif");
+        await expect(detectFileTypeInfo(file)).resolves.toMatchObject({
+            mimeType: "image/tiff",
+        });
+    });
+
+    test.each([true, false])(
+        "handles a directory split across chunks (little endian: %s)",
+        async (littleEndian) => {
+            const chunk = new Uint8Array(4100);
+            chunk.set(littleEndian ? [0x49, 0x49, 42, 0] : [0x4d, 0x4d, 0, 42]);
+            const view = new DataView(chunk.buffer);
+            view.setUint32(4, 4090, littleEndian);
+            view.setUint16(4090, 10, littleEndian);
+            const read = () => Promise.resolve(chunk);
+            await expect(
+                detectFileTypeInfoFromChunk(read, "camera.dng", 4216),
+            ).resolves.toMatchObject({ mimeType: "image/x-adobe-dng" });
+            await expect(
+                detectFileTypeInfoFromChunk(read, "camera.dng", 4100),
+            ).rejects.toThrow("Could not deduce");
         },
     );
 
