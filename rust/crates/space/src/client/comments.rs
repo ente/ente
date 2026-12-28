@@ -128,6 +128,12 @@ impl AccountSpaceCtx {
             .error_for_status()?
             .json()
             .await?;
+        let authors: Vec<_> = page
+            .items
+            .iter()
+            .filter_map(|comment| comment.author.as_ref())
+            .collect();
+        self.reload_friend_shares_missing(viewer, &authors).await?;
         let key = self
             .comment_post_key(viewer, post_space_id, post_id)
             .await?;

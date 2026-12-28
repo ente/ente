@@ -33,6 +33,10 @@ impl Reader {
 }
 
 impl LoginStore {
+    pub fn session(&self, id: Uuid) -> Result<Session> {
+        Ok(self.access(|vault, _| vault.open(id, &self.client))?.1)
+    }
+
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {
         let (revision, session) = self.access(|vault, _| vault.open(id, &self.client))?;
         let result = sessions::list(&session).await;

@@ -102,15 +102,124 @@ async fn request_and_confirm_friend(
 
 #[test]
 fn space_e2e() -> TestResult {
-    Museum::run(|museum| tokio::runtime::Runtime::new()?.block_on(run(museum)))
+    // The suites sign up and log in more often than a minute of the email-code limit allows.
+    Museum::run_with_env(&[("ENTE_INTERNAL_DISABLE_RATE_LIMIT", "true")], |museum| {
+        tokio::runtime::Runtime::new()?.block_on(run(museum))
+    })
 }
 
 async fn run(museum: &Museum) -> TestResult {
     let endpoint = museum.endpoint();
     space_comments_suite(museum).await;
+    space_sign_in_suite(endpoint).await;
     space_bootstrap_posts_and_friend_share_suite(endpoint).await;
     space_unfriend_revokes_reciprocal_account_access_suite(endpoint).await;
+    space_friend_who_accepts_later_is_readable_suite(endpoint).await;
     Ok(())
+}
+
+async fn space_sign_in_suite(endpoint: &str) {
+    let account = auth::create_account(endpoint, "space-sign-in").await;
+    let session = space::session(endpoint, &account);
+    let first = ente_space::sign_in(&session)
+        .await
+        .expect("first sign-in should succeed");
+    space::assert_http_status(ente_space::sign_in(&session).await, 401);
+
+    let again = auth::log_in_again(endpoint, &account).await;
+    let second = ente_space::sign_in(&space::session(endpoint, &again))
+        .await
+        .expect("second sign-in should succeed");
+    assert!(first.root_key == second.root_key);
+    assert!(first.session_token != second.session_token);
+
+    let ctx = space::open_ctx(endpoint, &auth::log_in_again(endpoint, &account).await).await;
+    let other = space::open_ctx(endpoint, &auth::log_in_again(endpoint, &account).await).await;
+    assert!(other.refresh_owned_spaces().await.unwrap().is_empty());
+    ctx.end_sessions().await.unwrap();
+    for ended in [&ctx, &other] {
+        assert!(matches!(
+            ended.refresh_owned_spaces().await,
+            Err(ente_space::Error::SessionUnauthorized)
+        ));
+        ended.end_sessions().await.unwrap();
+    }
+}
+
+async fn space_friend_who_accepts_later_is_readable_suite(endpoint: &str) {
+    let owner = auth::create_account(endpoint, "space-late-owner").await;
+    let friend = auth::create_account(endpoint, "space-late-friend").await;
+    let session = space::sign_in(endpoint, &owner).await;
+    let owner_ctx = AccountSpaceCtx::open(session.clone()).unwrap();
+    let friend_ctx = space::open_ctx(endpoint, &friend).await;
+    let owner_space = owner_ctx
+        .create_space(
+            &format!("lo_{}", owner.user_id),
+            &space::profile_payload("Late Owner", ""),
+        )
+        .await
+        .unwrap()
+        .space_id;
+    let friend_slug = format!("lf_{}", friend.user_id);
+    let friend_space = friend_ctx
+        .create_space(&friend_slug, &space::profile_payload("Late Friend", ""))
+        .await
+        .unwrap()
+        .space_id;
+    let photo = || {
+        std::iter::once(PostPhotoInput {
+            bytes: TEST_WEBP_BYTES.to_vec(),
+            options: PostPhotoAssetOptions::default(),
+            video: None,
+        })
+    };
+    let post_id = owner_ctx
+        .create_photo_post(&owner_space, photo(), None)
+        .await
+        .unwrap()
+        .post_id;
+
+    let opened_before = [(); 3].map(|()| AccountSpaceCtx::open(session.clone()).unwrap());
+    for ctx in &opened_before {
+        ctx.list_feed(&owner_space, None, None).await.unwrap();
+    }
+    request_and_confirm_friend(
+        &owner_ctx,
+        &owner_space,
+        &friend_ctx,
+        &friend_space,
+        &friend_slug,
+    )
+    .await;
+    friend_ctx
+        .create_photo_post(&friend_space, photo(), None)
+        .await
+        .unwrap();
+    friend_ctx
+        .create_comment(&friend_space, &owner_space, post_id, "late", None, "Hello")
+        .await
+        .unwrap();
+
+    let [conversations, feed, comments] = &opened_before;
+    let conversations = conversations
+        .list_conversations(&owner_space)
+        .await
+        .unwrap();
+    let feed = feed.list_feed(&owner_space, None, None).await.unwrap();
+    let comments = comments
+        .list_comments(&owner_space, &owner_space, post_id, None)
+        .await
+        .unwrap();
+    assert!(feed.items[0].content.is_ok());
+    for actor in [
+        &conversations.friends[0].friend,
+        &feed.items[0].author,
+        comments.items[0].author.as_ref().unwrap(),
+    ] {
+        assert_eq!(actor.space_id, friend_space);
+        let profile = actor.profile.as_ref().unwrap().as_ref().unwrap();
+        assert_eq!(profile.display_name.as_deref(), Some("Late Friend"));
+    }
 }
 
 async fn space_bootstrap_posts_and_friend_share_suite(endpoint: &str) {
@@ -196,6 +305,7 @@ async fn space_bootstrap_posts_and_friend_share_suite(endpoint: &str) {
                     media_type: Some("image/webp".to_owned()),
                     thumb_hash: None,
                 },
+                video: None,
             }),
             Some(r#"{"caption":"hello world"}"#),
         )
@@ -472,6 +582,7 @@ async fn space_unfriend_revokes_reciprocal_account_access_suite(endpoint: &str) 
                     media_type: Some("image/webp".to_owned()),
                     thumb_hash: None,
                 },
+                video: None,
             }),
             Some(r#"{"caption":"before unfriend"}"#),
         )
@@ -637,13 +748,13 @@ async fn space_unfriend_revokes_reciprocal_account_access_suite(endpoint: &str) 
             .await,
         403,
     );
-    space::assert_invalid_input_contains(
+    assert!(matches!(
         friend_ctx
             .send_message(&friend_space.space_id, &owner_space.space_id, "should fail")
             .await,
-        "not a friend",
-    );
-    space::assert_invalid_input_contains(
+        Err(ente_space::Error::NotShared)
+    ));
+    assert!(matches!(
         owner_ctx
             .reply_to_message(
                 &owner_space.space_id,
@@ -652,8 +763,8 @@ async fn space_unfriend_revokes_reciprocal_account_access_suite(endpoint: &str) 
                 "should fail",
             )
             .await,
-        "not a friend",
-    );
+        Err(ente_space::Error::NotShared)
+    ));
     space::assert_http_status(
         owner_ctx
             .like_message(&owner_space.space_id, &direct_message.message_id, false)
@@ -763,6 +874,7 @@ async fn space_comments_suite(museum: &Museum) {
                     media_type: Some("image/webp".into()),
                     thumb_hash: None,
                 },
+                video: None,
             }]
             .into_iter(),
             Some("Post with comments"),
@@ -1247,6 +1359,7 @@ async fn space_comments_suite(museum: &Museum) {
                     media_type: Some("image/webp".into()),
                     thumb_hash: None,
                 },
+                video: None,
             }]
             .into_iter(),
             Some("Discussion deletion"),

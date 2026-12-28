@@ -6,6 +6,11 @@ pub enum Error {
     #[error(transparent)]
     Http(#[from] http::Error),
 
+    // The host that keeps photos and videos knows nothing of the session or of who may see what, so
+    // its answers must not be read like the server's.
+    #[error(transparent)]
+    AssetHost(http::Error),
+
     #[error(transparent)]
     Crypto(#[from] crypto::Error),
 
@@ -39,6 +44,9 @@ pub enum Error {
     #[error("space profile not found")]
     ProfileNotFound,
 
+    #[error("space is not shared with the viewer")]
+    NotShared,
+
     #[error("friend needs to open Space first")]
     FriendNotReady,
 
@@ -69,6 +77,7 @@ impl Error {
                 | Self::Base64Decode(_)
                 | Self::InvalidInput(_)
                 | Self::MissingFriendSealedSpaceKey
+                | Self::NotShared
         )
     }
 }

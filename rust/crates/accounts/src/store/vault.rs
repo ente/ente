@@ -1,4 +1,4 @@
-use super::{Checkpoint, Credentials, Error, Result, Storage};
+use super::{Checkpoint, Credentials, Error, LoginStore, Result, Storage};
 use ente_core::{
     crypto::{Key, blob, kdf},
     urls::normalize_api_origin,
@@ -56,7 +56,7 @@ pub(super) struct Vault {
     pub selected: Option<Uuid>,
     pub signup: Option<Checkpoint>,
     #[serde(skip)]
-    key: Option<Key>,
+    installation_key: Option<Key>,
 }
 
 impl Vault {
@@ -67,16 +67,18 @@ impl Vault {
                 logins: Vec::new(),
                 selected: None,
                 signup: None,
-                key: None,
+                installation_key: None,
             });
         };
         let raw_key = Zeroizing::new(storage.read_key()?.ok_or(Error::Corrupt)?);
-        let key = vault_key(&Key::try_from_slice(&raw_key).map_err(|_| Error::Corrupt)?);
-        let plaintext =
-            Zeroizing::new(blob::decrypt_combined(&bytes, &key).map_err(|_| Error::Corrupt)?);
+        let installation_key = Key::try_from_slice(&raw_key).map_err(|_| Error::Corrupt)?;
+        let plaintext = Zeroizing::new(
+            blob::decrypt_combined(&bytes, &vault_key(&installation_key))
+                .map_err(|_| Error::Corrupt)?,
+        );
         let mut vault: Self = serde_json::from_slice(&plaintext).map_err(|_| Error::Corrupt)?;
         vault.validate()?;
-        vault.key = Some(key);
+        vault.installation_key = Some(installation_key);
         Ok(vault)
     }
 
@@ -129,7 +131,7 @@ impl Vault {
 
     pub fn commit(&mut self, storage: &dyn Storage) -> Result<()> {
         let plaintext = Zeroizing::new(serde_json::to_vec(self).map_err(|_| Error::Storage)?);
-        let key = match &self.key {
+        let installation_key = match &self.installation_key {
             Some(key) => key,
             None => {
                 // Keychain items may survive a reinstall. Start fresh when the file is absent.
@@ -139,10 +141,24 @@ impl Vault {
                 if Key::try_from_slice(&saved).map_err(|_| Error::Storage)? != installation_key {
                     return Err(Error::Storage);
                 }
-                self.key.insert(vault_key(&installation_key))
+                self.installation_key.insert(installation_key)
             }
         };
-        let bytes = blob::encrypt_combined(&plaintext, key).map_err(|_| Error::Storage)?;
+        let bytes = blob::encrypt_combined(&plaintext, &vault_key(installation_key))
+            .map_err(|_| Error::Storage)?;
         storage.write_vault(&bytes)
+    }
+}
+
+impl LoginStore {
+    // Gives other data of this installation, such as the Space store, a key of its own without
+    // another Keychain item. That data is lost together with the saved logins. The prefix keeps any
+    // label apart from the vault's own key.
+    pub fn derived_key(&self, label: &str) -> Result<Key> {
+        self.access(|vault, _| {
+            let key = vault.installation_key.as_ref().ok_or(Error::Invalid)?;
+            let info = format!("ente.accounts.derived.v1:{label}");
+            Ok(kdf::hkdf_sha256(key, &info))
+        })
     }
 }

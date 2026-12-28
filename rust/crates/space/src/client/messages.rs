@@ -26,6 +26,8 @@ impl AccountSpaceCtx {
             .error_for_status()?
             .json()
             .await?;
+        let actors: Vec<_> = response.friends.iter().map(|value| &value.friend).collect();
+        self.reload_friend_shares_missing(space_id, &actors).await?;
         let mut friends = Vec::with_capacity(response.friends.len());
         for friend in response.friends {
             friends.push(self.open_friend(friend).await?);
@@ -515,7 +517,7 @@ impl AccountSpaceCtx {
             .into_iter()
             .map(|value| value.friend)
             .find(|friend| friend.space_id == space_id)
-            .ok_or_else(|| Error::InvalidInput(format!("space {space_id} is not a friend")))
+            .ok_or(Error::NotShared)
     }
 
     async fn message_request_for_payload(

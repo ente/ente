@@ -21,11 +21,16 @@ mod tests;
 use std::{
     cmp::Reverse,
     collections::BTreeMap,
+    fs::File,
+    io::{self, Read, Seek},
+    path::Path,
     sync::{Arc, Mutex, MutexGuard},
 };
 
 pub use links::SpaceLinkCtx;
-use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
+use media::{
+    ensure_supported_photo_bytes, ensure_supported_photo_media_type, ensure_supported_video,
+};
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,
@@ -36,9 +41,11 @@ use crate::models::{
     CreatedSpace, DecryptedFriendShare, DecryptedSpaceProfile, MessagePayload,
     OpenAccountSpaceCtxInput, PostObjectMetadata,
 };
+use crate::rules::{MAX_POST_PHOTOS, MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS};
 use crate::transport::{
-    CreateSpaceRequest, FriendShareResponse, PostObjectPayload, SpaceKeyResponse,
-    SpaceKeyVersionResponse, SpaceLookupResponse, SpaceProfileResponse, UpdateSpaceSlugRequest,
+    CreateSpaceRequest, FriendShareResponse, PostObjectPayload, SpaceActorResponse,
+    SpaceKeyResponse, SpaceKeyVersionResponse, SpaceLookupResponse, SpaceProfileResponse,
+    UpdateSpaceSlugRequest,
 };
 use ente_core::{
     b64,
@@ -85,6 +92,47 @@ pub struct PostPhotoAssetOptions {
 pub struct PostPhotoInput {
     pub bytes: Vec<u8>,
     pub options: PostPhotoAssetOptions,
+    pub video: Option<PostVideoInput>,
+}
+
+pub struct PostVideoInput {
+    file: File,
+    width: i32,
+    height: i32,
+    duration_ms: u32,
+}
+
+impl PostVideoInput {
+    // Checks the file without loading it. It is read when its post uploads it.
+    pub fn open(path: &Path, width: i32, height: i32, duration_ms: u32) -> Result<Self> {
+        let mut file = File::open(path).map_err(unreadable_video)?;
+        let size = file.metadata().map_err(unreadable_video)?.len();
+        let mut start = [0; 12];
+        file.read_exact(&mut start).map_err(unreadable_video)?;
+        let size = usize::try_from(size).unwrap_or(usize::MAX);
+        ensure_supported_video(&start, size, width, height, duration_ms)?;
+        Ok(Self {
+            file,
+            width,
+            height,
+            duration_ms,
+        })
+    }
+
+    fn read(&mut self) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.file.rewind().map_err(unreadable_video)?;
+        // One byte over is enough to refuse a file that has grown since it was checked.
+        (&self.file)
+            .take(MAX_VIDEO_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(unreadable_video)?;
+        Ok(bytes)
+    }
+}
+
+fn unreadable_video(error: io::Error) -> Error {
+    Error::InvalidInput(format!("could not read the video: {error}"))
 }
 
 fn profile_object_id_from_key(object_key: &str) -> Result<String> {
@@ -169,7 +217,7 @@ impl AccountSpaceCtx {
         self.refresh_owned_spaces().await
     }
 
-    async fn refresh_owned_spaces(&self) -> Result<Vec<SpaceKeyResponse>> {
+    pub async fn refresh_owned_spaces(&self) -> Result<Vec<SpaceKeyResponse>> {
         let spaces: Vec<SpaceKeyResponse> = self
             .api
             .get("/account/space")
@@ -387,6 +435,26 @@ impl AccountSpaceCtx {
             root_wrapped_space_key,
             encrypted_profile,
         })
+    }
+
+    pub async fn is_space_slug_available(&self, space_slug: &str) -> Result<bool> {
+        #[derive(serde::Deserialize)]
+        struct Availability {
+            available: bool,
+        }
+        let path = format!(
+            "/space/public/slug-availability/{}",
+            urlencoding::encode(space_slug)
+        );
+        let availability: Availability = self
+            .api
+            .get(&path)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(availability.available)
     }
 
     pub async fn lookup_space_by_slug(&self, space_slug: &str) -> Result<SpaceLookupResponse> {
@@ -620,6 +688,33 @@ impl AccountSpaceCtx {
         Ok(value)
     }
 
+    // The cached shares miss a friend who accepted since they were loaded, and a key a friend has
+    // replaced since then.
+    pub(crate) async fn reload_friend_shares_missing(
+        &self,
+        space_id: &str,
+        actors: &[&SpaceActorResponse],
+    ) -> Result<()> {
+        let friends: Vec<_> = actors
+            .iter()
+            .filter(|actor| actor.space_id != space_id && !actor.encrypted_profile.is_empty())
+            .collect();
+        if friends.is_empty() {
+            return Ok(());
+        }
+        let shares = self.list_decrypted_friend_shares_cached(space_id).await?;
+        let covers = |actor: &SpaceActorResponse| {
+            shares.iter().any(|share| {
+                share.space_id == actor.space_id && share.key_version >= actor.key_version
+            })
+        };
+        if !friends.iter().all(|actor| covers(actor)) {
+            self.clear_friend_share_cache()?;
+            self.list_decrypted_friend_shares_cached(space_id).await?;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn list_all_decrypted_friend_shares(
         &self,
     ) -> Result<Vec<DecryptedFriendShare>> {
@@ -699,7 +794,7 @@ fn decrypt_post_object_metadata(
 }
 
 fn ensure_post_objects_supported(objects: &[PostObjectPayload], post_key: &[u8]) -> Result<()> {
-    if objects.len() > 10 {
+    if objects.len() > MAX_POST_PHOTOS {
         return Err(Error::InvalidInput("Choose between 1 and 10 items".into()));
     }
     for object in objects {
@@ -715,7 +810,7 @@ fn ensure_post_objects_supported(objects: &[PostObjectPayload], post_key: &[u8])
                 || metadata.media_type.as_deref() != Some("video/mp4")
                 || !metadata
                     .duration_ms
-                    .is_some_and(|duration| (1..=20_000).contains(&duration))
+                    .is_some_and(|duration| (1..=MAX_VIDEO_DURATION_MS).contains(&duration))
             {
                 return Err(Error::InvalidInput(
                     "Videos must be MP4 and at most 20 seconds".into(),

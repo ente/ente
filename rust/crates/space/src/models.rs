@@ -141,6 +141,7 @@ pub struct PostContent {
     pub photos: Vec<PostPhoto>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct PostPhoto {
     pub video: Option<PostVideo>,
     pub asset: PostAsset,
@@ -148,6 +149,7 @@ pub struct PostPhoto {
     pub metadata: Option<PostObjectMetadata>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct PostAsset {
     pub space_id: String,
     pub post_id: i64,
@@ -157,6 +159,7 @@ pub struct PostAsset {
     pub size: Option<i64>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct PostVideo {
     pub asset: PostAsset,
     pub duration_ms: u32,
@@ -169,6 +172,17 @@ pub struct SpaceProfile {
 }
 
 impl SpaceProfile {
+    pub fn preferred_name(&self) -> Option<&str> {
+        self.full_name.as_deref().or(self.display_name.as_deref())
+    }
+
+    // The web client writes the name under both keys and repeats the username.
+    pub fn payload(name: &str, username: &str) -> Vec<u8> {
+        serde_json::json!({ "displayName": name, "fullName": name, "username": username })
+            .to_string()
+            .into_bytes()
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.iter().all(u8::is_ascii_whitespace) {
             return Ok(Self::default());
@@ -350,6 +364,16 @@ mod tests {
         .unwrap();
         assert_eq!(profile.full_name.as_deref(), Some("Alice"));
         assert_eq!(profile.display_name.as_deref(), Some("A"));
+        assert_eq!(profile.preferred_name(), Some("Alice"));
+        assert_eq!(
+            SpaceProfile {
+                full_name: None,
+                display_name: Some("A".into()),
+            }
+            .preferred_name(),
+            Some("A")
+        );
+        assert_eq!(SpaceProfile::default().preferred_name(), None);
         for bytes in [b" ".as_slice(), br#"{"fullName":42,"displayName":" "}"#] {
             assert_eq!(
                 SpaceProfile::from_bytes(bytes).unwrap(),

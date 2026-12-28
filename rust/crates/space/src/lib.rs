@@ -2,6 +2,8 @@ pub mod client;
 pub mod crypto;
 pub mod error;
 pub mod models;
+pub mod rules;
+pub mod sign_in;
 pub mod transport;
 
 pub use client::{
@@ -9,7 +11,8 @@ pub use client::{
     MAX_SPACE_COVER_PLAINTEXT_BYTES, MAX_SPACE_COVER_UPLOAD_BYTES,
     MAX_SPACE_MESSAGE_CIPHER_DECODED_BYTES, MAX_SPACE_MESSAGE_PAYLOAD_BYTES,
     MAX_SPACE_MESSAGE_TEXT_BYTES, MAX_SPACE_MESSAGE_TEXT_CHARS, MAX_SPACE_POST_PLAINTEXT_BYTES,
-    MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, SpaceLinkCtx,
+    MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, PostVideoInput,
+    SpaceLinkCtx,
 };
 pub use error::{Error, Result};
 pub use models::{
@@ -19,6 +22,11 @@ pub use models::{
     OpenSpaceLinkCtxInput, Post, PostAsset, PostContent, PostObjectMetadata, PostPage, PostPhoto,
     PostVideo, SpaceActor, SpaceFriend, SpaceFriendRequest, SpaceProfile, SpaceSentFriendRequest,
 };
+pub use rules::{
+    MAX_POST_PHOTOS, MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS, MIN_CLIP_DURATION_MS, UsernameProblem,
+    clip_dimensions, sanitize_username, validate_username,
+};
+pub use sign_in::{SpaceCredential, sign_in};
 pub use transport::{
     ConversationChatSummaryResponse, ConversationsResponse, FriendRelationshipResponse,
     FriendShareResponse, FriendStatusResponse, LikeMessageResponse, LikePostResponse,

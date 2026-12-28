@@ -8,6 +8,7 @@ use crate::models::{
     HydratedKeys, Post, PostAsset, PostContent, PostPage, PostPhoto, PostVideo, SpaceActor,
     SpaceProfile,
 };
+use crate::rules::{MAX_POST_PHOTOS, MAX_VIDEO_DURATION_MS};
 use crate::transport::{
     CreatePostRequest, CreatePostResponse, LikePostResponse, PostObjectPayload, PostPageResponse,
     PostResponse, SpaceActorResponse, SpaceUnreadStatusResponse, UnreadActivityPageResponse,
@@ -27,8 +28,19 @@ impl AccountSpaceCtx {
         photos: impl ExactSizeIterator<Item = PostPhotoInput>,
         caption: Option<&str>,
     ) -> Result<Post> {
+        self.create_photo_post_with_request_id(space_id, photos, caption, None)
+            .await
+    }
+
+    pub async fn create_photo_post_with_request_id(
+        &self,
+        space_id: &str,
+        photos: impl ExactSizeIterator<Item = PostPhotoInput>,
+        caption: Option<&str>,
+        client_request_id: Option<String>,
+    ) -> Result<Post> {
         let photo_count = photos.len();
-        if !(1..=10).contains(&photo_count) {
+        if !(1..=MAX_POST_PHOTOS).contains(&photo_count) {
             return Err(Error::InvalidInput("Choose between 1 and 10 photos".into()));
         }
         let post_key = self.generate_post_key();
@@ -38,14 +50,29 @@ impl AccountSpaceCtx {
                 .upload_post_photo_asset(space_id, &post_key, &photo.bytes, photo.options)
                 .await?;
             object.position = Some(position as i32);
+            if let Some(mut video) = photo.video {
+                let bytes = video.read()?;
+                let video = self
+                    .upload_post_video_asset(
+                        space_id,
+                        &post_key,
+                        &bytes,
+                        video.width,
+                        video.height,
+                        video.duration_ms,
+                    )
+                    .await?;
+                object.video = Some(Box::new(video));
+            }
             objects.push(object);
         }
         let (post_id, _) = self
-            .create_post(
+            .create_post_with_request_id(
                 space_id,
                 &objects,
                 caption.map(str::as_bytes),
                 Some(&post_key),
+                client_request_id,
             )
             .await?;
         self.get_post(space_id, post_id, Some(space_id)).await
@@ -204,6 +231,9 @@ impl AccountSpaceCtx {
         )?;
         if had_friend_shares {
             self.forget_outdated_friend_shares(&page.items)?;
+            let authors: Vec<_> = page.items.iter().map(|post| &post.author).collect();
+            self.reload_friend_shares_missing(space_id, &authors)
+                .await?;
         }
         self.open_post_page(page, Some(space_id)).await
     }
@@ -454,7 +484,7 @@ impl AccountSpaceCtx {
         let space_key = self
             .resolve_space_key_for_version_for_viewer(space_id, viewer_space_id, Some(key_version))
             .await?
-            .ok_or_else(|| Error::InvalidInput("missing space key for post".into()))?;
+            .ok_or(Error::NotShared)?;
         let packed = b64::decode(encrypted_post_key)?;
         decrypt_secretbox_payload(&space_key, &packed)
     }
@@ -472,9 +502,7 @@ impl AccountSpaceCtx {
                 Some(post.key_version),
             )
             .await?
-            .ok_or_else(|| {
-                Error::InvalidInput(format!("no space key available for post {}", post.post_id))
-            })?;
+            .ok_or(Error::NotShared)?;
         decrypt_post(&space_key, post)
     }
 
@@ -663,7 +691,7 @@ pub(super) fn open_post_content(
                             })?;
                         let duration_ms = metadata
                             .duration_ms
-                            .filter(|duration| (1..=20_000).contains(duration))
+                            .filter(|duration| (1..=MAX_VIDEO_DURATION_MS).contains(duration))
                             .ok_or_else(|| Error::InvalidInput("invalid video duration".into()))?;
                         if metadata.media_type.as_deref() != Some("video/mp4") {
                             return Err(Error::InvalidInput("invalid video format".into()));

@@ -463,6 +463,41 @@ async fn upload_post_photo_asset_attaches_photo_metadata() {
     upload.assert_async().await;
 }
 
+#[test]
+fn videos_are_mp4_of_at_most_20_seconds_that_fit_an_upload() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("clip.mp4");
+    let opens = |start: &[u8], size: u64, width, height, duration_ms| {
+        std::fs::write(&path, start).unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_len(size).unwrap();
+        PostVideoInput::open(&path, width, height, duration_ms).is_ok()
+    };
+    let start = b"\0\0\0\x18ftypisom";
+    let largest = 15_728_598;
+    assert!(opens(start, largest, 1, 1, 20_000));
+    assert!(!opens(start, largest + 1, 1, 1, 1));
+    assert!(!opens(start, 1 << 40, 1, 1, 1));
+    assert!(!opens(start, 12, 1, 1, 0));
+    assert!(!opens(start, 12, 1, 1, 20_001));
+    assert!(!opens(start, 12, 0, 1, 1));
+    assert!(!opens(start, 12, 1, 0, 1));
+    assert!(!opens(start, 11, 1, 1, 1));
+    assert!(!opens(TEST_WEBP_BYTES, 12, 1, 1, 1));
+    assert!(PostVideoInput::open(folder.path(), 1, 1, 1).is_err());
+}
+
+#[test]
+fn a_video_that_grew_after_it_was_opened_is_not_read_whole() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("clip.mp4");
+    std::fs::write(&path, b"\0\0\0\x18ftypisom").unwrap();
+    let mut video = PostVideoInput::open(&path, 1, 1, 1000).unwrap();
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_len(1 << 30).unwrap();
+    assert_eq!(video.read().unwrap().len(), 15_728_599);
+}
+
 #[tokio::test]
 async fn upload_post_photo_asset_rejects_video_media_type() {
     let server = Server::new_async().await;
@@ -2961,4 +2996,28 @@ async fn a_space_the_root_key_cannot_open_is_given_no_key_pair() {
 
     owned.assert_async().await;
     add.assert_async().await;
+}
+
+#[tokio::test]
+async fn what_the_asset_host_answers_is_not_taken_for_the_servers() {
+    let mut server = Server::new_async().await;
+    let ctx = test_account_ctx(&server.url());
+    let url = json!({ "url": format!("{}/bucket/photo", server.url()), "expiresIn": 60 });
+    let redirect = server
+        .mock("GET", "/spaces/space/assets/redirect")
+        .match_query(mockito::Matcher::Any)
+        .with_body(url.to_string())
+        .create_async()
+        .await;
+    let host = server.mock("GET", "/bucket/photo").with_status(401);
+    let host = host.create_async().await;
+
+    let refused = ctx.download_encrypted_asset("space", None, "photo").await;
+
+    assert!(matches!(
+        refused,
+        Err(Error::AssetHost(error)) if error.status_code() == Some(401)
+    ));
+    redirect.assert_async().await;
+    host.assert_async().await;
 }
