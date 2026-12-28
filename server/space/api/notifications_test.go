@@ -39,7 +39,7 @@ func TestNotificationsAPIIsRecipientScoped(t *testing.T) {
 	sessionHash := sha256.Sum256([]byte(sessionToken))
 	require.NoError(t, repos.Sessions.CreateBrowserSession(ctx, sessionHash[:], ownerID, "wrap-key", timeutil.NDaysFromNow(1)))
 	router := gin.New()
-	private := router.Group("", handlers.RequireSpaceBrowserSession())
+	private := router.Group("", handlers.RequireSpaceBrowserSession(testTokenAuthMiddleware(repos)))
 	Register(private, router.Group(""), handlers)
 	serve := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

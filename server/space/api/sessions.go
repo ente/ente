@@ -13,10 +13,19 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-func (h *Handlers) RequireSpaceBrowserSession() gin.HandlerFunc {
+func (h *Handlers) RequireSpaceBrowserSession(tokenAuth gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sessionToken := strings.TrimSpace(c.GetHeader(controller.SpaceBrowserSessionTokenHeader))
 		if sessionToken == "" {
+			if auth.GetToken(c) != "" {
+				if auth.GetApp(c) != ente.Photos {
+					respondJSON(c, nil, ente.ErrPermissionDenied)
+					return
+				}
+				// tokenAuth invokes c.Next() before returning, so the app check must run first.
+				tokenAuth(c)
+				return
+			}
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing session"})
 			return
 		}
