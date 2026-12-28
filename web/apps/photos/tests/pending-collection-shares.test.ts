@@ -1,5 +1,5 @@
 import type { LocalUser } from "ente-accounts/services/user";
-import { encryptBox, generateKey } from "ente-base/crypto";
+import { generateKey } from "ente-base/crypto";
 import { apiURL } from "ente-base/origins";
 import {
     bindCollectionSession,
@@ -11,7 +11,11 @@ import {
     saveCollections,
     saveCollectionsUpdationTime,
 } from "ente-new/photos/services/photos-fdb";
-import { openCollectionKey, type Session } from "ente-photos-wasm";
+import {
+    decryptPendingShare,
+    openCollectionKey,
+    type Session,
+} from "ente-photos-wasm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
     galleryReducer,
@@ -31,6 +35,7 @@ vi.mock("ente-base/origins", () => ({
     apiURL: vi.fn((path: string) => Promise.resolve(path)),
 }));
 vi.mock("ente-photos-wasm", () => ({
+    decryptPendingShare: vi.fn(),
     openCollectionKey: vi.fn(),
     respondToCollectionShareRequest: vi.fn(),
 }));
@@ -51,12 +56,19 @@ const album = {
     encryptedKey: "sealed",
     updationTime: 60,
 };
+const invitation = {
+    collectionID: album.id,
+    albumName: album.name,
+    isFavorites: false,
+    ownerEmail: album.owner.email,
+    inviterID: invitedBy.id,
+    inviterEmail: invitedBy.email,
+};
 const fetchMock = vi.fn<typeof fetch>();
 
-let key: string;
 beforeEach(async () => {
-    key = await generateKey();
-    vi.mocked(openCollectionKey).mockResolvedValue(key);
+    vi.mocked(openCollectionKey).mockResolvedValue(await generateKey());
+    vi.mocked(decryptPendingShare).mockResolvedValue(invitation);
     bindCollectionSession({ acceptsPq: true } as Session);
     vi.stubGlobal("fetch", fetchMock);
 });
@@ -68,23 +80,19 @@ afterEach(() => {
 });
 
 test("an empty collection diff can include separate invitations from one sender", async () => {
-    const { encryptedData, nonce } = await encryptBox(
-        new TextEncoder().encode("Cedar"),
-        key,
-    );
+    vi.mocked(decryptPendingShare)
+        .mockResolvedValueOnce(invitation)
+        .mockResolvedValueOnce({
+            ...invitation,
+            collectionID: 11,
+            albumName: "Cedar",
+        });
     fetchMock.mockResolvedValueOnce(
         Response.json({
             collections: [],
             pendingShares: [
                 { ...album, invitedBy },
-                {
-                    ...album,
-                    id: 11,
-                    name: "",
-                    encryptedName: encryptedData,
-                    nameDecryptionNonce: nonce,
-                    invitedBy,
-                },
+                { ...album, id: 11, invitedBy },
             ],
         }),
     );
@@ -108,18 +116,21 @@ test("an empty collection diff can include separate invitations from one sender"
 
 test("shared Favorites use the owner's initial, not the inviting admin's", async () => {
     const favorites = {
-        ...album,
-        type: "favorites",
-        name: "Favorites",
-        invitedBy,
+        ...invitation,
+        isFavorites: true,
+        albumName: "Favorites",
     };
+    vi.mocked(decryptPendingShare)
+        .mockResolvedValueOnce(favorites)
+        .mockResolvedValueOnce({
+            ...favorites,
+            collectionID: 11,
+            ownerEmail: undefined,
+        });
     fetchMock.mockResolvedValueOnce(
         Response.json({
             collections: [],
-            pendingShares: [
-                favorites,
-                { ...favorites, id: 11, owner: { id: 4 } },
-            ],
+            pendingShares: [{ id: 10 }, { id: 11 }],
         }),
     );
 
@@ -130,6 +141,9 @@ test("shared Favorites use the owner's initial, not the inviting admin's", async
 });
 
 test("a bad invitation does not block regular album sync", async () => {
+    vi.mocked(decryptPendingShare).mockRejectedValueOnce(
+        new Error("Invalid invitation"),
+    );
     fetchMock.mockResolvedValueOnce(
         Response.json({ collections: [album], pendingShares: [{ id: 11 }] }),
     );
@@ -153,9 +167,13 @@ test("without opt-in no pending shares are requested or opened", async () => {
         pq: true,
     });
     expect(openCollectionKey).not.toHaveBeenCalled();
+    expect(decryptPendingShare).not.toHaveBeenCalled();
 });
 
 test("a removal keeps its invitation while an accepted album drops it", async () => {
+    vi.mocked(decryptPendingShare)
+        .mockResolvedValueOnce(invitation)
+        .mockResolvedValueOnce({ ...invitation, collectionID: 11 });
     fetchMock.mockResolvedValueOnce(
         Response.json({
             collections: [

@@ -232,6 +232,9 @@ export const reviewPendingCollectionFiles = async (
         BigInt64Array.from(fileIDs, BigInt),
     );
 
+export const decryptPendingShare = async (session: Session, share: unknown) =>
+    (await wasm()).collectionsDecryptPendingShare(session, share);
+
 export const respondToCollectionShareRequest = async (
     session: Session,
     inviterUserID: number,

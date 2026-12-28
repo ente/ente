@@ -34,6 +34,7 @@ import {
     encryptMagicMetadata,
 } from "ente-media/magic-metadata";
 import {
+    decryptPendingShare,
     ensureCollectionKeyShareable as ensureKeyShareable,
     createPhotobookImportLink as importPhotobook,
     lockCollectionKey,
@@ -244,10 +245,6 @@ const CollectionsResponse = z.object({
     pendingShares: z.array(z.unknown()).optional(),
 });
 
-const RemotePendingShare = RemoteCollection.extend({
-    invitedBy: z.object({ id: z.number(), email: z.string() }),
-});
-
 export interface PendingCollectionShare {
     collectionID: number;
     albumName: string;
@@ -334,15 +331,13 @@ const decryptPendingShares = async (shares: unknown[]) => {
     const pending: PendingCollectionShare[] = [];
     for (const share of shares) {
         try {
-            const remote = RemotePendingShare.parse(share);
-            const album = await decryptRemoteKeyAndCollection(remote);
+            const album = await decryptPendingShare(collectionSession(), share);
             pending.push({
-                collectionID: album.id,
-                albumName:
-                    album.type == "favorites"
-                        ? sharedFavoritesName(album.owner.email)
-                        : album.name,
-                invitedBy: remote.invitedBy,
+                collectionID: album.collectionID,
+                albumName: album.isFavorites
+                    ? sharedFavoritesName(album.ownerEmail)
+                    : album.albumName,
+                invitedBy: { id: album.inviterID, email: album.inviterEmail },
             });
         } catch (e) {
             log.warn("Failed to read pending album invitation", e);

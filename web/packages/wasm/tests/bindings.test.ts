@@ -108,6 +108,37 @@ test("Photos seals an album key only when it opens the album's name", async () =
             undefined,
         );
         expect(sealed.pqEncryptedKey).toBeUndefined();
+        const invitation = {
+            id: 9,
+            type: "album",
+            owner: { id: 7, email: "owner@example.org" },
+            invitedBy: { id: 3, email: "admin@example.org" },
+            updationTime: 60,
+            encryptedName: encryptedName.encryptedData,
+            nameDecryptionNonce: encryptedName.nonce,
+            ...sealed,
+        };
+        expect(await photos.decryptPendingShare(session, invitation)).toEqual({
+            collectionID: 9,
+            albumName: "Trip",
+            isFavorites: false,
+            ownerEmail: "owner@example.org",
+            inviterID: 3,
+            inviterEmail: "admin@example.org",
+        });
+        const favorites = await photos.decryptPendingShare(session, {
+            ...sealed,
+            id: 10,
+            type: "favorites",
+            name: "Favorites",
+            owner: { id: 7 },
+            invitedBy: invitation.invitedBy,
+            updationTime: 60,
+        });
+        expect(favorites.isFavorites).toBe(true);
+        expect(favorites.albumName).toBe("Favorites");
+        expect(favorites.ownerEmail).toBeUndefined();
+        await expect(photos.decryptPendingShare(session, {})).rejects.toThrow();
         expect(
             await photos.openCollectionKey(session, { ...shared, ...sealed }),
         ).toBe(key);
