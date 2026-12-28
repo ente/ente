@@ -69,14 +69,6 @@ _tryTrashOrDeleteFiles(List<String> assetIDs) async {
   }
 }
 
-void _showDeleteToast(BuildContext context, String message, String skipped) {
-  if (skipped.isEmpty) {
-    showShortToast(context, message);
-  } else {
-    showToast(context, "$message. $skipped");
-  }
-}
-
 Future<List<EnteFile>> deleteFilesFromEverywhere(
   BuildContext context,
   List<EnteFile> files, {
@@ -167,7 +159,7 @@ Future<List<EnteFile>> deleteFilesFromEverywhere(
       final message = hasLocalOnlyFiles && deletedIDs.isNotEmpty
           ? context.strings.filesDeleted
           : context.strings.movedToTrash;
-      _showDeleteToast(context, message, skippedMessage);
+      showToastWithSkipped(context, message, skippedMessage);
     }
   }
   if (uploadedFilesToBeTrashed.isNotEmpty) {
@@ -295,7 +287,7 @@ Future<List<EnteFile>> deleteFilesOnDeviceOnly(
     final message = deletedIDs.isNotEmpty
         ? context.strings.filesDeleted
         : context.strings.movedToTrash;
-    _showDeleteToast(context, message, skippedMessage);
+    showToastWithSkipped(context, message, skippedMessage);
   }
   return deletedFiles;
 }
@@ -1119,7 +1111,7 @@ Future<void> showDeleteSheet(
         deletableFiles,
       );
       if (didDelete && context.mounted) {
-        _showDeleteToast(context, l10n.movedToTrash, skippedMessage);
+        showToastWithSkipped(context, l10n.movedToTrash, skippedMessage);
       }
       return didDelete;
     },

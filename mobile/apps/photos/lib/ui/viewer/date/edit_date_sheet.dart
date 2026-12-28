@@ -14,7 +14,7 @@ Future<DateTime?> showEditDateSheet(
   BuildContext context,
   Iterable<EnteFile> enteFiles, {
   bool showHeader = true,
-  bool showSuccessToast = true,
+  String skippedMessage = "",
 }) async {
   final newDate = await showModalBottomSheet<DateTime?>(
     context: context,
@@ -22,7 +22,7 @@ Future<DateTime?> showEditDateSheet(
     builder: (context) => EditDateSheet(
       enteFiles: enteFiles,
       showHeader: showHeader,
-      showSuccessToast: showSuccessToast,
+      skippedMessage: skippedMessage,
     ),
   );
   return newDate;
@@ -31,13 +31,13 @@ Future<DateTime?> showEditDateSheet(
 class EditDateSheet extends StatefulWidget {
   final Iterable<EnteFile> enteFiles;
   final bool showHeader;
-  final bool showSuccessToast;
+  final String skippedMessage;
 
   const EditDateSheet({
     super.key,
     required this.enteFiles,
     this.showHeader = true,
-    this.showSuccessToast = true,
+    this.skippedMessage = "",
   });
 
   @override
@@ -202,7 +202,7 @@ class _EditDateSheetState extends State<EditDateSheet> {
                         widget.enteFiles,
                         selectedDate,
                         selectSingleDate ? null : startDate,
-                        widget.showSuccessToast,
+                        widget.skippedMessage,
                       );
                       if (!context.mounted) return;
                       Navigator.of(context).pop(newDate);
@@ -232,7 +232,7 @@ Future<DateTime?> _editDates(
   Iterable<EnteFile> enteFiles,
   DateTime newDate,
   DateTime? firstDateForShift,
-  bool showSuccessToast,
+  String skippedMessage,
 ) async {
   final shift = firstDateForShift == null
       ? null
@@ -247,7 +247,7 @@ Future<DateTime?> _editDates(
   final didEdit = await editTime(
     context,
     filesToNewDates,
-    showSuccessToast: showSuccessToast,
+    skippedMessage: skippedMessage,
   );
   return didEdit ? localFieldsOf(newDate) : null;
 }

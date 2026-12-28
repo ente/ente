@@ -231,11 +231,7 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
       final added = context.strings.addedSuccessfullyTo(
         albumName: item.displayName,
       );
-      if (widget.skippedFilesMessage.isNotEmpty) {
-        showToast(context, "$added. ${widget.skippedFilesMessage}");
-      } else {
-        showShortToast(context, added);
-      }
+      showToastWithSkipped(context, added, widget.skippedFilesMessage);
       if (!context.mounted) return;
       Navigator.pop(context);
       if (!context.mounted) return;
@@ -361,16 +357,15 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
             showProgressDialog: false,
           )) {
             if (!context.mounted) return;
-            if (widget.skippedFilesMessage.isNotEmpty) {
-              final moved = context.strings.movedSuccessfullyTo(
-                albumName: albumName,
-              );
-              showToast(context, "$moved. ${widget.skippedFilesMessage}");
-            } else if (widget.actionType == CollectionActionType.restoreFiles) {
-              showShortToast(context, 'Restored files to album ' + albumName);
-            } else {
-              showShortToast(context, "Album '" + albumName + "' created.");
-            }
+            showToastWithSkipped(
+              context,
+              widget.skippedFilesMessage.isNotEmpty
+                  ? context.strings.movedSuccessfullyTo(albumName: albumName)
+                  : widget.actionType == CollectionActionType.restoreFiles
+                  ? 'Restored files to album ' + albumName
+                  : "Album '" + albumName + "' created.",
+              widget.skippedFilesMessage,
+            );
 
             if (!context.mounted) return;
             Navigator.pop(context);
@@ -443,11 +438,7 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
       }
       if (toastMessage.isNotEmpty) {
         if (!context.mounted) return;
-        if (widget.skippedFilesMessage.isNotEmpty) {
-          showToast(context, "$toastMessage. ${widget.skippedFilesMessage}");
-        } else {
-          showShortToast(context, toastMessage);
-        }
+        showToastWithSkipped(context, toastMessage, widget.skippedFilesMessage);
       }
       if (shouldNavigateToCollection) {
         if (!context.mounted) return;

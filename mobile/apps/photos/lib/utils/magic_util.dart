@@ -34,7 +34,7 @@ Future<void> changeVisibility(
   BuildContext context,
   List<EnteFile> files,
   int newVisibility, {
-  bool showSuccessToast = true,
+  String skippedMessage = "",
 }) async {
   final dialog = createProgressDialog(
     context,
@@ -46,12 +46,13 @@ Future<void> changeVisibility(
   try {
     await FileMagicService.instance.changeVisibility(files, newVisibility);
     await dialog.hide();
-    if (showSuccessToast && context.mounted) {
-      showShortToast(
+    if (context.mounted) {
+      showToastWithSkipped(
         context,
         newVisibility == archiveVisibility
             ? context.strings.successfullyArchived
             : context.strings.successfullyUnarchived,
+        skippedMessage,
       );
     }
   } catch (e, s) {
@@ -315,7 +316,7 @@ Future<void> changeAlbumDescription(
 Future<bool> editTime(
   BuildContext context,
   Map<EnteFile, DateTime> filesToWallClocks, {
-  bool showSuccessToast = true,
+  String skippedMessage = "",
 }) async {
   try {
     final files = filesToWallClocks.keys
@@ -350,8 +351,8 @@ Future<bool> editTime(
         }
       }
       await dialog.hide();
-      if (showSuccessToast && context.mounted) {
-        showShortToast(context, context.strings.done);
+      if (context.mounted) {
+        showToastWithSkipped(context, context.strings.done, skippedMessage);
       }
     } catch (e, s) {
       _logger.severe("failed to update times $fileIdToTimeUpdate", e, s);

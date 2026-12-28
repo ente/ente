@@ -352,10 +352,7 @@ class _FileSelectionActionsWidgetState
             labelText: context.strings.delete,
             gridOrder: 3,
             onTap: anyOwnedFiles ? _onDeleteClick : null,
-            shouldShow:
-                anyOwnedFiles &&
-                (split.ownedByOtherUsers.isEmpty ||
-                    widget.type.showDeleteForMixedSelection()),
+            shouldShow: anyOwnedFiles,
             isCritical: true,
           ),
         );
@@ -543,16 +540,12 @@ class _FileSelectionActionsWidgetState
             labelText: context.strings.editTime,
             hugeIcon: HugeIcons.strokeRoundedClock01,
             onTap: () async {
-              final skipped = split.skippedFilesMessage(context.strings);
               final newDate = await showEditDateSheet(
                 context,
                 split.ownedByCurrentUser,
-                showSuccessToast: skipped.isEmpty,
+                skippedMessage: split.skippedFilesMessage(context.strings),
               );
               if (newDate != null) {
-                if (skipped.isNotEmpty && context.mounted) {
-                  showToast(context, skipped);
-                }
                 widget.selectedFiles.clearAll();
               }
             },
@@ -934,16 +927,12 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _onArchiveClick() async {
-    final skipped = split.skippedFilesMessage(context.strings);
     await changeVisibility(
       context,
       split.ownedByCurrentUser,
       archiveVisibility,
-      showSuccessToast: skipped.isEmpty,
+      skippedMessage: split.skippedFilesMessage(context.strings),
     );
-    if (skipped.isNotEmpty && mounted) {
-      showToast(context, skipped);
-    }
     widget.selectedFiles.clearAll();
   }
 
