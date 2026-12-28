@@ -579,12 +579,16 @@ const readLivePhotoDetails = async ({ image, video }: LivePhotoAssets) => {
 const readImageOrVideoDetails = async (uploadItem: UploadItem) => {
     const { stream, fileSize, lastModifiedMs } = readUploadItem(uploadItem);
 
-    const fileTypeInfo = await detectFileTypeInfoFromChunk(async () => {
-        const reader = stream.getReader();
-        const chunk = (await reader.read()).value;
-        await reader.cancel();
-        return chunk;
-    }, uploadItemFileName(uploadItem));
+    const fileTypeInfo = await detectFileTypeInfoFromChunk(
+        async () => {
+            const reader = stream.getReader();
+            const chunk = (await reader.read()).value;
+            await reader.cancel();
+            return chunk;
+        },
+        uploadItemFileName(uploadItem),
+        fileSize,
+    );
 
     return { fileTypeInfo, fileSize, lastModifiedMs };
 };

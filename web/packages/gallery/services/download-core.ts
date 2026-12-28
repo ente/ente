@@ -501,6 +501,7 @@ class DownloadManagerCore {
                 async () =>
                     new Uint8Array(await blob.slice(0, 4100).arrayBuffer()),
                 fileFileName(file),
+                blob.size,
             );
             return mimeType ? blob.slice(0, blob.size, mimeType) : blob;
         } catch {

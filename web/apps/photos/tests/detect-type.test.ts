@@ -2,10 +2,14 @@ import { detectFileTypeInfoFromChunk } from "ente-gallery/utils/detect-type";
 import { FileType } from "ente-media/file-type";
 import { describe, expect, test } from "vitest";
 
-const detect = (name: string, header: number[]) => {
+const detect = (name: string, header: number[], fileSize = 2 ** 21) => {
     const chunk = new Uint8Array(4100);
     chunk.set(header);
-    return detectFileTypeInfoFromChunk(async () => chunk, name);
+    return detectFileTypeInfoFromChunk(
+        () => Promise.resolve(chunk),
+        name,
+        fileSize,
+    );
 };
 
 describe("TIFF and DNG detection", () => {
@@ -24,6 +28,19 @@ describe("TIFF and DNG detection", () => {
                 extension,
                 mimeType,
             });
+        },
+    );
+
+    test.each([
+        ["scan.tif", 4100],
+        ["scan.tiff", 2 ** 20],
+        ["camera.dng", 2 ** 20 + 1],
+    ] as const)(
+        "rejects %s without room for the directory entry count",
+        async (name, fileSize) => {
+            await expect(detect(name, littleEndian, fileSize)).rejects.toThrow(
+                "Could not deduce",
+            );
         },
     );
 

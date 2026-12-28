@@ -9,16 +9,22 @@ import {
 import { fileTypeFromBuffer } from "file-type";
 
 export const detectFileTypeInfo = async (file: File): Promise<FileTypeInfo> =>
-    detectFileTypeInfoFromChunk(() => readInitialChunkOfFile(file), file.name);
+    detectFileTypeInfoFromChunk(
+        () => readInitialChunkOfFile(file),
+        file.name,
+        file.size,
+    );
 
 export const detectFileTypeInfoFromChunk = async (
     readInitialChunk: () => Promise<Uint8Array | undefined>,
     fileNameOrPath: string,
+    fileSize: number,
 ): Promise<FileTypeInfo> => {
     try {
         const typeResult = await detectFileTypeFromBuffer(
             (await readInitialChunk())!,
             fileNameOrPath,
+            fileSize,
         );
 
         const mimeType = typeResult.mime;
@@ -66,11 +72,12 @@ const readInitialChunkOfFile = async (file: File) => {
 const detectFileTypeFromBuffer = async (
     buffer: Uint8Array,
     fileNameOrPath: string,
+    fileSize: number,
 ) => {
     const result = await fileTypeFromBuffer(buffer);
     if (result) return result;
 
-    if (hasLateTIFFDirectory(buffer)) {
+    if (hasLateTIFFDirectory(buffer, fileSize)) {
         const extension = lowercaseExtension(fileNameOrPath);
         if (extension == "dng")
             return { ext: "dng", mime: "image/x-adobe-dng" };
@@ -81,7 +88,7 @@ const detectFileTypeFromBuffer = async (
     throw Error("Could not deduce file type from the file's contents");
 };
 
-const hasLateTIFFDirectory = (buffer: Uint8Array) => {
+const hasLateTIFFDirectory = (buffer: Uint8Array, fileSize: number) => {
     if (buffer.length < 8) return false;
     const view = new DataView(
         buffer.buffer,
@@ -91,5 +98,7 @@ const hasLateTIFFDirectory = (buffer: Uint8Array) => {
     const signature = view.getUint32(0);
     const littleEndian = signature == 0x49492a00;
     if (!littleEndian && signature != 0x4d4d002a) return false;
-    return view.getUint32(4, littleEndian) >= buffer.length;
+    const offset = view.getUint32(4, littleEndian);
+    // The first directory starts with a two-byte entry count.
+    return offset >= buffer.length && offset + 2 <= fileSize;
 };
