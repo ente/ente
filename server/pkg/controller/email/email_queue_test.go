@@ -145,7 +145,7 @@ func TestSendOnboardingMails(t *testing.T) {
 		require.Contains(t, msg.HTMLBody, "Unsubscribe")
 		if tc.day == 27 {
 			require.Equal(t, 2, strings.Count(msg.HTMLBody, "February 20, 1970"))
-			require.Contains(t, msg.HTMLBody, "this past billing period.")
+			require.Contains(t, msg.HTMLBody, "Thank you for being with us.")
 		}
 	}
 	job.EnqueueFirstPaymentMails(payment, now)
