@@ -590,8 +590,7 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _editLocation() async {
-    final skipped = split.skippedFilesMessage(context.strings);
-    final didEdit = await showBarModalBottomSheet<bool>(
+    await showBarModalBottomSheet(
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(5)),
       ),
@@ -618,12 +617,9 @@ class _FileSelectionActionsWidgetState
       context: context,
       builder: materialSheetBuilder(
         context,
-        UpdateLocationDataWidget(split.ownedByCurrentUser),
+        UpdateLocationDataWidget(widget.selectedFiles.files.toList()),
       ),
     );
-    if (didEdit == true && skipped.isNotEmpty && mounted) {
-      showToast(context, skipped);
-    }
   }
 
   Future<void> _shareSelectedFiles() async {
@@ -723,7 +719,12 @@ class _FileSelectionActionsWidgetState
   }
 
   Future<void> _onDeleteClick() async {
-    return showDeleteSheet(context, widget.selectedFiles, split);
+    return showDeleteSheet(
+      context,
+      widget.selectedFiles,
+      split,
+      currentUserID: currentUserID,
+    );
   }
 
   Future<void> _rejectDeleteSuggestions() async {

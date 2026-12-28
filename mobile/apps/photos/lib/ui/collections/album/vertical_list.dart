@@ -228,10 +228,14 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
     final success = await _addToCollection(context, item.id, true);
     if (success) {
       if (!context.mounted) return;
-      showShortToast(
-        context,
-        context.strings.addedSuccessfullyTo(albumName: item.displayName),
+      final added = context.strings.addedSuccessfullyTo(
+        albumName: item.displayName,
       );
+      if (widget.skippedFilesMessage.isNotEmpty) {
+        showToast(context, "$added. ${widget.skippedFilesMessage}");
+      } else {
+        showShortToast(context, added);
+      }
       if (!context.mounted) return;
       Navigator.pop(context);
       if (!context.mounted) return;

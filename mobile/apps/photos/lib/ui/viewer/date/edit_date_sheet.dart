@@ -234,35 +234,21 @@ Future<DateTime?> _editDates(
   DateTime? firstDateForShift,
   bool showSuccessToast,
 ) async {
-  final bool didEdit;
-  if (firstDateForShift != null) {
-    final firstDateDiff = newDate.difference(firstDateForShift);
-    final filesToNewDates = <EnteFile, DateTime>{};
-    for (final file in enteFiles) {
-      if (file.creationTime == null) {
-        continue;
-      }
-      filesToNewDates[file] = file.captureDateTime.add(firstDateDiff);
-    }
-    didEdit = await editTime(
-      context,
-      filesToNewDates,
-      showSuccessToast: showSuccessToast,
-    );
-  } else {
-    final filesToNewDates = <EnteFile, DateTime>{};
-    for (final file in enteFiles) {
-      if (file.creationTime == null) {
-        continue;
-      }
-      filesToNewDates[file] = newDate;
-    }
-    didEdit = await editTime(
-      context,
-      filesToNewDates,
-      showSuccessToast: showSuccessToast,
-    );
+  final shift = firstDateForShift == null
+      ? null
+      : newDate.difference(firstDateForShift);
+  final filesToNewDates = <EnteFile, DateTime>{};
+  for (final file in enteFiles) {
+    if (file.creationTime == null) continue;
+    filesToNewDates[file] = shift == null
+        ? newDate
+        : file.captureDateTime.add(shift);
   }
+  final didEdit = await editTime(
+    context,
+    filesToNewDates,
+    showSuccessToast: showSuccessToast,
+  );
   return didEdit ? localFieldsOf(newDate) : null;
 }
 

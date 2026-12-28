@@ -155,14 +155,13 @@ class _UpdateLocationDataWidgetState extends State<UpdateLocationDataWidget> {
                     );
                     return;
                   }
-                  final didEdit = await FilesService.instance
-                      .bulkEditLocationData(
-                        widget.files,
-                        selectedLocation.value!,
-                        context,
-                      );
+                  await FilesService.instance.bulkEditLocationData(
+                    widget.files,
+                    selectedLocation.value!,
+                    context,
+                  );
                   if (!context.mounted) return;
-                  Navigator.of(context).pop(didEdit);
+                  Navigator.of(context).pop();
                 },
                 heroTag: 'add-location',
               ),

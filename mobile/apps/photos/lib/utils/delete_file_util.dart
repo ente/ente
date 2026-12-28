@@ -965,6 +965,7 @@ Future<void> showDeleteSheet(
   BuildContext context,
   SelectedFiles selectedFiles,
   FilesSplit filesSplit, {
+  required int currentUserID,
   @visibleForTesting
   Future<void> Function(BuildContext context, List<EnteFile> files)?
   deleteFromRemoteOnlyOverride,
@@ -984,15 +985,44 @@ Future<void> showDeleteSheet(
   }
   final List<EnteFile> deletableFiles =
       filesSplit.ownedByCurrentUser + filesSplit.pendingUploads;
-  Future<bool> deleteFromRemoteOnlyAction(
-    BuildContext context,
-    List<EnteFile> files,
-  ) async {
-    if (deleteFromRemoteOnlyOverride != null) {
-      await deleteFromRemoteOnlyOverride(context, files);
-    } else {
-      await deleteFilesFromRemoteOnly(context, files);
+
+  Future<bool> deleteFromRemoteOnlyAction() async {
+    final split = filesSplit.pendingUploads.any((file) => file.isUploaded)
+        ? FilesSplit.split(
+            deletableFiles.followedBy(filesSplit.ownedByOtherUsers),
+            currentUserID,
+          )
+        : filesSplit;
+    final files = split.ownedByCurrentUser.toList();
+    if (files.isEmpty) return false;
+    final skipped = split.skippedFilesMessage(l10n);
+    await (deleteFromRemoteOnlyOverride ?? deleteFilesFromRemoteOnly)(
+      context,
+      files,
+    );
+    if (context.mounted) {
+      if (skipped.isEmpty) {
+        showShortToast(context, l10n.movedToTrash);
+      } else {
+        showToast(context, skipped);
+      }
     }
+    return true;
+  }
+
+  bool finishLocalDelete(List<EnteFile> deleted) {
+    if (deleted.isEmpty || isLocalGalleryMode) return deleted.isNotEmpty;
+    final pending = filesSplit.pendingUploads.toSet()..removeAll(deleted);
+    final shared = filesSplit.skippedFilesMessage(
+      l10n,
+      includePendingUploads: false,
+    );
+    final skipped = [
+      if (shared.isNotEmpty) shared,
+      if (pending.isNotEmpty)
+        l10n.skippedNotBackedUpItems(count: pending.length),
+    ].join(" ");
+    if (skipped.isNotEmpty && context.mounted) showToast(context, skipped);
     return true;
   }
 
@@ -1002,14 +1032,14 @@ Future<void> showDeleteSheet(
   ) async {
     if (deleteOnDeviceOnlyOverride != null) {
       await deleteOnDeviceOnlyOverride(context, files);
-      return true;
+      return finishLocalDelete(files);
     }
     final deleted = await deleteFilesOnDeviceOnly(
       context,
       files,
       showSuccessToast: filesSplit.ownedByOtherUsers.isEmpty,
     );
-    return deleted.isNotEmpty;
+    return finishLocalDelete(deleted);
   }
 
   Future<bool> deleteFromEverywhereAction(
@@ -1018,14 +1048,14 @@ Future<void> showDeleteSheet(
   ) async {
     if (deleteFromEverywhereOverride != null) {
       await deleteFromEverywhereOverride(context, files);
-      return true;
+      return finishLocalDelete(files);
     }
     final deleted = await deleteFilesFromEverywhere(
       context,
       files,
       showSuccessToast: filesSplit.ownedByOtherUsers.isEmpty,
     );
-    return deleted.isNotEmpty;
+    return finishLocalDelete(deleted);
   }
 
   if (deletableFiles.isEmpty && filesSplit.ownedByOtherUsers.isNotEmpty) {
@@ -1103,10 +1133,7 @@ Future<void> showDeleteSheet(
       didDeleteLocalFiles = didDelete;
       return didDelete;
     },
-    onDeleteFromRemote: () => deleteFromRemoteOnlyAction(
-      context,
-      filesSplit.ownedByCurrentUser.toList(),
-    ),
+    onDeleteFromRemote: deleteFromRemoteOnlyAction,
     onDeleteFromBoth: () async {
       final didDelete = await deleteFromEverywhereAction(
         context,
@@ -1116,21 +1143,12 @@ Future<void> showDeleteSheet(
       return didDelete;
     },
   );
-  if (actionResult != true) return;
-  selectedFiles.clearAll();
-  if (!context.mounted) return;
-
-  final skipped = filesSplit.skippedFilesMessage(
-    l10n,
-    includePendingUploads: !didDeleteLocalFiles,
-  );
-  if (skipped.isNotEmpty) {
-    showToast(context, skipped);
-  } else if (!didDeleteLocalFiles) {
-    showShortToast(context, l10n.movedToTrash);
-  }
-  if (didDeleteLocalFiles) {
-    await showMediaManagementHintSheet(context);
+  if (actionResult == true) {
+    selectedFiles.clearAll();
+    if (didDeleteLocalFiles) {
+      if (!context.mounted) return;
+      await showMediaManagementHintSheet(context);
+    }
   }
 }
 
