@@ -1,7 +1,31 @@
 use std::path::Path;
 
+pub use ente_collections::client::DecryptedPendingShare;
 use ente_collections::client::{self, ShareDecision};
 use ente_frb_lib::session::{Session, SessionError};
+use flutter_rust_bridge::frb;
+
+#[frb(mirror(DecryptedPendingShare))]
+pub struct _DecryptedPendingShare {
+    pub collection_id: i64,
+    pub album_name: String,
+    pub is_favorites: bool,
+    pub owner_id: i64,
+    pub owner_email: Option<String>,
+    pub inviter_id: i64,
+    pub inviter_email: String,
+}
+
+#[frb(sync)]
+pub fn decrypt_pending_share(
+    session: &Session,
+    share_json: String,
+) -> Result<DecryptedPendingShare, SessionError> {
+    Ok(client::decrypt_pending_share(
+        session.as_ref(),
+        serde_json::from_str(&share_json)?,
+    )?)
+}
 
 pub async fn respond_to_collection_share_request(
     session: &Session,

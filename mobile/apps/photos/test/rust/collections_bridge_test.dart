@@ -6,6 +6,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photos/models/api/collection/user.dart';
 import 'package:photos/services/collections_service.dart';
+import 'package:photos/src/rust/api/share_api.dart';
 import 'package:photos/src/rust/frb_generated.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/collections.dart';
@@ -157,6 +158,26 @@ void main() {
       );
       expect(sealed.pqEncryptedKey, isNull);
       expect(open(session, 2, sealed), collectionKey);
+      final invitation = decryptPendingShare(
+        session: session,
+        shareJson: jsonEncode({
+          'id': 9,
+          'type': 'album',
+          'owner': {'id': 2, 'email': 'owner@example.org'},
+          'invitedBy': {'id': 3, 'email': 'admin@example.org'},
+          'updationTime': 60,
+          'encryptedName': encryptedName,
+          'nameDecryptionNonce': nameDecryptionNonce,
+          'encryptedKey': sealed.encryptedKey,
+        }),
+      );
+      expect(invitation.albumName, 'Trip');
+      expect(invitation.ownerId, 2);
+      expect(invitation.inviterEmail, 'admin@example.org');
+      expect(
+        () => decryptPendingShare(session: session, shareJson: '{}'),
+        throwsA(isA<SessionError>()),
+      );
       expect(
         open(
           session,

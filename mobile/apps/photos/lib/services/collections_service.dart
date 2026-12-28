@@ -295,23 +295,19 @@ class CollectionsService {
   void _applyPendingShares(List<dynamic>? shares, int generation) {
     if (shares == null) return;
     replacePendingShareRequests(
-      pendingShareRequestsFromSync(shares),
+      pendingShareRequestsFromSync(_decryptPendingShares(shares)),
       generation: generation,
     );
   }
 
-  Iterable<PendingShareRequest> pendingShareRequestsFromSync(
+  Iterable<rust.DecryptedPendingShare> _decryptPendingShares(
     List<dynamic> shares,
   ) sync* {
     for (final share in shares) {
       try {
-        final album = Collection.fromMap(share);
-        if (getCollectionByID(album.id)?.isDeleted == false) continue;
-
-        yield (
-          inviter: User.fromMap(share["invitedBy"]),
-          collectionID: album.id,
-          albumName: _pendingAlbumName(album),
+        yield rust.decryptPendingShare(
+          session: shareRequestSession(),
+          shareJson: jsonEncode(share),
         );
       } catch (e, s) {
         _logger.warning("Failed to read pending album invitation", e, s);
@@ -319,21 +315,22 @@ class CollectionsService {
     }
   }
 
-  String _pendingAlbumName(Collection album) {
-    if (album.encryptedName?.isNotEmpty ?? false) {
-      final key = openCollectionKey(
-        session: authenticatedSession(),
-        stored: StoredCollectionKey(
-          collectionId: album.id,
-          ownerId: album.owner.id,
-          encryptedKey: album.encryptedKey,
-          pqEncryptedKey: album.pqEncryptedKey,
-          pqWrappedEncryptedKey: album.pqWrappedEncryptedKey,
-        ),
+  Iterable<PendingShareRequest> pendingShareRequestsFromSync(
+    Iterable<rust.DecryptedPendingShare> shares,
+  ) sync* {
+    for (final share in shares) {
+      if (getCollectionByID(share.collectionId)?.isDeleted == false) continue;
+      final email = share.ownerEmail;
+      yield (
+        inviter: User(id: share.inviterId, email: share.inviterEmail),
+        collectionID: share.collectionId,
+        albumName: share.isFavorites && email != null && email.contains("@")
+            ? Collection.sharedFavoritesName(
+                User(id: share.ownerId, email: email),
+              )
+            : share.albumName,
       );
-      album.setName(_decryptCollectionNameWithKey(album, key));
     }
-    return album.displayName;
   }
 
   Future<void> _encryptOldNames() async {

@@ -11,6 +11,7 @@ import 'package:photos/models/metadata/collection_magic.dart';
 import 'package:photos/models/metadata/common_keys.dart';
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/hidden_service.dart';
+import 'package:photos/src/rust/api/share_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -51,7 +52,6 @@ void main() {
     final invitations = service.pendingShareRequestsFromSync([
       _invitation(active.id),
       _invitation(removed.id),
-      <String, dynamic>{},
       _invitation(3),
     ]).toList();
 
@@ -63,12 +63,19 @@ void main() {
 
   test('shared Favorites use the owner name and keep the admin as inviter', () {
     final request = CollectionsService.instance.pendingShareRequestsFromSync([
-      {..._invitation(4), 'type': 'favorites'},
+      _invitation(4, isFavorites: true),
     ]).single;
 
     expect(request.albumName, "owner's favorites");
     expect(request.inviter.id, 3);
     expect(request.inviter.email, 'admin@example.com');
+  });
+
+  test('shared Favorites keep the album name without an owner email', () {
+    final request = CollectionsService.instance.pendingShareRequestsFromSync([
+      _invitation(4, isFavorites: true, ownerEmail: null),
+    ]).single;
+    expect(request.albumName, 'Album 4');
   });
 
   test(
@@ -202,15 +209,19 @@ void main() {
 const _ownerId = 1;
 const _otherOwnerId = 2;
 
-Map<String, dynamic> _invitation(int id) => {
-  'id': id,
-  'type': 'album',
-  'name': 'Album $id',
-  'owner': {'id': _otherOwnerId, 'email': 'owner@example.com'},
-  'invitedBy': {'id': 3, 'email': 'admin@example.com'},
-  'attributes': <String, dynamic>{},
-  'updationTime': 10,
-};
+DecryptedPendingShare _invitation(
+  int id, {
+  bool isFavorites = false,
+  String? ownerEmail = 'owner@example.com',
+}) => DecryptedPendingShare(
+  collectionId: id,
+  albumName: 'Album $id',
+  isFavorites: isFavorites,
+  ownerId: _otherOwnerId,
+  ownerEmail: ownerEmail,
+  inviterId: 3,
+  inviterEmail: 'admin@example.com',
+);
 
 Collection _collection({
   required int id,
