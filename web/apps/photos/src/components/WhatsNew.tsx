@@ -109,7 +109,7 @@ export const WhatsNew: React.FC<WhatsNewProps> = ({ open, onClose }) => {
                         fontWeight: 600,
                     }}
                 >
-                    {ut("What’s new in Ente Photos 2.0.1")}
+                    {ut("What’s new")}
                 </Typography>
             </DialogTitle>
             <DialogContent sx={{ p: 0, pr: 2 }}>
@@ -151,6 +151,12 @@ const ChangelogContent: React.FC = () => {
                 title={ut("Better Apple Photos imports")}
                 description={ut(
                     "Import your Apple Photos library with XMP sidecars to preserve dates, locations, and captions.",
+                )}
+            />
+            <UpdateEntry
+                title={ut("And more")}
+                description={ut(
+                    "Bulk ignore in People, video volume shortcuts, lower memory use, and post-quantum encryption for sharing.",
                 )}
             />
         </Stack>
