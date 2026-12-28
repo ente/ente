@@ -8,7 +8,7 @@ ente_heic = { package = "heic_decoder", git = "https://github.com/ente/heic-deco
     "image-integration",
 ] }
 fast_image_resize.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["default"] }
 jxl = "0.8.0"
 kamadak-exif = "0.6.1"
 log.workspace = true

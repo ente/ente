@@ -186,6 +186,12 @@ impl Revocation {
 #[derive(uniffi::Object)]
 pub struct RustLoginStore(Arc<store::LoginStore>);
 
+impl RustLoginStore {
+    pub fn inner(&self) -> Arc<store::LoginStore> {
+        Arc::clone(&self.0)
+    }
+}
+
 #[uniffi::export]
 impl RustLoginStore {
     #[uniffi::constructor]
