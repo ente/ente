@@ -3,14 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('validates native signal payloads', () {
-    expect(
-      DeviceHealthSnapshot.fromMap(_snapshotMap()).battery.levelPercent,
-      64,
-    );
+    final snapshot = DeviceHealthSnapshot.fromMap(_snapshotMap());
+    expect(snapshot.battery.levelPercent, 64);
+    expect(snapshot.battery.rawHealthCode, 2);
 
     final invalidSnapshots = [
       _snapshotMap(battery: {'status': 'available'}),
       _snapshotMap(battery: {'status': 'unavailable'}),
+      _snapshotMap(
+        battery: {
+          'status': 'unavailable',
+          'errorCode': 'battery_read_failed',
+          'rawHealthCode': 12,
+        },
+      ),
       _snapshotMap(thermal: {'status': 'unsupported', 'state': 'nominal'}),
     ];
 
@@ -36,6 +42,7 @@ Map<String, Object?> _snapshotMap({
         'levelPercent': 64,
         'temperatureCelsius': 31.5,
         'health': 'good',
+        'rawHealthCode': 2,
       },
   'thermal': thermal ?? {'status': 'available', 'state': 'moderate'},
 };

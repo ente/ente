@@ -159,17 +159,22 @@ class DeviceHealthService(context: Context) {
                 BatteryManager.EXTRA_TEMPERATURE,
                 Int.MIN_VALUE,
             )
+            val rawHealthCode =
+                if (intent.hasExtra(BatteryManager.EXTRA_HEALTH)) {
+                    intent.getIntExtra(
+                        BatteryManager.EXTRA_HEALTH,
+                        BatteryManager.BATTERY_HEALTH_UNKNOWN,
+                    )
+                } else {
+                    null
+                }
             DeviceSignal.Available(
                 BatteryReading(
                     levelPercent = ((level.toDouble() / scale) * 100).toInt(),
                     temperatureCelsius =
                         temperature.takeUnless { it == Int.MIN_VALUE }?.div(10.0),
-                    health = batteryHealth(
-                        intent.getIntExtra(
-                            BatteryManager.EXTRA_HEALTH,
-                            BatteryManager.BATTERY_HEALTH_UNKNOWN,
-                        ),
-                    ),
+                    health = rawHealthCode?.let(::batteryHealth) ?: BatteryHealth.UNKNOWN,
+                    rawHealthCode = rawHealthCode,
                 ),
             )
         } catch (_: SecurityException) {

@@ -54,6 +54,7 @@ class DeviceHealthPolicy {
       }
     }
 
+    final thermal = snapshot.thermal;
     if (snapshot.platform == DeviceHealthPlatform.android &&
         battery.status == DeviceSignalStatus.available) {
       final temperature = battery.temperatureCelsius;
@@ -65,13 +66,14 @@ class DeviceHealthPolicy {
 
       final health = battery.health;
       if (health == null || health == DeviceBatteryHealth.unknown) {
-        issues.add(DeviceHealthIssue.batteryHealthUnavailable);
+        if (thermal.status != DeviceSignalStatus.available) {
+          issues.add(DeviceHealthIssue.batteryHealthUnavailable);
+        }
       } else if (health != DeviceBatteryHealth.good) {
         issues.add(DeviceHealthIssue.batteryUnhealthy);
       }
     }
 
-    final thermal = snapshot.thermal;
     if (thermal.status == DeviceSignalStatus.available) {
       if (!_isAcceptableThermalState(thermal.state!)) {
         issues.add(DeviceHealthIssue.thermalTooHigh);

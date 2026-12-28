@@ -32,6 +32,7 @@ class DeviceBatterySnapshot {
     this.levelPercent,
     this.temperatureCelsius,
     this.health,
+    this.rawHealthCode,
     this.errorCode,
   });
 
@@ -53,6 +54,10 @@ class DeviceBatterySnapshot {
             map['health'],
             'battery.health',
           );
+    final rawHealthCode = _optionalInt(
+      map['rawHealthCode'],
+      'battery.rawHealthCode',
+    );
     final errorCode = _optionalString(map['errorCode'], 'battery.errorCode');
     _validateErrorCode(status, errorCode, 'battery');
 
@@ -65,7 +70,10 @@ class DeviceBatterySnapshot {
       if (temperature != null && !temperature.isFinite) {
         throw const FormatException('Battery temperature must be finite');
       }
-    } else if (level != null || temperature != null || health != null) {
+    } else if (level != null ||
+        temperature != null ||
+        health != null ||
+        rawHealthCode != null) {
       throw const FormatException(
         'Unavailable battery signal contains observed values',
       );
@@ -76,6 +84,7 @@ class DeviceBatterySnapshot {
       levelPercent: level,
       temperatureCelsius: temperature,
       health: health,
+      rawHealthCode: rawHealthCode,
       errorCode: errorCode,
     );
   }
@@ -84,6 +93,7 @@ class DeviceBatterySnapshot {
   final int? levelPercent;
   final double? temperatureCelsius;
   final DeviceBatteryHealth? health;
+  final int? rawHealthCode;
   final String? errorCode;
 }
 
