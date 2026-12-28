@@ -158,9 +158,13 @@ void main() {
       );
       expect(sealed.pqEncryptedKey, isNull);
       expect(open(session, 2, sealed), collectionKey);
-      final invitation = decryptPendingShare(
-        session: session,
-        shareJson: jsonEncode({
+      final service = CollectionsService.instance;
+      final original = service.shareRequestSession;
+      service.shareRequestSession = () => session;
+      addTearDown(() => service.shareRequestSession = original);
+      final invitation = service.decryptPendingShares([
+        <String, dynamic>{},
+        {
           'id': 9,
           'type': 'album',
           'owner': {'id': 2, 'email': 'owner@example.org'},
@@ -169,8 +173,8 @@ void main() {
           'encryptedName': encryptedName,
           'nameDecryptionNonce': nameDecryptionNonce,
           'encryptedKey': sealed.encryptedKey,
-        }),
-      );
+        },
+      ]).single;
       expect(invitation.albumName, 'Trip');
       expect(invitation.ownerId, 2);
       expect(invitation.inviterEmail, 'admin@example.org');

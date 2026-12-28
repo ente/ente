@@ -212,17 +212,27 @@ pub async fn review_pending_files_with_progress(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PendingShare {
-    #[serde(flatten)]
-    collection: Collection,
-    #[serde(rename = "invitedBy")]
-    invited_by: Inviter,
+    id: i64,
+    owner: ShareUser,
+    invited_by: ShareUser,
+    #[serde(rename = "type")]
+    kind: String,
+    name: Option<String>,
+    encrypted_name: Option<String>,
+    name_decryption_nonce: Option<String>,
+    encrypted_key: Option<String>,
+    pq_encrypted_key: Option<String>,
+    pq_wrapped_encrypted_key: Option<String>,
+    #[serde(default)]
+    is_deleted: bool,
 }
 
 #[derive(Deserialize)]
-struct Inviter {
+struct ShareUser {
     id: i64,
-    email: String,
+    email: Option<String>,
 }
 
 pub struct DecryptedPendingShare {
@@ -239,30 +249,56 @@ pub fn decrypt_pending_share(
     session: &Session,
     share: PendingShare,
 ) -> Result<DecryptedPendingShare> {
-    let PendingShare {
-        collection,
-        invited_by,
-    } = share;
-    let key = collection.open_key(session)?;
-    let album_name = String::from_utf8(collection.open_name_bytes(&key)?).map_err(|_| {
-        Error::InvalidCollection {
-            id: collection.id,
-            reason: "invalid album name",
+    let invalid = |reason| Error::InvalidCollection {
+        id: share.id,
+        reason,
+    };
+    if share.is_deleted
+        || share.id <= 0
+        || share.owner.id <= 0
+        || share.invited_by.id <= 0
+        || share.owner.id == session.user_id
+        || share.invited_by.id == session.user_id
+    {
+        return Err(invalid("invalid invitation"));
+    }
+    let inviter_email = share
+        .invited_by
+        .email
+        .filter(|email| !email.trim().is_empty())
+        .ok_or_else(|| invalid("missing inviter email"))?;
+
+    let key = open_collection_key(
+        session,
+        StoredCollectionKey {
+            collection_id: share.id,
+            owner_id: share.owner.id,
+            encrypted_key: share.encrypted_key.as_deref(),
+            pq_encrypted_key: share.pq_encrypted_key.as_deref(),
+            pq_wrapped_encrypted_key: share.pq_wrapped_encrypted_key.as_deref(),
+            ..Default::default()
+        },
+    )?;
+    let album_name = match (
+        share.name,
+        share.encrypted_name,
+        share.name_decryption_nonce,
+    ) {
+        (Some(name), _, _) if !name.is_empty() => name,
+        (_, Some(encrypted), Some(nonce)) => {
+            String::from_utf8(crate::open_locked(&encrypted, &nonce, &key)?)
+                .map_err(|_| invalid("invalid album name"))?
         }
-    })?;
+        _ => return Err(invalid("missing album name or nonce")),
+    };
     Ok(DecryptedPendingShare {
-        collection_id: collection.id,
+        collection_id: share.id,
         album_name,
-        is_favorites: collection.kind == "favorites",
-        owner_id: collection.owner.id,
-        owner_email: collection
-            .owner
-            .extra
-            .get("email")
-            .and_then(|email| email.as_str())
-            .map(str::to_owned),
-        inviter_id: invited_by.id,
-        inviter_email: invited_by.email,
+        is_favorites: share.kind == "favorites",
+        owner_id: share.owner.id,
+        owner_email: share.owner.email,
+        inviter_id: share.invited_by.id,
+        inviter_email,
     })
 }
 
