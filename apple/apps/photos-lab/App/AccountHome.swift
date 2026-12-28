@@ -3,40 +3,52 @@ import EnteComponents
 import SwiftUI
 
 struct AccountHome: View {
-    @Environment(\.entePalette) private var palette
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var gallery = LocalGalleryModel()
     @ObservedObject var account: AccountModel
-    @ObservedObject var gallery: LocalGalleryModel
     let login: SavedLogin
     @Binding var theme: ThemeMode
     @State private var settings = false
     @State private var afterSettings: (() -> Void)?
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if gallery.readAccess.canRead && !gallery.items.isEmpty {
-                    LocalGalleryGridView(gallery: gallery, email: login.email)
-                } else {
-                    emptyHome
-                }
+        ZStack {
+            home.accessibilityHidden(gallery.selection != nil)
+            if let photo = gallery.selection {
+                PhotoPreview(gallery: gallery, photo: photo).id(photo)
             }
-            .toolbar {
-                PlainToolbarItem(placement: .navigationBarLeading) { Wordmark(height: 28) }
-                PlainToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        settings = true
-                    } label: {
-                        Avatar(login.email, size: .large).padding(6).glassCircle()
-                    }
-                    .accessibilityLabel(Strings.accounts)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
         }
-        .task {
-            if gallery.readAccess.canRead && gallery.items.isEmpty && !gallery.isSyncing {
-                await gallery.syncNow()
+        .onAppear { if phase == .active { gallery.start() } }
+        .onChange(of: phase) { value in
+            if value == .active { gallery.start() }
+            if value == .background { gallery.stop() }
+        }
+        .onDisappear { gallery.stop() }
+        .task(id: phase == .active && gallery.access.canRead) {
+            guard phase == .active, gallery.access.canRead else { return }
+            for await _ in gallery.library.observer.changes() {
+                guard !Task.isCancelled else { return }
+                gallery.refresh()
             }
+        }
+    }
+
+    private var home: some View {
+        NavigationStack {
+            LocalGallery(gallery: gallery)
+                .toolbar {
+                    PlainToolbarItem(placement: .navigationBarLeading) { Wordmark(height: 28) }
+                    PlainToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            settings = true
+                        } label: {
+                            Avatar(login.email, size: .large).padding(6).glassCircle()
+                        }
+                        .accessibilityLabel(Strings.accounts)
+                        .accessibilityValue(login.email)
+                    }
+                }
+                .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(
             isPresented: $settings,
@@ -50,38 +62,6 @@ struct AccountHome: View {
                 settings = false
             }
         }
-    }
-
-    private var emptyHome: some View {
-        VStack(spacing: EnteSpacing.md) {
-            IllustratedPage(
-                Strings.emptyLibrary, message: Strings.signedInAs(login.email), alignment: .bottom
-            ) {
-                Image("Ducky").resizable().scaledToFit()
-            }
-            if gallery.readAccess == .denied || gallery.readAccess == .restricted {
-                Text(Strings.photosAccessDenied)
-                    .font(EnteTypography.mini)
-                    .foregroundStyle(palette.mutedText)
-                ActionButton(Strings.openSettings, variant: .secondary) {
-                    Task { await gallery.openSettings() }
-                }
-                .padding(.horizontal, EnteSpacing.xl)
-            } else if gallery.readAccess.canRead {
-                ActionButton(Strings.syncPhotos, variant: .secondary) {
-                    Task { await gallery.syncNow() }
-                }
-                .padding(.horizontal, EnteSpacing.xl)
-            } else {
-                ActionButton(Strings.connectPhotos, variant: .secondary) {
-                    Task { await gallery.requestAccessAndSync() }
-                }
-                .padding(.horizontal, EnteSpacing.xl)
-            }
-        }
-        .padding(.bottom, 40)
-        .background { Mosaic().padding(.horizontal, 2.5).ignoresSafeArea(edges: .bottom) }
-        .background(palette.background.ignoresSafeArea())
     }
 }
 

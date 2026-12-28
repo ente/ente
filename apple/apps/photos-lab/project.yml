@@ -54,8 +54,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: Show your photos and videos in Photos Lab.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSFaceIDUsageDescription: Verify your identity before showing your recovery key.
-        NSPhotoLibraryUsageDescription: Allow Photos Lab to index and browse photos on this device.
         AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.photos.lab
         AccountAppGroup: group.io.ente.photos.lab.shared
         CFBundleURLTypes:
