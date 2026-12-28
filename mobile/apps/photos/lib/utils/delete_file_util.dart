@@ -69,10 +69,18 @@ _tryTrashOrDeleteFiles(List<String> assetIDs) async {
   }
 }
 
+void _showDeleteToast(BuildContext context, String message, String skipped) {
+  if (skipped.isEmpty) {
+    showShortToast(context, message);
+  } else {
+    showToast(context, "$message. $skipped");
+  }
+}
+
 Future<List<EnteFile>> deleteFilesFromEverywhere(
   BuildContext context,
   List<EnteFile> files, {
-  bool showSuccessToast = true,
+  String skippedMessage = "",
 }) async {
   _logger.info("Trying to deleteFilesFromEverywhere " + files.toString());
   final List<String> localAssetIDs = [];
@@ -155,11 +163,11 @@ Future<List<EnteFile>> deleteFilesFromEverywhere(
         source: "deleteFilesEverywhere",
       ),
     );
-    if (showSuccessToast && context.mounted) {
+    if (context.mounted) {
       final message = hasLocalOnlyFiles && deletedIDs.isNotEmpty
           ? context.strings.filesDeleted
           : context.strings.movedToTrash;
-      showShortToast(context, message);
+      _showDeleteToast(context, message, skippedMessage);
     }
   }
   if (uploadedFilesToBeTrashed.isNotEmpty) {
@@ -224,7 +232,7 @@ Future<void> deleteFilesFromRemoteOnly(
 Future<List<EnteFile>> deleteFilesOnDeviceOnly(
   BuildContext context,
   List<EnteFile> files, {
-  bool showSuccessToast = true,
+  String skippedMessage = "",
 }) async {
   _logger.info("Trying to deleteFilesOnDeviceOnly" + files.toString());
   final List<String> localAssetIDs = [];
@@ -283,11 +291,11 @@ Future<List<EnteFile>> deleteFilesOnDeviceOnly(
       ),
     );
   }
-  if (showSuccessToast && removedIDs.isNotEmpty && context.mounted) {
+  if (removedIDs.isNotEmpty && context.mounted) {
     final message = deletedIDs.isNotEmpty
         ? context.strings.filesDeleted
         : context.strings.movedToTrash;
-    showShortToast(context, message);
+    _showDeleteToast(context, message, skippedMessage);
   }
   return deletedFiles;
 }
@@ -965,7 +973,6 @@ Future<void> showDeleteSheet(
   BuildContext context,
   SelectedFiles selectedFiles,
   FilesSplit filesSplit, {
-  required int currentUserID,
   @visibleForTesting
   Future<void> Function(BuildContext context, List<EnteFile> files)?
   deleteFromRemoteOnlyOverride,
@@ -985,44 +992,19 @@ Future<void> showDeleteSheet(
   }
   final List<EnteFile> deletableFiles =
       filesSplit.ownedByCurrentUser + filesSplit.pendingUploads;
-
-  Future<bool> deleteFromRemoteOnlyAction() async {
-    final split = filesSplit.pendingUploads.any((file) => file.isUploaded)
-        ? FilesSplit.split(
-            deletableFiles.followedBy(filesSplit.ownedByOtherUsers),
-            currentUserID,
-          )
-        : filesSplit;
-    final files = split.ownedByCurrentUser.toList();
-    if (files.isEmpty) return false;
-    final skipped = split.skippedFilesMessage(l10n);
-    await (deleteFromRemoteOnlyOverride ?? deleteFilesFromRemoteOnly)(
-      context,
-      files,
-    );
-    if (context.mounted) {
-      if (skipped.isEmpty) {
-        showShortToast(context, l10n.movedToTrash);
-      } else {
-        showToast(context, skipped);
-      }
+  final sharedCount = filesSplit.ownedByOtherUsers.length;
+  final skippedMessage = sharedCount == 0 || isLocalGalleryMode
+      ? ""
+      : l10n.skippedSharedItems(count: sharedCount);
+  Future<bool> deleteFromRemoteOnlyAction(
+    BuildContext context,
+    List<EnteFile> files,
+  ) async {
+    if (deleteFromRemoteOnlyOverride != null) {
+      await deleteFromRemoteOnlyOverride(context, files);
+    } else {
+      await deleteFilesFromRemoteOnly(context, files);
     }
-    return true;
-  }
-
-  bool finishLocalDelete(List<EnteFile> deleted) {
-    if (deleted.isEmpty || isLocalGalleryMode) return deleted.isNotEmpty;
-    final pending = filesSplit.pendingUploads.toSet()..removeAll(deleted);
-    final shared = filesSplit.skippedFilesMessage(
-      l10n,
-      includePendingUploads: false,
-    );
-    final skipped = [
-      if (shared.isNotEmpty) shared,
-      if (pending.isNotEmpty)
-        l10n.skippedNotBackedUpItems(count: pending.length),
-    ].join(" ");
-    if (skipped.isNotEmpty && context.mounted) showToast(context, skipped);
     return true;
   }
 
@@ -1032,14 +1014,13 @@ Future<void> showDeleteSheet(
   ) async {
     if (deleteOnDeviceOnlyOverride != null) {
       await deleteOnDeviceOnlyOverride(context, files);
-      return finishLocalDelete(files);
+      return true;
     }
-    final deleted = await deleteFilesOnDeviceOnly(
+    return (await deleteFilesOnDeviceOnly(
       context,
       files,
-      showSuccessToast: filesSplit.ownedByOtherUsers.isEmpty,
-    );
-    return finishLocalDelete(deleted);
+      skippedMessage: skippedMessage,
+    )).isNotEmpty;
   }
 
   Future<bool> deleteFromEverywhereAction(
@@ -1048,14 +1029,13 @@ Future<void> showDeleteSheet(
   ) async {
     if (deleteFromEverywhereOverride != null) {
       await deleteFromEverywhereOverride(context, files);
-      return finishLocalDelete(files);
+      return true;
     }
-    final deleted = await deleteFilesFromEverywhere(
+    return (await deleteFilesFromEverywhere(
       context,
       files,
-      showSuccessToast: filesSplit.ownedByOtherUsers.isEmpty,
-    );
-    return finishLocalDelete(deleted);
+      skippedMessage: skippedMessage,
+    )).isNotEmpty;
   }
 
   if (deletableFiles.isEmpty && filesSplit.ownedByOtherUsers.isNotEmpty) {
@@ -1133,7 +1113,16 @@ Future<void> showDeleteSheet(
       didDeleteLocalFiles = didDelete;
       return didDelete;
     },
-    onDeleteFromRemote: deleteFromRemoteOnlyAction,
+    onDeleteFromRemote: () async {
+      final didDelete = await deleteFromRemoteOnlyAction(
+        context,
+        deletableFiles,
+      );
+      if (didDelete && context.mounted) {
+        _showDeleteToast(context, l10n.movedToTrash, skippedMessage);
+      }
+      return didDelete;
+    },
     onDeleteFromBoth: () async {
       final didDelete = await deleteFromEverywhereAction(
         context,

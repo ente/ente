@@ -17,14 +17,11 @@ class FilesSplit {
 
   int get count => totalFileOwnedCount + ownedByOtherUsers.length;
 
-  String skippedFilesMessage(
-    StringsLocalizations l10n, {
-    bool includePendingUploads = true,
-  }) {
+  String skippedFilesMessage(StringsLocalizations l10n) {
     return [
       if (ownedByOtherUsers.isNotEmpty)
         l10n.skippedSharedItems(count: ownedByOtherUsers.length),
-      if (includePendingUploads && pendingUploads.isNotEmpty)
+      if (pendingUploads.isNotEmpty)
         l10n.skippedNotBackedUpItems(count: pendingUploads.length),
     ].join(" ");
   }

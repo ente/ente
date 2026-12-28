@@ -200,7 +200,7 @@ void main() {
       },
     );
 
-    testWidgets('mixed device delete shows only the skipped toast', (
+    testWidgets('mixed device delete toast adds the skipped files', (
       tester,
     ) async {
       final dir = Directory.systemTemp.createTempSync('delete-device-');
@@ -239,8 +239,10 @@ void main() {
       await tester.runAsync(() async => await button.onTap!());
       await tester.pumpAndSettle();
       expect(testFile.existsSync(), isFalse);
-      expect(find.text('1 file shared with you was skipped.'), findsOneWidget);
-      expect(find.text('Files deleted'), findsNothing);
+      expect(
+        find.text('Files deleted. 1 file shared with you was skipped.'),
+        findsOneWidget,
+      );
       await EasyLoading.dismiss(animation: false);
       await tester.pumpAndSettle();
     });
@@ -333,13 +335,10 @@ void main() {
       await tester.tap(find.text('Delete from Ente'));
       await tester.pumpAndSettle();
 
-      expect(remoteDeleteFiles, [ownFile, uploading]);
+      expect(remoteDeleteFiles, [ownFile, pendingFile, uploading]);
       expect(selectedFiles.files, isEmpty);
       expect(
-        find.text(
-          '1 file shared with you was skipped. '
-          '1 file not backed up yet was skipped.',
-        ),
+        find.text('Moved to trash. 1 file shared with you was skipped.'),
         findsOneWidget,
       );
 
@@ -368,10 +367,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(selectedFiles.files, {ownFile, sharedFile});
-      expect(
-        find.textContaining('1 file shared with you was skipped.'),
-        findsNothing,
-      );
+      expect(find.textContaining('skipped'), findsNothing);
     });
 
     testWidgets(
@@ -453,7 +449,6 @@ Future<void> _pumpDeleteSheet(
           context,
           selectedFiles,
           split,
-          currentUserID: 1,
           deleteFromRemoteOnlyOverride: deleteFromRemoteOnlyOverride,
           deleteOnDeviceOnlyOverride: deleteOnDeviceOnlyOverride,
           deleteFromEverywhereOverride: deleteFromEverywhereOverride,
