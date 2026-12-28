@@ -62,7 +62,8 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
 
     private let imageManager = PHCachingImageManager()
     private let cache = NSCache<NSString, UIImage>()
-    private let interactiveGate: AsyncConcurrencyGate
+    private let localGate: AsyncConcurrencyGate
+    private let networkGate: AsyncConcurrencyGate
     private let aiGate: AsyncConcurrencyGate
     private let permissions: MediaPermissionManager
     private let preheatQueue = DispatchQueue(
@@ -77,11 +78,13 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
 
     public init(
         maxConcurrentDecodes: Int = 4,
+        maxConcurrentNetworkDecodes: Int = 2,
         maxConcurrentAIDecodes: Int = 1,
         memoryCacheLimitBytes: Int = 64 * 1024 * 1024,
         permissions: MediaPermissionManager
     ) {
-        self.interactiveGate = AsyncConcurrencyGate(limit: max(1, maxConcurrentDecodes))
+        self.localGate = AsyncConcurrencyGate(limit: max(1, maxConcurrentDecodes))
+        self.networkGate = AsyncConcurrencyGate(limit: max(1, maxConcurrentNetworkDecodes))
         self.aiGate = AsyncConcurrencyGate(limit: max(1, maxConcurrentAIDecodes))
         self.permissions = permissions
         self.cache.totalCostLimit = max(1, memoryCacheLimitBytes)
@@ -216,6 +219,32 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         )
     }
 
+    public func bestCachedThumbnail(
+        localIdentifier: String,
+        revisionStamp: String,
+        candidatePixelSizes: [Int],
+        contentMode: ThumbnailContentMode = .aspectFill
+    ) -> (pixelSize: Int, image: UIImage)? {
+        guard let revision = try? permissions.requireReadAccess() else { return nil }
+        for pixels in candidatePixelSizes {
+            let size = CGSize(width: pixels, height: pixels)
+            guard Self.isValidTargetSize(size) else { continue }
+            let key = cacheKey(
+                localIdentifier: localIdentifier,
+                revisionStamp: revisionStamp,
+                visibilityRevision: revision,
+                isHidden: false,
+                isCloudShared: false,
+                size: size,
+                mode: contentMode
+            )
+            if let image = cache.object(forKey: key) {
+                return (pixels, image)
+            }
+        }
+        return nil
+    }
+
     private func lookupThumbnail(
         localIdentifier: String,
         revisionStamp: String?,
@@ -281,6 +310,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         includeHiddenAssets: Bool = false,
         includeCloudSharedAssets: Bool = false
     ) async throws -> ThumbnailResult {
+        try Task.checkCancellation()
         if let hit = try lookupThumbnail(
             localIdentifier: localIdentifier,
             revisionStamp: workload == .interactive ? revisionStamp : nil,
@@ -294,7 +324,12 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             return ThumbnailResult(image: hit, isDegraded: false)
         }
 
-        let gate = workload == .onDeviceAI ? aiGate : interactiveGate
+        let gate: AsyncConcurrencyGate
+        if workload == .onDeviceAI {
+            gate = aiGate
+        } else {
+            gate = networkPolicy.isNetworkAccessAllowed ? networkGate : localGate
+        }
 
         try await gate.acquire()
         defer { gate.release() }
@@ -332,14 +367,15 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             size: targetPixelSize,
             mode: contentMode
         )
-        if try permissions.requireReadAccess() == visibilityRevision,
-            let hit = cache.object(forKey: key)
-        {
+        try Task.checkCancellation()
+        try permissions.requireReadAccess(revision: visibilityRevision)
+        if let hit = cache.object(forKey: key) {
             return ThumbnailResult(image: hit, isDegraded: false)
         }
 
         let options = makeThumbnailOptions(
-            networkAllowed: networkPolicy.isNetworkAccessAllowed
+            networkAllowed: networkPolicy.isNetworkAccessAllowed,
+            workload: workload
         )
         if let progress = networkPolicy.progressHandler {
             options.progressHandler = { fraction, _, _, _ in
@@ -354,17 +390,15 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             options: options
         )
 
+        try Task.checkCancellation()
         let endState = permissions.currentState()
         guard endState.permissions.canRead else {
             throw DeviceMediaError.permissionDenied(readAccess: endState.permissions.readAccess)
         }
-
-        let needsPerAssetCheck =
-            workload != .interactive
-            || endState.permissions.readAccess == .limited
-            || endState.visibilityRevision != visibilityRevision
-        var currentRevision = endState.visibilityRevision
-        if needsPerAssetCheck {
+        guard endState.visibilityRevision == visibilityRevision else {
+            throw CancellationError()
+        }
+        if workload != .interactive || endState.permissions.readAccess == .limited {
             let stillVisible = try await runCancellableOffMain(on: fetchQueue) { cancel in
                 try cancel.throwIfCancelled()
                 return self.fetchSinglePHAssetSync(
@@ -376,10 +410,11 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
             guard stillVisible else {
                 throw DeviceMediaError.notVisible(localIdentifier: localIdentifier)
             }
-            currentRevision = try permissions.requireReadAccess()
+            try Task.checkCancellation()
+            try permissions.requireReadAccess(revision: visibilityRevision)
         }
 
-        if !result.isDegraded, currentRevision == visibilityRevision {
+        if !result.isDegraded {
             cache.setObject(result.image, forKey: key, cost: estimateCostBytes(result.image))
         }
         return result
@@ -667,6 +702,7 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         contentMode: PHImageContentMode,
         options: PHImageRequestOptions
     ) async throws -> ThumbnailResult {
+        let awaitsBetter = options.deliveryMode == .opportunistic
         let bridge = ImageRequestBridge<ThumbnailResult>()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation {
@@ -686,9 +722,12 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
                     }
                     if let image {
                         let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                        bridge.complete(
-                            .success(ThumbnailResult(image: image, isDegraded: isDegraded))
-                        )
+                        let result = ThumbnailResult(image: image, isDegraded: isDegraded)
+                        if awaitsBetter && isDegraded {
+                            bridge.hold(result)
+                        } else {
+                            bridge.complete(.success(result))
+                        }
                         return
                     }
                     if (info?[PHImageResultIsInCloudKey] as? Bool) == true {
@@ -715,9 +754,12 @@ public final class ThumbnailAndViewerLoader: @unchecked Sendable {
         }
     }
 
-    private func makeThumbnailOptions(networkAllowed: Bool) -> PHImageRequestOptions {
+    private func makeThumbnailOptions(
+        networkAllowed: Bool, workload: MediaWorkload = .interactive
+    ) -> PHImageRequestOptions {
         let options = PHImageRequestOptions()
-        options.deliveryMode = .highQualityFormat
+        options.deliveryMode =
+            workload == .interactive && !networkAllowed ? .opportunistic : .highQualityFormat
         options.resizeMode = .fast
         options.isSynchronous = false
         options.isNetworkAccessAllowed = networkAllowed
@@ -812,6 +854,7 @@ private final class ImageRequestBridge<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, Error>?
     private var requestId: PHImageRequestID?
+    private var held: Value?
     private var cancelled = false
     private var completed = false
 
@@ -838,6 +881,14 @@ private final class ImageRequestBridge<Value: Sendable>: @unchecked Sendable {
         return shouldCancelNow ? id : nil
     }
 
+    func hold(_ value: Value) {
+        lock.lock()
+        if !completed {
+            held = value
+        }
+        lock.unlock()
+    }
+
     func cancel() -> PHImageRequestID? {
         lock.lock()
         cancelled = true
@@ -847,6 +898,7 @@ private final class ImageRequestBridge<Value: Sendable>: @unchecked Sendable {
             completed = true
             pending = continuation
             continuation = nil
+            held = nil
         } else {
             pending = nil
         }
@@ -864,14 +916,18 @@ private final class ImageRequestBridge<Value: Sendable>: @unchecked Sendable {
         }
         completed = true
         continuation = nil
+        let preview = held
+        held = nil
         lock.unlock()
 
         switch result {
-        case .success(let value):
-            pending.resume(returning: value)
-        case .failure(let error):
-            pending.resume(throwing: error)
+        case .failure(DeviceMediaError.networkRequired),
+            .failure(DeviceMediaError.cloudNetworkUnavailable):
+            if let preview { return pending.resume(returning: preview) }
+        default:
+            break
         }
+        pending.resume(with: result)
     }
 }
 
