@@ -9,16 +9,12 @@ import {
 import { fileTypeFromBuffer } from "file-type";
 
 export const detectFileTypeInfo = async (file: File): Promise<FileTypeInfo> =>
-    detectFileTypeInfoFromChunk(
-        () => readInitialChunkOfFile(file),
-        file.name,
-        file.size,
-    );
+    detectFileTypeInfoFromChunk(() => readInitialChunkOfFile(file), file.name);
 
 export const detectFileTypeInfoFromChunk = async (
     readInitialChunk: () => Promise<Uint8Array | undefined>,
     fileNameOrPath: string,
-    fileSize: number,
+    fileSize?: number,
 ): Promise<FileTypeInfo> => {
     try {
         const typeResult = await detectFileTypeFromBuffer(
@@ -72,12 +68,12 @@ const readInitialChunkOfFile = async (file: File) => {
 const detectFileTypeFromBuffer = async (
     buffer: Uint8Array,
     fileNameOrPath: string,
-    fileSize: number,
+    fileSize?: number,
 ) => {
     const result = await fileTypeFromBuffer(buffer);
     if (result) return result;
 
-    if (hasLateTIFFDirectory(buffer, fileSize)) {
+    if (fileSize !== undefined && hasLateTIFFDirectory(buffer, fileSize)) {
         const extension = lowercaseExtension(fileNameOrPath);
         if (extension == "dng")
             return { ext: "dng", mime: "image/x-adobe-dng" };
