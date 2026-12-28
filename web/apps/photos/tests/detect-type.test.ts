@@ -1,3 +1,4 @@
+import { streamEncryptionChunkSize } from "ente-base/crypto/types";
 import {
     detectFileTypeInfo,
     detectFileTypeInfoFromChunk,
@@ -6,7 +7,7 @@ import { FileType } from "ente-media/file-type";
 import { describe, expect, test } from "vitest";
 
 const detect = (name: string, header: number[], fileSize?: number) => {
-    const chunk = new Uint8Array(4100);
+    const chunk = new Uint8Array(streamEncryptionChunkSize);
     chunk.set(header);
     return detectFileTypeInfoFromChunk(
         () => Promise.resolve(chunk),
@@ -16,17 +17,25 @@ const detect = (name: string, header: number[], fileSize?: number) => {
 };
 
 describe("TIFF and DNG detection", () => {
-    const littleEndian = [0x49, 0x49, 42, 0, 0, 0, 0x10, 0];
-    const bigEndian = [0x4d, 0x4d, 0, 42, 0, 0x10, 0, 0];
+    const directoryOffset = streamEncryptionChunkSize + 1024;
+    const fileSize = directoryOffset + 256;
+    const header = (littleEndian: boolean) => {
+        const bytes = new Uint8Array(8);
+        bytes.set(littleEndian ? [0x49, 0x49, 42, 0] : [0x4d, 0x4d, 0, 42]);
+        new DataView(bytes.buffer).setUint32(4, directoryOffset, littleEndian);
+        return Array.from(bytes);
+    };
+    const littleEndian = header(true);
+    const bigEndian = header(false);
 
     test.each([
         ["scan.tif", littleEndian, "tif", "image/tiff"],
         ["scan.TIFF", bigEndian, "tif", "image/tiff"],
         ["camera.DNG", littleEndian, "dng", "image/x-adobe-dng"],
     ] as const)(
-        "recognises %s with a directory beyond the chunk",
+        "recognises %s with a directory beyond the first upload chunk",
         async (name, header, extension, mimeType) => {
-            await expect(detect(name, header, 2 ** 21)).resolves.toEqual({
+            await expect(detect(name, header, fileSize)).resolves.toEqual({
                 fileType: FileType.image,
                 extension,
                 mimeType,
@@ -69,9 +78,9 @@ describe("TIFF and DNG detection", () => {
     });
 
     test.each([
-        ["scan.tif", 4100],
-        ["scan.tiff", 2 ** 20],
-        ["camera.dng", 2 ** 20 + 1],
+        ["scan.tif", streamEncryptionChunkSize],
+        ["scan.tiff", directoryOffset],
+        ["camera.dng", directoryOffset + 1],
     ] as const)(
         "rejects %s without room for the directory entry count",
         async (name, fileSize) => {
@@ -84,7 +93,7 @@ describe("TIFF and DNG detection", () => {
     test.each(["scan.tif", "scan.tiff", "camera.dng"])(
         "rejects non-image data named %s",
         async (name) => {
-            await expect(detect(name, [], 2 ** 21)).rejects.toThrow(
+            await expect(detect(name, [], fileSize)).rejects.toThrow(
                 "Could not deduce",
             );
         },
