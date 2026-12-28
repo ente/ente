@@ -1,4 +1,3 @@
-import EnteAccounts
 import EnteLocalMediaUnstable
 import Foundation
 
@@ -46,12 +45,4 @@ enum LocalGalleryRoots {
         let dbURL = dir.appending(path: "local_gallery.db")
         return try RustLocalGalleryStore.openOrReset(path: dbURL.path)
     }
-
-    static func selectedLoginId(in store: LoginStore) throws -> String? {
-        try EntePhotosLabSelectedLoginId(store: store.rustStore)
-    }
-}
-
-private func EntePhotosLabSelectedLoginId(store: RustLoginStore) throws -> String? {
-    try selectedLoginId(store: store)
 }

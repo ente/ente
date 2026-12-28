@@ -1,4 +1,5 @@
 import EnteDeviceMedia
+import EnteLocalMediaUnstable
 import Foundation
 
 struct Photo: Identifiable, Sendable, Hashable {
@@ -15,6 +16,16 @@ struct Photo: Identifiable, Sendable, Hashable {
         isFavorite = asset.isFavorite
         videoDuration = asset.mediaType == .video ? .seconds(asset.durationSeconds) : nil
     }
+
+    init?(_ asset: VisibleAsset) {
+        guard case .photoKit(let localId) = asset.locator, let stamp = asset.revisionStamp
+        else { return nil }
+        id = localId
+        revision = stamp
+        date = asset.captureTimeUs.map { Date(timeIntervalSince1970: Double($0) / 1_000_000.0) }
+        isFavorite = asset.isFavorite
+        videoDuration = asset.mediaType == .video ? .milliseconds(asset.durationMs ?? 0) : nil
+    }
 }
 
 @MainActor
@@ -29,7 +40,6 @@ final class LocalGalleryModel: ObservableObject {
     private var active = false
     private var pending = false
     @Published private(set) var revision: UInt64
-    private var incoming: [Photo] = []
 
     init() {
         let state = library.permissions.currentState()
@@ -57,7 +67,7 @@ final class LocalGalleryModel: ObservableObject {
             access = state.permissions.readAccess
             clear()
         }
-        guard access.canRead else { return }
+        guard access != .notDetermined else { return }
         pending = true
         guard worker == nil else { return }
         loading = true
@@ -81,37 +91,28 @@ final class LocalGalleryModel: ObservableObject {
         failed = false
         selection = nil
         photos = []
-        incoming = []
     }
 
     private func scan() async {
-        incoming = []
         let first = photos.isEmpty
         do {
-            let result = try await library.scanner.scanFull(
-                options: LibraryScanOptions(includeAlbums: false)
-            ) { batch in
-                guard case .assets(_, let assets) = batch else { return }
-                let page = assets.map(Photo.init)
-                try await self.append(page, first: first)
+            let updated = try await LocalGallerySync.shared.reconcile(
+                library: library, revision: revision
+            ) { items in
+                if first { try await self.append(items.map(Photo.init)) }
             }
             try Task.checkCancellation()
-            guard case .completed = result,
-                library.permissions.currentVisibilityRevision() == revision
-            else {
+            guard library.permissions.currentVisibilityRevision() == revision else {
                 refresh()
                 return
             }
-            if !first {
-                if access == .limited {
-                    let ids = Set(incoming.map(\.id))
-                    if photos.contains(where: { !ids.contains($0.id) }) {
-                        revision = library.permissions.markVisibilityChanged().visibilityRevision
-                    }
+            if access == .limited && !photos.isEmpty {
+                let ids = Set(updated.map(\.id))
+                if photos.contains(where: { !ids.contains($0.id) }) {
+                    revision = library.permissions.markVisibilityChanged().visibilityRevision
                 }
-                photos = incoming
-                incoming = []
             }
+            photos = updated
             if let selection {
                 self.selection = photos.first { $0.id == selection.id }
             }
@@ -122,21 +123,16 @@ final class LocalGalleryModel: ObservableObject {
                 return
             }
             photos = []
-            incoming = []
             selection = nil
             failed = true
         }
     }
 
-    private func append(_ page: [Photo], first: Bool) throws {
+    private func append(_ page: [Photo]) throws {
         try Task.checkCancellation()
         guard library.permissions.currentVisibilityRevision() == revision else {
             throw CancellationError()
         }
-        if first {
-            photos.append(contentsOf: page)
-        } else {
-            incoming.append(contentsOf: page)
-        }
+        photos.append(contentsOf: page)
     }
 }
