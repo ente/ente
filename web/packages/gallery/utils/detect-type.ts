@@ -95,6 +95,5 @@ const hasLateTIFFDirectory = (buffer: Uint8Array, fileSize: number) => {
     const littleEndian = signature == 0x49492a00;
     if (!littleEndian && signature != 0x4d4d002a) return false;
     const offset = view.getUint32(4, littleEndian);
-    // The first directory starts with a two-byte entry count.
     return offset >= buffer.length && offset + 2 <= fileSize;
 };
