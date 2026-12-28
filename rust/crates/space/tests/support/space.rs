@@ -24,7 +24,6 @@ pub async fn sign_in(endpoint: &str, account: &TestAccount) -> OpenAccountSpaceC
     }
 }
 
-// Sign-in reads only the account token and the master key, so the other keys are placeholders.
 pub fn session(endpoint: &str, account: &TestAccount) -> Session {
     Session::new(
         ApiConfig {

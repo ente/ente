@@ -23,7 +23,7 @@ pub struct Message {
     pub mine: bool,
     pub text: String,
     pub quote: Option<Quote>,
-    // Only the person a message was sent to can leave a heart on it.
+    // Only the recipient can heart a message.
     pub loved: bool,
     pub created_at_ms: i64,
 }
@@ -112,7 +112,7 @@ impl SpaceSession {
             .await
     }
 
-    // Empty when the post is gone or cannot be read, so that its thread still opens.
+    // A post that is gone or unreadable must not keep its thread from opening.
     async fn object_keys(&self, own: &str, author: &str, post: i64) -> (i64, Vec<String>) {
         let photos = match self.saved_photos(post) {
             Some(photos) => photos,

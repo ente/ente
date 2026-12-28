@@ -212,7 +212,6 @@ fn derived_keys_last_as_long_as_the_vault() -> TestResult {
             .await?;
         memory.0.lock().unwrap().writes_before_failure = Some(0);
         signup.submit(Request::Code(HARDCODED_OTT.into())).await?;
-        // The next save replaces a key that was written without a vault.
         assert!(memory.0.lock().unwrap().key.is_some());
         assert!(matches!(store.derived_key("one"), Err(Error::Invalid)));
         memory.0.lock().unwrap().writes_before_failure = None;

@@ -6,8 +6,6 @@ pub enum Error {
     #[error(transparent)]
     Http(#[from] http::Error),
 
-    // The host that keeps photos and videos knows nothing of the session or of who may see what, so
-    // its answers must not be read like the server's.
     #[error(transparent)]
     AssetHost(http::Error),
 

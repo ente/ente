@@ -102,7 +102,6 @@ async fn request_and_confirm_friend(
 
 #[test]
 fn space_e2e() -> TestResult {
-    // The suites sign up and log in more often than a minute of the email-code limit allows.
     Museum::run_with_env(&[("ENTE_INTERNAL_DISABLE_RATE_LIMIT", "true")], |museum| {
         tokio::runtime::Runtime::new()?.block_on(run(museum))
     })

@@ -45,11 +45,9 @@ pub struct NewPhoto {
     pub bytes: Vec<u8>,
     pub width: i32,
     pub height: i32,
-    // Makes `bytes` the cover of this video.
     pub video: Option<NewVideo>,
 }
 
-// An MP4 file of at most 20 seconds and 15 MB.
 pub struct NewVideo {
     pub path: String,
     pub duration_ms: u32,
@@ -90,8 +88,6 @@ impl SpaceSession {
         posts
     }
 
-    // The server keeps no read state for posts. A friend's post stays fresh until this is called,
-    // which the app does once the person has looked at the feed.
     pub fn mark_feed_seen(&self) {
         let posts: Option<Vec<Post>> = self.store().get(FEED);
         if let Some(newest) = posts.iter().flatten().next() {
@@ -113,7 +109,6 @@ impl SpaceSession {
         }
         if first {
             self.store().put(FEED, &posts);
-            // Nothing is fresh on the first load ever.
             if seen.is_none() {
                 let newest = posts.first().map_or(0, |post| post.created_at_ms);
                 self.store().put(NEWEST_SEEN, &newest);
@@ -129,8 +124,6 @@ impl SpaceSession {
         self.store().get(OWN_POSTS)
     }
 
-    // The feed mixes everyone's posts by time, so a friend who posts a lot pushes the person's own
-    // off the pages loaded so far.
     pub async fn own_posts(&self, cursor: Option<String>) -> SessionResult<Feed> {
         let own = self.own_id().await?;
         let first = cursor.is_none();
@@ -144,7 +137,6 @@ impl SpaceSession {
             .map(|post| self.opened(post))
             .collect::<SessionResult<Vec<_>>>()?;
         if first {
-            // This page can be older than a post or a deletion made while it was on its way.
             let latest = self.own_posts_edits();
             if *latest == edits {
                 self.store().put(OWN_POSTS, &posts);
@@ -173,8 +165,7 @@ impl SpaceSession {
         Ok(())
     }
 
-    // The server keeps one post for each `request`. Sending the same photos and caption again
-    // under the same one after a failure cannot post them twice; anything else needs a new one.
+    // Idempotency key: reuse `request` only to retry the same post.
     pub async fn publish(
         &self,
         photos: &[NewPhoto],
@@ -213,8 +204,7 @@ impl SpaceSession {
             self.store()
                 .put_picture(&published.picture, &uploaded.bytes);
         }
-        // Repeating a `request` gives back its post, which can be saved already and no longer the
-        // newest.
+        // A retried `request` can return an older, already-cached post.
         self.edit_own_posts(|saved| {
             saved.retain(|other| other.id != post.id);
             let newer = saved.partition_point(|other| other.created_at_ms > post.created_at_ms);

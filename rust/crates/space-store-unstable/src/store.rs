@@ -20,8 +20,6 @@ const SCHEMA: &str = "CREATE TABLE cache (
 
 const VAULT: &str = "vault/1";
 
-// Held while `vault`, `vault.new` or `ended` changes. One for the whole process, because an ended login and
-// the sign-in that replaces it each have a store for the same folder.
 static VAULT_FILES: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, thiserror::Error)]
@@ -38,9 +36,6 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-// One folder per saved login. `vault` holds the credential and is kept for as long as the login
-// is. `space.db` and `pictures` only hold what the server can give back, so nothing that goes wrong
-// with them is an error: what cannot be read is missing, and what cannot be written is dropped.
 pub struct SpaceStore {
     folder: PathBuf,
     cache: Mutex<Cache>,
@@ -50,7 +45,6 @@ pub struct SpaceStore {
 struct Cache {
     path: PathBuf,
     conn: Option<Connection>,
-    // Rows the disk did not take. Pictures are found through them, so they last until the app ends.
     unsaved: HashMap<String, Vec<u8>>,
 }
 
@@ -84,26 +78,21 @@ impl SpaceStore {
         Ok(folder(root, login_id).join("vault").try_exists()?)
     }
 
-    // Whether the last session of this login is known to be over, rather than there never having
-    // been one.
     pub fn has_ended(root: &Path, login_id: Uuid) -> Result<bool> {
         Ok(folder(root, login_id).join("ended").try_exists()?)
     }
 
     pub fn remove(root: &Path, login_id: Uuid) -> Result<()> {
         let folder = folder(root, login_id);
-        // First, so that the login cannot come back if the app ends before the rest is gone.
         absent(fs::remove_file(folder.join("vault")))?;
         loop {
             match fs::remove_dir_all(&folder) {
-                // A picture arrived while the folder was being emptied.
                 Err(error) if error.kind() == ErrorKind::DirectoryNotEmpty => {}
                 result => return absent(result),
             }
         }
     }
 
-    // Fails if a credential could not be saved now.
     pub fn check_writable(&self) -> Result<()> {
         let _held = vault_files();
         Ok(fs::remove_file(self.write_new(&[0; 512])?)?)
@@ -120,7 +109,6 @@ impl SpaceStore {
         let new = self.write_new(&sealed)?;
         absent(fs::remove_file(self.folder.join("ended")))?;
         fs::rename(new, self.folder.join("vault"))?;
-        // A rename is on disk only once its folder is.
         let _ = fs::File::open(&self.folder).and_then(|folder| folder.sync_all());
         Ok(())
     }
@@ -150,7 +138,6 @@ impl SpaceStore {
         }))
     }
 
-    // Leaves a credential alone that a later sign-in saved in place of this one.
     pub fn forget_credential(&self, credential: &SpaceCredential) {
         let _held = vault_files();
         if let Ok(Some(saved)) = self.credential()
@@ -170,7 +157,6 @@ impl SpaceStore {
         }
     }
 
-    // A row that no longer opens or parses is a cache miss, the same as a missing one.
     pub fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         let sealed = self.cache().get(name)?;
         let text = self.unseal(&row_context(name), &sealed).ok()?;
@@ -178,15 +164,12 @@ impl SpaceStore {
     }
 
     pub fn put_picture(&self, id: &str, bytes: &[u8]) {
-        // Not `create_dir_all`: a picture can arrive after its login was removed, and must not
-        // bring the folder back.
         let _ = fs::create_dir(self.folder.join("pictures"));
         if let Ok(sealed) = self.seal(&picture_context(id), Zeroizing::new(bytes.to_vec())) {
             let _ = fs::write(self.picture_path(id), sealed);
         }
     }
 
-    // A file that cannot be read or no longer opens is a cache miss, the same as a missing one.
     pub fn picture(&self, id: &str) -> Option<Vec<u8>> {
         let sealed = fs::read(self.picture_path(id)).ok()?;
         let mut bytes = self.unseal(&picture_context(id), &sealed).ok()?;
@@ -258,8 +241,7 @@ impl Cache {
     fn run<T>(&mut self, work: impl Fn(&Connection) -> rusqlite::Result<T>) -> Option<T> {
         match work(self.conn.as_ref()?) {
             Err(error) if damaged(&error) => {
-                // Closed first: closing deletes the log file by its name, which the new database
-                // shares.
+                // Drop old connection first so its close cannot delete the rebuilt DB's WAL.
                 self.conn = None;
                 self.conn = rebuild(&self.path).ok();
                 work(self.conn.as_ref()?).ok()
@@ -294,8 +276,7 @@ fn absent(result: io::Result<()>) -> Result<()> {
 
 fn connect(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
-    // busy_timeout comes first so switching to WAL waits for another connection instead of
-    // failing.
+    // `busy_timeout` must precede `journal_mode = WAL` so concurrent opens wait.
     conn.execute_batch(
         "PRAGMA busy_timeout = 5000;
          PRAGMA journal_mode = WAL;
@@ -333,7 +314,6 @@ fn damaged(error: &rusqlite::Error) -> bool {
     )
 }
 
-// The schema's own hash is its version, so any change to it starts the cache again.
 fn fingerprint() -> i64 {
     let hash = SCHEMA.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
         (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)

@@ -151,9 +151,6 @@ impl Vault {
 }
 
 impl LoginStore {
-    // Gives other data of this installation, such as the Space store, a key of its own without
-    // another Keychain item. That data is lost together with the saved logins. The prefix keeps any
-    // label apart from the vault's own key.
     pub fn derived_key(&self, label: &str) -> Result<Key> {
         self.access(|vault, _| {
             let key = vault.installation_key.as_ref().ok_or(Error::Invalid)?;

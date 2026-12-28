@@ -139,8 +139,7 @@ fn a_removal_that_stops_half_way_has_already_taken_the_credential() {
     store
         .save_credential(&credential(&Key::generate()))
         .expect("save");
-    // Folders are emptied in no fixed order, so one that cannot be is nearly always met before the
-    // credential when there are this many.
+    // Many dirs so `remove_dir_all` hits a stuck one before `vault` despite readdir order.
     let stuck = |mode| {
         for count in 0..100 {
             let folder = login_folder(root.path(), login).join(count.to_string());
@@ -194,7 +193,6 @@ fn a_changed_or_damaged_database_starts_again_and_keeps_the_credential() {
     fs::write(&path, b"not a database").expect("damage");
     reopened_empty_with_credential();
 
-    // The header is on the first page, so these open and fail once they are read.
     fill();
     let whole = fs::read(&path).expect("database");
     let mut overwritten = whole.clone();
@@ -329,8 +327,6 @@ fn an_ended_login_never_takes_a_newer_credential_with_it() {
     };
     ended.save_credential(&old).expect("save old");
 
-    // Reading a pipe waits for what is written to it, which stops the ended login between looking
-    // at the credential and removing it.
     let vault = login_folder(root.path(), login).join("vault");
     let sealed = fs::read(&vault).expect("vault");
     fs::remove_file(&vault).expect("remove");

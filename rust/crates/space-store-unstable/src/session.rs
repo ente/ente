@@ -16,8 +16,7 @@ use crate::{Person, SpaceStore, pictures};
 const OWNED_SPACES: &str = "owned-spaces/1";
 const OWN_SPACE: &str = "own-space/2";
 
-// Serializes `sign_in` and `end_sessions` so a late logout cannot end a newer session and an
-// account token is spent at most once.
+// Serializes `sign_in`/`end_sessions`: tokens spend once, late logout cannot end a new session.
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, thiserror::Error)]
@@ -55,7 +54,7 @@ pub enum SessionError {
 pub type SessionResult<T> = std::result::Result<T, SessionError>;
 
 impl SessionError {
-    // Not a `From`, so that a `SpaceSession` cannot turn an error into this one without `call`.
+    // Not `From`, so `?` in `SpaceSession` cannot bypass `call`.
     pub(crate) fn told(error: ente_space::Error) -> Self {
         use ente_space::Error;
         match error {
@@ -78,7 +77,6 @@ impl SessionError {
             }
             Error::Http(error) => match error.status_code() {
                 Some(401) => Self::SignedOut,
-                // The server answers 403 for what someone could see until they were unfriended.
                 Some(403 | 404) => Self::NotFound,
                 _ => Self::Failed,
             },
@@ -115,8 +113,6 @@ pub(crate) struct SessionInner {
 }
 
 impl SessionInner {
-    // Once the server has said that the session is over, its credential must not make the next
-    // launch look signed in.
     async fn call<T>(
         &self,
         request: impl Future<Output = ente_space::Result<T>>,
@@ -143,8 +139,7 @@ async fn spend(session: &Session, store: &SpaceStore) -> SessionResult<()> {
 }
 
 impl SpaceSession {
-    // Trades the saved login's account token for a Space session, after which that login can no
-    // longer call account APIs. Call it once, when the Accounts flow completes.
+    // Consumes the login's account token on the server; call once after account sign-in.
     pub async fn sign_in(
         session: Session,
         server: String,
@@ -155,8 +150,7 @@ impl SpaceSession {
     ) -> SessionResult<Self> {
         let store = SpaceStore::open(root, login_id, vault_key)?;
         let held = TURN.try_lock().ok();
-        // The token can be spent only once, so this goes on to save what it bought even when the
-        // caller stops waiting.
+        // Detached so cancellation cannot drop the single-use token before saving it.
         let spending = tokio::spawn(async move {
             let _held = match held {
                 Some(guard) => guard,
@@ -175,7 +169,6 @@ impl SpaceSession {
         }
     }
 
-    // `false` for a login that never signed in to Space, `SignedOut` for one whose session is over.
     pub fn saved(root: &Path, login_id: Uuid) -> SessionResult<bool> {
         if SpaceStore::has_ended(root, login_id)? {
             return Err(SessionError::SignedOut);
@@ -296,8 +289,7 @@ impl SpaceSession {
         self.profile(&space_id).await
     }
 
-    // The server can only end all of them: this also signs the person out of Space on the web and
-    // on every other device.
+    // Server ends every Space session for this account, including web and other devices.
     pub async fn end_sessions(&self) -> SessionResult<()> {
         let inner = Arc::clone(&self.inner);
         let held = TURN.try_lock().ok();

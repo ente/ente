@@ -27,8 +27,7 @@ struct CreatedSession {
     session_token: String,
 }
 
-// The server deletes the account token while it creates the Space session, so `session` is spent
-// once this returns. The root key comes first because ensuring it needs that token.
+// Server deletes `session`'s account token on success, so it cannot be reused.
 pub async fn sign_in(session: &Session) -> Result<SpaceCredential> {
     let root_key = ensure_root_key(session).await?;
     let created: CreatedSession = session
@@ -49,8 +48,7 @@ pub async fn sign_in(session: &Session) -> Result<SpaceCredential> {
 }
 
 impl AccountSpaceCtx {
-    // The server has no route for ending one session, so this ends every Space session of the
-    // account. A 401 means they had already ended.
+    // Server ends every Space session for this account, despite the `/current` path.
     pub async fn end_sessions(&self) -> Result<()> {
         let response = self
             .api()
@@ -80,7 +78,6 @@ async fn ensure_root_key(session: &Session) -> Result<Key> {
         .error_for_status()?
         .json()
         .await?;
-    // The server keeps the first key any device stored, which may not be this candidate.
     let mut stored = b64::decode(&ensured.header)?;
     stored.extend_from_slice(&b64::decode(&ensured.encrypted_key)?);
     let root_key = Zeroizing::new(secretbox::decrypt_combined(&stored, &session.master_key)?);

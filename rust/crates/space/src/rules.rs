@@ -1,7 +1,6 @@
 use crate::MAX_SPACE_POST_UPLOAD_BYTES;
 
 pub const MAX_POST_PHOTOS: usize = 10;
-// The web's limit. It counts 42 bytes for encryption, which adds 41.
 pub const MAX_VIDEO_BYTES: usize = MAX_SPACE_POST_UPLOAD_BYTES - 42;
 pub const MAX_VIDEO_DURATION_MS: u32 = 20_000;
 pub const MIN_CLIP_DURATION_MS: u32 = 1_000;
@@ -53,14 +52,12 @@ pub fn sanitize_username(typed: &str) -> String {
         .collect()
 }
 
-// Fits inside 1920x1080 in either orientation, never scales up, and rounds down to even H.264 sizes.
 pub fn clip_dimensions(width: u32, height: u32) -> (u32, u32) {
     let long = f64::from(width.max(height));
     let short = f64::from(width.min(height));
     let scale = 1.0_f64
         .min(f64::from(MAX_CLIP_LONG_SIDE) / long)
         .min(f64::from(MAX_CLIP_SHORT_SIDE) / short);
-    // A side that should come out whole can land just under it, such as 1919.9999.
     let even = |side: u32| -> u32 { (((f64::from(side) * scale + 0.001) as u32) / 2 * 2).max(2) };
     (even(width), even(height))
 }

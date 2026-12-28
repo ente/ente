@@ -103,7 +103,6 @@ pub struct PostVideoInput {
 }
 
 impl PostVideoInput {
-    // Checks the file without loading it. It is read when its post uploads it.
     pub fn open(path: &Path, width: i32, height: i32, duration_ms: u32) -> Result<Self> {
         let mut file = File::open(path).map_err(unreadable_video)?;
         let size = file.metadata().map_err(unreadable_video)?.len();
@@ -122,7 +121,6 @@ impl PostVideoInput {
     fn read(&mut self) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         self.file.rewind().map_err(unreadable_video)?;
-        // One byte over is enough to refuse a file that has grown since it was checked.
         (&self.file)
             .take(MAX_VIDEO_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
@@ -688,8 +686,6 @@ impl AccountSpaceCtx {
         Ok(value)
     }
 
-    // The cached shares miss a friend who accepted since they were loaded, and a key a friend has
-    // replaced since then.
     pub(crate) async fn reload_friend_shares_missing(
         &self,
         space_id: &str,

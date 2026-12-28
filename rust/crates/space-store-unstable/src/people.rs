@@ -28,7 +28,7 @@ pub struct Friend {
 pub struct LastMessage {
     pub text: Option<String>,
     pub mine: bool,
-    // The latest thing was a heart that `mine` left on the message with this text.
+    // True when `mine` hearted the message with `text`.
     pub heart: bool,
     pub created_at_ms: i64,
 }
@@ -161,7 +161,6 @@ impl SpaceSession {
         Ok(())
     }
 
-    // Declines a request someone sent, or takes back one's own.
     pub async fn remove_request(&self, request: i64) -> SessionResult<()> {
         let own = self.own_id().await?;
         self.call(self.ctx().delete_friend_request(&own, request))
