@@ -1,0 +1,835 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "%@ of up to 20 seconds" : {
+      "comment" : "The length of the chosen part of a video."
+    },
+    "%@ photo" : {
+      "comment" : "The placeholder is an ordinal, such as 1st or 2nd."
+    },
+    "%@ poked you" : {},
+    "%@ removed it or changed who can see it." : {},
+    "%@, %@, photo, %@" : {
+      "comment" : "Spoken widget label: name, username, then how long ago the photo was posted.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, photo, %3$@"
+          }
+        }
+      }
+    },
+    "%@, %@, photo, %@, picture %lld of %lld" : {
+      "comment" : "Spoken widget label for a post with several pictures: name, username, how long ago it was posted, then which picture shows.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, photo, %3$@, picture %4$lld of %5$lld"
+          }
+        }
+      }
+    },
+    "%@, %lld new" : {
+      "comment" : "A tab and how much is new in it, as VoiceOver says it: Friends, 2 new"
+    },
+    "%@, about a photo: %@" : {
+      "comment" : "Spoken chat message: who wrote it, then the message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, about a photo: %2$@"
+          }
+        }
+      }
+    },
+    "%@, about a photo: %@, hearted" : {
+      "comment" : "Spoken chat message: who wrote it, then the message. The person it was sent to left a heart on it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, about a photo: %2$@, hearted"
+          }
+        }
+      }
+    },
+    "%@, video, %@" : {
+      "comment" : "Spoken label of a clip in a new post: its place, such as 1st, then its length.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, video, %2$@"
+          }
+        }
+      }
+    },
+    "%@. %@" : {
+      "comment" : "A friend's name and the last thing in their chat, as VoiceOver says it"
+    },
+    "%@. Unread. %@" : {
+      "comment" : "Spoken summary of a friend: their name, then their latest message.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. Unread. %2$@"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "comment" : "Who wrote a message, and the message, as VoiceOver says it"
+    },
+    "%@: %@, hearted" : {
+      "comment" : "Spoken chat message: who wrote it, then the message. The person it was sent to left a heart on it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@, hearted"
+          }
+        }
+      }
+    },
+    "%lld comments" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld comment"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld comments"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days ago" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld friends" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friends"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld friends, not saved yet." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend, not saved yet."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friends, not saved yet."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld friends. %lld have something new." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@friends@ %#@unread@"
+          },
+          "substitutions" : {
+            "friends" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg friend."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg friends."
+                    }
+                  }
+                }
+              }
+            },
+            "unread" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg has something new."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg have something new."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld hours ago" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hour ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hours ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld likes" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld like"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld likes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld minutes ago" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld new since you last looked" : {
+      "comment" : "Number of new posts.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since you last looked"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since you last looked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld" : {
+      "comment" : "A position or a count out of a total, such as 2 of 5.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld chosen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld chosen"
+          }
+        }
+      }
+    },
+    "%lld photos" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos and videos" : {},
+    "%lldd" : {
+      "comment" : "How long ago, as short as possible: days."
+    },
+    "%lldh" : {
+      "comment" : "How long ago, as short as possible: hours."
+    },
+    "%lldm" : {
+      "comment" : "How long ago, as short as possible: minutes."
+    },
+    "30 characters at most." : {},
+    "@%@ is free." : {},
+    "@%@ is taken." : {},
+    "A short video." : {},
+    "Accept" : {},
+    "Accept %@" : {},
+    "Add a comment" : {},
+    "Add a face" : {},
+    "Add a friend" : {},
+    "Add another and it becomes a carousel." : {},
+    "Add more" : {},
+    "Add picture" : {},
+    "After you remove a friend, iOS may keep showing their last photo for a while." : {},
+    "An account with this email already exists. Please log in." : {},
+    "Anyone who can see your Home Screen can see these photos." : {},
+    "Ask @%@ to open Space, then try again." : {},
+    "Ask for their Space username." : {},
+    "At least 4 characters." : {},
+    "Back" : {},
+    "Back to the top" : {},
+    "Being prepared" : {},
+    "Can't reach Ente. Check your connection and try again." : {},
+    "Cancel" : {},
+    "Cancel request to %@" : {},
+    "Caption" : {},
+    "Caught up" : {},
+    "Change picture" : {},
+    "Check status" : {},
+    "Checking…" : {},
+    "Choose a picture" : {},
+    "Choose another" : {},
+    "Choose friends" : {},
+    "Choose friends to fill this widget." : {},
+    "Choose photos or videos" : {},
+    "Choose whose photos appear there" : {},
+    "Chosen" : {},
+    "Close" : {},
+    "Code resent!" : {},
+    "Comment" : {
+      "comment" : "Selects writing a comment that everyone can see, next to Private reply."
+    },
+    "Comment with friends, or reply just to %@." : {
+      "comment" : "The placeholder is a friend's name."
+    },
+    "Complete verification in your browser, then return here." : {},
+    "Continue" : {},
+    "Copied" : {
+      "comment" : "The recovery key was copied."
+    },
+    "Copy" : {},
+    "Copy your username" : {},
+    "Couldn't accept the request." : {},
+    "Couldn't cancel the request." : {},
+    "Couldn't check." : {
+      "comment" : "Whether a username is free could not be looked up. A Try again button follows."
+    },
+    "Couldn't decline the request." : {},
+    "Couldn't delete the comment." : {},
+    "Couldn't delete the post." : {},
+    "Couldn't load comments." : {},
+    "Couldn't load earlier posts." : {},
+    "Couldn't load messages." : {},
+    "Couldn't load the video." : {},
+    "Couldn't open saved accounts on this device." : {},
+    "Couldn't poke %@." : {},
+    "Couldn't post your comment." : {},
+    "Couldn't post. Your photos are still here." : {},
+    "Couldn't prepare the video." : {},
+    "Couldn't reach your space." : {},
+    "Couldn't remove %@." : {},
+    "Couldn't save your heart." : {},
+    "Couldn't save your like." : {},
+    "Couldn't send your message." : {},
+    "Cover" : {
+      "comment" : "Switches the clip editor to choosing the still picture of a video."
+    },
+    "Create account" : {},
+    "Create an Ente account" : {},
+    "Create password" : {},
+    "Create your Space" : {},
+    "Delete" : {},
+    "Discard" : {},
+    "Discard saved signup for %@?" : {
+      "comment" : "The placeholder is an email address."
+    },
+    "Discard signup" : {},
+    "Discard this post?" : {},
+    "Done" : {},
+    "Drag to move it. Pinch to zoom." : {},
+    "Drag to move. Pinch to zoom." : {},
+    "Earlier" : {},
+    "Edit" : {},
+    "Edit profile" : {},
+    "End" : {
+      "comment" : "Spoken name of the handle where a clip ends."
+    },
+    "Enter the 6-digit code from your authenticator app" : {},
+    "Enter your email address" : {},
+    "Enter your password" : {},
+    "Everyday photos for your friends and family." : {},
+    "Finish creating this account before logging in." : {},
+    "Finish creating your account" : {},
+    "Flick the print up for the next one" : {},
+    "Friends" : {},
+    "Friends add you with this." : {},
+    "Friends can add you as @%@" : {},
+    "Friends on your Home Screen" : {},
+    "Go back" : {},
+    "Have you saved your recovery key?" : {},
+    "Hold a face to poke" : {},
+    "Home" : {
+      "comment" : "Tab title."
+    },
+    "Home Screen" : {},
+    "I have saved my recovery key" : {},
+    "If you forget your password, the only way you can recover your data is with this key." : {},
+    "Incorrect code" : {},
+    "Incorrect password" : {},
+    "Keep" : {
+      "comment" : "Cancels removing a post."
+    },
+    "Keep editing" : {},
+    "Keep going" : {},
+    "Latest photo from %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Latest photo from %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Leave a heart" : {},
+    "Like" : {},
+    "Log in" : {},
+    "Log out" : {},
+    "Log out of Space?" : {},
+    "Logging out" : {},
+    "Login to Ente" : {},
+    "Looks good" : {},
+    "Loved “%@”" : {
+      "comment" : "Friends list preview: the friend left a heart on this message."
+    },
+    "Medium" : {
+      "comment" : "Widget size."
+    },
+    "Medium widget" : {},
+    "Message %@" : {
+      "comment" : "Verb: write a message to this friend."
+    },
+    "More" : {},
+    "More social, less media." : {},
+    "Move this one earlier" : {},
+    "Move this one later" : {},
+    "New" : {
+      "comment" : "Marks posts you have not seen yet."
+    },
+    "New activity" : {},
+    "New post" : {},
+    "Next" : {},
+    "Next picture" : {},
+    "Next print" : {},
+    "No account found for this email. Please sign up." : {},
+    "No caption." : {},
+    "No comments yet." : {},
+    "No friends here yet" : {},
+    "No friends, not saved yet." : {},
+    "No one has that username." : {},
+    "No photos yet." : {},
+    "Nobody yet. Choose friends." : {},
+    "Not chosen" : {},
+    "Not now" : {},
+    "Not now, %@" : {},
+    "Nothing new since you last looked" : {},
+    "Nothing new yet" : {},
+    "Off" : {},
+    "On" : {},
+    "On your Home Screen" : {},
+    "Only %@ sees your reply" : {},
+    "Only confirmed friends. They won’t be notified." : {},
+    "Only you and %@ can read this" : {},
+    "Only your friends see your name. It is encrypted before it leaves your phone." : {},
+    "Open Space to refresh" : {},
+    "Opening your space" : {},
+    "Opens the clip to trim it" : {},
+    "Opens the post" : {},
+    "Opens these settings, where you already are" : {},
+    "Opens your conversation" : {},
+    "Pause" : {},
+    "Photo" : {},
+    "Photo %lld" : {},
+    "Photo %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Photo %lld, selected, %@ in the post" : {
+      "comment" : "The number is the photo's place in the library. The second placeholder is an ordinal, such as 1st or 2nd.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %1$lld, selected, %2$@ in the post"
+          }
+        }
+      }
+    },
+    "Photo by %@" : {},
+    "Photo by you" : {},
+    "Photo from %@" : {},
+    "Pick a photo or a video below" : {},
+    "Pick a username" : {},
+    "Pick up to ten photos and videos." : {},
+    "Picture" : {},
+    "Play" : {
+      "comment" : "Starts the video of a post."
+    },
+    "Poke" : {
+      "comment" : "Verb: send a friend a small wave."
+    },
+    "Poke %@" : {
+      "comment" : "Verb: send this friend a small wave."
+    },
+    "Poked you" : {},
+    "Post" : {
+      "comment" : "Verb: button that shares the photos with friends."
+    },
+    "Post a photo" : {},
+    "Post comment" : {},
+    "Post one, or add a friend to see theirs." : {},
+    "Post removed" : {},
+    "Posted to your %lld friends" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Posted to your friend"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Posted to your %lld friends"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Posted." : {},
+    "Posting" : {},
+    "Previous print" : {},
+    "Print by %@, %@" : {
+      "comment" : "A print is a photo post in the pile. The placeholders are a name and how long ago it was posted, such as 2h ago."
+    },
+    "Private reply" : {},
+    "Put on top of the pile" : {},
+    "Quoted photo" : {},
+    "Recovery key" : {},
+    "Refresh" : {},
+    "Remove" : {},
+    "Remove %@?" : {},
+    "Remove for everyone" : {},
+    "Remove friend" : {},
+    "Remove heart" : {},
+    "Remove photo %lld from the post" : {},
+    "Remove picture" : {},
+    "Remove post" : {},
+    "Remove this post?" : {},
+    "Remove video %lld from the post" : {},
+    "Replace names and photos with \"Unlock to view\" on the next refresh." : {},
+    "Reply to %@ privately" : {},
+    "Request sent to @%@" : {},
+    "Resume signup" : {},
+    "Retry" : {},
+    "Retry saving" : {},
+    "Save" : {},
+    "Save account" : {},
+    "Saved" : {},
+    "Say something, or don't" : {},
+    "See the latest photo from friends you choose in Space." : {},
+    "Selected %@." : {
+      "comment" : "The placeholder is a list of friends' names."
+    },
+    "Selected part" : {},
+    "Send privately" : {},
+    "Send request" : {},
+    "Sent privately" : {},
+    "Sent privately to %@" : {},
+    "Setting things up" : {},
+    "Show \"Open Space to refresh\" when the last access check is a day old." : {},
+    "Shows it on top" : {},
+    "Sign in again" : {},
+    "Sign up" : {},
+    "Skip for now" : {},
+    "Small" : {
+      "comment" : "Widget size."
+    },
+    "Small widget" : {},
+    "So friends know it's you. You can change it later." : {},
+    "Someone replied to your comment on %@’s photo" : {},
+    "Something went wrong, please try again" : {},
+    "Space ends here, on purpose. Go and take a photo of something." : {},
+    "Space is for people you know. When one of them asks, they show up here." : {},
+    "Spread the prints out" : {},
+    "Stack the prints" : {},
+    "Start" : {
+      "comment" : "Spoken name of the handle where a clip begins."
+    },
+    "Start again" : {},
+    "Start with a letter or a number." : {},
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Tap the widget to open the post" : {},
+    "That didn't work" : {},
+    "That photo wouldn't open. Try another." : {},
+    "That post is no longer available" : {},
+    "That video wouldn't open. Try another." : {},
+    "That was everything new. Earlier prints are underneath." : {},
+    "That's everything" : {},
+    "That's everything." : {},
+    "That's you." : {
+      "comment" : "Shown when someone tries to add their own username as a friend."
+    },
+    "The picture friends see before it plays." : {},
+    "This account does not match the saved login." : {},
+    "This clears the saved setup on this device. It does not delete the account." : {},
+    "This code has expired. Request a new code." : {},
+    "This conversation is no longer here." : {},
+    "This is what the widget shows now" : {},
+    "This one is public. It is how a friend finds you." : {},
+    "This post is unavailable" : {},
+    "This saved login is damaged." : {},
+    "This signs you out of Space on the web and on your other devices too." : {},
+    "This video is too large. Try a shorter trim." : {},
+    "To add the widget, press and hold the Space icon on your Home Screen and pick a size, or find Space in the widget gallery." : {},
+    "Too many attempts. Please try again later." : {},
+    "Trim" : {
+      "comment" : "Switches the clip editor to choosing which part of a video to post."
+    },
+    "Try again" : {},
+    "Turn sound off" : {},
+    "Turn sound on" : {},
+    "Two-factor authentication" : {},
+    "Unable to access the saved accounts. Please try again." : {},
+    "Unable to save your account on this device. Please try again." : {},
+    "Unlike" : {},
+    "Unlock to view" : {},
+    "Unlock your device and try again." : {},
+    "Use at least %lld characters." : {
+      "comment" : "Password rule. The number is always 12."
+    },
+    "Username" : {},
+    "Username copied" : {},
+    "Usernames can't start with ente." : {},
+    "Verification code" : {},
+    "Verification has expired. Please start again." : {},
+    "Verification is still pending" : {},
+    "Verify" : {},
+    "Verify email" : {},
+    "Verify with passkey" : {},
+    "Video" : {},
+    "Video, %@" : {},
+    "Waiting" : {
+      "comment" : "Heading above the friend requests this person sent that have no answer yet."
+    },
+    "Wants to be friends" : {},
+    "We couldn't finish saving your account. Please try again." : {},
+    "We don't store this key, please save this 24 word key in a safe place." : {},
+    "What do friends call you?" : {},
+    "What you picked and your words will be gone." : {},
+    "Who appears" : {},
+    "Widget preview. %@" : {},
+    "Widget preview. %@, photo, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Widget preview. %1$@, photo, %2$@"
+          }
+        }
+      }
+    },
+    "Widget preview. %@, video, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Widget preview. %1$@, video, %2$@"
+          }
+        }
+      }
+    },
+    "Widget selection saved" : {},
+    "You" : {
+      "comment" : "The person using the app, shown where a friend's name would be."
+    },
+    "You and @%@ are friends now" : {},
+    "You are friends now" : {},
+    "You loved “%@”" : {
+      "comment" : "Friends list preview: you left a heart on this message."
+    },
+    "You poked %@" : {},
+    "You replied privately to %@" : {},
+    "You'll see their name and photos once you accept." : {},
+    "You'll stop seeing each other's photos and this chat." : {},
+    "You're all caught up" : {},
+    "You're offline. Showing what was saved." : {},
+    "You've reached the 250-post limit. Delete a post to share another." : {},
+    "You've reached the friend limit." : {},
+    "You: %@" : {
+      "comment" : "Your own latest message to a friend."
+    },
+    "Your clip" : {},
+    "Your name" : {},
+    "Your people gather here" : {},
+    "Your picture" : {},
+    "Your post" : {},
+    "Your post from %@" : {},
+    "Your sign-in ended. Sign in as %@ to pick up where you left off." : {
+      "comment" : "The placeholder is an email address."
+    },
+    "just now" : {
+      "comment" : "How long ago a photo was posted, when it was posted this minute. Read aloud after a name."
+    },
+    "now" : {
+      "comment" : "Age of a post or notification from this moment, shown where others say 2h."
+    },
+    "username" : {},
+    "video" : {
+      "comment" : "Part of a spoken description of a post, after its author and age."
+    }
+  },
+  "version" : "1.0"
+}

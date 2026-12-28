@@ -5,6 +5,7 @@ public enum EnteApp: Sendable {
     case photos
     case auth
     case locker
+    case space
 }
 
 public enum ThemeMode: String, CaseIterable, Sendable {
@@ -57,6 +58,7 @@ public struct Palette: Sendable {
             neutral(
                 dark: dark, primary: 0x1071FF, primarySurface: dark ? 0x292929 : 0xE7EFFA,
                 primaryDark: 0x0E5FD9, primaryDarker: 0x0B4CAD)
+        case .space: space
         }
     }
 
@@ -87,6 +89,32 @@ public struct Palette: Sendable {
             information: Color(hex: 0x1071FF)
         )
     }
+
+    private static let space = Palette(
+        isDark: true,
+        primary: Color(hex: 0xF5F0E8),
+        onPrimary: Color(hex: 0x0B0A09),
+        primarySurface: Color(hex: 0x262321),
+        primaryDark: Color(hex: 0xE4DED4),
+        primaryDarker: Color(hex: 0xD2CBC0),
+        text: Color(hex: 0xF5F0E8),
+        mutedText: Color(hex: 0xA79F95),
+        hintText: Color(hex: 0x8A837A),
+        disabledText: Color(hex: 0x66615A),
+        reverseText: Color(hex: 0x0B0A09),
+        background: Color(hex: 0x0B0A09),
+        inverseBackground: Color(hex: 0xF5F0E8),
+        surface: Color(hex: 0x171513),
+        fill: Color(hex: 0x262321),
+        fillDarker: Color(hex: 0x302C29),
+        fillDarkest: Color(hex: 0x3A3633),
+        border: Color(hex: 0x3A3633),
+        faintBorder: Color(hex: 0x262321),
+        danger: Color(hex: 0xFF5B3A),
+        dangerDarker: Color(hex: 0xD9482B),
+        caution: Color(hex: 0xF2B84B),
+        information: Color(hex: 0xA294FF)
+    )
 
     private static func neutral(
         dark: Bool, primary: UInt, primarySurface: UInt, primaryDark: UInt, primaryDarker: UInt
