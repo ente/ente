@@ -202,3 +202,28 @@ func TestGetFDForUserKeepsTimestampTiesTogether(t *testing.T) {
 	require.Len(t, afterTied, 1)
 	require.Equal(t, int64(5), afterTied[0].FileID)
 }
+
+func TestMarkReplicationAsDoneChecksUpdatedAt(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	reset := func() { _, err := db.Exec(`DELETE FROM file_data`); require.NoError(t, err) }
+	reset()
+	t.Cleanup(reset)
+
+	_, err := db.Exec(`INSERT INTO file_data (file_id, user_id, data_type, size, latest_bucket, pending_sync, updated_at)
+		VALUES (1, 10, $1, 1, 'b2-eu-cen', true, 200)`, string(ente.MlData))
+	require.NoError(t, err)
+
+	repo := &Repository{DB: db}
+	row := enteFileData.Row{FileID: 1, UserID: 10, Type: ente.MlData, UpdatedAt: 100}
+	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), row))
+
+	var pending bool
+	require.NoError(t, db.QueryRow(`SELECT pending_sync FROM file_data WHERE file_id = 1 AND data_type = $1`, string(ente.MlData)).Scan(&pending))
+	require.True(t, pending)
+
+	row.UpdatedAt = 200
+	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), row))
+	require.NoError(t, db.QueryRow(`SELECT pending_sync FROM file_data WHERE file_id = 1 AND data_type = $1`, string(ente.MlData)).Scan(&pending))
+	require.False(t, pending)
+}

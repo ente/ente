@@ -267,8 +267,8 @@ func (r *Repository) GetPendingSyncDataAndExtendLock(ctx context.Context, newSyn
 }
 
 func (r *Repository) MarkReplicationAsDone(ctx context.Context, row filedata.Row) error {
-	query := `UPDATE file_data SET pending_sync = false WHERE is_deleted=false and file_id = $1 AND data_type = $2 AND user_id = $3`
-	_, err := r.DB.ExecContext(ctx, query, row.FileID, string(row.Type), row.UserID)
+	query := `UPDATE file_data SET pending_sync = false WHERE is_deleted=false and file_id = $1 AND data_type = $2 AND user_id = $3 AND updated_at = $4`
+	_, err := r.DB.ExecContext(ctx, query, row.FileID, string(row.Type), row.UserID, row.UpdatedAt)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
