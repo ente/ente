@@ -11,8 +11,8 @@ pub use client::{
     MAX_SPACE_COVER_PLAINTEXT_BYTES, MAX_SPACE_COVER_UPLOAD_BYTES,
     MAX_SPACE_MESSAGE_CIPHER_DECODED_BYTES, MAX_SPACE_MESSAGE_PAYLOAD_BYTES,
     MAX_SPACE_MESSAGE_TEXT_BYTES, MAX_SPACE_MESSAGE_TEXT_CHARS, MAX_SPACE_POST_PLAINTEXT_BYTES,
-    MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, PostVideoInput,
-    SpaceLinkCtx,
+    MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, SpaceLinkCtx,
+    ensure_supported_video,
 };
 pub use error::{Error, Result};
 pub use models::{
@@ -23,8 +23,8 @@ pub use models::{
     PostVideo, SpaceActor, SpaceFriend, SpaceFriendRequest, SpaceProfile, SpaceSentFriendRequest,
 };
 pub use rules::{
-    MAX_POST_PHOTOS, MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS, MIN_CLIP_DURATION_MS, UsernameProblem,
-    clip_dimensions, sanitize_username, validate_username,
+    MAX_POST_PHOTOS, MAX_VIDEO_DURATION_MS, MIN_CLIP_DURATION_MS, UsernameProblem, clip_dimensions,
+    sanitize_username, validate_username,
 };
 pub use sign_in::ensure_root_key;
 pub use transport::{

@@ -28,17 +28,6 @@ impl AccountSpaceCtx {
         photos: impl ExactSizeIterator<Item = PostPhotoInput>,
         caption: Option<&str>,
     ) -> Result<Post> {
-        self.create_photo_post_with_request_id(space_id, photos, caption, None)
-            .await
-    }
-
-    pub async fn create_photo_post_with_request_id(
-        &self,
-        space_id: &str,
-        photos: impl ExactSizeIterator<Item = PostPhotoInput>,
-        caption: Option<&str>,
-        client_request_id: Option<String>,
-    ) -> Result<Post> {
         let photo_count = photos.len();
         if !(1..=MAX_POST_PHOTOS).contains(&photo_count) {
             return Err(Error::InvalidInput("Choose between 1 and 10 photos".into()));
@@ -50,29 +39,14 @@ impl AccountSpaceCtx {
                 .upload_post_photo_asset(space_id, &post_key, &photo.bytes, photo.options)
                 .await?;
             object.position = Some(position as i32);
-            if let Some(mut video) = photo.video {
-                let bytes = video.read()?;
-                let video = self
-                    .upload_post_video_asset(
-                        space_id,
-                        &post_key,
-                        &bytes,
-                        video.width,
-                        video.height,
-                        video.duration_ms,
-                    )
-                    .await?;
-                object.video = Some(Box::new(video));
-            }
             objects.push(object);
         }
         let (post_id, _) = self
-            .create_post_with_request_id(
+            .create_post(
                 space_id,
                 &objects,
                 caption.map(str::as_bytes),
                 Some(&post_key),
-                client_request_id,
             )
             .await?;
         self.get_post(space_id, post_id, Some(space_id)).await

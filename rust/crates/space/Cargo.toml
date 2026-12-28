@@ -22,7 +22,6 @@ zeroize.workspace = true
 ente-accounts.workspace = true
 ente-test-support.workspace = true
 mockito.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 uuid = { workspace = true, features = ["v4"] }
 

@@ -41,20 +41,14 @@ pub enum Error {
 
 impl Error {
     fn name(&self) -> Option<&'static str> {
+        if let Some(ente_core::http::Error::Http { status, .. }) = self.http() {
+            match status {
+                404 | 410 => return Some("content_unavailable"),
+                403 => return Some("permission_denied"),
+                _ => {}
+            }
+        }
         match self {
-            Self::Space(
-                ente_space::Error::Http(ente_core::http::Error::Http {
-                    status: 404 | 410, ..
-                })
-                | ente_space::Error::AssetHost(ente_core::http::Error::Http {
-                    status: 404 | 410,
-                    ..
-                }),
-            ) => Some("content_unavailable"),
-            Self::Space(
-                ente_space::Error::Http(ente_core::http::Error::Http { status: 403, .. })
-                | ente_space::Error::AssetHost(ente_core::http::Error::Http { status: 403, .. }),
-            ) => Some("permission_denied"),
             Self::Space(error) if error.is_content_error() => Some("content_unavailable"),
             Self::Space(ente_space::Error::SpaceLimitReached) => Some("space_limit_reached"),
             Self::Space(ente_space::Error::SpaceSlugAlreadyExists) => {

@@ -185,9 +185,9 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         memory.0.lock().unwrap().writes_before_failure = None;
         assert!(restored.recovery_words(first)? == words);
         let opened = restored.session(second)?;
-        restored.pause_session(second, uuid::Uuid::new_v4())?;
+        restored.pause_session(uuid::Uuid::new_v4())?;
         assert!(restored.session(second).is_ok());
-        restored.pause_session(second, opened.revision)?;
+        restored.pause_session(opened.revision)?;
         assert!(
             restored
                 .snapshot()?

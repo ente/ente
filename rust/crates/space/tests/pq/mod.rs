@@ -319,7 +319,6 @@ impl Tab {
         let photo = PostPhotoInput {
             bytes: photo(caption),
             options: photo_options(),
-            video: None,
         };
         self.create_photo_post(&self.space_id, [photo].into_iter(), Some(caption))
             .await

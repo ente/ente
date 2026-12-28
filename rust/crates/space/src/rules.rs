@@ -1,7 +1,4 @@
-use crate::MAX_SPACE_POST_UPLOAD_BYTES;
-
 pub const MAX_POST_PHOTOS: usize = 10;
-pub const MAX_VIDEO_BYTES: usize = MAX_SPACE_POST_UPLOAD_BYTES - 42;
 pub const MAX_VIDEO_DURATION_MS: u32 = 20_000;
 pub const MIN_CLIP_DURATION_MS: u32 = 1_000;
 const MIN_USERNAME_LEN: usize = 4;

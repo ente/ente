@@ -43,16 +43,18 @@ impl LoginStore {
         Ok(OpenedSession { session, revision })
     }
 
-    pub fn pause_session(&self, id: Uuid, revision: Uuid) -> Result<()> {
+    pub fn pause_session(&self, revision: Uuid) -> Result<()> {
+        self.queue_pause(revision)?;
+        self.access(|_, _| Ok(()))
+    }
+
+    fn queue_pause(&self, revision: Uuid) -> Result<()> {
         self.writer
             .lock()
             .map_err(|_| Error::Invalid)?
             .pending_pauses
             .insert(revision);
-        self.access(|vault, _| {
-            let _ = vault.current(id, revision);
-            Ok(())
-        })
+        Ok(())
     }
 
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {
@@ -63,11 +65,7 @@ impl LoginStore {
         })) = &result
             && code == "AUTH_TOKEN_INVALID"
         {
-            self.writer
-                .lock()
-                .map_err(|_| Error::Invalid)?
-                .pending_pauses
-                .insert(revision);
+            self.queue_pause(revision)?;
         }
         self.access(|vault, _| {
             vault.current(id, revision)?.ensure_active()?;

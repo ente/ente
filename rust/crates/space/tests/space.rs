@@ -128,11 +128,23 @@ async fn space_root_key_suite(endpoint: &str) {
         .expect("second ensure_root_key should reuse the account token");
     assert!(first == repeated);
 
+    let ctx = AccountSpaceCtx::open_with_api(session.api, first.as_bytes().to_vec(), None);
+    let slug = format!("native_{}", account.user_id);
+    assert!(ctx.is_space_slug_available(&slug).await.unwrap());
+    let created = ctx
+        .create_space(&slug, &ente_space::SpaceProfile::payload("River", &slug))
+        .await
+        .unwrap();
+
     let again = auth::log_in_again(endpoint, &account).await;
-    let second = ente_space::ensure_root_key(&space::session(endpoint, &again))
+    let session = space::session(endpoint, &again);
+    let second = ente_space::ensure_root_key(&session)
         .await
         .expect("ensure_root_key on a fresh login should succeed");
     assert!(first == second);
+    let reopened = AccountSpaceCtx::open_with_api(session.api, second.as_bytes().to_vec(), None);
+    let spaces = reopened.list_owned_spaces().await.unwrap();
+    assert_eq!(spaces[0].space_id, created.space_id);
 }
 
 async fn space_friend_who_accepts_later_is_readable_suite(endpoint: &str) {
@@ -159,7 +171,6 @@ async fn space_friend_who_accepts_later_is_readable_suite(endpoint: &str) {
         std::iter::once(PostPhotoInput {
             bytes: TEST_WEBP_BYTES.to_vec(),
             options: PostPhotoAssetOptions::default(),
-            video: None,
         })
     };
     let post_id = owner_ctx
@@ -294,7 +305,6 @@ async fn space_bootstrap_posts_and_friend_share_suite(endpoint: &str) {
                     media_type: Some("image/webp".to_owned()),
                     thumb_hash: None,
                 },
-                video: None,
             }),
             Some(r#"{"caption":"hello world"}"#),
         )
@@ -571,7 +581,6 @@ async fn space_unfriend_revokes_reciprocal_account_access_suite(endpoint: &str) 
                     media_type: Some("image/webp".to_owned()),
                     thumb_hash: None,
                 },
-                video: None,
             }),
             Some(r#"{"caption":"before unfriend"}"#),
         )
@@ -863,7 +872,6 @@ async fn space_comments_suite(museum: &Museum) {
                     media_type: Some("image/webp".into()),
                     thumb_hash: None,
                 },
-                video: None,
             }]
             .into_iter(),
             Some("Post with comments"),
@@ -1348,7 +1356,6 @@ async fn space_comments_suite(museum: &Museum) {
                     media_type: Some("image/webp".into()),
                     thumb_hash: None,
                 },
-                video: None,
             }]
             .into_iter(),
             Some("Discussion deletion"),

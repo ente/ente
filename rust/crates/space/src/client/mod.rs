@@ -21,16 +21,12 @@ mod tests;
 use std::{
     cmp::Reverse,
     collections::BTreeMap,
-    fs::File,
-    io::{self, Read, Seek},
-    path::Path,
     sync::{Arc, Mutex, MutexGuard},
 };
 
 pub use links::SpaceLinkCtx;
-use media::{
-    ensure_supported_photo_bytes, ensure_supported_photo_media_type, ensure_supported_video,
-};
+pub use media::ensure_supported_video;
+use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,
@@ -41,7 +37,7 @@ use crate::models::{
     CreatedSpace, DecryptedFriendShare, DecryptedSpaceProfile, MessagePayload,
     OpenAccountSpaceCtxInput, PostObjectMetadata,
 };
-use crate::rules::{MAX_POST_PHOTOS, MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS};
+use crate::rules::{MAX_POST_PHOTOS, MAX_VIDEO_DURATION_MS};
 use crate::transport::{
     CreateSpaceRequest, FriendShareResponse, PostObjectPayload, SpaceActorResponse,
     SpaceKeyResponse, SpaceKeyVersionResponse, SpaceLookupResponse, SpaceProfileResponse,
@@ -92,45 +88,6 @@ pub struct PostPhotoAssetOptions {
 pub struct PostPhotoInput {
     pub bytes: Vec<u8>,
     pub options: PostPhotoAssetOptions,
-    pub video: Option<PostVideoInput>,
-}
-
-pub struct PostVideoInput {
-    file: File,
-    width: i32,
-    height: i32,
-    duration_ms: u32,
-}
-
-impl PostVideoInput {
-    pub fn open(path: &Path, width: i32, height: i32, duration_ms: u32) -> Result<Self> {
-        let mut file = File::open(path).map_err(unreadable_video)?;
-        let size = file.metadata().map_err(unreadable_video)?.len();
-        let mut start = [0; 12];
-        file.read_exact(&mut start).map_err(unreadable_video)?;
-        let size = usize::try_from(size).unwrap_or(usize::MAX);
-        ensure_supported_video(&start, size, width, height, duration_ms)?;
-        Ok(Self {
-            file,
-            width,
-            height,
-            duration_ms,
-        })
-    }
-
-    fn read(&mut self) -> Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        self.file.rewind().map_err(unreadable_video)?;
-        (&self.file)
-            .take(MAX_VIDEO_BYTES as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(unreadable_video)?;
-        Ok(bytes)
-    }
-}
-
-fn unreadable_video(error: io::Error) -> Error {
-    Error::InvalidInput(format!("could not read the video: {error}"))
 }
 
 fn profile_object_id_from_key(object_key: &str) -> Result<String> {

@@ -1,6 +1,6 @@
 use super::ONLY_PHOTOS_UPLOAD_MESSAGE;
 use crate::error::{Error, Result};
-use crate::rules::{MAX_VIDEO_BYTES, MAX_VIDEO_DURATION_MS};
+use crate::{MAX_SPACE_POST_PLAINTEXT_BYTES, MAX_VIDEO_DURATION_MS};
 
 pub(crate) fn ensure_supported_photo_media_type(
     media_type: Option<&str>,
@@ -64,7 +64,7 @@ fn is_supported_heif_bytes(bytes: &[u8]) -> bool {
         || brand == b"msf1"
 }
 
-pub(crate) fn ensure_supported_video(
+pub fn ensure_supported_video(
     start: &[u8],
     size: usize,
     width: i32,
@@ -73,7 +73,7 @@ pub(crate) fn ensure_supported_video(
 ) -> Result<()> {
     if start.len() < 12
         || &start[4..8] != b"ftyp"
-        || size > MAX_VIDEO_BYTES
+        || size > MAX_SPACE_POST_PLAINTEXT_BYTES
         || width <= 0
         || height <= 0
         || !(1..=MAX_VIDEO_DURATION_MS).contains(&duration_ms)

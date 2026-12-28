@@ -4,7 +4,6 @@ async fn two_photos(tab: &Tab, caption: &str) -> i64 {
     let photos = ["a", "b"].map(|side| PostPhotoInput {
         bytes: photo(&format!("{caption} {side}")),
         options: photo_options(),
-        video: None,
     });
     tab.create_photo_post(&tab.space_id, photos.into_iter(), Some(caption))
         .await
