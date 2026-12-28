@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS local_library_meta (
     store_id        TEXT NOT NULL,
     schema_version  INTEGER NOT NULL,
     ddl_hash        TEXT NOT NULL,
-    next_change_seq INTEGER NOT NULL DEFAULT 1
+    next_change_seq INTEGER NOT NULL DEFAULT 1,
+    scan_seq        INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS local_library_state (
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS local_library_state (
     media_store_version    TEXT,
     checkpoint_blob        BLOB,
     active_scan_id         TEXT,
+    scan_seq               INTEGER NOT NULL DEFAULT 0,
     active_scan_kind       TEXT,
     last_full_reconcile_at INTEGER,
     updated_at             INTEGER NOT NULL DEFAULT 0
@@ -41,7 +43,7 @@ CREATE TABLE IF NOT EXISTS local_sources (
     volume_name               TEXT,
     media_store_id            INTEGER,
     generation_added          INTEGER,
-    last_seen_scan_id         TEXT,
+    last_seen_scan_seq        INTEGER NOT NULL,
     verified_visibility_epoch INTEGER NOT NULL DEFAULT 0,
     media_type                INTEGER NOT NULL,
     subtypes_mask             INTEGER NOT NULL DEFAULT 0,
@@ -54,6 +56,7 @@ CREATE TABLE IF NOT EXISTS local_sources (
     capture_time_us           INTEGER,
     capture_time_source       TEXT NOT NULL DEFAULT 'none',
     display_time_us           INTEGER NOT NULL,
+    first_seen_us             INTEGER NOT NULL,
     display_time_source       TEXT NOT NULL DEFAULT 'first_seen',
     modified_at_us            INTEGER,
     added_at_us               INTEGER,
@@ -82,6 +85,7 @@ CREATE TABLE IF NOT EXISTS local_sources (
     hash_obs_gen              INTEGER,
     observation_gen           INTEGER NOT NULL DEFAULT 1,
     availability              INTEGER NOT NULL DEFAULT 0,
+    pending_sweep_seq         INTEGER,
     CHECK (
         (source_kind = 'photokit'
             AND photokit_local_id IS NOT NULL
@@ -109,15 +113,14 @@ CREATE INDEX IF NOT EXISTS idx_ls_android_id
     ON local_sources(scope_key, library_epoch, media_store_id)
     WHERE media_store_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_ls_android_rematch
-    ON local_sources(scope_key, library_epoch, size_bytes, capture_time_us)
-    WHERE media_store_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ls_pending_sweep
+    ON local_sources(pending_sweep_seq) WHERE pending_sweep_seq IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_ls_change_seq
     ON local_sources(change_seq);
 
 CREATE INDEX IF NOT EXISTS idx_ls_scope_scan
-    ON local_sources(scope_key, library_epoch, last_seen_scan_id);
+    ON local_sources(scope_key, library_epoch, last_seen_scan_seq);
 
 CREATE INDEX IF NOT EXISTS idx_ls_timeline
     ON local_sources(display_time_us DESC, source_id DESC)
@@ -135,6 +138,14 @@ CREATE INDEX IF NOT EXISTS idx_ls_android_orig_doc
     ON local_sources(scope_key, original_document_id)
     WHERE original_document_id IS NOT NULL;
 
+CREATE VIEW IF NOT EXISTS visible_scopes AS
+    SELECT scope_key, library_epoch, visibility_epoch FROM local_library_state
+    WHERE visibility_epoch = 1 OR checkpoint_blob IS NOT NULL;
+
+CREATE VIEW IF NOT EXISTS visible_sources AS
+    SELECT ls.* FROM local_sources ls JOIN visible_scopes st USING (scope_key, library_epoch)
+    WHERE ls.availability = 0 AND ls.verified_visibility_epoch = st.visibility_epoch;
+
 CREATE TABLE IF NOT EXISTS device_albums (
     album_key                 TEXT PRIMARY KEY,
     scope_key                 TEXT NOT NULL,
@@ -144,7 +155,7 @@ CREATE TABLE IF NOT EXISTS device_albums (
     relative_path             TEXT,
     bucket_id                 TEXT,
     is_cloud_shared           INTEGER NOT NULL DEFAULT 0,
-    last_seen_scan_id         TEXT,
+    last_seen_scan_seq        INTEGER NOT NULL,
     verified_visibility_epoch INTEGER NOT NULL DEFAULT 0,
     change_seq                INTEGER NOT NULL,
     is_deleted                INTEGER NOT NULL DEFAULT 0
@@ -159,7 +170,7 @@ CREATE INDEX IF NOT EXISTS idx_da_change_seq
 CREATE TABLE IF NOT EXISTS device_album_memberships (
     album_key        TEXT NOT NULL REFERENCES device_albums(album_key) ON DELETE CASCADE,
     source_id        INTEGER NOT NULL REFERENCES local_sources(source_id) ON DELETE RESTRICT,
-    last_seen_scan_id TEXT,
+    last_seen_scan_seq INTEGER NOT NULL,
     PRIMARY KEY (album_key, source_id)
 ) WITHOUT ROWID;
 

@@ -130,6 +130,7 @@ pub struct ScanTicket {
     pub scope_key: String,
     pub source_kind: SourceKind,
     pub scan_id: String,
+    pub scan_seq: i64,
     pub kind: ScanKind,
     pub library_epoch: i64,
     pub visibility_epoch: i64,
@@ -257,7 +258,6 @@ pub enum ScanCompletionOutcome {
 pub struct BatchApplyReport {
     pub upserted: u64,
     pub revived: u64,
-    pub rematched: u64,
     pub deleted: u64,
     pub marked_unavailable: u64,
 }

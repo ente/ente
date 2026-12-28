@@ -17,6 +17,10 @@ final class LocalGalleryModel: ObservableObject {
     private var syncEngine: IosLocalGallerySync?
     private var nextCursor: TimelineCursor?
     private var lastObservedVisibilityRevision: UInt64
+    private var syncRequested = false
+    private var needsQuarantine = false
+    private var syncTask: Task<Void, Never>?
+    private var activeScan: Task<IosSyncMetrics, Error>?
     private var observerTask: Task<Void, Never>?
 
     init(library: DeviceMediaLibrary = .shared) {
@@ -31,61 +35,95 @@ final class LocalGalleryModel: ObservableObject {
         observerTask?.cancel()
     }
 
-    func startObserving() {
+    private func startObserving() {
         guard observerTask == nil else { return }
+        let changes = library.observer.changes()
         observerTask = Task { [weak self] in
-            guard let self else { return }
-            _ = await library.staging.reclaimPriorRunsOnce()
-            for await signal in library.observer.changes() {
-                if Task.isCancelled { break }
-                await self.handleVisibilityUpdate(
-                    access: signal.readAccess,
-                    visibilityRevision: signal.visibilityRevision,
-                    triggerSync: true
-                )
+            for await _ in changes {
+                guard let self, !Task.isCancelled else { break }
+                scheduleSync(library.permissions.currentState())
             }
         }
     }
 
     func handleForegroundResume() {
-        let state = library.refreshOnForegroundResume()
-        Task {
-            await handleVisibilityUpdate(
-                access: state.permissions.readAccess,
-                visibilityRevision: state.visibilityRevision,
-                triggerSync: state.permissions.canRead
-            )
-        }
+        scheduleSync(library.refreshOnForegroundResume())
     }
 
     func requestAccessAndSync() async {
-        let perms = await library.permissions.requestReadWritePermission()
-        let state = library.permissions.currentState()
-        readAccess = perms.readAccess
-        lastObservedVisibilityRevision = state.visibilityRevision
-        if perms.canRead {
-            await syncNow(forceFull: false)
-        }
+        _ = await library.permissions.requestReadWritePermission()
+        await syncNow()
     }
 
     func openSettings() async {
         _ = await library.permissions.openAppSettings()
     }
 
-    func syncNow(forceFull: Bool = false) async {
-        guard !isSyncing else { return }
+    func syncNow() async {
+        scheduleSync(library.permissions.currentState())
+        await syncTask?.value
+    }
+
+    private func scheduleSync(_ state: AccessStateSnapshot) {
+        let access = state.permissions.readAccess
+        let changed = state.visibilityRevision != lastObservedVisibilityRevision
+        readAccess = access
+        lastObservedVisibilityRevision = state.visibilityRevision
+
+        if access.canRead {
+            startObserving()
+        } else {
+            observerTask?.cancel()
+            observerTask = nil
+        }
+
+        if !access.canRead || (access == .limited && changed) {
+            activeScan?.cancel()
+            needsQuarantine = true
+            items = []
+            albums = []
+            nextCursor = nil
+            library.clearCaches()
+        }
+
+        syncRequested = true
+        guard syncTask == nil else { return }
+        syncTask = Task { await drainSyncRequests() }
+    }
+
+    private func drainSyncRequests() async {
+        defer { syncTask = nil }
         if syncEngine == nil { reopenStore() }
         guard let syncEngine else { return }
         isSyncing = true
-        errorMessage = nil
         defer { isSyncing = false }
 
-        do {
-            let metrics = try await syncEngine.sync(forceFull: forceFull)
-            lastSync = metrics
-            reloadVisiblePage()
-        } catch {
-            errorMessage = String(describing: error)
+        while syncRequested {
+            syncRequested = false
+            errorMessage = nil
+            let full = needsQuarantine
+            do {
+                if full {
+                    needsQuarantine = false
+                    _ = try await syncEngine.handlePermissionNarrowedOrRevoked()
+                }
+                guard readAccess.canRead, !needsQuarantine else { continue }
+                let revision = lastObservedVisibilityRevision
+                let scan = Task { try await syncEngine.sync(forceFull: full) }
+                activeScan = scan
+                let result = await scan.result
+                activeScan = nil
+                let current = library.permissions.currentState()
+                if current.visibilityRevision != lastObservedVisibilityRevision {
+                    scheduleSync(current)
+                }
+                guard !scan.isCancelled, revision == current.visibilityRevision else { continue }
+                lastSync = try result.get()
+                reloadVisiblePage()
+            } catch {
+                needsQuarantine = needsQuarantine || full
+                errorMessage = String(describing: error)
+            }
         }
     }
 
@@ -103,7 +141,9 @@ final class LocalGalleryModel: ObservableObject {
     }
 
     func isAssetStillVisible(_ asset: VisibleAsset) -> Bool {
-        guard let store else { return false }
+        guard let store, readAccess.canRead,
+            library.permissions.currentState().visibilityRevision == lastObservedVisibilityRevision
+        else { return false }
         return
             (try? store.checkAssetVisible(
                 sourceId: asset.sourceId, expectedVisibilityEpoch: asset.visibilityEpoch
@@ -115,7 +155,6 @@ final class LocalGalleryModel: ObservableObject {
             let opened = try LocalGalleryRoots.openLocalGalleryStore()
             self.store = opened
             self.syncEngine = IosLocalGallerySync(store: opened, library: library)
-            reloadVisiblePage()
         } catch {
             self.errorMessage = String(describing: error)
         }
@@ -130,30 +169,6 @@ final class LocalGalleryModel: ObservableObject {
             albums = try store.listAlbums(scopeKey: nil)
         } catch {
             errorMessage = String(describing: error)
-        }
-    }
-
-    private func handleVisibilityUpdate(
-        access: MediaReadAccess,
-        visibilityRevision: UInt64,
-        triggerSync: Bool
-    ) async {
-        let accessChanged = access != readAccess
-        let revisionChanged = visibilityRevision != lastObservedVisibilityRevision
-        let narrowed =
-            !access.canRead || (readAccess == .full && access == .limited)
-            || (access == .limited && revisionChanged)
-        readAccess = access
-        lastObservedVisibilityRevision = visibilityRevision
-
-        if narrowed, let syncEngine {
-            _ = try? await syncEngine.handlePermissionNarrowedOrRevoked()
-            items = []
-            albums = []
-            nextCursor = nil
-        }
-        if triggerSync && access.canRead && (accessChanged || revisionChanged || !items.isEmpty) {
-            await syncNow(forceFull: narrowed)
         }
     }
 }

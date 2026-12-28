@@ -4,6 +4,7 @@ import io.ente.devicemedia.AndroidVolumeCheckpoint
 import io.ente.devicemedia.DeviceAlbum
 import io.ente.devicemedia.DeviceAsset
 import io.ente.devicemedia.DeviceAssetStatus
+import io.ente.devicemedia.DeviceMediaException
 import io.ente.devicemedia.DeviceMediaLibrary
 import io.ente.devicemedia.DeviceMediaType
 import io.ente.devicemedia.IdentitySweepOutcome
@@ -25,6 +26,7 @@ import io.ente.localmedia.bindings.PlaybackStyle
 import io.ente.localmedia.bindings.RustLocalGalleryStore
 import io.ente.localmedia.bindings.ScanCompletionOutcome
 import io.ente.localmedia.bindings.ScanKind
+import io.ente.localmedia.bindings.ScanTicket
 import io.ente.localmedia.bindings.ScannedAlbum
 import io.ente.localmedia.bindings.ScannedAsset
 import io.ente.localmedia.bindings.SourceKind
@@ -47,211 +49,181 @@ internal class AndroidLocalGallerySync(
     private val store: RustLocalGalleryStore,
     private val library: DeviceMediaLibrary,
     private val filter: MediaFilter = MediaFilter(),
+    private val onVisibilityInvalidated: suspend () -> Unit = {},
 ) {
     private val syncLock = Mutex()
-    private val trackedVolumes = LinkedHashSet<String>()
 
-    suspend fun notifyPermissionNarrowedOrRevoked() {
-        withContext(Dispatchers.IO) {
-            val nowUs = nowEpochMicros()
-            val scopes = LinkedHashSet<String>(trackedVolumes)
-            for (scope in store.listScopes()) {
-                if (scope.sourceKind == SourceKind.MEDIA_STORE) {
-                    scopes.add(scope.scopeKey)
-                }
+    private suspend fun invalidateVisibility() {
+        library.clearCaches()
+        onVisibilityInvalidated()
+    }
+
+    suspend fun notifyPermissionNarrowedOrRevoked() = syncLock.withLock {
+        withContext(Dispatchers.IO) { quarantineScopes() }
+    }
+
+    private suspend fun quarantineScopes() {
+        val nowUs = nowEpochMicros()
+        for (scope in store.listScopes()) {
+            if (scope.sourceKind == SourceKind.MEDIA_STORE) {
+                store.notifyPermissionNarrowed(scope.scopeKey, SourceKind.MEDIA_STORE, nowUs)
             }
-            scopes.addAll(library.reader.mountedVolumes())
-            trackedVolumes.addAll(scopes)
-            for (scope in scopes) {
-                store.notifyPermissionNarrowed(scope, SourceKind.MEDIA_STORE, nowUs)
-            }
-            library.clearCaches()
         }
+        invalidateVisibility()
     }
 
     suspend fun syncAllVolumes(
         forceFull: Boolean = false,
-        runIdentitySweep: Boolean = false,
+        runIdentitySweep: Boolean = true,
     ): AndroidSyncMetrics = syncLock.withLock {
         withContext(Dispatchers.IO) {
             val startedAt = System.nanoTime()
             library.staging.reclaimPriorRunsOnce()
 
-            val perms = library.permissions.currentState().permissions
-            if (!perms.hasAnyReadAccess) {
-                notifyPermissionNarrowedOrRevoked()
+            if (!library.permissions.currentState().permissions.hasAnyReadAccess) {
+                quarantineScopes()
                 return@withContext AndroidSyncMetrics(0, 0, 0L, elapsedMs(startedAt))
             }
 
-            // Rehydrate persisted MediaStore scopes so volumes unplugged while the
-            // app was stopped are passed to inspectVolumes and marked offline.
-            for (scope in store.listScopes()) {
-                if (scope.sourceKind == SourceKind.MEDIA_STORE) {
-                    trackedVolumes.add(scope.scopeKey)
+            val scopes =
+                store
+                    .listScopes()
+                    .filter { it.sourceKind == SourceKind.MEDIA_STORE }
+                    .associateBy { it.scopeKey }
+            val checkpoints = scopes.mapValues { (_, scope) ->
+                val checkpoint =
+                    try {
+                        scope.checkpointBlob?.let { AndroidVolumeCheckpoint.decodeFromBytes(it) }
+                    } catch (_: DeviceMediaException.InvalidCheckpoint) {
+                        null
+                    }
+                checkpoint?.takeIf {
+                    it.volumeName == scope.scopeKey &&
+                        it.mediaStoreVersion == scope.mediaStoreVersion
                 }
             }
-            val mounted = library.reader.mountedVolumes()
-            trackedVolumes.addAll(mounted)
-
-            val previousCheckpoints = LinkedHashMap<String, AndroidVolumeCheckpoint>()
-            for (volume in trackedVolumes) {
-                val blob = store.scopeState(volume)?.checkpointBlob ?: continue
-                val decoded = runCatching {
-                    AndroidVolumeCheckpoint.decodeFromBytes(blob)
-                }
-                    .getOrNull()
-                if (decoded != null) {
-                    previousCheckpoints[volume] = decoded
-                }
-            }
-
-            val inspections = library.scanner.inspectVolumes(previousCheckpoints, filter)
+            val inspections = library.scanner.inspectVolumes(checkpoints, filter)
             var volumesScanned = 0
             var assetsUpserted = 0
             var hardDeleted = 0L
-
-            for (inspection in inspections) {
-                val volume = inspection.volumeName
-                trackedVolumes.add(volume)
-                when (inspection.status) {
-                    VolumeSyncStatus.OFFLINE -> {
-                        markVolumeOffline(volume)
-                    }
-                    VolumeSyncStatus.MOUNTED_READY -> {
-                        val checkpoint = previousCheckpoints[volume]
-                        if (!forceFull && checkpoint != null) {
-                            val incResult = runIncrementalVolume(volume, checkpoint)
-                            if (incResult == null) {
-                                assetsUpserted +=
-                                    runFullVolume(volume, inspection.currentMediaStoreVersion)
-                            } else {
-                                assetsUpserted += incResult.changed
-                                if (runIdentitySweep) {
-                                    hardDeleted += runIdentitySweep(volume, incResult.checkpoint)
-                                }
-                            }
-                        } else {
-                            assetsUpserted +=
-                                runFullVolume(volume, inspection.currentMediaStoreVersion)
+            try {
+                for (inspection in inspections) {
+                    val volume = inspection.volumeName
+                    if (inspection.status == VolumeSyncStatus.OFFLINE) {
+                        val scope = scopes.getValue(volume)
+                        val version = scope.mediaStoreVersion
+                        if (
+                            version != null &&
+                                (scope.checkpointBlob != null || scope.activeScanId != null)
+                        ) {
+                            completeOffline(beginScan(volume, ScanKind.FULL, version))
                         }
-                        volumesScanned += 1
+                        continue
                     }
-                    VolumeSyncStatus.MOUNTED_NEEDS_RESCAN -> {
+                    volumesScanned++
+                    if (!forceFull && inspection.status == VolumeSyncStatus.MOUNTED_READY) {
+                        val checkpoint = checkNotNull(checkpoints[volume])
+                        val result = runIncrementalVolume(volume, checkpoint, runIdentitySweep)
+                        if (result != null) {
+                            assetsUpserted += result.changed
+                            hardDeleted += result.deleted
+                            continue
+                        }
+                        assetsUpserted +=
+                            runFullVolume(volume, library.reader.mediaStoreVersion(volume))
+                    } else {
                         assetsUpserted += runFullVolume(volume, inspection.currentMediaStoreVersion)
-                        volumesScanned += 1
                     }
                 }
+            } catch (error: LocalStoreException.StaleScan) {
+                invalidateVisibility()
+                throw error
             }
 
-            AndroidSyncMetrics(
-                volumesScanned = volumesScanned,
-                assetsUpserted = assetsUpserted,
-                hardDeleted = hardDeleted,
-                elapsedMs = elapsedMs(startedAt),
-            )
+            AndroidSyncMetrics(volumesScanned, assetsUpserted, hardDeleted, elapsedMs(startedAt))
         }
     }
 
-    private data class IncrementalResult(
-        val checkpoint: AndroidVolumeCheckpoint,
-        val changed: Int,
-    )
+    private data class IncrementalResult(val changed: Int, val deleted: Long = 0)
+
+    private fun beginScan(volume: String, kind: ScanKind, version: String): ScanTicket =
+        store.beginScan(
+            scopeKey = volume,
+            sourceKind = SourceKind.MEDIA_STORE,
+            scanId = UUID.randomUUID().toString(),
+            kind = kind,
+            mediaStoreVersion = version,
+            nowUs = nowEpochMicros(),
+        )
+
+    private suspend fun invalidateScan(ticket: ScanTicket, outcome: ScanCompletionOutcome) {
+        if (store.completeScan(ticket, outcome).evictPreviews) invalidateVisibility()
+    }
 
     private suspend fun runIncrementalVolume(
         volumeName: String,
         checkpoint: AndroidVolumeCheckpoint,
+        sweep: Boolean,
     ): IncrementalResult? {
-        val ticket =
-            store.beginScan(
-                scopeKey = volumeName,
-                sourceKind = SourceKind.MEDIA_STORE,
-                scanId = UUID.randomUUID().toString(),
-                kind = ScanKind.INCREMENTAL,
-                mediaStoreVersion = checkpoint.mediaStoreVersion,
-                nowUs = nowEpochMicros(),
-            )
-        var changed = 0
+        val ticket = beginScan(volumeName, ScanKind.INCREMENTAL, checkpoint.mediaStoreVersion)
         val outcome =
-            try {
-                library.scanner.scanVolumeIncremental(checkpoint = checkpoint, filter = filter) {
-                    batch ->
-                    val fallbackUs = nowEpochMicros()
-                    val mapped = batch.assets.map { it.toLocalScannedAsset(fallbackUs) }
-                    store.applyAssetBatch(ticket, mapped)
-                    changed += mapped.size
-                }
-            } catch (_: LocalStoreException.StaleScan) {
-                library.clearCaches()
-                return null
+            library.scanner.scanVolumeIncremental(checkpoint = checkpoint, filter = filter) { batch
+                ->
+                val fallbackUs = nowEpochMicros()
+                store.applyAssetBatch(
+                    ticket,
+                    batch.assets.map { it.toLocalScannedAsset(fallbackUs) },
+                )
             }
-
         return when (outcome) {
             is VolumeIncrementalOutcome.Applied -> {
+                val next = outcome.checkpoint
                 store.completeScan(
                     ticket,
                     ScanCompletionOutcome.IncrementalApplied(
-                        checkpointBlob = outcome.checkpoint.encodeToBytes(),
-                        mediaStoreVersion = outcome.checkpoint.mediaStoreVersion,
+                        checkpointBlob = next.encodeToBytes(),
+                        mediaStoreVersion = next.mediaStoreVersion,
                         completedAtUs = nowEpochMicros(),
                     ),
                 )
-                IncrementalResult(outcome.checkpoint, changed)
+                val deleted = if (sweep) runIdentitySweep(volumeName, next) ?: return null else 0L
+                IncrementalResult(outcome.changedAssetCount, deleted)
             }
             is VolumeIncrementalOutcome.RequiresFullRescan -> {
-                val report =
-                    store.completeScan(
-                        ticket,
-                        resetCompletionOutcome(outcome.reason, volumeOffline = false),
-                    )
-                if (report.evictPreviews) library.clearCaches()
+                invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
                 null
             }
             is VolumeIncrementalOutcome.VolumeOffline -> {
-                store.completeScan(
-                    ticket,
-                    ScanCompletionOutcome.InvalidatedTransient(
-                        volumeOffline = true,
-                        completedAtUs = nowEpochMicros(),
-                    ),
-                )
-                IncrementalResult(checkpoint, changed)
+                completeOffline(ticket)
+                IncrementalResult(0)
             }
             is VolumeIncrementalOutcome.AccessLost -> {
-                val report =
-                    store.completeScan(
-                        ticket,
-                        ScanCompletionOutcome.AccessLost(completedAtUs = nowEpochMicros()),
-                    )
-                if (report.evictPreviews) library.clearCaches()
-                IncrementalResult(checkpoint, 0)
+                invalidateScan(ticket, ScanCompletionOutcome.AccessLost(nowEpochMicros()))
+                IncrementalResult(0)
             }
         }
     }
 
     private suspend fun runFullVolume(volumeName: String, mediaStoreVersion: String?): Int {
-        val ticket =
-            store.beginScan(
-                scopeKey = volumeName,
-                sourceKind = SourceKind.MEDIA_STORE,
-                scanId = UUID.randomUUID().toString(),
-                kind = ScanKind.FULL,
-                mediaStoreVersion = mediaStoreVersion,
-                nowUs = nowEpochMicros(),
-            )
-        var scanned = 0
+        if (mediaStoreVersion == null) {
+            store.notifyPermissionNarrowed(volumeName, SourceKind.MEDIA_STORE, nowEpochMicros())
+            invalidateVisibility()
+            return 0
+        }
+        val ticket = beginScan(volumeName, ScanKind.FULL, mediaStoreVersion)
+        if (ticket.mediaStoreVersionChanged) invalidateVisibility()
         val outcome =
-            try {
-                library.scanner.scanVolumeFull(volumeName = volumeName, filter = filter) { batch ->
-                    val fallbackUs = nowEpochMicros()
-                    val mapped = batch.assets.map { it.toLocalScannedAsset(fallbackUs) }
-                    store.applyAssetBatch(ticket, mapped)
-                    scanned += mapped.size
-                }
-            } catch (_: LocalStoreException.StaleScan) {
-                library.clearCaches()
-                return 0
+            library.scanner.scanVolumeFull(
+                volumeName = volumeName,
+                filter = filter,
+                expectedMediaStoreVersion = mediaStoreVersion,
+            ) { batch ->
+                val fallbackUs = nowEpochMicros()
+                store.applyAssetBatch(
+                    ticket,
+                    batch.assets.map { it.toLocalScannedAsset(fallbackUs) },
+                )
             }
-
         when (outcome) {
             is VolumeFullScanOutcome.Completed -> {
                 val policy =
@@ -270,136 +242,66 @@ internal class AndroidLocalGallerySync(
                         completedAtUs = nowEpochMicros(),
                     ),
                 )
+                return outcome.scannedAssetCount
             }
-            is VolumeFullScanOutcome.AccessLost -> {
-                val report =
-                    store.completeScan(
-                        ticket,
-                        ScanCompletionOutcome.AccessLost(completedAtUs = nowEpochMicros()),
-                    )
-                if (report.evictPreviews) library.clearCaches()
-            }
-            is VolumeFullScanOutcome.VolumeOffline -> {
-                store.completeScan(
-                    ticket,
-                    ScanCompletionOutcome.InvalidatedTransient(
-                        volumeOffline = true,
-                        completedAtUs = nowEpochMicros(),
-                    ),
-                )
-            }
-            is VolumeFullScanOutcome.Invalidated -> {
-                val report =
-                    store.completeScan(
-                        ticket,
-                        resetCompletionOutcome(
-                            outcome.reason,
-                            volumeOffline =
-                                outcome.reason == VolumeResetReason.VOLUME_UNMOUNTED_MID_SCAN,
-                        ),
-                    )
-                if (report.evictPreviews) library.clearCaches()
-            }
+            is VolumeFullScanOutcome.AccessLost ->
+                invalidateScan(ticket, ScanCompletionOutcome.AccessLost(nowEpochMicros()))
+            is VolumeFullScanOutcome.VolumeOffline -> completeOffline(ticket)
+            is VolumeFullScanOutcome.Invalidated ->
+                invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
         }
-        return scanned
+        return 0
     }
 
     private suspend fun runIdentitySweep(
         volumeName: String,
         checkpoint: AndroidVolumeCheckpoint,
-    ): Long {
-        val ticket =
-            store.beginScan(
-                scopeKey = volumeName,
-                sourceKind = SourceKind.MEDIA_STORE,
-                scanId = UUID.randomUUID().toString(),
-                kind = ScanKind.IDENTITY_SWEEP,
-                mediaStoreVersion = checkpoint.mediaStoreVersion,
-                nowUs = nowEpochMicros(),
-            )
+    ): Long? {
+        val ticket = beginScan(volumeName, ScanKind.IDENTITY_SWEEP, checkpoint.mediaStoreVersion)
         var minIdExclusive = 0L
-        var deleted = 0L
         val outcome =
-            try {
-                library.scanner.streamLiveIdentities(
-                    volumeName = volumeName,
-                    expectedMediaStoreVersion = checkpoint.mediaStoreVersion,
-                    filter = filter,
-                ) { chunk ->
-                    val maxId = chunk.last().mediaStoreId
-                    val live = chunk.map {
-                        AndroidLiveIdentity(
-                            mediaStoreId = it.mediaStoreId,
-                            generationAdded = it.generationAdded,
-                        )
-                    }
-                    deleted +=
-                        store
-                            .applyAndroidIdentitySweepPage(ticket, minIdExclusive, maxId, live)
-                            .toLong()
-                    minIdExclusive = maxId
+            library.scanner.streamLiveIdentities(
+                volumeName = volumeName,
+                expectedMediaStoreVersion = checkpoint.mediaStoreVersion,
+                filter = checkpoint.filter,
+            ) { chunk ->
+                val maxId = chunk.last().mediaStoreId
+                val live = chunk.map {
+                    AndroidLiveIdentity(
+                        mediaStoreId = it.mediaStoreId,
+                        generationAdded = it.generationAdded,
+                    )
                 }
-            } catch (_: LocalStoreException.StaleScan) {
-                library.clearCaches()
-                return 0L
+                store.applyAndroidIdentitySweepPage(ticket, minIdExclusive, maxId, live)
+                minIdExclusive = maxId
             }
-
         when (outcome) {
             is IdentitySweepOutcome.Completed -> {
-                // Sweep any trailing IDs strictly greater than the last live MediaStore _ID.
-                deleted +=
-                    store
-                        .applyAndroidIdentitySweepPage(ticket, minIdExclusive, null, emptyList())
-                        .toLong()
-                store.completeScan(
-                    ticket,
-                    ScanCompletionOutcome.IncrementalApplied(
-                        checkpointBlob = checkpoint.encodeToBytes(),
-                        mediaStoreVersion = outcome.mediaStoreVersion,
-                        completedAtUs = nowEpochMicros(),
-                    ),
-                )
+                store.applyAndroidIdentitySweepPage(ticket, minIdExclusive, null, emptyList())
+                val report =
+                    store.completeScan(
+                        ticket,
+                        ScanCompletionOutcome.IncrementalApplied(
+                            checkpointBlob = checkpoint.encodeToBytes(),
+                            mediaStoreVersion = outcome.mediaStoreVersion,
+                            completedAtUs = nowEpochMicros(),
+                        ),
+                    )
+                return report.unseenMarked.toLong()
             }
             is IdentitySweepOutcome.RequiresFullRescan -> {
-                val report =
-                    store.completeScan(
-                        ticket,
-                        resetCompletionOutcome(outcome.reason, volumeOffline = false),
-                    )
-                if (report.evictPreviews) library.clearCaches()
+                invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
+                return null
             }
-            is IdentitySweepOutcome.VolumeOffline -> {
-                store.completeScan(
-                    ticket,
-                    ScanCompletionOutcome.InvalidatedTransient(
-                        volumeOffline = true,
-                        completedAtUs = nowEpochMicros(),
-                    ),
-                )
-            }
-            is IdentitySweepOutcome.AccessLost -> {
-                val report =
-                    store.completeScan(
-                        ticket,
-                        ScanCompletionOutcome.AccessLost(completedAtUs = nowEpochMicros()),
-                    )
-                if (report.evictPreviews) library.clearCaches()
-            }
+            is IdentitySweepOutcome.VolumeOffline -> completeOffline(ticket)
+            is IdentitySweepOutcome.AccessLost ->
+                invalidateScan(ticket, ScanCompletionOutcome.AccessLost(nowEpochMicros()))
         }
-        return deleted
+        return 0
     }
 
-    private fun markVolumeOffline(volumeName: String) {
-        val ticket =
-            store.beginScan(
-                scopeKey = volumeName,
-                sourceKind = SourceKind.MEDIA_STORE,
-                scanId = UUID.randomUUID().toString(),
-                kind = ScanKind.INCREMENTAL,
-                mediaStoreVersion = null,
-                nowUs = nowEpochMicros(),
-            )
-        store.completeScan(
+    private suspend fun completeOffline(ticket: ScanTicket) {
+        invalidateScan(
             ticket,
             ScanCompletionOutcome.InvalidatedTransient(
                 volumeOffline = true,
@@ -408,25 +310,22 @@ internal class AndroidLocalGallerySync(
         )
     }
 
-    private fun resetCompletionOutcome(
-        reason: VolumeResetReason,
-        volumeOffline: Boolean,
-    ): ScanCompletionOutcome =
+    private fun resetCompletionOutcome(reason: VolumeResetReason): ScanCompletionOutcome =
         when (reason) {
             VolumeResetReason.PERMISSION_SCOPE_CHANGED,
             VolumeResetReason.PARTIAL_ACCESS_REQUIRES_FULL_RECONCILIATION,
-            VolumeResetReason.VISIBILITY_CHANGED_MID_SCAN ->
+            VolumeResetReason.VISIBILITY_CHANGED_MID_SCAN,
+            VolumeResetReason.MEDIA_STORE_VERSION_CHANGED,
+            VolumeResetReason.MEDIA_STORE_VERSION_UNAVAILABLE,
+            VolumeResetReason.MEDIA_STORE_CHANGED_MID_SCAN ->
                 ScanCompletionOutcome.InvalidatedPermissionOrVisibility(
                     completedAtUs = nowEpochMicros()
                 )
             VolumeResetReason.VOLUME_NEW_OR_REMOUNTED,
-            VolumeResetReason.MEDIA_STORE_VERSION_CHANGED,
-            VolumeResetReason.MEDIA_STORE_VERSION_UNAVAILABLE,
             VolumeResetReason.FILTER_SCOPE_CHANGED,
-            VolumeResetReason.VOLUME_UNMOUNTED_MID_SCAN,
-            VolumeResetReason.MEDIA_STORE_CHANGED_MID_SCAN ->
+            VolumeResetReason.VOLUME_UNMOUNTED_MID_SCAN ->
                 ScanCompletionOutcome.InvalidatedTransient(
-                    volumeOffline = volumeOffline,
+                    volumeOffline = reason == VolumeResetReason.VOLUME_UNMOUNTED_MID_SCAN,
                     completedAtUs = nowEpochMicros(),
                 )
         }

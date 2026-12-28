@@ -113,6 +113,39 @@ fn android_asset(
     }
 }
 
+fn album_snapshot(name: &str, members: &[&str]) -> [IosAlbumEvent; 3] {
+    [
+        IosAlbumEvent::AlbumBegin {
+            album: ScannedAlbum {
+                album_key: name.to_owned(),
+                source_kind: SourceKind::PhotoKit,
+                title: name.to_owned(),
+                album_kind: "user".to_owned(),
+                relative_path: None,
+                bucket_id: None,
+                is_cloud_shared: false,
+            },
+        },
+        IosAlbumEvent::AlbumMembersChunk {
+            album_key: name.to_owned(),
+            ios_local_ids: members.iter().map(|id| (*id).to_owned()).collect(),
+        },
+        IosAlbumEvent::AlbumEnd {
+            album_key: name.to_owned(),
+        },
+    ]
+}
+
+fn completed(version: Option<&str>) -> ScanCompletionOutcome {
+    ScanCompletionOutcome::FullCompleted {
+        checkpoint_blob: vec![1],
+        unseen_policy: UnseenPolicy::MarkDeletedOrHidden,
+        media_store_version: version.map(str::to_owned),
+        android_albums: vec![],
+        completed_at_us: 1000,
+    }
+}
+
 #[test]
 fn ios_full_scan_mid_crash_and_recorded_json_fixture() -> TestResult {
     let dir = tempdir()?;
@@ -134,33 +167,9 @@ fn ios_full_scan_mid_crash_and_recorded_json_fixture() -> TestResult {
         1000,
     )?;
     store.apply_asset_batch(&t1, &batch1)?;
-    store.apply_ios_album_event(
-        &t1,
-        &IosAlbumEvent::AlbumBegin {
-            album: ScannedAlbum {
-                album_key: "ALB-RECENTS".to_owned(),
-                source_kind: SourceKind::PhotoKit,
-                title: "Recents".to_owned(),
-                album_kind: "smart".to_owned(),
-                relative_path: None,
-                bucket_id: None,
-                is_cloud_shared: false,
-            },
-        },
-    )?;
-    store.apply_ios_album_event(
-        &t1,
-        &IosAlbumEvent::AlbumMembersChunk {
-            album_key: "ALB-RECENTS".to_owned(),
-            ios_local_ids: vec!["IOS-A".to_owned(), "IOS-B".to_owned()],
-        },
-    )?;
-    store.apply_ios_album_event(
-        &t1,
-        &IosAlbumEvent::AlbumEnd {
-            album_key: "ALB-RECENTS".to_owned(),
-        },
-    )?;
+    for event in album_snapshot("Recents", &["IOS-A", "IOS-B"]) {
+        store.apply_ios_album_event(&t1, &event)?;
+    }
     let r1 = store.complete_scan(
         &t1,
         &ScanCompletionOutcome::FullCompleted {
@@ -197,6 +206,62 @@ fn ios_full_scan_mid_crash_and_recorded_json_fixture() -> TestResult {
     let albums = reopened.list_albums(Some("ios:main"))?;
     assert_eq!(albums.len(), 1);
     assert_eq!(albums[0].visible_count, 2);
+
+    let restart = reopened.begin_scan(
+        "ios:main",
+        SourceKind::PhotoKit,
+        "scan-2",
+        ScanKind::Full,
+        None,
+        3000,
+    )?;
+    assert!(restart.scan_seq > t2.scan_seq);
+    let mut wrong_kind = restart.clone();
+    wrong_kind.kind = ScanKind::Incremental;
+    for stale in [t2, wrong_kind] {
+        assert!(matches!(
+            reopened.apply_asset_batch(&stale, &batch1),
+            Err(Error::StaleScan { .. })
+        ));
+        assert!(matches!(
+            reopened.complete_scan(&stale, &completed(None)),
+            Err(Error::StaleScan { .. })
+        ));
+    }
+    reopened.apply_asset_batch(&restart, &batch1[1..])?;
+    let report = reopened.complete_scan(&restart, &completed(None))?;
+    assert_eq!(report.unseen_marked, 1);
+    let page = reopened.query_visible_page(None, None, 5)?;
+    assert_eq!(photokit_id(&page.items[0].locator), Some("IOS-B"));
+    Ok(())
+}
+
+#[test]
+fn ios_restated_album_replaces_its_snapshot_and_covers_follow_display_time() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    let begin = |kind| store.begin_scan("ios:main", SourceKind::PhotoKit, "scan", kind, None, 10);
+    let full = begin(ScanKind::Full)?;
+    store.apply_asset_batch(&full, &[ios_asset("a", 10, "r1"), ios_asset("b", 20, "r1")])?;
+    store.complete_scan(&full, &completed(None))?;
+    let ticket = begin(ScanKind::Incremental)?;
+    for (album, members) in [("A", &["a", "b"][..]), ("B", &["a", "b"]), ("A", &["a"])] {
+        for event in album_snapshot(album, members) {
+            store.apply_ios_album_event(&ticket, &event)?;
+        }
+    }
+    let initial = store.list_albums(None)?;
+    assert_eq!(initial[0].visible_count, 1);
+    assert_eq!(initial[1].visible_count, 2);
+    assert_ne!(initial[0].cover_source_id, initial[1].cover_source_id);
+    store.apply_asset_batch(&ticket, &[ios_asset("a", 30, "r2")])?;
+    let updated = store.list_albums(Some("ios:main"))?;
+    assert_eq!(updated[1].cover_source_id, initial[0].cover_source_id);
+    let complete = store.query_visible_page(None, None, u32::MAX)?;
+    assert_eq!(complete.items.len(), 2);
+    assert_eq!(
+        Some(complete.items[0].source_id),
+        updated[1].cover_source_id
+    );
     Ok(())
 }
 
@@ -220,27 +285,9 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
             ios_asset("IOS-B", 1_700_000_100_000_000, "r1"),
         ],
     )?;
-    store.apply_ios_album_event(
-        &t1,
-        &IosAlbumEvent::AlbumBegin {
-            album: ScannedAlbum {
-                album_key: "ALB-PRIV".to_owned(),
-                source_kind: SourceKind::PhotoKit,
-                title: "Private Trip".to_owned(),
-                album_kind: "user".to_owned(),
-                relative_path: None,
-                bucket_id: None,
-                is_cloud_shared: false,
-            },
-        },
-    )?;
-    store.apply_ios_album_event(
-        &t1,
-        &IosAlbumEvent::AlbumMembersChunk {
-            album_key: "ALB-PRIV".to_owned(),
-            ios_local_ids: vec!["IOS-A".to_owned(), "IOS-B".to_owned()],
-        },
-    )?;
+    for event in album_snapshot("Private Trip", &["IOS-A", "IOS-B"]) {
+        store.apply_ios_album_event(&t1, &event)?;
+    }
     store.complete_scan(
         &t1,
         &ScanCompletionOutcome::FullCompleted {
@@ -301,7 +348,18 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
     assert!(!store.check_asset_visible(item_b.source_id, item_b.visibility_epoch)?);
     assert!(!store.check_asset_visible(item_b.source_id, inv.visibility_epoch)?);
     let st = store.scope_state("ios:main")?.ok_or("missing scope")?;
-    assert_eq!(st.checkpoint_blob.as_deref(), Some(b"tok-1".as_slice()));
+    assert!(st.checkpoint_blob.is_none());
+    assert!(matches!(
+        store.begin_scan(
+            "ios:main",
+            SourceKind::PhotoKit,
+            "inc",
+            ScanKind::Incremental,
+            None,
+            4100
+        ),
+        Err(Error::StaleScan { .. })
+    ));
     let changes = store.changes_since(&store.identity().store_id, 0, 100)?;
     let b_row = changes
         .sources
@@ -325,6 +383,7 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
     )?;
     assert_eq!(t3.visibility_epoch, inv.visibility_epoch);
     store.apply_asset_batch(&t3, &[ios_asset("IOS-A", 1_700_000_000_000_000, "r1")])?;
+    assert!(store.query_visible_page(None, None, 5)?.items.is_empty());
     let r3 = store.complete_scan(
         &t3,
         &ScanCompletionOutcome::FullCompleted {
@@ -492,7 +551,7 @@ fn ios_incremental_lazy_metadata_and_capture_time_update_same_stamp() -> TestRes
 }
 
 #[test]
-fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2() -> TestResult {
+fn android_offline_version_reset_and_identity_sweep() -> TestResult {
     let dir = tempdir()?;
     let store = LocalGalleryStore::open(dir.path().join("local_gallery.db"))?;
 
@@ -590,7 +649,15 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
     let real_2019_us = 1_550_000_000_000_000;
     assert!(store.update_exif_capture_time(old_2019.source_id, real_2019_us)?);
 
-    // VolumeOffline marks rows VolumeOffline (never DeletedOrHidden) and keeps checkpoint.
+    assert!(!store.update_exif_capture_time(pxl_10.source_id, real_2019_us)?);
+    assert!(store.update_lazy_metadata(
+        old_2019.source_id,
+        Some(1),
+        &LazyMetadataUpdate {
+            content_hash: Some("old-proof".into()),
+            ..Default::default()
+        }
+    )?);
     let t_off = store.begin_scan(
         "external_primary",
         SourceKind::MediaStore,
@@ -599,13 +666,22 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
         Some("ms-v1"),
         2500,
     )?;
-    store.complete_scan(
+    let offline = store.complete_scan(
         &t_off,
         &ScanCompletionOutcome::InvalidatedTransient {
             volume_offline: true,
             completed_at_us: 2600,
         },
     )?;
+    assert!(offline.evict_previews);
+    assert!(store.list_albums(None)?.is_empty());
+    assert!(
+        store
+            .scope_state("external_primary")?
+            .ok_or("missing volume")?
+            .checkpoint_blob
+            .is_none()
+    );
     let ch_off = store.changes_since(&store.identity().store_id, 0, 50)?;
     assert!(
         ch_off
@@ -614,7 +690,6 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
             .all(|s| s.availability == AssetAvailability::VolumeOffline)
     );
 
-    // MediaStore version bump rematches id=10 -> id=110 and preserves Tier 2 EXIF on id=20.
     let t_v2 = store.begin_scan(
         "external_primary",
         SourceKind::MediaStore,
@@ -653,8 +728,10 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
             ),
         ],
     )?;
-    assert_eq!(rep_v2.rematched, 1);
-    assert_eq!(rep_v2.revived, 2);
+    assert_eq!(rep_v2.revived, 0);
+    assert_eq!(t_v2.library_epoch, t1.library_epoch + 1);
+    assert!(!store.update_exif_capture_time(old_2019.source_id, real_2019_us)?);
+    assert!(store.query_visible_page(None, None, 2)?.items.is_empty());
     store.complete_scan(
         &t_v2,
         &ScanCompletionOutcome::FullCompleted {
@@ -668,26 +745,31 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
 
     let page_v2 = store.query_visible_page(Some("external_primary"), None, 10)?;
     assert_eq!(page_v2.items.len(), 2);
-    let rematched_10 = page_v2
+    let new_10 = page_v2
         .items
         .iter()
         .find(|i| i.display_name.as_deref() == Some("PXL_10.jpg"))
-        .ok_or("missing rematched PXL_10")?;
-    assert_eq!(rematched_10.source_id, pxl_10.source_id);
-    let preserved_2019 = page_v2
+        .ok_or("missing PXL_10")?;
+    assert_ne!(new_10.source_id, pxl_10.source_id);
+    let new_2019 = page_v2
         .items
         .iter()
         .find(|i| i.display_name.as_deref() == Some("OLD_2019.jpg"))
-        .ok_or("missing preserved OLD_2019")?;
-    assert_eq!(preserved_2019.source_id, old_2019.source_id);
-    assert_eq!(preserved_2019.capture_time_us, Some(real_2019_us));
-    assert_eq!(
-        preserved_2019.capture_time_source,
-        CaptureTimeSource::ExifDto
+        .ok_or("missing OLD_2019")?;
+    assert_ne!(new_2019.source_id, old_2019.source_id);
+    assert_eq!(new_2019.capture_time_us, None);
+    assert_eq!(new_2019.capture_time_source, CaptureTimeSource::None);
+    assert_eq!(new_2019.revision_stamp.as_deref(), Some("101"));
+    let reset = store.changes_since(&store.identity().store_id, 0, 50)?;
+    assert!(reset.sources.iter().all(|s| s.content_hash.is_none()));
+    assert!(
+        reset
+            .sources
+            .iter()
+            .filter(|s| s.library_epoch == t1.library_epoch)
+            .all(|s| s.availability == AssetAvailability::DeletedOrHidden)
     );
 
-    // Android incremental sweep deletes id=20 -> Imports album becomes deleted, while
-    // untouched Camera album does NOT get a spurious change_seq bump!
     let seq_before_sweep = store
         .changes_since(&store.identity().store_id, 0, 100)?
         .max_change_seq;
@@ -709,7 +791,9 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
         }],
     )?;
     assert_eq!(deleted, 1);
-    store.complete_scan(
+    assert_eq!(store.query_visible_page(None, None, 10)?.items.len(), 2);
+    assert_eq!(store.list_albums(None)?.len(), 2);
+    let sweep = store.complete_scan(
         &t_sweep,
         &ScanCompletionOutcome::IncrementalApplied {
             checkpoint_blob: b"and-cp-v2".to_vec(),
@@ -720,7 +804,8 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
 
     let page_after_sweep = store.query_visible_page(Some("external_primary"), None, 10)?;
     assert_eq!(page_after_sweep.items.len(), 1);
-    assert_eq!(page_after_sweep.items[0].source_id, pxl_10.source_id);
+    assert_eq!(sweep.unseen_marked, 1);
+    assert_eq!(page_after_sweep.items[0].source_id, new_10.source_id);
     let albums_after = store.list_albums(Some("external_primary"))?;
     assert_eq!(albums_after.len(), 1);
     assert_eq!(albums_after[0].title, "Camera");
@@ -732,6 +817,123 @@ fn android_volume_offline_identity_sweep_albums_version_rematch_and_exif_tier2()
         "external_primary:Pictures/Imports/"
     );
     assert!(sweep_delta.albums[0].is_deleted);
+    Ok(())
+}
+
+#[test]
+fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    let begin = |kind| store.begin_scan("sd", SourceKind::MediaStore, "scan", kind, Some("v1"), 10);
+    let full = begin(ScanKind::Full)?;
+    let states = [
+        AssetAvailability::Available,
+        AssetAvailability::PendingOnDevice,
+        AssetAvailability::TrashedOnDevice,
+        AssetAvailability::VolumeOffline,
+        AssetAvailability::LimitedUnseen,
+        AssetAvailability::DeletedOrHidden,
+    ];
+    for (index, availability) in states.into_iter().enumerate() {
+        let mut asset = android_asset(
+            AndroidIdentity {
+                volume_name: "sd".into(),
+                media_store_id: index as i64 + 1,
+                generation_added: 1,
+            },
+            "DCIM/",
+            "IMG.jpg",
+            123,
+            Some(10),
+            10,
+        );
+        asset.availability = availability;
+        store.apply_asset_batch(&full, &[asset])?;
+    }
+    store.complete_scan(&full, &completed(Some("v1")))?;
+    let sweep = begin(ScanKind::IdentitySweep)?;
+    let checkpoint = |version: &str| ScanCompletionOutcome::IncrementalApplied {
+        checkpoint_blob: vec![2],
+        media_store_version: Some(version.into()),
+        completed_at_us: 20,
+    };
+    assert_eq!(
+        store.apply_android_identity_sweep_page(&sweep, 0, Some(2), &[])?,
+        2
+    );
+    assert_eq!(
+        store.apply_android_identity_sweep_page(&sweep, 2, None, &[])?,
+        1
+    );
+    assert!(matches!(
+        store.complete_scan(&sweep, &checkpoint("v2")),
+        Err(Error::StaleScan { .. })
+    ));
+    assert_eq!(
+        store
+            .scope_state("sd")?
+            .ok_or("missing sd")?
+            .checkpoint_blob,
+        Some(vec![1])
+    );
+    assert_eq!(store.list_albums(None)?[0].visible_count, 1);
+    store.complete_scan(
+        &sweep,
+        &ScanCompletionOutcome::InvalidatedTransient {
+            volume_offline: false,
+            completed_at_us: 20,
+        },
+    )?;
+    let next = begin(ScanKind::IdentitySweep)?;
+    assert_eq!(
+        store.apply_android_identity_sweep_page(&next, 1, None, &[])?,
+        2
+    );
+    let report = store.complete_scan(&next, &checkpoint("v1"))?;
+    assert_eq!(report.unseen_marked, 2);
+    assert_eq!(store.list_albums(None)?[0].visible_count, 1);
+    Ok(())
+}
+
+#[test]
+fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    let begin = |kind| store.begin_scan("ios:main", SourceKind::PhotoKit, "scan", kind, None, 10);
+    let mut asset = ios_asset("undated", 500, "r1");
+    asset.capture_time_us = None;
+    asset.capture_time_source = CaptureTimeSource::None;
+    asset.modified_at_us = None;
+    asset.display_time_source = DisplayTimeSource::FirstSeen;
+    let full = begin(ScanKind::Full)?;
+    store.apply_asset_batch(&full, std::slice::from_ref(&asset))?;
+    store.complete_scan(&full, &completed(None))?;
+    let first = store.query_visible_page(None, None, 1)?.items.remove(0);
+    let update = begin(ScanKind::Incremental)?;
+    asset.display_time_us = 600;
+    asset.is_favorite = true;
+    store.apply_asset_batch(&update, std::slice::from_ref(&asset))?;
+    assert_eq!(
+        store.query_visible_page(None, None, 1)?.items[0].display_time_us,
+        500
+    );
+    store.complete_scan(
+        &update,
+        &ScanCompletionOutcome::AccessLost {
+            completed_at_us: 650,
+        },
+    )?;
+    assert!(matches!(
+        begin(ScanKind::Incremental),
+        Err(Error::StaleScan { .. })
+    ));
+    let restore = begin(ScanKind::Full)?;
+    asset.display_time_us = 700;
+    assert_eq!(store.apply_asset_batch(&restore, &[asset])?.revived, 1);
+    assert!(!store.check_asset_visible(first.source_id, restore.visibility_epoch)?);
+    store.complete_scan(&restore, &completed(None))?;
+    let revived = store.query_visible_page(None, None, 1)?.items.remove(0);
+    assert_eq!(revived.source_id, first.source_id);
+    assert_eq!(revived.display_time_us, first.display_time_us);
+    assert!(!store.check_asset_visible(first.source_id, first.visibility_epoch)?);
     Ok(())
 }
 
@@ -905,6 +1107,8 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
         Some(1),
         &LazyMetadataUpdate {
             content_hash: Some("gen1-hash".to_owned()),
+            image_hash: Some("old-image".to_owned()),
+            video_hash: Some("old-video".to_owned()),
             ..LazyMetadataUpdate::default()
         }
     )?);
@@ -948,7 +1152,7 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
     assert!(after_crop.sources[0].has_adjustments);
     // Stale gen-1 hash is NOT exposed once observation_gen moved to 2!
     assert_eq!(after_crop.sources[0].content_hash, None);
-    assert_eq!(after_crop.sources[0].hash_obs_gen, Some(1));
+    assert_eq!(after_crop.sources[0].hash_obs_gen, None);
 
     // Late hash write for stale gen-1 is ignored without mutating gen-2!
     assert!(!store.update_lazy_metadata(
@@ -976,6 +1180,8 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
         Some("gen2-hash")
     );
     assert_eq!(with_gen2_hash.sources[0].hash_obs_gen, Some(2));
+    assert_eq!(with_gen2_hash.sources[0].image_hash, None);
+    assert_eq!(with_gen2_hash.sources[0].video_hash, None);
 
     let mut fav_on_edited = cropped;
     fav_on_edited.modified_at_us = Some(1_700_000_200_000_000);
@@ -1310,7 +1516,7 @@ fn locator_validation_and_strict_reset_preserve_non_corrupt_files() -> TestResul
         SourceKind::MediaStore,
         "and-1",
         ScanKind::Full,
-        None,
+        Some("v1"),
         1000,
     )?;
     assert!(matches!(

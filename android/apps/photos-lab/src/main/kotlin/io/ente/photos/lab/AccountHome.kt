@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,11 +72,6 @@ internal fun AccountHome(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             gallery.onPermissionResult()
         }
-    LaunchedEffect(gallery.permissions.hasAnyReadAccess) {
-        if (gallery.permissions.hasAnyReadAccess && gallery.items.isEmpty() && !gallery.isSyncing) {
-            gallery.syncNow(forceFull = false)
-        }
-    }
     if (settings) {
         AccountSettings(model, login, theme, selectTheme) { settings = false }
         return
@@ -117,7 +111,7 @@ internal fun AccountHome(
                     if (gallery.permissions.hasAnyReadAccess) {
                         ActionButton(
                             Strings.syncPhotos,
-                            { gallery.syncNow(forceFull = false) },
+                            { gallery.syncNow() },
                             variant = ActionVariant.Secondary,
                         )
                     } else {

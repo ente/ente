@@ -7,18 +7,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.ente.devicemedia.AccessStateSnapshot
 import io.ente.devicemedia.DeviceAssetIdentity
+import io.ente.devicemedia.DeviceMediaException
 import io.ente.devicemedia.DeviceMediaLibrary
 import io.ente.devicemedia.MediaAccessLevel
-import io.ente.devicemedia.MediaPermissions
 import io.ente.localmedia.bindings.AssetLocator
 import io.ente.localmedia.bindings.DeviceAlbumSummary
 import io.ente.localmedia.bindings.RustLocalGalleryStore
 import io.ente.localmedia.bindings.TimelineCursor
 import io.ente.localmedia.bindings.VisibleAsset
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,7 +38,7 @@ internal class LocalGalleryModel(
     var albums by mutableStateOf<List<DeviceAlbumSummary>>(emptyList())
         private set
 
-    var isSyncing by mutableStateOf(false)
+    var nextCursor by mutableStateOf<TimelineCursor?>(null)
         private set
 
     var lastSync by mutableStateOf<AndroidSyncMetrics?>(null)
@@ -44,87 +47,118 @@ internal class LocalGalleryModel(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
-    private val syncEngine = AndroidLocalGallerySync(store, library)
-    private var nextCursor: TimelineCursor? = null
-    private var lastObservedVisibilityRevision = library.permissions.currentVisibilityRevision()
-    private var observerJob: Job? = null
+    private val syncEngine =
+        AndroidLocalGallerySync(store, library) {
+            withContext(Dispatchers.Main.immediate) { clearGallery() }
+        }
+    private var lastVisibilityRevision = library.permissions.currentVisibilityRevision()
+    private var syncJob: Job? = null
+    private val syncRequests = Channel<Unit>(Channel.CONFLATED)
+    private var pendingSweep = false
+    private var pendingQuarantine = false
 
     init {
-        reloadVisiblePage()
-        startObserving()
-    }
-
-    private fun startObserving() {
-        if (observerJob != null) return
-        observerJob = viewModelScope.launch {
-            library.observer.changes().collectLatest { signal ->
+        viewModelScope.launch {
+            while (isActive) {
+                syncRequests.receive()
+                val sweep = pendingSweep
+                pendingSweep = false
+                val job = launch { syncOnce(sweep) }
+                syncJob = job
+                job.join()
+                syncJob = null
                 val state = library.permissions.currentState()
-                handleVisibilityUpdate(
-                    nextPermissions = state.permissions,
-                    visibilityRevision = signal.visibilityRevision,
-                    triggerSync = state.permissions.hasAnyReadAccess,
-                    runIdentitySweep = signal.isDeleteHint || signal.requiresVolumeRefresh,
+                if (state.visibilityRevision != lastVisibilityRevision) {
+                    onAccess(state, sweep = true)
+                }
+            }
+        }
+        viewModelScope.launch {
+            library.observer.changes().collect { signal ->
+                onAccess(
+                    library.permissions.currentState(),
+                    sweep = signal.isDeleteHint || signal.requiresVolumeRefresh,
                 )
             }
         }
     }
 
-    fun onForegroundResume() {
-        val state = library.refreshOnForegroundResume()
-        viewModelScope.launch {
-            handleVisibilityUpdate(
-                nextPermissions = state.permissions,
-                visibilityRevision = state.visibilityRevision,
-                triggerSync = state.permissions.hasAnyReadAccess,
-                runIdentitySweep = false,
-            )
+    fun onForegroundResume() = onAccess(library.refreshOnForegroundResume(), sweep = true)
+
+    fun onPermissionResult() = onAccess(library.permissions.markVisibilityChanged(), sweep = true)
+
+    private fun onAccess(state: AccessStateSnapshot, sweep: Boolean) {
+        val next = state.permissions
+        val narrowed =
+            !next.hasAnyReadAccess ||
+                (permissions.images != next.images && next.images == MediaAccessLevel.DENIED) ||
+                (permissions.videos != next.videos && next.videos == MediaAccessLevel.DENIED) ||
+                (next.isPartialAccess && state.visibilityRevision != lastVisibilityRevision)
+        permissions = next
+        lastVisibilityRevision = state.visibilityRevision
+        if (narrowed) {
+            syncJob?.cancel()
+            pendingQuarantine = true
+            clearGallery()
+            library.clearCaches()
         }
+        syncNow(sweep)
     }
 
-    fun onPermissionResult() {
-        val state = library.permissions.markVisibilityChanged()
-        viewModelScope.launch {
-            handleVisibilityUpdate(
-                nextPermissions = state.permissions,
-                visibilityRevision = state.visibilityRevision,
-                triggerSync = state.permissions.hasAnyReadAccess,
-                runIdentitySweep = false,
-            )
-        }
+    private fun clearGallery() {
+        items = emptyList()
+        albums = emptyList()
+        nextCursor = null
     }
 
-    fun syncNow(forceFull: Boolean = false, runIdentitySweep: Boolean = false) {
-        if (isSyncing) return
-        viewModelScope.launch {
-            isSyncing = true
-            errorMessage = null
-            try {
-                lastSync =
-                    syncEngine.syncAllVolumes(
-                        forceFull = forceFull,
-                        runIdentitySweep = runIdentitySweep,
-                    )
-                reloadVisiblePage()
-            } catch (error: Exception) {
-                errorMessage = error.message ?: error.javaClass.simpleName
-            } finally {
-                isSyncing = false
+    fun syncNow(sweep: Boolean = true) {
+        pendingSweep = pendingSweep || sweep
+        syncRequests.trySend(Unit)
+    }
+
+    private suspend fun syncOnce(sweep: Boolean) {
+        val revision = lastVisibilityRevision
+        nextCursor = null
+        errorMessage = null
+        try {
+            if (pendingQuarantine) {
+                syncEngine.notifyPermissionNarrowedOrRevoked()
+                pendingQuarantine = false
             }
+            if (!permissions.hasAnyReadAccess) return
+            val metrics = syncEngine.syncAllVolumes(runIdentitySweep = sweep)
+            val (page, listedAlbums) =
+                withContext(Dispatchers.IO) {
+                    store.queryVisiblePage(null, null, 120u) to store.listAlbums(null)
+                }
+            if (library.permissions.currentVisibilityRevision() != revision) return
+            lastSync = metrics
+            items = page.items
+            nextCursor = page.nextCursor
+            albums = listedAlbums
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            pendingSweep = pendingSweep || sweep
+            errorMessage = error.message ?: error.javaClass.simpleName
         }
     }
 
-    fun loadMoreIfNeeded(currentItem: VisibleAsset) {
-        val cursor = nextCursor ?: return
-        if (items.lastOrNull()?.sourceId != currentItem.sourceId) return
-        viewModelScope.launch {
-            try {
-                val page =
-                    withContext(Dispatchers.IO) { store.queryVisiblePage(null, cursor, 120u) }
-                items = items + page.items
-                nextCursor = page.nextCursor
-            } catch (error: Exception) {
-                errorMessage = error.message ?: error.javaClass.simpleName
+    suspend fun loadMore(cursor: TimelineCursor) {
+        try {
+            val page = withContext(Dispatchers.IO) { store.queryVisiblePage(null, cursor, 120u) }
+            if (nextCursor != cursor) return
+            val state = library.permissions.currentState()
+            if (state.visibilityRevision != lastVisibilityRevision) {
+                onAccess(state, sweep = true)
+                return
             }
+            items = items + page.items
+            nextCursor = page.nextCursor
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            errorMessage = error.message ?: error.javaClass.simpleName
         }
     }
 
@@ -134,69 +168,27 @@ internal class LocalGalleryModel(
             if (!store.checkAssetVisible(asset.sourceId, asset.visibilityEpoch)) {
                 return@withContext null
             }
+            val version =
+                store.scopeState(asset.scopeKey)?.mediaStoreVersion ?: return@withContext null
             val deviceIdentity =
                 DeviceAssetIdentity(
                     volumeName = identity.volumeName,
                     mediaStoreId = identity.mediaStoreId,
                     generationAdded = identity.generationAdded,
+                    mediaStoreVersion = version,
                 )
-            val deviceAsset = library.reader.fetchAsset(deviceIdentity) ?: return@withContext null
-            val bitmap =
-                runCatching { library.thumbnails.loadThumbnail(deviceAsset, Size(250, 250)) }
-                    .getOrNull() ?: return@withContext null
-            if (!store.checkAssetVisible(asset.sourceId, asset.visibilityEpoch)) {
-                return@withContext null
-            }
-            bitmap
-        }
-    }
-
-    private fun reloadVisiblePage() {
-        viewModelScope.launch {
             try {
-                val (page, listedAlbums) =
-                    withContext(Dispatchers.IO) {
-                        store.queryVisiblePage(null, null, 120u) to store.listAlbums(null)
-                    }
-                items = page.items
-                nextCursor = page.nextCursor
-                albums = listedAlbums
-            } catch (error: Exception) {
-                errorMessage = error.message ?: error.javaClass.simpleName
+                val deviceAsset =
+                    library.reader.fetchAsset(
+                        deviceIdentity,
+                        includeTrashed = false,
+                        includePending = false,
+                    ) ?: return@withContext null
+                val bitmap = library.thumbnails.loadThumbnail(deviceAsset, Size(250, 250))
+                bitmap.takeIf { store.checkAssetVisible(asset.sourceId, asset.visibilityEpoch) }
+            } catch (_: DeviceMediaException) {
+                null
             }
-        }
-    }
-
-    private suspend fun handleVisibilityUpdate(
-        nextPermissions: MediaPermissions,
-        visibilityRevision: Long,
-        triggerSync: Boolean,
-        runIdentitySweep: Boolean,
-    ) {
-        val previous = permissions
-        val revisionChanged = visibilityRevision != lastObservedVisibilityRevision
-        val narrowed =
-            !nextPermissions.hasAnyReadAccess ||
-                (previous.images == MediaAccessLevel.FULL &&
-                    nextPermissions.images != MediaAccessLevel.FULL) ||
-                (previous.videos == MediaAccessLevel.FULL &&
-                    nextPermissions.videos != MediaAccessLevel.FULL) ||
-                (nextPermissions.isPartialAccess && revisionChanged)
-        permissions = nextPermissions
-        lastObservedVisibilityRevision = visibilityRevision
-
-        if (narrowed) {
-            syncEngine.notifyPermissionNarrowedOrRevoked()
-            items = emptyList()
-            albums = emptyList()
-            nextCursor = null
-        }
-        if (
-            triggerSync &&
-                nextPermissions.hasAnyReadAccess &&
-                (narrowed || previous != nextPermissions || revisionChanged || items.isNotEmpty())
-        ) {
-            syncNow(forceFull = narrowed, runIdentitySweep = runIdentitySweep)
         }
     }
 }

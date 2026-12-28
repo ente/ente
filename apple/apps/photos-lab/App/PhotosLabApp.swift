@@ -54,8 +54,8 @@ struct PhotosLabApp: App {
                 }
             }
             .task {
-                gallery.startObserving()
                 if account.snapshot == nil { await account.restore() }
+                _ = await gallery.library.staging.reclaimPriorRunsOnce()
             }
         }
     }

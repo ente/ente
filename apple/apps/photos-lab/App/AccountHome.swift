@@ -35,7 +35,7 @@ struct AccountHome: View {
         }
         .task {
             if gallery.readAccess.canRead && gallery.items.isEmpty && !gallery.isSyncing {
-                await gallery.syncNow(forceFull: false)
+                await gallery.syncNow()
             }
         }
         .sheet(
@@ -69,7 +69,7 @@ struct AccountHome: View {
                 .padding(.horizontal, EnteSpacing.xl)
             } else if gallery.readAccess.canRead {
                 ActionButton(Strings.syncPhotos, variant: .secondary) {
-                    Task { await gallery.syncNow(forceFull: false) }
+                    Task { await gallery.syncNow() }
                 }
                 .padding(.horizontal, EnteSpacing.xl)
             } else {

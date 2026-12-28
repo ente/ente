@@ -72,8 +72,13 @@ internal fun LocalGalleryGrid(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(gallery.items, key = { it.sourceId }) { asset ->
-                LaunchedEffect(asset.sourceId) { gallery.loadMoreIfNeeded(asset) }
+            val items = gallery.items
+            items(items, key = { it.sourceId }) { asset ->
+                if (asset.sourceId == items.last().sourceId) {
+                    gallery.nextCursor?.let { cursor ->
+                        LaunchedEffect(cursor) { gallery.loadMore(cursor) }
+                    }
+                }
                 LocalAssetTile(gallery, asset)
             }
         }
@@ -83,8 +88,11 @@ internal fun LocalGalleryGrid(
 @Composable
 private fun LocalAssetTile(gallery: LocalGalleryModel, asset: VisibleAsset) {
     val palette = LocalEntePalette.current
-    var bitmap by remember(asset.sourceId, asset.visibilityEpoch) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(asset.sourceId, asset.visibilityEpoch) {
+    var bitmap by
+        remember(asset.sourceId, asset.visibilityEpoch, asset.revisionStamp) {
+            mutableStateOf<Bitmap?>(null)
+        }
+    LaunchedEffect(asset.sourceId, asset.visibilityEpoch, asset.revisionStamp) {
         bitmap = gallery.loadVisibleThumbnail(asset)
     }
     Box(Modifier.aspectRatio(1f).background(palette.fill), contentAlignment = Alignment.BottomEnd) {

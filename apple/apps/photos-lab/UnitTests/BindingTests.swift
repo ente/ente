@@ -78,16 +78,17 @@ final class BindingTests: XCTestCase {
             package: "io.ente.photos",
             version: "0.1.0",
             passkeyRedirect: "ente-cli://passkey",
-            storage: InMemoryAccountStorage()
+            storage: EmptyAccountStorage()
         )
         let selected = try selectedLoginId(store: rustStore)
         XCTAssertNil(selected)
     }
 
-    private final class InMemoryAccountStorage: AccountStorage, @unchecked Sendable {
-        func read(item: AccountItem) throws -> Data? { nil }
-        func write(item: AccountItem, bytes: Data) throws {}
-        func remove(item: AccountItem) throws {}
+    private final class EmptyAccountStorage: AccountStorage {
+        func readVault() throws -> Data? { nil }
+        func readKey() throws -> Data? { nil }
+        func writeVault(bytes: Data) throws { XCTFail("Unexpected vault write") }
+        func writeKey(bytes: Data) throws { XCTFail("Unexpected key write") }
     }
 
     private func makeAsset(id: String, captureUs: Int64) -> ScannedAsset {

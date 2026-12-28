@@ -28,7 +28,7 @@ struct LocalGalleryGridView: View {
             }
         }
         .refreshable {
-            await gallery.syncNow(forceFull: false)
+            await gallery.syncNow()
         }
         .background(palette.background.ignoresSafeArea())
     }
@@ -107,11 +107,11 @@ private struct LocalAssetTile: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .task(id: "\(asset.sourceId)-\(asset.visibilityEpoch)-\(asset.revisionStamp ?? "")") {
+            guard !Task.isCancelled else { return }
+            image = nil
+            isCloudOnlyThumb = false
             guard case .photoKit(let localId) = asset.locator, gallery.isAssetStillVisible(asset)
-            else {
-                image = nil
-                return
-            }
+            else { return }
             let target = CGSize(width: 250, height: 250)
             if let stamp = asset.revisionStamp,
                 let cached = gallery.library.thumbnails.cachedThumbnail(
@@ -122,7 +122,6 @@ private struct LocalAssetTile: View {
                 )
             {
                 image = cached
-                isCloudOnlyThumb = false
                 return
             }
             do {
@@ -135,11 +134,9 @@ private struct LocalAssetTile: View {
                 )
                 guard !Task.isCancelled, gallery.isAssetStillVisible(asset) else { return }
                 image = res.image
-                isCloudOnlyThumb = false
-            } catch DeviceMediaError.networkRequired {
-                isCloudOnlyThumb = true
             } catch {
-                image = nil
+                guard !Task.isCancelled else { return }
+                if case DeviceMediaError.networkRequired = error { isCloudOnlyThumb = true }
             }
         }
     }

@@ -29,7 +29,7 @@ public class MediaScanner(
         volumeLocks.computeIfAbsent(volumeName) { Mutex() }
 
     public suspend fun inspectVolumes(
-        previousCheckpoints: Map<String, AndroidVolumeCheckpoint>,
+        previousCheckpoints: Map<String, AndroidVolumeCheckpoint?>,
         filter: MediaFilter = MediaFilter(),
     ): List<VolumeInspection> =
         withContext(ioDispatcher) {
@@ -114,6 +114,7 @@ public class MediaScanner(
         volumeName: String,
         pageSize: Int = DEFAULT_PAGE_SIZE,
         filter: MediaFilter = MediaFilter(),
+        expectedMediaStoreVersion: String? = null,
         onBatch: suspend (VolumeAssetBatch) -> Unit,
     ): VolumeFullScanOutcome =
         withContext(ioDispatcher) {
@@ -135,6 +136,14 @@ public class MediaScanner(
                             scanId,
                             VolumeResetReason.MEDIA_STORE_VERSION_UNAVAILABLE,
                         )
+                if (
+                    expectedMediaStoreVersion != null && startVersion != expectedMediaStoreVersion
+                ) {
+                    return@withLock VolumeFullScanOutcome.Invalidated(
+                        scanId,
+                        VolumeResetReason.MEDIA_STORE_VERSION_CHANGED,
+                    )
+                }
                 val generationWatermark =
                     reader.mediaStoreGeneration(volumeName)
                         ?: return@withLock VolumeFullScanOutcome.Invalidated(
