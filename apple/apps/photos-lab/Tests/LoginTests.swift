@@ -150,6 +150,8 @@ final class LoginTests: XCTestCase {
     }
 
     private func waitForAccount(_ email: String) {
-        XCTAssertTrue(app.staticTexts["Signed in as \(email)"].waitForExistence(timeout: 120))
+        let account = app.buttons.matching(
+            NSPredicate(format: "label == 'Accounts' AND value == %@", email))
+        XCTAssertTrue(account.firstMatch.waitForExistence(timeout: 120))
     }
 }
