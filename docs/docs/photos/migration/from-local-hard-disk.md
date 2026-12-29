@@ -11,9 +11,6 @@ Use the Ente desktop app to upload photos and videos from your computer or an ex
 
 1. Download and install the [Ente desktop app](https://ente.com/download/desktop), then sign in.
 2. Click **Upload** and select **Files** or **Folder**. You can also drag and drop files or folders into the app window.
-
-    ![Upload dialog on Ente Photos desktop with Files, Folder, and Google takeout](from-google-photos/google-takeout.png)
-
 3. Choose an album. For folders, choose one album or a separate album for each folder.
 4. Review the media and album counts, then click **Start upload**.
 
