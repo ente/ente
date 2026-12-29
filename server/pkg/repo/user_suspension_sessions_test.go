@@ -37,7 +37,7 @@ func TestAccountSuspensionRevokesSpaceAndCastSessions(t *testing.T) {
 	}
 	code, err := castSessions.AddCode(ctx, "public-key", nil, "127.0.0.1", "new-device")
 	require.NoError(t, err)
-	require.NoError(t, r.AddToken(userID, ente.Photos, "bootstrap", "", ""))
+	require.NoError(t, r.AddToken(userID, ente.Space, "bootstrap", "", ""))
 	bootstrapHash := auth.HashToken("bootstrap")
 	newHash := auth.HashToken("new-session")
 	_, err = r.SetUserSuspended(ctx, userID, true)
@@ -60,7 +60,7 @@ func TestAccountSuspensionRevokesSpaceAndCastSessions(t *testing.T) {
 	require.Equal(t, otherID, casterID)
 	_, err = r.SetUserSuspended(ctx, userID, false)
 	require.NoError(t, err)
-	require.NoError(t, r.AddToken(userID, ente.Photos, "fresh-bootstrap", "", ""))
+	require.NoError(t, r.AddToken(userID, ente.Space, "fresh-bootstrap", "", ""))
 	freshHash := auth.HashToken("fresh-bootstrap")
 	require.NoError(t, spaceSessions.ExchangeBrowserSession(ctx, freshHash[:], newHash[:], userID, "wrap-key", expiresAt))
 	_, err = spaceSessions.GetBrowserSession(ctx, newHash[:])
@@ -82,7 +82,7 @@ func TestSpaceAndCastSessionCreationWaitsForSuspension(t *testing.T) {
 	for _, kind := range []string{"space", "space-exchange", "cast"} {
 		t.Run(kind, func(t *testing.T) {
 			userID := testutil.InsertUser(t, db, testutil.UserFixture{Email: kind + "-race@example.com", CreationTime: 1})
-			require.NoError(t, (&repo.UserAuthRepository{DB: db}).AddToken(userID, ente.Photos, kind, "", ""))
+			require.NoError(t, (&repo.UserAuthRepository{DB: db}).AddToken(userID, ente.Space, kind, "", ""))
 			bootstrapHash := auth.HashToken(kind)
 			sessionHash := auth.HashToken(kind + "-session")
 			code, err := castSessions.AddCode(ctx, "public-key", nil, "127.0.0.1", "device")

@@ -568,24 +568,39 @@ func TestGetBrowserSessionRejectsDeletedUser(t *testing.T) {
 	require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
+func insertExchangeToken(t *testing.T, module *Module, userID int64, app ente.App) []byte {
+	t.Helper()
+	tokenHash := sha256.Sum256([]byte("browser-session-exchange-token"))
+	_, err := module.Sessions.DB.Exec(`
+		INSERT INTO tokens (user_id, token_hash, creation_time, app)
+		VALUES ($1, $2, $3, $4)
+	`, userID, tokenHash[:], timeutil.Microseconds(), app)
+	require.NoError(t, err)
+	return tokenHash[:]
+}
+
+func TestExchangeBrowserSessionRejectsPhotosToken(t *testing.T) {
+	module := newSpaceTestModule(t)
+	userID := insertSpaceUser(t, module, "photos-token@example.com", "photos-public")
+	authTokenHash := insertExchangeToken(t, module, userID, ente.Photos)
+
+	err := module.Sessions.ExchangeBrowserSession(context.Background(), authTokenHash, []byte("session"), userID, "wrap-key", timeutil.NDaysFromNow(1))
+	require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
+	require.Equal(t, int64(1), countSpaceRows(t, module, `SELECT COUNT(*) FROM tokens WHERE token_hash = $1 AND NOT is_deleted`, authTokenHash))
+}
+
 func TestExchangeBrowserSessionConsumesTokenOnce(t *testing.T) {
 	ctx := context.Background()
 	module := newSpaceTestModule(t)
 	userID := insertSpaceUser(t, module, "browser-session-exchange@example.com", "browser-session-exchange-public")
-	authToken := "browser-session-exchange-token"
-	authTokenHash := sha256.Sum256([]byte(authToken))
-	_, err := module.Sessions.DB.Exec(`
-		INSERT INTO tokens (user_id, token, creation_time, app)
-		VALUES ($1, $2, $3, 'photos')
-	`, userID, authToken, timeutil.Microseconds())
-	require.NoError(t, err)
+	authTokenHash := insertExchangeToken(t, module, userID, ente.Space)
 
 	start := make(chan struct{})
 	errs := make(chan error, 2)
 	for _, tokenHash := range [][]byte{[]byte("first-space-token-hash"), []byte("second-space-token-hash")} {
 		go func(tokenHash []byte) {
 			<-start
-			errs <- module.Sessions.ExchangeBrowserSession(ctx, authTokenHash[:], tokenHash, userID, "session-wrap-key", timeutil.NDaysFromNow(1))
+			errs <- module.Sessions.ExchangeBrowserSession(ctx, authTokenHash, tokenHash, userID, "session-wrap-key", timeutil.NDaysFromNow(1))
 		}(tokenHash)
 	}
 	close(start)
@@ -610,20 +625,14 @@ func TestExchangeBrowserSessionKeepsTokenWhenSessionCreationFails(t *testing.T) 
 	ctx := context.Background()
 	module := newSpaceTestModule(t)
 	userID := insertSpaceUser(t, module, "browser-session-rollback@example.com", "browser-session-rollback-public")
-	authToken := "browser-session-rollback-token"
-	authTokenHash := sha256.Sum256([]byte(authToken))
+	authTokenHash := insertExchangeToken(t, module, userID, ente.Space)
 	tokenHash := []byte("duplicate-space-token-hash")
-	_, err := module.Sessions.DB.Exec(`
-		INSERT INTO tokens (user_id, token, creation_time, app)
-		VALUES ($1, $2, $3, 'photos')
-	`, userID, authToken, timeutil.Microseconds())
-	require.NoError(t, err)
 	require.NoError(t, module.Sessions.CreateBrowserSession(ctx, tokenHash, userID, "existing-wrap-key", timeutil.NDaysFromNow(1)))
 
-	err = module.Sessions.ExchangeBrowserSession(ctx, authTokenHash[:], tokenHash, userID, "new-wrap-key", timeutil.NDaysFromNow(1))
+	err := module.Sessions.ExchangeBrowserSession(ctx, authTokenHash, tokenHash, userID, "new-wrap-key", timeutil.NDaysFromNow(1))
 	require.Error(t, err)
 	var isDeleted bool
-	require.NoError(t, module.Sessions.DB.QueryRow(`SELECT is_deleted FROM tokens WHERE token_hash = $1`, authTokenHash[:]).Scan(&isDeleted))
+	require.NoError(t, module.Sessions.DB.QueryRow(`SELECT is_deleted FROM tokens WHERE token_hash = $1`, authTokenHash).Scan(&isDeleted))
 	require.False(t, isDeleted)
 }
 

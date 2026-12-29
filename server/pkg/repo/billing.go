@@ -78,7 +78,15 @@ func (repo *BillingRepository) UpdateTransactionIDOnDeletion(userID int64) error
 
 func (repo *BillingRepository) ReplaceSubscription(subscriptionID int64, s ente.Subscription) error {
 	_, err := repo.DB.Exec(`UPDATE subscriptions
-		SET storage = $2, original_transaction_id = $3, expiry_time = $4, product_id = $5, payment_provider = $6, attributes = $7, upgraded_at = $8
+		SET storage = $2, original_transaction_id = $3, expiry_time = $4, product_id = $5, payment_provider = $6, attributes = $7,
+			upgraded_at = CASE
+				WHEN $8::bigint = 0 AND payment_provider IN ('stripe', 'appstore', 'playstore')
+					AND $5 <> 'free'
+					AND payment_provider = $6 AND original_transaction_id = $3
+					AND original_transaction_id NOT IN ('', 'none')
+				THEN upgraded_at
+				ELSE $8
+			END
 		WHERE subscription_id = $1`,
 		subscriptionID, s.Storage, s.OriginalTransactionID, s.ExpiryTime, s.ProductID, s.PaymentProvider, s.Attributes, s.UpgradedAt)
 	if err == nil {

@@ -92,8 +92,19 @@ export const PlacesList = ({
                 <Typography sx={placeNameSx}>{t("your_map")}</Typography>
             </ListItemButton>
             {!currentResult ? (
-                <Stack role="status" aria-label={t("loading")} sx={{ p: 2 }}>
-                    <ActivityIndicator />
+                <Stack
+                    role="status"
+                    sx={{
+                        flex: 1,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        textAlign: "center",
+                        p: 2,
+                    }}
+                >
+                    <ActivityIndicator>
+                        {t("grouping_photos_locally")}
+                    </ActivityIndicator>
                 </Stack>
             ) : !currentResult.groups ? (
                 <Typography role="alert">{t("generic_error_retry")}</Typography>

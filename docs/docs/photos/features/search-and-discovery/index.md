@@ -151,13 +151,17 @@ After enabling, the app will download and index your photos locally. This is fas
 
 Ente automatically creates collections of photos from past years on the same date, helping you rediscover memories.
 
-![Home gallery with Memories strip on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-home-populated.png){width=320px}
+Memories can also include **Then & now**, which pairs two photos of the same place taken years apart, **Year in a flash** (shown as, for example, **2025 in a flash**), a look back over a past year, and **One day**, photos from a single day.
+
+![Home gallery with Memories strip on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-home-memories-v1373.png){width=320px}
 
 To share items from a memory on mobile:
 
 1. Open the memory and tap the share action.
-2. Select the photos and videos you want to include. You can use **Select all**, or tap the selected count to clear the selection.
-3. Tap **Share memory** to create a link containing only the selected items. To send the selected original files instead, tap **Share items**.
+2. All items in the memory start selected. Tap items to leave them out, tap the selected count to clear the selection, or use **Select all** to select everything again.
+3. Tap **Share private link** to create a link containing only the selected items. Under **or share**, tap **Originals** to send the selected original files, or **Video** to share the selected items as a video.
+
+![Share memory sheet with all items selected, Share private link, and Originals and Video below on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-memory-share-v1373.png){width=320px}
 
 ### Memory Lane
 
