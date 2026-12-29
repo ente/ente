@@ -430,20 +430,6 @@ pub fn arrange_book(
     .into_js()?)
 }
 
-#[wasm_bindgen(js_name=arrangeInterior)]
-pub fn arrange_interior(
-    input: <Photos as Tsify>::JsType,
-    per_page: Option<usize>,
-    fixed_pages: usize,
-) -> Result<<Pages as Tsify>::JsType, JsValue> {
-    Ok(Pages::from(layout::arrange_interior(
-        &photos(input)?,
-        per_page,
-        fixed_pages,
-    ))
-    .into_js()?)
-}
-
 #[wasm_bindgen(js_name=layoutPages)]
 pub fn layout_pages(
     input: <Photos as Tsify>::JsType,

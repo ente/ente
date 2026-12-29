@@ -11,7 +11,6 @@ export type {
 export const {
     albumEntry,
     arrangeBook,
-    arrangeInterior,
     bookFormat,
     bookMargins,
     chooseBestVariantKey,
