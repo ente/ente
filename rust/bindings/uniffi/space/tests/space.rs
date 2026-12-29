@@ -302,8 +302,50 @@ async fn share(museum: &Museum) -> TestResult {
     let received = a.messages(b_id.clone(), None).await?.messages.remove(0);
     assert_eq!(received.id, reply.id);
     assert_eq!(received.quote.unwrap().picture, Some(cover.clone()));
-    a.love(received.id, true).await?;
-    assert!(b.messages(a_id.clone(), None).await?.messages[0].loved);
+    a.react(b_id.clone(), received.id.clone(), Some("👍".into()))
+        .await?;
+    assert_eq!(
+        b.messages(a_id.clone(), None)
+            .await?
+            .messages
+            .iter()
+            .find(|message| message.id == reply.id)
+            .unwrap()
+            .reaction
+            .as_deref(),
+        Some("👍")
+    );
+    assert_eq!(
+        b.people().await?.friends[0]
+            .last
+            .as_ref()
+            .and_then(|last| last.reaction.as_deref()),
+        Some("👍")
+    );
+    a.react(b_id.clone(), received.id.clone(), Some("❤️".into()))
+        .await?;
+    assert_eq!(
+        b.messages(a_id.clone(), None)
+            .await?
+            .messages
+            .iter()
+            .find(|message| message.id == reply.id)
+            .unwrap()
+            .reaction
+            .as_deref(),
+        Some("❤️")
+    );
+    a.react(b_id.clone(), received.id, None).await?;
+    assert!(
+        b.messages(a_id.clone(), None)
+            .await?
+            .messages
+            .iter()
+            .find(|message| message.id == reply.id)
+            .unwrap()
+            .reaction
+            .is_none()
+    );
     a.send_message(b_id.clone(), "Thanks".into()).await?;
     b.mark_read(a_id.clone()).await?;
     b.poke(a_id.clone()).await?;
@@ -313,6 +355,22 @@ async fn share(museum: &Museum) -> TestResult {
     assert!(a.cached_feed().unwrap().is_empty());
     assert!(matches!(
         a.picture(cover.clone()).await,
+        Err(SpaceError::Invalid)
+    ));
+    let reloaded = b.messages(a_id.clone(), None).await?.messages;
+    assert_eq!(
+        reloaded
+            .iter()
+            .find(|message| message.id == reply.id)
+            .unwrap()
+            .quote
+            .as_ref()
+            .unwrap()
+            .picture,
+        None
+    );
+    assert!(matches!(
+        b.picture(cover.clone()).await,
         Err(SpaceError::Invalid)
     ));
     assert!(matches!(
@@ -325,10 +383,13 @@ async fn share(museum: &Museum) -> TestResult {
     let b_post = b
         .publish(vec![photo()], Some("Heron".into()), "heron-post".into())
         .await?;
+    let b_cover = b_post.photos[0].picture.clone();
     assert_eq!(a.feed(None).await?.posts[0].id, b_post.id);
+    assert_eq!(a.picture(b_cover.clone()).await?, photo().bytes);
     a.unfriend(b_id).await?;
     assert!(a.cached_people().unwrap().friends.is_empty());
     assert!(a.cached_feed().unwrap().is_empty());
+    assert!(matches!(a.picture(b_cover).await, Err(SpaceError::Invalid)));
     assert!(b.people().await?.friends.is_empty());
     device.logins.logout(heron)?.unwrap().revoke().await?;
     assert!(matches!(b.space().await, Err(SpaceError::SignedOut)));

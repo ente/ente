@@ -339,10 +339,48 @@ impl AccountSpaceCtx {
         let post = self
             .get_post_raw(space_id, post_id, viewer_space_id)
             .await?;
-        self.open_single_post(post, viewer_space_id).await
+        self.open_single_post_retrying_shares(post, viewer_space_id)
+            .await
     }
 
-    async fn open_single_post(
+    pub async fn get_post_checked(
+        &self,
+        space_id: &str,
+        post_id: i64,
+        viewer_space_id: Option<&str>,
+    ) -> Result<Option<Post>> {
+        let post = match self.get_post_raw(space_id, post_id, viewer_space_id).await {
+            Ok(post) => post,
+            Err(Error::ProfileNotFound) => return Ok(None),
+            Err(Error::Http(err)) if matches!(err.status_code(), Some(403 | 404)) => {
+                return Ok(None);
+            }
+            Err(err) => return Err(err),
+        };
+        self.open_single_post_retrying_shares(post, viewer_space_id)
+            .await
+            .map(Some)
+    }
+
+    pub(super) async fn open_single_post_retrying_shares(
+        &self,
+        post: PostResponse,
+        viewer_space_id: Option<&str>,
+    ) -> Result<Post> {
+        match self.open_single_post(post.clone(), viewer_space_id).await {
+            Err(Error::NotShared) => {
+                let Some(viewer) = viewer_space_id.filter(|value| !value.trim().is_empty()) else {
+                    return Err(Error::NotShared);
+                };
+                self.clear_friend_share_cache()?;
+                self.list_decrypted_friend_shares_cached(viewer).await?;
+                self.open_single_post(post, viewer_space_id).await
+            }
+            result => result,
+        }
+    }
+
+    pub(super) async fn open_single_post(
         &self,
         post: PostResponse,
         viewer_space_id: Option<&str>,

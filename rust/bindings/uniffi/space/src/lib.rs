@@ -105,7 +105,7 @@ pub struct Friend {
 pub struct LastMessage {
     pub text: Option<String>,
     pub mine: bool,
-    pub heart: bool,
+    pub reaction: Option<String>,
     pub created_at_ms: i64,
 }
 
@@ -149,7 +149,7 @@ pub struct Message {
     pub mine: bool,
     pub text: String,
     pub quote: Option<Quote>,
-    pub loved: bool,
+    pub reaction: Option<String>,
     pub created_at_ms: i64,
 }
 
@@ -393,8 +393,13 @@ impl SpaceLogin {
             .await
     }
 
-    pub async fn love(&self, message: String, love: bool) -> Result<(), SpaceError> {
-        self.0.love(&message, love).await
+    pub async fn react(
+        &self,
+        friend: String,
+        message: String,
+        emoji: Option<String>,
+    ) -> Result<(), SpaceError> {
+        self.0.react(&friend, &message, emoji.as_deref()).await
     }
 
     pub async fn picture(&self, id: String) -> Result<Vec<u8>, SpaceError> {
