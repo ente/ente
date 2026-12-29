@@ -1,5 +1,10 @@
 import SwiftUI
 
+private struct ReadMarker: Equatable {
+    let latestIncomingID: String?
+    let reactedOutgoing: [String]
+}
+
 struct ChatScreen: View {
     let model: SpaceModel
     let friendID: String
@@ -32,7 +37,11 @@ struct ChatScreen: View {
 
     private func thread(_ friend: Person) -> some View {
         let messages = model.messages(friendID)
-        let received = messages.count { !$0.mine || $0.loved }
+        let readMarker = ReadMarker(
+            latestIncomingID: messages.last(where: { !$0.mine })?.id,
+            reactedOutgoing: messages.compactMap { message in
+                message.mine ? message.reaction.map { "\(message.id):\($0)" } : nil
+            })
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Gap.xs) {
@@ -92,7 +101,7 @@ struct ChatScreen: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: received) { if isActive { model.markRead(friendID) } }
+            .onChange(of: readMarker) { if isActive { model.markRead(friendID) } }
             .onChange(of: messages.last?.id) { before, now in
                 guard before != nil, let now else { return }
                 withAnimation(.lively) { proxy.scrollTo(now, anchor: .bottom) }
@@ -227,20 +236,30 @@ private struct ChatBubble: View {
                     in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
                 )
                 .overlay(alignment: mine ? .bottomLeading : .bottomTrailing) {
-                    if message.loved {
-                        Image(systemName: "heart.fill")
-                            .font(.caption.bold())
-                            .foregroundStyle(Ink.ember)
-                            .padding(Gap.xs)
-                            .background(Ink.raised, in: Circle())
-                            .offset(x: mine ? -8 : 8, y: 8)
+                    if let reaction = message.reaction {
+                        Group {
+                            if reaction == "❤️" {
+                                Image(systemName: "heart.fill")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(Ink.ember)
+                                    .padding(Gap.xs)
+                            } else {
+                                Text(reaction)
+                                    .font(.caption)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                            }
+                        }
+                        .background(Ink.raised, in: Circle())
+                        .offset(x: mine ? -8 : 8, y: 8)
                     }
                 }
                 .onTapGesture(count: 2) { love?() }
                 .accessibilityActions {
                     if let love {
                         Button(
-                            message.loved ? Strings.removeHeart : Strings.leaveHeart, action: love)
+                            message.reaction == "❤️" ? Strings.removeHeart : Strings.leaveHeart,
+                            action: love)
                     }
                 }
         }

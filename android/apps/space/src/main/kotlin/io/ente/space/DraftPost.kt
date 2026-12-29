@@ -73,16 +73,17 @@ internal class DraftPost(
         prepare(id)
     }
 
-    fun edit(id: String, cover: NewPhoto, edit: ClipEdit) {
+    fun edit(id: String, edit: ClipEdit) {
+        val index = photos.indexOf(id)
+        if (index < 0) return
         val before = clips.remove(id) ?: return
         val isCut = before.exportedMs != null && before.edit.cutsLike(edit)
         val clip = DraftClip(before.source, edit, if (isCut) before.file else newFile())
         before.job?.cancel()
         if (isCut) clip.exportedMs = before.exportedMs else before.file.delete()
-        val next = pick(cover)
+        val next = model.rekeyPick(id) ?: return
         clips[next] = clip
-        photos[photos.indexOf(id)] = next
-        model.dropPicks(listOf(id))
+        photos[index] = next
         prepare(next)
     }
 

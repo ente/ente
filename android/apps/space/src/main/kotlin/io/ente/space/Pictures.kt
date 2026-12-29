@@ -3,7 +3,10 @@ package io.ente.space
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
@@ -29,6 +32,8 @@ class Pictures internal constructor(private val model: SpaceModel) {
     private val aspects = mutableStateMapOf<String, Float>()
     private val gone = mutableSetOf<String>()
     private val placeholders = mutableMapOf<String, ImageBitmap?>()
+    private var invalidations by mutableIntStateOf(0)
+    private var generation = 0
     private val cache =
         object : LruCache<String, DecodedPicture>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
             override fun sizeOf(id: String, picture: DecodedPicture) =
@@ -53,7 +58,7 @@ class Pictures internal constructor(private val model: SpaceModel) {
         }
 
     val round
-        get() = model.refreshes
+        get() = model.refreshes + invalidations
 
     fun isGone(id: String): Boolean = id in gone
 
@@ -61,20 +66,21 @@ class Pictures internal constructor(private val model: SpaceModel) {
 
     suspend fun load(id: String, box: IntSize): ImageBitmap? {
         if (!covers(id, box)) {
+            val gen = generation
             gone -= id
             val picture =
                 try {
                     val bytes = fetch(id)
                     withContext(Dispatchers.Default) { decode(bytes, box) }
                 } catch (_: SpaceException.NotFound) {
-                    gone += id
+                    if (gen == generation) gone += id
                     null
                 } catch (_: SpaceException) {
                     null
                 } catch (_: IOException) {
                     null
                 }
-            if (picture != null) {
+            if (picture != null && gen == generation) {
                 cache.put(id, picture)
                 aspects[id] = picture.image.width.toFloat() / picture.image.height
             }
@@ -82,12 +88,26 @@ class Pictures internal constructor(private val model: SpaceModel) {
         return cached(id)
     }
 
-    fun clear() {
+    fun evict(id: String) {
+        generation += 1
+        invalidations += 1
+        fetches.remove(id)?.cancel()
+        cache.remove(id)
+        placeholders.remove(id)
+    }
+
+    fun evictDecoded() {
+        generation += 1
+        invalidations += 1
         scope.coroutineContext.cancelChildren()
         fetches.clear()
         cache.evictAll()
-        aspects.clear()
         placeholders.clear()
+    }
+
+    fun clear() {
+        evictDecoded()
+        aspects.clear()
         gone.clear()
     }
 

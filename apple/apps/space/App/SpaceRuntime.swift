@@ -297,7 +297,7 @@ final class SpaceRuntime {
     }
 
     private func goHome(_ login: SpaceLogin, as space: Person) async {
-        await model.attach(login, runtime: self)
+        await model.attach(login, as: space, runtime: self)
         guard self.login === login else { return }
         show(space)
         stage = .home

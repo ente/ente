@@ -108,7 +108,9 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
     val load = model.messagesLoad(friend.id)
     val messages = model.messages(friend.id)
     val (theirs, mine) = messages.partition { !it.mine }
-    val news = theirs.lastOrNull()?.let(model::messageKey) to mine.count { it.loved }
+    val news =
+        theirs.lastOrNull()?.let(model::messageKey) to
+            mine.mapNotNull { message -> message.reaction?.let { "${message.id}:$it" } }
     val place = nav.chat(friend.id)
 
     LaunchedEffect(friend.id) {
@@ -327,15 +329,16 @@ private fun ChatMessage(
     modifier: Modifier = Modifier,
     quote: @Composable () -> Unit,
 ) {
-    val hearted = message.loved
+    val reaction = message.reaction
+    val reacted = reaction != null
     val heart by rememberUpdatedState(onHeart)
-    val heartLabel = if (hearted) Strings.chatRemoveHeart else Strings.chatHeart
+    val heartLabel = if (reaction == "❤️") Strings.chatRemoveHeart else Strings.chatHeart
     val said =
         if (message.mine) Strings.friendsYouSaid(message.text)
         else Strings.chatSaid(sender, message.text)
 
     Column(
-        modifier.fillMaxWidth().padding(bottom = if (hearted) Gap.md else 0.dp),
+        modifier.fillMaxWidth().padding(bottom = if (reacted) Gap.md else 0.dp),
         horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
     ) {
         quote()
@@ -366,7 +369,7 @@ private fun ChatMessage(
                         .padding(horizontal = Gap.lg, vertical = Gap.sm),
                 style = SpaceType.prose,
             )
-            if (hearted) {
+            if (reaction == "❤️") {
                 Icon(
                     Icons.Rounded.Favorite,
                     contentDescription = Strings.chatHearted,
@@ -377,6 +380,16 @@ private fun ChatMessage(
                             .background(Ink.canvas)
                             .padding(Gap.xs),
                     tint = Ink.ember,
+                )
+            } else if (reaction != null) {
+                Text(
+                    reaction,
+                    fontSize = 12.sp,
+                    modifier =
+                        Modifier.offset(x = if (message.mine) (-8).dp else 8.dp, y = 9.dp)
+                            .clip(CircleShape)
+                            .background(Ink.canvas)
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
                 )
             }
         }

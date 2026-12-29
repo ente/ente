@@ -34,6 +34,7 @@ struct PostDetail: View {
             }
         }
         .background((immersed ? Color.black : Ink.canvas).ignoresSafeArea())
+        .overlay(alignment: .top) { ToastLayer() }
     }
 
     private func content(_ post: Post) -> some View {

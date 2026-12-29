@@ -111,6 +111,8 @@ internal object Strings {
 
     fun friendsLoved(text: String) = "Loved “$text”"
 
+    fun friendsReacted(emoji: String, text: String) = "Reacted $emoji to “$text”"
+
     const val friendsNewActivity = "New activity"
 
     fun friendsNotReady(username: String) = "Ask @$username to open Space, then try again."
@@ -133,6 +135,8 @@ internal object Strings {
     const val friendsWidgetChoose = "Choose friends for your home screen"
 
     fun friendsYouLoved(text: String) = "You loved “$text”"
+
+    fun friendsYouReacted(emoji: String, text: String) = "You reacted $emoji to “$text”"
 
     fun friendsYouSaid(text: String) = "You: $text"
 

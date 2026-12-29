@@ -296,13 +296,16 @@ private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPok
     val last = entry.last
     val text = last?.text.orEmpty()
     val latest = model.posts.firstOrNull { it.author.id == person.id && it.isShowable }
+    val reaction = last?.reaction
     val line =
         when {
             welcomed -> Strings.friendsWelcome
             last == null && entry.unread -> Strings.friendsNewActivity
             last == null -> Strings.friendsSayHello
-            last.heart && last.mine -> Strings.friendsLoved(text)
-            last.heart -> Strings.friendsYouLoved(text)
+            reaction == "❤️" && last.mine -> Strings.friendsYouLoved(text)
+            reaction == "❤️" -> Strings.friendsLoved(text)
+            reaction != null && last.mine -> Strings.friendsYouReacted(reaction, text)
+            reaction != null -> Strings.friendsReacted(reaction, text)
             last.mine -> Strings.friendsYouSaid(text)
             else -> text
         }

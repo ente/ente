@@ -162,9 +162,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
         scope.launch {
             val edit = edited(clip.source, clip.edit)
             if (edit == null || edit == clip.edit) return@launch
-            val cover = media.frame(clip.source, edit.coverMs)
-            if (cover == null) nav.say(Strings.clipUnreadable, Ink.ember)
-            else draft.edit(id, cover, edit)
+            draft.edit(id, edit)
         }
     }
 

@@ -125,7 +125,7 @@ final class SpaceWidgetSync {
         newest: [Post], friends: [Friend], me: Person, hasReadFeed: Bool, checksKept: Bool,
         fetchPost: @escaping @MainActor (Int64, String) async throws -> Post,
         jpeg: @escaping @MainActor (String, CGFloat) async throws -> Data?,
-        notePictures: @escaping @MainActor (Post) -> Void
+        onKept: @escaping @MainActor (Int64, Post?) -> Void
     ) {
         guard !settings.ids.isEmpty else { return revoke() }
         if let shown = settings.record?.published, shown.authorID != nil,
@@ -154,7 +154,7 @@ final class SpaceWidgetSync {
             } catch { return }
             guard !Task.isCancelled else { return }
             if post?.isShowable != true { post = nil }
-            if let post { notePictures(post) }
+            onKept(postID, post)
             kept = post
             let next = record(of: post, friends: friends, me: me)
             if isDue(next, after: wanted) {

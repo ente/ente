@@ -97,8 +97,12 @@ final class SpaceModel {
     @ObservationIgnored private var pagedThreads: Set<String> = []
     @ObservationIgnored private var link: URL?
     @ObservationIgnored private var linkFetch: Task<Void, Never>?
+    private struct WantedReaction: Equatable {
+        var emoji: String?
+    }
+
     @ObservationIgnored private var wantedLikes: [Int64: Bool] = [:]
-    @ObservationIgnored private var wantedHearts: [String: Bool] = [:]
+    @ObservationIgnored private var wantedReactions: [String: WantedReaction] = [:]
 
     var hasMore: Bool { feed.next != nil }
     var feedFailed: Bool { failed.contains(.feed) }
@@ -108,9 +112,10 @@ final class SpaceModel {
     var unreadCount: Int { friends.count { $0.unread } }
     var widgetIDs: Set<String> { widgetSync.ids }
 
-    func attach(_ login: SpaceLogin, runtime: SpaceRuntime) async {
+    func attach(_ login: SpaceLogin, as person: Person, runtime: SpaceRuntime) async {
         self.login = login
         self.runtime = runtime
+        self.me = person
         pictures.attach { [weak self] id in
             guard let self else { throw CancellationError() }
             return try await self.call { try await $0.picture(id: id) }
@@ -163,7 +168,7 @@ final class SpaceModel {
         paging = []
         pagedThreads = []
         wantedLikes = [:]
-        wantedHearts = [:]
+        wantedReactions = [:]
         link = nil
         linkFetch?.cancel()
         phase = .opening
@@ -318,11 +323,11 @@ final class SpaceModel {
 
     private func showThread(_ thread: Messages, with friendID: String) {
         let incoming = thread.messages.map { message -> Message in
-            guard let loved = wantedHearts[message.id], loved != message.loved else {
+            guard let wanted = wantedReactions[message.id] else {
                 return message
             }
             var copy = message
-            copy.loved = loved
+            copy.reaction = wanted.emoji
             return copy
         }
         let known = messages(friendID)
@@ -338,12 +343,16 @@ final class SpaceModel {
     }
 
     private func showPeople(_ people: People) {
+        let removedFriends = friends.contains { old in
+            !people.friends.contains { $0.id == old.id }
+        }
         friends = people.friends
         requests = people.requests
         sent = people.sent
         let allowed = Set(people.friends.map(\.id)).union([me.id])
         feed.posts.removeAll { !allowed.contains($0.author.id) }
         visits = visits.filter { allowed.contains($0.value.author.id) }
+        if removedFriends { pictures.evictDecoded() }
         widgetSync.prune(to: friends)
         settle(.people)
     }
@@ -389,7 +398,7 @@ final class SpaceModel {
         return (listed + own.posts.filter { !ids.contains($0.id) }).filter(\.isShowable).newestFirst
     }
 
-    func loadOwnPosts() async { try? await reload(.own) }
+    func loadOwnPosts() async { await load(.own) }
 
     func loadMoreOwnPosts() async {
         guard let login, let cursor = own.next, let turn = reads[.own],
@@ -553,8 +562,9 @@ final class SpaceModel {
         own.posts.removeAll { $0.id == postID }
         visits[postID] = nil
         let discussion = discussions.removeValue(forKey: postID)
-        return mutate(.feed, .own, failing: Strings.couldntDeletePost) {
-            try await $0.deletePost(post: postID)
+        return mutate(.feed, .own, failing: Strings.couldntDeletePost) { [self] login in
+            try await login.deletePost(post: postID)
+            pictures.evictDecoded()
         } undo: { [self] in
             if isListed { feed.posts = (feed.posts + [post]).newestFirst }
             if isOwn { own.posts = (own.posts + [post]).newestFirst }
@@ -585,13 +595,8 @@ final class SpaceModel {
         discussions[postID, default: []].append(comment)
         return mutate(.comments(postID), failing: Strings.couldntPostComment) {
             [self] login in
-            do {
-                try await login.addComment(
-                    author: post.author.id, post: postID, id: commentID, text: text)
-            } catch {
-                let current = try await login.comments(author: post.author.id, post: postID)
-                guard current.contains(where: { $0.id == commentID }) else { throw error }
-            }
+            try await login.addComment(
+                author: post.author.id, post: postID, id: commentID, text: text)
             sendingComments.remove(commentID)
         } undo: { [self] in
             sendingComments.remove(commentID)
@@ -668,7 +673,7 @@ final class SpaceModel {
         let localID = UUID().uuidString
         let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
         let message = Message(
-            id: localID, mine: true, text: text, quote: quote, loved: false, createdAtMs: nowMs)
+            id: localID, mine: true, text: text, quote: quote, reaction: nil, createdAtMs: nowMs)
         let wasLoaded = conversations[friendID] != nil
         conversations[friendID, default: []].append(message)
         reconcileLast(friendID)
@@ -700,30 +705,40 @@ final class SpaceModel {
         guard let message = messages(friendID).first(where: { $0.id == messageID }), !message.mine
         else { return nil }
         let previousLast = last(friendID)
-        return toggle(
-            in: \.wantedHearts, id: messageID, from: message.loved,
-            parts: [.messages(friendID), .people], person: friend(friendID),
-            failing: Strings.couldntSaveHeart,
-            show: { [self] loved in
-                setLoved(messageID, from: friendID, loved)
-                if loved {
-                    let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
-                    setLast(
-                        friendID,
-                        LastMessage(text: message.text, mine: true, heart: true, createdAtMs: nowMs)
-                    )
-                } else {
-                    setLast(friendID, previousLast)
-                }
+        let previous = message.reaction
+        let next: String? = previous == "❤️" ? nil : "❤️"
+        setReaction(messageID, from: friendID, next)
+        if let next {
+            let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
+            setLast(
+                friendID,
+                LastMessage(text: message.text, mine: true, reaction: next, createdAtMs: nowMs))
+        } else {
+            setLast(friendID, previousLast)
+        }
+        let alreadyPending = wantedReactions[messageID] != nil
+        wantedReactions[messageID] = WantedReaction(emoji: next)
+        guard !alreadyPending, login != nil else { return nil }
+        var settled = previous
+        return mutateParts(
+            [.messages(friendID), .people], with: friend(friendID),
+            failing: Strings.couldntSaveHeart
+        ) { [self] login in
+            while let target = self.wantedReactions[messageID], target.emoji != settled {
+                try await login.react(friend: friendID, message: messageID, emoji: target.emoji)
+                settled = target.emoji
             }
-        ) { login, love in
-            try await login.love(message: messageID, love: love)
+            self.wantedReactions[messageID] = nil
+        } undo: { [self] in
+            self.wantedReactions[messageID] = nil
+            self.setReaction(messageID, from: friendID, settled)
+            self.setLast(friendID, previousLast)
         }
     }
 
-    private func setLoved(_ messageID: String, from friendID: String, _ loved: Bool) {
+    private func setReaction(_ messageID: String, from friendID: String, _ reaction: String?) {
         if let i = conversations[friendID]?.firstIndex(where: { $0.id == messageID }) {
-            conversations[friendID]?[i].loved = loved
+            conversations[friendID]?[i].reaction = reaction
         }
     }
 
@@ -736,7 +751,7 @@ final class SpaceModel {
         setLast(
             friendID,
             LastMessage(
-                text: latest.text, mine: latest.mine, heart: latest.loved,
+                text: latest.text, mine: latest.mine, reaction: latest.reaction,
                 createdAtMs: latest.createdAtMs))
     }
 
@@ -826,9 +841,11 @@ final class SpaceModel {
         let conversation = conversations.removeValue(forKey: friendID)
         feed.posts.removeAll { $0.author.id == friendID }
         visits = visits.filter { $0.value.author.id != friendID }
+        pictures.evictDecoded()
         syncWidget(checksKept: true)
-        return mutate(.people, .feed, failing: message) {
-            try await $0.unfriend(friend: friendID)
+        return mutate(.people, .feed, failing: message) { [self] login in
+            try await login.unfriend(friend: friendID)
+            pictures.evictDecoded()
         } undo: { [self] in
             friends.insert(entry, at: min(i, friends.count))
             conversations[friendID] = conversation
@@ -865,7 +882,15 @@ final class SpaceModel {
             jpeg: { [weak self] id, edge in
                 try await self?.pictures.jpeg(id, edge: edge)
             },
-            notePictures: { [weak self] in self?.notePictures(of: $0) })
+            onKept: { [weak self] postID, post in
+                guard let self else { return }
+                if let post {
+                    self.notePictures(of: post)
+                    self.visits[post.id] = post
+                } else {
+                    self.visits[postID] = nil
+                }
+            })
     }
 
     func open(_ url: URL) {

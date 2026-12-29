@@ -8,6 +8,7 @@ import android.media.MediaMetadataRetriever
 import android.media.metrics.LogSessionId
 import android.net.Uri
 import android.os.Build
+import android.util.LruCache
 import androidx.annotation.OptIn
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -197,10 +198,17 @@ internal class ClipFrames(private val context: Context, private val source: Clip
     private val reading = Mutex()
     private val retriever = MediaMetadataRetriever()
     private var isOpen = false
-    private val near = mutableMapOf<Long, ImageBitmap?>()
+    private val near =
+        object : LruCache<Long, ImageBitmap>(16 * 1024 * 1024) {
+            override fun sizeOf(key: Long, value: ImageBitmap) =
+                (value.width * value.height * 4).coerceAtLeast(1)
+        }
 
     suspend fun near(atMs: Long, side: Int): ImageBitmap? = reading.withLock {
-        near.getOrPut(atMs) { read(atMs, side, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+        near.get(atMs)
+            ?: read(atMs, side, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.also {
+                near.put(atMs, it)
+            }
     }
 
     suspend fun at(atMs: Long, side: Int): ImageBitmap? = reading.withLock {
@@ -218,12 +226,22 @@ internal class ClipFrames(private val context: Context, private val source: Clip
                 val frame =
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                         retriever.getScaledFrameAtTime(us, option, side, side)
-                    } else retriever.getFrameAtTime(us, option)
+                    } else retriever.getFrameAtTime(us, option)?.let { scaledToFit(it, side) }
                 frame?.asImageBitmap()
             } catch (_: RuntimeException) {
                 null
             }
         }
+}
+
+private fun scaledToFit(frame: Bitmap, side: Int): Bitmap {
+    if (frame.width <= side && frame.height <= side) return frame
+    val scale = min(side.toFloat() / frame.width, side.toFloat() / frame.height)
+    val width = (frame.width * scale).toInt().coerceAtLeast(1)
+    val height = (frame.height * scale).toInt().coerceAtLeast(1)
+    val scaled = Bitmap.createScaledBitmap(frame, width, height, true)
+    if (scaled !== frame) frame.recycle()
+    return scaled
 }
 
 private suspend fun <T> read(

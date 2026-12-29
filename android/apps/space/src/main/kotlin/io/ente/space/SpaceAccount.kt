@@ -305,6 +305,10 @@ internal constructor(
         model.show(person)
     }
 
+    internal fun evictPicture(id: String) = pictures.evict(id)
+
+    internal fun evictPictures() = pictures.evictDecoded()
+
     private fun login() = login ?: throw CancellationException()
 
     private fun forgetSpace() {

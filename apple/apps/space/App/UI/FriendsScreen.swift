@@ -198,8 +198,12 @@ struct FriendsScreen: View {
         guard let last = friend.last, let text = last.text else {
             return friend.unread ? Strings.newActivity : "@\(friend.person.username)"
         }
-        if last.heart {
-            return last.mine ? Strings.youLoved(text) : Strings.loved(text)
+        if let reaction = last.reaction {
+            if reaction == "❤️" {
+                return last.mine ? Strings.youLoved(text) : Strings.loved(text)
+            }
+            return last.mine
+                ? Strings.youReacted(reaction, to: text) : Strings.reacted(reaction, to: text)
         }
         return last.mine ? Strings.youSaid(text) : text
     }

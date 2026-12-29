@@ -131,6 +131,12 @@ enum Strings {
     static let newActivity = "New activity"
     static func youLoved(_ text: String) -> String { "You loved \"\(text)\"" }
     static func loved(_ text: String) -> String { "Loved \"\(text)\"" }
+    static func youReacted(_ emoji: String, to text: String) -> String {
+        "You reacted \(emoji) to \"\(text)\""
+    }
+    static func reacted(_ emoji: String, to text: String) -> String {
+        "Reacted \(emoji) to \"\(text)\""
+    }
     static func youSaid(_ text: String) -> String { "You: \(text)" }
     static let noFriendsYet = "No friends yet"
     static let onYourHomeScreen = "On your Home Screen"

@@ -151,8 +151,10 @@ class SpaceWidget : AppWidgetProvider() {
         pins.value += 1
     }
 
-    override fun onDisabled(context: Context) =
+    override fun onDisabled(context: Context) {
         WidgetRefresh.keep(context.applicationContext as SpaceApp)
+        pins.value += 1
+    }
 
     companion object {
         internal val pins = MutableStateFlow(0)

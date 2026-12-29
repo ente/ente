@@ -92,8 +92,8 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
         else Wanted(widgetFace(model, model.widgetIDs), model.widgetIDs, model.refreshes)
 
     private suspend fun write(model: SpaceModel, wanted: Wanted) {
-        if (context.pinnedWidgets(SpaceWidget::class.java).isEmpty()) return
         val gen = generation.incrementAndGet()
+        val pinned = context.pinnedWidgets(SpaceWidget::class.java).isNotEmpty()
         try {
             var snapshot = publishing.withLock { store.read() }
             val shown =
@@ -101,6 +101,17 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
                     decodeWidget(it.content) as? WidgetContent.Post
                 }
             val isByChosen = shown != null && shown.authorID in wanted.chosen
+            if (!pinned) {
+                if (
+                    (shown != null && !isByChosen) ||
+                        (wanted.chosen.isEmpty() && snapshot != WidgetSnapshot.Missing)
+                ) {
+                    publishing.withLock {
+                        if (generation.get() == gen) change(firstCard = false) { store.revoke() }
+                    }
+                }
+                return
+            }
             val isSaved = wanted.answers == 0
             if (isSaved && (snapshot == WidgetSnapshot.Expired || isByChosen)) return
             if (shown != null && !isByChosen) {

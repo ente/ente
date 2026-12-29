@@ -35,6 +35,8 @@ import kotlinx.coroutines.sync.withLock
 
 private const val LocalID = "local-"
 
+private class WantedReaction(val emoji: String?)
+
 private class PostPages(private val settled: (List<Post>) -> List<Post>) {
     var posts by mutableStateOf(emptyList<Post>())
     var next by mutableStateOf<String?>(null)
@@ -174,7 +176,7 @@ internal constructor(
     private var openingWidget: Job? = null
     private var peopleLoads = 0
     private val likes = mutableMapOf<Long, Boolean>()
-    private val hearts = mutableMapOf<String, Boolean>()
+    private val reactions = mutableMapOf<String, WantedReaction>()
     private val removed = mutableSetOf<Long>()
     private val justPosted = mutableSetOf<Long>()
     private val discussing = Mutex()
@@ -237,7 +239,7 @@ internal constructor(
         thumbHashes.clear()
         picks.clear()
         likes.clear()
-        hearts.clear()
+        reactions.clear()
         removed.clear()
         justPosted.clear()
     }
@@ -446,7 +448,11 @@ internal constructor(
                 val page = ask { current.messages(friendID, before = null) }
                 if (friends.none { it.person.id == friendID }) return
                 val shown = messages(friendID)
-                val loaded = page.messages.map { it.copy(loved = hearts[it.id] ?: it.loved) }
+                val loaded =
+                    page.messages.map {
+                        val wanted = reactions[it.id]
+                        if (wanted != null) it.copy(reaction = wanted.emoji) else it
+                    }
                 val start = shown.indexOfFirst { it.id == loaded.firstOrNull()?.id }
                 if (start <= 0) showEarlier(friendID, page.earlier)
                 conversations[friendID] =
@@ -495,7 +501,7 @@ internal constructor(
         val nowMs = System.currentTimeMillis()
         val trimmed = text.trim()
         val local =
-            Message(localID, mine = true, trimmed, quote, loved = false, createdAtMs = nowMs)
+            Message(localID, mine = true, trimmed, quote, reaction = null, createdAtMs = nowMs)
         conversations[friendID] = messages(friendID) + local
         change(
             Strings.chatSendFailed,
@@ -516,7 +522,12 @@ internal constructor(
                     if (it.person.id == friendID) {
                         it.copy(
                             last =
-                                LastMessage(trimmed, mine = true, heart = false, sent.createdAtMs)
+                                LastMessage(
+                                    trimmed,
+                                    mine = true,
+                                    reaction = null,
+                                    sent.createdAtMs,
+                                )
                         )
                     } else it
                 }
@@ -528,16 +539,26 @@ internal constructor(
         val message = messages(friendID).firstOrNull { it.id == messageID } ?: return
         if (message.mine) return
         val person = friends.firstOrNull { it.person.id == friendID }?.person
-        toggle(
-            hearts,
-            messageID,
-            from = message.loved,
+        val previous = message.reaction
+        val next = if (previous == "❤️") null else "❤️"
+        showReaction(friendID, messageID, next)
+        if (reactions.put(messageID, WantedReaction(next)) != null) return
+        var settled = previous
+        change(
             Strings.chatHeartFailed,
             friend = person,
-            show = { showHeart(friendID, messageID, it) },
-            refresh = ::loadPeople,
-        ) { login, love ->
-            chatting.withLock { ask { login.love(messageID, love) } }
+            undo = {
+                reactions.remove(messageID)
+                showReaction(friendID, messageID, settled)
+            },
+        ) { login ->
+            while (reactions[messageID]?.emoji != settled) {
+                val target = reactions.getValue(messageID).emoji
+                chatting.withLock { ask { login.react(friendID, messageID, target) } }
+                settled = target
+            }
+            reactions.remove(messageID)
+            quietly(::loadPeople)
         }
     }
 
@@ -630,14 +651,21 @@ internal constructor(
         ) { login ->
             ask { login.unfriend(friendID) }
             forget(friendID)
+            account?.evictPictures()
             reload()
         }
     }
 
     internal fun pick(photo: NewPhoto): String = "picked/${++nextID}".also { picks[it] = photo }
 
+    internal fun rekeyPick(id: String): String? {
+        val current = picks.remove(id) ?: return null
+        return pick(current.copy(video = null))
+    }
+
     internal fun repick(id: String, photo: NewPhoto) {
         picks[id] = photo
+        account?.evictPicture(id)
     }
 
     internal fun dropPicks(ids: Collection<String>) {
@@ -669,6 +697,7 @@ internal constructor(
             },
         ) { login ->
             ask { login.deletePost(postID) }
+            target.photos.forEach { account?.evictPicture(it.picture) }
             reloadPosts()
         }
     }
@@ -792,10 +821,14 @@ internal constructor(
     }
 
     private fun show(people: People) {
+        val removedFriends = friends.any { old ->
+            people.friends.none { it.person.id == old.person.id }
+        }
         arrange(people.friends, people.requests, people.sent)
         val allowed = people.friends.mapTo(HashSet()) { it.person.id }.apply { add(me.id) }
         wall.posts = wall.posts.filter { it.author.id in allowed }
         visited.values.removeAll { it.author.id !in allowed }
+        if (removedFriends) account?.evictPictures()
     }
 
     private fun noteThumbs(post: Post) {
@@ -846,9 +879,9 @@ internal constructor(
         }
     }
 
-    private fun showHeart(friendID: String, messageID: String, loved: Boolean) {
+    private fun showReaction(friendID: String, messageID: String, reaction: String?) {
         conversations[friendID] =
-            messages(friendID).map { if (it.id == messageID) it.copy(loved = loved) else it }
+            messages(friendID).map { if (it.id == messageID) it.copy(reaction = reaction) else it }
     }
 
     private fun showLike(postID: Long, liked: Boolean) {
@@ -879,26 +912,17 @@ internal constructor(
         current: SpaceLogin,
         target: Post,
         placeholder: Comment,
-    ): Comment? {
+    ): Comment? =
         try {
             ask {
                 current.addComment(target.author.id, target.id, placeholder.id, placeholder.text)
             }
-            return placeholder.copy(canDelete = true)
+            placeholder.copy(canDelete = true)
         } catch (failure: SpaceException.SignedOut) {
             throw failure
-        } catch (_: SpaceException) {}
-        discussionLoads[target.id] = Load.Loading
-        val loaded =
-            try {
-                loadComments(current, target)
-            } catch (failure: SpaceException.SignedOut) {
-                throw failure
-            } catch (_: SpaceException) {
-                return null
-            }
-        return loaded.firstOrNull { it.id == placeholder.id }
-    }
+        } catch (_: SpaceException) {
+            null
+        }
 
     private suspend fun publish(
         current: SpaceLogin,

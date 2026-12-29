@@ -160,7 +160,16 @@ struct HomeScreen: View {
     }
 
     @ViewBuilder private var footer: some View {
-        if shown.isEmpty {
+        if selectedPersonID == model.me.id && model.ownFailed {
+            LoadFailure(text: Strings.couldntLoadEarlierPosts) {
+                if model.hasMoreOwnPosts {
+                    await model.loadMoreOwnPosts()
+                } else {
+                    await model.loadOwnPosts()
+                }
+            }
+            .frame(maxWidth: .infinity)
+        } else if shown.isEmpty {
             VStack(spacing: Gap.md) {
                 if selectedPersonID != nil {
                     Text(Strings.noPhotosHereYet)
@@ -189,12 +198,7 @@ struct HomeScreen: View {
             LoadFailure(text: Strings.couldntLoadEarlierPosts) { await model.loadEarlierPosts() }
                 .frame(maxWidth: .infinity)
         } else if selectedPersonID == model.me.id {
-            if model.ownFailed {
-                LoadFailure(text: Strings.couldntLoadEarlierPosts) {
-                    await model.loadMoreOwnPosts()
-                }
-                .frame(maxWidth: .infinity)
-            } else if model.hasMoreOwnPosts {
+            if model.hasMoreOwnPosts {
                 ActionButton(
                     Strings.loadEarlier, variant: .link, size: .small,
                     density: .compact

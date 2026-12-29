@@ -42,14 +42,20 @@ final class SpacePictures {
 
     func attach(_ fetcher: ((String) async throws -> Data)?) {
         self.fetcher = fetcher
+        evictDecoded()
+        thumbHashes = [:]
+        held = [:]
+        gone = []
+    }
+
+    func evictDecoded() {
         token = UUID()
         cache = Self.newCache()
         living = [:]
-        thumbHashes = [:]
         blurs = [:]
+        loading.values.forEach { $0.cancel() }
         loading = [:]
-        held = [:]
-        gone = []
+        retry()
     }
 
     func retry() { attempt += 1 }
