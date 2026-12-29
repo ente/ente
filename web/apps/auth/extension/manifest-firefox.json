@@ -1,4 +1,5 @@
 {
+    "incognito": "not_allowed",
     "browser_specific_settings": {
         "gecko": {
             "id": "auth@ente.io",
