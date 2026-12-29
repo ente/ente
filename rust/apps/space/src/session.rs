@@ -101,11 +101,18 @@ pub enum AvatarChange {
     Replace { picture: Vec<u8> },
 }
 
+#[derive(Default)]
+pub(crate) struct CacheRevisions {
+    pub(crate) feed: u64,
+    pub(crate) own_posts: u64,
+    pub(crate) people: u64,
+}
+
 pub struct SpaceSession {
     ctx: AccountSpaceCtx,
     login: Login,
     store: SpaceStore,
-    own_posts_edits: Mutex<u64>,
+    cache_edits: Mutex<CacheRevisions>,
 }
 
 struct Login {
@@ -156,7 +163,7 @@ impl SavedSpace {
             ctx: AccountSpaceCtx::open_with_api(self.session.api, root_key, owned),
             login: self.login,
             store: self.store,
-            own_posts_edits: Mutex::default(),
+            cache_edits: Mutex::default(),
         }
     }
 }
@@ -211,43 +218,84 @@ impl SpaceSession {
             .await
     }
 
-    pub async fn create_space(&self, username: &str, name: &str) -> SessionResult<Person> {
-        let created = self
-            .call(
-                self.ctx()
-                    .create_space(username, &SpaceProfile::payload(name, username)),
-            )
-            .await?;
-        self.refresh_owned().await?;
-        self.profile(&created.space_id).await
-    }
-
-    pub async fn update_profile(
+    pub async fn save_profile(
         &self,
         name: &str,
         username: &str,
         avatar: AvatarChange,
     ) -> SessionResult<Person> {
-        let (space_id, slug) = self.own_space().await?;
+        let name = name.trim();
+        let existing = self
+            .call(self.ctx().list_owned_spaces())
+            .await?
+            .into_iter()
+            .next();
+        let Some(space) = existing else {
+            let created = match self
+                .call(
+                    self.ctx()
+                        .create_space(username, &SpaceProfile::payload(name, username)),
+                )
+                .await
+            {
+                Ok(created) => created,
+                Err(SessionError::SpaceExists) => {
+                    self.refresh_owned().await?;
+                    return self.space().await?.ok_or(SessionError::Failed);
+                }
+                Err(error) => return Err(error),
+            };
+            self.refresh_owned().await?;
+            if let AvatarChange::Replace { picture } = &avatar {
+                let payload = SpaceProfile::payload(name, &created.space_slug);
+                let updated = self
+                    .call(self.ctx().update_space_profile_with_avatar(
+                        &created.space_id,
+                        &payload,
+                        picture,
+                    ))
+                    .await?;
+                if let Some(avatar) = &updated.avatar {
+                    let id = pictures::avatar_id(&created.space_id, avatar);
+                    self.store().put_picture(&id, picture);
+                }
+            }
+            return self.profile(&created.space_id).await;
+        };
+
         let change = match &avatar {
             AvatarChange::Keep => ProfileAvatarChange::Keep,
             AvatarChange::Remove => ProfileAvatarChange::Remove,
             AvatarChange::Replace { picture } => ProfileAvatarChange::Replace(picture),
         };
-        let (updated, refreshed_spaces) = self
-            .call(
-                self.ctx()
-                    .update_space_profile_with_slug(&space_id, &slug, username, name, change),
-            )
-            .await?;
+        let result = self
+            .call(self.ctx().update_space_profile_with_slug(
+                &space.space_id,
+                &space.space_slug,
+                username,
+                name,
+                change,
+            ))
+            .await;
+        let (updated, refreshed_spaces) = match result {
+            Ok(value) => value,
+            Err(error) => {
+                if space.space_slug != username
+                    && let Ok(spaces) = self.ctx().list_owned_spaces().await
+                {
+                    self.store().put(OWNED_SPACES, &spaces);
+                }
+                return Err(error);
+            }
+        };
         if let Some(spaces) = refreshed_spaces {
             self.store().put(OWNED_SPACES, &spaces);
         }
         if let (AvatarChange::Replace { picture }, Some(avatar)) = (&avatar, &updated.avatar) {
-            let id = pictures::avatar_id(&space_id, avatar);
+            let id = pictures::avatar_id(&space.space_id, avatar);
             self.store().put_picture(&id, picture);
         }
-        self.profile(&space_id).await
+        self.profile(&space.space_id).await
     }
 
     pub(crate) fn ctx(&self) -> &AccountSpaceCtx {
@@ -258,8 +306,8 @@ impl SpaceSession {
         &self.store
     }
 
-    pub(crate) fn own_posts_edits(&self) -> MutexGuard<'_, u64> {
-        self.own_posts_edits
+    pub(crate) fn cache_edits(&self) -> MutexGuard<'_, CacheRevisions> {
+        self.cache_edits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }

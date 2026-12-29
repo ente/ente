@@ -60,10 +60,22 @@ fn photos_row(post: i64) -> String {
 
 impl SpaceSession {
     pub async fn picture(&self, id: &str) -> SessionResult<Vec<u8>> {
-        if let Some(bytes) = self.store().picture(id) {
-            return Ok(bytes);
-        }
         let picture = parse(id).ok_or(SessionError::Invalid)?;
+        let photo = match picture {
+            Picture::Avatar { .. } => {
+                if let Some(bytes) = self.store().picture(id) {
+                    return Ok(bytes);
+                }
+                None
+            }
+            Picture::Photo { post, object_key } => {
+                let photo = self.saved_photo(post, object_key)?;
+                if let Some(bytes) = self.store().picture(id) {
+                    return Ok(bytes);
+                }
+                Some(photo)
+            }
+        };
         let own = self.own_id().await?;
         let bytes = match picture {
             Picture::Avatar {
@@ -80,8 +92,8 @@ impl SpaceSession {
                 ))
                 .await?
             }
-            Picture::Photo { post, object_key } => {
-                let photo = self.saved_photo(post, object_key)?;
+            Picture::Photo { .. } => {
+                let photo = photo.ok_or(SessionError::Invalid)?;
                 self.call(self.ctx().download_post_asset(&photo.asset, Some(&own)))
                     .await?
             }
@@ -106,7 +118,22 @@ impl SpaceSession {
     }
 
     pub(crate) fn save_photos(&self, post: i64, photos: &[PostPhoto]) {
+        if let Some(previous) = self.saved_photos(post) {
+            for old in previous {
+                if !photos
+                    .iter()
+                    .any(|current| current.asset.object_key == old.asset.object_key)
+                {
+                    self.store()
+                        .remove_picture(&photo_id(post, &old.asset.object_key));
+                }
+            }
+        }
         self.store().put(&photos_row(post), &photos);
+    }
+
+    pub(crate) fn clear_photos(&self, post: i64) {
+        self.save_photos(post, &[]);
     }
 
     pub(crate) fn saved_photos(&self, post: i64) -> Option<Vec<PostPhoto>> {

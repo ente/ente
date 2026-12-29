@@ -217,8 +217,6 @@ impl AccountSpaceCtx {
         if slug != new_slug {
             slug = self.update_space_slug(space_id, new_slug).await?.space_slug;
             refreshed_spaces = Some(self.refresh_owned_spaces().await?);
-            self.get_space_profile_for_display(space_id, None, None)
-                .await?;
         }
         let profile = SpaceProfile::payload(name, &slug);
         let updated = match avatar {

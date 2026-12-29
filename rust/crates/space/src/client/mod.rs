@@ -248,7 +248,7 @@ impl AccountSpaceCtx {
             return Ok(value);
         }
         let space = self
-            .list_owned_spaces_cached()
+            .list_owned_spaces()
             .await?
             .into_iter()
             .find(|value| value.space_id == space_id)
@@ -493,7 +493,7 @@ impl AccountSpaceCtx {
         &self,
         space_id: &str,
     ) -> Result<Option<ResolvedOwnedSpaceAccess>> {
-        let spaces = self.list_owned_spaces_cached().await?;
+        let spaces = self.list_owned_spaces().await?;
         let Some(record) = spaces.into_iter().find(|value| value.space_id == space_id) else {
             return Ok(None);
         };
@@ -627,15 +627,6 @@ impl AccountSpaceCtx {
             })
     }
 
-    pub(crate) async fn list_owned_spaces_cached(&self) -> Result<Vec<SpaceKeyResponse>> {
-        if let Some(value) = cache_lock(&self.owned_spaces_cache, "owned spaces")?.clone() {
-            return Ok(value);
-        }
-        let value = self.list_owned_spaces().await?;
-        *cache_lock(&self.owned_spaces_cache, "owned spaces")? = Some(value.clone());
-        Ok(value)
-    }
-
     pub(crate) async fn list_decrypted_friend_shares_cached(
         &self,
         space_id: &str,
@@ -695,7 +686,7 @@ impl AccountSpaceCtx {
     pub(crate) async fn list_all_decrypted_friend_shares(
         &self,
     ) -> Result<Vec<DecryptedFriendShare>> {
-        let spaces = self.list_owned_spaces_cached().await?;
+        let spaces = self.list_owned_spaces().await?;
         let mut all = Vec::new();
         for space in spaces {
             all.extend(

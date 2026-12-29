@@ -123,10 +123,10 @@ fn account_tokens_restore_and_expire_per_login() -> TestResult {
         assert!(login.space().await?.is_none());
         assert!(login.username_available("river.otter".into()).await?);
         let profile = login
-            .create_space("river.otter".into(), "Otter".into())
+            .save_profile("Otter".into(), "river.otter".into(), AvatarChange::Keep)
             .await?;
         let renamed = login
-            .update_profile(
+            .save_profile(
                 "River".into(),
                 "riverotter".into(),
                 AvatarChange::Replace {
@@ -144,7 +144,7 @@ fn account_tokens_restore_and_expire_per_login() -> TestResult {
             photo().bytes
         );
         let updated = restored
-            .update_profile("River".into(), "riverotter".into(), AvatarChange::Remove)
+            .save_profile("River".into(), "riverotter".into(), AvatarChange::Remove)
             .await?;
         assert!(updated.picture.is_none());
         let devices = device.logins.devices(first.clone()).await?;
@@ -208,10 +208,13 @@ async fn share(museum: &Museum) -> TestResult {
     let a = device.open(&otter).await?;
     let b = device.open(&heron).await?;
     let a_id = a
-        .create_space("river.otter".into(), "River".into())
+        .save_profile("River".into(), "river.otter".into(), AvatarChange::Keep)
         .await?
         .id;
-    let b_id = b.create_space("blue_heron".into(), "Blue".into()).await?.id;
+    let b_id = b
+        .save_profile("Blue".into(), "blue_heron".into(), AvatarChange::Keep)
+        .await?
+        .id;
     assert_eq!(
         a.add_friend("blue_heron".into()).await?,
         FriendState::Requested
@@ -298,16 +301,34 @@ async fn share(museum: &Museum) -> TestResult {
         .await?;
     let received = a.messages(b_id.clone(), None).await?.messages.remove(0);
     assert_eq!(received.id, reply.id);
-    assert_eq!(received.quote.unwrap().picture, Some(cover));
+    assert_eq!(received.quote.unwrap().picture, Some(cover.clone()));
     a.love(received.id, true).await?;
     assert!(b.messages(a_id.clone(), None).await?.messages[0].loved);
     a.send_message(b_id.clone(), "Thanks".into()).await?;
     b.mark_read(a_id.clone()).await?;
     b.poke(a_id.clone()).await?;
+    assert_eq!(a.feed(None).await?.posts[0].id, post.id);
     a.delete_post(post.id).await?;
     assert!(a.cached_own_posts().unwrap().is_empty());
+    assert!(a.cached_feed().unwrap().is_empty());
+    assert!(matches!(
+        a.picture(cover.clone()).await,
+        Err(SpaceError::Invalid)
+    ));
+    assert!(matches!(
+        b.post(a_id.clone(), post.id).await,
+        Err(SpaceError::NotFound)
+    ));
+    assert!(b.cached_feed().unwrap().is_empty());
+    assert!(matches!(b.picture(cover).await, Err(SpaceError::Invalid)));
     assert!(b.feed(None).await?.posts.is_empty());
+    let b_post = b
+        .publish(vec![photo()], Some("Heron".into()), "heron-post".into())
+        .await?;
+    assert_eq!(a.feed(None).await?.posts[0].id, b_post.id);
     a.unfriend(b_id).await?;
+    assert!(a.cached_people().unwrap().friends.is_empty());
+    assert!(a.cached_feed().unwrap().is_empty());
     assert!(b.people().await?.friends.is_empty());
     device.logins.logout(heron)?.unwrap().revoke().await?;
     assert!(matches!(b.space().await, Err(SpaceError::SignedOut)));

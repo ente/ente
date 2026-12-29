@@ -31,10 +31,12 @@ impl AccountSpaceCtx {
     ) -> Result<Post> {
         self.publish_post(
             space_id,
-            photos.map(|photo| PublishPhoto {
-                bytes: photo.bytes,
-                options: photo.options,
-                video: None,
+            photos.map(|photo| {
+                Ok(PublishPhoto {
+                    bytes: photo.bytes,
+                    options: photo.options,
+                    video: None,
+                })
             }),
             caption,
             None,
@@ -45,7 +47,7 @@ impl AccountSpaceCtx {
     pub async fn publish_post(
         &self,
         space_id: &str,
-        photos: impl ExactSizeIterator<Item = PublishPhoto>,
+        photos: impl ExactSizeIterator<Item = Result<PublishPhoto>>,
         caption: Option<&str>,
         client_request_id: Option<String>,
     ) -> Result<Post> {
@@ -56,6 +58,7 @@ impl AccountSpaceCtx {
         let post_key = self.generate_post_key();
         let mut objects = Vec::with_capacity(photo_count);
         for (position, photo) in photos.enumerate() {
+            let photo = photo?;
             let width = photo.options.width;
             let height = photo.options.height;
             let mut object = self
