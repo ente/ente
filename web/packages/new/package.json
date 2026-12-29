@@ -4,7 +4,7 @@
     "private": true,
     "dependencies": {
         "@hugeicons/core-free-icons": "4.4.0",
-        "@hugeicons/react": "1.1.10",
+        "@hugeicons/react": "1.1.11",
         "@mui/material": "9.5.0",
         "@mui/x-date-pickers": "9.18.0",
         "dayjs": "1.11.23",

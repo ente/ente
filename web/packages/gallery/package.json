@@ -5,7 +5,7 @@
     "dependencies": {
         "@ffmpeg/ffmpeg": "0.12.15",
         "@hugeicons/core-free-icons": "4.4.0",
-        "@hugeicons/react": "1.1.10",
+        "@hugeicons/react": "1.1.11",
         "bs58": "6.0.0",
         "ente-accounts": "*",
         "ente-base": "*",
@@ -26,7 +26,7 @@
         "react-window": "1.8.11"
     },
     "devDependencies": {
-        "@types/leaflet": "1.9.22",
+        "@types/leaflet": "1.9.23",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@types/react-window": "1.8.8",
