@@ -254,7 +254,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
             } else if (comments.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        if (mine) Strings.postNoComments else Strings.postNoCommentsFirst,
+                        Strings.postNoComments,
                         Modifier.padding(horizontal = SpaceMetrics.margin, vertical = Gap.sm),
                         style = SpaceType.prose,
                         color = Ink.dust,

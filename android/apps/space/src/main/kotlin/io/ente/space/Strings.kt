@@ -41,10 +41,9 @@ internal object Strings {
     const val navWall = "Wall"
     const val wallCaughtUp = "You're all caught up"
     const val wallEmpty = "No photos yet."
-    const val wallEmptyHint = "Post one, or add a friend to see theirs."
     const val wallEmptyPost = "Post a photo"
 
-    fun wallFresh(count: Int) = "$count new since you last looked"
+    fun wallFresh(count: Int) = "$count new"
 
     const val wallGone = "Post unavailable"
 
@@ -54,16 +53,13 @@ internal object Strings {
     const val wallMore = "Show earlier posts"
     const val wallMoreFailed = "Couldn't load earlier posts."
 
-    fun wallNoneFrom(name: String) = "Nothing from $name on the wall"
-
-    const val wallNoneFromYou = "Nothing from you on the wall"
-    const val wallNoneHere = "Nothing here"
-    const val wallNothingNew = "Nothing new since you last looked"
+    const val wallNoneHere = "No photos here yet."
+    const val wallNothingNew = "Nothing new"
     const val wallOffline = "You're offline. Showing what was saved."
 
-    fun wallOnlyPerson(name: String) = "Only $name. Tap the face again for everyone."
+    fun wallOnlyPerson(name: String) = "Posts by $name"
 
-    const val wallOnlyYou = "Only you. Tap your face again for everyone."
+    const val wallOnlyYou = "Your posts"
     const val wallOwnFailed = "Couldn't load your posts."
     const val wallShowEveryone = "Show everyone"
     const val wallWidgets = "Friends on your home screen"
@@ -79,12 +75,11 @@ internal object Strings {
     const val postJustNow = "Just now"
     const val postMore = "More"
     const val postNoComments = "No comments yet."
-    const val postNoCommentsFirst = "No comments yet. Yours could be the first."
 
     fun postPhotoBy(index: Int, count: Int, author: String) = "Photo $index of $count by $author"
 
     const val postPrivateReply = "Private reply"
-    const val postRemoveBody = "It disappears for your friends too, along with its comments."
+    const val postRemoveBody = "This removes it for everyone."
     const val postRemoveFailed = "Couldn't delete the post."
     const val postRemoveMenu = "Remove post"
     const val postRemoveTitle = "Remove this post?"
@@ -111,22 +106,18 @@ internal object Strings {
 
     const val friendsDecline = "Not now"
     const val friendsDeclineFailed = "Couldn't decline the request."
-    const val friendsEmpty = "Nobody here yet"
-    const val friendsEmptyHint = "When you and someone else accept each other, they show up here."
+    const val friendsEmpty = "No friends yet"
 
     fun friendsLatestPhoto(name: String) = "Latest photo from $name"
 
     fun friendsLoved(text: String) = "Loved “$text”"
 
     const val friendsNewActivity = "New activity"
-    const val friendsNoneYet = "Your people gather here"
 
     fun friendsNotReady(username: String) = "Ask @$username to open Space, then try again."
 
     const val friendsOpenChat = "Open chat"
-    const val friendsPokeHint = "Hold a face to poke"
     const val friendsRequest = "Wants to be friends"
-    const val friendsRequestHint = "You'll see their name and photos once you accept."
     const val friendsSayHello = "Say hello"
     const val friendsSent = "Waiting"
 
@@ -141,7 +132,6 @@ internal object Strings {
     const val friendsWelcome = "You are friends now"
     const val friendsWidget = "On your home screen"
     const val friendsWidgetChoose = "Choose friends for your home screen"
-    const val friendsWidgetNobody = "Nobody yet. Choose friends."
 
     fun friendsYouLoved(text: String) = "You loved “$text”"
 
@@ -153,7 +143,6 @@ internal object Strings {
 
     fun addFriendDone(username: String) = "You and @$username are friends now"
 
-    const val addFriendHint = "Ask for their Space username."
     const val addFriendLimit = "You've reached the friend limit."
 
     fun addFriendMe(username: String) = "Friends can add you as @$username"
@@ -172,8 +161,6 @@ internal object Strings {
 
     fun chatPoke(name: String) = "Poke $name"
 
-    fun chatPrivate(name: String) = "Only you and $name can read this"
-
     const val chatRemove = "Remove friend"
     const val chatRemoveBody = "You'll stop seeing each other's photos and this chat."
 
@@ -185,10 +172,9 @@ internal object Strings {
 
     fun chatSaid(name: String, text: String) = "$name: $text"
 
-    const val chatSayHello = "Say hello. Nobody else will see it."
     const val chatSendFailed = "Couldn't send your message."
     const val composeAddMore = "Add more"
-    const val composeCaptionHint = "Say something, or don't"
+    const val composeCaptionHint = "Caption"
     const val composeChoose = "Choose photos and videos"
 
     fun composeClipFailed(index: Int) = "Couldn't prepare video $index"
@@ -200,16 +186,12 @@ internal object Strings {
     fun composeCount(selected: Int, limit: Int) = "$selected of $limit"
 
     const val composeDiscard = "Discard"
-    const val composeDiscardBody = "What you picked and your words will be gone."
+    const val composeDiscardBody = "This draft will be lost."
     const val composeDiscardTitle = "Discard this post?"
-    const val composeEmpty = "Your post starts here"
-    const val composeEmptyHint = "Pick a photo or a video below"
-    const val composeFailed = "Couldn't post. Your photos are still here."
-    const val composeLimit = "Ten is the most a post can hold"
+    const val composeFailed = "Couldn't post."
+    const val composeLimit = "Up to ten per post"
     const val composeMoveEarlier = "Move this one earlier"
     const val composeMoveLater = "Move this one later"
-    const val composeOnePhoto = "One photo so far"
-    const val composeOneVideo = "One video so far"
 
     fun composePhotoInPost(index: Int, count: Int) = "Photo $index of $count in the post"
 
@@ -252,13 +234,7 @@ internal object Strings {
     const val widgetAdd = "Add to home screen"
     const val widgetCannotPin = "This launcher cannot pin widgets. Add Space from the widgets list."
 
-    fun widgetNames(first: String, second: String) = "$first and $second"
-
-    const val widgetNoFriends = "Friends you add in Space will show up here."
-    const val widgetNoteRemoved =
-        "After you remove a friend, your launcher may keep showing their last picture for a while."
-    const val widgetNoteSeen =
-        "Photos on your home screen can be seen by anyone who can see your unlocked phone."
+    const val widgetNoFriends = "Add a friend first."
 
     fun widgetPicture(label: String, place: Int, count: Int) = "$label, picture $place of $count"
 
@@ -268,23 +244,13 @@ internal object Strings {
 
     const val widgetSave = "Save"
     const val widgetSaved = "Saved"
-    const val widgetStatusNone = "Choose friends to fill this widget."
-    const val widgetStatusSaved = "Widget selection saved."
 
-    fun widgetStatusSelected(names: String) = "Selected $names."
-
-    fun widgetStatusUnsaved(count: Int) =
-        if (count == 1) "1 friend, not saved yet." else "$count friends, not saved yet."
-
-    const val widgetStatusUnsavedNone = "No friends, not saved yet."
     const val widgetTitle = "Home screen"
-    const val widgetWho = "Whose photos appear"
-    const val widgetWhoDetail = "Only confirmed friends. They won’t be notified."
+    const val widgetWho = "Who appears"
     const val onboardingWelcomeTitle = "More social, less media."
     const val onboardingWelcomePhotos = "Everyday photos for your friends and family."
     const val onboardingSignUp = "Create your Space"
     const val onboardingSignIn = "Log in"
-    const val onboardingUsernameNote = "This one is public. It is how a friend finds you."
     const val onboardingDone = "Looks good"
     const val onboardingSaving = "Setting up…"
     const val profileTitle = "Your profile"
@@ -307,7 +273,6 @@ internal object Strings {
     const val profilePictureAdd = "Add picture"
     const val profilePictureChange = "Change picture"
     const val profilePictureRemove = "Remove picture"
-    const val profilePictureHint = "Drag to move. Pinch to zoom."
     const val profilePictureUnreadable = "That photo wouldn't open. Try another."
     const val profilePictureCrop = "Your picture"
     const val profileSave = "Save"
@@ -315,17 +280,14 @@ internal object Strings {
     const val profileLoading = "Getting your profile…"
     const val profileLogOut = "Log out"
     const val profileLogOutTitle = "Log out of Space?"
-    const val profileLogOutBody =
-        "This signs you out of Space on the web and on your other devices too."
+    const val profileLogOutBody = "This also logs you out on the web and your other devices."
     const val openingTitle = "Opening your space"
     const val openingFailed = "Couldn't reach your space."
     const val setupTitle = "Setting up your Space"
-    const val setupNote = "This only takes a moment."
     const val setupFailed = "That didn't work"
     const val signInAgainTitle = "Sign in again"
 
-    fun signInAgainNote(email: String) =
-        "Space needs you to sign in as $email again. Everything on this phone stays."
+    fun signInAgainNote(email: String) = "Sign in as $email to continue."
 
     const val commonError = "Something went wrong. Please try again."
 }

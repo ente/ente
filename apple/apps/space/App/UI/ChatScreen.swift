@@ -155,23 +155,14 @@ struct ChatScreen: View {
     }
 
     private func composer(_ friend: Person) -> some View {
-        VStack(alignment: .leading, spacing: Gap.sm) {
-            Label(
-                Strings.onlyYouAndCanRead(model.plainName(friend)),
-                systemImage: Audience.onlyYou.symbol
-            )
-            .font(.spaceSmall)
-            .foregroundStyle(Audience.onlyYou.tint)
-            .padding(.leading, Gap.sm)
-            AudienceField(
-                text: $draft, audience: .onlyYou, prompt: Strings.messageFriend(friend.displayName),
-                focus: $focused
-            ) {
-                Haptics.tap()
-                let text = draft
-                draft = ""
-                withAnimation(.lively) { _ = model.send(friendID, text, nil) }
-            }
+        AudienceField(
+            text: $draft, audience: .onlyYou, prompt: Strings.messageFriend(friend.displayName),
+            focus: $focused
+        ) {
+            Haptics.tap()
+            let text = draft
+            draft = ""
+            withAnimation(.lively) { _ = model.send(friendID, text, nil) }
         }
         .padding(.horizontal, Gap.md)
         .padding(.vertical, Gap.sm)

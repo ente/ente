@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.ente.components.ActionButton
@@ -89,12 +88,7 @@ fun FriendsScreen(model: SpaceModel) {
         item(key = "title") {
             val people = Strings.friendsCount(friends.size)
             val news = Strings.friendsWaiting(waiting)
-            val summary =
-                when {
-                    friends.isEmpty() -> Strings.friendsNoneYet
-                    waiting == 0 -> people
-                    else -> Strings.friendsSummary(people, news)
-                }
+            val summary = if (waiting == 0) people else Strings.friendsSummary(people, news)
             Row(
                 Modifier.fillMaxWidth()
                     .padding(horizontal = SpaceMetrics.margin, vertical = Gap.md),
@@ -107,7 +101,9 @@ fun FriendsScreen(model: SpaceModel) {
                         Modifier.semantics { heading() },
                         style = SpaceType.hero,
                     )
-                    Text(summary, style = SpaceType.label, color = Ink.dust)
+                    if (friends.isNotEmpty()) {
+                        Text(summary, style = SpaceType.label, color = Ink.dust)
+                    }
                 }
                 IconAction({ nav.addingFriend = true }, kind = IconActionKind.Circular) {
                     Icon(
@@ -140,12 +136,6 @@ fun FriendsScreen(model: SpaceModel) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(Strings.friendsEmpty, style = SpaceType.title)
-                    Text(
-                        Strings.friendsEmptyHint,
-                        style = SpaceType.prose,
-                        color = Ink.dust,
-                        textAlign = TextAlign.Center,
-                    )
                     ActionButton(
                         Strings.addFriend,
                         onClick = { nav.addingFriend = true },
@@ -212,18 +202,6 @@ fun FriendsScreen(model: SpaceModel) {
         }
 
         item(key = "widget") { WidgetCard(model) }
-
-        if (friends.isNotEmpty()) {
-            item(key = "hint") {
-                Text(
-                    Strings.friendsPokeHint,
-                    modifier = Modifier.fillMaxWidth().padding(top = Gap.xl),
-                    style = SpaceType.small,
-                    color = Ink.dust,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
     }
 }
 
@@ -252,12 +230,6 @@ private fun RequestCard(request: FriendRequest, onAccept: () -> Unit, onDecline:
                 )
             }
         }
-        Text(
-            Strings.friendsRequestHint,
-            modifier = Modifier.padding(top = Gap.lg),
-            style = SpaceType.label,
-            color = Ink.dust,
-        )
         Row(Modifier.padding(top = Gap.lg), horizontalArrangement = Arrangement.spacedBy(Gap.md)) {
             ActionButton(
                 Strings.friendsDecline,
@@ -295,7 +267,7 @@ private fun WidgetCard(model: SpaceModel) {
         Column(Modifier.weight(1f).padding(horizontal = Gap.md)) {
             Text(Strings.friendsWidget, style = SpaceType.name)
             Text(
-                if (chosen.isEmpty()) Strings.friendsWidgetNobody
+                if (chosen.isEmpty()) Strings.widgetSelect
                 else chosen.joinToString(", ") { model.plainName(it.person) },
                 style = SpaceType.small,
                 color = Ink.dust,

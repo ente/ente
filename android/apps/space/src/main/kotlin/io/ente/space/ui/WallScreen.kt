@@ -482,26 +482,12 @@ private fun EmptyWall(model: SpaceModel, only: String?) {
         if (only != null) {
             val person = if (only == model.me.id) model.me else model.friend(only)
             if (person != null) PersonFace(person, 68.dp)
-            Text(
-                when {
-                    person == null -> Strings.wallNoneHere
-                    person.id == model.me.id -> Strings.wallNoneFromYou
-                    else -> Strings.wallNoneFrom(model.plainName(person))
-                },
-                style = SpaceType.title,
-                textAlign = TextAlign.Center,
-            )
+            Text(Strings.wallNoneHere, style = SpaceType.title, textAlign = TextAlign.Center)
             ActionButton(Strings.wallShowEveryone, { nav.wallPerson = null })
         } else {
             Text(
                 Strings.wallEmpty,
                 style = SpaceType.title,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                Strings.wallEmptyHint,
-                style = SpaceType.prose,
-                color = Ink.dust,
                 textAlign = TextAlign.Center,
             )
             ActionButton(Strings.wallEmptyPost, nav::compose)

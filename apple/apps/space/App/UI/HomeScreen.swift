@@ -31,7 +31,7 @@ struct HomeScreen: View {
             return Strings.postsBy(model.plainName(person))
         }
         let count = model.posts.count { $0.fresh && $0.isShowable && !model.isMine($0) }
-        return count == 0 ? Strings.nothingNewSinceLastLooked : Strings.newSinceLastLooked(count)
+        return count == 0 ? Strings.nothingNew : Strings.newCount(count)
     }
 
     var body: some View {
@@ -171,10 +171,6 @@ struct HomeScreen: View {
                     Text(Strings.noPhotosYet)
                         .font(.spaceTitle)
                         .foregroundStyle(Ink.paper)
-                    Text(Strings.emptyHomeHint)
-                        .font(.spaceProse)
-                        .foregroundStyle(Ink.dust)
-                        .multilineTextAlignment(.center)
                     ActionButton(Strings.postAPhoto) {
                         Haptics.tap()
                         ui.composing = true
@@ -202,12 +198,6 @@ struct HomeScreen: View {
                     density: .compact
                 ) { Task { await model.loadMoreOwnPosts() } }
                 .frame(maxWidth: .infinity)
-            } else {
-                Text(Strings.thatsEverything)
-                    .font(.spaceWhisper)
-                    .foregroundStyle(Ink.faint)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Gap.sm)
             }
         } else if selectedPersonID != nil && model.hasMore {
             ActionButton(
@@ -216,12 +206,6 @@ struct HomeScreen: View {
             .frame(maxWidth: .infinity)
         } else if model.hasMore || !model.hasReadFeed {
             ProgressView().tint(Ink.dust).frame(maxWidth: .infinity).padding(.vertical, Gap.md)
-        } else {
-            Text(Strings.thatsEverything)
-                .font(.spaceWhisper)
-                .foregroundStyle(Ink.faint)
-                .frame(maxWidth: .infinity)
-                .padding(.top, Gap.sm)
         }
     }
 
@@ -327,10 +311,6 @@ private struct WallTile: View {
             VStack(spacing: Gap.sm) {
                 Image(systemName: "eye.slash").font(.title3).foregroundStyle(Ink.faint)
                 Text(Strings.postUnavailable).font(.spaceLabel).foregroundStyle(Ink.dust)
-                Text(Strings.postUnavailableBy(model.plainName(post.author)))
-                    .font(.spaceWhisper)
-                    .foregroundStyle(Ink.faint)
-                    .multilineTextAlignment(.center)
             }
             .padding(Gap.lg)
             .frame(maxWidth: .infinity, minHeight: 140)

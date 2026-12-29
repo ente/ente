@@ -79,11 +79,6 @@ fun AddFriendSheet(model: SpaceModel) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(Gap.lg)) {
-            Text(
-                Strings.addFriendHint,
-                style = SpaceType.label,
-                color = Ink.dust,
-            )
             InputField(
                 value = username,
                 onValueChange = {

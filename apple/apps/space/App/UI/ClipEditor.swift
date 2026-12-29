@@ -142,14 +142,11 @@ struct ClipEditor: View {
             }
             .frame(height: 56)
 
-            Text(
-                mode == .trim
-                    ? Strings.clipLengthOfLimit(ClipLength.short(edit.length))
-                    : Strings.coverHint
-            )
-            .font(.spaceWhisper)
-            .foregroundStyle(Ink.dust)
-            .padding(.bottom, Gap.lg)
+            Text(Strings.clipLengthOfLimit(ClipLength.short(edit.length)))
+                .font(.spaceWhisper)
+                .foregroundStyle(Ink.dust)
+                .opacity(mode == .trim ? 1 : 0)
+                .padding(.bottom, Gap.lg)
         }
         .background(Ink.canvas.ignoresSafeArea())
         .presentationBackground(Ink.canvas)

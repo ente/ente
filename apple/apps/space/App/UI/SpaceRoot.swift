@@ -414,11 +414,7 @@ private struct YouSheet: View {
                 } label: {
                     HStack(spacing: Gap.md) {
                         Image(systemName: "square.grid.2x2.fill").foregroundStyle(Ink.leaf)
-                        VStack(alignment: .leading, spacing: Gap.hair) {
-                            Text(Strings.friendsOnHomeScreen).font(.spaceName)
-                            Text(Strings.chooseWhosePhotos).font(.spaceSmall)
-                                .foregroundStyle(Ink.dust)
-                        }
+                        Text(Strings.friendsOnHomeScreen).font(.spaceName)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(
                             Ink.dust)

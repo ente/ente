@@ -144,13 +144,9 @@ struct ProfileScreen: View {
         ScrollView {
             VStack(spacing: Gap.xl) {
                 if isSetup {
-                    VStack(alignment: .leading, spacing: Gap.sm) {
-                        Text(Strings.setUpYourSpace).font(.spaceHero).foregroundStyle(Ink.paper)
-                        Text(Strings.setupProfileHint)
-                            .font(.spaceLabel).foregroundStyle(Ink.dust)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, Gap.lg)
+                    Text(Strings.setUpYourSpace).font(.spaceHero).foregroundStyle(Ink.paper)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, Gap.lg)
                 } else {
                     HStack {
                         Button(Strings.cancel) { dismiss() }
@@ -186,10 +182,7 @@ struct ProfileScreen: View {
                         }
                     }
 
-                    if picked.picture != nil {
-                        Text(Strings.cropHint)
-                            .font(.spaceWhisper).foregroundStyle(Ink.dust)
-                    } else if picked.isUnreadable {
+                    if picked.picture == nil && picked.isUnreadable {
                         Text(Strings.photoUnreadable)
                             .font(.spaceWhisper).foregroundStyle(Ink.ember)
                     }

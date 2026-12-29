@@ -14,12 +14,8 @@ struct AddFriendSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Gap.xl) {
-                VStack(alignment: .leading, spacing: Gap.xs) {
-                    Text(Strings.addAFriend).font(.spaceTitle).foregroundStyle(Ink.paper)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(Strings.askForUsername).font(.spaceLabel).foregroundStyle(
-                        Ink.dust)
-                }
+                Text(Strings.addAFriend).font(.spaceTitle).foregroundStyle(Ink.paper)
+                    .accessibilityAddTraits(.isHeader)
 
                 InputField(
                     text: $username,

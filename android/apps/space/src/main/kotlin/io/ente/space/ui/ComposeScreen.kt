@@ -245,26 +245,13 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
             val width = min(maxWidth, maxHeight * aspect)
             Box(Modifier.size(width, width / aspect).clip(SpaceShape.xl)) {
                 if (chosen.isEmpty()) {
-                    Column(
+                    Box(
                         Modifier.fillMaxSize()
                             .background(Ink.raised)
-                            .border(1.dp, Ink.line, SpaceShape.xl)
-                            .padding(Gap.xl),
-                        verticalArrangement =
-                            Arrangement.spacedBy(Gap.sm, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .border(1.dp, Ink.line, SpaceShape.xl),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            Strings.composeEmpty,
-                            style = SpaceType.title,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            Strings.composeEmptyHint,
-                            style = SpaceType.prose,
-                            color = Ink.dust,
-                            textAlign = TextAlign.Center,
-                        )
+                        Icon(SpaceIcons.Album, null, Modifier.size(40.dp), Ink.dust)
                     }
                 } else {
                     HorizontalPager(
@@ -483,7 +470,7 @@ private fun OrderRow(
                 if (failed) Strings.composeClipFailed(other + 1)
                 else Strings.composeClipPreparing(other + 1)
             count == 0 -> Strings.composePick
-            count == 1 -> if (isVideo) Strings.composeOneVideo else Strings.composeOnePhoto
+            count == 1 -> ""
             else ->
                 if (isVideo) Strings.composeVideoPosition(showing + 1, count)
                 else Strings.commonPhotoPosition(showing + 1, count)

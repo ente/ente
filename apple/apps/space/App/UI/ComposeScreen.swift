@@ -95,8 +95,6 @@ struct ComposeScreen: View {
         ) {
             Button(Strings.discard, role: .destructive) { ui.composing = false }
             Button(Strings.keepEditing, role: .cancel) {}
-        } message: {
-            Text(Strings.discardPostBody)
         }
     }
 
@@ -139,11 +137,8 @@ struct ComposeScreen: View {
                 .strokeBorder(Ink.faint, style: StrokeStyle(lineWidth: 1.5, dash: [7, 7]))
                 .frame(height: 220)
                 .overlay {
-                    VStack(spacing: Gap.md) {
-                        Image(systemName: "photo.on.rectangle.angled").font(.largeTitle)
-                        Text(Strings.pickPhotoOrVideo).font(.spaceWhisper)
-                    }
-                    .foregroundStyle(Ink.dust)
+                    Image(systemName: "photo.on.rectangle.angled").font(.largeTitle)
+                        .foregroundStyle(Ink.dust)
                 }
                 .padding(.horizontal, SpaceMetrics.margin)
         } else {
@@ -193,15 +188,11 @@ struct ComposeScreen: View {
                     .foregroundStyle(Ink.dust)
                     .frame(maxWidth: .infinity)
                 mover("arrow.right", Strings.moveLater, by: 1)
-            } else {
-                Text(
-                    chosen.isEmpty
-                        ? Strings.pickUpTo(Self.limit)
-                        : Strings.addAnotherCarousel
-                )
-                .font(.spaceWhisper)
-                .foregroundStyle(Ink.dust)
-                .frame(maxWidth: .infinity)
+            } else if chosen.isEmpty {
+                Text(Strings.pickUpTo(Self.limit))
+                    .font(.spaceWhisper)
+                    .foregroundStyle(Ink.dust)
+                    .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, SpaceMetrics.margin)
@@ -232,7 +223,7 @@ struct ComposeScreen: View {
             Face(person: model.me, size: 34)
             TextField(
                 "", text: $draft.caption,
-                prompt: Text(Strings.captionPlaceholder).foregroundStyle(Ink.dust),
+                prompt: Text(Strings.caption).foregroundStyle(Ink.dust),
                 axis: .vertical
             )
             .lineLimit(1...5)

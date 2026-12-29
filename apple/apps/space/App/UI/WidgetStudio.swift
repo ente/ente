@@ -5,7 +5,7 @@ struct WidgetStudio: View {
     let model: SpaceModel
     @Environment(SpaceUI.self) private var ui
     @State private var draft: Set<String>?
-    @State private var savedFlash = false
+    @State private var isSaved = false
 
     private var chosen: Set<String> { draft ?? model.widgetIDs }
     private var dirty: Bool { chosen != model.widgetIDs }
@@ -16,7 +16,6 @@ struct WidgetStudio: View {
             VStack(alignment: .leading, spacing: Gap.xl) {
                 previewCard
                 picker
-                notes
             }
             .padding(SpaceMetrics.margin)
         }
@@ -68,11 +67,7 @@ struct WidgetStudio: View {
 
     private var picker: some View {
         VStack(alignment: .leading, spacing: Gap.lg) {
-            VStack(alignment: .leading, spacing: Gap.xs) {
-                Text(Strings.whoAppears).font(.spaceTitle).foregroundStyle(Ink.paper)
-                Text(Strings.onlyConfirmedFriends)
-                    .font(.spaceLabel).foregroundStyle(Ink.dust)
-            }
+            Text(Strings.whoAppears).font(.spaceTitle).foregroundStyle(Ink.paper)
 
             if model.friends.isEmpty {
                 Text(Strings.addFriendForWidget)
@@ -95,7 +90,7 @@ struct WidgetStudio: View {
         return Button {
             var next = chosen
             if on { next.remove(person.id) } else { next.insert(person.id) }
-            savedFlash = false
+            isSaved = false
             Haptics.tick()
             withAnimation(.pop) { draft = next }
         } label: {
@@ -125,50 +120,19 @@ struct WidgetStudio: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var notes: some View {
-        VStack(alignment: .leading, spacing: Gap.sm) {
-            Text(Strings.widgetAddHint)
-            Text(Strings.widgetVisibleHint)
-            Text(Strings.widgetRemovedHint)
-        }
-        .font(.spaceWhisper)
-        .foregroundStyle(Ink.dust)
-    }
-
-    private var statusLine: String {
-        if savedFlash { return Strings.widgetSelectionSaved }
-        if dirty {
-            return chosen.isEmpty
-                ? Strings.widgetNoFriendsUnsaved : Strings.friendsNotSaved(chosen.count)
-        }
-        let names = model.friends.map(\.person)
-            .filter { model.widgetIDs.contains($0.id) }
-            .map { model.plainName($0) }
-        return names.isEmpty
-            ? Strings.chooseFriendsForWidget
-            : Strings.selectedFriends(names.formatted(.list(type: .and)))
-    }
-
     private var saveBar: some View {
-        HStack(spacing: Gap.lg) {
-            Text(statusLine)
-                .font(.spaceSmall)
-                .foregroundStyle(savedFlash ? Ink.leaf : Ink.dust)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            ActionButton(
-                savedFlash ? Strings.saved : Strings.save, size: .small, density: .compact
-            ) {
-                model.saveWidget(chosen)
-                draft = nil
-                Haptics.success()
-                savedFlash = true
-                Task {
-                    try? await Task.sleep(for: .milliseconds(1800))
-                    savedFlash = false
-                }
+        ActionButton(isSaved ? Strings.saved : Strings.save, size: .small, density: .compact) {
+            model.saveWidget(chosen)
+            draft = nil
+            Haptics.success()
+            isSaved = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(1800))
+                isSaved = false
             }
-            .disabled(!dirty)
         }
+        .disabled(!dirty)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.horizontal, SpaceMetrics.margin)
         .padding(.vertical, Gap.md)
         .background(.ultraThinMaterial)

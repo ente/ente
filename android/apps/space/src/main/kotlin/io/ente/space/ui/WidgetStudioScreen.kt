@@ -75,19 +75,6 @@ fun WidgetStudioScreen(model: SpaceModel) {
     val saved = model.widgetIDs
     val dirty = draft != saved
     val face = widgetFace(model, draft)
-    val savedNames =
-        spokenList(
-            model.friends.filter { it.person.id in saved }.map { model.plainName(it.person) }
-        )
-    val ticked = model.friends.count { it.person.id in draft }
-    val statusText =
-        when {
-            justSaved -> Strings.widgetStatusSaved
-            dirty && ticked == 0 -> Strings.widgetStatusUnsavedNone
-            dirty -> Strings.widgetStatusUnsaved(ticked)
-            savedNames.isEmpty() -> Strings.widgetStatusNone
-            else -> Strings.widgetStatusSelected(savedNames)
-        }
 
     LaunchedEffect(justSaved) {
         if (justSaved) {
@@ -115,17 +102,11 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 }
             }
 
-            Column(
+            Text(
+                Strings.widgetWho,
                 Modifier.padding(horizontal = SpaceMetrics.margin),
-                verticalArrangement = Arrangement.spacedBy(Gap.xs),
-            ) {
-                Text(Strings.widgetWho, style = SpaceType.title)
-                Text(
-                    Strings.widgetWhoDetail,
-                    style = SpaceType.whisper,
-                    color = Ink.dust,
-                )
-            }
+                style = SpaceType.title,
+            )
             if (model.friends.isEmpty()) {
                 Text(
                     Strings.widgetNoFriends,
@@ -162,22 +143,6 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 variant = ActionVariant.Secondary,
                 enabled = !dirty,
             )
-
-            Column(
-                Modifier.padding(horizontal = SpaceMetrics.margin),
-                verticalArrangement = Arrangement.spacedBy(Gap.sm),
-            ) {
-                Text(
-                    Strings.widgetNoteSeen,
-                    style = SpaceType.whisper,
-                    color = Ink.dust,
-                )
-                Text(
-                    Strings.widgetNoteRemoved,
-                    style = SpaceType.whisper,
-                    color = Ink.dust,
-                )
-            }
         }
 
         Column(Modifier.fillMaxWidth().background(Ink.raised)) {
@@ -186,17 +151,8 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 Modifier.fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = SpaceMetrics.margin, vertical = Gap.md),
-                horizontalArrangement = Arrangement.spacedBy(Gap.md),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
             ) {
-                Text(
-                    statusText,
-                    modifier = Modifier.weight(1f),
-                    style = SpaceType.whisper,
-                    color = if (justSaved) Ink.leaf else Ink.dust,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 ActionButton(
                     if (justSaved) Strings.widgetSaved else Strings.widgetSave,
                     onClick = {
@@ -213,13 +169,6 @@ fun WidgetStudioScreen(model: SpaceModel) {
         }
     }
 }
-
-private fun spokenList(names: List<String>): String =
-    when (names.size) {
-        0 -> ""
-        1 -> names[0]
-        else -> Strings.widgetNames(names.dropLast(1).joinToString(), names.last())
-    }
 
 @Composable
 private fun WidgetPreview(face: WidgetFace, onOpen: (Post) -> Unit) {

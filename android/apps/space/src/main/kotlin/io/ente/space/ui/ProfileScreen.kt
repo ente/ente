@@ -230,21 +230,11 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
             verticalArrangement = Arrangement.spacedBy(Gap.lg),
         ) {
             if (isSetup) {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = Gap.sm),
-                    verticalArrangement = Arrangement.spacedBy(Gap.xs),
-                ) {
-                    Text(
-                        Strings.setupTitle,
-                        Modifier.semantics { heading() },
-                        style = SpaceType.hero,
-                    )
-                    Text(
-                        Strings.onboardingUsernameNote,
-                        style = SpaceType.label,
-                        color = Ink.dust,
-                    )
-                }
+                Text(
+                    Strings.setupTitle,
+                    Modifier.fillMaxWidth().padding(top = Gap.sm).semantics { heading() },
+                    style = SpaceType.hero,
+                )
             }
             if (!isSetup && !profile.loaded) {
                 ProfileLoading(model, profile)
@@ -359,12 +349,8 @@ private fun ProfileForm(
     }
 
     if (picture != null) PictureCrop(crop, picture, Face) else PersonFace(draft, Face)
-    if (picture != null || unreadable) {
-        Text(
-            if (picture != null) Strings.profilePictureHint else Strings.profilePictureUnreadable,
-            style = SpaceType.whisper,
-            color = if (picture != null) Ink.dust else Ink.ember,
-        )
+    if (picture == null && unreadable) {
+        Text(Strings.profilePictureUnreadable, style = SpaceType.whisper, color = Ink.ember)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
         ActionButton(

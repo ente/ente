@@ -190,10 +190,6 @@ struct PostDetail: View {
             HStack(alignment: .top, spacing: Gap.md) {
                 if let caption = post.caption, !caption.isEmpty {
                     Text(caption).font(.spaceProseLarge).foregroundStyle(Ink.paper)
-                } else {
-                    Text(post.isVideo ? Strings.aShortVideo : Strings.noCaption)
-                        .font(.spaceWhisper)
-                        .foregroundStyle(Ink.faint)
                 }
                 Spacer(minLength: 0)
                 LikeMark(post: post, model: model)

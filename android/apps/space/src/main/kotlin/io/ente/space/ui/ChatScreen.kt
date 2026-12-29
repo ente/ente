@@ -150,30 +150,20 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
         }
     }
 
-    Column(
-        Modifier.fillMaxWidth().padding(start = Gap.md, top = Gap.xs, end = Gap.md, bottom = Gap.sm)
-    ) {
-        AudienceTag(
-            Audience.OnlyYou,
-            Strings.chatPrivate(model.plainName(friend)),
-            Modifier.padding(start = Gap.xs, bottom = Gap.sm),
-        )
-        AudienceField(
-            value = place.words,
-            onValueChange = { place.words = it },
-            audience = Audience.OnlyYou,
-            placeholder = Strings.commonMessage(friend.displayName),
-            onSend = {
-                val text = place.words
-                model.send(friend.id, text, quote = null) {
-                    place.words = givenBack(text, place.words)
-                }
-                place.words = ""
-                view.tap()
-            },
-            enabled = load == Load.Ready,
-        )
-    }
+    AudienceField(
+        value = place.words,
+        onValueChange = { place.words = it },
+        audience = Audience.OnlyYou,
+        placeholder = Strings.commonMessage(friend.displayName),
+        onSend = {
+            val text = place.words
+            model.send(friend.id, text, quote = null) { place.words = givenBack(text, place.words) }
+            place.words = ""
+            view.tap()
+        },
+        modifier = Modifier.padding(start = Gap.md, top = Gap.xs, end = Gap.md, bottom = Gap.sm),
+        enabled = load == Load.Ready,
+    )
 }
 
 @Composable
@@ -263,14 +253,6 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                         style = SpaceType.title,
                     )
                     Text("@${friend.username}", style = SpaceType.label, color = Ink.dust)
-                    if (messages.isEmpty()) {
-                        Text(
-                            Strings.chatSayHello,
-                            Modifier.padding(top = Gap.lg),
-                            style = SpaceType.label,
-                            color = Ink.violet,
-                        )
-                    }
                 }
             }
         } else {

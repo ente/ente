@@ -74,9 +74,7 @@ fun WelcomeScreen(account: SpaceAccount) {
 
 @Composable
 fun SettingUpScreen() {
-    GateMessage(Strings.setupTitle, Strings.setupNote) {
-        CircularProgressIndicator(color = Ink.paper)
-    }
+    GateMessage(Strings.setupTitle) { CircularProgressIndicator(color = Ink.paper) }
 }
 
 @Composable

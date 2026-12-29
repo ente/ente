@@ -33,7 +33,6 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -374,23 +373,6 @@ fun LikeButton(
                 color = Ink.paper,
             )
         }
-    }
-}
-
-@Composable
-fun AudienceTag(audience: Audience, text: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier,
-        horizontalArrangement = Arrangement.spacedBy(Gap.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            if (audience == Audience.OnlyYou) Icons.Rounded.Lock else SpaceIcons.People,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-            tint = audience.tint,
-        )
-        Text(text, style = SpaceType.small, color = audience.tint)
     }
 }
 

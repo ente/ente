@@ -45,14 +45,6 @@ struct FriendsScreen: View {
                 }
 
                 homeScreenCard
-
-                if !people.isEmpty {
-                    Text(Strings.holdFaceToPoke)
-                        .font(.spaceWhisper)
-                        .foregroundStyle(Ink.dust)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, Gap.sm)
-                }
             }
             .padding(.horizontal, SpaceMetrics.margin)
             .padding(.top, Gap.sm)
@@ -63,7 +55,6 @@ struct FriendsScreen: View {
     }
 
     private var summary: String {
-        guard !people.isEmpty else { return Strings.yourPeopleGatherHere }
         let unread = model.unreadCount
         return unread == 0
             ? Strings.friendsCount(people.count)
@@ -74,7 +65,9 @@ struct FriendsScreen: View {
         HStack(spacing: Gap.md) {
             VStack(alignment: .leading, spacing: Gap.xs) {
                 Text(Strings.friends).font(.spaceHero).foregroundStyle(Ink.paper)
-                Text(summary).font(.spaceWhisper).foregroundStyle(Ink.dust)
+                if !people.isEmpty {
+                    Text(summary).font(.spaceWhisper).foregroundStyle(Ink.dust)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -97,12 +90,8 @@ struct FriendsScreen: View {
                 .font(.spaceTiny).textCase(.uppercase).foregroundStyle(Ink.dust)
             HStack(spacing: Gap.lg) {
                 Face(person: request.person, size: 52)
-                VStack(alignment: .leading, spacing: Gap.hair) {
-                    Text(verbatim: "@\(request.person.username)").font(.spaceName).foregroundStyle(
-                        Ink.paper)
-                    Text(Strings.requestHint)
-                        .font(.spaceSmall).foregroundStyle(Ink.dust)
-                }
+                Text(verbatim: "@\(request.person.username)").font(.spaceName).foregroundStyle(
+                    Ink.paper)
             }
             HStack(spacing: Gap.md) {
                 ActionButton(Strings.notNow, variant: .secondary) {
@@ -216,13 +205,9 @@ struct FriendsScreen: View {
     }
 
     private var empty: some View {
-        VStack(spacing: Gap.md) {
-            Text(Strings.noFriendsYet).font(.spaceTitle).foregroundStyle(Ink.paper)
-            Text(Strings.noFriendsHint)
-                .font(.spaceProse).foregroundStyle(Ink.dust).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Gap.xxl)
+        Text(Strings.noFriendsYet).font(.spaceTitle).foregroundStyle(Ink.paper)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Gap.xxl)
     }
 
     private var homeScreenCard: some View {
@@ -248,7 +233,7 @@ struct FriendsScreen: View {
                     Text(Strings.onYourHomeScreen).font(.spaceName).foregroundStyle(Ink.paper)
                     Text(
                         chosen.isEmpty
-                            ? Strings.nobodyYetChooseFriends
+                            ? Strings.chooseFriends
                             : chosen.map { model.plainName($0) }.formatted(.list(type: .and))
                     )
                     .font(.spaceSmall).foregroundStyle(Ink.dust).lineLimit(1)
