@@ -266,7 +266,10 @@ internal constructor(
     }
 
     private suspend fun fetch() {
-        val current = ask { login().space() }
+        val session = login()
+        val known = space
+        val current = ask { session.space() }
+        if (login !== session || space != known) return
         if (current == null) {
             stage = Stage.NewProfile
             return
