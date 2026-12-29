@@ -3082,12 +3082,14 @@ dependencies = [
  "ente-core",
  "ente-test-support",
  "futures-util",
+ "image",
  "log",
  "md-5 0.11.0",
  "mockito",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "thumbhash",
  "tokio",
  "urlencoding",
  "uuid",
@@ -3102,20 +3104,17 @@ dependencies = [
  "ente-accounts",
  "ente-core",
  "ente-space",
- "futures-util",
  "hex",
- "image",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
- "thumbhash",
  "uuid",
  "zeroize",
 ]
 
 [[package]]
-name = "ente-space-uniffi-unstable"
+name = "ente-space-uniffi"
 version = "0.0.0"
 dependencies = [
  "ente-accounts-uniffi",

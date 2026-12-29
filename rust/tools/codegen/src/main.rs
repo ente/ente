@@ -119,14 +119,14 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
 
     if matches!(target, NativeTarget::All | NativeTarget::Space) {
         let space = UniffiCrate {
-            crate_name: "space_unstable",
-            crate_dir: rust_root.join("bindings/uniffi/space-unstable"),
+            crate_name: "space",
+            crate_dir: rust_root.join("bindings/uniffi/space"),
         };
         generate_swift(&space, "apple/apps/space/App/Generated")?;
         generate_kotlin(
             &space,
             "android/apps/space/generated",
-            "io/ente/space/bindings/space_unstable.kt",
+            "io/ente/space/bindings/space.kt",
         )?;
     }
 
@@ -607,7 +607,7 @@ fn sanitize_generated_swift_bindings(swift_file: &Path, crate_name: &str) -> Res
             }
         } else {
             rewritten.push_str(segment);
-            if crate_name == "space_unstable" && line == "import Foundation" {
+            if crate_name == "space" && line == "import Foundation" {
                 rewritten.push_str("import EnteAccounts\n");
             }
         }
