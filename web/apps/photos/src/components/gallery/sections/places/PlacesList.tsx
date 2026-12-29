@@ -8,10 +8,12 @@ import {
     styled,
 } from "@mui/material";
 import { ActivityIndicator } from "ente-base/components/mui/ActivityIndicator";
+import log from "ente-base/log";
+import type { EnteFile } from "ente-media/file";
 import { ItemCard, PreviewItemTile } from "ente-new/photos/components/Tiles";
 import { t } from "i18next";
-import { useEffect, useRef } from "react";
-import type { listPlaces } from "../../../../services/places";
+import { useEffect, useRef, useState } from "react";
+import { listPlaces } from "../../../../services/places";
 import { NavigationEmptyState } from "../../navigation/NavigationPrimitives";
 
 export interface PlaceSelection {
@@ -20,42 +22,44 @@ export interface PlaceSelection {
 }
 
 export const PlacesList = ({
-    groups,
+    files,
     searchQuery,
     selectedPlace,
     onSelectPlace,
 }: {
-    groups: Awaited<ReturnType<typeof listPlaces>> | null | undefined;
+    files: EnteFile[];
     searchQuery: string;
     selectedPlace?: PlaceSelection;
     onSelectPlace: (place: PlaceSelection | undefined) => void;
 }) => {
     const listRef = useRef<HTMLUListElement>(null);
+    const [result, setResult] = useState<{
+        files: EnteFile[];
+        groups?: Awaited<ReturnType<typeof listPlaces>>;
+    }>();
+
+    useEffect(() => {
+        let cancelled = false;
+        void listPlaces(files)
+            .then((groups) => {
+                if (!cancelled) setResult({ files, groups });
+            })
+            .catch((error: unknown) => {
+                log.error("Failed to list places", error);
+                if (!cancelled) setResult({ files });
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [files]);
+
     useEffect(() => {
         if (listRef.current) listRef.current.scrollTop = 0;
     }, [searchQuery]);
 
-    if (groups === undefined) {
-        return (
-            <Stack
-                role="status"
-                sx={{
-                    flex: 1,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    textAlign: "center",
-                    p: 2,
-                }}
-            >
-                <ActivityIndicator>
-                    {t("grouping_photos_locally")}
-                </ActivityIndicator>
-            </Stack>
-        );
-    }
-
+    const currentResult = result?.files === files ? result : undefined;
     const query = searchQuery.trim().toLowerCase();
-    const matchingGroups = groups?.filter(({ city }) =>
+    const matchingGroups = currentResult?.groups?.filter(({ city }) =>
         `${city.name}, ${city.country}`.toLowerCase().includes(query),
     );
 
@@ -87,7 +91,22 @@ export const PlacesList = ({
                 />
                 <Typography sx={placeNameSx}>{t("your_map")}</Typography>
             </ListItemButton>
-            {groups === null ? (
+            {!currentResult ? (
+                <Stack
+                    role="status"
+                    sx={{
+                        flex: 1,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        textAlign: "center",
+                        p: 2,
+                    }}
+                >
+                    <ActivityIndicator>
+                        {t("grouping_photos_locally")}
+                    </ActivityIndicator>
+                </Stack>
+            ) : !currentResult.groups ? (
                 <Typography role="alert">{t("generic_error_retry")}</Typography>
             ) : matchingGroups?.length ? (
                 <List
