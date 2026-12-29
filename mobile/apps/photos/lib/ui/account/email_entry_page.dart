@@ -147,19 +147,19 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
   }
 
   void _onEmailChanged(String value) {
-    final trimmed = value.trim();
-    if (trimmed == _email) return;
+    final normalized = value.trim().toLowerCase();
+    if (normalized == _email) return;
     _emailValidationTimer?.cancel();
 
-    final isValid = EmailValidator.validate(trimmed);
+    final isValid = EmailValidator.validate(normalized);
 
     setState(() {
-      _email = trimmed;
+      _email = normalized;
       _emailIsValid = isValid;
       _showEmailValidation = false;
     });
 
-    if (trimmed.isNotEmpty) {
+    if (normalized.isNotEmpty) {
       _emailValidationTimer = Timer(const Duration(milliseconds: 1500), () {
         if (mounted) {
           setState(() {

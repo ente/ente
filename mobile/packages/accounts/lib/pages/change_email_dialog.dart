@@ -24,7 +24,7 @@ class _ChangeEmailDialogState extends State<ChangeEmailDialog> {
     super.initState();
     _emailController.addListener(() {
       setState(() {
-        _email = _emailController.text.trim();
+        _email = _emailController.text.trim().toLowerCase();
         _emailIsValid = isValidEmail(_email);
       });
     });

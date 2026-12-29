@@ -219,7 +219,7 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
                                 : null,
                           ),
                           onChanged: (value) {
-                            _email = value.trim();
+                            _email = value.trim().toLowerCase();
                             if (_emailIsValid !=
                                 EmailValidator.validate(_email!)) {
                               setState(() {

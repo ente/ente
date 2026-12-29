@@ -43,7 +43,7 @@ class _LoginPageState extends State<LoginPage> {
 
   void _updateEmail(String value) {
     if (value.isEmpty) return;
-    _email = value.trim();
+    _email = value.trim().toLowerCase();
     _emailController.text = _email!;
     _emailIsValid = EmailValidator.validate(_email!);
   }
@@ -127,19 +127,19 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _onEmailChanged(String value) {
-    final trimmed = value.trim();
-    if (trimmed == _email) return;
+    final normalized = value.trim().toLowerCase();
+    if (normalized == _email) return;
     _validationTimer?.cancel();
 
-    final isValid = EmailValidator.validate(trimmed);
+    final isValid = EmailValidator.validate(normalized);
 
     setState(() {
-      _email = trimmed;
+      _email = normalized;
       _emailIsValid = isValid;
       _showValidationMessage = false;
     });
 
-    if (trimmed.isNotEmpty) {
+    if (normalized.isNotEmpty) {
       _validationTimer = Timer(const Duration(milliseconds: 1500), () {
         if (mounted) {
           setState(() {
@@ -152,20 +152,20 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _submitLoginEmail() async {
     if (_isSubmitting) return;
-    final trimmed = _emailController.text.trim();
-    final isValid = EmailValidator.validate(trimmed);
+    final normalized = _emailController.text.trim().toLowerCase();
+    final isValid = EmailValidator.validate(normalized);
     if (!isValid) {
       setState(() {
-        _email = trimmed;
+        _email = normalized;
         _emailIsValid = false;
         _showValidationMessage = true;
       });
       return;
     }
-    _email = trimmed;
+    _email = normalized;
     _isSubmitting = true;
     try {
-      await _onLoginPressed(trimmed);
+      await _onLoginPressed(normalized);
     } finally {
       _isSubmitting = false;
     }
