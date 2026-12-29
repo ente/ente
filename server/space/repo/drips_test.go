@@ -53,6 +53,38 @@ func TestProfileMissingDripCandidatesUseSpaceSessionsOnly(t *testing.T) {
 	require.Empty(t, candidates)
 }
 
+func TestProfileMissingDripCandidatesWithAccountTokens(t *testing.T) {
+	ctx := context.Background()
+	module := newSpaceTestModule(t)
+	now := timeutil.Microseconds()
+	day := 24 * timeutil.MicroSecondsInOneHour
+	userID := insertSpaceUser(t, module, "mobile@example.com", "mobile-public")
+	_, err := module.Drips.DB.Exec(`
+		INSERT INTO tokens (user_id, token, app, creation_time, last_used_at, is_deleted)
+		VALUES ($1, 'photos', 'photos', $2, $2, false),
+		       ($1, 'revoked', 'space', $2, $2, true),
+		       ($1, 'expired', 'space', $3, $3, false),
+		       ($1, 'mobile', 'space', $4, $4, false)
+	`, userID, now-5*day, now-366*day, now)
+	require.NoError(t, err)
+
+	candidates := func(at int64) []int64 {
+		t.Helper()
+		rows, err := module.Drips.ListProfileMissingCandidates(ctx, at, at-day, []string{testSpaceDripProfileMissing24h, testSpaceDripProfileMissing4d}, 50)
+		require.NoError(t, err)
+		return spaceDripCandidateUserIDs(rows)
+	}
+	require.Empty(t, candidates(now))
+	require.Equal(t, []int64{userID}, candidates(now+day))
+
+	insertSpaceBrowserSession(t, module, userID, now, now+5*day)
+	require.Equal(t, []int64{userID}, candidates(now+day))
+
+	_, err = testCreateSpace(ctx, module, userID, "mobile_profile", "root", "public", "secret", "nonce", "profile")
+	require.NoError(t, err)
+	require.Empty(t, candidates(now+day))
+}
+
 func TestInvitePeopleDripCandidatesRequireNoFriendsOrRequests(t *testing.T) {
 	ctx := context.Background()
 	module := newSpaceTestModule(t)

@@ -64,13 +64,13 @@ func TestResetUserAccessRevokesSpaceSessionCreatedDuringReset(t *testing.T) {
 			t.Cleanup(func() { testutil.ResetTables(t, db) })
 			userID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "space-reset@example.com", CreationTime: 1})
 			userAuthRepo := &repo.UserAuthRepository{DB: db}
-			photosToken := "space-reset-photos-token"
-			remainingToken := "space-reset-remaining-token"
+			bootstrapToken := "space-reset-bootstrap-token"
 			spaceToken := "space-reset-space-token"
-			for _, token := range []string{photosToken, remainingToken} {
-				require.NoError(t, userAuthRepo.AddToken(userID, ente.Photos, token, "127.0.0.1", "test"))
+			photosToken := "space-reset-photos-token"
+			for _, token := range []string{bootstrapToken, spaceToken} {
+				require.NoError(t, userAuthRepo.AddToken(userID, ente.Space, token, "127.0.0.1", "test"))
 			}
-			require.NoError(t, userAuthRepo.AddToken(userID, ente.Space, spaceToken, "127.0.0.1", "test"))
+			require.NoError(t, userAuthRepo.AddToken(userID, ente.Photos, photosToken, "127.0.0.1", "test"))
 			authCache := cache.New(time.Minute, time.Minute)
 			spaceTokenHash := auth.HashToken(spaceToken)
 			uid, expired, _, err := authsession.Authenticate(userAuthRepo, authCache, spaceTokenHash[:], ente.Space)
@@ -90,7 +90,7 @@ func TestResetUserAccessRevokesSpaceSessionCreatedDuringReset(t *testing.T) {
 				afterReset: func() {
 					_, err := spaceRepos.Sessions.GetBrowserSession(ctx, existingHash[:])
 					require.ErrorIs(t, err, sql.ErrNoRows)
-					created, err = sessions.CreateBrowserSession(ctx, userID, photosToken, wrapKey)
+					created, err = sessions.CreateBrowserSession(ctx, userID, bootstrapToken, wrapKey)
 					require.NoError(t, err)
 					_, err = sessions.ValidateBrowserSession(ctx, created.Response.SessionToken)
 					require.NoError(t, err)
@@ -119,8 +119,9 @@ func TestResetUserAccessRevokesSpaceSessionCreatedDuringReset(t *testing.T) {
 			require.NotNil(t, created)
 			_, err = sessions.ValidateBrowserSession(ctx, created.Response.SessionToken)
 			require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
-			_, err = sessions.CreateBrowserSession(ctx, userID, remainingToken, wrapKey)
-			require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
+			photosTokenHash := auth.HashToken(photosToken)
+			_, _, err = userAuthRepo.GetUserIDWithTokenHash(photosTokenHash[:], ente.Photos)
+			require.ErrorIs(t, err, sql.ErrNoRows)
 			_, _, _, err = authsession.Authenticate(userAuthRepo, authCache, spaceTokenHash[:], ente.Space)
 			require.ErrorIs(t, err, sql.ErrNoRows)
 			_, err = sessions.CreateBrowserSession(ctx, userID, spaceToken, wrapKey)
