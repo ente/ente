@@ -175,4 +175,29 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(nextExpiry - 3*onboardingDay)
 	require.Len(t, transport.messages, 8)
 	require.Contains(t, transport.messages[7].HTMLBody, formatDate(nextExpiry))
+
+	for _, tc := range []struct {
+		period string
+		days   int64
+	}{
+		{"month", 30},
+		{"year", 365},
+	} {
+		t.Run(tc.period, func(t *testing.T) {
+			userID := testutil.InsertUser(t, db, testutil.UserFixture{Email: tc.period + "@example.test", CreationTime: 1})
+			expiry := now + tc.days*onboardingDay
+			testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: userID, ProductID: "paid", Storage: 1, ExpiryTime: expiry})
+			_, err := db.Exec(`UPDATE subscriptions SET upgraded_at = $1 WHERE user_id = $2`, now, userID)
+			require.NoError(t, err)
+			_, err = db.Exec(`INSERT INTO email_subscriptions(user_id,email_type,subscribed) VALUES ($1,$2,true)`, userID, ente.ProductMailsEmailType)
+			require.NoError(t, err)
+			due := expiry - repo.RenewalLeadTime
+			require.NoError(t, job.EmailQueue.Add(userID, firstRenewalTemplateID, due))
+
+			before := len(transport.messages)
+			job.SendOnboardingMails(due)
+			require.Len(t, transport.messages, before+1)
+			require.Contains(t, transport.messages[before].HTMLBody, "Thank you for being with us this past "+tc.period+".")
+		})
+	}
 }

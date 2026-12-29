@@ -129,6 +129,7 @@ func TestReplaceSubscriptionUpgradeTime(t *testing.T) {
 		{"Stripe plan change", ente.Stripe, ente.Stripe, "price_200", "sub_1", 0, upgradedAt},
 		{"App Store verification", ente.AppStore, ente.AppStore, "price_50", "sub_1", 0, upgradedAt},
 		{"App Store plan change", ente.AppStore, ente.AppStore, "price_200", "sub_1", 0, upgradedAt},
+		{"Play Store verification", ente.PlayStore, ente.PlayStore, "price_50", "sub_1", 0, upgradedAt},
 		{"new subscription", ente.AppStore, ente.AppStore, "price_50", "sub_2", 0, 0},
 		{"provider change", ente.Stripe, ente.AppStore, "price_50", "sub_1", 0, 0},
 		{"switch to free", ente.Stripe, "", ente.FreePlanProductID, ente.FreePlanTransactionID, 0, 0},
