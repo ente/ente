@@ -505,7 +505,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <ConfirmationActionSheet
                 open={logoutSheetOpen}
                 title="Log out of Space?"
-                description="This will also log you out of Space in all other browsers."
+                description={
+                    <>
+                        This will also log you out of Space in
+                        <br />
+                        all other browsers.
+                    </>
+                }
                 confirmLabel="Yes, logout"
                 confirmActionPhase={logoutActionPhase}
                 confirmDisabled={isLogoutRunning}
