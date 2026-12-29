@@ -134,7 +134,15 @@ describe("undetectable files", () => {
         expect(isFileTypeNotSupportedError(e)).toBe(true);
     });
 
-    test.each(["photo.heic", "photo.PNG", "video.mkv", "camera.cr2"])(
+    test.each([
+        "photo.heic",
+        "photo.PNG",
+        "photo.avif",
+        "video.mkv",
+        "video.mpeg",
+        "video.MTS",
+        "camera.cr2",
+    ])(
         "does not report damaged media named %s as unsupported",
         async (name) => {
             const e = await detectionError(detect(name, []));
@@ -142,6 +150,18 @@ describe("undetectable files", () => {
             expect(isFileTypeNotSupportedError(e)).toBe(false);
         },
     );
+
+    test("does not report a missing chunk of a non-empty file as unsupported", async () => {
+        const e = await detectionError(
+            detectFileTypeInfoFromChunk(
+                () => Promise.resolve(undefined),
+                "script.js",
+                12,
+            ),
+        );
+        expect(e).toBeInstanceOf(Error);
+        expect(isFileTypeNotSupportedError(e)).toBe(false);
+    });
 
     test("does not report a read error as unsupported", async () => {
         const readError = new Error("read failed");

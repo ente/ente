@@ -23,9 +23,13 @@ export const detectFileTypeInfoFromChunk = async (
     fileSize?: number,
 ): Promise<FileTypeInfo> => {
     try {
+        const chunk = await readInitialChunk();
+        // Only an empty file has no initial chunk.
+        if (!chunk && fileSize !== 0)
+            throw Error("Could not read the file's contents");
+
         const typeResult = await detectFileTypeFromBuffer(
-            // An empty file has no initial chunk.
-            (await readInitialChunk()) ?? new Uint8Array(),
+            chunk ?? new Uint8Array(),
             fileNameOrPath,
             fileSize,
         );
@@ -99,9 +103,61 @@ const detectFileTypeFromBuffer = async (
         : fileTypeNotSupportedError(message);
 };
 
-const hasMediaExtension = (fileNameOrPath: string) =>
-    potentialFileTypeFromExtension(fileNameOrPath) !== undefined ||
-    needsJPEGConversion(lowercaseExtension(fileNameOrPath) ?? "");
+const hasMediaExtension = (fileNameOrPath: string) => {
+    const extension = lowercaseExtension(fileNameOrPath) ?? "";
+    return (
+        potentialFileTypeFromExtension(fileNameOrPath) !== undefined ||
+        needsJPEGConversion(extension) ||
+        otherMediaExtensions.includes(extension)
+    );
+};
+
+// Media extensions that are not in the live photo or JPEG conversion lists.
+//
+// "ts" is left out since it is far more likely to be TypeScript than a video.
+const otherMediaExtensions = [
+    "apng",
+    "avif",
+    "heics",
+    "heifs",
+    "ico",
+    "j2k",
+    "jfif",
+    "jpe",
+    "jpf",
+    "jpm",
+    "jpx",
+    "jxl",
+    "jxr",
+    "svg",
+    "3fr",
+    "dcr",
+    "erf",
+    "iiq",
+    "kdc",
+    "mrw",
+    "raw",
+    "rwl",
+    "sr2",
+    "srf",
+    "x3f",
+    "asf",
+    "divx",
+    "f4v",
+    "m2t",
+    "m2ts",
+    "m2v",
+    "mj2",
+    "mpe",
+    "mpeg",
+    "mts",
+    "mxf",
+    "ogm",
+    "qt",
+    "rm",
+    "rmvb",
+    "vob",
+];
 
 const hasTIFFDirectoryBeyondChunk = (buffer: Uint8Array, fileSize: number) => {
     if (buffer.length < 8) return false;
