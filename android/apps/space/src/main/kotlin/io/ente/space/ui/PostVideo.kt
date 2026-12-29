@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,12 +41,20 @@ internal val Context.videoFolder
     get() = File(cacheDir, "videos")
 
 @Composable
-fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier) {
+fun PostVideo(
+    model: SpaceModel,
+    picture: String,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val nav = LocalSpaceNav.current
     val folder = LocalContext.current.videoFolder
     val file = remember { File(folder, "${UUID.randomUUID()}.mp4") }
     var load by remember { mutableStateOf<Load?>(null) }
     var playing by remember { mutableStateOf(false) }
+    val isVisible by rememberUpdatedState(visible)
+
+    LaunchedEffect(visible) { if (!visible) playing = false }
 
     if (load != null) {
         LaunchedEffect(Unit) {
@@ -53,7 +62,7 @@ fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier)
                 folder.mkdirs()
                 if (model.saveVideo(picture, file.path)) {
                     load = Load.Ready
-                    playing = true
+                    if (isVisible) playing = true
                     awaitCancellation()
                 }
                 load = null
@@ -65,7 +74,7 @@ fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier)
 
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
-            playing -> {
+            playing && visible -> {
                 var aspect by remember { mutableFloatStateOf(0f) }
                 var hasSound by remember { mutableStateOf(false) }
                 var sound by remember { mutableStateOf(false) }

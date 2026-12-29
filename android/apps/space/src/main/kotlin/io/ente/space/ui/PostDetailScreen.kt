@@ -172,7 +172,14 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                                         post.author.displayName,
                                     ),
                             )
-                            if (photo.video) PostVideo(model, photo.picture, Modifier.fillMaxSize())
+                            if (photo.video) {
+                                PostVideo(
+                                    model,
+                                    photo.picture,
+                                    visible = nav.postVisible && pager.currentPage == page,
+                                    Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                     if (post.photos.size > 1) {

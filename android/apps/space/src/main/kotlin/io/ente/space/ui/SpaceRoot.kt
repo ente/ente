@@ -136,6 +136,15 @@ class SpaceNav internal constructor(private val newDraft: () -> DraftPost) {
                 route != null ||
                 tab != SpaceTab.Wall
 
+    val postVisible: Boolean
+        get() =
+            route != null &&
+                chatFriendId == null &&
+                !profile &&
+                !widgetStudio &&
+                !composing &&
+                !addingFriend
+
     fun openPost(id: Long, model: SpaceModel, image: Int = 0): Boolean {
         val post = model.post(id)
         if (post == null || !post.isShowable) {
