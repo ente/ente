@@ -1,0 +1,1 @@
+- Fixed videos showing a blank picture on some Linux systems by turning off hardware video decoding there.

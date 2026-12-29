@@ -53,6 +53,11 @@ const main = () => {
 
     registerPrivilegedSchemes();
 
+    // VA-API video decoding can fail on Linux and leave videos blank.
+    if (process.platform === "linux") {
+        app.commandLine.appendSwitch("disable-accelerated-video-decode");
+    }
+
     const handleOpenEnteURLEnsuringWindow = (url: string) => {
         log.info("Attempting to handle deep link");
         if (mainWindow) handleEnteLinks(mainWindow, url);
