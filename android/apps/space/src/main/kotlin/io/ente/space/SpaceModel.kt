@@ -83,7 +83,7 @@ private class PostPages(private val settled: (List<Post>) -> List<Post>) {
         firstPageIDs = fresh.mapTo(HashSet()) { it.id }
         val last = page.posts.lastOrNull()?.id
         val at = posts.indexOfFirst { it.id == last }
-        if (paged && at >= 0) {
+        if (paged && page.next != null && at >= 0) {
             posts = fresh + posts.drop(at + 1)
         } else {
             posts = fresh
@@ -159,7 +159,7 @@ internal constructor(
     private val earlier = mutableStateMapOf<String, String>()
     private val earlierLoads = mutableStateMapOf<String, Load>()
     private val messageKeys = mutableMapOf<String, String>()
-    private val commentKeys = mutableMapOf<String, String>()
+    private val sendingComments = mutableSetOf<String>()
     private val visited = mutableStateMapOf<Long, Post>()
     private val thumbHashes = mutableMapOf<String, String>()
     private val picks = mutableMapOf<String, NewPhoto>()
@@ -232,7 +232,7 @@ internal constructor(
         earlier.clear()
         earlierLoads.clear()
         messageKeys.clear()
-        commentKeys.clear()
+        sendingComments.clear()
         visited.clear()
         thumbHashes.clear()
         picks.clear()
@@ -346,7 +346,6 @@ internal constructor(
         val current = login ?: return null
         return try {
             val loaded = ask { current.post(authorID, postID) }
-            noteThumbs(loaded)
             settled(loaded).also { visited[postID] = it }
         } catch (_: SpaceException.NotFound) {
             visited.remove(postID)
@@ -384,8 +383,6 @@ internal constructor(
 
     fun comments(postID: Long): List<Comment> = discussions[postID].orEmpty()
 
-    fun commentKey(comment: Comment): String = commentKeys[comment.id] ?: comment.id
-
     fun commentsLoad(postID: Long): Load = discussionLoads[postID] ?: Load.Loading
 
     fun loadComments(postID: Long) {
@@ -396,22 +393,19 @@ internal constructor(
     fun addComment(postID: Long, text: String, onFailed: () -> Unit = {}) {
         val target = post(postID)
         if (text.isBlank() || target == null || !target.readable) return
-        val localID = newID()
+        val id = UUID.randomUUID().toString()
         val trimmed = text.trim()
-        val placeholder =
-            Comment(localID, me, trimmed, System.currentTimeMillis(), canDelete = false)
+        val placeholder = Comment(id, me, trimmed, System.currentTimeMillis(), canDelete = false)
+        sendingComments += id
         discussions[postID] = comments(postID) + placeholder
         quietly { login ->
             discussing.withLock {
                 val added = addComment(login, target, placeholder)
+                sendingComments -= id
                 if (added != null) {
-                    commentKeys[added.id] = localID
-                    discussions[postID] =
-                        comments(postID)
-                            .filterNot { it.id == added.id }
-                            .map { if (it.id == localID) added else it }
+                    discussions[postID] = comments(postID).map { if (it.id == id) added else it }
                 } else {
-                    discussions[postID] = comments(postID).filterNot { it.id == localID }
+                    discussions[postID] = comments(postID).filterNot { it.id == id }
                     notice = Notice(Strings.postCommentFailed)
                     onFailed()
                 }
@@ -426,8 +420,14 @@ internal constructor(
             Strings.postCommentDeleteFailed,
             undo = { discussions[postID] = comments(postID).with(comment, at) { it.id } },
         ) { login ->
-            discussing.withLock { ask { login.deleteComment(postID, comment.id) } }
-            discussions[postID] = comments(postID).filterNot { it.id == comment.id }
+            discussing.withLock {
+                ask { login.deleteComment(postID, comment.id) }
+                try {
+                    post(postID)?.let { loadComments(login, it) }
+                } catch (failure: SpaceException.SignedOut) {
+                    throw failure
+                } catch (_: SpaceException) {}
+            }
         }
     }
 
@@ -793,6 +793,9 @@ internal constructor(
 
     private fun show(people: People) {
         arrange(people.friends, people.requests, people.sent)
+        val allowed = people.friends.mapTo(HashSet()) { it.person.id }.apply { add(me.id) }
+        wall.posts = wall.posts.filter { it.author.id in allowed }
+        visited.values.removeAll { it.author.id !in allowed }
     }
 
     private fun noteThumbs(post: Post) {
@@ -860,8 +863,10 @@ internal constructor(
         if (commentsLoad(target.id) == Load.Failed) discussionLoads[target.id] = Load.Loading
         try {
             val loaded = ask { current.comments(target.author.id, target.id) }
+            val loadedIDs = loaded.mapTo(HashSet()) { it.id }
             discussions[target.id] =
-                loaded + comments(target.id).filter { it.id.startsWith(LocalID) }
+                loaded +
+                    comments(target.id).filter { it.id in sendingComments && it.id !in loadedIDs }
             discussionLoads[target.id] = Load.Ready
         } catch (failure: SpaceException) {
             if (commentsLoad(target.id) == Load.Loading) discussionLoads[target.id] = Load.Failed
@@ -874,10 +879,11 @@ internal constructor(
         target: Post,
         placeholder: Comment,
     ): Comment? {
-        val id = UUID.randomUUID().toString()
         try {
-            ask { current.addComment(target.author.id, target.id, id, placeholder.text) }
-            return placeholder.copy(id = id, canDelete = true)
+            ask {
+                current.addComment(target.author.id, target.id, placeholder.id, placeholder.text)
+            }
+            return placeholder.copy(canDelete = true)
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException) {}
@@ -887,7 +893,7 @@ internal constructor(
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException) {}
-        return comments(target.id).firstOrNull { it.id == id }
+        return comments(target.id).firstOrNull { it.id == placeholder.id }
     }
 
     private suspend fun publish(

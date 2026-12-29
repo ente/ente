@@ -7,6 +7,7 @@ struct WidgetSettings: Codable, Equatable {
         let postID: Int64?
         let authorID: String?
         let avatar: String?
+        var pictures: [String]
         var content: WidgetContent
     }
 
@@ -91,18 +92,26 @@ final class SpaceWidgetSync {
         WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind)
     }
 
-    func parseLink(_ url: URL) -> (postID: Int64?, authorID: String?, page: Int)? {
+    func parseLink(_ url: URL, friends: [Friend]) -> (postID: Int64?, authorID: String?, page: Int)?
+    {
         if url == FriendWidget.settingsLink { return (nil, nil, 0) }
-        guard let shown = settings.record?.published, let postID = shown.postID,
-            let post = shown.content.post,
-            let page = post.videos.indices.first(where: { url == post.link(to: $0) })
+        guard case .current(let snapshot) = snapshots.read(at: .now),
+            let livePost = snapshot.content.post,
+            let shown = settings.record?.published,
+            let postID = shown.postID,
+            isChosen(shown, friends: friends),
+            livePost.tap == shown.content.post?.tap,
+            let page = livePost.videos.indices.first(where: { url == livePost.link(to: $0) })
         else { return nil }
         return (postID, shown.authorID, page)
     }
 
     func widgetCopy(_ post: Post, friends: [Friend], me: Person) -> WidgetPost {
         let shown = wanted?.published
-        let known = shown?.postID == post.id ? shown?.content.post?.tap : nil
+        let pictures = Array(post.photos.prefix(WidgetPost.limit).map(\.picture))
+        let known =
+            shown?.postID == post.id && shown?.pictures == pictures
+            ? shown?.content.post?.tap : nil
         let isNamesake = ([me] + friends.map(\.person)).contains {
             $0.id != post.author.id && $0.displayName == post.author.displayName
         }
@@ -119,6 +128,11 @@ final class SpaceWidgetSync {
         notePictures: @escaping @MainActor (Post) -> Void
     ) {
         guard !settings.ids.isEmpty else { return revoke() }
+        if let shown = settings.record?.published, shown.authorID != nil,
+            !isChosen(shown, friends: friends)
+        {
+            revoke()
+        }
         if !hasReadFeed, let shown = settings.record?.published, isChosen(shown, friends: friends) {
             return
         }
@@ -174,22 +188,30 @@ final class SpaceWidgetSync {
                 files[WidgetPost.photo(files.count)] = data
             }
             isShort = files.count < row.count
-            next.published.content.post?.videos.removeSubrange(files.count...)
             if !files.isEmpty, !post.author.avatar.isEmpty {
                 files[WidgetPost.face] = try? await jpeg(post.author.avatar, 96)
             }
         }
         guard !Task.isCancelled else { return }
+        if let authorID = post?.author.id, !settings.ids.contains(authorID) { return }
         if post != nil, files.isEmpty {
             if let shown = settings.record, isChosen(shown.published, friends: friends) {
                 return wanted = shown
             }
             next = WidgetSettings.Record(
                 published: WidgetSettings.Published(
-                    postID: nil, authorID: nil, avatar: nil, content: WidgetContent(post: nil)),
+                    postID: nil, authorID: nil, avatar: nil, pictures: [],
+                    content: WidgetContent(post: nil)),
                 at: .now)
-        } else if isShort, let shown = settings.record, !isDue(next, after: shown) {
+        } else if isShort, let shown = settings.record,
+            shown.published.postID == next.published.postID,
+            shown.published.pictures == next.published.pictures,
+            isChosen(shown.published, friends: friends)
+        {
             return wanted = shown
+        } else if isShort {
+            next.published.pictures.removeSubrange(files.count...)
+            next.published.content.post?.videos.removeSubrange(files.count...)
         }
         let expires = next.at + 24 * 60 * 60
         guard
@@ -215,9 +237,11 @@ final class SpaceWidgetSync {
     }
 
     private func record(of post: Post?, friends: [Friend], me: Person) -> WidgetSettings.Record {
-        WidgetSettings.Record(
+        let pictures = post?.photos.prefix(WidgetPost.limit).map(\.picture) ?? []
+        return WidgetSettings.Record(
             published: WidgetSettings.Published(
                 postID: post?.id, authorID: post?.author.id, avatar: post?.author.avatar,
+                pictures: pictures,
                 content: WidgetContent(post: post.map { widgetCopy($0, friends: friends, me: me) })),
             at: .now)
     }

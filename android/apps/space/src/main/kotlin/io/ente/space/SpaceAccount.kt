@@ -218,6 +218,7 @@ internal constructor(
         Authentication(accounts, scope, server, allowsSignup, mode, email, ::finish)
 
     private fun finish(form: Authentication) {
+        stage = Stage.SettingUp
         form.retire()
         forgetSpace()
         step {
@@ -237,7 +238,7 @@ internal constructor(
             ask { spaceRestore(accounts.rustStore, current.id, root) } ?: return connect()
         login = restored
         val cached = ask { restored.cachedSpace() } ?: return connect()
-        show(cached)
+        model.show(cached)
         enterHome()
         scope.launch {
             try {
@@ -266,16 +267,7 @@ internal constructor(
     }
 
     private suspend fun write(name: String, username: String, change: AvatarChange) {
-        val current =
-            space
-                ?: try {
-                    ask { login().createSpace(username, name) }.also(::accept)
-                } catch (_: SpaceException.SpaceExists) {
-                    return load()
-                }
-        if (current.username != username || current.name != name || change != AvatarChange.Keep) {
-            accept(ask { login().updateProfile(name, username, change) })
-        }
+        accept(ask { login().saveProfile(name, username, change) })
         enterHome()
     }
 
@@ -310,10 +302,8 @@ internal constructor(
 
     private fun accept(person: Person) {
         space = person
-        show(person)
+        model.show(person)
     }
-
-    private fun show(person: Person) = model.show(person)
 
     private fun login() = login ?: throw CancellationException()
 

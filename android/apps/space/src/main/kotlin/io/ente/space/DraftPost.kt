@@ -47,7 +47,6 @@ internal class DraftPost(
         private set
 
     private val clips = mutableStateMapOf<String, DraftClip>()
-    private val picks = mutableListOf<String>()
     private var request = UUID.randomUUID().toString()
     private var sent: Pair<List<String>, String>? = null
     private var sending: Deferred<Boolean>? = null
@@ -83,6 +82,7 @@ internal class DraftPost(
         val next = pick(cover)
         clips[next] = clip
         photos[photos.indexOf(id)] = next
+        model.dropPicks(listOf(id))
         prepare(next)
     }
 
@@ -108,6 +108,7 @@ internal class DraftPost(
     fun remove(id: String) {
         photos -= id
         clips.remove(id)?.drop()
+        model.dropPicks(listOf(id))
     }
 
     fun send() {
@@ -125,10 +126,10 @@ internal class DraftPost(
         val job = sending
         if (job == null) files.forEach(File::delete)
         else job.invokeOnCompletion { files.forEach(File::delete) }
-        model.dropPicks(picks)
+        model.dropPicks(photos.toList())
     }
 
-    private fun pick(photo: NewPhoto) = model.pick(photo).also { picks += it }
+    private fun pick(photo: NewPhoto) = model.pick(photo)
 
     private fun newFile() = File(folder, "${UUID.randomUUID()}.mp4")
 

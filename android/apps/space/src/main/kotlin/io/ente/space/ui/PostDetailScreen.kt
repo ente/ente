@@ -94,6 +94,10 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     }
 
     LaunchedEffect(post.id) { model.loadComments(post.id) }
+    LaunchedEffect(route.image) {
+        val target = route.image.coerceIn(0, post.photos.lastIndex)
+        if (pager.currentPage != target) pager.scrollToPage(target)
+    }
     LaunchedEffect(canReply) { if (!canReply) focus.clearFocus() }
 
     Column(Modifier.fillMaxSize().screenSurface().statusBarsPadding()) {
@@ -258,7 +262,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                 }
             }
 
-            items(comments, key = { model.commentKey(it) }) { comment ->
+            items(comments, key = { it.id }) { comment ->
                 CommentItem(comment, model) { model.deleteComment(post.id, comment) }
             }
         }

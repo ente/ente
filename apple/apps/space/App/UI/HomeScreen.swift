@@ -191,7 +191,12 @@ struct HomeScreen: View {
             LoadFailure(text: Strings.couldntLoadEarlierPosts) { await model.loadEarlierPosts() }
                 .frame(maxWidth: .infinity)
         } else if selectedPersonID == model.me.id {
-            if model.hasMoreOwnPosts {
+            if model.ownFailed {
+                LoadFailure(text: Strings.couldntLoadEarlierPosts) {
+                    await model.loadMoreOwnPosts()
+                }
+                .frame(maxWidth: .infinity)
+            } else if model.hasMoreOwnPosts {
                 ActionButton(
                     Strings.loadEarlier, variant: .link, size: .small,
                     density: .compact

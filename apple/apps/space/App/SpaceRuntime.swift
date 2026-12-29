@@ -214,27 +214,11 @@ final class SpaceRuntime {
 
     func saveProfile(name: String, username: String, picture: AvatarChange) async throws {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
-            var current: Person
-            if let space {
-                current = space
-            } else {
-                current = try await call {
-                    try await $0.createSpace(username: username, name: name)
-                }
-                show(current)
-            }
-            if current.username != username || current.name != name || picture != .keep {
-                current = try await call {
-                    try await $0.updateProfile(name: name, username: username, avatar: picture)
-                }
-                show(current)
-            }
-            if stage != .home, let login { await goHome(login, as: current) }
-        } catch SpaceError.SpaceExists {
-            guard let login else { return }
-            await attempt { [self] in try await enter(login) }
+        let current = try await call {
+            try await $0.saveProfile(name: name, username: username, avatar: picture)
         }
+        show(current)
+        if stage != .home, let login { await goHome(login, as: current) }
     }
 
     func refresh() async {

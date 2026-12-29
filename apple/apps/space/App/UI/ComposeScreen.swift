@@ -304,6 +304,8 @@ struct ComposeScreen: View {
             if front >= chosen.count { front = max(chosen.count - 1, 0) }
         }
         picks.removeAll { $0.itemIdentifier == key }
+        uploads[key] = nil
+        model.pictures.release([key])
         clips.removeValue(forKey: key)?.discard()
         draft.clips[key] = nil
     }

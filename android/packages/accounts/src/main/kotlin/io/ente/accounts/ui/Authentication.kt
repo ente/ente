@@ -146,6 +146,7 @@ public class Authentication(
                     state.value.error == AccountError.AccountExists)
 
     private var job: Job? = null
+    private var retired = false
 
     public val canSubmit: Boolean
         get() {
@@ -265,6 +266,8 @@ public class Authentication(
     }
 
     public fun retire() {
+        if (retired) return
+        retired = true
         job?.cancel()
         flow.cancel()
         flow.close()

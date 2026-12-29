@@ -36,7 +36,11 @@ struct ChatScreen: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Gap.xs) {
-                    if model.hasEarlier(friendID) {
+                    if model.earlierFailed(friendID) {
+                        LoadFailure(text: Strings.couldntLoadMessages) {
+                            await model.loadEarlier(friendID)
+                        }
+                    } else if model.hasEarlier(friendID) {
                         ProgressView().tint(Ink.dust)
                             .frame(minHeight: 44)
                             .onAppear { atTop = true }

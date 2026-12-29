@@ -25,7 +25,7 @@ final class SpaceModel {
 
         mutating func lay(_ page: Feed) {
             let last = page.posts.last?.id
-            if isPaged, let end = posts.lastIndex(where: { $0.id == last }) {
+            if isPaged, page.next != nil, let end = posts.lastIndex(where: { $0.id == last }) {
                 posts = page.posts + posts[(end + 1)...]
             } else {
                 posts = page.posts
@@ -57,6 +57,7 @@ final class SpaceModel {
         case feed, people, own
         case comments(Int64)
         case messages(String)
+        case earlier(String)
     }
 
     private static let guest = Person(id: "", username: "", name: nil, picture: nil)
@@ -94,14 +95,16 @@ final class SpaceModel {
     @ObservationIgnored private var known: Set<Part> = []
     @ObservationIgnored private var paging: Set<Part> = []
     @ObservationIgnored private var pagedThreads: Set<String> = []
-    @ObservationIgnored private var link: Link?
+    @ObservationIgnored private var link: URL?
     @ObservationIgnored private var linkFetch: Task<Void, Never>?
     @ObservationIgnored private var wantedLikes: [Int64: Bool] = [:]
     @ObservationIgnored private var wantedHearts: [String: Bool] = [:]
 
     var hasMore: Bool { feed.next != nil }
     var feedFailed: Bool { failed.contains(.feed) }
+    var ownFailed: Bool { failed.contains(.own) }
     var hasMoreOwnPosts: Bool { own.next != nil }
+    func earlierFailed(_ friendID: String) -> Bool { failed.contains(.earlier(friendID)) }
     var unreadCount: Int { friends.count { $0.unread } }
     var widgetIDs: Set<String> { widgetSync.ids }
 
@@ -241,6 +244,7 @@ final class SpaceModel {
             try await read(part) {
                 try await $0.ownPosts(cursor: nil)
             } show: {
+                failed.remove(part)
                 showOwn($0)
             }
         case .people:
@@ -262,6 +266,7 @@ final class SpaceModel {
             } show: {
                 showThread($0, with: friendID)
             }
+        case .earlier: break
         }
     }
 
@@ -281,11 +286,7 @@ final class SpaceModel {
 
     private static func notReady(_ error: Error, _ person: Person?) -> String? {
         guard case SpaceError.FriendNotReady = error, let person else { return nil }
-        return friendNotReady(person.username)
-    }
-
-    static func friendNotReady(_ username: String) -> String {
-        Strings.friendNotReady(username)
+        return Strings.friendNotReady(person.username)
     }
 
     private func load(_ part: Part) async {
@@ -340,6 +341,9 @@ final class SpaceModel {
         friends = people.friends
         requests = people.requests
         sent = people.sent
+        let allowed = Set(people.friends.map(\.id)).union([me.id])
+        feed.posts.removeAll { !allowed.contains($0.author.id) }
+        visits = visits.filter { allowed.contains($0.value.author.id) }
         widgetSync.prune(to: friends)
         settle(.people)
     }
@@ -392,11 +396,17 @@ final class SpaceModel {
             paging.insert(.own).inserted
         else { return }
         defer { paging.remove(.own) }
-        guard let page = try? await call({ try await $0.ownPosts(cursor: cursor) }),
-            self.login === login, reads[.own] == turn, writes[.own, default: 0] == 0
-        else { return }
-        page.posts.forEach(notePictures)
-        own.append(page)
+        failed.remove(.own)
+        do {
+            let page = try await call { try await $0.ownPosts(cursor: cursor) }
+            guard self.login === login, reads[.own] == turn, writes[.own, default: 0] == 0 else {
+                return
+            }
+            page.posts.forEach(notePictures)
+            own.append(page)
+        } catch {
+            if self.login === login { failed.insert(.own) }
+        }
     }
 
     func visit(_ postID: Int64) { visits[postID] = post(postID) }
@@ -619,18 +629,21 @@ final class SpaceModel {
 
     func loadEarlier(_ friendID: String) async {
         let part = Part.messages(friendID)
+        let earlierPart = Part.earlier(friendID)
         guard let login, let cursor = earlier[friendID], paging.insert(part).inserted else {
             return
         }
         defer { paging.remove(part) }
-        guard
-            let thread = try? await call({ try await $0.messages(friend: friendID, before: cursor) }
-            ),
-            self.login === login, earlier[friendID] == cursor
-        else { return }
-        conversations[friendID] = thread.messages + messages(friendID)
-        earlier[friendID] = thread.earlier
-        pagedThreads.insert(friendID)
+        failed.remove(earlierPart)
+        do {
+            let thread = try await call { try await $0.messages(friend: friendID, before: cursor) }
+            guard self.login === login, earlier[friendID] == cursor else { return }
+            conversations[friendID] = thread.messages + messages(friendID)
+            earlier[friendID] = thread.earlier
+            pagedThreads.insert(friendID)
+        } catch {
+            if self.login === login { failed.insert(earlierPart) }
+        }
     }
 
     func followMessages(_ friendID: String) async {
@@ -657,11 +670,10 @@ final class SpaceModel {
         let message = Message(
             id: localID, mine: true, text: text, quote: quote, loved: false, createdAtMs: nowMs)
         let wasLoaded = conversations[friendID] != nil
-        let previousLast = last(friendID)
         conversations[friendID, default: []].append(message)
-        setLast(friendID, LastMessage(text: text, mine: true, heart: false, createdAtMs: nowMs))
+        reconcileLast(friendID)
         return mutate(
-            .messages(friendID), with: person,
+            .messages(friendID), .people, with: person,
             failing: Strings.couldntSendMessage
         ) { [self] login in
             let sent: Message
@@ -677,7 +689,7 @@ final class SpaceModel {
         } undo: { [self] in
             conversations[friendID]?.removeAll { $0.id == localID }
             if !wasLoaded, messages(friendID).isEmpty { conversations[friendID] = nil }
-            setLast(friendID, previousLast)
+            reconcileLast(friendID)
             giveBack(
                 text, to: quote.map { .reply(postID: $0.post) } ?? .message(friendID: friendID))
         }
@@ -717,6 +729,15 @@ final class SpaceModel {
 
     private func setLast(_ friendID: String, _ last: LastMessage?) {
         if let i = friends.firstIndex(where: { $0.id == friendID }) { friends[i].last = last }
+    }
+
+    private func reconcileLast(_ friendID: String) {
+        guard let latest = conversations[friendID]?.last else { return }
+        setLast(
+            friendID,
+            LastMessage(
+                text: latest.text, mine: latest.mine, heart: latest.loved,
+                createdAtMs: latest.createdAtMs))
     }
 
     @discardableResult
@@ -848,29 +869,25 @@ final class SpaceModel {
     }
 
     func open(_ url: URL) {
-        guard let parsed = widgetSync.parseLink(url) else { return }
-        if let postID = parsed.postID {
-            link = .post(PostLink(postID: postID, page: parsed.page), authorID: parsed.authorID)
-        } else {
-            link = .widgetSettings
-        }
+        link = url
         followLink()
     }
 
     private func followLink() {
-        guard phase == .ready, let link else { return }
-        self.link = nil
-        switch link {
-        case .post(let tapped, let authorID):
-            guard post(tapped.postID) == nil, let authorID else { return deepLinkPost = tapped }
-            linkFetch = Task {
-                do { try await fetchPost(tapped.postID, by: authorID) } catch {
-                    if !Task.isCancelled { notice = SpaceRuntime.message(error) }
-                    return
-                }
-                if !Task.isCancelled { deepLinkPost = tapped }
+        guard phase == .ready, let url = link else { return }
+        link = nil
+        guard let parsed = widgetSync.parseLink(url, friends: friends) else { return }
+        guard let postID = parsed.postID else { return deepLinkSettings = true }
+        let tapped = PostLink(postID: postID, page: parsed.page)
+        guard post(tapped.postID) == nil, let authorID = parsed.authorID else {
+            return deepLinkPost = tapped
+        }
+        linkFetch = Task {
+            do { try await fetchPost(tapped.postID, by: authorID) } catch {
+                if !Task.isCancelled { notice = SpaceRuntime.message(error) }
+                return
             }
-        case .widgetSettings: deepLinkSettings = true
+            if !Task.isCancelled { deepLinkPost = tapped }
         }
     }
 }

@@ -242,8 +242,6 @@ internal object Strings {
     const val clipTitle = "Trim the video"
     const val clipTooLarge = "This video is too large. Try a shorter trim."
     const val clipUnreadable = "That video wouldn't open. Try another."
-    const val widgetName = "Friends on Space"
-    const val widgetDescription = "The latest photo from friends you choose in Space."
     const val widgetSelect = "Choose friends"
     const val widgetExpired = "Open Space to refresh"
     const val widgetEmpty = "Nothing new yet"

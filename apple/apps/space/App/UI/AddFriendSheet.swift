@@ -107,7 +107,7 @@ struct AddFriendSheet: View {
         switch error {
         case SpaceError.NotFound, SpaceError.UsernameInvalid: Strings.noOneHasUsername
         case SpaceError.SelfFriend: Strings.thatsYou
-        case SpaceError.FriendNotReady: SpaceModel.friendNotReady(username)
+        case SpaceError.FriendNotReady: Strings.friendNotReady(username)
         case SpaceError.FriendLimit: Strings.friendLimitReached
         default: SpaceRuntime.message(error)
         }

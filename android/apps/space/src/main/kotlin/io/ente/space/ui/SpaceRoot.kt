@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -318,7 +319,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
                 )
             }
 
-            nav.route?.let { PostDetailScreen(model, it) }
+            nav.route?.let { key(it.id) { PostDetailScreen(model, it) } }
             nav.chatFriendId?.let { ChatScreen(model, it) }
             if (nav.profile) ProfileScreen(model, account, isSetup = false)
             if (nav.widgetStudio) WidgetStudioScreen(model)

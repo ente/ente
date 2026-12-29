@@ -108,6 +108,9 @@ enum ClipExport {
         do {
             while !feeds.isEmpty {
                 try Task.checkCancellation()
+                guard reader.status != .failed, reader.status != .cancelled,
+                    writer.status == .writing
+                else { throw ClipError.failed }
                 var isIdle = true
                 for (index, feed) in feeds.enumerated().reversed()
                 where feed.input.isReadyForMoreMediaData {

@@ -14,11 +14,14 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private val GoodFor = Duration.ofHours(24)
@@ -52,6 +55,8 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
     private data class Wanted(val face: WidgetFace, val chosen: Set<String>, val answers: Int)
 
     private val store = widgetStore(context)
+    private val publishing = Mutex()
+    private val generation = AtomicInteger(0)
 
     suspend fun follow(model: SpaceModel) {
         combine(snapshotFlow { wanted(model) }.filterNotNull(), SpaceWidget.pins) { wanted, _ ->
@@ -65,8 +70,11 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
     }
 
     suspend fun revoke() {
+        val gen = generation.incrementAndGet()
         try {
-            change(firstCard = false) { store.revoke() }
+            publishing.withLock {
+                if (generation.get() == gen) change(firstCard = false) { store.revoke() }
+            }
         } catch (_: IOException) {}
     }
 
@@ -85,8 +93,9 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
 
     private suspend fun write(model: SpaceModel, wanted: Wanted) {
         if (context.pinnedWidgets(SpaceWidget::class.java).isEmpty()) return
+        val gen = generation.incrementAndGet()
         try {
-            val snapshot = store.read()
+            var snapshot = publishing.withLock { store.read() }
             val shown =
                 (snapshot as? WidgetSnapshot.Current)?.let {
                     decodeWidget(it.content) as? WidgetContent.Post
@@ -94,16 +103,43 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
             val isByChosen = shown != null && shown.authorID in wanted.chosen
             val isSaved = wanted.answers == 0
             if (isSaved && (snapshot == WidgetSnapshot.Expired || isByChosen)) return
+            if (shown != null && !isByChosen) {
+                publishing.withLock {
+                    if (generation.get() != gen) return
+                    val next =
+                        if (wanted.chosen.isEmpty()) {
+                            change(firstCard = false) { store.revoke() }
+                            WidgetSnapshot.Missing
+                        } else {
+                            val note = WidgetContent.Note(Strings.widgetEmpty)
+                            change(firstCard = false) {
+                                store.publish(
+                                    encodeWidget(note),
+                                    emptyMap(),
+                                    Instant.now() + GoodFor,
+                                )
+                            }
+                            store.read()
+                        }
+                    snapshot = next
+                }
+            }
             val face =
                 if (snapshot is WidgetSnapshot.Current && shown != null && isByChosen) {
                     settled(model, wanted.face, snapshot.expires, shown)
                 } else wanted.face
             when (face) {
                 null -> {}
-                is WidgetFace.Photo -> publishPost(face, snapshot, shown, isByChosen)
+                is WidgetFace.Photo -> publishPost(model, gen, face, snapshot, shown, isByChosen)
                 is WidgetFace.Neutral ->
-                    if (face.line != Strings.widgetSelect) publishNote(face.line, snapshot)
-                    else if (snapshot != WidgetSnapshot.Missing) revoke()
+                    publishing.withLock {
+                        if (generation.get() != gen) return
+                        if (face.line != Strings.widgetSelect) {
+                            publishNote(face.line, snapshot)
+                        } else if (snapshot != WidgetSnapshot.Missing) {
+                            change(firstCard = false) { store.revoke() }
+                        }
+                    }
             }
         } catch (_: IOException) {}
     }
@@ -131,6 +167,8 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
     }
 
     private suspend fun publishPost(
+        model: SpaceModel,
+        gen: Int,
         face: WidgetFace.Photo,
         snapshot: WidgetSnapshot,
         shown: WidgetContent.Post?,
@@ -138,7 +176,11 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
     ) {
         val post = face.post
         val ids = post.photos.take(if (stacksWidgets) MostWidgetPictures else 1).map { it.picture }
-        if (isUpToDate(snapshot, content(face, ids, post.author.avatar))) return
+        val upToDate = publishing.withLock {
+            if (generation.get() != gen) return@withLock true
+            isUpToDate(snapshot, content(face, ids, post.author.avatar))
+        }
+        if (upToDate) return
         val screen =
             context.resources.displayMetrics.let { IntSize(it.widthPixels, it.heightPixels) }
         val pixels =
@@ -146,9 +188,13 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
             else screen.width * screen.height / 8
         val photos = buildList { for (id in ids) add(jpeg(id, pixels) ?: break) }
         val isSamePost = shown?.id == post.id
-        val before = if (isSamePost) shown.pictures.size else 0
-        if (photos.isEmpty() || photos.size < before) {
-            if (!isByChosen) publishNote(Strings.widgetExpired, snapshot)
+        val isShort = photos.size < ids.size
+        if (photos.isEmpty() || (isShort && isSamePost && shown.pictures == ids)) {
+            if (!isByChosen) {
+                publishing.withLock {
+                    if (generation.get() == gen) publishNote(Strings.widgetExpired, snapshot)
+                }
+            }
             return
         }
         val files =
@@ -157,7 +203,20 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
         if (avatar != null) files[WidgetAvatar] = avatar
         val avatarID = if (avatar == null) "" else post.author.avatar
         val payload = content(face, ids.take(photos.size), avatarID)
-        publish(payload.copy(tap = UUID.randomUUID().toString()), files, firstCard = !isSamePost)
+        publishing.withLock {
+            if (
+                generation.get() != gen ||
+                    model.opening != Load.Ready ||
+                    post.author.id !in model.widgetIDs
+            ) {
+                return
+            }
+            publish(
+                payload.copy(tap = UUID.randomUUID().toString()),
+                files,
+                firstCard = !isSamePost,
+            )
+        }
     }
 
     private fun content(

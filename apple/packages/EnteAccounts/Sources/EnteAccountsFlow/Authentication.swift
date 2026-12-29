@@ -105,7 +105,8 @@ public final class Authentication {
         case .emailCode: return state.code.count == 6
         case .secondFactor(let authenticator, _): return !authenticator || state.code.count == 6
         case .newPassword:
-            return !state.passwordTooShort && state.password == state.confirmation
+            return !state.passwordTooShort
+                && state.password.utf8.elementsEqual(state.confirmation.utf8)
         case .retrySave, .resume: return true
         }
     }
