@@ -1,6 +1,5 @@
 package io.ente.space
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -297,9 +296,9 @@ internal constructor(
         } catch (failure: SpaceException.SignedOut) {
             throw failure
         } catch (_: SpaceException.Network) {
-            notice = Notice(R.string.wall_offline)
+            notice = Notice(Strings.wallOffline)
         } catch (_: SpaceException) {
-            notice = Notice(R.string.common_error)
+            notice = Notice(Strings.commonError)
         }
     }
 
@@ -363,7 +362,7 @@ internal constructor(
         } catch (_: SpaceException.SignedOut) {
             false
         } catch (_: SpaceException) {
-            notice = Notice(R.string.post_video_failed)
+            notice = Notice(Strings.postVideoFailed)
             false
         }
     }
@@ -375,7 +374,7 @@ internal constructor(
             likes,
             postID,
             from = target.liked,
-            R.string.wall_like_failed,
+            Strings.wallLikeFailed,
             show = { showLike(postID, it) },
             refresh = ::loadFeed,
         ) { login, like ->
@@ -413,7 +412,7 @@ internal constructor(
                             .map { if (it.id == localID) added else it }
                 } else {
                     discussions[postID] = comments(postID).filterNot { it.id == localID }
-                    notice = Notice(R.string.post_comment_failed)
+                    notice = Notice(Strings.postCommentFailed)
                     onFailed()
                 }
             }
@@ -424,7 +423,7 @@ internal constructor(
         val at = comments(postID).indexOf(comment)
         discussions[postID] = comments(postID) - comment
         change(
-            R.string.post_comment_delete_failed,
+            Strings.postCommentDeleteFailed,
             undo = { discussions[postID] = comments(postID).with(comment, at) { it.id } },
         ) { login ->
             discussing.withLock { ask { login.deleteComment(postID, comment.id) } }
@@ -499,7 +498,7 @@ internal constructor(
             Message(localID, mine = true, trimmed, quote, loved = false, createdAtMs = nowMs)
         conversations[friendID] = messages(friendID) + local
         change(
-            R.string.chat_send_failed,
+            Strings.chatSendFailed,
             friend = target,
             undo = {
                 conversations[friendID] = messages(friendID).filterNot { it.id == localID }
@@ -533,7 +532,7 @@ internal constructor(
             hearts,
             messageID,
             from = message.loved,
-            R.string.chat_heart_failed,
+            Strings.chatHeartFailed,
             friend = person,
             show = { showHeart(friendID, messageID, it) },
             refresh = ::loadPeople,
@@ -544,7 +543,7 @@ internal constructor(
 
     fun poke(friendID: String) {
         val target = friends.firstOrNull { it.person.id == friendID }?.person ?: return
-        change(R.string.common_poke_failed, target.displayName, target, undo = {}) { login ->
+        change(Strings.commonPokeFailed(target.displayName), target, undo = {}) { login ->
             ask { login.poke(friendID) }
         }
     }
@@ -571,7 +570,7 @@ internal constructor(
         ++peopleLoads
         arrange(friends = friends + Friend(request.person, unread = false, last = null))
         change(
-            R.string.friends_accept_failed,
+            Strings.friendsAcceptFailed,
             friend = request.person,
             undo = {
                 arrange(
@@ -588,19 +587,19 @@ internal constructor(
     fun decline(request: FriendRequest) {
         removeRequest(
             request,
-            R.string.friends_decline_failed,
+            Strings.friendsDeclineFailed,
             get = { requests },
             set = { requests = it },
         )
     }
 
     fun cancelRequest(request: FriendRequest) {
-        removeRequest(request, R.string.friends_cancel_failed, get = { sent }, set = { sent = it })
+        removeRequest(request, Strings.friendsCancelFailed, get = { sent }, set = { sent = it })
     }
 
     private fun removeRequest(
         request: FriendRequest,
-        @StringRes failed: Int,
+        failed: String,
         get: () -> List<FriendRequest>,
         set: (List<FriendRequest>) -> Unit,
     ) {
@@ -626,8 +625,7 @@ internal constructor(
         ++peopleLoads
         friends = friends - entry
         change(
-            R.string.chat_remove_failed,
-            entry.person.displayName,
+            Strings.chatRemoveFailed(entry.person.displayName),
             undo = { arrange(friends = friends.with(entry, at) { it.person.id }) },
         ) { login ->
             ask { login.unfriend(friendID) }
@@ -662,7 +660,7 @@ internal constructor(
         discussions.remove(postID)
         discussionLoads.remove(postID)
         change(
-            R.string.post_remove_failed,
+            Strings.postRemoveFailed,
             undo = {
                 removed -= postID
                 own.posts += target
@@ -697,7 +695,7 @@ internal constructor(
                     } catch (failure: SpaceException.SignedOut) {
                         throw failure
                     } catch (_: SpaceException) {
-                        notice = Notice(R.string.common_error)
+                        notice = Notice(Strings.commonError)
                     }
                 }
         }
@@ -724,8 +722,7 @@ internal constructor(
     }
 
     private fun change(
-        @StringRes failed: Int,
-        name: String? = null,
+        failed: String,
         friend: Person? = null,
         undo: () -> Unit,
         call: suspend (SpaceLogin) -> Unit,
@@ -736,12 +733,10 @@ internal constructor(
             throw failure
         } catch (_: SpaceException.FriendNotReady) {
             undo()
-            notice =
-                friend?.let { Notice(R.string.friends_not_ready, it.username) }
-                    ?: Notice(failed, name)
+            notice = friend?.let { Notice(Strings.friendsNotReady(it.username)) } ?: Notice(failed)
         } catch (_: SpaceException) {
             undo()
-            notice = Notice(failed, name)
+            notice = Notice(failed)
         }
     }
 
@@ -821,7 +816,7 @@ internal constructor(
         wanted: MutableMap<K, Boolean>,
         id: K,
         from: Boolean,
-        @StringRes failed: Int,
+        failed: String,
         friend: Person? = null,
         show: (Boolean) -> Unit,
         refresh: suspend (SpaceLogin) -> Unit,
@@ -913,10 +908,10 @@ internal constructor(
         } catch (_: SpaceException.SignedOut) {
             false
         } catch (_: SpaceException.PostLimit) {
-            notice = Notice(R.string.compose_post_limit)
+            notice = Notice(Strings.composePostLimit)
             false
         } catch (_: SpaceException) {
-            notice = Notice(R.string.compose_failed)
+            notice = Notice(Strings.composeFailed)
             false
         }
 

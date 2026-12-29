@@ -65,27 +65,26 @@ struct AccountRoot: View {
                 errorMessage: SpaceRuntime.message,
                 onConfirmed: { Task { await runtime.confirmRecoveryKey(login) } })
         case .settingUp:
-            WaitingScreen(title: "Setting things up")
+            WaitingScreen(title: Strings.settingThingsUp)
         case .profileSetup:
             ProfileScreen(model: model, runtime: runtime, isSetup: true)
         case .home:
             SpaceShell(model: model, runtime: runtime)
         case .leaving:
-            WaitingScreen(title: "Logging out")
+            WaitingScreen(title: Strings.loggingOut)
         case .signInAgain(let login):
             NoticePage(
-                title: "Sign in again",
-                note: Text(
-                    "Your sign-in ended. Sign in as \(login.email) to pick up where you left off."),
-                actionTitle: String(localized: "Sign in again"),
+                title: Strings.signInAgain,
+                note: Text(Strings.signInAgainNote(login.email)),
+                actionTitle: Strings.signInAgain,
                 action: runtime.signInAgain,
                 endsSessions: false,
                 logOut: { Task { await runtime.logOut() } })
         case .failed(let failure):
             NoticePage(
-                title: "That didn't work",
+                title: Strings.thatDidntWork,
                 note: Text(failure.message),
-                actionTitle: String(localized: "Try again"),
+                actionTitle: Strings.tryAgain,
                 action: { Task { await failure.retry() } },
                 logOut: runtime.hasSavedLogin ? { Task { await runtime.logOut() } } : nil)
         }
@@ -108,9 +107,7 @@ final class SpaceUI {
     func openPost(_ id: Int64, in model: SpaceModel, imageIndex: Int = 0) {
         guard let post = model.post(id), post.isShowable else {
             Haptics.warning()
-            say(
-                String(localized: "That post is no longer available"), symbol: "eye.slash.fill",
-                tint: Ink.dust)
+            say(Strings.postNoLongerAvailable, symbol: "eye.slash.fill", tint: Ink.dust)
             return
         }
         model.visit(id)
@@ -168,7 +165,7 @@ final class SpaceUI {
 
     func sayPoked(_ friend: Person, in model: SpaceModel) {
         say(
-            String(localized: "You poked \(model.plainName(friend))"),
+            Strings.youPoked(model.plainName(friend)),
             symbol: "hand.wave.fill", tint: Ink.violet, chat: friend.id)
     }
 
@@ -194,11 +191,11 @@ struct SpaceShell: View {
             } else {
                 Ink.canvas.ignoresSafeArea()
                 if model.phase == .opening {
-                    WaitingScreen(title: "Opening your space")
+                    WaitingScreen(title: Strings.openingYourSpace)
                 } else {
                     NoticePage(
-                        title: "Couldn't reach your space.",
-                        actionTitle: String(localized: "Try again"),
+                        title: Strings.couldntReachSpace,
+                        actionTitle: Strings.tryAgain,
                         action: { Task { try? await model.refresh() } },
                         logOut: { Task { await runtime.logOut() } })
                 }
@@ -325,10 +322,10 @@ private struct SpaceBar: View {
                 selection: $ui.tab,
                 options: [
                     .init(
-                        value: .home, title: "Home", symbol: "rectangle.stack.fill",
+                        value: .home, title: Strings.home, symbol: "rectangle.stack.fill",
                         tint: Ink.glass, onTint: Ink.paper),
                     .init(
-                        value: .friends, title: "Friends", symbol: "person.2.fill",
+                        value: .friends, title: Strings.friends, symbol: "person.2.fill",
                         tint: Ink.glass, onTint: Ink.paper,
                         badge: model.unreadCount + model.requests.count),
                 ],
@@ -346,7 +343,7 @@ private struct SpaceBar: View {
                     .background(Ink.paper, in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("New post")
+            .accessibilityLabel(Strings.newPost)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(Gap.xs)
@@ -376,7 +373,7 @@ private struct YouSheet: View {
                     }
                     Spacer(minLength: 0)
                     ActionButton(
-                        String(localized: "Edit"), variant: .secondary, size: .small,
+                        Strings.edit, variant: .secondary, size: .small,
                         density: .compact
                     ) {
                         Haptics.tap()
@@ -400,7 +397,7 @@ private struct YouSheet: View {
                                                 cornerRadius: Corner.md, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Your post from \(post.spokenAge)")
+                                .accessibilityLabel(Strings.yourPostFrom(post.spokenAge))
                                 .task(id: model.hasMoreOwnPosts) {
                                     if mine.suffix(6).contains(where: { $0.id == post.id }) {
                                         await model.loadMoreOwnPosts()
@@ -418,8 +415,8 @@ private struct YouSheet: View {
                     HStack(spacing: Gap.md) {
                         Image(systemName: "square.grid.2x2.fill").foregroundStyle(Ink.leaf)
                         VStack(alignment: .leading, spacing: Gap.hair) {
-                            Text("Friends on your Home Screen").font(.spaceName)
-                            Text("Choose whose photos appear there").font(.spaceSmall)
+                            Text(Strings.friendsOnHomeScreen).font(.spaceName)
+                            Text(Strings.chooseWhosePhotos).font(.spaceSmall)
                                 .foregroundStyle(Ink.dust)
                         }
                         Spacer(minLength: 0)
@@ -435,7 +432,7 @@ private struct YouSheet: View {
                 .buttonStyle(.plain)
 
                 ActionButton(
-                    String(localized: "Log out"), variant: .link, size: .small, density: .compact
+                    Strings.logOut, variant: .link, size: .small, density: .compact
                 ) { leaving = true }
                 .frame(maxWidth: .infinity)
             }

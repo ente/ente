@@ -129,7 +129,7 @@ struct PersonName: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Gap.xs) {
-            Text(isMe ? String(localized: "You") : person.displayName)
+            Text(isMe ? Strings.you : person.displayName)
                 .font(font)
                 .foregroundStyle(Ink.paper)
             if isNamesake {
@@ -164,7 +164,7 @@ struct GlassIcon: View {
 struct SegmentedPill<Value: Hashable>: View {
     struct Option: Identifiable {
         let value: Value
-        let title: LocalizedStringKey
+        let title: String
         var symbol: String?
         var tint: Color = Ink.paper
         var onTint: Color = Ink.canvas
@@ -224,7 +224,7 @@ struct SegmentedPill<Value: Hashable>: View {
 struct AudienceField: View {
     @Binding var text: String
     let audience: Audience
-    let prompt: LocalizedStringKey
+    let prompt: String
     var focus: FocusState<Bool>.Binding
     let send: () -> Void
 
@@ -256,7 +256,8 @@ struct AudienceField: View {
             }
             .buttonStyle(.plain)
             .disabled(!ready)
-            .accessibilityLabel(audience == .friends ? "Post comment" : "Send privately")
+            .accessibilityLabel(
+                audience == .friends ? Strings.postCommentAction : Strings.sendPrivatelyAction)
         }
         .background(Ink.lifted, in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
         .overlay {
@@ -268,13 +269,13 @@ struct AudienceField: View {
 }
 
 struct LoadFailure: View {
-    let text: LocalizedStringKey
+    let text: String
     let retry: () async -> Void
 
     var body: some View {
         HStack(spacing: Gap.sm) {
             Text(text).font(.spaceWhisper).foregroundStyle(Ink.dust)
-            Button("Try again") {
+            Button(Strings.tryAgain) {
                 Haptics.tap()
                 Task { await retry() }
             }
@@ -300,7 +301,7 @@ struct CarouselDots: View {
         .animation(.settle, value: index)
         .padding(.horizontal, Gap.sm).padding(.vertical, Gap.xs)
         .background(Ink.scrim, in: Capsule())
-        .accessibilityLabel("Photo \(index + 1) of \(count)")
+        .accessibilityLabel(Strings.photoPosition(index + 1, of: count))
     }
 }
 
@@ -312,7 +313,7 @@ struct VideoBadge: View {
             .foregroundStyle(Ink.onPhoto)
             .padding(Gap.sm)
             .background(Ink.scrim, in: Circle())
-            .accessibilityLabel("Video")
+            .accessibilityLabel(Strings.video)
     }
 }
 
@@ -329,7 +330,7 @@ struct LikeMark: View {
             .font(.spaceLabel)
             .frame(minHeight: 44)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(post.likes) likes")
+            .accessibilityLabel(Strings.likesCount(Int(post.likes)))
         } else {
             Button {
                 Haptics.tap()
@@ -343,7 +344,7 @@ struct LikeMark: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(post.liked ? "Unlike" : "Like")
+            .accessibilityLabel(post.liked ? Strings.unlike : Strings.like)
         }
     }
 }
@@ -388,12 +389,12 @@ extension View {
         isPresented: Binding<Bool>, endsSessions: Bool = true, perform: @escaping () -> Void
     ) -> some View {
         confirmationDialog(
-            "Log out of Space?", isPresented: isPresented, titleVisibility: .visible
+            Strings.logOutTitle, isPresented: isPresented, titleVisibility: .visible
         ) {
-            Button("Log out", role: .destructive, action: perform)
+            Button(Strings.logOut, role: .destructive, action: perform)
         } message: {
             if endsSessions {
-                Text("This signs you out of Space on the web and on your other devices too.")
+                Text(Strings.logOutBody)
             }
         }
     }

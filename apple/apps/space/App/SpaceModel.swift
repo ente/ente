@@ -186,7 +186,7 @@ final class SpaceModel {
             guard login != nil else { return }
             notice =
                 if case SpaceError.Network = error {
-                    String(localized: "You're offline. Showing what was saved.")
+                    Strings.offlineShowingSaved
                 } else { SpaceRuntime.message(error) }
         }
     }
@@ -285,7 +285,7 @@ final class SpaceModel {
     }
 
     static func friendNotReady(_ username: String) -> String {
-        String(localized: "Ask @\(username) to open Space, then try again.")
+        Strings.friendNotReady(username)
     }
 
     private func load(_ part: Part) async {
@@ -424,7 +424,7 @@ final class SpaceModel {
             try await call { try await $0.saveVideo(picture: picture, path: file.path) }
             return file
         } catch {
-            if self.login === login { notice = String(localized: "Couldn't load the video.") }
+            if self.login === login { notice = Strings.couldntLoadVideo }
             return nil
         }
     }
@@ -434,7 +434,7 @@ final class SpaceModel {
         guard let post = post(postID), post.author.id != me.id, post.readable else { return nil }
         return toggle(
             in: \.wantedLikes, id: postID, from: post.liked, parts: [.feed],
-            failing: String(localized: "Couldn't save your like."),
+            failing: Strings.couldntSaveLike,
             show: { [self] in setLiked(postID, $0) }
         ) { login, like in
             try await login.like(author: post.author.id, post: postID, like: like)
@@ -543,7 +543,7 @@ final class SpaceModel {
         own.posts.removeAll { $0.id == postID }
         visits[postID] = nil
         let discussion = discussions.removeValue(forKey: postID)
-        return mutate(.feed, .own, failing: String(localized: "Couldn't delete the post.")) {
+        return mutate(.feed, .own, failing: Strings.couldntDeletePost) {
             try await $0.deletePost(post: postID)
         } undo: { [self] in
             if isListed { feed.posts = (feed.posts + [post]).newestFirst }
@@ -573,8 +573,7 @@ final class SpaceModel {
             createdAtMs: Int64(Date.now.timeIntervalSince1970 * 1000), canDelete: true)
         sendingComments.insert(commentID)
         discussions[postID, default: []].append(comment)
-        return mutate(.comments(postID), failing: String(localized: "Couldn't post your comment."))
-        {
+        return mutate(.comments(postID), failing: Strings.couldntPostComment) {
             [self] login in
             do {
                 try await login.addComment(
@@ -597,8 +596,7 @@ final class SpaceModel {
         guard let i = discussions[postID]?.firstIndex(where: { $0.id == commentID }),
             let comment = discussions[postID]?.remove(at: i)
         else { return nil }
-        return mutate(.comments(postID), failing: String(localized: "Couldn't delete the comment."))
-        {
+        return mutate(.comments(postID), failing: Strings.couldntDeleteComment) {
             try await $0.deleteComment(post: postID, comment: commentID)
         } undo: { [self] in
             discussions[postID, default: []].insert(comment, at: min(i, comments(postID).count))
@@ -664,7 +662,7 @@ final class SpaceModel {
         setLast(friendID, LastMessage(text: text, mine: true, heart: false, createdAtMs: nowMs))
         return mutate(
             .messages(friendID), with: person,
-            failing: String(localized: "Couldn't send your message.")
+            failing: Strings.couldntSendMessage
         ) { [self] login in
             let sent: Message
             if let quote {
@@ -693,7 +691,7 @@ final class SpaceModel {
         return toggle(
             in: \.wantedHearts, id: messageID, from: message.loved,
             parts: [.messages(friendID), .people], person: friend(friendID),
-            failing: String(localized: "Couldn't save your heart."),
+            failing: Strings.couldntSaveHeart,
             show: { [self] loved in
                 setLoved(messageID, from: friendID, loved)
                 if loved {
@@ -724,7 +722,7 @@ final class SpaceModel {
     @discardableResult
     func poke(_ friendID: String) -> Task<Bool, Never>? {
         guard let person = friend(friendID) else { return nil }
-        return mutate(failing: String(localized: "Couldn't poke \(plainName(person)).")) {
+        return mutate(failing: Strings.couldntPoke(plainName(person))) {
             try await $0.poke(friend: friendID)
         }
     }
@@ -755,7 +753,7 @@ final class SpaceModel {
         friends.insert(Friend(person: request.person, unread: false, last: nil), at: 0)
         return mutate(
             .people, .feed, with: request.person,
-            failing: String(localized: "Couldn't accept the request.")
+            failing: Strings.couldntAcceptRequest
         ) {
             try await $0.acceptRequest(request: requestID)
         } undo: { [self] in
@@ -767,14 +765,14 @@ final class SpaceModel {
     @discardableResult
     func decline(_ requestID: Int64) -> Task<Bool, Never>? {
         removeRequest(
-            requestID, from: \.requests, failing: String(localized: "Couldn't decline the request.")
+            requestID, from: \.requests, failing: Strings.couldntDeclineRequest
         )
     }
 
     @discardableResult
     func cancel(_ requestID: Int64) -> Task<Bool, Never>? {
         removeRequest(
-            requestID, from: \.sent, failing: String(localized: "Couldn't cancel the request."))
+            requestID, from: \.sent, failing: Strings.couldntCancelRequest)
     }
 
     private func removeRequest(
@@ -801,7 +799,7 @@ final class SpaceModel {
     @discardableResult
     func unfriend(_ friendID: String) -> Task<Bool, Never>? {
         guard let i = friends.firstIndex(where: { $0.id == friendID }) else { return nil }
-        let message = String(localized: "Couldn't remove \(plainName(friends[i].person)).")
+        let message = Strings.couldntRemoveFriend(plainName(friends[i].person))
         let entry = friends.remove(at: i)
         let removed = feed.posts.filter { $0.author.id == friendID }
         let conversation = conversations.removeValue(forKey: friendID)

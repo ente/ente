@@ -36,13 +36,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
 import androidx.exifinterface.media.ExifInterface
-import io.ente.space.R
+import io.ente.space.Strings
 import io.ente.space.bindings.NewPhoto
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -121,7 +120,7 @@ fun PictureCrop(
     val side = with(LocalDensity.current) { size.toPx() }
     val (wide, tall) = fill(picture)
     val image = remember(picture) { picture.asImageBitmap() }
-    val description = stringResource(R.string.profile_picture_crop)
+    val description = Strings.profilePictureCrop
     val gesture = rememberTransformableState { zoom, pan, _ ->
         val frame = state.frame
         state.frame =

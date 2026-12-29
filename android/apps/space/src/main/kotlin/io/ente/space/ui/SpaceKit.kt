@@ -9,7 +9,6 @@ import android.view.HapticFeedbackConstants
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
-import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,8 +60,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -86,9 +83,9 @@ import io.ente.components.IconAction
 import io.ente.components.IconActionKind
 import io.ente.space.Load
 import io.ente.space.Pictures
-import io.ente.space.R
 import io.ente.space.SpaceApp
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.avatar
 import io.ente.space.bindings.Person
 import io.ente.space.displayName
@@ -214,8 +211,7 @@ fun PersonName(
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
         Text(
-            if (saysYou && person.id == model.me.id) stringResource(R.string.common_you)
-            else person.displayName,
+            if (saysYou && person.id == model.me.id) Strings.commonYou else person.displayName,
             modifier = Modifier.alignByBaseline(),
             style = style,
             color = color,
@@ -344,9 +340,9 @@ fun LikeButton(
     val tint by animateColorAsState(if (liked) Ink.ember else Ink.paper, label = "likeTint")
     val description =
         when {
-            count > 0 -> pluralStringResource(R.plurals.common_likes, count, count)
-            liked -> stringResource(R.string.common_liked)
-            else -> stringResource(R.string.common_not_liked)
+            count > 0 -> Strings.commonLikes(count)
+            liked -> Strings.commonLiked
+            else -> Strings.commonNotLiked
         }
     Row(
         modifier
@@ -442,7 +438,7 @@ fun AudienceField(
         ) {
             Icon(
                 Icons.AutoMirrored.Rounded.Send,
-                contentDescription = stringResource(R.string.common_send),
+                contentDescription = Strings.commonSend,
                 modifier = Modifier.size(20.dp),
                 tint = audience.onTint,
             )
@@ -458,7 +454,7 @@ internal fun Hint(text: String, style: TextStyle, color: Color) {
 @Composable
 fun LoadNote(
     load: Load,
-    @StringRes failed: Int,
+    failed: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -468,9 +464,9 @@ fun LoadNote(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (load == Load.Failed) {
-            Text(stringResource(failed), style = SpaceType.label, color = Ink.dust)
+            Text(failed, style = SpaceType.label, color = Ink.dust)
             ActionButton(
-                stringResource(R.string.common_try_again),
+                Strings.commonTryAgain,
                 onRetry,
                 variant = ActionVariant.Secondary,
                 size = ActionSize.Small,
@@ -504,7 +500,7 @@ fun RemoveMenu(open: Boolean, label: String, onDismiss: () -> Unit, onRemove: ()
 
 @Composable
 fun CarouselDots(count: Int, index: Int, modifier: Modifier = Modifier) {
-    val description = stringResource(R.string.common_photo_position, index + 1, count)
+    val description = Strings.commonPhotoPosition(index + 1, count)
     Row(
         modifier
             .clip(CircleShape)
@@ -531,7 +527,7 @@ fun VideoBadge(modifier: Modifier = Modifier) {
     ) {
         Icon(
             Icons.Rounded.PlayArrow,
-            contentDescription = stringResource(R.string.common_video),
+            contentDescription = Strings.commonVideo,
             modifier = Modifier.size(16.dp),
             tint = Ink.onPhoto,
         )

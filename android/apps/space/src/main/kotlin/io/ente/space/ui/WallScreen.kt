@@ -55,8 +55,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -71,8 +69,8 @@ import io.ente.components.ActionVariant
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
 import io.ente.space.Load
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.aspect
 import io.ente.space.bindings.Person
 import io.ente.space.bindings.Post
@@ -173,7 +171,7 @@ fun WallScreen(model: SpaceModel) {
                     ) {
                         HorizontalDivider(Modifier.weight(1f), color = Ink.line)
                         Text(
-                            stringResource(R.string.wall_caught_up),
+                            Strings.wallCaughtUp,
                             style = SpaceType.label,
                             color = Ink.dust,
                         )
@@ -187,11 +185,11 @@ fun WallScreen(model: SpaceModel) {
             if (hasMore && (moreLoad == Load.Failed || only != null)) {
                 item(key = "more", span = StaggeredGridItemSpan.FullLine) {
                     if (moreLoad == Load.Failed) {
-                        LoadNote(moreLoad, R.string.wall_more_failed, onRetry = loadMore)
+                        LoadNote(moreLoad, Strings.wallMoreFailed, onRetry = loadMore)
                     } else {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             ActionButton(
-                                stringResource(R.string.wall_more),
+                                Strings.wallMore,
                                 loadMore,
                                 variant = ActionVariant.Secondary,
                                 size = ActionSize.Small,
@@ -204,7 +202,7 @@ fun WallScreen(model: SpaceModel) {
             if (shown.isEmpty()) {
                 item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                     if (mine && model.ownPostsLoad != Load.Ready) {
-                        LoadNote(model.ownPostsLoad, R.string.wall_own_failed, model::openOwnPosts)
+                        LoadNote(model.ownPostsLoad, Strings.wallOwnFailed, model::openOwnPosts)
                     } else {
                         EmptyWall(model, only)
                     }
@@ -221,12 +219,12 @@ private fun WallHeader(model: SpaceModel, only: String?) {
     val selected = only?.let { id -> model.posts.firstOrNull { it.author.id == id }?.author }
     val line =
         when {
-            only == model.me.id -> stringResource(R.string.wall_only_you)
-            selected != null -> stringResource(R.string.wall_only_person, model.plainName(selected))
-            freshCount == 0 -> stringResource(R.string.wall_nothing_new)
-            else -> pluralStringResource(R.plurals.wall_fresh, freshCount, freshCount)
+            only == model.me.id -> Strings.wallOnlyYou
+            selected != null -> Strings.wallOnlyPerson(model.plainName(selected))
+            freshCount == 0 -> Strings.wallNothingNew
+            else -> Strings.wallFresh(freshCount)
         }
-    val profileLabel = stringResource(R.string.profile_title)
+    val profileLabel = Strings.profileTitle
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Gap.sm),
@@ -234,7 +232,7 @@ private fun WallHeader(model: SpaceModel, only: String?) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.app_name),
+                Strings.appName,
                 Modifier.semantics { heading() },
                 style = SpaceType.hero,
             )
@@ -243,7 +241,7 @@ private fun WallHeader(model: SpaceModel, only: String?) {
         IconAction(nav::openWidgetStudio, kind = IconActionKind.Circular) {
             Icon(
                 SpaceIcons.Widgets,
-                contentDescription = stringResource(R.string.wall_widgets),
+                contentDescription = Strings.wallWidgets,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -281,8 +279,7 @@ private fun PeopleRail(model: SpaceModel, people: List<Person>) {
             ) {
                 PersonFace(person, 52.dp, ring = if (hasNew) Ink.paper else Color.Transparent)
                 Text(
-                    if (person.id == model.me.id) stringResource(R.string.common_you)
-                    else person.displayName,
+                    if (person.id == model.me.id) Strings.commonYou else person.displayName,
                     modifier = Modifier.padding(top = Gap.xs),
                     style = SpaceType.small,
                     color = if (selected) Ink.paper else Ink.dust,
@@ -404,7 +401,7 @@ private fun WallTile(model: SpaceModel, post: Post) {
         ) {
             PersonFace(post.author, 22.dp)
             Text(
-                if (mine) stringResource(R.string.common_you) else model.plainName(post.author),
+                if (mine) Strings.commonYou else model.plainName(post.author),
                 style = SpaceType.small,
                 color = Ink.onPhoto,
                 maxLines = 1,
@@ -436,7 +433,7 @@ private fun WallTile(model: SpaceModel, post: Post) {
             ) {
                 Icon(
                     Icons.Rounded.Favorite,
-                    stringResource(R.string.common_liked),
+                    Strings.commonLiked,
                     Modifier.size(14.dp),
                     Ink.ember,
                 )
@@ -457,16 +454,16 @@ private fun GoneTile(model: SpaceModel, post: Post) {
             .border(1.dp, Ink.line, SpaceShape.lg)
             .clickable {
                 view.warning()
-                nav.say(R.string.common_post_gone, Ink.dust)
+                nav.say(Strings.commonPostGone, Ink.dust)
             }
             .padding(Gap.lg),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         PersonFace(post.author, 32.dp)
         Column {
-            Text(stringResource(R.string.wall_gone), style = SpaceType.label, color = Ink.dust)
+            Text(Strings.wallGone, style = SpaceType.label, color = Ink.dust)
             Text(
-                stringResource(R.string.wall_gone_by, model.plainName(post.author), longAge(post)),
+                Strings.wallGoneBy(model.plainName(post.author), longAge(post)),
                 style = SpaceType.small,
                 color = Ink.faint,
             )
@@ -487,29 +484,29 @@ private fun EmptyWall(model: SpaceModel, only: String?) {
             if (person != null) PersonFace(person, 68.dp)
             Text(
                 when {
-                    person == null -> stringResource(R.string.wall_none_here)
-                    person.id == model.me.id -> stringResource(R.string.wall_none_from_you)
-                    else -> stringResource(R.string.wall_none_from, model.plainName(person))
+                    person == null -> Strings.wallNoneHere
+                    person.id == model.me.id -> Strings.wallNoneFromYou
+                    else -> Strings.wallNoneFrom(model.plainName(person))
                 },
                 style = SpaceType.title,
                 textAlign = TextAlign.Center,
             )
-            ActionButton(stringResource(R.string.wall_show_everyone), { nav.wallPerson = null })
+            ActionButton(Strings.wallShowEveryone, { nav.wallPerson = null })
         } else {
             Text(
-                stringResource(R.string.wall_empty),
+                Strings.wallEmpty,
                 style = SpaceType.title,
                 textAlign = TextAlign.Center,
             )
             Text(
-                stringResource(R.string.wall_empty_hint),
+                Strings.wallEmptyHint,
                 style = SpaceType.prose,
                 color = Ink.dust,
                 textAlign = TextAlign.Center,
             )
-            ActionButton(stringResource(R.string.wall_empty_post), nav::compose)
+            ActionButton(Strings.wallEmptyPost, nav::compose)
             ActionButton(
-                stringResource(R.string.add_friend),
+                Strings.addFriend,
                 { nav.addingFriend = true },
                 variant = ActionVariant.Secondary,
             )

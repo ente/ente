@@ -57,8 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -82,8 +80,8 @@ import io.ente.space.DraftPost
 import io.ente.space.Load
 import io.ente.space.MediaClips
 import io.ente.space.Posting
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.clipSeconds
 import io.ente.space.clipTime
 import io.ente.space.limits
@@ -129,12 +127,12 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
     suspend fun addClip(uri: Uri) {
         val source = media.open(uri)
         if (source == null) {
-            nav.say(R.string.clip_unreadable, Ink.ember)
+            nav.say(Strings.clipUnreadable, Ink.ember)
             return
         }
         val edit = edited(source, ClipEdit(source.durationMs)) ?: return
         val cover = media.frame(source, edit.coverMs)
-        if (cover == null) nav.say(R.string.clip_unreadable, Ink.ember)
+        if (cover == null) nav.say(Strings.clipUnreadable, Ink.ember)
         else draft.add(cover, source, edit)
     }
 
@@ -142,7 +140,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
         val room = maxPhotos - chosen.size
         if (uris.size > room) {
             view.warning()
-            nav.say(R.string.compose_limit, Ink.ember)
+            nav.say(Strings.composeLimit, Ink.ember)
         }
         preparing = true
         scope.launch {
@@ -151,7 +149,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
                     addClip(uri)
                 } else {
                     val photo = withContext(Dispatchers.IO) { postedPhoto(context, uri) }
-                    if (photo == null) nav.say(R.string.profile_picture_unreadable, Ink.ember)
+                    if (photo == null) nav.say(Strings.profilePictureUnreadable, Ink.ember)
                     else draft.add(photo)
                 }
             }
@@ -165,7 +163,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
             val edit = edited(clip.source, clip.edit)
             if (edit == null || edit == clip.edit) return@launch
             val cover = media.frame(clip.source, edit.coverMs)
-            if (cover == null) nav.say(R.string.clip_unreadable, Ink.ember)
+            if (cover == null) nav.say(Strings.clipUnreadable, Ink.ember)
             else draft.edit(id, cover, edit)
         }
     }
@@ -219,12 +217,12 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
     ) {
         TopBar(
             Icons.Rounded.Close,
-            stringResource(R.string.compose_close),
+            Strings.composeClose,
             onLeave = ::close,
-            middle = { BarTitle(stringResource(R.string.common_new_post)) },
+            middle = { BarTitle(Strings.commonNewPost) },
         ) {
             ActionButton(
-                stringResource(if (sending) R.string.compose_posting else R.string.compose_post),
+                if (sending) Strings.composePosting else Strings.composePost,
                 onClick = {
                     view.tap()
                     focus.clearFocus()
@@ -257,12 +255,12 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            stringResource(R.string.compose_empty),
+                            Strings.composeEmpty,
                             style = SpaceType.title,
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            stringResource(R.string.compose_empty_hint),
+                            Strings.composeEmptyHint,
                             style = SpaceType.prose,
                             color = Ink.dust,
                             textAlign = TextAlign.Center,
@@ -290,12 +288,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
                             SpacePhoto(
                                 photo,
                                 Modifier.fillMaxSize(),
-                                description =
-                                    stringResource(
-                                        R.string.compose_photo_in_post,
-                                        page + 1,
-                                        chosen.size,
-                                    ),
+                                description = Strings.composePhotoInPost(page + 1, chosen.size),
                             )
                         }
                     }
@@ -328,7 +321,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
             },
         )
 
-        val captionHint = stringResource(R.string.compose_caption_hint)
+        val captionHint = Strings.composeCaptionHint
         Box(Modifier.fillMaxWidth().padding(horizontal = SpaceMetrics.margin, vertical = Gap.md)) {
             if (draft.caption.isEmpty()) Hint(captionHint, SpaceType.proseLarge, Ink.faint)
             BasicTextField(
@@ -361,14 +354,12 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
                 verticalArrangement = Arrangement.spacedBy(Gap.sm),
             ) {
                 Text(
-                    stringResource(R.string.compose_count, chosen.size, maxPhotos),
+                    Strings.composeCount(chosen.size, maxPhotos),
                     style = SpaceType.small,
                     color = Ink.dust,
                 )
                 ActionButton(
-                    stringResource(
-                        if (chosen.isEmpty()) R.string.compose_choose else R.string.compose_add_more
-                    ),
+                    if (chosen.isEmpty()) Strings.composeChoose else Strings.composeAddMore,
                     onClick = { picker.launch(PickVisualMediaRequest(ImageAndVideo)) },
                     variant = ActionVariant.Secondary,
                     enabled = !sending && !preparing && chosen.size < maxPhotos,
@@ -379,9 +370,9 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
 
     if (asking) {
         ConfirmDialog(
-            stringResource(R.string.compose_discard_title),
-            stringResource(R.string.compose_discard_body),
-            stringResource(R.string.compose_discard),
+            Strings.composeDiscardTitle,
+            Strings.composeDiscardBody,
+            Strings.composeDiscard,
             { asking = false },
             variant = ActionVariant.Critical,
             confirm = nav::closeComposer,
@@ -404,7 +395,7 @@ private fun ClipPrint(
         Modifier.fillMaxSize()
             .clickable(
                 enabled = enabled,
-                onClickLabel = stringResource(R.string.clip_edit),
+                onClickLabel = Strings.clipEdit,
                 role = Role.Button,
                 onClick = onEdit,
             ),
@@ -413,8 +404,7 @@ private fun ClipPrint(
         SpacePhoto(
             photo,
             Modifier.fillMaxSize(),
-            description =
-                pluralStringResource(R.plurals.clip_in_post, seconds, place, count, seconds),
+            description = Strings.clipInPost(place, count, seconds),
         )
         Row(
             Modifier.align(Alignment.TopStart).padding(Gap.md).clearAndSetSemantics {},
@@ -446,20 +436,20 @@ private fun ClipPrint(
                         trackColor = Ink.line,
                     )
                     Text(
-                        stringResource(R.string.clip_preparing),
+                        Strings.clipPreparing,
                         style = SpaceType.small,
                         color = Ink.onPhoto,
                     )
                 } else {
                     Text(
-                        stringResource(clip.problem),
+                        clip.problem.orEmpty(),
                         style = SpaceType.label,
                         color = Ink.ember,
                         textAlign = TextAlign.Center,
                     )
-                    if (clip.problem == R.string.clip_failed) {
+                    if (clip.problem == Strings.clipFailed) {
                         ActionButton(
-                            stringResource(R.string.common_try_again),
+                            Strings.commonTryAgain,
                             onRetry,
                             variant = ActionVariant.Link,
                             size = ActionSize.Small,
@@ -490,22 +480,13 @@ private fun OrderRow(
     val line =
         when {
             other != null ->
-                stringResource(
-                    if (failed) R.string.compose_clip_failed else R.string.compose_clip_preparing,
-                    other + 1,
-                )
-            count == 0 -> stringResource(R.string.compose_pick)
-            count == 1 ->
-                stringResource(
-                    if (isVideo) R.string.compose_one_video else R.string.compose_one_photo
-                )
+                if (failed) Strings.composeClipFailed(other + 1)
+                else Strings.composeClipPreparing(other + 1)
+            count == 0 -> Strings.composePick
+            count == 1 -> if (isVideo) Strings.composeOneVideo else Strings.composeOnePhoto
             else ->
-                stringResource(
-                    if (isVideo) R.string.compose_video_position
-                    else R.string.common_photo_position,
-                    showing + 1,
-                    count,
-                )
+                if (isVideo) Strings.composeVideoPosition(showing + 1, count)
+                else Strings.commonPhotoPosition(showing + 1, count)
         }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Gap.md),
@@ -515,7 +496,7 @@ private fun OrderRow(
         IconAction(onEarlier, kind = IconActionKind.Circular, enabled = enabled && showing > 0) {
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                stringResource(R.string.compose_move_earlier),
+                Strings.composeMoveEarlier,
                 Modifier.size(22.dp),
             )
         }
@@ -540,14 +521,14 @@ private fun OrderRow(
         ) {
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                stringResource(R.string.compose_move_later),
+                Strings.composeMoveLater,
                 Modifier.size(22.dp),
             )
         }
         IconAction(onRemove, kind = IconActionKind.Circular, enabled = enabled && count > 0) {
             Icon(
                 Icons.Rounded.Delete,
-                stringResource(R.string.compose_take_out),
+                Strings.composeTakeOut,
                 Modifier.size(22.dp),
             )
         }

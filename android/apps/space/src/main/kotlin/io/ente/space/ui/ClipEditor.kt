@@ -51,8 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -71,7 +69,7 @@ import io.ente.components.IconActionKind
 import io.ente.space.ClipEdit
 import io.ente.space.ClipFrames
 import io.ente.space.ClipSource
-import io.ente.space.R
+import io.ente.space.Strings
 import io.ente.space.clipSeconds
 import io.ente.space.clipTime
 import io.ente.space.limits
@@ -113,12 +111,12 @@ internal fun ClipEditor(
     Column(Modifier.fillMaxSize().screenSurface().statusBarsPadding().navigationBarsPadding()) {
         TopBar(
             Icons.Rounded.Close,
-            stringResource(R.string.clip_cancel),
+            Strings.clipCancel,
             onCancel,
-            middle = { BarTitle(stringResource(R.string.clip_title)) },
+            middle = { BarTitle(Strings.clipTitle) },
         ) {
             ActionButton(
-                stringResource(R.string.clip_done),
+                Strings.clipDone,
                 onClick = { onDone(edit) },
                 size = ActionSize.Small,
                 density = ActionDensity.Compact,
@@ -134,7 +132,7 @@ internal fun ClipEditor(
             MediaPlayerSurface(
                 setSource = { it.setDataSource(context, source.uri.toUri()) },
                 onError = {
-                    nav.say(R.string.clip_unreadable, Ink.ember)
+                    nav.say(Strings.clipUnreadable, Ink.ember)
                     onCancel()
                 },
                 muted = !edit.sound,
@@ -168,7 +166,7 @@ internal fun ClipEditor(
                 Text(clipTime(edit.lengthMs), style = SpaceType.name)
                 if (source.durationMs > limits.maxVideoDurationMs.toLong()) {
                     Text(
-                        stringResource(R.string.clip_limit),
+                        Strings.clipLimit,
                         style = SpaceType.small,
                         color = Ink.dust,
                     )
@@ -185,10 +183,7 @@ internal fun ClipEditor(
                     Icon(
                         if (edit.sound) SpaceIcons.SoundOn else SpaceIcons.SoundOff,
                         contentDescription =
-                            stringResource(
-                                if (edit.sound) R.string.post_video_mute
-                                else R.string.post_video_unmute
-                            ),
+                            if (edit.sound) Strings.postVideoMute else Strings.postVideoUnmute,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -205,7 +200,7 @@ internal fun ClipEditor(
                 onRelease = { held = null },
             )
             Text(
-                stringResource(R.string.clip_cover),
+                Strings.clipCover,
                 modifier =
                     Modifier.padding(start = SpaceMetrics.margin, top = Gap.lg, bottom = Gap.xs),
                 style = SpaceType.label,
@@ -286,7 +281,7 @@ private fun TrimStrip(
                     { ms -> edit.movedTo(ms).let { onEdit(it, it.startMs) } },
                     onRelease,
                 )
-                .adjusts(stringResource(R.string.clip_place), edit.startMs, edit.places) { ms ->
+                .adjusts(Strings.clipPlace, edit.startMs, edit.places) { ms ->
                     edit.movedTo(ms).let { onEdit(it, it.startMs) }
                     onRelease()
                 }
@@ -299,7 +294,7 @@ private fun TrimStrip(
                     { ms -> edit.startingAt(ms).let { onEdit(it, it.startMs) } },
                     onRelease,
                 )
-                .adjusts(stringResource(R.string.clip_start), edit.startMs, edit.starts) { ms ->
+                .adjusts(Strings.clipStart, edit.startMs, edit.starts) { ms ->
                     edit.startingAt(ms).let { onEdit(it, it.startMs) }
                     onRelease()
                 },
@@ -313,7 +308,7 @@ private fun TrimStrip(
                     { ms -> edit.endingAt(ms).let { onEdit(it, it.endMs) } },
                     onRelease,
                 )
-                .adjusts(stringResource(R.string.clip_end), edit.endMs, edit.ends) { ms ->
+                .adjusts(Strings.clipEnd, edit.endMs, edit.ends) { ms ->
                     edit.endingAt(ms).let { onEdit(it, it.endMs) }
                     onRelease()
                 },
@@ -358,7 +353,7 @@ private fun CoverStrip(
             Modifier.offset(room * ((edit.coverMs - edit.startMs) / edit.lengthMs.toFloat()))
                 .size(Reach, StripHeight)
                 .slides(msPerPx, { edit.coverMs }, { onEdit(edit.coveredAt(it)) }, onRelease)
-                .adjusts(stringResource(R.string.clip_cover), edit.coverMs, edit.covers) {
+                .adjusts(Strings.clipCover, edit.coverMs, edit.covers) {
                     onEdit(edit.coveredAt(it))
                     onRelease()
                 }
@@ -410,10 +405,9 @@ private fun Modifier.adjusts(
     ms: Long,
     range: LongRange,
     onChange: (Long) -> Unit,
-): Modifier = composed {
-    val seconds = clipSeconds(ms)
-    val spoken = pluralStringResource(R.plurals.clip_seconds, seconds, seconds)
-    semantics {
+): Modifier {
+    val spoken = Strings.clipSeconds(clipSeconds(ms))
+    return semantics {
         contentDescription = name
         stateDescription = spoken
         progressBarRangeInfo =

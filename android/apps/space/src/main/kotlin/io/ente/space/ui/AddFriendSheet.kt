@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import io.ente.components.ActionButton
 import io.ente.components.ActionDensity
 import io.ente.components.ActionSize
@@ -26,8 +25,8 @@ import io.ente.components.ActionVariant
 import io.ente.components.InputField
 import io.ente.components.InputState
 import io.ente.components.ModalSheet
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.bindings.SpaceException
 import io.ente.space.bindings.sanitizeUsername
 import io.ente.space.explanationText
@@ -46,7 +45,7 @@ fun AddFriendSheet(model: SpaceModel) {
     val ready = username.isNotEmpty() && !sending
 
     ModalSheet(
-        title = stringResource(R.string.add_friend),
+        title = Strings.addFriend,
         dismissed = { nav.addingFriend = false },
     ) { leave ->
         fun send() {
@@ -58,9 +57,9 @@ fun AddFriendSheet(model: SpaceModel) {
                     view.success()
                     leave {
                         nav.say(
-                            if (waiting) R.string.add_friend_sent else R.string.add_friend_done,
+                            if (waiting) Strings.addFriendSent(username)
+                            else Strings.addFriendDone(username),
                             Ink.leaf,
-                            name = username,
                         )
                     }
                 } catch (error: SpaceException) {
@@ -68,14 +67,10 @@ fun AddFriendSheet(model: SpaceModel) {
                     failure =
                         when (error) {
                             is SpaceException.NotFound,
-                            is SpaceException.UsernameInvalid ->
-                                context.getString(R.string.add_friend_unknown)
-                            is SpaceException.SelfFriend ->
-                                context.getString(R.string.add_friend_self)
-                            is SpaceException.FriendLimit ->
-                                context.getString(R.string.add_friend_limit)
-                            is SpaceException.FriendNotReady ->
-                                context.getString(R.string.friends_not_ready, username)
+                            is SpaceException.UsernameInvalid -> Strings.addFriendUnknown
+                            is SpaceException.SelfFriend -> Strings.addFriendSelf
+                            is SpaceException.FriendLimit -> Strings.addFriendLimit
+                            is SpaceException.FriendNotReady -> Strings.friendsNotReady(username)
                             else -> error.explanationText()
                         }
                 }
@@ -85,7 +80,7 @@ fun AddFriendSheet(model: SpaceModel) {
 
         Column(verticalArrangement = Arrangement.spacedBy(Gap.lg)) {
             Text(
-                stringResource(R.string.add_friend_hint),
+                Strings.addFriendHint,
                 style = SpaceType.label,
                 color = Ink.dust,
             )
@@ -95,7 +90,7 @@ fun AddFriendSheet(model: SpaceModel) {
                     username = sanitizeUsername(it)
                     failure = null
                 },
-                placeholder = stringResource(R.string.profile_username_hint),
+                placeholder = Strings.profileUsernameHint,
                 message = failure,
                 state = if (failure == null) InputState.Normal else InputState.Error,
                 enabled = !sending,
@@ -104,7 +99,7 @@ fun AddFriendSheet(model: SpaceModel) {
                 leading = { Text("@") },
             )
             ActionButton(
-                stringResource(R.string.add_friend_send),
+                Strings.addFriendSend,
                 onClick = ::send,
                 enabled = ready,
                 loading = sending,
@@ -114,18 +109,18 @@ fun AddFriendSheet(model: SpaceModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.add_friend_me, me),
+                    Strings.addFriendMe(me),
                     modifier = Modifier.weight(1f),
                     style = SpaceType.label,
                     color = Ink.dust,
                 )
                 ActionButton(
-                    stringResource(R.string.add_friend_copy),
+                    Strings.addFriendCopy,
                     onClick = {
                         context
                             .getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText(me, me))
-                        nav.say(R.string.add_friend_copied)
+                        nav.say(Strings.addFriendCopied)
                     },
                     variant = ActionVariant.Secondary,
                     size = ActionSize.Small,

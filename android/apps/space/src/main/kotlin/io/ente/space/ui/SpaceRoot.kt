@@ -2,7 +2,6 @@ package io.ente.space.ui
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +48,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -66,10 +64,10 @@ import io.ente.space.DraftPost
 import io.ente.space.Load
 import io.ente.space.MediaClips
 import io.ente.space.Posting
-import io.ente.space.R
 import io.ente.space.SpaceAccount
 import io.ente.space.SpaceModel
 import io.ente.space.Stage
+import io.ente.space.Strings
 import io.ente.space.bindings.Post
 import io.ente.space.clipFolder
 import io.ente.space.isShowable
@@ -82,8 +80,7 @@ enum class SpaceTab {
 
 data class SpaceToast(
     val id: Long,
-    @param:StringRes val text: Int,
-    val name: String?,
+    val text: String,
     val tint: Color,
     val chatFriendId: String?,
 )
@@ -141,7 +138,7 @@ class SpaceNav internal constructor(private val newDraft: () -> DraftPost) {
     fun openPost(id: Long, model: SpaceModel, image: Int = 0): Boolean {
         val post = model.post(id)
         if (post == null || !post.isShowable) {
-            say(R.string.common_post_gone, Ink.dust)
+            say(Strings.commonPostGone, Ink.dust)
             return false
         }
         model.visit(post)
@@ -219,13 +216,12 @@ class SpaceNav internal constructor(private val newDraft: () -> DraftPost) {
     }
 
     fun say(
-        @StringRes text: Int,
+        text: String,
         tint: Color = Ink.paper,
         chat: String? = null,
-        name: String? = null,
     ) {
         toasts += 1
-        toast = SpaceToast(toasts, text, name, tint, chat)
+        toast = SpaceToast(toasts, text, tint, chat)
     }
 
     fun back() {
@@ -359,7 +355,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
         val notice = model.notice ?: return@LaunchedEffect
         model.notice = null
         view.warning()
-        nav.say(notice.text, Ink.ember, name = notice.name)
+        nav.say(notice.text, Ink.ember)
     }
     LaunchedEffect(model.deepLinkPost, nav.composing) {
         val tap = model.deepLinkPost ?: return@LaunchedEffect
@@ -395,12 +391,12 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
                 listOf(
                     SegmentOption(
                         SpaceTab.Wall,
-                        stringResource(R.string.nav_wall),
+                        Strings.navWall,
                         Icons.Rounded.Home,
                     ),
                     SegmentOption(
                         SpaceTab.Friends,
-                        stringResource(R.string.nav_friends),
+                        Strings.navFriends,
                         SpaceIcons.People,
                         badge = waiting,
                     ),
@@ -421,7 +417,7 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
         ) {
             Icon(
                 Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.common_new_post),
+                contentDescription = Strings.commonNewPost,
                 modifier = Modifier.size(28.dp),
                 tint = Ink.canvas,
             )
@@ -433,9 +429,7 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
 private fun ToastPill(toast: SpaceToast, modifier: Modifier = Modifier) {
     val nav = LocalSpaceNav.current
     val chat = toast.chatFriendId.takeUnless { nav.composing }
-    val text =
-        if (toast.name == null) stringResource(toast.text)
-        else stringResource(toast.text, toast.name)
+    val text = toast.text
     Row(
         modifier
             .semantics { liveRegion = LiveRegionMode.Polite }

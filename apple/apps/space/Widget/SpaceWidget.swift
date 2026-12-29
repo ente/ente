@@ -6,7 +6,7 @@ import WidgetKit
 private struct FriendEntry: TimelineEntry {
     enum Face {
         case photo(WidgetPost, page: Int, photo: UIImage, face: UIImage?)
-        case neutral(LocalizedStringResource)
+        case neutral(String)
     }
 
     let face: Face
@@ -15,7 +15,7 @@ private struct FriendEntry: TimelineEntry {
 
 private struct FriendProvider: TimelineProvider {
     func placeholder(in context: Context) -> FriendEntry {
-        FriendEntry(face: .neutral("Choose friends"))
+        FriendEntry(face: .neutral(Strings.chooseFriends))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (FriendEntry) -> Void) {
@@ -27,7 +27,7 @@ private struct FriendProvider: TimelineProvider {
     }
 
     private func entries(in context: Context) -> [FriendEntry] {
-        let old = LocalizedStringResource("Open Space to refresh")
+        let old = Strings.openSpaceToRefresh
         switch FriendWidget.snapshots.read(at: .now) {
         case .nothing: return [placeholder(in: context)]
         case .expired: return [FriendEntry(face: .neutral(old))]
@@ -42,10 +42,10 @@ private struct FriendProvider: TimelineProvider {
     }
 
     private func face(of snapshot: WidgetSnapshots<WidgetContent>.Snapshot) -> FriendEntry.Face {
-        guard let post = snapshot.content.post else { return .neutral("Nothing new yet") }
+        guard let post = snapshot.content.post else { return .neutral(Strings.nothingNewYet) }
         let page = min(FriendWidget.snapshots.page(of: post.tap), post.videos.count - 1)
         guard let photo = snapshot.files[WidgetPost.photo(page)].flatMap(UIImage.init) else {
-            return .neutral("Nothing new yet")
+            return .neutral(Strings.nothingNewYet)
         }
         return .photo(
             post, page: page, photo: photo,
@@ -97,11 +97,10 @@ private struct FriendPicture: View {
         .widgetURL(post.link(to: page))
     }
 
-    private var spoken: LocalizedStringKey {
-        let age = post.createdAt.spokenPostAge(at: now)
-        return count > 1
-            ? "\(post.name), \(post.username), photo, \(age), picture \(page + 1) of \(count)"
-            : "\(post.name), \(post.username), photo, \(age)"
+    private var spoken: String {
+        Strings.widgetSpokenPhoto(
+            name: post.name, username: post.username, age: post.createdAt.spokenPostAge(at: now),
+            page: page + 1, count: count)
     }
 
     private var flip: some View {
@@ -109,7 +108,7 @@ private struct FriendPicture: View {
             Color.clear.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Next picture")
+        .accessibilityLabel(Strings.nextPicture)
         .frame(width: 56)
         .padding(.bottom, 54)
     }
@@ -162,8 +161,8 @@ struct SpaceWidget: Widget {
                         startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
         }
-        .configurationDisplayName("Friends")
-        .description("See the latest photo from friends you choose in Space.")
+        .configurationDisplayName(Strings.friends)
+        .description(Strings.widgetDescription)
         .supportedFamilies([.systemSmall, .systemMedium])
         .containerBackgroundRemovable(false)
         .contentMarginsDisabled()

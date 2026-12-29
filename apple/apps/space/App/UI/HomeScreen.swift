@@ -23,17 +23,15 @@ struct HomeScreen: View {
         return authors + [model.me]
     }
 
-    private var whisper: LocalizedStringKey {
-        if selectedPersonID == model.me.id { return "Your posts" }
+    private var whisper: String {
+        if selectedPersonID == model.me.id { return Strings.yourPosts }
         if let id = selectedPersonID,
             let person = model.posts.first(where: { $0.author.id == id })?.author
         {
-            return "Posts by \(model.plainName(person))"
+            return Strings.postsBy(model.plainName(person))
         }
         let count = model.posts.count { $0.fresh && $0.isShowable && !model.isMine($0) }
-        return count == 0
-            ? "Nothing new since you last looked"
-            : "\(count) new since you last looked"
+        return count == 0 ? Strings.nothingNewSinceLastLooked : Strings.newSinceLastLooked(count)
     }
 
     var body: some View {
@@ -50,7 +48,7 @@ struct HomeScreen: View {
                 if !fresh.isEmpty {
                     HStack(spacing: Gap.md) {
                         Rectangle().fill(Ink.line).frame(height: 1)
-                        Text("You're all caught up")
+                        Text(Strings.allCaughtUp)
                             .font(.spaceLabel)
                             .foregroundStyle(Ink.dust)
                             .fixedSize()
@@ -95,8 +93,8 @@ struct HomeScreen: View {
             Haptics.success()
             ui.say(
                 model.friends.isEmpty
-                    ? String(localized: "Posted.")
-                    : String(localized: "Posted to your \(model.friends.count) friends"),
+                    ? Strings.posted
+                    : Strings.postedToFriends(model.friends.count),
                 symbol: "checkmark.circle.fill", tint: Ink.leaf)
             _ = id
         }
@@ -121,7 +119,7 @@ struct HomeScreen: View {
                 Face(person: model.me, size: 42)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("You")
+            .accessibilityLabel(Strings.you)
         }
     }
 
@@ -143,13 +141,10 @@ struct HomeScreen: View {
                     } label: {
                         VStack(spacing: Gap.xs) {
                             Face(person: person, size: 52, ring: hasNew ? Ink.paper : .clear)
-                            Text(
-                                person.id == model.me.id
-                                    ? String(localized: "You") : person.displayName
-                            )
-                            .font(.spaceSmall)
-                            .foregroundStyle(selected ? Ink.paper : Ink.dust)
-                            .lineLimit(1)
+                            Text(person.id == model.me.id ? Strings.you : person.displayName)
+                                .font(.spaceSmall)
+                                .foregroundStyle(selected ? Ink.paper : Ink.dust)
+                                .lineLimit(1)
                         }
                         .frame(width: 68)
                         .opacity(selectedPersonID != nil && !selected ? 0.42 : 1)
@@ -166,25 +161,25 @@ struct HomeScreen: View {
         if shown.isEmpty {
             VStack(spacing: Gap.md) {
                 if selectedPersonID != nil {
-                    Text("No photos here yet.")
+                    Text(Strings.noPhotosHereYet)
                         .font(.spaceTitle)
                         .foregroundStyle(Ink.paper)
                     ActionButton(
-                        String(localized: "Show everyone"), size: .small, density: .compact
+                        Strings.showEveryone, size: .small, density: .compact
                     ) { selectedPersonID = nil }
                 } else {
-                    Text("No photos yet.")
+                    Text(Strings.noPhotosYet)
                         .font(.spaceTitle)
                         .foregroundStyle(Ink.paper)
-                    Text("Post one, or add a friend to see theirs.")
+                    Text(Strings.emptyHomeHint)
                         .font(.spaceProse)
                         .foregroundStyle(Ink.dust)
                         .multilineTextAlignment(.center)
-                    ActionButton(String(localized: "Post a photo")) {
+                    ActionButton(Strings.postAPhoto) {
                         Haptics.tap()
                         ui.composing = true
                     }
-                    ActionButton(String(localized: "Add a friend"), variant: .secondary) {
+                    ActionButton(Strings.addAFriend, variant: .secondary) {
                         Haptics.tap()
                         ui.adding = true
                     }
@@ -193,17 +188,17 @@ struct HomeScreen: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, Gap.xxl)
         } else if model.feedFailed {
-            LoadFailure(text: "Couldn't load earlier posts.") { await model.loadEarlierPosts() }
+            LoadFailure(text: Strings.couldntLoadEarlierPosts) { await model.loadEarlierPosts() }
                 .frame(maxWidth: .infinity)
         } else if selectedPersonID == model.me.id {
             if model.hasMoreOwnPosts {
                 ActionButton(
-                    String(localized: "Load earlier"), variant: .link, size: .small,
+                    Strings.loadEarlier, variant: .link, size: .small,
                     density: .compact
                 ) { Task { await model.loadMoreOwnPosts() } }
                 .frame(maxWidth: .infinity)
             } else {
-                Text("That's everything.")
+                Text(Strings.thatsEverything)
                     .font(.spaceWhisper)
                     .foregroundStyle(Ink.faint)
                     .frame(maxWidth: .infinity)
@@ -211,13 +206,13 @@ struct HomeScreen: View {
             }
         } else if selectedPersonID != nil && model.hasMore {
             ActionButton(
-                String(localized: "Load earlier"), variant: .link, size: .small, density: .compact
+                Strings.loadEarlier, variant: .link, size: .small, density: .compact
             ) { Task { await model.loadMore() } }
             .frame(maxWidth: .infinity)
         } else if model.hasMore || !model.hasReadFeed {
             ProgressView().tint(Ink.dust).frame(maxWidth: .infinity).padding(.vertical, Gap.md)
         } else {
-            Text("That's everything.")
+            Text(Strings.thatsEverything)
                 .font(.spaceWhisper)
                 .foregroundStyle(Ink.faint)
                 .frame(maxWidth: .infinity)
@@ -293,7 +288,7 @@ private struct FreshCard: View {
                         Button {
                             ui.openPost(post.id, in: model, imageIndex: page)
                         } label: {
-                            Label("\(count) comments", systemImage: "bubble.left.fill")
+                            Label(Strings.commentsCount(count), systemImage: "bubble.left.fill")
                                 .font(.spaceSmall)
                                 .foregroundStyle(Ink.dust)
                         }
@@ -326,8 +321,8 @@ private struct WallTile: View {
         if !post.isShowable {
             VStack(spacing: Gap.sm) {
                 Image(systemName: "eye.slash").font(.title3).foregroundStyle(Ink.faint)
-                Text("This post is unavailable").font(.spaceLabel).foregroundStyle(Ink.dust)
-                Text("\(model.plainName(post.author)) removed it or changed who can see it.")
+                Text(Strings.postUnavailable).font(.spaceLabel).foregroundStyle(Ink.dust)
+                Text(Strings.postUnavailableBy(model.plainName(post.author)))
                     .font(.spaceWhisper)
                     .foregroundStyle(Ink.faint)
                     .multilineTextAlignment(.center)
@@ -354,13 +349,10 @@ private struct WallTile: View {
                     .overlay(alignment: .bottomLeading) {
                         HStack(spacing: Gap.xs) {
                             Face(person: post.author, size: 22)
-                            Text(
-                                model.isMine(post)
-                                    ? String(localized: "You") : model.plainName(post.author)
-                            )
-                            .font(.spaceSmall)
-                            .foregroundStyle(Ink.onPhoto)
-                            .lineLimit(1)
+                            Text(model.isMine(post) ? Strings.you : model.plainName(post.author))
+                                .font(.spaceSmall)
+                                .foregroundStyle(Ink.onPhoto)
+                                .lineLimit(1)
                             Spacer(minLength: 0)
                             if post.liked {
                                 Image(systemName: "heart.fill")
@@ -388,7 +380,7 @@ private struct WallTile: View {
                     .contextMenu {
                         if !model.isMine(post) {
                             Button(
-                                post.liked ? "Unlike" : "Like",
+                                post.liked ? Strings.unlike : Strings.like,
                                 systemImage: post.liked ? "heart.slash" : "heart"
                             ) {
                                 model.toggleLike(post.id)

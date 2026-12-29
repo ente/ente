@@ -33,7 +33,7 @@ struct ComposeScreen: View {
     @State private var opening = false
     @State private var loading: Task<Void, Never>?
     @State private var posting = false
-    @State private var problem: LocalizedStringKey?
+    @State private var problem: String?
     @State private var front = 0
     @State private var asksDiscard = false
     @FocusState private var writing: Bool
@@ -91,12 +91,12 @@ struct ComposeScreen: View {
             }
         }
         .confirmationDialog(
-            "Discard this post?", isPresented: $asksDiscard, titleVisibility: .visible
+            Strings.discardPostTitle, isPresented: $asksDiscard, titleVisibility: .visible
         ) {
-            Button("Discard", role: .destructive) { ui.composing = false }
-            Button("Keep editing", role: .cancel) {}
+            Button(Strings.discard, role: .destructive) { ui.composing = false }
+            Button(Strings.keepEditing, role: .cancel) {}
         } message: {
-            Text("What you picked and your words will be gone.")
+            Text(Strings.discardPostBody)
         }
     }
 
@@ -115,15 +115,15 @@ struct ComposeScreen: View {
             }
             .buttonStyle(.plain)
             .disabled(posting)
-            .accessibilityLabel("Close")
+            .accessibilityLabel(Strings.close)
 
             Spacer()
-            Text("New post").font(.spaceName).foregroundStyle(Ink.paper)
+            Text(Strings.newPost).font(.spaceName).foregroundStyle(Ink.paper)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
 
             ActionButton(
-                String(localized: posting ? "Posting" : "Post"), size: .small, density: .compact,
+                posting ? Strings.posting : Strings.post, size: .small, density: .compact,
                 loading: posting, action: post
             )
             .disabled(!canPost)
@@ -141,7 +141,7 @@ struct ComposeScreen: View {
                 .overlay {
                     VStack(spacing: Gap.md) {
                         Image(systemName: "photo.on.rectangle.angled").font(.largeTitle)
-                        Text("Pick a photo or a video below").font(.spaceWhisper)
+                        Text(Strings.pickPhotoOrVideo).font(.spaceWhisper)
                     }
                     .foregroundStyle(Ink.dust)
                 }
@@ -163,7 +163,7 @@ struct ComposeScreen: View {
                                         .padding(Gap.sm)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Remove item \(index + 1)")
+                                .accessibilityLabel(Strings.removeItem(index + 1))
                             }
                             .clipShape(
                                 RoundedRectangle(cornerRadius: Corner.xl, style: .continuous)
@@ -187,17 +187,17 @@ struct ComposeScreen: View {
     private var orderRow: some View {
         HStack(spacing: Gap.sm) {
             if chosen.count > 1 {
-                mover("arrow.left", "Move earlier", by: -1)
-                Text("\(min(front, chosen.count - 1) + 1) of \(chosen.count)")
+                mover("arrow.left", Strings.moveEarlier, by: -1)
+                Text(Strings.itemOf(min(front, chosen.count - 1) + 1, count: chosen.count))
                     .font(.spaceLabel)
                     .foregroundStyle(Ink.dust)
                     .frame(maxWidth: .infinity)
-                mover("arrow.right", "Move later", by: 1)
+                mover("arrow.right", Strings.moveLater, by: 1)
             } else {
                 Text(
                     chosen.isEmpty
-                        ? "Pick up to \(Self.limit) photos and videos."
-                        : "Add another and it becomes a carousel."
+                        ? Strings.pickUpTo(Self.limit)
+                        : Strings.addAnotherCarousel
                 )
                 .font(.spaceWhisper)
                 .foregroundStyle(Ink.dust)
@@ -207,7 +207,7 @@ struct ComposeScreen: View {
         .padding(.horizontal, SpaceMetrics.margin)
     }
 
-    private func mover(_ symbol: String, _ label: LocalizedStringKey, by delta: Int) -> some View {
+    private func mover(_ symbol: String, _ label: String, by delta: Int) -> some View {
         let target = front + delta
         let possible = chosen.indices.contains(target)
         return Button {
@@ -232,7 +232,7 @@ struct ComposeScreen: View {
             Face(person: model.me, size: 34)
             TextField(
                 "", text: $draft.caption,
-                prompt: Text("Say something, or don't").foregroundStyle(Ink.dust),
+                prompt: Text(Strings.captionPlaceholder).foregroundStyle(Ink.dust),
                 axis: .vertical
             )
             .lineLimit(1...5)
@@ -241,7 +241,7 @@ struct ComposeScreen: View {
             .limited($draft.caption)
             .focused($writing)
             .padding(.top, Gap.xs)
-            .accessibilityLabel("Caption")
+            .accessibilityLabel(Strings.caption)
         }
         .padding(.horizontal, SpaceMetrics.margin)
     }
@@ -261,7 +261,7 @@ struct ComposeScreen: View {
                     } else {
                         Image(systemName: "photo.on.rectangle.angled")
                     }
-                    Text(isEmpty ? "Choose photos or videos" : "Add more")
+                    Text(isEmpty ? Strings.choosePhotosOrVideos : Strings.addMore)
                 }
                 .font(.spaceLabel)
                 .foregroundStyle(Ink.paper)
@@ -273,7 +273,7 @@ struct ComposeScreen: View {
             .disabled(opening)
 
             Spacer()
-            Text("\(chosen.count) of \(Self.limit)")
+            Text(Strings.itemOf(chosen.count, count: Self.limit))
                 .font(.spaceSmall)
                 .monospacedDigit()
                 .foregroundStyle(Ink.dust)
@@ -327,8 +327,8 @@ struct ComposeScreen: View {
                 Haptics.warning()
                 problem =
                     if case SpaceError.PostLimit = error {
-                        "You've reached the 250-post limit. Delete a post to share another."
-                    } else { "Couldn't post. Your photos are still here." }
+                        Strings.postLimitReached
+                    } else { Strings.couldntPost }
             }
         }
     }
@@ -356,7 +356,7 @@ struct ComposeScreen: View {
                         front = chosen.count - 1
                     }
                 } else {
-                    problem = "That photo wouldn't open. Try another."
+                    problem = Strings.photoUnreadable
                     picks.removeAll { $0.itemIdentifier == id }
                 }
             }
@@ -368,7 +368,7 @@ struct ComposeScreen: View {
         let file = try? await pick.loadTransferable(type: PickedVideo.self)?.file
         guard let file, let source = try? await ClipSource(file) else {
             if let file { try? FileManager.default.removeItem(at: file) }
-            problem = "That video wouldn't open. Try another."
+            problem = Strings.videoUnreadable
             return false
         }
         guard !Task.isCancelled, let edit = await ask(source, ClipEdit(duration: source.duration))
@@ -379,7 +379,7 @@ struct ComposeScreen: View {
         let clip = ComposeClip(source, edit, pictures: model.pictures)
         do { try await clip.use(edit) } catch {
             clip.discard()
-            problem = "That video wouldn't open. Try another."
+            problem = Strings.videoUnreadable
             return false
         }
         guard !Task.isCancelled else {
@@ -405,7 +405,7 @@ struct ComposeScreen: View {
             do {
                 try await clip.use(edit)
                 draft.clips[id] = edit
-            } catch { problem = "That video wouldn't open. Try another." }
+            } catch { problem = Strings.videoUnreadable }
         }
     }
 
@@ -443,15 +443,15 @@ private struct ClipOverlay: View {
                 VStack(spacing: Gap.xs) {
                     Text(
                         error == .tooLarge
-                            ? "This video is too large. Try a shorter trim."
-                            : "Couldn't prepare the video."
+                            ? Strings.videoTooLarge
+                            : Strings.couldntPrepareVideo
                     )
                     .font(.spaceSmall)
                     .foregroundStyle(Ink.onPhoto)
                     .multilineTextAlignment(.center)
                     if error == .failed {
                         ActionButton(
-                            String(localized: "Try again"), variant: .link, size: .small,
+                            Strings.tryAgain, variant: .link, size: .small,
                             density: .compact
                         ) { clip.prepare() }
                     }

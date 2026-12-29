@@ -17,7 +17,7 @@ struct ChatScreen: View {
             if let friend = model.friend(friendID) {
                 thread(friend)
             } else {
-                Text("This conversation is no longer here.")
+                Text(Strings.conversationGone)
                     .font(.spaceWhisper)
                     .foregroundStyle(Ink.dust)
             }
@@ -58,7 +58,7 @@ struct ChatScreen: View {
                     }
 
                     if model.messagesFailed(friendID) {
-                        LoadFailure(text: "Couldn't load messages.") {
+                        LoadFailure(text: Strings.couldntLoadMessages) {
                             await model.loadMessages(friendID)
                         }
                     } else if model.isLoadingMessages(friendID) {
@@ -110,22 +110,24 @@ struct ChatScreen: View {
                 } label: {
                     Image(systemName: "hand.wave.fill").foregroundStyle(Ink.violet)
                 }
-                .accessibilityLabel("Poke \(model.spokenName(friend))")
+                .accessibilityLabel(Strings.pokeFriend(model.spokenName(friend)))
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Remove friend", systemImage: "person.badge.minus", role: .destructive) {
+                    Button(
+                        Strings.removeFriend, systemImage: "person.badge.minus", role: .destructive
+                    ) {
                         leaving = true
                     }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
-                .accessibilityLabel("More")
+                .accessibilityLabel(Strings.more)
                 .confirmationDialog(
-                    "Remove \(model.plainName(friend))?", isPresented: $leaving,
+                    Strings.removeFriendTitle(model.plainName(friend)), isPresented: $leaving,
                     titleVisibility: .visible
                 ) {
-                    Button("Remove", role: .destructive) {
+                    Button(Strings.remove, role: .destructive) {
                         Haptics.thud()
                         ui.path = []
                         ui.tab = .friends
@@ -134,9 +136,9 @@ struct ChatScreen: View {
                             withAnimation(.settle) { _ = model.unfriend(friendID) }
                         }
                     }
-                    Button("Cancel", role: .cancel) {}
+                    Button(Strings.cancel, role: .cancel) {}
                 } message: {
-                    Text("You'll stop seeing each other's photos and this chat.")
+                    Text(Strings.removeFriendBody)
                 }
             }
         }
@@ -151,14 +153,14 @@ struct ChatScreen: View {
     private func composer(_ friend: Person) -> some View {
         VStack(alignment: .leading, spacing: Gap.sm) {
             Label(
-                "Only you and \(model.plainName(friend)) can read this",
+                Strings.onlyYouAndCanRead(model.plainName(friend)),
                 systemImage: Audience.onlyYou.symbol
             )
             .font(.spaceSmall)
             .foregroundStyle(Audience.onlyYou.tint)
             .padding(.leading, Gap.sm)
             AudienceField(
-                text: $draft, audience: .onlyYou, prompt: "Message \(friend.displayName)",
+                text: $draft, audience: .onlyYou, prompt: Strings.messageFriend(friend.displayName),
                 focus: $focused
             ) {
                 Haptics.tap()
@@ -208,9 +210,9 @@ private struct ChatBubble: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(opening)
-                    .accessibilityLabel("Quoted photo")
+                    .accessibilityLabel(Strings.quotedPhoto)
                 } else {
-                    Text("This post is unavailable")
+                    Text(Strings.postUnavailable)
                         .font(.spaceSmall)
                         .foregroundStyle(Ink.dust)
                         .padding(Gap.md)
@@ -242,7 +244,8 @@ private struct ChatBubble: View {
                 .onTapGesture(count: 2) { love?() }
                 .accessibilityActions {
                     if let love {
-                        Button(message.loved ? "Remove heart" : "Leave a heart", action: love)
+                        Button(
+                            message.loved ? Strings.removeHeart : Strings.leaveHeart, action: love)
                     }
                 }
         }

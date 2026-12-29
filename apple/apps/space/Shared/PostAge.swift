@@ -7,22 +7,20 @@ extension Date {
 
     func postAge(at now: Date = .now) -> String {
         switch minutes(until: now) {
-        case ..<1: String(localized: "now")
-        case let minutes where minutes < 60: String(localized: "\(minutes)m")
-        case let minutes where minutes < 24 * 60: String(localized: "\(minutes / 60)h")
-        case let minutes where minutes < 7 * 24 * 60:
-            String(localized: "\(minutes / (24 * 60))d")
+        case ..<1: Strings.ageNow
+        case let minutes where minutes < 60: Strings.ageMinutes(minutes)
+        case let minutes where minutes < 24 * 60: Strings.ageHours(minutes / 60)
+        case let minutes where minutes < 7 * 24 * 60: Strings.ageDays(minutes / (24 * 60))
         default: formatted(.dateTime.day().month(.abbreviated))
         }
     }
 
     func spokenPostAge(at now: Date = .now) -> String {
         switch minutes(until: now) {
-        case ..<1: String(localized: "just now")
-        case let minutes where minutes < 60: String(localized: "\(minutes) minutes ago")
-        case let minutes where minutes < 24 * 60: String(localized: "\(minutes / 60) hours ago")
-        case let minutes where minutes < 7 * 24 * 60:
-            String(localized: "\(minutes / (24 * 60)) days ago")
+        case ..<1: Strings.justNow
+        case let minutes where minutes < 60: Strings.minutesAgo(minutes)
+        case let minutes where minutes < 24 * 60: Strings.hoursAgo(minutes / 60)
+        case let minutes where minutes < 7 * 24 * 60: Strings.daysAgo(minutes / (24 * 60))
         default: postAge(at: now)
         }
     }

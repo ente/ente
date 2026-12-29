@@ -22,7 +22,7 @@ struct WidgetStudio: View {
         }
         .background(Ink.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { saveBar }
-        .navigationTitle("Home Screen")
+        .navigationTitle(Strings.homeScreen)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Ink.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -47,7 +47,7 @@ struct WidgetStudio: View {
                     VStack(spacing: Gap.md) {
                         Image.space.resizable().frame(width: 58, height: 58)
                             .clipShape(RoundedRectangle(cornerRadius: Corner.md))
-                        Text(chosen.isEmpty ? "Choose friends" : "Nothing new yet")
+                        Text(chosen.isEmpty ? Strings.chooseFriends : Strings.nothingNewYet)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Ink.onPhoto)
                     }
@@ -69,13 +69,13 @@ struct WidgetStudio: View {
     private var picker: some View {
         VStack(alignment: .leading, spacing: Gap.lg) {
             VStack(alignment: .leading, spacing: Gap.xs) {
-                Text("Who appears").font(.spaceTitle).foregroundStyle(Ink.paper)
-                Text("Only confirmed friends. They won't be notified.")
+                Text(Strings.whoAppears).font(.spaceTitle).foregroundStyle(Ink.paper)
+                Text(Strings.onlyConfirmedFriends)
                     .font(.spaceLabel).foregroundStyle(Ink.dust)
             }
 
             if model.friends.isEmpty {
-                Text("Add a friend first to show their photos on your Home Screen.")
+                Text(Strings.addFriendForWidget)
                     .font(.spaceWhisper).foregroundStyle(Ink.dust)
             } else {
                 LazyVGrid(
@@ -121,34 +121,32 @@ struct WidgetStudio: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(model.spokenName(person))
-        .accessibilityValue(on ? "Chosen" : "Not chosen")
+        .accessibilityValue(on ? Strings.chosen : Strings.notChosen)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var notes: some View {
         VStack(alignment: .leading, spacing: Gap.sm) {
-            Text(
-                "To add the widget, press and hold the Space icon on your Home Screen and pick a size."
-            )
-            Text("Anyone who can see your Home Screen can see these photos.")
-            Text("After you remove a friend, iOS may keep showing their last photo for a while.")
+            Text(Strings.widgetAddHint)
+            Text(Strings.widgetVisibleHint)
+            Text(Strings.widgetRemovedHint)
         }
         .font(.spaceWhisper)
         .foregroundStyle(Ink.dust)
     }
 
-    private var statusLine: LocalizedStringKey {
-        if savedFlash { return "Widget selection saved" }
+    private var statusLine: String {
+        if savedFlash { return Strings.widgetSelectionSaved }
         if dirty {
             return chosen.isEmpty
-                ? "No friends, not saved yet." : "\(chosen.count) friends, not saved yet."
+                ? Strings.widgetNoFriendsUnsaved : Strings.friendsNotSaved(chosen.count)
         }
         let names = model.friends.map(\.person)
             .filter { model.widgetIDs.contains($0.id) }
             .map { model.plainName($0) }
         return names.isEmpty
-            ? "Choose friends to fill this widget."
-            : "Selected \(names.formatted(.list(type: .and)))."
+            ? Strings.chooseFriendsForWidget
+            : Strings.selectedFriends(names.formatted(.list(type: .and)))
     }
 
     private var saveBar: some View {
@@ -158,7 +156,7 @@ struct WidgetStudio: View {
                 .foregroundStyle(savedFlash ? Ink.leaf : Ink.dust)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ActionButton(
-                String(localized: savedFlash ? "Saved" : "Save"), size: .small, density: .compact
+                savedFlash ? Strings.saved : Strings.save, size: .small, density: .compact
             ) {
                 model.saveWidget(chosen)
                 draft = nil

@@ -1,6 +1,5 @@
 package io.ente.space
 
-import androidx.annotation.StringRes
 import androidx.compose.ui.unit.IntSize
 import io.ente.space.bindings.clipDimensions
 import kotlin.math.max
@@ -8,7 +7,7 @@ import kotlin.math.min
 
 private const val FrameMarginMs = 100L
 
-internal class ClipException(@get:StringRes val line: Int) : Exception()
+internal class ClipException(val line: String) : Exception()
 
 internal data class ClipSource(
     val uri: String,
@@ -74,9 +73,9 @@ internal fun clipSize(source: IntSize): IntSize {
 }
 
 internal fun postedClipMs(bytes: Long, durationUs: Long): Int {
-    if (bytes > limits.maxVideoBytes.toLong()) throw ClipException(R.string.clip_too_large)
+    if (bytes > limits.maxVideoBytes.toLong()) throw ClipException(Strings.clipTooLarge)
     if (durationUs !in 1..limits.maxVideoDurationMs.toLong() * 1000) {
-        throw ClipException(R.string.clip_failed)
+        throw ClipException(Strings.clipFailed)
     }
     return ((durationUs + 999) / 1000).toInt()
 }

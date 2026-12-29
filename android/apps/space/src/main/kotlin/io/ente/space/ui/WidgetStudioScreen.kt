@@ -43,8 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +56,7 @@ import io.ente.components.ActionVariant
 import io.ente.space.R
 import io.ente.space.SpaceModel
 import io.ente.space.SpaceWidget
+import io.ente.space.Strings
 import io.ente.space.WidgetFace
 import io.ente.space.avatar
 import io.ente.space.bindings.Person
@@ -83,11 +82,11 @@ fun WidgetStudioScreen(model: SpaceModel) {
     val ticked = model.friends.count { it.person.id in draft }
     val statusText =
         when {
-            justSaved -> stringResource(R.string.widget_status_saved)
-            dirty && ticked == 0 -> stringResource(R.string.widget_status_unsaved_none)
-            dirty -> pluralStringResource(R.plurals.widget_status_unsaved, ticked, ticked)
-            savedNames.isEmpty() -> stringResource(R.string.widget_status_none)
-            else -> stringResource(R.string.widget_status_selected, savedNames)
+            justSaved -> Strings.widgetStatusSaved
+            dirty && ticked == 0 -> Strings.widgetStatusUnsavedNone
+            dirty -> Strings.widgetStatusUnsaved(ticked)
+            savedNames.isEmpty() -> Strings.widgetStatusNone
+            else -> Strings.widgetStatusSelected(savedNames)
         }
 
     LaunchedEffect(justSaved) {
@@ -100,9 +99,9 @@ fun WidgetStudioScreen(model: SpaceModel) {
     Column(Modifier.fillMaxSize().screenSurface().statusBarsPadding()) {
         TopBar(
             Icons.AutoMirrored.Rounded.ArrowBack,
-            stringResource(R.string.common_back),
+            Strings.commonBack,
             onLeave = { nav.widgetStudio = false },
-            middle = { BarTitle(stringResource(R.string.widget_title)) },
+            middle = { BarTitle(Strings.widgetTitle) },
         )
 
         Column(
@@ -120,16 +119,16 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 Modifier.padding(horizontal = SpaceMetrics.margin),
                 verticalArrangement = Arrangement.spacedBy(Gap.xs),
             ) {
-                Text(stringResource(R.string.widget_who), style = SpaceType.title)
+                Text(Strings.widgetWho, style = SpaceType.title)
                 Text(
-                    stringResource(R.string.widget_who_detail),
+                    Strings.widgetWhoDetail,
                     style = SpaceType.whisper,
                     color = Ink.dust,
                 )
             }
             if (model.friends.isEmpty()) {
                 Text(
-                    stringResource(R.string.widget_no_friends),
+                    Strings.widgetNoFriends,
                     Modifier.padding(horizontal = SpaceMetrics.margin),
                     style = SpaceType.whisper,
                     color = Ink.dust,
@@ -154,11 +153,10 @@ fun WidgetStudioScreen(model: SpaceModel) {
             }
 
             ActionButton(
-                stringResource(R.string.widget_add),
+                Strings.widgetAdd,
                 onClick = {
                     view.tap()
-                    if (!SpaceWidget.requestPin(context))
-                        nav.say(R.string.widget_cannot_pin, Ink.dust)
+                    if (!SpaceWidget.requestPin(context)) nav.say(Strings.widgetCannotPin, Ink.dust)
                 },
                 modifier = Modifier.padding(horizontal = SpaceMetrics.margin),
                 variant = ActionVariant.Secondary,
@@ -170,12 +168,12 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 verticalArrangement = Arrangement.spacedBy(Gap.sm),
             ) {
                 Text(
-                    stringResource(R.string.widget_note_seen),
+                    Strings.widgetNoteSeen,
                     style = SpaceType.whisper,
                     color = Ink.dust,
                 )
                 Text(
-                    stringResource(R.string.widget_note_removed),
+                    Strings.widgetNoteRemoved,
                     style = SpaceType.whisper,
                     color = Ink.dust,
                 )
@@ -200,7 +198,7 @@ fun WidgetStudioScreen(model: SpaceModel) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 ActionButton(
-                    stringResource(if (justSaved) R.string.widget_saved else R.string.widget_save),
+                    if (justSaved) Strings.widgetSaved else Strings.widgetSave,
                     onClick = {
                         model.saveWidget(draft)
                         draft = model.widgetIDs
@@ -216,13 +214,11 @@ fun WidgetStudioScreen(model: SpaceModel) {
     }
 }
 
-@Composable
 private fun spokenList(names: List<String>): String =
     when (names.size) {
         0 -> ""
         1 -> names[0]
-        else ->
-            stringResource(R.string.widget_names, names.dropLast(1).joinToString(), names.last())
+        else -> Strings.widgetNames(names.dropLast(1).joinToString(), names.last())
     }
 
 @Composable
@@ -230,15 +226,14 @@ private fun WidgetPreview(face: WidgetFace, onOpen: (Post) -> Unit) {
     val label =
         when (face) {
             is WidgetFace.Photo ->
-                stringResource(
-                    R.string.widget_photo,
+                Strings.widgetPhoto(
                     face.post.author.displayName,
                     face.post.author.username,
                     shortAge(face.post),
                 )
-            is WidgetFace.Neutral -> stringResource(face.line)
+            is WidgetFace.Neutral -> face.line
         }
-    val description = stringResource(R.string.widget_preview, label)
+    val description = Strings.widgetPreview(label)
     Box(
         Modifier.fillMaxWidth()
             .height(196.dp)
@@ -313,7 +308,7 @@ private fun WidgetPreview(face: WidgetFace, onOpen: (Post) -> Unit) {
                         Modifier.size(48.dp).clip(CircleShape),
                     )
                     Text(
-                        stringResource(face.line),
+                        face.line,
                         Modifier.padding(top = Gap.sm),
                         style = SpaceType.label,
                         color = Ink.onPhoto,

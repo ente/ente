@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -49,9 +48,9 @@ import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
 import io.ente.components.InputField
 import io.ente.components.InputState
-import io.ente.space.R
 import io.ente.space.SpaceAccount
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.avatar
 import io.ente.space.bindings.AvatarChange
 import io.ente.space.bindings.SpaceException
@@ -147,21 +146,18 @@ fun UsernameField(
         }
     val status =
         when (state) {
-            UsernameState.Empty -> stringResource(R.string.profile_username_empty)
-            UsernameState.Checking -> stringResource(R.string.profile_username_checking)
+            UsernameState.Empty -> Strings.profileUsernameEmpty
+            UsernameState.Checking -> Strings.profileUsernameChecking
             UsernameState.Free ->
-                if (free) stringResource(R.string.profile_username_free, username)
-                else stringResource(R.string.profile_username_empty)
-            UsernameState.Taken -> stringResource(R.string.profile_username_taken, username)
-            UsernameState.Unchecked -> stringResource(R.string.profile_username_unchecked)
+                if (free) Strings.profileUsernameFree(username) else Strings.profileUsernameEmpty
+            UsernameState.Taken -> Strings.profileUsernameTaken(username)
+            UsernameState.Unchecked -> Strings.profileUsernameUnchecked
             is UsernameState.Problem ->
                 when (state.problem) {
-                    UsernameProblem.SHORT -> stringResource(R.string.profile_username_short)
-                    UsernameProblem.LONG -> stringResource(R.string.profile_username_long)
-                    UsernameProblem.CHARACTERS ->
-                        stringResource(R.string.profile_username_characters)
-                    UsernameProblem.RESERVED ->
-                        stringResource(R.string.profile_username_reserved, username)
+                    UsernameProblem.SHORT -> Strings.profileUsernameShort
+                    UsernameProblem.LONG -> Strings.profileUsernameLong
+                    UsernameProblem.CHARACTERS -> Strings.profileUsernameCharacters
+                    UsernameProblem.RESERVED -> Strings.profileUsernameReserved(username)
                 }
         }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Gap.xs)) {
@@ -174,7 +170,7 @@ fun UsernameField(
                     onState(UsernameState.Checking)
                 }
             },
-            placeholder = stringResource(R.string.profile_username_hint),
+            placeholder = Strings.profileUsernameHint,
             message = status,
             state = inputState,
             keyboardOptions = UsernameKeyboard,
@@ -182,7 +178,7 @@ fun UsernameField(
         )
         if (state == UsernameState.Unchecked) {
             ActionButton(
-                stringResource(R.string.common_try_again),
+                Strings.commonTryAgain,
                 { attempt += 1 },
                 variant = ActionVariant.Link,
                 size = ActionSize.Small,
@@ -222,9 +218,9 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
         if (!isSetup) {
             TopBar(
                 Icons.AutoMirrored.Rounded.ArrowBack,
-                stringResource(R.string.common_back),
+                Strings.commonBack,
                 onLeave = { nav?.profile = false },
-                middle = { BarTitle(stringResource(R.string.profile_title)) },
+                middle = { BarTitle(Strings.profileTitle) },
             )
         }
         Column(
@@ -239,12 +235,12 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
                     verticalArrangement = Arrangement.spacedBy(Gap.xs),
                 ) {
                     Text(
-                        stringResource(R.string.setup_title),
+                        Strings.setupTitle,
                         Modifier.semantics { heading() },
                         style = SpaceType.hero,
                     )
                     Text(
-                        stringResource(R.string.onboarding_username_note),
+                        Strings.onboardingUsernameNote,
                         style = SpaceType.label,
                         color = Ink.dust,
                     )
@@ -257,7 +253,7 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
             }
             Spacer(Modifier.size(Gap.sm))
             ActionButton(
-                stringResource(R.string.profile_log_out),
+                Strings.profileLogOut,
                 { leaving = true },
                 variant = ActionVariant.Link,
                 size = ActionSize.Small,
@@ -268,9 +264,9 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
 
     if (leaving) {
         ConfirmDialog(
-            stringResource(R.string.profile_log_out_title),
-            stringResource(R.string.profile_log_out_body),
-            stringResource(R.string.profile_log_out),
+            Strings.profileLogOutTitle,
+            Strings.profileLogOutBody,
+            Strings.profileLogOut,
             { leaving = false },
             variant = ActionVariant.Critical,
             confirm = profile::logOut,
@@ -291,14 +287,14 @@ private fun ProfileLoading(model: SpaceModel, profile: SpaceAccount) {
     }
     PersonFace(model.me, Face)
     Text(
-        failure ?: stringResource(R.string.profile_loading),
+        failure ?: Strings.profileLoading,
         style = SpaceType.label,
         color = Ink.dust,
         textAlign = TextAlign.Center,
     )
     if (failure != null) {
         ActionButton(
-            stringResource(R.string.common_try_again),
+            Strings.commonTryAgain,
             { failure = null },
             variant = ActionVariant.Secondary,
             size = ActionSize.Small,
@@ -365,20 +361,15 @@ private fun ProfileForm(
     if (picture != null) PictureCrop(crop, picture, Face) else PersonFace(draft, Face)
     if (picture != null || unreadable) {
         Text(
-            stringResource(
-                if (picture != null) R.string.profile_picture_hint
-                else R.string.profile_picture_unreadable
-            ),
+            if (picture != null) Strings.profilePictureHint else Strings.profilePictureUnreadable,
             style = SpaceType.whisper,
             color = if (picture != null) Ink.dust else Ink.ember,
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
         ActionButton(
-            stringResource(
-                if (picture == null && draft.avatar.isEmpty()) R.string.profile_picture_add
-                else R.string.profile_picture_change
-            ),
+            if (picture == null && draft.avatar.isEmpty()) Strings.profilePictureAdd
+            else Strings.profilePictureChange,
             pick,
             variant = ActionVariant.Secondary,
             size = ActionSize.Small,
@@ -386,7 +377,7 @@ private fun ProfileForm(
         )
         if (picture != null || draft.avatar.isNotEmpty()) {
             ActionButton(
-                stringResource(R.string.profile_picture_remove),
+                Strings.profilePictureRemove,
                 {
                     view.tap()
                     crop.show(null)
@@ -405,7 +396,7 @@ private fun ProfileForm(
             name = it
             if (isSetup && !usernameEdited) username = suggestedUsername(it)
         },
-        placeholder = stringResource(R.string.profile_name_hint),
+        placeholder = Strings.profileNameHint,
         keyboardOptions =
             KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
@@ -429,14 +420,12 @@ private fun ProfileForm(
         Text(it, style = SpaceType.label, color = Ink.ember, textAlign = TextAlign.Center)
     }
     ActionButton(
-        stringResource(
-            when {
-                isSetup && saving -> R.string.onboarding_saving
-                isSetup -> R.string.onboarding_done
-                saving -> R.string.profile_saving
-                else -> R.string.profile_save
-            }
-        ),
+        when {
+            isSetup && saving -> Strings.onboardingSaving
+            isSetup -> Strings.onboardingDone
+            saving -> Strings.profileSaving
+            else -> Strings.profileSave
+        },
         onClick = ::save,
         enabled = ready,
         loading = saving,

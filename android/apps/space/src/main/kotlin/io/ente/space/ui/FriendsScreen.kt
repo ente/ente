@@ -35,8 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -51,8 +49,8 @@ import io.ente.components.ActionSize
 import io.ente.components.ActionVariant
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.bindings.Friend
 import io.ente.space.bindings.FriendRequest
 import io.ente.space.isShowable
@@ -89,13 +87,13 @@ fun FriendsScreen(model: SpaceModel) {
             PaddingValues(top = top + Gap.sm, bottom = bottom + SpaceMetrics.barClearance),
     ) {
         item(key = "title") {
-            val people = pluralStringResource(R.plurals.friends_count, friends.size, friends.size)
-            val news = pluralStringResource(R.plurals.friends_waiting, waiting, waiting)
+            val people = Strings.friendsCount(friends.size)
+            val news = Strings.friendsWaiting(waiting)
             val summary =
                 when {
-                    friends.isEmpty() -> stringResource(R.string.friends_none_yet)
+                    friends.isEmpty() -> Strings.friendsNoneYet
                     waiting == 0 -> people
-                    else -> stringResource(R.string.friends_summary, people, news)
+                    else -> Strings.friendsSummary(people, news)
                 }
             Row(
                 Modifier.fillMaxWidth()
@@ -105,7 +103,7 @@ fun FriendsScreen(model: SpaceModel) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.friends_title),
+                        Strings.friendsTitle,
                         Modifier.semantics { heading() },
                         style = SpaceType.hero,
                     )
@@ -114,7 +112,7 @@ fun FriendsScreen(model: SpaceModel) {
                 IconAction({ nav.addingFriend = true }, kind = IconActionKind.Circular) {
                     Icon(
                         SpaceIcons.AddPerson,
-                        contentDescription = stringResource(R.string.add_friend),
+                        contentDescription = Strings.addFriend,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -141,15 +139,15 @@ fun FriendsScreen(model: SpaceModel) {
                     verticalArrangement = Arrangement.spacedBy(Gap.sm),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(stringResource(R.string.friends_empty), style = SpaceType.title)
+                    Text(Strings.friendsEmpty, style = SpaceType.title)
                     Text(
-                        stringResource(R.string.friends_empty_hint),
+                        Strings.friendsEmptyHint,
                         style = SpaceType.prose,
                         color = Ink.dust,
                         textAlign = TextAlign.Center,
                     )
                     ActionButton(
-                        stringResource(R.string.add_friend),
+                        Strings.addFriend,
                         onClick = { nav.addingFriend = true },
                         modifier = Modifier.padding(top = Gap.md),
                     )
@@ -166,10 +164,9 @@ fun FriendsScreen(model: SpaceModel) {
                     view.success()
                     model.poke(entry.person.id)
                     nav.say(
-                        R.string.common_you_poked,
+                        Strings.commonYouPoked(model.plainName(entry.person)),
                         Ink.violet,
                         chat = entry.person.id,
-                        model.plainName(entry.person),
                     )
                 },
             )
@@ -178,7 +175,7 @@ fun FriendsScreen(model: SpaceModel) {
         if (model.sent.isNotEmpty()) {
             item(key = "sent") {
                 Text(
-                    stringResource(R.string.friends_sent),
+                    Strings.friendsSent,
                     modifier =
                         Modifier.padding(horizontal = SpaceMetrics.margin)
                             .padding(top = Gap.xl, bottom = Gap.xs)
@@ -205,7 +202,7 @@ fun FriendsScreen(model: SpaceModel) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 ActionButton(
-                    stringResource(R.string.friends_cancel),
+                    Strings.friendsCancel,
                     { model.cancelRequest(request) },
                     variant = ActionVariant.Secondary,
                     size = ActionSize.Small,
@@ -219,7 +216,7 @@ fun FriendsScreen(model: SpaceModel) {
         if (friends.isNotEmpty()) {
             item(key = "hint") {
                 Text(
-                    stringResource(R.string.friends_poke_hint),
+                    Strings.friendsPokeHint,
                     modifier = Modifier.fillMaxWidth().padding(top = Gap.xl),
                     style = SpaceType.small,
                     color = Ink.dust,
@@ -243,7 +240,7 @@ private fun RequestCard(request: FriendRequest, onAccept: () -> Unit, onDecline:
             PersonFace(request.person, 56.dp)
             Column(Modifier.padding(start = Gap.md)) {
                 Text(
-                    stringResource(R.string.friends_request),
+                    Strings.friendsRequest,
                     style = SpaceType.small,
                     color = Ink.dust,
                 )
@@ -256,19 +253,19 @@ private fun RequestCard(request: FriendRequest, onAccept: () -> Unit, onDecline:
             }
         }
         Text(
-            stringResource(R.string.friends_request_hint),
+            Strings.friendsRequestHint,
             modifier = Modifier.padding(top = Gap.lg),
             style = SpaceType.label,
             color = Ink.dust,
         )
         Row(Modifier.padding(top = Gap.lg), horizontalArrangement = Arrangement.spacedBy(Gap.md)) {
             ActionButton(
-                stringResource(R.string.friends_decline),
+                Strings.friendsDecline,
                 onDecline,
                 Modifier.weight(1f),
                 variant = ActionVariant.Secondary,
             )
-            ActionButton(stringResource(R.string.friends_accept), onAccept, Modifier.weight(1f))
+            ActionButton(Strings.friendsAccept, onAccept, Modifier.weight(1f))
         }
     }
 }
@@ -283,7 +280,7 @@ private fun WidgetCard(model: SpaceModel) {
             .clip(SpaceShape.xl)
             .background(Ink.raised)
             .clickable(
-                onClickLabel = stringResource(R.string.friends_widget_choose),
+                onClickLabel = Strings.friendsWidgetChoose,
                 onClick = nav::openWidgetStudio,
             )
             .padding(Gap.lg),
@@ -296,9 +293,9 @@ private fun WidgetCard(model: SpaceModel) {
             Icon(SpaceIcons.Widgets, null, Modifier.size(22.dp), tint = Ink.leaf)
         }
         Column(Modifier.weight(1f).padding(horizontal = Gap.md)) {
-            Text(stringResource(R.string.friends_widget), style = SpaceType.name)
+            Text(Strings.friendsWidget, style = SpaceType.name)
             Text(
-                if (chosen.isEmpty()) stringResource(R.string.friends_widget_nobody)
+                if (chosen.isEmpty()) Strings.friendsWidgetNobody
                 else chosen.joinToString(", ") { model.plainName(it.person) },
                 style = SpaceType.small,
                 color = Ink.dust,
@@ -329,12 +326,12 @@ private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPok
     val latest = model.posts.firstOrNull { it.author.id == person.id && it.isShowable }
     val line =
         when {
-            welcomed -> stringResource(R.string.friends_welcome)
-            last == null && entry.unread -> stringResource(R.string.friends_new_activity)
-            last == null -> stringResource(R.string.friends_say_hello)
-            last.heart && last.mine -> stringResource(R.string.friends_loved, text)
-            last.heart -> stringResource(R.string.friends_you_loved, text)
-            last.mine -> stringResource(R.string.friends_you_said, text)
+            welcomed -> Strings.friendsWelcome
+            last == null && entry.unread -> Strings.friendsNewActivity
+            last == null -> Strings.friendsSayHello
+            last.heart && last.mine -> Strings.friendsLoved(text)
+            last.heart -> Strings.friendsYouLoved(text)
+            last.mine -> Strings.friendsYouSaid(text)
             else -> text
         }
     val ring =
@@ -343,11 +340,11 @@ private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPok
             entry.unread -> Ink.violet
             else -> null
         }
-    val pokeLabel = stringResource(R.string.common_poke)
+    val pokeLabel = Strings.commonPoke
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(
-                onClickLabel = stringResource(R.string.friends_open_chat),
+                onClickLabel = Strings.friendsOpenChat,
                 onLongClickLabel = pokeLabel,
                 onClick = { nav.openChat(person.id) },
                 onLongClick = {
@@ -376,7 +373,7 @@ private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPok
             ) {
                 PersonName(person, model, Modifier.weight(1f, fill = false))
                 if (entry.unread) {
-                    val newLabel = stringResource(R.string.friends_unread)
+                    val newLabel = Strings.friendsUnread
                     Box(
                         Modifier.size(9.dp).clip(CircleShape).background(Ink.violet).semantics {
                             contentDescription = newLabel
@@ -403,12 +400,11 @@ private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPok
                 SpacePhoto(
                     latest.photos.first().picture,
                     Modifier.size(52.dp).clip(SpaceShape.md).clickable(
-                        onClickLabel = stringResource(R.string.common_open_post)
+                        onClickLabel = Strings.commonOpenPost
                     ) {
                         nav.openPost(latest.id, model)
                     },
-                    description =
-                        stringResource(R.string.friends_latest_photo, model.plainName(person)),
+                    description = Strings.friendsLatestPhoto(model.plainName(person)),
                 )
                 if (latest.fresh) {
                     Box(

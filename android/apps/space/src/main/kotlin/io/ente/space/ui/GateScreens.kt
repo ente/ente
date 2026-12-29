@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +34,7 @@ import io.ente.space.R
 import io.ente.space.SpaceAccount
 import io.ente.space.SpaceModel
 import io.ente.space.Stage
+import io.ente.space.Strings
 import kotlinx.coroutines.delay
 
 @Composable
@@ -50,21 +50,21 @@ fun WelcomeScreen(account: SpaceAccount) {
         Spacer(Modifier.weight(1f))
         Image(painterResource(R.drawable.space_icon), null, Modifier.size(96.dp))
         Text(
-            stringResource(R.string.onboarding_welcome_title),
+            Strings.onboardingWelcomeTitle,
             style = SpaceType.title,
             color = Ink.paper,
             textAlign = TextAlign.Center,
         )
         Text(
-            stringResource(R.string.onboarding_welcome_photos),
+            Strings.onboardingWelcomePhotos,
             style = SpaceType.name,
             color = Ink.dust,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.weight(1f))
-        ActionButton(stringResource(R.string.onboarding_sign_up), account::signUp)
+        ActionButton(Strings.onboardingSignUp, account::signUp)
         ActionButton(
-            stringResource(R.string.onboarding_sign_in),
+            Strings.onboardingSignIn,
             account::signIn,
             variant = ActionVariant.Secondary,
         )
@@ -74,7 +74,7 @@ fun WelcomeScreen(account: SpaceAccount) {
 
 @Composable
 fun SettingUpScreen() {
-    GateMessage(stringResource(R.string.setup_title), stringResource(R.string.setup_note)) {
+    GateMessage(Strings.setupTitle, Strings.setupNote) {
         CircularProgressIndicator(color = Ink.paper)
     }
 }
@@ -82,8 +82,8 @@ fun SettingUpScreen() {
 @Composable
 fun OpeningScreen(model: SpaceModel, account: SpaceAccount) {
     if (model.opening == Load.Failed) {
-        GateMessage(stringResource(R.string.opening_failed)) {
-            GateActions(stringResource(R.string.common_try_again), model::open, account::logOut)
+        GateMessage(Strings.openingFailed) {
+            GateActions(Strings.commonTryAgain, model::open, account::logOut)
         }
     } else {
         var waiting by remember { mutableStateOf(false) }
@@ -92,9 +92,7 @@ fun OpeningScreen(model: SpaceModel, account: SpaceAccount) {
             waiting = true
         }
         if (waiting) {
-            GateMessage(stringResource(R.string.opening_title)) {
-                CircularProgressIndicator(color = Ink.paper)
-            }
+            GateMessage(Strings.openingTitle) { CircularProgressIndicator(color = Ink.paper) }
         }
     }
 }
@@ -102,11 +100,11 @@ fun OpeningScreen(model: SpaceModel, account: SpaceAccount) {
 @Composable
 fun SignInAgainScreen(account: SpaceAccount) {
     GateMessage(
-        stringResource(R.string.sign_in_again_title),
-        stringResource(R.string.sign_in_again_note, account.email.orEmpty()),
+        Strings.signInAgainTitle,
+        Strings.signInAgainNote(account.email.orEmpty()),
     ) {
         GateActions(
-            stringResource(R.string.sign_in_again_title),
+            Strings.signInAgainTitle,
             account::signInAgain,
             account::logOut,
         )
@@ -115,9 +113,9 @@ fun SignInAgainScreen(account: SpaceAccount) {
 
 @Composable
 fun FailedScreen(stage: Stage.Failed, account: SpaceAccount) {
-    GateMessage(stringResource(R.string.setup_failed), stage.message) {
+    GateMessage(Strings.setupFailed, stage.message) {
         GateActions(
-            stringResource(R.string.common_try_again),
+            Strings.commonTryAgain,
             stage.retry,
             if (account.email == null) null else account::logOut,
         )
@@ -153,7 +151,7 @@ private fun GateActions(action: String, onAction: () -> Unit, onLogOut: (() -> U
     ActionButton(action, onAction)
     if (onLogOut != null) {
         ActionButton(
-            stringResource(R.string.profile_log_out),
+            Strings.profileLogOut,
             { leaving = true },
             variant = ActionVariant.Link,
             size = ActionSize.Small,
@@ -161,9 +159,9 @@ private fun GateActions(action: String, onAction: () -> Unit, onLogOut: (() -> U
         )
         if (leaving) {
             ConfirmDialog(
-                stringResource(R.string.profile_log_out_title),
-                stringResource(R.string.profile_log_out_body),
-                stringResource(R.string.profile_log_out),
+                Strings.profileLogOutTitle,
+                Strings.profileLogOutBody,
+                Strings.profileLogOut,
                 { leaving = false },
                 variant = ActionVariant.Critical,
                 confirm = onLogOut,

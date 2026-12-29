@@ -59,10 +59,10 @@ struct PostDetail: View {
             }
         }
         .confirmationDialog(
-            "Remove this post?", isPresented: $confirmsRemoval, titleVisibility: .visible
+            Strings.removePostTitle, isPresented: $confirmsRemoval, titleVisibility: .visible
         ) {
-            Button("Remove for everyone", role: .destructive) { remove(post) }
-            Button("Keep", role: .cancel) {}
+            Button(Strings.removeForEveryone, role: .destructive) { remove(post) }
+            Button(Strings.keep, role: .cancel) {}
         }
         .task { await model.loadComments(post.id) }
         .onChange(of: page) { video.close() }
@@ -83,7 +83,7 @@ struct PostDetail: View {
                 GlassIcon(symbol: "chevron.down")
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close")
+            .accessibilityLabel(Strings.close)
 
             if !immersed {
                 HStack(spacing: Gap.sm) {
@@ -97,13 +97,13 @@ struct PostDetail: View {
 
             if model.isMine(post) && !immersed {
                 Menu {
-                    Button("Remove post", systemImage: "trash", role: .destructive) {
+                    Button(Strings.removePost, systemImage: "trash", role: .destructive) {
                         confirmsRemoval = true
                     }
                 } label: {
                     GlassIcon(symbol: "ellipsis")
                 }
-                .accessibilityLabel("More")
+                .accessibilityLabel(Strings.more)
             }
         }
         .padding(.horizontal, Gap.sm)
@@ -162,7 +162,9 @@ struct PostDetail: View {
                                 size: 36)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(video.isMuted ? "Turn sound on" : "Turn sound off")
+                        .accessibilityLabel(
+                            video.isMuted ? Strings.turnSoundOn : Strings.turnSoundOff
+                        )
                         .padding(Gap.md)
                     }
                 }
@@ -178,7 +180,7 @@ struct PostDetail: View {
                     GlassIcon(symbol: "play.fill", size: 64)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Play")
+                .accessibilityLabel(Strings.play)
             }
         }
     }
@@ -189,7 +191,7 @@ struct PostDetail: View {
                 if let caption = post.caption, !caption.isEmpty {
                     Text(caption).font(.spaceProseLarge).foregroundStyle(Ink.paper)
                 } else {
-                    Text(post.isVideo ? "A short video." : "No caption.")
+                    Text(post.isVideo ? Strings.aShortVideo : Strings.noCaption)
                         .font(.spaceWhisper)
                         .foregroundStyle(Ink.faint)
                 }
@@ -214,9 +216,9 @@ struct PostDetail: View {
 
             let comments = model.comments(post.id)
             if model.commentsFailed(post.id) {
-                LoadFailure(text: "Couldn't load comments.") { await model.loadComments(post.id) }
+                LoadFailure(text: Strings.couldntLoadComments) { await model.loadComments(post.id) }
             } else if model.commentCount(post) == 0 && comments.isEmpty {
-                Text("No comments yet.").font(.spaceWhisper).foregroundStyle(Ink.faint)
+                Text(Strings.noCommentsYet).font(.spaceWhisper).foregroundStyle(Ink.faint)
             } else {
                 ForEach(comments) { comment in
                     let row = HStack(alignment: .top, spacing: Gap.md) {
@@ -229,7 +231,7 @@ struct PostDetail: View {
                     .accessibilityElement(children: .combine)
                     if comment.canDelete && !model.isSendingComment(comment.id) {
                         row.contextMenu {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
+                            Button(Strings.delete, systemImage: "trash", role: .destructive) {
                                 withAnimation(.settle) {
                                     _ = model.deleteComment(comment.id, on: post.id)
                                 }
@@ -251,10 +253,11 @@ struct PostDetail: View {
                     selection: $audience,
                     options: [
                         .init(
-                            value: .friends, title: "Comment", symbol: Audience.friends.symbol,
+                            value: .friends, title: Strings.comment,
+                            symbol: Audience.friends.symbol,
                             tint: Audience.friends.tint, onTint: Audience.friends.onTint),
                         .init(
-                            value: .onlyYou, title: "Private reply",
+                            value: .onlyYou, title: Strings.privateReply,
                             symbol: Audience.onlyYou.symbol,
                             tint: Audience.onlyYou.tint, onTint: Audience.onlyYou.onTint),
                     ])
@@ -263,7 +266,7 @@ struct PostDetail: View {
                 text: mode == .friends ? $commentText : $replyText,
                 audience: mode,
                 prompt: mode == .friends
-                    ? "Add a comment" : "Reply to \(post.author.displayName) privately",
+                    ? Strings.addAComment : Strings.replyPrivatelyTo(post.author.displayName),
                 focus: $writing,
                 send: { send(post, as: mode) })
         }
@@ -291,7 +294,7 @@ struct PostDetail: View {
             writing = false
             withAnimation(.lively) { receipts.append(text) }
             ui.say(
-                String(localized: "Sent privately to \(model.plainName(post.author))"),
+                Strings.sentPrivatelyTo(model.plainName(post.author)),
                 symbol: "lock.fill", tint: Ink.violet, chat: post.author.id)
             Task {
                 guard await sending?.value == false, let i = receipts.lastIndex(of: text) else {
@@ -317,7 +320,7 @@ struct PostDetail: View {
         dismiss()
         model.removePost(post.id)
         Haptics.thud()
-        ui.say(String(localized: "Post removed"), symbol: "trash.fill", tint: Ink.dust)
+        ui.say(Strings.postRemoved, symbol: "trash.fill", tint: Ink.dust)
     }
 }
 
@@ -329,7 +332,7 @@ private struct PrivateReceipt: View {
         HStack(alignment: .top, spacing: Gap.md) {
             Image(systemName: "lock.fill").foregroundStyle(Ink.violet).padding(.top, Gap.xs)
             VStack(alignment: .leading, spacing: Gap.hair) {
-                Text("You replied privately to \(name)").font(.spaceSmall).foregroundStyle(
+                Text(Strings.youRepliedPrivatelyTo(name)).font(.spaceSmall).foregroundStyle(
                     Ink.violet)
                 Text(text).font(.spaceProse).foregroundStyle(Ink.paper).multilineTextAlignment(
                     .leading)

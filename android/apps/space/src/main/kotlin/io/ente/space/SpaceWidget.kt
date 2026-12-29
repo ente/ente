@@ -184,11 +184,11 @@ class SpaceWidget : AppWidgetProvider() {
         private fun render(context: Context): RemoteViews {
             val snapshot = widgetStore(context).read()
             if (snapshot == WidgetSnapshot.Expired) {
-                return note(context, context.getString(R.string.widget_expired), path = null)
+                return note(context, Strings.widgetExpired, path = null)
             }
             val current = snapshot as? WidgetSnapshot.Current
             return when (val content = current?.let { decodeWidget(it.content) }) {
-                null -> note(context, context.getString(R.string.widget_select), "settings")
+                null -> note(context, Strings.widgetSelect, "settings")
                 is WidgetContent.Note -> note(context, content.text, "settings")
                 is WidgetContent.Post -> post(context, content, current.files)
             }
@@ -223,11 +223,11 @@ class SpaceWidget : AppWidgetProvider() {
                 val card = picture(context, R.layout.widget_card, content, files, avatar, position)
                 card.setContentDescription(
                     android.R.id.background,
-                    context.getString(R.string.widget_picture, label, place, count),
+                    Strings.widgetPicture(label, place, count),
                 )
                 card.setTextViewText(
                     R.id.age,
-                    context.getString(R.string.widget_place, age(context, content), place, count),
+                    Strings.widgetPlace(age(context, content), place, count),
                 )
                 if (content.videos[position]) card.badge(R.drawable.widget_video)
                 card.setOnClickFillInIntent(
@@ -269,8 +269,7 @@ class SpaceWidget : AppWidgetProvider() {
             context.shortAge(content.postedAt)
 
         private fun description(context: Context, content: WidgetContent.Post) =
-            context.getString(
-                R.string.widget_photo,
+            Strings.widgetPhoto(
                 content.name,
                 content.username,
                 age(context, content),

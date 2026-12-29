@@ -63,7 +63,7 @@ struct PictureCrop: View {
             .overlay { Circle().strokeBorder(Ink.glass, lineWidth: 1) }
             .contentShape(Circle())
             .gesture(drag.simultaneously(with: pinch))
-            .accessibilityLabel("Your picture")
+            .accessibilityLabel(Strings.yourPicture)
     }
 
     private var drag: some Gesture {

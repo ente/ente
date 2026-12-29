@@ -2,7 +2,6 @@ package io.ente.space
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +24,7 @@ internal enum class Posting {
 internal class DraftClip(val source: ClipSource, val edit: ClipEdit, val file: File) {
     var load by mutableStateOf(Load.Loading)
     var progress by mutableFloatStateOf(0f)
-    var problem by mutableIntStateOf(0)
+    var problem by mutableStateOf<String?>(null)
     var exportedMs: Int? = null
     var job: Job? = null
 

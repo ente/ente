@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,8 +55,8 @@ import io.ente.components.ConfirmDialog
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
 import io.ente.space.Load
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.aspect
 import io.ente.space.bindings.Comment
 import io.ente.space.bindings.Quote
@@ -100,7 +99,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     Column(Modifier.fillMaxSize().screenSurface().statusBarsPadding()) {
         TopBar(
             Icons.AutoMirrored.Rounded.ArrowBack,
-            stringResource(R.string.common_back),
+            Strings.commonBack,
             nav::closePost,
         ) {
             if (mine) {
@@ -108,13 +107,13 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                     IconAction({ menuOpen = true }, kind = IconActionKind.Circular) {
                         Icon(
                             Icons.Rounded.MoreVert,
-                            stringResource(R.string.post_more),
+                            Strings.postMore,
                             Modifier.size(22.dp),
                         )
                     }
                     RemoveMenu(
                         menuOpen,
-                        stringResource(R.string.post_remove_menu),
+                        Strings.postRemoveMenu,
                         onDismiss = { menuOpen = false },
                         onRemove = { removing = true },
                     )
@@ -144,8 +143,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                                 photo.picture,
                                 Modifier.fillMaxSize(),
                                 description =
-                                    stringResource(
-                                        R.string.post_photo_by,
+                                    Strings.postPhotoBy(
                                         page + 1,
                                         post.photos.size,
                                         post.author.displayName,
@@ -165,8 +163,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
             }
 
             item(key = "author") {
-                val messageLabel =
-                    stringResource(R.string.common_message, model.plainName(post.author))
+                val messageLabel = Strings.commonMessage(model.plainName(post.author))
                 Column(
                     Modifier.fillMaxWidth()
                         .padding(horizontal = SpaceMetrics.margin, vertical = Gap.lg)
@@ -213,7 +210,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                     Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp), Ink.violet)
                     Column(Modifier.weight(1f)) {
                         Text(
-                            stringResource(R.string.post_replied, model.plainName(post.author)),
+                            Strings.postReplied(model.plainName(post.author)),
                             style = SpaceType.small,
                             color = Ink.violet,
                         )
@@ -246,16 +243,14 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                 item(key = "load") {
                     LoadNote(
                         commentsLoad,
-                        R.string.post_comments_failed,
+                        Strings.postCommentsFailed,
                         onRetry = { model.loadComments(post.id) },
                     )
                 }
             } else if (comments.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        stringResource(
-                            if (mine) R.string.post_no_comments else R.string.post_no_comments_first
-                        ),
+                        if (mine) Strings.postNoComments else Strings.postNoCommentsFirst,
                         Modifier.padding(horizontal = SpaceMetrics.margin, vertical = Gap.sm),
                         style = SpaceType.prose,
                         color = Ink.dust,
@@ -283,14 +278,14 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                         listOf(
                             SegmentOption(
                                 Audience.Friends,
-                                stringResource(R.string.post_comment),
+                                Strings.postComment,
                                 SpaceIcons.People,
                                 Audience.Friends.tint,
                                 Audience.Friends.onTint,
                             ),
                             SegmentOption(
                                 Audience.OnlyYou,
-                                stringResource(R.string.post_private_reply),
+                                Strings.postPrivateReply,
                                 Icons.Rounded.Lock,
                                 Audience.OnlyYou.tint,
                                 Audience.OnlyYou.onTint,
@@ -306,8 +301,8 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                 },
                 audience = audience,
                 placeholder =
-                    if (audience == Audience.Friends) stringResource(R.string.post_add_comment)
-                    else stringResource(R.string.post_reply_to, post.author.displayName),
+                    if (audience == Audience.Friends) Strings.postAddComment
+                    else Strings.postReplyTo(post.author.displayName),
                 onSend = {
                     val text = (if (audience == Audience.Friends) commentText else replyText).trim()
                     if (text.isEmpty()) return@AudienceField
@@ -329,10 +324,9 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                         }
                         view.success()
                         nav.say(
-                            R.string.post_sent,
+                            Strings.postSent(model.plainName(post.author)),
                             Ink.violet,
                             chat = post.author.id,
-                            model.plainName(post.author),
                         )
                     }
                 },
@@ -343,15 +337,15 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
 
     if (removing) {
         ConfirmDialog(
-            stringResource(R.string.post_remove_title),
-            stringResource(R.string.post_remove_body),
-            stringResource(R.string.common_remove),
+            Strings.postRemoveTitle,
+            Strings.postRemoveBody,
+            Strings.commonRemove,
             { removing = false },
             variant = ActionVariant.Critical,
             confirm = {
                 model.removePost(post.id)
                 nav.closePost()
-                nav.say(R.string.post_removed, Ink.dust)
+                nav.say(Strings.postRemoved, Ink.dust)
             },
         )
     }
@@ -387,7 +381,7 @@ private fun CommentItem(comment: Comment, model: SpaceModel, onDelete: () -> Uni
         if (comment.canDelete) {
             RemoveMenu(
                 menuOpen,
-                stringResource(R.string.post_comment_delete),
+                Strings.postCommentDelete,
                 onDismiss = { menuOpen = false },
                 onRemove = onDelete,
             )

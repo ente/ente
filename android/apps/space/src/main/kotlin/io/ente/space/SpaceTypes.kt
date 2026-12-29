@@ -1,6 +1,5 @@
 package io.ente.space
 
-import androidx.annotation.StringRes
 import io.ente.accounts.ui.AccountError
 import io.ente.space.bindings.Person
 import io.ente.space.bindings.Photo
@@ -13,7 +12,7 @@ enum class Load {
     Ready,
 }
 
-class Notice(@get:StringRes val text: Int, val name: String? = null)
+class Notice(val text: String)
 
 data class WidgetTap(val authorID: String, val postID: Long, val image: Int)
 

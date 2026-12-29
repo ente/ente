@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,8 +56,8 @@ import io.ente.components.ConfirmDialog
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
 import io.ente.space.Load
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import io.ente.space.bindings.Message
 import io.ente.space.bindings.Person
 import io.ente.space.bindings.Quote
@@ -85,11 +84,11 @@ fun ChatScreen(model: SpaceModel, friendId: String) {
         if (shown == null) {
             TopBar(
                 Icons.AutoMirrored.Rounded.ArrowBack,
-                stringResource(R.string.common_back),
+                Strings.commonBack,
                 onLeave = nav::closeChat,
             )
             Text(
-                stringResource(R.string.chat_gone),
+                Strings.chatGone,
                 modifier = Modifier.padding(SpaceMetrics.margin),
                 style = SpaceType.prose,
                 color = Ink.dust,
@@ -127,7 +126,7 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
         friend,
         onPoke = {
             model.poke(friend.id)
-            nav.say(R.string.common_you_poked, Ink.violet, name = model.plainName(friend))
+            nav.say(Strings.commonYouPoked(model.plainName(friend)), Ink.violet)
             view.success()
         },
         onRemove = {
@@ -145,7 +144,7 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             LoadNote(
                 load,
-                R.string.chat_load_failed,
+                Strings.chatLoadFailed,
                 onRetry = { scope.launch { model.loadMessages(friend.id) } },
             )
         }
@@ -156,14 +155,14 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
     ) {
         AudienceTag(
             Audience.OnlyYou,
-            stringResource(R.string.chat_private, model.plainName(friend)),
+            Strings.chatPrivate(model.plainName(friend)),
             Modifier.padding(start = Gap.xs, bottom = Gap.sm),
         )
         AudienceField(
             value = place.words,
             onValueChange = { place.words = it },
             audience = Audience.OnlyYou,
-            placeholder = stringResource(R.string.common_message, friend.displayName),
+            placeholder = Strings.commonMessage(friend.displayName),
             onSend = {
                 val text = place.words
                 model.send(friend.id, text, quote = null) {
@@ -200,7 +199,7 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
         scope.launch {
             try {
                 val post = model.findPost(authorID, quote.post)
-                if (post == null) nav.say(R.string.common_post_gone, Ink.dust)
+                if (post == null) nav.say(Strings.commonPostGone, Ink.dust)
                 else
                     nav.openQuoted(
                         post,
@@ -209,8 +208,8 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                     )
             } catch (failure: SpaceException) {
                 nav.say(
-                    if (failure is SpaceException.Network) R.string.wall_offline
-                    else R.string.common_error,
+                    if (failure is SpaceException.Network) Strings.wallOffline
+                    else Strings.commonError,
                     Ink.ember,
                 )
             }
@@ -266,7 +265,7 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                     Text("@${friend.username}", style = SpaceType.label, color = Ink.dust)
                     if (messages.isEmpty()) {
                         Text(
-                            stringResource(R.string.chat_say_hello),
+                            Strings.chatSayHello,
                             Modifier.padding(top = Gap.lg),
                             style = SpaceType.label,
                             color = Ink.violet,
@@ -280,7 +279,7 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                 LaunchedEffect(page) { if (page != null) model.loadEarlier(friend.id) }
                 LoadNote(
                     earlier,
-                    R.string.chat_load_failed,
+                    Strings.chatLoadFailed,
                     onRetry = { scope.launch { model.loadEarlier(friend.id) } },
                 )
             }
@@ -291,12 +290,12 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
 @Composable
 private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRemove: () -> Unit) {
     val nav = LocalSpaceNav.current
-    val pokeLabel = stringResource(R.string.chat_poke, friend.displayName)
+    val pokeLabel = Strings.chatPoke(friend.displayName)
     var menuOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     TopBar(
         Icons.AutoMirrored.Rounded.ArrowBack,
-        stringResource(R.string.common_back),
+        Strings.commonBack,
         onLeave = nav::closeChat,
         middle = {
             PersonFace(friend, 40.dp, Modifier.padding(horizontal = Gap.xs))
@@ -314,13 +313,13 @@ private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRem
             IconAction({ menuOpen = true }, kind = IconActionKind.Circular) {
                 Icon(
                     Icons.Rounded.MoreVert,
-                    stringResource(R.string.post_more),
+                    Strings.postMore,
                     Modifier.size(22.dp),
                 )
             }
             RemoveMenu(
                 menuOpen,
-                stringResource(R.string.chat_remove),
+                Strings.chatRemove,
                 onDismiss = { menuOpen = false },
                 onRemove = { removing = true },
             )
@@ -328,9 +327,9 @@ private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRem
     }
     if (removing) {
         ConfirmDialog(
-            stringResource(R.string.chat_remove_title, model.plainName(friend)),
-            stringResource(R.string.chat_remove_body),
-            stringResource(R.string.common_remove),
+            Strings.chatRemoveTitle(model.plainName(friend)),
+            Strings.chatRemoveBody,
+            Strings.commonRemove,
             { removing = false },
             variant = ActionVariant.Critical,
             confirm = onRemove,
@@ -348,11 +347,10 @@ private fun ChatMessage(
 ) {
     val hearted = message.loved
     val heart by rememberUpdatedState(onHeart)
-    val heartLabel =
-        stringResource(if (hearted) R.string.chat_remove_heart else R.string.chat_heart)
+    val heartLabel = if (hearted) Strings.chatRemoveHeart else Strings.chatHeart
     val said =
-        if (message.mine) stringResource(R.string.friends_you_said, message.text)
-        else stringResource(R.string.chat_said, sender, message.text)
+        if (message.mine) Strings.friendsYouSaid(message.text)
+        else Strings.chatSaid(sender, message.text)
 
     Column(
         modifier.fillMaxWidth().padding(bottom = if (hearted) Gap.md else 0.dp),
@@ -389,7 +387,7 @@ private fun ChatMessage(
             if (hearted) {
                 Icon(
                     Icons.Rounded.Favorite,
-                    contentDescription = stringResource(R.string.chat_hearted),
+                    contentDescription = Strings.chatHearted,
                     modifier =
                         Modifier.offset(x = if (message.mine) (-8).dp else 8.dp, y = 9.dp)
                             .size(22.dp)
@@ -414,8 +412,8 @@ private fun QuotePrint(image: String, onOpen: () -> Unit) {
             .width(if (aspect < 1f) 168.dp else 216.dp)
             .aspectRatio(aspect)
             .clip(SpaceShape.lg)
-            .clickable(onClickLabel = stringResource(R.string.common_open_post), onClick = onOpen),
-        description = stringResource(R.string.common_quoted_photo),
+            .clickable(onClickLabel = Strings.commonOpenPost, onClick = onOpen),
+        description = Strings.commonQuotedPhoto,
         onGone = { gone = true },
     )
 }
@@ -423,7 +421,7 @@ private fun QuotePrint(image: String, onOpen: () -> Unit) {
 @Composable
 private fun QuoteGone() {
     Text(
-        stringResource(R.string.wall_gone),
+        Strings.wallGone,
         modifier =
             Modifier.padding(bottom = Gap.xs)
                 .clip(SpaceShape.lg)

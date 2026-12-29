@@ -27,7 +27,7 @@ struct UsernameField: View {
     var body: some View {
         InputField(
             text: $username,
-            placeholder: "username",
+            placeholder: Strings.usernamePlaceholder,
             message: status,
             state: fieldState,
             leading: { Text(verbatim: "@") }
@@ -45,7 +45,7 @@ struct UsernameField: View {
         .overlay(alignment: .bottomTrailing) {
             if state == .unknown {
                 ActionButton(
-                    String(localized: "Try again"), variant: .link, size: .small, density: .compact
+                    Strings.tryAgain, variant: .link, size: .small, density: .compact
                 ) { checks += 1 }
             }
         }
@@ -81,18 +81,15 @@ struct UsernameField: View {
 
     private var status: String {
         switch state {
-        case .empty: String(localized: "Friends add you with this.")
-        case .checking: String(localized: "Checking…")
-        case .unknown: String(localized: "Couldn't check.")
-        case .free:
-            mine
-                ? String(localized: "Friends add you with this.")
-                : String(localized: "@\(username) is free.")
-        case .taken: String(localized: "@\(username) is taken.")
-        case .problem(.short): String(localized: "At least 4 characters.")
-        case .problem(.long): String(localized: "30 characters at most.")
-        case .problem(.characters): String(localized: "Start with a letter or a number.")
-        case .problem(.reserved): String(localized: "Usernames can't start with ente.")
+        case .empty: Strings.friendsAddYouWithThis
+        case .checking: Strings.checking
+        case .unknown: Strings.couldntCheck
+        case .free: mine ? Strings.friendsAddYouWithThis : Strings.usernameFree(username)
+        case .taken: Strings.usernameTaken(username)
+        case .problem(.short): Strings.usernameTooShort
+        case .problem(.long): Strings.usernameTooLong
+        case .problem(.characters): Strings.usernameCharacters
+        case .problem(.reserved): Strings.usernameReserved
         }
     }
 }
@@ -148,21 +145,21 @@ struct ProfileScreen: View {
             VStack(spacing: Gap.xl) {
                 if isSetup {
                     VStack(alignment: .leading, spacing: Gap.sm) {
-                        Text("Set up your Space").font(.spaceHero).foregroundStyle(Ink.paper)
-                        Text("Friends see your name and photo. Anyone can look up your username.")
+                        Text(Strings.setUpYourSpace).font(.spaceHero).foregroundStyle(Ink.paper)
+                        Text(Strings.setupProfileHint)
                             .font(.spaceLabel).foregroundStyle(Ink.dust)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, Gap.lg)
                 } else {
                     HStack {
-                        Button("Cancel") { dismiss() }
+                        Button(Strings.cancel) { dismiss() }
                             .font(.spaceLabel).foregroundStyle(Ink.dust).frame(minHeight: 44)
                         Spacer()
-                        Text("Edit profile").font(.spaceName).foregroundStyle(Ink.paper)
+                        Text(Strings.editProfile).font(.spaceName).foregroundStyle(Ink.paper)
                         Spacer()
                         ActionButton(
-                            String(localized: "Save"), size: .small, density: .compact,
+                            Strings.save, size: .small, density: .compact,
                             loading: saving, action: save
                         )
                         .disabled(!ready || saving)
@@ -190,10 +187,10 @@ struct ProfileScreen: View {
                     }
 
                     if picked.picture != nil {
-                        Text("Drag to move. Pinch to zoom.")
+                        Text(Strings.cropHint)
                             .font(.spaceWhisper).foregroundStyle(Ink.dust)
                     } else if picked.isUnreadable {
-                        Text("That photo wouldn't open. Try another.")
+                        Text(Strings.photoUnreadable)
                             .font(.spaceWhisper).foregroundStyle(Ink.ember)
                     }
 
@@ -201,7 +198,8 @@ struct ProfileScreen: View {
                     HStack(spacing: Gap.sm) {
                         PhotosPicker(selection: $pick, matching: .images) {
                             Label(
-                                hasPicture ? "Change picture" : "Add picture", systemImage: "photo"
+                                hasPicture ? Strings.changePicture : Strings.addPicture,
+                                systemImage: "photo"
                             )
                             .font(.spaceLabel)
                             .foregroundStyle(Ink.paper)
@@ -213,7 +211,7 @@ struct ProfileScreen: View {
 
                         if hasPicture {
                             ActionButton(
-                                String(localized: "Remove"), variant: .criticalText, size: .small,
+                                Strings.remove, variant: .criticalText, size: .small,
                                 density: .compact
                             ) {
                                 Haptics.tap()
@@ -226,7 +224,7 @@ struct ProfileScreen: View {
                 }
 
                 VStack(alignment: .leading, spacing: Gap.md) {
-                    InputField(text: $name, placeholder: String(localized: "Your name"))
+                    InputField(text: $name, placeholder: Strings.yourName)
                         .textContentType(.name)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
@@ -244,10 +242,10 @@ struct ProfileScreen: View {
                 }
 
                 if isSetup {
-                    ActionButton(String(localized: "Continue"), loading: saving, action: save)
+                    ActionButton(Strings.continueLabel, loading: saving, action: save)
                         .disabled(!ready)
                     ActionButton(
-                        String(localized: "Log out"), variant: .link, size: .small,
+                        Strings.logOut, variant: .link, size: .small,
                         density: .compact
                     ) { leaving = true }
                 }

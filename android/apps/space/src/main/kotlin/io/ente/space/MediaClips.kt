@@ -71,7 +71,7 @@ internal class MediaClips(private val context: Context) {
 
     suspend fun cover(file: File, atMs: Long): NewPhoto =
         read({ setDataSource(file.path) }) { videoSize()?.let { cover(atMs, it) } }
-            ?: throw ClipException(R.string.clip_failed)
+            ?: throw ClipException(Strings.clipFailed)
 
     suspend fun export(
         source: ClipSource,
@@ -84,9 +84,9 @@ internal class MediaClips(private val context: Context) {
             transform(source, edit, file, onProgress)
             withContext(Dispatchers.IO) { postedClipMs(file.length(), durationUs(file)) }
         } catch (_: ExportException) {
-            throw ClipException(R.string.clip_failed)
+            throw ClipException(Strings.clipFailed)
         } catch (_: IOException) {
-            throw ClipException(R.string.clip_failed)
+            throw ClipException(Strings.clipFailed)
         }
     }
 

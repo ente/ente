@@ -71,12 +71,12 @@ struct ClipEditor: View {
                     GlassIcon(symbol: "xmark")
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cancel")
+                .accessibilityLabel(Strings.cancel)
                 Spacer()
-                Text("Your clip").font(.spaceName).foregroundStyle(Ink.paper)
+                Text(Strings.yourClip).font(.spaceName).foregroundStyle(Ink.paper)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                ActionButton(String(localized: "Done"), size: .small, density: .compact) {
+                ActionButton(Strings.done, size: .small, density: .compact) {
                     Haptics.tap()
                     finish(edit)
                 }
@@ -109,7 +109,9 @@ struct ClipEditor: View {
                                 size: 36)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(edit.isMuted ? "Turn sound on" : "Turn sound off")
+                        .accessibilityLabel(
+                            edit.isMuted ? Strings.turnSoundOn : Strings.turnSoundOff
+                        )
                         .padding(Gap.sm)
                     }
                 }
@@ -119,8 +121,8 @@ struct ClipEditor: View {
             SegmentedPill(
                 selection: $mode,
                 options: [
-                    .init(value: .trim, title: "Trim"),
-                    .init(value: .cover, title: "Cover"),
+                    .init(value: .trim, title: Strings.trim),
+                    .init(value: .cover, title: Strings.cover),
                 ],
                 expand: false
             )
@@ -142,8 +144,8 @@ struct ClipEditor: View {
 
             Text(
                 mode == .trim
-                    ? "\(ClipLength.short(edit.length)) of up to 20 seconds"
-                    : "The picture friends see before it plays."
+                    ? Strings.clipLengthOfLimit(ClipLength.short(edit.length))
+                    : Strings.coverHint
             )
             .font(.spaceWhisper)
             .foregroundStyle(Ink.dust)

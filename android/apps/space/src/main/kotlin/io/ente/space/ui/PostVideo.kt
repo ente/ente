@@ -26,13 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
 import io.ente.space.Load
-import io.ente.space.R
 import io.ente.space.SpaceModel
+import io.ente.space.Strings
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.awaitCancellation
@@ -90,7 +89,7 @@ fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier)
                         onVideoSize = { w, h -> if (h > 0) aspect = w.toFloat() / h },
                         onCompletion = { playing = false },
                         onError = {
-                            nav.say(R.string.post_video_failed, Ink.ember)
+                            nav.say(Strings.postVideoFailed, Ink.ember)
                             playing = false
                             load = null
                         },
@@ -117,10 +116,8 @@ fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier)
                                 Icon(
                                     if (sound) SpaceIcons.SoundOn else SpaceIcons.SoundOff,
                                     contentDescription =
-                                        stringResource(
-                                            if (sound) R.string.post_video_sound_on
-                                            else R.string.post_video_sound_off
-                                        ),
+                                        if (sound) Strings.postVideoSoundOn
+                                        else Strings.postVideoSoundOff,
                                     modifier = Modifier.size(20.dp),
                                     tint = Ink.onPhoto,
                                 )
@@ -145,7 +142,7 @@ fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier)
                 ) {
                     Icon(
                         Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(R.string.post_video_play),
+                        contentDescription = Strings.postVideoPlay,
                         tint = Ink.onPhoto,
                     )
                 }

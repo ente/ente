@@ -34,7 +34,7 @@ struct FriendsScreen: View {
                 }
 
                 if !model.sent.isEmpty {
-                    Text("Waiting")
+                    Text(Strings.waiting)
                         .font(.spaceTitle)
                         .foregroundStyle(Ink.paper)
                         .padding(.top, Gap.md)
@@ -47,7 +47,7 @@ struct FriendsScreen: View {
                 homeScreenCard
 
                 if !people.isEmpty {
-                    Text("Hold a face to poke")
+                    Text(Strings.holdFaceToPoke)
                         .font(.spaceWhisper)
                         .foregroundStyle(Ink.dust)
                         .frame(maxWidth: .infinity)
@@ -63,17 +63,17 @@ struct FriendsScreen: View {
     }
 
     private var summary: String {
-        guard !people.isEmpty else { return String(localized: "Your people gather here") }
+        guard !people.isEmpty else { return Strings.yourPeopleGatherHere }
         let unread = model.unreadCount
         return unread == 0
-            ? String(localized: "\(people.count) friends")
-            : String(localized: "\(people.count) friends. \(unread) have something new.")
+            ? Strings.friendsCount(people.count)
+            : Strings.friendsSummary(friends: people.count, unread: unread)
     }
 
     private var header: some View {
         HStack(spacing: Gap.md) {
             VStack(alignment: .leading, spacing: Gap.xs) {
-                Text("Friends").font(.spaceHero).foregroundStyle(Ink.paper)
+                Text(Strings.friends).font(.spaceHero).foregroundStyle(Ink.paper)
                 Text(summary).font(.spaceWhisper).foregroundStyle(Ink.dust)
             }
             .accessibilityElement(children: .combine)
@@ -86,29 +86,29 @@ struct FriendsScreen: View {
                 GlassIcon(symbol: "person.badge.plus")
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Add a friend")
+            .accessibilityLabel(Strings.addAFriend)
         }
         .padding(.bottom, Gap.sm)
     }
 
     private func requestCard(_ request: FriendRequest) -> some View {
         VStack(alignment: .leading, spacing: Gap.lg) {
-            Text("Wants to be friends")
+            Text(Strings.wantsToBeFriends)
                 .font(.spaceTiny).textCase(.uppercase).foregroundStyle(Ink.dust)
             HStack(spacing: Gap.lg) {
                 Face(person: request.person, size: 52)
                 VStack(alignment: .leading, spacing: Gap.hair) {
                     Text(verbatim: "@\(request.person.username)").font(.spaceName).foregroundStyle(
                         Ink.paper)
-                    Text("You'll see their name and photos once you accept.")
+                    Text(Strings.requestHint)
                         .font(.spaceSmall).foregroundStyle(Ink.dust)
                 }
             }
             HStack(spacing: Gap.md) {
-                ActionButton(String(localized: "Not now"), variant: .secondary) {
+                ActionButton(Strings.notNow, variant: .secondary) {
                     withAnimation(.settle) { _ = model.decline(request.id) }
                 }
-                ActionButton(String(localized: "Accept")) {
+                ActionButton(Strings.accept) {
                     let person = request.person
                     Haptics.success()
                     withAnimation(.lively) {
@@ -134,7 +134,7 @@ struct FriendsScreen: View {
                 .font(.spaceName).foregroundStyle(Ink.paper).lineLimit(1)
             Spacer(minLength: 0)
             ActionButton(
-                String(localized: "Cancel"), variant: .secondary, size: .small, density: .compact
+                Strings.cancel, variant: .secondary, size: .small, density: .compact
             ) {
                 Haptics.tap()
                 withAnimation(.settle) { _ = model.cancel(request.id) }
@@ -172,7 +172,7 @@ struct FriendsScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityAction(named: Text("Poke")) { poke(person) }
+            .accessibilityAction(named: Text(Strings.poke)) { poke(person) }
 
             if let latest {
                 Button {
@@ -191,7 +191,7 @@ struct FriendsScreen: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(
-                    "Latest photo from \(model.spokenName(person)), \(latest.spokenAge)")
+                    Strings.latestPhotoFrom(model.spokenName(person), age: latest.spokenAge))
             }
         }
         .padding(Gap.md)
@@ -205,22 +205,20 @@ struct FriendsScreen: View {
     }
 
     private func line(for friend: Friend, isFresh: Bool) -> String {
-        if isFresh { return String(localized: "You are friends now") }
+        if isFresh { return Strings.friendsNow }
         guard let last = friend.last, let text = last.text else {
-            return friend.unread ? String(localized: "New activity") : "@\(friend.person.username)"
+            return friend.unread ? Strings.newActivity : "@\(friend.person.username)"
         }
         if last.heart {
-            return last.mine
-                ? String(localized: "You loved \"\(text)\"")
-                : String(localized: "Loved \"\(text)\"")
+            return last.mine ? Strings.youLoved(text) : Strings.loved(text)
         }
-        return last.mine ? String(localized: "You: \(text)") : text
+        return last.mine ? Strings.youSaid(text) : text
     }
 
     private var empty: some View {
         VStack(spacing: Gap.md) {
-            Text("No friends here yet").font(.spaceTitle).foregroundStyle(Ink.paper)
-            Text("Space is for people you know. When one of them asks, they show up here.")
+            Text(Strings.noFriendsYet).font(.spaceTitle).foregroundStyle(Ink.paper)
+            Text(Strings.noFriendsHint)
                 .font(.spaceProse).foregroundStyle(Ink.dust).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -247,10 +245,10 @@ struct FriendsScreen: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: Gap.hair) {
-                    Text("On your Home Screen").font(.spaceName).foregroundStyle(Ink.paper)
+                    Text(Strings.onYourHomeScreen).font(.spaceName).foregroundStyle(Ink.paper)
                     Text(
                         chosen.isEmpty
-                            ? String(localized: "Nobody yet. Choose friends.")
+                            ? Strings.nobodyYetChooseFriends
                             : chosen.map { model.plainName($0) }.formatted(.list(type: .and))
                     )
                     .font(.spaceSmall).foregroundStyle(Ink.dust).lineLimit(1)

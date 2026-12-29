@@ -2,7 +2,6 @@ package io.ente.space
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.IntSize
@@ -28,15 +27,15 @@ private val RenewAfter = Duration.ofHours(6)
 internal sealed interface WidgetFace {
     data class Photo(val post: Post, val author: String) : WidgetFace
 
-    data class Neutral(@get:StringRes val line: Int) : WidgetFace
+    data class Neutral(val line: String) : WidgetFace
 }
 
 internal fun widgetFace(model: SpaceModel, ids: Set<String>): WidgetFace {
     val post = model.previewPost(ids)
     return when {
         post != null -> photoFace(model, post)
-        ids.isEmpty() -> WidgetFace.Neutral(R.string.widget_select)
-        else -> WidgetFace.Neutral(R.string.widget_empty)
+        ids.isEmpty() -> WidgetFace.Neutral(Strings.widgetSelect)
+        else -> WidgetFace.Neutral(Strings.widgetEmpty)
     }
 }
 
@@ -103,7 +102,7 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
                 null -> {}
                 is WidgetFace.Photo -> publishPost(face, snapshot, shown, isByChosen)
                 is WidgetFace.Neutral ->
-                    if (face.line != R.string.widget_select) publishNote(face.line, snapshot)
+                    if (face.line != Strings.widgetSelect) publishNote(face.line, snapshot)
                     else if (snapshot != WidgetSnapshot.Missing) revoke()
             }
         } catch (_: IOException) {}
@@ -115,7 +114,7 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
         expires: Instant,
         shown: WidgetContent.Post,
     ): WidgetFace? {
-        if ((face as? WidgetFace.Neutral)?.line != R.string.widget_empty) return face
+        if ((face as? WidgetFace.Neutral)?.line != Strings.widgetEmpty) return face
         if (!runsOutSoon(expires, Instant.now())) return null
         val post =
             try {
@@ -126,8 +125,8 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
         return if (post == null || !post.isShowable) face else photoFace(model, post)
     }
 
-    private suspend fun publishNote(@StringRes line: Int, snapshot: WidgetSnapshot) {
-        val content = WidgetContent.Note(context.getString(line))
+    private suspend fun publishNote(line: String, snapshot: WidgetSnapshot) {
+        val content = WidgetContent.Note(line)
         if (!isUpToDate(snapshot, content)) publish(content, emptyMap())
     }
 
@@ -149,7 +148,7 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
         val isSamePost = shown?.id == post.id
         val before = if (isSamePost) shown.pictures.size else 0
         if (photos.isEmpty() || photos.size < before) {
-            if (!isByChosen) publishNote(R.string.widget_expired, snapshot)
+            if (!isByChosen) publishNote(Strings.widgetExpired, snapshot)
             return
         }
         val files =

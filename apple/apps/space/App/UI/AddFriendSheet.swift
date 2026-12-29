@@ -15,15 +15,15 @@ struct AddFriendSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Gap.xl) {
                 VStack(alignment: .leading, spacing: Gap.xs) {
-                    Text("Add a friend").font(.spaceTitle).foregroundStyle(Ink.paper)
+                    Text(Strings.addAFriend).font(.spaceTitle).foregroundStyle(Ink.paper)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Ask for their Space username.").font(.spaceLabel).foregroundStyle(
+                    Text(Strings.askForUsername).font(.spaceLabel).foregroundStyle(
                         Ink.dust)
                 }
 
                 InputField(
                     text: $username,
-                    placeholder: "username",
+                    placeholder: Strings.usernamePlaceholder,
                     message: problem,
                     state: problem == nil ? .normal : .error,
                     leading: { Text(verbatim: "@") }
@@ -36,20 +36,20 @@ struct AddFriendSheet: View {
                 .onSubmit(send)
                 .disabled(sending)
 
-                ActionButton(String(localized: "Send request"), loading: sending, action: send)
+                ActionButton(Strings.sendRequest, loading: sending, action: send)
                     .disabled(!ready)
 
                 HStack(spacing: Gap.md) {
-                    Text("Friends can add you as @\(model.me.username)")
+                    Text(Strings.friendsCanAddYouAs(model.me.username))
                         .font(.spaceLabel).foregroundStyle(Ink.dust)
                     Spacer(minLength: 0)
                     ActionButton(
-                        String(localized: "Copy"), variant: .secondary, size: .small,
+                        Strings.copy, variant: .secondary, size: .small,
                         density: .compact
                     ) {
                         Haptics.tap()
                         UIPasteboard.general.string = model.me.username
-                        ui.say(String(localized: "Username copied"), symbol: "doc.on.doc.fill")
+                        ui.say(Strings.usernameCopied, symbol: "doc.on.doc.fill")
                     }
                 }
             }
@@ -72,7 +72,7 @@ struct AddFriendSheet: View {
 
     private func send() {
         guard ready else { return }
-        guard username != model.me.username else { return refuse(String(localized: "That's you.")) }
+        guard username != model.me.username else { return refuse(Strings.thatsYou) }
         Haptics.tap()
         sending = true
         Task { [username] in
@@ -85,11 +85,11 @@ struct AddFriendSheet: View {
                 switch state {
                 case .requested:
                     ui.say(
-                        String(localized: "Request sent to @\(username)"),
+                        Strings.requestSentTo(username),
                         symbol: "paperplane.fill", tint: Ink.leaf)
                 case .friends:
                     ui.say(
-                        String(localized: "You and @\(username) are friends now"),
+                        Strings.youAndUsernameAreFriends(username),
                         symbol: "person.2.fill", tint: Ink.leaf)
                 }
             } catch {
@@ -105,11 +105,10 @@ struct AddFriendSheet: View {
 
     private static func message(_ error: Error, _ username: String) -> String {
         switch error {
-        case SpaceError.NotFound, SpaceError.UsernameInvalid:
-            String(localized: "No one has that username.")
-        case SpaceError.SelfFriend: String(localized: "That's you.")
+        case SpaceError.NotFound, SpaceError.UsernameInvalid: Strings.noOneHasUsername
+        case SpaceError.SelfFriend: Strings.thatsYou
         case SpaceError.FriendNotReady: SpaceModel.friendNotReady(username)
-        case SpaceError.FriendLimit: String(localized: "You've reached the friend limit.")
+        case SpaceError.FriendLimit: Strings.friendLimitReached
         default: SpaceRuntime.message(error)
         }
     }

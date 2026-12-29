@@ -13,15 +13,15 @@ struct WelcomeScreen: View {
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: Corner.xl))
                 .accessibilityHidden(true)
-            Text("More social, less media.")
+            Text(Strings.welcomeTitle)
                 .font(.spaceLead)
                 .foregroundStyle(Ink.paper)
-            Text("Everyday photos for your friends and family.")
+            Text(Strings.welcomeSubtitle)
                 .font(.spaceName)
                 .foregroundStyle(Ink.dust)
             Spacer()
-            ActionButton(String(localized: "Create your Space"), action: onCreate)
-            ActionButton(String(localized: "Log in"), variant: .secondary, action: onSignIn)
+            ActionButton(Strings.createSpace, action: onCreate)
+            ActionButton(Strings.logIn, variant: .secondary, action: onSignIn)
         }
         .multilineTextAlignment(.center)
         .padding(SpaceMetrics.margin)
@@ -30,7 +30,7 @@ struct WelcomeScreen: View {
 }
 
 struct WaitingScreen: View {
-    let title: LocalizedStringKey
+    let title: String
 
     var body: some View {
         VStack(spacing: Gap.lg) {
@@ -44,7 +44,7 @@ struct WaitingScreen: View {
 }
 
 struct NoticePage: View {
-    let title: LocalizedStringKey
+    let title: String
     var note: Text?
     let actionTitle: String
     let action: () -> Void
@@ -68,7 +68,7 @@ struct NoticePage: View {
             }
             if logOut != nil {
                 ActionButton(
-                    String(localized: "Log out"), variant: .link, size: .small, density: .compact
+                    Strings.logOut, variant: .link, size: .small, density: .compact
                 ) { leaving = true }
             }
         }
