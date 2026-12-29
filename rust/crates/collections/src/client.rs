@@ -235,6 +235,14 @@ struct ShareUser {
     email: Option<String>,
 }
 
+impl std::str::FromStr for PendingShare {
+    type Err = serde_json::Error;
+
+    fn from_str(json: &str) -> std::result::Result<Self, Self::Err> {
+        serde_json::from_str(json)
+    }
+}
+
 pub struct DecryptedPendingShare {
     pub collection_id: i64,
     pub album_name: String,
@@ -279,18 +287,14 @@ pub fn decrypt_pending_share(
             ..Default::default()
         },
     )?;
-    let album_name = match (
-        share.name,
-        share.encrypted_name,
-        share.name_decryption_nonce,
-    ) {
-        (Some(name), _, _) if !name.is_empty() => name,
-        (_, Some(encrypted), Some(nonce)) => {
-            String::from_utf8(crate::open_locked(&encrypted, &nonce, &key)?)
-                .map_err(|_| invalid("invalid album name"))?
-        }
-        _ => return Err(invalid("missing album name or nonce")),
-    };
+    let album_name = String::from_utf8(open_name_bytes(
+        share.id,
+        share.name.as_deref(),
+        share.encrypted_name.as_deref(),
+        share.name_decryption_nonce.as_deref(),
+        &key,
+    )?)
+    .map_err(|_| invalid("invalid album name"))?;
     Ok(DecryptedPendingShare {
         collection_id: share.id,
         album_name,
@@ -441,29 +445,39 @@ impl Collection {
     }
 
     pub fn open_name_bytes(&self, key: &Key) -> Result<Vec<u8>> {
-        if let Some(name) = self.name.as_ref().filter(|name| !name.is_empty()) {
-            return Ok(name.as_bytes().to_vec());
-        }
-        let encrypted = self
-            .encrypted_name
-            .as_deref()
-            .ok_or(Error::InvalidCollection {
-                id: self.id,
-                reason: "missing name",
-            })?;
-        let nonce = self
-            .name_decryption_nonce
-            .as_deref()
-            .ok_or(Error::InvalidCollection {
-                id: self.id,
-                reason: "missing name nonce",
-            })?;
-        Ok(secretbox::decrypt(
-            &b64::decode(encrypted)?,
-            &Nonce::try_from_slice(&b64::decode(nonce)?)?,
+        open_name_bytes(
+            self.id,
+            self.name.as_deref(),
+            self.encrypted_name.as_deref(),
+            self.name_decryption_nonce.as_deref(),
             key,
-        )?)
+        )
     }
+}
+
+fn open_name_bytes(
+    id: i64,
+    name: Option<&str>,
+    encrypted_name: Option<&str>,
+    nonce: Option<&str>,
+    key: &Key,
+) -> Result<Vec<u8>> {
+    if let Some(name) = name.filter(|name| !name.is_empty()) {
+        return Ok(name.as_bytes().to_vec());
+    }
+    let encrypted = encrypted_name.ok_or(Error::InvalidCollection {
+        id,
+        reason: "missing name",
+    })?;
+    let nonce = nonce.ok_or(Error::InvalidCollection {
+        id,
+        reason: "missing name nonce",
+    })?;
+    Ok(secretbox::decrypt(
+        &b64::decode(encrypted)?,
+        &Nonce::try_from_slice(&b64::decode(nonce)?)?,
+        key,
+    )?)
 }
 
 #[derive(Clone, Serialize, Deserialize)]
