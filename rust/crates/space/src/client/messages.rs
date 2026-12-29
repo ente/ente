@@ -168,11 +168,7 @@ impl AccountSpaceCtx {
                     let page = self
                         .list_message_thread(space_id, &friend_space_id, cursor, Some(100))
                         .await?;
-                    if let Some(message) = page
-                        .items
-                        .into_iter()
-                        .find(|item| !matches!(item.content, Ok(None)))
-                    {
+                    if let Some(message) = page.items.into_iter().find(Message::is_displayable) {
                         break Some(message);
                     }
                     if page.next_cursor.is_empty() {
@@ -922,5 +918,147 @@ mod tests {
         owned.assert_async().await;
         missing.assert_async().await;
         live.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn list_conversations_skips_non_displayable_messages_when_replacing_poke() {
+        let mut server = mockito::Server::new_async().await;
+        let ctx = crate::client::test_support::test_account_ctx(&server.url());
+        let key = generate_key();
+        let encrypted_key = b64::encode(
+            &crate::crypto::seal_with_public_key(
+                &key,
+                &crate::client::test_support::test_public_key(&ctx),
+            )
+            .unwrap(),
+        );
+        let poke = |id: &str, sender: &str| {
+            serde_json::json!({
+                "id": id,
+                "type": "message",
+                "kind": "poke",
+                "createdAt": "2026-08-01T00:00:00Z",
+                "outgoing": false,
+                "messageId": id,
+                "senderSpaceId": sender,
+                "recipientSpaceId": "space_owner_main",
+                "messageCipher": "",
+                "encryptedReaction": "",
+                "encryptedMessageKey": ""
+            })
+        };
+        let conversations = server
+            .mock("GET", "/spaces/space_owner_main/conversations")
+            .expect(1)
+            .with_status(200)
+            .with_body(
+                serde_json::json!({
+                    "friends": [],
+                    "chatSummaries": {
+                        "friend-with-history": {
+                            "latestActivity": poke("poke-1", "friend-with-history"),
+                            "unreadActivities": []
+                        },
+                        "friend-only-event": {
+                            "latestActivity": poke("poke-2", "friend-only-event"),
+                            "unreadActivities": []
+                        }
+                    }
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let valid_cipher = b64::encode(
+            &encrypt_secretbox_payload(&key, br#"{"version":1,"kind":"regular","text":"hello"}"#)
+                .unwrap(),
+        );
+        let corrupt_cipher = b64::encode(&encrypt_secretbox_payload(&key, b"not-json").unwrap());
+        let history_thread = server
+            .mock(
+                "GET",
+                "/spaces/space_owner_main/friends/friend-with-history/messages",
+            )
+            .match_query(mockito::Matcher::Any)
+            .expect(1)
+            .with_status(200)
+            .with_body(
+                serde_json::json!({
+                    "items": [
+                        {
+                            "messageId": "event-1",
+                            "senderSpaceId": "friend-with-history",
+                            "recipientSpaceId": "space_owner_main",
+                            "kind": "friend_added",
+                            "text": "You are now friends",
+                            "createdAt": "2026-08-01T00:00:03Z",
+                            "updatedAt": "2026-08-01T00:00:03Z"
+                        },
+                        {
+                            "messageId": "corrupt-1",
+                            "senderSpaceId": "friend-with-history",
+                            "recipientSpaceId": "space_owner_main",
+                            "kind": "regular",
+                            "messageCipher": corrupt_cipher,
+                            "encryptedMessageKey": encrypted_key,
+                            "createdAt": "2026-08-01T00:00:02Z",
+                            "updatedAt": "2026-08-01T00:00:02Z"
+                        },
+                        {
+                            "messageId": "msg-1",
+                            "senderSpaceId": "friend-with-history",
+                            "recipientSpaceId": "space_owner_main",
+                            "kind": "regular",
+                            "messageCipher": valid_cipher,
+                            "encryptedMessageKey": encrypted_key,
+                            "createdAt": "2026-08-01T00:00:01Z",
+                            "updatedAt": "2026-08-01T00:00:01Z"
+                        }
+                    ],
+                    "nextCursor": ""
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let event_only_thread = server
+            .mock(
+                "GET",
+                "/spaces/space_owner_main/friends/friend-only-event/messages",
+            )
+            .match_query(mockito::Matcher::Any)
+            .expect(1)
+            .with_status(200)
+            .with_body(
+                serde_json::json!({
+                    "items": [
+                        {
+                            "messageId": "event-2",
+                            "senderSpaceId": "friend-only-event",
+                            "recipientSpaceId": "space_owner_main",
+                            "kind": "friend_added",
+                            "text": "You are now friends",
+                            "createdAt": "2026-08-01T00:00:01Z",
+                            "updatedAt": "2026-08-01T00:00:01Z"
+                        }
+                    ],
+                    "nextCursor": ""
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+
+        let loaded = ctx.list_conversations("space_owner_main").await.unwrap();
+        assert!(!loaded.chat_summaries.contains_key("friend-only-event"));
+        let replaced = &loaded.chat_summaries["friend-with-history"].latest_activity;
+        assert_eq!(replaced.message_id.as_deref(), Some("msg-1"));
+        assert_eq!(
+            replaced.content.as_ref().unwrap().as_ref().unwrap().text,
+            "hello"
+        );
+        conversations.assert_async().await;
+        history_thread.assert_async().await;
+        event_only_thread.assert_async().await;
     }
 }

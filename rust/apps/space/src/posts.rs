@@ -129,7 +129,7 @@ impl SpaceSession {
                 post.author.id != own && seen.is_some_and(|seen| post.created_at_ms > seen);
         }
         let mut revs = self.cache_edits();
-        self.save_page_locked(&mut revs, raw_photos, photos_rev);
+        self.finish_page_locked(&mut revs, &mut posts, raw_photos, photos_rev);
         if first && revs.feed == edits {
             self.store().put(FEED, &posts);
             if seen.is_none() {
@@ -157,9 +157,9 @@ impl SpaceSession {
         let page = self
             .call(self.ctx().list_posts(&own, Some(&own), cursor, None))
             .await?;
-        let (posts, raw_photos) = open_page_items(page.items)?;
+        let (mut posts, raw_photos) = open_page_items(page.items)?;
         let mut revs = self.cache_edits();
-        self.save_page_locked(&mut revs, raw_photos, photos_rev);
+        self.finish_page_locked(&mut revs, &mut posts, raw_photos, photos_rev);
         if first && revs.own_posts == edits {
             self.store().put(OWN_POSTS, &posts);
         }
@@ -169,12 +169,14 @@ impl SpaceSession {
         })
     }
 
-    fn save_page_locked(
+    fn finish_page_locked(
         &self,
         revs: &mut CacheRevisions,
+        posts: &mut Vec<Post>,
         raw_photos: Vec<(i64, Vec<PostPhoto>)>,
         photos_rev: u64,
     ) {
+        posts.retain(|post| !revs.is_post_evicted(post.id, &post.author.id, photos_rev));
         for (post_id, photos) in raw_photos {
             self.save_photos_locked(revs, post_id, &photos, Some(photos_rev));
         }
@@ -396,4 +398,62 @@ fn insert_newest(saved: &mut Vec<Post>, post: Post) {
     saved.retain(|other| other.id != post.id);
     let newer = saved.partition_point(|other| other.created_at_ms > post.created_at_ms);
     saved.insert(newer, post);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pictures::tests::{sample_photo, session};
+
+    fn sample_post(id: i64, author: &str) -> Post {
+        Post {
+            id,
+            author: Person {
+                id: author.into(),
+                username: author.into(),
+                name: None,
+                picture: None,
+            },
+            caption: None,
+            photos: Vec::new(),
+            created_at_ms: 0,
+            liked: false,
+            likes: 0,
+            comments: 0,
+            fresh: false,
+            readable: true,
+        }
+    }
+
+    #[test]
+    fn finish_page_filters_evicted_posts_and_preserves_unaffected_metadata() {
+        let (_dir, session) = session();
+        let initial_rev = session.cache_edits().photos;
+        let mut revs = session.cache_edits();
+        session.clear_photos_locked(&mut revs, 1);
+        session.evict_author_posts_locked(&mut revs, "gone", &[]);
+
+        let mut posts = vec![
+            sample_post(1, "kept"),
+            sample_post(2, "gone"),
+            sample_post(3, "kept"),
+        ];
+        let raw_photos = vec![
+            (1, vec![sample_photo("kept", "obj-1")]),
+            (2, vec![sample_photo("gone", "obj-2")]),
+            (3, vec![sample_photo("kept", "obj-3")]),
+        ];
+        session.finish_page_locked(&mut revs, &mut posts, raw_photos, initial_rev);
+
+        assert_eq!(
+            posts.iter().map(|post| post.id).collect::<Vec<_>>(),
+            vec![3]
+        );
+        assert!(session.saved_photos(1).unwrap().is_empty());
+        assert!(session.saved_photos(2).is_none());
+        assert_eq!(
+            session.saved_photos(3).unwrap()[0].asset.object_key,
+            "obj-3"
+        );
+    }
 }
