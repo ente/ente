@@ -16,6 +16,8 @@ public actor LoginStore {
             storage: DeviceStorage(package: package, keychain: keychain, appGroup: appGroup))
     }
 
+    public nonisolated var rustStore: RustLoginStore { accounts }
+
     public nonisolated func authFlow() -> RustAuthentication { accounts.authFlow() }
 
     public func snapshot() throws -> AccountSnapshot { try accounts.snapshot() }

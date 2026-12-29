@@ -41,7 +41,8 @@ public struct NewPasswordFields: View {
                 text: $confirmation, placeholder: Strings.confirmPassword,
                 message: confirmationMessage,
                 state: confirmationMessage == nil
-                    ? .normal : password == confirmation ? .success : .error,
+                    ? .normal
+                    : password.utf8.elementsEqual(confirmation.utf8) ? .success : .error,
                 contentType: .newPassword, onSubmit: onSubmit
             )
             .focused($confirmationFocused)
@@ -71,6 +72,7 @@ public struct NewPasswordFields: View {
 
     private var confirmationMessage: String? {
         guard showMatch, requirement == nil else { return nil }
-        return password == confirmation ? Strings.passwordsMatch : Strings.passwordsDontMatch
+        return password.utf8.elementsEqual(confirmation.utf8)
+            ? Strings.passwordsMatch : Strings.passwordsDontMatch
     }
 }

@@ -27,9 +27,18 @@ allprojects {
         ignoredBuildTypes.set(listOf("release"))
     }
 
-    tasks.withType<KtfmtBaseTask>().configureEach { exclude("**/io/ente/ensu/bindings/ensu.kt") }
+    tasks.withType<KtfmtBaseTask>().configureEach {
+        exclude(
+            "**/io/ente/ensu/bindings/ensu.kt",
+            "**/io/ente/space/bindings/space.kt",
+        )
+    }
     tasks.withType<Detekt>().configureEach {
-        exclude("**/io/ente/ensu/bindings/ensu.kt", "**/io/ente/accounts/bindings/accounts.kt")
+        exclude(
+            "**/io/ente/ensu/bindings/ensu.kt",
+            "**/io/ente/accounts/bindings/accounts.kt",
+            "**/io/ente/space/bindings/space.kt",
+        )
     }
 
     listOf("com.android.application", "com.android.library").forEach { id ->

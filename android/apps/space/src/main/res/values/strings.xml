@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Space</string>
+    <string name="widget_name">Friends on Space</string>
+    <string name="widget_description">The latest photo from friends you choose in Space.</string>
+    <string name="widget_select">Choose friends</string>
+</resources>

@@ -30,7 +30,8 @@ public class LoginStore(
     passkeyRedirect: String,
 ) {
     public companion object {
-        public val defaultServer: String = defaultApiOrigin()
+        public val defaultServer: String
+            get() = defaultApiOrigin()
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -41,6 +42,9 @@ public class LoginStore(
             passkeyRedirect,
             DeviceStorage(context.applicationContext, packageName),
         )
+
+    public val rustStore: RustLoginStore
+        get() = accounts
 
     public fun authFlow(): RustAuthentication = accounts.authFlow()
 
