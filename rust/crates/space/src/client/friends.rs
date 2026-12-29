@@ -28,7 +28,7 @@ fn map_friend_mutation_error(error: http::Error) -> Error {
 }
 
 impl AccountSpaceCtx {
-    async fn request_friend_with_target(
+    pub async fn request_friend_with_target(
         &self,
         requester_space_id: &str,
         target: &SpaceLookupResponse,
