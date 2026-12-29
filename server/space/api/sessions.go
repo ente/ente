@@ -65,7 +65,7 @@ func (h *Handlers) RequireSelectedSpace() gin.HandlerFunc {
 }
 
 func (h *Handlers) CreateBrowserSession(c *gin.Context) {
-	if app, ok := auth.GetAuthenticatedApp(c); !ok || (app != ente.Space && app != ente.Photos) {
+	if app, ok := auth.GetAuthenticatedApp(c); !ok || app != ente.Space {
 		respondJSON(c, nil, ente.ErrPermissionDenied)
 		return
 	}

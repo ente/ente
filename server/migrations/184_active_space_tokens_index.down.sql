@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY tokens_active_space_creation_idx;

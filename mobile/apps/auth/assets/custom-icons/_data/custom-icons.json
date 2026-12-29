@@ -2590,6 +2590,13 @@
         "redotpay.com"
       ]
     },
+	{
+      "title": "Register.it",
+      "slug": "register-it",
+	  "altNames": [
+        "RegisterIT"
+      ]
+    },
     {
       "title": "Registro br",
       "slug": "registro_br",

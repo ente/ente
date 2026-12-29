@@ -120,20 +120,20 @@ impl AccountSpaceCtx {
         post_id: i64,
         cursor: Option<&str>,
     ) -> Result<CommentPage> {
+        let page = self.fetch_comments_page(viewer, post_id, cursor).await?;
         let key = self
             .comment_post_key(viewer, post_space_id, post_id)
             .await?;
-        self.list_comments_with_key(viewer, post_id, &key, cursor)
+        self.decrypt_comments_page(viewer, post_id, &key, page)
             .await
     }
 
-    async fn list_comments_with_key(
+    async fn fetch_comments_page(
         &self,
         viewer: &str,
         post_id: i64,
-        key: &[u8],
         cursor: Option<&str>,
-    ) -> Result<CommentPage> {
+    ) -> Result<CommentPageResponse> {
         let path = format!(
             "/spaces/{}/discussions/{post_id}/comments",
             urlencoding::encode(viewer)
@@ -141,7 +141,7 @@ impl AccountSpaceCtx {
         let query = cursor
             .map(|cursor| vec![("cursor", cursor)])
             .unwrap_or_default();
-        let page: CommentPageResponse = self
+        Ok(self
             .api()
             .get(&path)
             .query(&query)
@@ -149,7 +149,16 @@ impl AccountSpaceCtx {
             .await?
             .error_for_status()?
             .json()
-            .await?;
+            .await?)
+    }
+
+    async fn decrypt_comments_page(
+        &self,
+        viewer: &str,
+        post_id: i64,
+        key: &[u8],
+        page: CommentPageResponse,
+    ) -> Result<CommentPage> {
         let authors: Vec<_> = page
             .items
             .iter()
@@ -225,21 +234,24 @@ impl AccountSpaceCtx {
         post_space_id: &str,
         post_id: i64,
     ) -> Result<Vec<Comment>> {
+        let first = self.fetch_comments_page(viewer, post_id, None).await?;
         let key = self
             .comment_post_key(viewer, post_space_id, post_id)
             .await?;
-        let mut comments = Vec::new();
-        let mut cursor: Option<String> = None;
-        loop {
-            let page = self
-                .list_comments_with_key(viewer, post_id, &key, cursor.as_deref())
+        let mut page = self
+            .decrypt_comments_page(viewer, post_id, &key, first)
+            .await?;
+        let mut comments = page.items;
+        while !page.next_cursor.is_empty() {
+            let raw = self
+                .fetch_comments_page(viewer, post_id, Some(&page.next_cursor))
+                .await?;
+            page = self
+                .decrypt_comments_page(viewer, post_id, &key, raw)
                 .await?;
             comments.extend(page.items);
-            if page.next_cursor.is_empty() {
-                return Ok(comments);
-            }
-            cursor = Some(page.next_cursor);
         }
+        Ok(comments)
     }
 
     pub async fn create_comment(

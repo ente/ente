@@ -421,6 +421,10 @@
   "@authenticationSuccessful": {
     "description": "Success message when authentication is successful"
   },
+  "authenticatorApp": "Authenticator app",
+  "@authenticatorApp": {
+    "description": "Settings row label for authenticator app two-factor authentication"
+  },
   "authenticatorCodesCount": "{count, plural, one{{formattedCount} authenticator code} other{{formattedCount} authenticator codes}}",
   "@authenticatorCodesCount": {
     "description": "Delete impact row for Auth data",
@@ -1197,7 +1201,6 @@
       "albumName": {}
     }
   },
-  "disableTwofactor": "Disable two-factor",
   "disablingTwofactorAuthentication": "Disabling two-factor authentication...",
   "discardChanges": "Discard",
   "discardEditsQuestion": "Discard edits?",
@@ -3130,6 +3133,10 @@
   "@passKeyPendingVerification": {
     "description": "Message when passkey verification is pending"
   },
+  "passkeys": "Passkeys",
+  "@passkeys": {
+    "description": "Settings row label for passkeys under two-factor authentication"
+  },
   "password": "Password",
   "@password": {
     "description": "Password field label"
@@ -4928,7 +4935,10 @@
   "@tryAgain": {
     "description": "Try again button label"
   },
-  "twofactor": "Two-factor",
+  "turnOffAuthenticatorAppQuestion": "Turn off authenticator app?",
+  "@turnOffAuthenticatorAppQuestion": {
+    "description": "Confirmation dialog title when turning off the authenticator app"
+  },
   "twofactorAuthenticationHasBeenDisabled": "Two-factor authentication has been disabled",
   "twofactorAuthenticationSuccessfullyReset": "Two-factor authentication successfully reset",
   "@twofactorAuthenticationSuccessfullyReset": {
