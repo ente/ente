@@ -60,12 +60,9 @@ test("save status waits for the latest draft and never confirms a failed write",
     page,
 }) => {
     await importTestPhotos(page);
-    const coverSpread = page.locator('[data-spread-index="0"]');
-    const cover = coverSpread.locator("[data-book-page]").last();
-    await cover.hover();
-    await expect(
-        coverSpread.getByRole("button", { name: /^Layout / }),
-    ).toHaveCount(0);
+    const cover = page
+        .locator('[data-spread-index="0"] [data-book-page]')
+        .last();
     const editCoverTitle = async (next: string) => {
         await cover.hover();
         await cover

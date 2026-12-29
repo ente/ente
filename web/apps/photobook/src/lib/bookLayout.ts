@@ -1,5 +1,5 @@
-import { arrangeBook } from "ente-photobook/layoutWasm";
-import { makeBlankPage } from "./bookPages";
+import { arrangeBook, bookMargins } from "ente-photobook/layoutWasm";
+import { makeBlankPage, pageContent } from "./bookPages";
 import { getVariantPreview, resizeFrames, type PageMargin } from "./layouts";
 import type { BookPage, Photo, PhotoSlot, PhotosPerPage } from "./types";
 
@@ -16,17 +16,7 @@ export function getBookMargins(
     pages: BookPage[],
     fallback: PageMargin = "standard",
 ) {
-    let shared: PageMargin | undefined;
-    for (let index = 1; index < pages.length - 1; index++) {
-        const page = pages[index]!;
-        if (page.slots[0]?.spread || !hasPhotos(page)) continue;
-        const margin = page.margin ?? "standard";
-        if (shared && margin !== shared)
-            return { checked: undefined, inherited: fallback };
-        shared = margin;
-    }
-    const margin = shared ?? fallback;
-    return { checked: margin, inherited: margin };
+    return bookMargins(pages.map(pageContent), fallback);
 }
 
 export function applyBookMargins(

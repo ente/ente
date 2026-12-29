@@ -1,5 +1,6 @@
 use ente_photobook::{
     arrange::{ExistingPage, SpreadSide, arrange_book},
+    edit::{BookMargins, PageContent, book_margins, page_delete_range},
     format::{H_GAP, MAX_PAGES, MIN_PAGES, SAFE_MARGIN},
     layout::{
         Photo, arrange_interior, capacity, imported_book, ordered_indices, selected_indices,
@@ -14,6 +15,62 @@ const PHOTO: Photo = Photo {
     width: 1200,
     height: 800,
 };
+
+#[test]
+fn book_margins_follow_single_interior_photo_pages() {
+    use Margin::{EdgeToEdge, Narrow, Standard};
+    use PageContent::{Blank, Other, Photo, Spread};
+    let mut pages = [
+        Photo(None),
+        Other,
+        Spread(SpreadSide::Left),
+        Spread(SpreadSide::Right),
+        Blank,
+        Photo(None),
+    ];
+    let uniform = |margin| BookMargins {
+        checked: Some(margin),
+        inherited: margin,
+    };
+    assert_eq!(book_margins(&pages, Narrow), uniform(Narrow));
+    pages[1] = Photo(None);
+    assert_eq!(book_margins(&pages, Narrow), uniform(Standard));
+    pages[1] = Photo(Some(EdgeToEdge));
+    pages[4] = Photo(Some(EdgeToEdge));
+    assert_eq!(book_margins(&pages, Narrow), uniform(EdgeToEdge));
+    pages[4] = Photo(Some(Standard));
+    assert_eq!(
+        book_margins(&pages, Narrow),
+        BookMargins {
+            checked: None,
+            inherited: Narrow
+        }
+    );
+}
+
+#[test]
+fn deletion_pairs_only_facing_blank_pages_or_a_two_page_photo() {
+    use PageContent::{Blank, Other, Spread};
+    let pages = [
+        Blank,
+        Blank,
+        Blank,
+        Blank,
+        Spread(SpreadSide::Left),
+        Spread(SpreadSide::Right),
+        Blank,
+        Other,
+        Blank,
+        Blank,
+    ];
+    for i in [0, 1, 6, 7, 8, 9] {
+        assert_eq!(page_delete_range(&pages, i), i..=i);
+    }
+    for left in [2, 4] {
+        assert_eq!(page_delete_range(&pages, left), left..=left + 1);
+        assert_eq!(page_delete_range(&pages, left + 1), left..=left + 1);
+    }
+}
 
 #[test]
 fn equal_timestamps_keep_device_order_and_use_album_file_ids() {

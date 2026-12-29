@@ -1,8 +1,10 @@
+import { pageDeleteRange as layoutDeleteRange } from "ente-photobook/layoutWasm";
 import {
     isBlankPage,
     isRequiredBlankPage,
     makeBlankPage,
     normalizeBookPages,
+    pageContent,
 } from "./bookPages";
 import {
     alignFullSpreads,
@@ -99,15 +101,8 @@ export function insertBookPages(
 }
 
 export function pageDeleteRange(pages: BookPage[], index: number) {
-    const left = index - (index % 2);
-    if (
-        left >= 2 &&
-        left + 1 < pages.length - 1 &&
-        isBlankPage(pages[left]!) &&
-        isBlankPage(pages[left + 1]!)
-    )
-        return { start: left, end: left + 1 };
-    return fullSpreadRange(pages, index);
+    if (!pages[index]) return { start: index, end: index };
+    return layoutDeleteRange(pages.map(pageContent), index);
 }
 
 export function deleteBookPage(

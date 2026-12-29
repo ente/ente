@@ -39,6 +39,7 @@ export default function PageMenu({
     const [restoreFocus, setRestoreFocus] = useState(true);
     const [requiredPageDialogOpen, setRequiredPageDialogOpen] = useState(false);
     const pairStart = useBookSelector(({ book }) => {
+        if (!anchorEl) return undefined;
         const { start, end } = pageDeleteRange(book.pages, pageIndex);
         return start < end ? start : undefined;
     });
