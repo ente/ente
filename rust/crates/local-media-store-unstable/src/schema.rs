@@ -29,8 +29,12 @@ CREATE TABLE IF NOT EXISTS local_library_state (
     scan_seq               INTEGER NOT NULL DEFAULT 0,
     active_scan_kind       TEXT,
     last_full_reconcile_at INTEGER,
-    updated_at             INTEGER NOT NULL DEFAULT 0
+    updated_at             INTEGER NOT NULL DEFAULT 0,
+    change_seq             INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE INDEX IF NOT EXISTS idx_lls_change_seq
+    ON local_library_state(change_seq);
 
 CREATE TABLE IF NOT EXISTS local_sources (
     source_id                 INTEGER PRIMARY KEY AUTOINCREMENT,

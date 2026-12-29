@@ -1,5 +1,6 @@
 package io.ente.photos.lab
 
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,11 +33,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.PendingSignup
 import io.ente.accounts.bindings.SavedLogin
@@ -68,13 +73,33 @@ internal fun AccountHome(
 ) {
     var accounts by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
-    val permissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            gallery.onPermissionResult()
-        }
     if (settings) {
         AccountSettings(model, login, theme, selectTheme) { settings = false }
         return
+    }
+    val activity = LocalContext.current as ComponentActivity
+    val permissions = gallery.library.permissions
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val canShowRationale =
+                permissions
+                    .requiredReadPermissions()
+                    .any(activity::shouldShowRequestPermissionRationale)
+            gallery.onPermissionResult(it, canShowRationale)
+        }
+    DisposableEffect(activity, gallery) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> gallery.start()
+                Lifecycle.Event.ON_PAUSE -> gallery.stop()
+                else -> Unit
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+            gallery.stop()
+        }
     }
     Column(Modifier.safeDrawingPadding()) {
         Row(
@@ -93,40 +118,45 @@ internal fun AccountHome(
                 Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Large)
             }
         }
-        if (gallery.permissions.hasAnyReadAccess && gallery.items.isNotEmpty()) {
+        if (gallery.active && gallery.permissions.hasAnyReadAccess && gallery.items.isNotEmpty()) {
             LocalGalleryGrid(gallery, login.email, Modifier.weight(1f).fillMaxWidth())
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EmptyGrid(Modifier.matchParentSize().clipToBounds())
-                Column(
-                    Modifier.align(Alignment.Center).padding(horizontal = EnteSpacing.xl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(EnteSpacing.md),
-                ) {
+                if (gallery.active) {
+                    val canRead = gallery.permissions.hasAnyReadAccess
+                    val error = gallery.errorMessage.takeIf { canRead }
                     IllustratedPage(
-                        Strings.emptyLibrary,
+                        error ?: Strings.emptyLibrary,
                         Strings.signedInAs(login.email),
                         illustration = { Image(painterResource(R.drawable.ducky), null) },
+                        actions = {
+                            when {
+                                canRead ->
+                                    ActionButton(
+                                        if (error == null) Strings.syncPhotos else Strings.retry,
+                                        { gallery.syncNow() },
+                                        variant = ActionVariant.Secondary,
+                                    )
+                                gallery.permissionPermanentlyDenied ->
+                                    ActionButton(
+                                        Strings.openSettings,
+                                        { activity.startActivity(permissions.appSettingsIntent()) },
+                                        variant = ActionVariant.Secondary,
+                                    )
+                                else ->
+                                    ActionButton(
+                                        Strings.connectPhotos,
+                                        {
+                                            permissionLauncher.launch(
+                                                permissions.requiredReadPermissions().toTypedArray()
+                                            )
+                                        },
+                                        variant = ActionVariant.Secondary,
+                                    )
+                            }
+                        },
                     )
-                    if (gallery.permissions.hasAnyReadAccess) {
-                        ActionButton(
-                            Strings.syncPhotos,
-                            { gallery.syncNow() },
-                            variant = ActionVariant.Secondary,
-                        )
-                    } else {
-                        ActionButton(
-                            Strings.connectPhotos,
-                            {
-                                val required =
-                                    gallery.library.permissions
-                                        .requiredReadPermissions()
-                                        .toTypedArray()
-                                permissionLauncher.launch(required)
-                            },
-                            variant = ActionVariant.Secondary,
-                        )
-                    }
                 }
             }
         }

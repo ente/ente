@@ -58,6 +58,9 @@ final class BindingTests: XCTestCase {
             )
         )
 
+        let beforeNarrow = try localStore.changesSince(
+            expectedStoreId: identity.storeId, afterChangeSeq: 0, limit: 10
+        ).maxChangeSeq
         let newEpoch = try localStore.notifyPermissionNarrowed(
             scopeKey: "ios:main", sourceKind: .photoKit, nowUs: 3000)
         XCTAssertEqual(newEpoch, itemB.visibilityEpoch + 1)
@@ -71,6 +74,13 @@ final class BindingTests: XCTestCase {
                 expectedVisibilityEpoch: itemB.visibilityEpoch
             )
         )
+        let delta = try localStore.changesSince(
+            expectedStoreId: identity.storeId, afterChangeSeq: beforeNarrow, limit: 10
+        )
+        XCTAssertEqual(delta.scopes.count, 1)
+        XCTAssertEqual(delta.scopes[0].scopeKey, "ios:main")
+        XCTAssertEqual(delta.scopes[0].visibilityEpoch, newEpoch)
+        XCTAssertFalse(delta.scopes[0].isVisible)
 
         let rustStore = RustLoginStore(
             package: "io.ente.photos",
@@ -101,9 +111,6 @@ final class BindingTests: XCTestCase {
             isFavorite: false,
             isDrm: false,
             captureTimeUs: captureUs,
-            captureTimeSource: .osCapture,
-            displayTimeUs: captureUs,
-            displayTimeSource: .capture,
             modifiedAtUs: captureUs,
             addedAtUs: nil,
             pixelW: 4032,

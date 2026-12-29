@@ -18,8 +18,6 @@ import io.ente.localmedia.bindings.AndroidIdentity
 import io.ente.localmedia.bindings.AndroidLiveIdentity
 import io.ente.localmedia.bindings.AssetAvailability
 import io.ente.localmedia.bindings.AssetLocator
-import io.ente.localmedia.bindings.CaptureTimeSource
-import io.ente.localmedia.bindings.DisplayTimeSource
 import io.ente.localmedia.bindings.LocalStoreException
 import io.ente.localmedia.bindings.MediaType
 import io.ente.localmedia.bindings.PlaybackStyle
@@ -169,11 +167,7 @@ internal class AndroidLocalGallerySync(
         val outcome =
             library.scanner.scanVolumeIncremental(checkpoint = checkpoint, filter = filter) { batch
                 ->
-                val fallbackUs = nowEpochMicros()
-                store.applyAssetBatch(
-                    ticket,
-                    batch.assets.map { it.toLocalScannedAsset(fallbackUs) },
-                )
+                store.applyAssetBatch(ticket, batch.assets.map { it.toLocalScannedAsset() })
             }
         return when (outcome) {
             is VolumeIncrementalOutcome.Applied -> {
@@ -218,11 +212,7 @@ internal class AndroidLocalGallerySync(
                 filter = filter,
                 expectedMediaStoreVersion = mediaStoreVersion,
             ) { batch ->
-                val fallbackUs = nowEpochMicros()
-                store.applyAssetBatch(
-                    ticket,
-                    batch.assets.map { it.toLocalScannedAsset(fallbackUs) },
-                )
+                store.applyAssetBatch(ticket, batch.assets.map { it.toLocalScannedAsset() })
             }
         when (outcome) {
             is VolumeFullScanOutcome.Completed -> {
@@ -335,20 +325,10 @@ private fun nowEpochMicros(): Long = System.currentTimeMillis() * 1_000L
 
 private fun elapsedMs(startedNanos: Long): Long = (System.nanoTime() - startedNanos) / 1_000_000L
 
-private fun DeviceAsset.toLocalScannedAsset(firstSeenFallbackUs: Long): ScannedAsset {
+private fun DeviceAsset.toLocalScannedAsset(): ScannedAsset {
     val captureUs = dateTakenMillis?.takeIf { it > 0L }?.times(1_000L)
     val modifiedUs = dateModifiedSeconds?.takeIf { it > 0L }?.times(1_000_000L)
     val addedUs = dateAddedSeconds?.takeIf { it > 0L }?.times(1_000_000L)
-
-    val captureSource =
-        if (captureUs != null) CaptureTimeSource.OS_CAPTURE else CaptureTimeSource.NONE
-    val (displayUs, displaySource) =
-        when {
-            captureUs != null -> captureUs to DisplayTimeSource.CAPTURE
-            modifiedUs != null -> modifiedUs to DisplayTimeSource.MODIFIED
-            addedUs != null -> addedUs to DisplayTimeSource.ADDED
-            else -> firstSeenFallbackUs to DisplayTimeSource.FIRST_SEEN
-        }
 
     val mappedAvailability =
         when (status) {
@@ -386,9 +366,6 @@ private fun DeviceAsset.toLocalScannedAsset(firstSeenFallbackUs: Long): ScannedA
         isFavorite = isFavorite,
         isDrm = isDrm,
         captureTimeUs = captureUs,
-        captureTimeSource = captureSource,
-        displayTimeUs = displayUs,
-        displayTimeSource = displaySource,
         modifiedAtUs = modifiedUs,
         addedAtUs = addedUs,
         pixelW = width?.takeIf { it > 0 },

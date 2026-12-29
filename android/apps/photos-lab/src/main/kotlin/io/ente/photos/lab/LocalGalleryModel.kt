@@ -12,6 +12,7 @@ import io.ente.devicemedia.DeviceAssetIdentity
 import io.ente.devicemedia.DeviceMediaException
 import io.ente.devicemedia.DeviceMediaLibrary
 import io.ente.devicemedia.MediaAccessLevel
+import io.ente.devicemedia.MediaChangeSignal
 import io.ente.localmedia.bindings.AssetLocator
 import io.ente.localmedia.bindings.DeviceAlbumSummary
 import io.ente.localmedia.bindings.RustLocalGalleryStore
@@ -29,7 +30,13 @@ internal class LocalGalleryModel(
     val library: DeviceMediaLibrary,
     private val store: RustLocalGalleryStore,
 ) : ViewModel() {
+    var active by mutableStateOf(false)
+        private set
+
     var permissions by mutableStateOf(library.permissions.currentPermissions())
+        private set
+
+    var permissionPermanentlyDenied by mutableStateOf(false)
         private set
 
     var items by mutableStateOf<List<VisibleAsset>>(emptyList())
@@ -52,20 +59,29 @@ internal class LocalGalleryModel(
             withContext(Dispatchers.Main.immediate) { clearGallery() }
         }
     private var lastVisibilityRevision = library.permissions.currentVisibilityRevision()
+    private var activeGeneration = 0L
+    private var sessionJob: Job? = null
+    private var observerJob: Job? = null
     private var syncJob: Job? = null
-    private val syncRequests = Channel<Unit>(Channel.CONFLATED)
+    private var syncRequests: Channel<Unit>? = null
     private var pendingSweep = false
     private var pendingQuarantine = false
 
-    init {
-        viewModelScope.launch {
+    fun start() {
+        if (active) return
+        val generation = ++activeGeneration
+        val requests = Channel<Unit>(Channel.CONFLATED)
+        syncRequests = requests
+        active = true
+        sessionJob = viewModelScope.launch {
             while (isActive) {
-                syncRequests.receive()
+                requests.receive()
                 val sweep = pendingSweep
                 pendingSweep = false
-                val job = launch { syncOnce(sweep) }
+                val job = launch { syncOnce(generation, sweep) }
                 syncJob = job
                 job.join()
+                if (activeGeneration != generation) break
                 syncJob = null
                 val state = library.permissions.currentState()
                 if (state.visibilityRevision != lastVisibilityRevision) {
@@ -73,19 +89,31 @@ internal class LocalGalleryModel(
                 }
             }
         }
-        viewModelScope.launch {
-            library.observer.changes().collect { signal ->
-                onAccess(
-                    library.permissions.currentState(),
-                    sweep = signal.isDeleteHint || signal.requiresVolumeRefresh,
-                )
-            }
-        }
+        onAccess(library.refreshOnForegroundResume(), sweep = true)
     }
 
-    fun onForegroundResume() = onAccess(library.refreshOnForegroundResume(), sweep = true)
+    fun stop() {
+        if (!active) return
+        active = false
+        activeGeneration += 1L
+        observerJob?.cancel()
+        observerJob = null
+        sessionJob?.cancel()
+        sessionJob = null
+        syncJob = null
+        syncRequests = null
+        pendingSweep = false
+    }
 
-    fun onPermissionResult() = onAccess(library.permissions.markVisibilityChanged(), sweep = true)
+    fun onPermissionResult(grants: Map<String, Boolean>, canShowRationale: Boolean) {
+        val state = library.permissions.markVisibilityChanged()
+        if (state.permissions.hasAnyReadAccess) {
+            permissionPermanentlyDenied = false
+        } else if (grants.isNotEmpty()) {
+            permissionPermanentlyDenied = !canShowRationale
+        }
+        onAccess(state, sweep = true)
+    }
 
     private fun onAccess(state: AccessStateSnapshot, sweep: Boolean) {
         val next = state.permissions
@@ -95,6 +123,9 @@ internal class LocalGalleryModel(
                 (permissions.videos != next.videos && next.videos == MediaAccessLevel.DENIED) ||
                 (next.isPartialAccess && state.visibilityRevision != lastVisibilityRevision)
         permissions = next
+        if (next.hasAnyReadAccess) {
+            permissionPermanentlyDenied = false
+        }
         lastVisibilityRevision = state.visibilityRevision
         if (narrowed) {
             syncJob?.cancel()
@@ -102,54 +133,109 @@ internal class LocalGalleryModel(
             clearGallery()
             library.clearCaches()
         }
+        if (!active) return
+        ensureObserver(activeGeneration)
         syncNow(sweep)
+    }
+
+    private fun ensureObserver(generation: Long) {
+        if (!active || !permissions.hasAnyReadAccess) {
+            observerJob?.cancel()
+            observerJob = null
+            return
+        }
+        if (observerJob?.isActive == true) return
+        observerJob = viewModelScope.launch {
+            try {
+                library.observer.changes().collect { signal ->
+                    if (activeGeneration != generation) return@collect
+                    onAccess(
+                        library.permissions.currentState(),
+                        sweep = signal.requiresIdentitySweep(),
+                    )
+                }
+            } catch (_: DeviceMediaException.PermissionDenied) {
+                if (activeGeneration == generation)
+                    onAccess(library.permissions.currentState(), sweep = true)
+            } catch (_: DeviceMediaException) {
+                if (activeGeneration == generation)
+                    errorMessage = Strings.somethingWentWrongPleaseTryAgain
+            }
+        }
     }
 
     private fun clearGallery() {
         items = emptyList()
         albums = emptyList()
         nextCursor = null
+        errorMessage = null
     }
 
     fun syncNow(sweep: Boolean = true) {
+        if (!active) return
         pendingSweep = pendingSweep || sweep
-        syncRequests.trySend(Unit)
+        syncRequests?.trySend(Unit)
     }
 
-    private suspend fun syncOnce(sweep: Boolean) {
+    private suspend fun syncOnce(generation: Long, sweep: Boolean) {
         val revision = lastVisibilityRevision
         nextCursor = null
         errorMessage = null
         try {
             if (pendingQuarantine) {
                 syncEngine.notifyPermissionNarrowedOrRevoked()
-                pendingQuarantine = false
+                if (activeGeneration == generation && lastVisibilityRevision == revision) {
+                    pendingQuarantine = false
+                }
             }
-            if (!permissions.hasAnyReadAccess) return
+            if (activeGeneration != generation || !permissions.hasAnyReadAccess) return
             val metrics = syncEngine.syncAllVolumes(runIdentitySweep = sweep)
             val (page, listedAlbums) =
                 withContext(Dispatchers.IO) {
                     store.queryVisiblePage(null, null, 120u) to store.listAlbums(null)
                 }
-            if (library.permissions.currentVisibilityRevision() != revision) return
+            if (
+                activeGeneration != generation ||
+                    library.permissions.currentVisibilityRevision() != revision
+            ) {
+                return
+            }
             lastSync = metrics
             items = page.items
             nextCursor = page.nextCursor
             albums = listedAlbums
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            pendingSweep = pendingSweep || sweep
-            errorMessage = error.message ?: error.javaClass.simpleName
+        } catch (_: DeviceMediaException.PermissionDenied) {
+            if (activeGeneration == generation) {
+                val state = library.permissions.currentState()
+                if (
+                    !state.permissions.hasAnyReadAccess ||
+                        state.visibilityRevision != lastVisibilityRevision
+                ) {
+                    onAccess(state, sweep = true)
+                } else {
+                    pendingSweep = pendingSweep || sweep
+                    errorMessage = Strings.somethingWentWrongPleaseTryAgain
+                }
+            }
+        } catch (_: Exception) {
+            if (activeGeneration == generation) {
+                pendingSweep = pendingSweep || sweep
+                errorMessage = Strings.somethingWentWrongPleaseTryAgain
+            }
         }
     }
 
     suspend fun loadMore(cursor: TimelineCursor) {
+        if (!active) return
+        val generation = activeGeneration
+        val revision = lastVisibilityRevision
         try {
             val page = withContext(Dispatchers.IO) { store.queryVisiblePage(null, cursor, 120u) }
-            if (nextCursor != cursor) return
+            if (activeGeneration != generation || nextCursor != cursor) return
             val state = library.permissions.currentState()
-            if (state.visibilityRevision != lastVisibilityRevision) {
+            if (state.visibilityRevision != revision) {
                 onAccess(state, sweep = true)
                 return
             }
@@ -157,12 +243,15 @@ internal class LocalGalleryModel(
             nextCursor = page.nextCursor
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            errorMessage = error.message ?: error.javaClass.simpleName
+        } catch (_: Exception) {
+            if (activeGeneration == generation) {
+                errorMessage = Strings.somethingWentWrongPleaseTryAgain
+            }
         }
     }
 
     suspend fun loadVisibleThumbnail(asset: VisibleAsset): Bitmap? {
+        if (!active) return null
         val identity = (asset.locator as? AssetLocator.MediaStore)?.identity ?: return null
         return withContext(Dispatchers.IO) {
             if (!store.checkAssetVisible(asset.sourceId, asset.visibilityEpoch)) {
@@ -192,3 +281,6 @@ internal class LocalGalleryModel(
         }
     }
 }
+
+internal fun MediaChangeSignal.requiresIdentitySweep(): Boolean =
+    requiresVolumeRefresh || isDeleteHint || (!isInsertHint && !isUpdateHint)

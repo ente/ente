@@ -13,8 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -38,15 +36,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val model = viewModel<AccountModel>(factory = factory)
             val gallery = viewModel<LocalGalleryModel>(factory = factory)
-            DisposableEffect(lifecycle) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        gallery.onForegroundResume()
-                    }
-                }
-                lifecycle.addObserver(observer)
-                onDispose { lifecycle.removeObserver(observer) }
-            }
             var theme by remember {
                 val saved = preferences.getString(AppearanceKey, null)
                 mutableStateOf(ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System)

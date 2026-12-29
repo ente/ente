@@ -4,8 +4,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.ente.localmedia.bindings.AndroidIdentity
 import io.ente.localmedia.bindings.AssetAvailability
 import io.ente.localmedia.bindings.AssetLocator
-import io.ente.localmedia.bindings.CaptureTimeSource
-import io.ente.localmedia.bindings.DisplayTimeSource
 import io.ente.localmedia.bindings.MediaType
 import io.ente.localmedia.bindings.PlaybackStyle
 import io.ente.localmedia.bindings.RustLocalGalleryStore
@@ -72,12 +70,18 @@ class BindingTest {
             val item20 = page.items.first { it.displayName == "IMG_20.jpg" }
             assertTrue(store.checkAssetVisible(item20.sourceId, item20.visibilityEpoch))
 
+            val beforeNarrow = store.changesSince(id.storeId, 0L, 10u).maxChangeSeq
             val newEpoch =
                 store.notifyPermissionNarrowed("external_primary", SourceKind.MEDIA_STORE, 3000L)
             assertEquals(item20.visibilityEpoch + 1L, newEpoch)
             assertTrue(store.queryVisiblePage("external_primary", null, 10u).items.isEmpty())
             assertTrue(store.listAlbums("external_primary").isEmpty())
             assertFalse(store.checkAssetVisible(item20.sourceId, item20.visibilityEpoch))
+            val delta = store.changesSince(id.storeId, beforeNarrow, 10u)
+            assertEquals(1, delta.scopes.size)
+            assertEquals("external_primary", delta.scopes[0].scopeKey)
+            assertEquals(newEpoch, delta.scopes[0].visibilityEpoch)
+            assertFalse(delta.scopes[0].isVisible)
         } finally {
             tempDir.deleteRecursively()
         }
@@ -103,9 +107,6 @@ class BindingTest {
             isFavorite = false,
             isDrm = false,
             captureTimeUs = captureUs,
-            captureTimeSource = CaptureTimeSource.OS_CAPTURE,
-            displayTimeUs = captureUs,
-            displayTimeSource = DisplayTimeSource.CAPTURE,
             modifiedAtUs = captureUs,
             addedAtUs = captureUs,
             pixelW = 4000,

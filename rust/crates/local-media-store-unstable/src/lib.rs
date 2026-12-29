@@ -8,7 +8,7 @@ pub use local::LocalGalleryStore;
 pub use schema::SCHEMA_VERSION;
 pub use types::{
     AndroidIdentity, AndroidLiveIdentity, AssetAvailability, AssetLocator, BatchApplyReport,
-    CaptureTimeSource, ChangedAlbum, ChangedSource, ChangesBatch, DeviceAlbumSummary,
+    CaptureTimeSource, ChangedAlbum, ChangedScope, ChangedSource, ChangesBatch, DeviceAlbumSummary,
     DisplayTimeSource, IosAlbumEvent, IosIncrementalBatch, LazyMetadataUpdate, LocalStoreIdentity,
     MediaType, PlaybackStyle, ScanCompleteReport, ScanCompletionOutcome, ScanKind, ScanTicket,
     ScannedAlbum, ScannedAsset, ScopeState, SourceKind, TimelineCursor, UnseenPolicy, VisibleAsset,

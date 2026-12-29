@@ -51,13 +51,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             let id = store.identity();
             let changes = store.changes_since(&id.store_id, 0, 100)?;
             println!(
-                "store_id={} max_change_seq={} next_change_seq={} has_more={} sources={} albums={}",
+                "store_id={} max_change_seq={} next_change_seq={} has_more={} sources={} albums={} scopes={}",
                 changes.store_id,
                 changes.max_change_seq,
                 changes.next_change_seq,
                 changes.has_more,
                 changes.sources.len(),
-                changes.albums.len()
+                changes.albums.len(),
+                changes.scopes.len()
             );
         }
         other => {

@@ -369,9 +369,6 @@ pub struct ScannedAsset {
     pub is_favorite: bool,
     pub is_drm: bool,
     pub capture_time_us: Option<i64>,
-    pub capture_time_source: CaptureTimeSource,
-    pub display_time_us: i64,
-    pub display_time_source: DisplayTimeSource,
     pub modified_at_us: Option<i64>,
     pub added_at_us: Option<i64>,
     pub pixel_w: Option<i32>,
@@ -572,6 +569,16 @@ pub struct ChangedAlbum {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangedScope {
+    pub scope_key: String,
+    pub change_seq: i64,
+    pub source_kind: SourceKind,
+    pub library_epoch: i64,
+    pub visibility_epoch: i64,
+    pub is_visible: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChangesBatch {
     pub store_id: String,
     pub max_change_seq: i64,
@@ -579,6 +586,7 @@ pub struct ChangesBatch {
     pub has_more: bool,
     pub sources: Vec<ChangedSource>,
     pub albums: Vec<ChangedAlbum>,
+    pub scopes: Vec<ChangedScope>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

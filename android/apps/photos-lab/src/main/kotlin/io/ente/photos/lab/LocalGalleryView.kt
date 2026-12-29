@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionButton
+import io.ente.components.ActionSize
+import io.ente.components.ActionVariant
 import io.ente.components.EnteSpacing
 import io.ente.components.EnteTypography
 import io.ente.components.LocalEntePalette
@@ -63,7 +66,24 @@ internal fun LocalGalleryGrid(
                 Text(summary, style = EnteTypography.mini, color = palette.mutedText)
             }
             gallery.errorMessage?.let { err ->
-                Text(err, style = EnteTypography.mini, color = palette.danger)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(EnteSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        err,
+                        style = EnteTypography.mini,
+                        color = palette.danger,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionButton(
+                        Strings.retry,
+                        { gallery.syncNow() },
+                        variant = ActionVariant.Link,
+                        size = ActionSize.Small,
+                    )
+                }
             }
         }
         LazyVerticalGrid(

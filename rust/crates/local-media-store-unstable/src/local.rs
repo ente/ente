@@ -8,7 +8,7 @@ use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, params};
 use crate::schema::init_or_validate;
 use crate::{
     AndroidIdentity, AndroidLiveIdentity, AssetAvailability, AssetLocator, BatchApplyReport,
-    CaptureTimeSource, ChangedAlbum, ChangedSource, ChangesBatch, DeviceAlbumSummary,
+    CaptureTimeSource, ChangedAlbum, ChangedScope, ChangedSource, ChangesBatch, DeviceAlbumSummary,
     DisplayTimeSource, Error, IosAlbumEvent, IosIncrementalBatch, LazyMetadataUpdate,
     LocalStoreIdentity, MediaType, PlaybackStyle, Result, ScanCompleteReport,
     ScanCompletionOutcome, ScanKind, ScanTicket, ScannedAlbum, ScannedAsset, ScopeState,
@@ -93,7 +93,9 @@ impl LocalGalleryStore {
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
         ensure_scope_row(&tx, scope_key, source_kind, now_us)?;
-        let new_epoch = quarantine_scope(&tx, scope_key, now_us)?;
+        let mut seq = SeqAlloc::load(&tx)?;
+        let new_epoch = quarantine_scope(&tx, &mut seq, scope_key, now_us)?;
+        seq.flush(&tx)?;
         tx.commit()?;
         Ok(new_epoch)
     }
@@ -143,8 +145,10 @@ impl LocalGalleryStore {
             )?;
         }
         if media_store_version_changed {
-            quarantine_scope(&tx, scope_key, now_us)?;
-            retire_android_sources(&tx, scope_key)?;
+            let mut seq = SeqAlloc::load(&tx)?;
+            quarantine_scope(&tx, &mut seq, scope_key, now_us)?;
+            retire_android_sources(&tx, &mut seq, scope_key)?;
+            seq.flush(&tx)?;
         }
         let scan_seq: i64 = tx.query_row(
             "UPDATE local_library_meta SET scan_seq = scan_seq + 1 WHERE singleton = 1 \
@@ -189,7 +193,7 @@ impl LocalGalleryStore {
     ) -> Result<BatchApplyReport> {
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
-        verify_active_ticket(&tx, ticket)?;
+        let scan_started_at_us = verify_active_ticket(&tx, ticket)?;
         if ticket.kind == ScanKind::IdentitySweep {
             return Err(Error::InvalidArgument(
                 "identity sweeps cannot upsert assets",
@@ -207,7 +211,7 @@ impl LocalGalleryStore {
             ticket.source_kind == SourceKind::MediaStore && ticket.kind == ScanKind::Incremental;
 
         for asset in assets {
-            let outcome = upsert_asset(&tx, &mut seq, ticket, asset)?;
+            let outcome = upsert_asset(&tx, &mut seq, ticket, scan_started_at_us, asset)?;
             report.upserted += 1;
             if outcome.revived {
                 report.revived += 1;
@@ -261,7 +265,7 @@ impl LocalGalleryStore {
         }
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
-        verify_active_ticket(&tx, ticket)?;
+        let scan_started_at_us = verify_active_ticket(&tx, ticket)?;
         if ticket.kind != ScanKind::Incremental {
             return Err(Error::InvalidArgument(
                 "iOS incremental batch requires an incremental scan",
@@ -277,7 +281,7 @@ impl LocalGalleryStore {
         };
 
         for asset in &batch.upserted_assets {
-            let outcome = upsert_asset(&tx, &mut seq, ticket, asset)?;
+            let outcome = upsert_asset(&tx, &mut seq, ticket, scan_started_at_us, asset)?;
             report.upserted += 1;
             if outcome.revived {
                 report.revived += 1;
@@ -495,6 +499,7 @@ impl LocalGalleryStore {
 
                 publish_checkpoint(
                     &tx,
+                    &mut seq,
                     ticket,
                     checkpoint_blob,
                     media_store_version.as_deref(),
@@ -525,6 +530,7 @@ impl LocalGalleryStore {
                 }
                 publish_checkpoint(
                     &tx,
+                    &mut seq,
                     ticket,
                     checkpoint_blob,
                     media_store_version.as_deref(),
@@ -560,7 +566,8 @@ impl LocalGalleryStore {
                 volume_offline: true,
                 completed_at_us,
             } => {
-                let visibility_epoch = quarantine_scope(&tx, &ticket.scope_key, *completed_at_us)?;
+                let visibility_epoch =
+                    quarantine_scope(&tx, &mut seq, &ticket.scope_key, *completed_at_us)?;
                 let unseen_marked = match outcome {
                     ScanCompletionOutcome::AccessLost { .. } => {
                         mark_unavailable(&tx, &mut seq, ticket, AssetAvailability::LimitedUnseen)?
@@ -801,13 +808,17 @@ impl LocalGalleryStore {
         let fetch_limit = (page_len + 1) as i64;
         let mut entries: Vec<(i64, i64, i64, String)> = {
             let mut stmt = tx.prepare(
-                "SELECT change_seq, 0 AS kind, source_id, '' AS album_key \
+                "SELECT change_seq, 0 AS kind, source_id, '' AS entity_key \
                  FROM local_sources \
                  WHERE change_seq > ?1 \
                  UNION ALL \
-                 SELECT change_seq, 1 AS kind, 0 AS source_id, album_key \
+                 SELECT change_seq, 1 AS kind, 0 AS source_id, album_key AS entity_key \
                  FROM device_albums \
                  WHERE change_seq > ?1 \
+                 UNION ALL \
+                 SELECT change_seq, 2 AS kind, 0 AS source_id, scope_key AS entity_key \
+                 FROM local_library_state \
+                 WHERE change_seq > 0 AND change_seq > ?1 \
                  ORDER BY change_seq ASC \
                  LIMIT ?2",
             )?;
@@ -844,26 +855,51 @@ impl LocalGalleryStore {
              FROM device_albums \
              WHERE album_key = ?1",
         )?;
+        let mut fetch_scope = tx.prepare(
+            "SELECT st.scope_key, st.change_seq, st.source_kind, st.library_epoch, \
+                    st.visibility_epoch, \
+                    EXISTS(SELECT 1 FROM visible_scopes vs WHERE vs.scope_key = st.scope_key) \
+             FROM local_library_state st \
+             WHERE st.scope_key = ?1",
+        )?;
 
         let mut sources = Vec::new();
         let mut albums = Vec::new();
-        for (_seq, kind, source_id, album_key) in entries {
-            if kind == 0 {
-                let source = fetch_source.query_row(params![source_id], map_changed_source)?;
-                sources.push(source);
-            } else {
-                let album = fetch_album.query_row(params![album_key], |row| {
-                    let deleted: i64 = row.get(5)?;
-                    Ok(ChangedAlbum {
-                        album_key: row.get(0)?,
-                        change_seq: row.get(1)?,
-                        scope_key: row.get(2)?,
-                        title: row.get(3)?,
-                        relative_path: row.get(4)?,
-                        is_deleted: deleted != 0,
-                    })
-                })?;
-                albums.push(album);
+        let mut scopes = Vec::new();
+        for (_seq, kind, source_id, entity_key) in entries {
+            match kind {
+                0 => {
+                    let source = fetch_source.query_row(params![source_id], map_changed_source)?;
+                    sources.push(source);
+                }
+                1 => {
+                    let album = fetch_album.query_row(params![entity_key], |row| {
+                        let deleted: i64 = row.get(5)?;
+                        Ok(ChangedAlbum {
+                            album_key: row.get(0)?,
+                            change_seq: row.get(1)?,
+                            scope_key: row.get(2)?,
+                            title: row.get(3)?,
+                            relative_path: row.get(4)?,
+                            is_deleted: deleted != 0,
+                        })
+                    })?;
+                    albums.push(album);
+                }
+                _ => {
+                    let scope = fetch_scope.query_row(params![entity_key], |row| {
+                        let kind_str: String = row.get(2)?;
+                        Ok(ChangedScope {
+                            scope_key: row.get(0)?,
+                            change_seq: row.get(1)?,
+                            source_kind: SourceKind::parse(&kind_str)?,
+                            library_epoch: row.get(3)?,
+                            visibility_epoch: row.get(4)?,
+                            is_visible: row.get(5)?,
+                        })
+                    })?;
+                    scopes.push(scope);
+                }
             }
         }
 
@@ -874,6 +910,7 @@ impl LocalGalleryStore {
             has_more,
             sources,
             albums,
+            scopes,
         })
     }
 
@@ -1079,23 +1116,32 @@ fn ensure_scope_row(
 
 fn publish_checkpoint(
     tx: &Transaction<'_>,
+    seq: &mut SeqAlloc,
     ticket: &ScanTicket,
     checkpoint: &[u8],
     media_store_version: Option<&str>,
     completed_at_us: i64,
 ) -> Result<()> {
+    let was_visible: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM visible_scopes WHERE scope_key = ?1)",
+        params![ticket.scope_key],
+        |row| row.get(0),
+    )?;
+    let reactivate_seq = if was_visible { None } else { Some(seq.next()) };
     let published = tx.execute(
         "UPDATE local_library_state SET checkpoint_blob = ?2, updated_at = ?3, \
              last_full_reconcile_at = CASE WHEN active_scan_kind = 'full' THEN ?3 \
                                            ELSE last_full_reconcile_at END, \
-             active_scan_id = NULL, active_scan_kind = NULL \
+             active_scan_id = NULL, active_scan_kind = NULL, \
+             change_seq = COALESCE(?5, change_seq) \
          WHERE scope_key = ?1 AND media_store_version IS ?4 \
            AND (active_scan_kind = 'full' OR checkpoint_blob IS NOT NULL)",
         params![
             ticket.scope_key,
             checkpoint,
             completed_at_us,
-            media_store_version
+            media_store_version,
+            reactivate_seq,
         ],
     )?;
     if published == 0 {
@@ -1164,20 +1210,26 @@ fn mark_unavailable(
     Ok(ids.len() as u64)
 }
 
-fn quarantine_scope(tx: &Transaction<'_>, scope_key: &str, now_us: i64) -> Result<i64> {
+fn quarantine_scope(
+    tx: &Transaction<'_>,
+    seq: &mut SeqAlloc,
+    scope_key: &str,
+    now_us: i64,
+) -> Result<i64> {
+    let change_seq = seq.next();
     tx.query_row(
         "UPDATE local_library_state \
          SET visibility_epoch = visibility_epoch + 1, checkpoint_blob = NULL, \
-             active_scan_id = NULL, active_scan_kind = NULL, updated_at = ?2 \
+             active_scan_id = NULL, active_scan_kind = NULL, updated_at = ?2, \
+             change_seq = ?3 \
          WHERE scope_key = ?1 RETURNING visibility_epoch",
-        params![scope_key, now_us],
+        params![scope_key, now_us, change_seq],
         |row| row.get(0),
     )
     .map_err(Into::into)
 }
 
-fn retire_android_sources(tx: &Transaction<'_>, scope_key: &str) -> Result<()> {
-    let mut seq = SeqAlloc::load(tx)?;
+fn retire_android_sources(tx: &Transaction<'_>, seq: &mut SeqAlloc, scope_key: &str) -> Result<()> {
     let mut stmt = tx.prepare(
         "SELECT source_id FROM local_sources \
          WHERE scope_key = ?1 AND library_epoch = \
@@ -1200,38 +1252,72 @@ fn retire_android_sources(tx: &Transaction<'_>, scope_key: &str) -> Result<()> {
          (SELECT album_key FROM device_albums WHERE scope_key = ?1)",
         [scope_key],
     )?;
-    seq.flush(tx)
+    Ok(())
 }
 
-fn verify_active_ticket(tx: &Transaction<'_>, ticket: &ScanTicket) -> Result<()> {
-    let active: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM local_library_state \
-         WHERE scope_key = ?1 AND source_kind = ?2 AND library_epoch = ?3 \
-           AND visibility_epoch = ?4 AND active_scan_id = ?5 AND scan_seq = ?6 \
-           AND active_scan_kind = ?7)",
-        params![
-            ticket.scope_key,
-            ticket.source_kind.as_str(),
-            ticket.library_epoch,
-            ticket.visibility_epoch,
-            ticket.scan_id,
-            ticket.scan_seq,
-            ticket.kind.as_str()
-        ],
-        |row| row.get(0),
-    )?;
-    if !active {
-        return Err(Error::StaleScan {
-            scope_key: ticket.scope_key.clone(),
-        });
+fn verify_active_ticket(tx: &Transaction<'_>, ticket: &ScanTicket) -> Result<i64> {
+    let scan_started_at_us: Option<i64> = tx
+        .query_row(
+            "SELECT updated_at FROM local_library_state \
+             WHERE scope_key = ?1 AND source_kind = ?2 AND library_epoch = ?3 \
+               AND visibility_epoch = ?4 AND active_scan_id = ?5 AND scan_seq = ?6 \
+               AND active_scan_kind = ?7",
+            params![
+                ticket.scope_key,
+                ticket.source_kind.as_str(),
+                ticket.library_epoch,
+                ticket.visibility_epoch,
+                ticket.scan_id,
+                ticket.scan_seq,
+                ticket.kind.as_str()
+            ],
+            |row| row.get(0),
+        )
+        .optional()?;
+    scan_started_at_us.ok_or_else(|| Error::StaleScan {
+        scope_key: ticket.scope_key.clone(),
+    })
+}
+
+#[derive(Clone, Copy)]
+struct ResolvedTimestamps {
+    capture_time_source: CaptureTimeSource,
+    display_time_us: i64,
+    display_time_source: DisplayTimeSource,
+}
+
+fn resolve_timestamps(
+    capture_time_us: Option<i64>,
+    modified_at_us: Option<i64>,
+    added_at_us: Option<i64>,
+    first_seen_us: i64,
+) -> ResolvedTimestamps {
+    let capture_time_source = if capture_time_us.is_some() {
+        CaptureTimeSource::OsCapture
+    } else {
+        CaptureTimeSource::None
+    };
+    let (display_time_us, display_time_source) = if let Some(t) = capture_time_us {
+        (t, DisplayTimeSource::Capture)
+    } else if let Some(t) = modified_at_us {
+        (t, DisplayTimeSource::Modified)
+    } else if let Some(t) = added_at_us {
+        (t, DisplayTimeSource::Added)
+    } else {
+        (first_seen_us, DisplayTimeSource::FirstSeen)
+    };
+    ResolvedTimestamps {
+        capture_time_source,
+        display_time_us,
+        display_time_source,
     }
-    Ok(())
 }
 
 fn upsert_asset(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,
     ticket: &ScanTicket,
+    scan_started_at_us: i64,
     asset: &ScannedAsset,
 ) -> Result<UpsertOutcome> {
     if asset.locator.source_kind() != ticket.source_kind {
@@ -1270,12 +1356,13 @@ fn upsert_asset(
     };
 
     if let Some(found) = existing {
-        let display_time_us = if asset.display_time_source == DisplayTimeSource::FirstSeen {
-            found.first_seen_us
-        } else {
-            asset.display_time_us
-        };
-        let changed = found.row_changed(asset, display_time_us);
+        let timestamps = resolve_timestamps(
+            asset.capture_time_us,
+            asset.modified_at_us,
+            asset.added_at_us.or(found.added_at_us),
+            found.first_seen_us,
+        );
+        let changed = found.row_changed(asset, timestamps);
         let epoch_changed = found.verified_visibility_epoch != ticket.visibility_epoch;
 
         if !changed {
@@ -1387,9 +1474,9 @@ fn upsert_asset(
                 i64::from(asset.is_favorite),
                 i64::from(asset.is_drm),
                 asset.capture_time_us,
-                asset.capture_time_source.as_str(),
-                display_time_us,
-                asset.display_time_source.as_str(),
+                timestamps.capture_time_source.as_str(),
+                timestamps.display_time_us,
+                timestamps.display_time_source.as_str(),
                 asset.modified_at_us,
                 asset.added_at_us,
                 asset.pixel_w,
@@ -1420,6 +1507,12 @@ fn upsert_asset(
         });
     }
 
+    let timestamps = resolve_timestamps(
+        asset.capture_time_us,
+        asset.modified_at_us,
+        asset.added_at_us,
+        scan_started_at_us,
+    );
     let change_seq = seq.next();
     tx.execute(
         "INSERT INTO local_sources ( \
@@ -1441,9 +1534,7 @@ fn upsert_asset(
             ?24, ?25, ?26, ?27, ?28, ?29, \
             ?30, ?31, ?32, ?33, ?34, \
             ?35, ?36, ?37, ?38, \
-            ?39, ?40, ?41, ?42, 1, ?43, \
-            CASE WHEN ?22 = 'first_seen' THEN ?21 ELSE \
-                 (SELECT updated_at FROM local_library_state WHERE scope_key = ?2) END \
+            ?39, ?40, ?41, ?42, 1, ?43, ?44 \
          )",
         params![
             change_seq,
@@ -1465,9 +1556,9 @@ fn upsert_asset(
             i64::from(asset.is_favorite),
             i64::from(asset.is_drm),
             asset.capture_time_us,
-            asset.capture_time_source.as_str(),
-            asset.display_time_us,
-            asset.display_time_source.as_str(),
+            timestamps.capture_time_source.as_str(),
+            timestamps.display_time_us,
+            timestamps.display_time_source.as_str(),
             asset.modified_at_us,
             asset.added_at_us,
             asset.pixel_w,
@@ -1489,6 +1580,7 @@ fn upsert_asset(
             asset.size_bytes,
             asset.cloud_id,
             asset.availability.to_i64(),
+            scan_started_at_us,
         ],
     )?;
     let source_id = tx.last_insert_rowid();
@@ -1602,7 +1694,7 @@ impl ExistingRow {
         })
     }
 
-    fn row_changed(&self, asset: &ScannedAsset, display_time_us: i64) -> bool {
+    fn row_changed(&self, asset: &ScannedAsset, timestamps: ResolvedTimestamps) -> bool {
         let preserves_exif_display =
             asset.capture_time_us.is_none() && self.capture_time_us.is_some();
         self.availability != asset.availability
@@ -1616,10 +1708,10 @@ impl ExistingRow {
             || self.is_drm != asset.is_drm
             || (asset.capture_time_us.is_some()
                 && (self.capture_time_us != asset.capture_time_us
-                    || self.capture_time_source != asset.capture_time_source))
+                    || self.capture_time_source != timestamps.capture_time_source))
             || (!preserves_exif_display
-                && (self.display_time_us != display_time_us
-                    || self.display_time_source != asset.display_time_source))
+                && (self.display_time_us != timestamps.display_time_us
+                    || self.display_time_source != timestamps.display_time_source))
             || self.modified_at_us != asset.modified_at_us
             || (asset.added_at_us.is_some() && self.added_at_us != asset.added_at_us)
             || (asset.pixel_w.is_some() && self.pixel_w != asset.pixel_w)

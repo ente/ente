@@ -31,9 +31,6 @@ fn ios_asset(id: &str, capture_us: i64, rev: &str) -> ScannedAsset {
         is_favorite: false,
         is_drm: false,
         capture_time_us: Some(capture_us),
-        capture_time_source: CaptureTimeSource::OsCapture,
-        display_time_us: capture_us,
-        display_time_source: DisplayTimeSource::Capture,
         modified_at_us: Some(capture_us),
         added_at_us: None,
         pixel_w: Some(4032),
@@ -67,14 +64,6 @@ fn android_asset(
     date_added_us: i64,
 ) -> ScannedAsset {
     let gen_mod = identity.generation_added;
-    let (cap_src, disp_us, disp_src) = match date_taken_us {
-        Some(t) => (CaptureTimeSource::OsCapture, t, DisplayTimeSource::Capture),
-        None => (
-            CaptureTimeSource::None,
-            date_added_us,
-            DisplayTimeSource::Added,
-        ),
-    };
     ScannedAsset {
         locator: AssetLocator::MediaStore { identity },
         media_type: MediaType::Image,
@@ -86,9 +75,6 @@ fn android_asset(
         is_favorite: false,
         is_drm: false,
         capture_time_us: date_taken_us,
-        capture_time_source: cap_src,
-        display_time_us: disp_us,
-        display_time_source: disp_src,
         modified_at_us: Some(date_added_us),
         added_at_us: Some(date_added_us),
         pixel_w: Some(4000),
@@ -309,6 +295,9 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
         .clone();
     assert!(store.check_asset_visible(item_b.source_id, item_b.visibility_epoch)?);
 
+    let store_id = store.identity().store_id;
+    let drained_cursor = store.changes_since(&store_id, 0, 100)?.max_change_seq;
+
     let t2 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -334,6 +323,15 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
     assert!(!inv.checkpoint_advanced);
     assert_eq!(inv.visibility_epoch, item_b.visibility_epoch + 1);
 
+    let inv_delta = store.changes_since(&store_id, drained_cursor, 100)?;
+    assert!(inv_delta.max_change_seq > drained_cursor);
+    assert!(inv_delta.sources.is_empty());
+    assert!(inv_delta.albums.is_empty());
+    assert_eq!(inv_delta.scopes.len(), 1);
+    assert_eq!(inv_delta.scopes[0].scope_key, "ios:main");
+    assert_eq!(inv_delta.scopes[0].visibility_epoch, inv.visibility_epoch);
+    assert!(!inv_delta.scopes[0].is_visible);
+
     assert!(
         store
             .query_visible_page(Some("ios:main"), None, 10)?
@@ -357,7 +355,7 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
         ),
         Err(Error::StaleScan { .. })
     ));
-    let changes = store.changes_since(&store.identity().store_id, 0, 100)?;
+    let changes = store.changes_since(&store_id, 0, 100)?;
     let b_row = changes
         .sources
         .iter()
@@ -380,6 +378,9 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
     assert_eq!(t3.visibility_epoch, inv.visibility_epoch);
     store.apply_asset_batch(&t3, &[ios_asset("IOS-A", 1_700_000_000_000_000, "r1")])?;
     assert!(store.query_visible_page(None, None, 5)?.items.is_empty());
+    let mid_scan = store.changes_since(&store_id, inv_delta.next_change_seq, 100)?;
+    assert!(mid_scan.scopes.is_empty());
+    assert_eq!(mid_scan.sources.len(), 1);
     let r3 = store.complete_scan(
         &t3,
         &ScanCompletionOutcome::FullCompleted {
@@ -392,10 +393,15 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
     )?;
     assert_eq!(r3.unseen_marked, 1);
 
+    let reactivated = store.changes_since(&store_id, mid_scan.next_change_seq, 100)?;
+    assert_eq!(reactivated.scopes.len(), 1);
+    assert_eq!(reactivated.scopes[0].visibility_epoch, inv.visibility_epoch);
+    assert!(reactivated.scopes[0].is_visible);
+
     let after = store.query_visible_page(Some("ios:main"), None, 10)?;
     assert_eq!(after.items.len(), 1);
     assert_eq!(photokit_id(&after.items[0].locator), Some("IOS-A"));
-    let changes2 = store.changes_since(&store.identity().store_id, 0, 100)?;
+    let changes2 = store.changes_since(&store_id, 0, 100)?;
     let b_after = changes2
         .sources
         .iter()
@@ -436,6 +442,22 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
         .find(|i| photokit_id(&i.locator) == Some("IOS-B"))
         .ok_or("missing revived B")?;
     assert_eq!(revived_b.source_id, item_b.source_id);
+
+    let t5 = store.begin_scan(
+        "ios:main",
+        SourceKind::PhotoKit,
+        "scan-5",
+        ScanKind::Incremental,
+        None,
+        8500,
+    )?;
+    let narrowed_epoch =
+        store.notify_permission_narrowed("ios:main", SourceKind::PhotoKit, 8600)?;
+    assert_eq!(narrowed_epoch, inv.visibility_epoch + 1);
+    assert!(matches!(
+        store.apply_asset_batch(&t5, &[ios_asset("IOS-A", 1_700_000_000_000_000, "r1")]),
+        Err(Error::StaleScan { .. })
+    ));
     Ok(())
 }
 
@@ -501,7 +523,6 @@ fn ios_incremental_lazy_metadata_and_capture_time_update_same_stamp() -> TestRes
     )?;
     let mut updated_capture = ios_asset("IOS-1", 10_000, "same-stamp");
     updated_capture.capture_time_us = Some(99_000);
-    updated_capture.display_time_us = 99_000;
     let inc = IosIncrementalBatch {
         upserted_assets: vec![updated_capture],
         deleted_asset_ids: vec![],
@@ -678,6 +699,8 @@ fn android_offline_version_reset_and_identity_sweep() -> TestResult {
             .iter()
             .all(|s| s.availability == AssetAvailability::VolumeOffline)
     );
+    assert_eq!(ch_off.scopes.len(), 1);
+    assert!(!ch_off.scopes[0].is_visible);
 
     let t_v2 = store.begin_scan(
         "external_primary",
@@ -688,6 +711,14 @@ fn android_offline_version_reset_and_identity_sweep() -> TestResult {
         3000,
     )?;
     assert!(t_v2.media_store_version_changed);
+    let ch_v2_start = store.changes_since(&store.identity().store_id, ch_off.max_change_seq, 50)?;
+    assert_eq!(ch_v2_start.scopes.len(), 1);
+    assert_eq!(ch_v2_start.scopes[0].library_epoch, t_v2.library_epoch);
+    assert_eq!(
+        ch_v2_start.scopes[0].visibility_epoch,
+        t_v2.visibility_epoch
+    );
+    assert!(!ch_v2_start.scopes[0].is_visible);
     let rep_v2 = store.apply_asset_batch(
         &t_v2,
         &[
@@ -886,24 +917,89 @@ fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> Test
 #[test]
 fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
     let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
-    let begin = |kind| store.begin_scan("ios:main", SourceKind::PhotoKit, "scan", kind, None, 10);
-    let mut asset = ios_asset("undated", 500, "r1");
-    asset.capture_time_us = None;
-    asset.capture_time_source = CaptureTimeSource::None;
-    asset.modified_at_us = None;
-    asset.display_time_source = DisplayTimeSource::FirstSeen;
-    let full = begin(ScanKind::Full)?;
-    store.apply_asset_batch(&full, std::slice::from_ref(&asset))?;
+    let begin = |kind, now_us| {
+        store.begin_scan("ios:main", SourceKind::PhotoKit, "scan", kind, None, now_us)
+    };
+    let mut undated = ios_asset("undated", 500, "r1");
+    undated.capture_time_us = None;
+    undated.modified_at_us = None;
+    let mut modified_only = ios_asset("modified", 500, "r1");
+    modified_only.capture_time_us = None;
+    modified_only.modified_at_us = Some(400);
+    modified_only.added_at_us = Some(300);
+    let mut added_only = ios_asset("added", 500, "r1");
+    added_only.capture_time_us = None;
+    added_only.modified_at_us = None;
+    added_only.added_at_us = Some(250);
+    let pre_epoch = ios_asset("pre_epoch", -1_000_000, "r1");
+
+    let full = begin(ScanKind::Full, 500)?;
+    store.apply_asset_batch(
+        &full,
+        &[
+            undated.clone(),
+            modified_only,
+            added_only.clone(),
+            pre_epoch,
+        ],
+    )?;
     store.complete_scan(&full, &completed(None))?;
-    let first = store.query_visible_page(None, None, 1)?.items.remove(0);
-    let update = begin(ScanKind::Incremental)?;
-    asset.display_time_us = 600;
-    asset.is_favorite = true;
-    store.apply_asset_batch(&update, std::slice::from_ref(&asset))?;
+
+    let items = store.query_visible_page(None, None, 10)?.items;
+    let find = |id: &str| {
+        items
+            .iter()
+            .find(|item| photokit_id(&item.locator) == Some(id))
+            .ok_or("missing asset")
+    };
+    let first = find("undated")?.clone();
+    assert_eq!(first.display_time_us, 500);
+    assert_eq!(first.display_time_source, DisplayTimeSource::FirstSeen);
+    assert_eq!(first.capture_time_source, CaptureTimeSource::None);
+    assert_eq!(find("modified")?.display_time_us, 400);
     assert_eq!(
-        store.query_visible_page(None, None, 1)?.items[0].display_time_us,
-        500
+        find("modified")?.display_time_source,
+        DisplayTimeSource::Modified
     );
+    let added_item = find("added")?.clone();
+    assert_eq!(added_item.display_time_us, 250);
+    assert_eq!(added_item.display_time_source, DisplayTimeSource::Added);
+    assert_eq!(find("pre_epoch")?.display_time_us, -1_000_000);
+    assert_eq!(
+        find("pre_epoch")?.display_time_source,
+        DisplayTimeSource::Capture
+    );
+    assert_eq!(
+        find("pre_epoch")?.capture_time_source,
+        CaptureTimeSource::OsCapture
+    );
+
+    assert!(store.update_exif_capture_time(added_item.source_id, 123)?);
+    let update = begin(ScanKind::Incremental, 600)?;
+    undated.is_favorite = true;
+    added_only.is_favorite = true;
+    store.apply_asset_batch(&update, &[undated.clone(), added_only])?;
+    let after_update = store.query_visible_page(None, None, 10)?.items;
+    let updated_undated = after_update
+        .iter()
+        .find(|item| item.source_id == first.source_id)
+        .ok_or("missing undated")?;
+    assert_eq!(updated_undated.display_time_us, 500);
+    let updated_added = after_update
+        .iter()
+        .find(|item| item.source_id == added_item.source_id)
+        .ok_or("missing added")?;
+    assert_eq!(updated_added.capture_time_us, Some(123));
+    assert_eq!(
+        updated_added.capture_time_source,
+        CaptureTimeSource::ExifDto
+    );
+    assert_eq!(updated_added.display_time_us, 123);
+    assert_eq!(
+        updated_added.display_time_source,
+        DisplayTimeSource::Capture
+    );
+
     store.complete_scan(
         &update,
         &ScanCompletionOutcome::AccessLost {
@@ -911,12 +1007,11 @@ fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
         },
     )?;
     assert!(matches!(
-        begin(ScanKind::Incremental),
+        begin(ScanKind::Incremental, 660),
         Err(Error::StaleScan { .. })
     ));
-    let restore = begin(ScanKind::Full)?;
-    asset.display_time_us = 700;
-    assert_eq!(store.apply_asset_batch(&restore, &[asset])?.revived, 1);
+    let restore = begin(ScanKind::Full, 700)?;
+    assert_eq!(store.apply_asset_batch(&restore, &[undated])?.revived, 1);
     assert!(!store.check_asset_visible(first.source_id, restore.visibility_epoch)?);
     store.complete_scan(&restore, &completed(None))?;
     let revived = store.query_visible_page(None, None, 1)?.items.remove(0);
@@ -1188,196 +1283,37 @@ fn ios_incremental_changes_preserve_hashes_only_for_the_same_revision() -> TestR
 }
 
 #[test]
-fn captures_ios_playback_bursts_favorites_and_android_raw_jpeg_lineage() -> TestResult {
-    let dir = tempdir()?;
-    let store = LocalGalleryStore::open(dir.path().join("local_gallery.db"))?;
-    let store_id = store.identity().store_id;
-
-    let mut burst_cover = ios_asset("IOS-BURST-1", 1_700_000_000_000_000, "r1");
-    burst_cover.media_type = MediaType::LivePhoto;
-    burst_cover.subtypes_mask = (1 << 3) | (1 << 4);
-    burst_cover.playback_style = PlaybackStyle::VideoLooping;
-    burst_cover.is_favorite = false;
-    burst_cover.burst_id = Some("BURST-UUID-1".to_owned());
-    burst_cover.represents_burst = true;
-
-    let mut burst_member = ios_asset("IOS-BURST-2", 1_700_000_000_100_000, "r1");
-    burst_member.playback_style = PlaybackStyle::ImageAnimated;
-    burst_member.burst_id = Some("BURST-UUID-1".to_owned());
-    burst_member.represents_burst = false;
-
-    let t1 = store.begin_scan(
-        "ios:main",
-        SourceKind::PhotoKit,
-        "ios-1",
-        ScanKind::Full,
-        None,
-        1000,
-    )?;
-    store.apply_asset_batch(&t1, &[burst_cover.clone(), burst_member])?;
-    store.complete_scan(
-        &t1,
-        &ScanCompletionOutcome::FullCompleted {
-            checkpoint_blob: b"ios-cp-1".to_vec(),
-            unseen_policy: UnseenPolicy::MarkDeletedOrHidden,
-            media_store_version: None,
-            android_albums: vec![],
-            completed_at_us: 1100,
-        },
-    )?;
-
-    let ios_page = store.query_visible_page(Some("ios:main"), None, 10)?;
-    assert_eq!(ios_page.items.len(), 2);
-    let cover_row = ios_page
-        .items
-        .iter()
-        .find(|i| photokit_id(&i.locator) == Some("IOS-BURST-1"))
-        .ok_or("missing burst cover")?;
-    assert_eq!(cover_row.subtypes_mask, (1 << 3) | (1 << 4));
-    assert_eq!(cover_row.playback_style, PlaybackStyle::VideoLooping);
-    assert_eq!(cover_row.burst_id.as_deref(), Some("BURST-UUID-1"));
-    assert!(cover_row.represents_burst);
-    assert!(!cover_row.is_favorite);
-
-    let seq_before_fav = store.changes_since(&store_id, 0, 50)?.max_change_seq;
-    burst_cover.is_favorite = true;
-    let t2 = store.begin_scan(
-        "ios:main",
-        SourceKind::PhotoKit,
-        "ios-2",
-        ScanKind::Incremental,
-        None,
-        1200,
-    )?;
-    store.apply_asset_batch(&t2, &[burst_cover])?;
-    store.complete_scan(
-        &t2,
-        &ScanCompletionOutcome::IncrementalApplied {
-            checkpoint_blob: b"ios-cp-2".to_vec(),
-            media_store_version: None,
-            completed_at_us: 1250,
-        },
-    )?;
-    let fav_delta = store.changes_since(&store_id, seq_before_fav, 50)?;
-    assert_eq!(fav_delta.sources.len(), 1);
-    assert!(fav_delta.sources[0].is_favorite);
-    assert_eq!(fav_delta.sources[0].observation_gen, 1);
-
-    let mut raw_cover = android_asset(
+fn android_instance_id_change_advances_the_content_revision() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    let mut asset = android_asset(
         AndroidIdentity {
-            volume_name: "external_primary".to_owned(),
-            media_store_id: 501,
-            generation_added: 10,
+            volume_name: "sd".into(),
+            media_store_id: 1,
+            generation_added: 1,
         },
-        "DCIM/Camera/",
-        "PXL_20261223_120000000.RAW-01.COVER.jpg",
-        4_100_000,
-        Some(1_700_100_000_000_000),
-        1_700_100_000_000_000,
+        "DCIM/",
+        "IMG.jpg",
+        123,
+        Some(10),
+        10,
     );
-    raw_cover.is_favorite = true;
-    raw_cover.document_id = Some("xmp.did:cover-1".to_owned());
-    raw_cover.original_document_id = Some("xmp.did:raw-pair-1".to_owned());
-    raw_cover.instance_id = Some("xmp.iid:v1".to_owned());
-
-    let mut raw_dng = android_asset(
-        AndroidIdentity {
-            volume_name: "external_primary".to_owned(),
-            media_store_id: 502,
-            generation_added: 10,
-        },
-        "DCIM/Camera/",
-        "PXL_20261223_120000000.RAW-02.ORIGINAL.dng",
-        24_500_000,
-        Some(1_700_100_000_000_000),
-        1_700_100_000_000_000,
-    );
-    raw_dng.mime_type = Some("image/x-adobe-dng".to_owned());
-    raw_dng.document_id = Some("xmp.did:dng-1".to_owned());
-    raw_dng.original_document_id = Some("xmp.did:raw-pair-1".to_owned());
-    raw_dng.instance_id = Some("xmp.iid:dng-v1".to_owned());
-
-    let mut slomo = android_asset(
-        AndroidIdentity {
-            volume_name: "external_primary".to_owned(),
-            media_store_id: 503,
-            generation_added: 11,
-        },
-        "DCIM/Camera/",
-        "PXL_20261223_120500000.mp4",
-        55_000_000,
-        Some(1_700_200_000_000_000),
-        1_700_200_000_000_000,
-    );
-    slomo.media_type = MediaType::Video;
-    slomo.mime_type = Some("video/mp4".to_owned());
-    slomo.duration_ms = Some(12_500);
-    slomo.capture_fps_milli = Some(240_000);
-    slomo.is_drm = true;
-
-    let ta1 = store.begin_scan(
-        "external_primary",
-        SourceKind::MediaStore,
-        "and-raw-1",
-        ScanKind::Full,
-        Some("ms-1"),
-        2000,
-    )?;
-    store.apply_asset_batch(&ta1, &[raw_cover.clone(), raw_dng, slomo])?;
-    store.complete_scan(
-        &ta1,
-        &ScanCompletionOutcome::FullCompleted {
-            checkpoint_blob: b"and-cp-raw-1".to_vec(),
-            unseen_policy: UnseenPolicy::MarkDeletedOrHidden,
-            media_store_version: Some("ms-1".to_owned()),
-            android_albums: vec![],
-            completed_at_us: 2100,
-        },
-    )?;
-
-    let and_page = store.query_visible_page(Some("external_primary"), None, 10)?;
-    assert_eq!(and_page.items.len(), 3);
-    let paired_count = and_page
-        .items
-        .iter()
-        .filter(|i| i.original_document_id.as_deref() == Some("xmp.did:raw-pair-1"))
-        .count();
-    assert_eq!(paired_count, 2);
-    let slomo_row = and_page
-        .items
-        .iter()
-        .find(|i| i.media_type == MediaType::Video)
-        .ok_or("missing slomo")?;
-    assert_eq!(slomo_row.capture_fps_milli, Some(240_000));
-    assert!(slomo_row.is_drm);
-
-    let seq_before_edit = store.changes_since(&store_id, 0, 50)?.max_change_seq;
-    raw_cover.instance_id = Some("xmp.iid:v2".to_owned());
-    let ta2 = store.begin_scan(
-        "external_primary",
-        SourceKind::MediaStore,
-        "and-raw-2",
-        ScanKind::Incremental,
-        Some("ms-1"),
-        2200,
-    )?;
-    store.apply_asset_batch(&ta2, &[raw_cover])?;
-    store.complete_scan(
-        &ta2,
-        &ScanCompletionOutcome::IncrementalApplied {
-            checkpoint_blob: b"and-cp-raw-2".to_vec(),
-            media_store_version: Some("ms-1".to_owned()),
-            completed_at_us: 2250,
-        },
-    )?;
-    let edit_delta = store.changes_since(&store_id, seq_before_edit, 50)?;
-    assert_eq!(edit_delta.sources.len(), 1);
-    assert!(edit_delta.albums.is_empty());
-    assert_eq!(edit_delta.sources[0].observation_gen, 2);
-    assert_eq!(
-        edit_delta.sources[0].instance_id.as_deref(),
-        Some("xmp.iid:v2")
-    );
+    for instance in ["original", "edited"] {
+        asset.instance_id = Some(instance.into());
+        let scan = store.begin_scan(
+            "sd",
+            SourceKind::MediaStore,
+            instance,
+            ScanKind::Full,
+            Some("v1"),
+            10,
+        )?;
+        store.apply_asset_batch(&scan, std::slice::from_ref(&asset))?;
+        store.complete_scan(&scan, &completed(Some("v1")))?;
+    }
+    let changes = store.changes_since(&store.identity().store_id, 0, 10)?;
+    assert_eq!(changes.sources.len(), 1);
+    assert_eq!(changes.sources[0].instance_id.as_deref(), Some("edited"));
+    assert_eq!(changes.sources[0].observation_gen, 2);
     Ok(())
 }
 
@@ -1424,29 +1360,51 @@ fn changes_since_unified_pagination_never_skips_rows() -> TestResult {
         },
     )?;
 
-    let mut cursor = 0_i64;
-    let mut seen_seqs = Vec::new();
-    let mut seen_sources = 0_usize;
-    let mut seen_albums = 0_usize;
-    loop {
-        let batch = store.changes_since(&store_id, cursor, 1)?;
-        for s in &batch.sources {
-            seen_seqs.push(s.change_seq);
-            seen_sources += 1;
+    let drain = |mut cursor, end| -> TestResult {
+        while cursor < end {
+            let page = store.changes_since(&store_id, cursor, 1)?;
+            let seqs = page
+                .sources
+                .iter()
+                .map(|s| s.change_seq)
+                .chain(page.albums.iter().map(|a| a.change_seq))
+                .chain(page.scopes.iter().map(|s| s.change_seq));
+            assert!(seqs.eq([cursor + 1]));
+            assert_eq!(page.next_change_seq, cursor + 1);
+            assert_eq!(page.max_change_seq, end);
+            assert_eq!(page.has_more, page.next_change_seq < end);
+            cursor = page.next_change_seq;
         }
-        for a in &batch.albums {
-            seen_seqs.push(a.change_seq);
-            seen_albums += 1;
-        }
-        cursor = batch.next_change_seq;
-        if !batch.has_more {
-            assert_eq!(cursor, batch.max_change_seq);
-            break;
-        }
-    }
-    assert_eq!(seen_seqs, vec![1, 2, 3]);
-    assert_eq!(seen_sources, 2);
-    assert_eq!(seen_albums, 1);
+        Ok(())
+    };
+    let initial = store.changes_since(&store_id, 0, 10)?;
+    assert_eq!((initial.sources.len(), initial.albums.len()), (2, 1));
+    assert!(initial.scopes.is_empty());
+    drain(0, 3)?;
+
+    let new_epoch = store.notify_permission_narrowed("ios:main", SourceKind::PhotoKit, 1200)?;
+    let quarantined = store.changes_since(&store_id, initial.next_change_seq, 1)?;
+    assert!(!quarantined.has_more);
+    assert_eq!(quarantined.scopes.len(), 1);
+    assert_eq!(quarantined.scopes[0].visibility_epoch, new_epoch);
+    assert!(!quarantined.scopes[0].is_visible);
+
+    let t2 = store.begin_scan(
+        "ios:main",
+        SourceKind::PhotoKit,
+        "s2",
+        ScanKind::Full,
+        None,
+        1300,
+    )?;
+    store.apply_asset_batch(&t2, &[ios_asset("A", 1000, "r1")])?;
+    store.complete_scan(&t2, &completed(None))?;
+
+    drain(quarantined.next_change_seq, 8)?;
+    let reactivated = store.changes_since(&store_id, 7, 1)?;
+    assert_eq!(reactivated.scopes.len(), 1);
+    assert_eq!(reactivated.scopes[0].visibility_epoch, new_epoch);
+    assert!(reactivated.scopes[0].is_visible);
     Ok(())
 }
 

@@ -99,11 +99,8 @@ private struct GalleryScan: Sendable {
             since: checkpoint, options: options
         ) { batch in
             try checkVisibility()
-            let fallbackUs = nowEpochMicros()
             let mapped = IosIncrementalBatch(
-                upsertedAssets: batch.upsertedAssets.map {
-                    $0.toLocalScannedAsset(firstSeenFallbackUs: fallbackUs)
-                },
+                upsertedAssets: batch.upsertedAssets.map { $0.toLocalScannedAsset() },
                 deletedAssetIds: batch.deletedAssetIdentifiers,
                 unavailableAssetIds: batch.unavailableAssetIdentifiers,
                 albumEvents: batch.albumEvents.map { $0.toLocalIosAlbumEvent() },
@@ -139,8 +136,7 @@ private struct GalleryScan: Sendable {
             try checkVisibility()
             switch batch {
             case .assets(_, let items):
-                let fallbackUs = nowEpochMicros()
-                let mapped = items.map { $0.toLocalScannedAsset(firstSeenFallbackUs: fallbackUs) }
+                let mapped = items.map { $0.toLocalScannedAsset() }
                 _ = try store.applyAssetBatch(ticket: ticket, assets: mapped)
                 try await onBatch(items)
             case .albumBegin(_, let album):
@@ -222,27 +218,10 @@ private extension EnteDeviceMedia.PlaybackStyle {
 }
 
 private extension DeviceAsset {
-    func toLocalScannedAsset(firstSeenFallbackUs: Int64) -> ScannedAsset {
+    func toLocalScannedAsset() -> ScannedAsset {
         let captureUs = dateToEpochMicros(creationDate)
         let modifiedUs = dateToEpochMicros(modificationDate)
         let addedUs = dateToEpochMicros(addedDate)
-
-        let captureSource: CaptureTimeSource = captureUs != nil ? .osCapture : .none
-        let displayUs: Int64
-        let displaySource: DisplayTimeSource
-        if let captureUs {
-            displayUs = captureUs
-            displaySource = .capture
-        } else if let modifiedUs {
-            displayUs = modifiedUs
-            displaySource = .modified
-        } else if let addedUs {
-            displayUs = addedUs
-            displaySource = .added
-        } else {
-            displayUs = firstSeenFallbackUs
-            displaySource = .firstSeen
-        }
 
         let durationMs: Int64? =
             durationSeconds > 0 ? Int64((durationSeconds * 1_000.0).rounded()) : nil
@@ -258,9 +237,6 @@ private extension DeviceAsset {
             isFavorite: isFavorite,
             isDrm: false,
             captureTimeUs: captureUs,
-            captureTimeSource: captureSource,
-            displayTimeUs: displayUs,
-            displayTimeSource: displaySource,
             modifiedAtUs: modifiedUs,
             addedAtUs: addedUs,
             pixelW: pixelWidth > 0 ? Int32(pixelWidth) : nil,
