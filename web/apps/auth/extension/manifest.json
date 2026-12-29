@@ -3,7 +3,7 @@
     "name": "Ente Auth",
     "version": "0.1.0",
     "description": "View and copy your Ente Auth codes.",
-    "minimum_chrome_version": "127",
+    "minimum_chrome_version": "140",
     "incognito": "spanning",
     "permissions": ["storage"],
     "action": {

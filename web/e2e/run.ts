@@ -51,8 +51,11 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     });
 }
 
+const builds = [...appServersFor(selected)];
+if (selected.includes("auth")) builds.push("auth-extension");
+
 const commands: [string, string[]][] = [
-    ...appServersFor(selected).map((name): [string, string[]] => [
+    ...builds.map((name): [string, string[]] => [
         process.execPath,
         name === "space"
             ? ["e2e/build-space.ts"]

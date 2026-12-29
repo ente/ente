@@ -128,6 +128,7 @@ test("web E2E follows its apps, backend, and Rust dependencies", (t) => {
         "web/e2e/playwright.config.ts",
         "server/pkg/api/file.go",
         "rust/crates/test-support/src/bin/with-museum.rs",
+        "rust/bindings/wasm/auth/src/lib.rs",
         "rust/bindings/wasm/prelogin/src/lib.rs",
         "rust/bindings/wasm/locker/src/lib.rs",
         "rust/bindings/wasm/photos/src/lib.rs",
