@@ -357,7 +357,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
       }
       return false;
     }
-    if (email.trim() == widget.config.getEmail()) {
+    if (email.trim().toLowerCase() == widget.config.getEmail()) {
       if (mounted) {
         await showAlertBottomSheet(
           context,
