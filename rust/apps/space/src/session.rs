@@ -113,6 +113,18 @@ pub(crate) struct CacheRevisions {
     pub(crate) own_avatar: u64,
 }
 
+impl CacheRevisions {
+    pub(crate) fn is_post_evicted(&self, post: i64, author: &str, since: u64) -> bool {
+        self.evicted_posts
+            .get(&post)
+            .is_some_and(|&evicted| evicted > since)
+            || self
+                .evicted_authors
+                .get(author)
+                .is_some_and(|&evicted| evicted > since)
+    }
+}
+
 pub struct SpaceSession {
     ctx: AccountSpaceCtx,
     login: Login,

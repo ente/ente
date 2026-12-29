@@ -107,10 +107,7 @@ impl SpaceSession {
         let mut friends = Vec::with_capacity(fetched.friends.len());
         for entry in fetched.friends {
             let (unread, last) = match entry.chat {
-                Some(chat) => (
-                    !chat.unread_activities.is_empty(),
-                    last_message(chat.latest_activity)?,
-                ),
+                Some(chat) => (chat.has_unread(), last_message(chat.latest_activity)?),
                 None => (false, None),
             };
             friends.push(Friend {
@@ -179,7 +176,31 @@ impl SpaceSession {
         let relationship = self
             .call(self.ctx().request_friend_by_username(&own, username))
             .await?;
-        Ok(if relationship.is_friend() {
+        let is_friend = relationship.is_friend();
+        let mut revs = self.cache_edits();
+        revs.people += 1;
+        if is_friend
+            && let Some(mut people) = self.store().get::<People>(PEOPLE)
+            && let Some(pos) = people
+                .requests
+                .iter()
+                .position(|entry| entry.person.username.eq_ignore_ascii_case(username))
+        {
+            let accepted = people.requests.remove(pos);
+            if !people
+                .friends
+                .iter()
+                .any(|entry| entry.person.id == accepted.person.id)
+            {
+                people.friends.push(Friend {
+                    person: accepted.person,
+                    unread: false,
+                    last: None,
+                });
+            }
+            self.store().put(PEOPLE, &people);
+        }
+        Ok(if is_friend {
             FriendState::Friends
         } else {
             FriendState::Requested
@@ -190,13 +211,40 @@ impl SpaceSession {
         let own = self.own_id().await?;
         self.call(self.ctx().confirm_friend_request(&own, request))
             .await?;
+        let mut revs = self.cache_edits();
+        revs.people += 1;
+        if let Some(mut people) = self.store().get::<People>(PEOPLE)
+            && let Some(pos) = people.requests.iter().position(|entry| entry.id == request)
+        {
+            let accepted = people.requests.remove(pos);
+            if !people
+                .friends
+                .iter()
+                .any(|entry| entry.person.id == accepted.person.id)
+            {
+                people.friends.push(Friend {
+                    person: accepted.person,
+                    unread: false,
+                    last: None,
+                });
+            }
+            self.store().put(PEOPLE, &people);
+        }
         Ok(())
     }
 
     pub async fn remove_request(&self, request: i64) -> SessionResult<()> {
         let own = self.own_id().await?;
         self.call(self.ctx().delete_friend_request(&own, request))
-            .await
+            .await?;
+        let mut revs = self.cache_edits();
+        revs.people += 1;
+        if let Some(mut people) = self.store().get::<People>(PEOPLE) {
+            people.requests.retain(|entry| entry.id != request);
+            people.sent.retain(|entry| entry.id != request);
+            self.store().put(PEOPLE, &people);
+        }
+        Ok(())
     }
 
     pub async fn unfriend(&self, friend: &str) -> SessionResult<()> {

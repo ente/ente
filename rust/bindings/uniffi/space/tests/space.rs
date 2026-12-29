@@ -248,11 +248,18 @@ async fn share(museum: &Museum) -> TestResult {
     );
     let sent = a.people().await?.sent.remove(0);
     a.remove_request(sent.id).await?;
+    assert!(a.cached_people().unwrap().sent.is_empty());
     assert!(b.people().await?.requests.is_empty());
     a.add_friend("blue_heron".into()).await?;
     let request = b.people().await?.requests.remove(0);
     assert_eq!(request.person.id, a_id);
     b.accept_request(request.id).await?;
+    let cached_b = b.cached_people().unwrap();
+    assert!(cached_b.requests.is_empty());
+    assert_eq!(cached_b.friends[0].person.id, a_id);
+    let restored_b = device.restore(&heron)?.unwrap().cached_people().unwrap();
+    assert!(restored_b.requests.is_empty());
+    assert_eq!(restored_b.friends[0].person.id, a_id);
     let people = a.people().await?;
     assert_eq!(people.friends[0].person.id, b_id);
     assert_eq!(
@@ -343,8 +350,10 @@ async fn share(museum: &Museum) -> TestResult {
             .as_deref(),
         Some("👍")
     );
+    let b_people = b.people().await?;
+    assert!(!b_people.friends[0].unread);
     assert_eq!(
-        b.people().await?.friends[0]
+        b_people.friends[0]
             .last
             .as_ref()
             .and_then(|last| last.reaction.as_deref()),

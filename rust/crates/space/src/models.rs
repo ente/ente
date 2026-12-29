@@ -309,6 +309,25 @@ pub struct ConversationChatSummary {
     pub unread_activities: Vec<MessageActivity>,
 }
 
+impl ConversationChatSummary {
+    pub fn unread_count(&self) -> usize {
+        if matches!(
+            self.unread_activities.as_slice(),
+            [only] if only.kind == crate::client::MESSAGE_KIND_POKE
+        ) {
+            return 0;
+        }
+        self.unread_activities
+            .iter()
+            .filter(|activity| activity.activity_type != "message_like")
+            .count()
+    }
+
+    pub fn has_unread(&self) -> bool {
+        self.unread_count() > 0
+    }
+}
+
 pub struct Conversations {
     pub friends: Vec<SpaceFriend>,
     pub chat_summaries: BTreeMap<String, ConversationChatSummary>,
@@ -450,5 +469,40 @@ mod tests {
         assert!(!content(&[Some(1)]).matches_upload_positions(2));
         assert!(!content(&[Some(1), Some(2)]).matches_upload_positions(2));
         assert!(!content(&[None, Some(2)]).matches_upload_positions(2));
+    }
+
+    #[test]
+    fn conversation_unread_count_excludes_reactions_and_lone_poke() {
+        let activity = |activity_type: &str, kind: &str| MessageActivity {
+            id: "id".into(),
+            activity_type: activity_type.into(),
+            kind: kind.into(),
+            created_at: "2026-08-01T00:00:00Z".into(),
+            outgoing: false,
+            message_id: None,
+            content: Ok(None),
+            reaction: Ok(None),
+            post_id: None,
+            post_space_id: None,
+        };
+        let summary = |unread_activities: Vec<MessageActivity>| ConversationChatSummary {
+            latest_activity: activity("message", "regular"),
+            unread_activities,
+        };
+
+        let only_like = summary(vec![activity("message_like", "regular")]);
+        assert_eq!(only_like.unread_count(), 0);
+        assert!(!only_like.has_unread());
+
+        let lone_poke = summary(vec![activity("message", "poke")]);
+        assert_eq!(lone_poke.unread_count(), 0);
+        assert!(!lone_poke.has_unread());
+
+        let like_and_message = summary(vec![
+            activity("message_like", "regular"),
+            activity("message", "regular"),
+        ]);
+        assert_eq!(like_and_message.unread_count(), 1);
+        assert!(like_and_message.has_unread());
     }
 }
