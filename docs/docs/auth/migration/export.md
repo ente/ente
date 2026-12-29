@@ -84,7 +84,7 @@ The export asks for a password and writes a dated encrypted backup. Learn more i
 
 ## Local backups
 
-Ente Auth supports continuous on-device local backups to protect your codes even when offline. This feature creates encrypted backups on your device automatically.
+Ente Auth supports continuous on-device local backups. This feature creates encrypted backups on your device automatically, with or without an account.
 
 **How it works:**
 
@@ -93,7 +93,7 @@ Ente Auth supports continuous on-device local backups to protect your codes even
 - **Custom backup location:** Choose where to store your backups on your device.
 - **Backup retention:** The app keeps up to 5 most recent backups and automatically removes older ones.
 
-If you use Ente Auth in offline mode, encrypted exports and local backups are the supported recovery path. Device transfers and OS backups should not be treated as a backup for offline codes. Store the backup or export file in a separate location you can access after a reset or device change. Learn more about [using offline mode safely](/auth/features/offline-mode).
+If you use Ente Auth without an account, encrypted exports and local backups are the supported recovery path. Device transfers and OS backups should not be treated as a backup for these codes. Store the backup or export file in a separate location you can access after a reset or device change. Learn more about [using Ente Auth without an account](/auth/features/offline-mode).
 
 **Setting up local backups:**
 

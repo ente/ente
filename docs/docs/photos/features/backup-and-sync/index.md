@@ -82,7 +82,7 @@ On some Android versions, newly downloaded apps activate a mode called "Optimize
 
 On Android versions 15 and later, if an app is in private space and the private space is locked, Android doesn't allow the app to run any background processes. As a result, background sync will not work.
 
-![Unrestricted / Optimize battery usage option highlighted on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-android-battery-background-usage-callout.png){width=320px}
+![Allow background usage toggle highlighted in Android app battery usage settings for Ente Photos](https://docs-assets.ente.com/screenshots/phone-android-battery-background-usage-callout.png){width=320px}
 
 ### Desktop
 

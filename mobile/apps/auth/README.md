@@ -1,6 +1,6 @@
 # Ente Auth
 
-Ente's 2FA app. An end-to-end encrypted, cross platform and free app for storing your 2FA codes with cloud backups. Works offline. You can even use it without signing up for an account if you don't want the cloud backups or multi-device sync.
+Ente's 2FA app. An end-to-end encrypted, cross platform and free app for storing your 2FA codes. You don't need an account to use it: sign up only if you want cloud backups and multi-device sync. Codes are generated on your device, so it also works without internet.
 
 ![App Screenshots](./docs/assets/screenshots.png)
 
