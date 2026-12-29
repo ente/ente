@@ -43,7 +43,7 @@ impl SpaceSession {
                     .list_message_thread(&own, friend, before, Some(PAGE)),
             )
             .await?;
-        let quoted = self.quoted_photos(&own, &page.items).await;
+        let quoted = self.quoted_photos(&own, &page.items).await?;
         Ok(Messages {
             messages: page
                 .items
@@ -91,19 +91,22 @@ impl SpaceSession {
     async fn sent(&self, own: &str, message: ente_space::Message) -> SessionResult<Message> {
         let quoted = self
             .quoted_photos(own, std::slice::from_ref(&message))
-            .await;
+            .await?;
         open(own, message, &quoted)?.ok_or(SessionError::Failed)
     }
 
-    async fn quoted_photos(&self, own: &str, messages: &[ente_space::Message]) -> QuotedPhotos {
-        self.ctx()
-            .resolve_quoted_post_photos(
-                own,
-                messages,
-                |post| self.saved_photos(post),
-                |post, photos| self.save_photos(post, photos),
-            )
-            .await
+    async fn quoted_photos(
+        &self,
+        own: &str,
+        messages: &[ente_space::Message],
+    ) -> SessionResult<QuotedPhotos> {
+        self.call(self.ctx().resolve_quoted_post_photos(
+            own,
+            messages,
+            |post| self.saved_photos(post),
+            |post, photos| self.save_photos(post, photos),
+        ))
+        .await
     }
 }
 

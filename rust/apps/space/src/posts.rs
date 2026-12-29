@@ -10,7 +10,9 @@ use ente_space::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Person, SessionError, SessionResult, SpaceSession, pictures::photo_id, session::millis,
+    Person, SessionError, SessionResult, SpaceSession,
+    pictures::photo_id,
+    session::{CacheRevisions, millis},
 };
 
 const FEED: &str = "feed/1";
@@ -114,6 +116,7 @@ impl SpaceSession {
     pub async fn feed(&self, cursor: Option<String>) -> SessionResult<Feed> {
         let own = self.own_id().await?;
         let first = cursor.is_none();
+        let edits = self.cache_edits().feed;
         let page = self.call(self.ctx().list_feed(&own, cursor, None)).await?;
         let seen = self.newest_seen();
         let mut posts = Vec::with_capacity(page.items.len());
@@ -124,10 +127,13 @@ impl SpaceSession {
             posts.push(post);
         }
         if first {
-            self.store().put(FEED, &posts);
-            if seen.is_none() {
-                let newest = posts.first().map_or(0, |post| post.created_at_ms);
-                self.store().put(NEWEST_SEEN, &newest);
+            let revs = self.cache_edits();
+            if revs.feed == edits {
+                self.store().put(FEED, &posts);
+                if seen.is_none() {
+                    let newest = posts.first().map_or(0, |post| post.created_at_ms);
+                    self.store().put(NEWEST_SEEN, &newest);
+                }
             }
         }
         Ok(Feed {
@@ -143,7 +149,7 @@ impl SpaceSession {
     pub async fn own_posts(&self, cursor: Option<String>) -> SessionResult<Feed> {
         let own = self.own_id().await?;
         let first = cursor.is_none();
-        let edits = *self.own_posts_edits();
+        let edits = self.cache_edits().own_posts;
         let page = self
             .call(self.ctx().list_posts(&own, Some(&own), cursor, None))
             .await?;
@@ -153,8 +159,8 @@ impl SpaceSession {
             .map(|post| self.opened(post))
             .collect::<SessionResult<Vec<_>>>()?;
         if first {
-            let latest = self.own_posts_edits();
-            if *latest == edits {
+            let revs = self.cache_edits();
+            if revs.own_posts == edits {
                 self.store().put(OWN_POSTS, &posts);
             }
         }
@@ -166,10 +172,17 @@ impl SpaceSession {
 
     pub async fn post(&self, author: &str, post: i64) -> SessionResult<Post> {
         let own = self.own_id().await?;
-        self.opened(
-            self.call(self.ctx().get_post(author, post, Some(&own)))
-                .await?,
-        )
+        match self
+            .call(self.ctx().get_post(author, post, Some(&own)))
+            .await
+        {
+            Ok(loaded) => self.opened(loaded),
+            Err(SessionError::NotFound) => {
+                self.remove_cached_post(post);
+                Err(SessionError::NotFound)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub async fn like(&self, author: &str, post: i64, like: bool) -> SessionResult<()> {
@@ -195,19 +208,18 @@ impl SpaceSession {
             .iter()
             .map(NewPhoto::video)
             .collect::<SessionResult<Vec<_>>>()?;
-        let mut publish_photos = Vec::with_capacity(photos.len());
-        for (photo, video) in photos.iter().zip(videos) {
+        let publish_photos = photos.iter().zip(videos).map(|(photo, video)| {
             let video = match video {
                 Some((file, duration_ms)) => {
                     let mut bytes = Vec::new();
                     file.take(MAX_SPACE_POST_PLAINTEXT_BYTES as u64 + 1)
                         .read_to_end(&mut bytes)
-                        .map_err(|_| SessionError::Invalid)?;
+                        .map_err(|_| ente_space::Error::InvalidInput("video read failed".into()))?;
                     Some(PostVideoInput { bytes, duration_ms })
                 }
                 None => None,
             };
-            publish_photos.push(PublishPhoto {
+            Ok(PublishPhoto {
                 bytes: photo.bytes.clone(),
                 options: PostPhotoAssetOptions {
                     width: Some(photo.width),
@@ -216,13 +228,13 @@ impl SpaceSession {
                     ..Default::default()
                 },
                 video,
-            });
-        }
+            })
+        });
         let own = self.own_id().await?;
         let post = self
             .call(
                 self.ctx()
-                    .publish_post(&own, publish_photos.into_iter(), caption, Some(request)),
+                    .publish_post(&own, publish_photos, caption, Some(request)),
             )
             .await?;
         let post = self.opened(post)?;
@@ -231,10 +243,12 @@ impl SpaceSession {
                 .put_picture(&published.picture, &uploaded.bytes);
         }
         // A retried `request` can return an older, already-cached post.
-        self.edit_own_posts(|saved| {
-            saved.retain(|other| other.id != post.id);
-            let newer = saved.partition_point(|other| other.created_at_ms > post.created_at_ms);
-            saved.insert(newer, post.clone());
+        let mut revs = self.cache_edits();
+        Self::edit_row(self.store(), &mut revs.own_posts, OWN_POSTS, |saved| {
+            insert_newest(saved, post.clone());
+        });
+        Self::edit_row(self.store(), &mut revs.feed, FEED, |saved| {
+            insert_newest(saved, post.clone());
         });
         Ok(post)
     }
@@ -242,21 +256,52 @@ impl SpaceSession {
     pub async fn delete_post(&self, post: i64) -> SessionResult<()> {
         let own = self.own_id().await?;
         self.call(self.ctx().delete_post(&own, post)).await?;
-        self.save_photos(post, &[]);
-        self.edit_own_posts(|saved| saved.retain(|other| other.id != post));
+        self.remove_cached_post(post);
         Ok(())
+    }
+
+    pub(crate) fn remove_author_from_feed(&self, revs: &mut CacheRevisions, author: &str) {
+        let removed_ids: Vec<i64> = self
+            .store()
+            .get::<Vec<Post>>(FEED)
+            .into_iter()
+            .flatten()
+            .filter(|post| post.author.id == author)
+            .map(|post| post.id)
+            .collect();
+        for post_id in removed_ids {
+            self.clear_photos(post_id);
+        }
+        Self::edit_row(self.store(), &mut revs.feed, FEED, |saved| {
+            saved.retain(|post| post.author.id != author);
+        });
+    }
+
+    fn remove_cached_post(&self, post: i64) {
+        self.clear_photos(post);
+        let mut revs = self.cache_edits();
+        Self::edit_row(self.store(), &mut revs.own_posts, OWN_POSTS, |saved| {
+            saved.retain(|other| other.id != post);
+        });
+        Self::edit_row(self.store(), &mut revs.feed, FEED, |saved| {
+            saved.retain(|other| other.id != post);
+        });
     }
 
     fn newest_seen(&self) -> Option<i64> {
         self.store().get(NEWEST_SEEN)
     }
 
-    fn edit_own_posts(&self, edit: impl FnOnce(&mut Vec<Post>)) {
-        let mut edits = self.own_posts_edits();
-        *edits += 1;
-        if let Some(mut posts) = self.store().get(OWN_POSTS) {
+    fn edit_row(
+        store: &crate::store::SpaceStore,
+        rev: &mut u64,
+        row: &str,
+        edit: impl FnOnce(&mut Vec<Post>),
+    ) {
+        *rev += 1;
+        if let Some(mut posts) = store.get(row) {
             edit(&mut posts);
-            self.store().put(OWN_POSTS, &posts);
+            store.put(row, &posts);
         }
     }
 
@@ -288,4 +333,10 @@ impl SpaceSession {
             readable,
         })
     }
+}
+
+fn insert_newest(saved: &mut Vec<Post>, post: Post) {
+    saved.retain(|other| other.id != post.id);
+    let newer = saved.partition_point(|other| other.created_at_ms > post.created_at_ms);
+    saved.insert(newer, post);
 }

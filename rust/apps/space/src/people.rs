@@ -88,6 +88,7 @@ impl SpaceSession {
 
     pub async fn people(&self) -> SessionResult<People> {
         let own = self.own_id().await?;
+        let edits = self.cache_edits().people;
         let fetched = self.call(self.ctx().list_people(&own)).await?;
         let mut friends = Vec::with_capacity(fetched.friends.len());
         for entry in fetched.friends {
@@ -125,7 +126,10 @@ impl SpaceSession {
             requests,
             sent,
         };
-        self.store().put(PEOPLE, &people);
+        let revs = self.cache_edits();
+        if revs.people == edits {
+            self.store().put(PEOPLE, &people);
+        }
         Ok(people)
     }
 
@@ -156,7 +160,16 @@ impl SpaceSession {
 
     pub async fn unfriend(&self, friend: &str) -> SessionResult<()> {
         let own = self.own_id().await?;
-        self.call(self.ctx().unfriend_by_space(&own, friend)).await
+        self.call(self.ctx().unfriend_by_space(&own, friend))
+            .await?;
+        let mut revs = self.cache_edits();
+        revs.people += 1;
+        if let Some(mut people) = self.store().get::<People>(PEOPLE) {
+            people.friends.retain(|entry| entry.person.id != friend);
+            self.store().put(PEOPLE, &people);
+        }
+        self.remove_author_from_feed(&mut revs, friend);
+        Ok(())
     }
 
     pub async fn mark_read(&self, friend: &str) -> SessionResult<()> {

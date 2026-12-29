@@ -68,6 +68,10 @@ impl SpaceStore {
         }
     }
 
+    pub(crate) fn remove_picture(&self, id: &str) {
+        let _ = absent(fs::remove_file(self.picture_path(id)));
+    }
+
     pub(crate) fn picture(&self, id: &str) -> Option<Vec<u8>> {
         let sealed = fs::read(self.picture_path(id)).ok()?;
         let mut bytes = self.unseal(&picture_context(id), &sealed)?;
@@ -324,5 +328,17 @@ mod tests {
         fs::write(store.row_path("other"), &row).expect("copy row");
         assert!(store.picture("one").is_none());
         assert!(store.get::<String>("other").is_none());
+    }
+
+    #[test]
+    fn removing_pictures_deletes_cached_entries() {
+        let root = tempfile::tempdir().expect("root");
+        let login = Uuid::new_v4();
+        let store = SpaceStore::open(root.path(), login, &Key::generate()).expect("open");
+        store.put_picture("one", b"bytes");
+        assert_eq!(store.picture("one").as_deref(), Some(&b"bytes"[..]));
+        store.remove_picture("one");
+        store.remove_picture("one");
+        assert!(store.picture("one").is_none());
     }
 }

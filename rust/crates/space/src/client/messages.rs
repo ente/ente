@@ -40,7 +40,7 @@ impl AccountSpaceCtx {
         messages: &[Message],
         cached: F,
         on_fetched: S,
-    ) -> BTreeMap<i64, Vec<PostPhoto>>
+    ) -> Result<BTreeMap<i64, Vec<PostPhoto>>>
     where
         F: Fn(i64) -> Option<Vec<PostPhoto>>,
         S: Fn(i64, &[PostPhoto]),
@@ -57,25 +57,37 @@ impl AccountSpaceCtx {
         let fetches = posts.into_iter().map(|(post, author)| async move {
             let photos = match cached(post) {
                 Some(photos) => photos,
-                None => match self
-                    .get_post(&author, post, Some(viewer))
-                    .await
-                    .ok()
-                    .and_then(|fetched| fetched.content.ok())
-                {
-                    Some(content) => {
-                        on_fetched(post, &content.photos);
-                        content.photos
+                None => match self.get_post(&author, post, Some(viewer)).await {
+                    Ok(fetched) => match fetched.content {
+                        Ok(content) => {
+                            on_fetched(post, &content.photos);
+                            content.photos
+                        }
+                        Err(_) => Vec::new(),
+                    },
+                    Err(Error::SessionUnauthorized) => return Err(Error::SessionUnauthorized),
+                    Err(Error::Http(err)) if err.status_code() == Some(401) => {
+                        return Err(Error::Http(err));
                     }
-                    None => Vec::new(),
+                    Err(Error::ProfileNotFound | Error::NotShared) => {
+                        on_fetched(post, &[]);
+                        Vec::new()
+                    }
+                    Err(Error::Http(err)) if matches!(err.status_code(), Some(403 | 404)) => {
+                        on_fetched(post, &[]);
+                        Vec::new()
+                    }
+                    Err(_) => Vec::new(),
                 },
             };
-            (post, photos)
+            Ok((post, photos))
         });
         stream::iter(fetches)
             .buffer_unordered(QUOTED_POSTS_AT_ONCE)
-            .collect()
+            .collect::<Vec<_>>()
             .await
+            .into_iter()
+            .collect()
     }
     pub async fn list_conversations(&self, space_id: &str) -> Result<Conversations> {
         let path = format!("/spaces/{space_id}/conversations");
@@ -609,5 +621,93 @@ impl AccountSpaceCtx {
             reply_message_id: reply_message_id.map(ToOwned::to_owned),
             notification_kind,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::client::test_support::test_account_ctx;
+
+    fn quoted_message(post_id: i64) -> Message {
+        Message {
+            message_id: format!("msg-{post_id}"),
+            kind: MESSAGE_KIND_POST_REPLY.into(),
+            sender_space_id: "viewer".into(),
+            recipient_space_id: "author".into(),
+            content: Ok(Some(MessageContent {
+                text: "hi".into(),
+                reply_object_key: None,
+            })),
+            reply_post_id: Some(post_id),
+            reply_message_id: None,
+            liked: false,
+            viewer_liked: false,
+            created_at: "2026-08-01T00:00:00Z".into(),
+            updated_at: "2026-08-01T00:00:00Z".into(),
+            reaction: Ok(None),
+        }
+    }
+
+    #[tokio::test]
+    async fn quoted_post_resolution_propagates_auth_and_clears_only_authoritative_misses() {
+        let mut server = mockito::Server::new_async().await;
+        let ctx = test_account_ctx(&server.url());
+        let unauthorized = server
+            .mock("GET", "/spaces/author/posts/1")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(401)
+            .create_async()
+            .await;
+        let saved = RefCell::new(Vec::new());
+        let result = ctx
+            .resolve_quoted_post_photos(
+                "viewer",
+                &[quoted_message(1)],
+                |_| None,
+                |post, photos| saved.borrow_mut().push((post, photos.len())),
+            )
+            .await;
+        assert!(matches!(result, Err(Error::Http(err)) if err.status_code() == Some(401)));
+        assert!(saved.borrow().is_empty());
+        unauthorized.assert_async().await;
+
+        let missing = server
+            .mock("GET", "/spaces/author/posts/2")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(404)
+            .create_async()
+            .await;
+        let transient = server
+            .mock("GET", "/spaces/author/posts/3")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(500)
+            .create_async()
+            .await;
+        let resolved = ctx
+            .resolve_quoted_post_photos(
+                "viewer",
+                &[quoted_message(2), quoted_message(3)],
+                |_| None,
+                |post, photos| saved.borrow_mut().push((post, photos.len())),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resolved[&2].len(), 0);
+        assert_eq!(resolved[&3].len(), 0);
+        assert_eq!(*saved.borrow(), vec![(2, 0)]);
+        missing.assert_async().await;
+        transient.assert_async().await;
     }
 }

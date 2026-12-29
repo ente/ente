@@ -285,17 +285,13 @@ impl SpaceLogin {
         self.0.username_available(&username).await
     }
 
-    pub async fn create_space(&self, username: String, name: String) -> Result<Person, SpaceError> {
-        self.0.create_space(&username, &name).await
-    }
-
-    pub async fn update_profile(
+    pub async fn save_profile(
         &self,
         name: String,
         username: String,
         avatar: AvatarChange,
     ) -> Result<Person, SpaceError> {
-        self.0.update_profile(&name, &username, avatar).await
+        self.0.save_profile(&name, &username, avatar).await
     }
 
     pub async fn feed(&self, cursor: Option<String>) -> Result<Feed, SpaceError> {

@@ -112,6 +112,20 @@ impl AccountSpaceCtx {
         post_id: i64,
         cursor: Option<&str>,
     ) -> Result<CommentPage> {
+        let key = self
+            .comment_post_key(viewer, post_space_id, post_id)
+            .await?;
+        self.list_comments_with_key(viewer, post_id, &key, cursor)
+            .await
+    }
+
+    async fn list_comments_with_key(
+        &self,
+        viewer: &str,
+        post_id: i64,
+        key: &[u8],
+        cursor: Option<&str>,
+    ) -> Result<CommentPage> {
         let path = format!(
             "/spaces/{}/discussions/{post_id}/comments",
             urlencoding::encode(viewer)
@@ -134,9 +148,6 @@ impl AccountSpaceCtx {
             .filter_map(|comment| comment.author.as_ref())
             .collect();
         self.reload_friend_shares_missing(viewer, &authors).await?;
-        let key = self
-            .comment_post_key(viewer, post_space_id, post_id)
-            .await?;
         let mut items = Vec::new();
         for comment in page.items {
             let deleted = comment.cipher.is_empty() || comment.author.is_none();
@@ -149,7 +160,7 @@ impl AccountSpaceCtx {
                     reply_to_id: comment.reply_to_id.clone(),
                     text: String::new(),
                 };
-                retain_content_error(decrypt_contribution(&key, &comment.cipher, &expected))?.ok()
+                retain_content_error(decrypt_contribution(key, &comment.cipher, &expected))?.ok()
             } else {
                 None
             };
@@ -164,7 +175,7 @@ impl AccountSpaceCtx {
                     text: String::new(),
                 };
                 if let Ok(emoji) =
-                    retain_content_error(decrypt_contribution(&key, &reaction.cipher, &expected))?
+                    retain_content_error(decrypt_contribution(key, &reaction.cipher, &expected))?
                 {
                     let profile =
                         retain_content_error(self.decrypt_actor_profile(&reaction.actor).await)?;
@@ -206,11 +217,14 @@ impl AccountSpaceCtx {
         post_space_id: &str,
         post_id: i64,
     ) -> Result<Vec<Comment>> {
+        let key = self
+            .comment_post_key(viewer, post_space_id, post_id)
+            .await?;
         let mut comments = Vec::new();
         let mut cursor: Option<String> = None;
         loop {
             let page = self
-                .list_comments(viewer, post_space_id, post_id, cursor.as_deref())
+                .list_comments_with_key(viewer, post_id, &key, cursor.as_deref())
                 .await?;
             comments.extend(page.items);
             if page.next_cursor.is_empty() {
@@ -598,5 +612,125 @@ mod tests {
         assert!(decrypt_contribution(&key, &cipher, &payload).is_err());
         assert!(validate_contribution("reaction", "hello").is_err());
         assert!(validate_contribution("comment", " ").is_err());
+    }
+
+    #[tokio::test]
+    async fn list_all_comments_fetches_post_key_once_across_pages() {
+        use crate::client::test_support::{
+            owned_space_response, test_account_ctx_with_space_root_key,
+        };
+        use serde_json::json;
+
+        let mut server = mockito::Server::new_async().await;
+        let root_key = generate_key();
+        let space_key = generate_key();
+        let post_key = generate_key();
+        let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+        let owned = server
+            .mock("GET", "/account/space")
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key,
+                &space_key,
+                "space_owner_main",
+                "owner",
+                1,
+            ))
+            .create_async()
+            .await;
+        let post_fetch = server
+            .mock("GET", "/spaces/space_owner_main/posts/42")
+            .match_query(Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "space_owner_main".into(),
+            ))
+            .expect(1)
+            .with_status(200)
+            .with_body(
+                json!({
+                    "postId": 42,
+                    "spaceId": "space_owner_main",
+                    "spaceSlug": "owner",
+                    "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                    "encryptedPostKey": b64::encode(&encrypt_secretbox_payload(&space_key, &post_key).unwrap()),
+                    "keyVersion": 1,
+                    "objects": [],
+                    "createdAt": "2026-08-01T00:00:00Z",
+                    "viewerLiked": false
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let comment_cipher = |id: &str, text: &str| {
+            encrypt_contribution(
+                &post_key,
+                &DiscussionPayload {
+                    kind: "comment".into(),
+                    post_id: 42,
+                    comment_id: id.into(),
+                    author_space_id: "space_owner_main".into(),
+                    reply_to_id: String::new(),
+                    text: text.into(),
+                },
+            )
+            .unwrap()
+        };
+        let page1 = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .match_query(Matcher::AnyOf(vec![Matcher::AllOf(vec![])]))
+            .with_status(200)
+            .with_body(
+                json!({
+                    "items": [{
+                        "commentId": "c1",
+                        "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                        "parentId": "",
+                        "replyToId": "",
+                        "cipher": comment_cipher("c1", "first"),
+                        "createdAt": "2026-08-01T00:00:00Z",
+                        "canDelete": true,
+                        "reactions": []
+                    }],
+                    "nextCursor": "page-2"
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let page2 = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .match_query(Matcher::UrlEncoded("cursor".into(), "page-2".into()))
+            .with_status(200)
+            .with_body(
+                json!({
+                    "items": [{
+                        "commentId": "c2",
+                        "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                        "parentId": "",
+                        "replyToId": "",
+                        "cipher": comment_cipher("c2", "second"),
+                        "createdAt": "2026-08-01T00:01:00Z",
+                        "canDelete": true,
+                        "reactions": []
+                    }],
+                    "nextCursor": ""
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+
+        let comments = ctx
+            .list_all_comments("space_owner_main", "space_owner_main", 42)
+            .await
+            .unwrap();
+        assert_eq!(comments.len(), 2);
+        assert_eq!(comments[0].text.as_deref(), Some("first"));
+        assert_eq!(comments[1].text.as_deref(), Some("second"));
+        owned.assert_async().await;
+        post_fetch.assert_async().await;
+        page1.assert_async().await;
+        page2.assert_async().await;
     }
 }
