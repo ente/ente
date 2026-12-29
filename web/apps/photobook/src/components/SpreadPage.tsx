@@ -174,6 +174,7 @@ function SpreadPage({
     const captionInputRef = useRef<HTMLInputElement>(null);
     const [editingCenterText, setEditingCenterText] = useState(false);
     const [centerTextDraft, setCenterTextDraft] = useState("");
+    const [coverPhotoDropped, setCoverPhotoDropped] = useState(false);
     const [textDraft, setTextDraft] = useState<{
         id: string;
         value: string;
@@ -289,6 +290,16 @@ function SpreadPage({
         <Box>
             <Box
                 data-book-page={page.id}
+                onDropCapture={
+                    centeredCover && dragSourceInfo
+                        ? () => setCoverPhotoDropped(true)
+                        : undefined
+                }
+                onMouseLeave={
+                    coverPhotoDropped
+                        ? () => setCoverPhotoDropped(false)
+                        : undefined
+                }
                 sx={{
                     position: "relative",
                     bgcolor: uiColors.paper,
@@ -700,6 +711,7 @@ function SpreadPage({
                     <CoverTitleEditor
                         title={page.coverTitle ?? ""}
                         height={pageHeight}
+                        suppressHover={coverPhotoDropped}
                         photoActive={
                             selectedPageId === page.id ||
                             !!dragSourceInfo ||

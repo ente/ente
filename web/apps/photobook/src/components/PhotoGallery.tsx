@@ -152,7 +152,7 @@ export default function PhotoGallery({
                                                 photoId: photo.id,
                                                 anchor,
                                             }),
-                                        1000,
+                                        750,
                                     );
                                 }}
                                 onPointerLeave={hidePreview}

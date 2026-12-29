@@ -54,12 +54,14 @@ export function CoverTitleEditor({
     title,
     height,
     photoActive,
+    suppressHover,
     onEdit,
     onSave,
 }: {
     title: string;
     height: number;
     photoActive: boolean;
+    suppressHover: boolean;
     onEdit: () => void;
     onSave: (value: string) => void;
 }) {
@@ -78,7 +80,6 @@ export function CoverTitleEditor({
         padding: 0,
         border: 0,
         boxSizing: "border-box",
-        pointerEvents: photoActive ? "none" : "auto",
         background: "transparent",
         color: COVER_TITLE_COLOR,
         fontFamily: getOutfitFont(),
@@ -98,6 +99,18 @@ export function CoverTitleEditor({
                 zIndex: 4,
                 pointerEvents: "none",
                 borderRadius: "inherit",
+                "& > button, & > textarea": {
+                    pointerEvents: photoActive ? "none" : "auto",
+                },
+                ...(placeholder &&
+                    suppressHover && {
+                        "@media (hover: hover)": {
+                            "&:not(:focus-within)": {
+                                opacity: 0,
+                                "& > button": { pointerEvents: "none" },
+                            },
+                        },
+                    }),
             }}
         >
             <div

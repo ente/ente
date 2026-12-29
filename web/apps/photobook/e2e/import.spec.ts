@@ -157,6 +157,42 @@ test("the front cover previews a steady full-photo shade while adding a title", 
     await expect(overlay).toHaveCSS("opacity", "1");
 });
 
+test("replacing the cover photo keeps the title hint hidden until a fresh hover", async ({
+    page,
+}) => {
+    await openThreePhotoBook(page);
+    await page.getByRole("tab", { name: "Photos" }).click();
+    const cover = page.locator('[data-spread-index="0"] [data-book-page]');
+    const overlay = cover.locator("[data-cover-title-editor]");
+    const galleryPhoto = page
+        .locator("[data-gallery-photo]")
+        .filter({
+            has: page.getByRole("img", { name: "second.png", exact: true }),
+        });
+    const photoId = await galleryPhoto.getAttribute("data-gallery-photo");
+    await galleryPhoto.dragTo(cover, { targetPosition: { x: 20, y: 20 } });
+    await expect
+        .poll(
+            async () =>
+                (await savedBook(page)).book?.pages[0]?.slots[0]?.photoId,
+        )
+        .toBe(photoId);
+    await cover.hover();
+    await expect(overlay).toHaveCSS("opacity", "0", { timeout: 2000 });
+    const add = cover.getByRole("button", { name: "Add title…" });
+    await expect(add).toHaveCSS("pointer-events", "none");
+    await add.focus();
+    await expect(overlay).toHaveCSS("opacity", "1");
+    await add.blur();
+    await galleryPhoto.hover();
+    await cover.hover();
+    await expect(overlay).toHaveCSS("opacity", "1");
+    await add.click();
+    await expect(
+        cover.getByRole("textbox", { name: "Cover title" }),
+    ).toBeFocused();
+});
+
 test("auto-laid-out pages cycle margins and restore captions after a two-page spread", async ({
     page,
 }) => {
