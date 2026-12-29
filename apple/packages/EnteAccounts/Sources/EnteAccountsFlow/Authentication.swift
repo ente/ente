@@ -28,11 +28,26 @@ public final class Authentication {
 
         public var passwordTooShort: Bool { password.unicodeScalars.count < minimumPasswordLength }
         public var editable: Bool { !busy && error != .restartRequired }
+        public var emailError: String? {
+            switch (step, error) {
+            case (.email, .notRegistered), (.email, .accountExists), (.email, .signupIncomplete):
+                error?.message
+            default: nil
+            }
+        }
+        public var passwordError: String? {
+            switch (step, mode, error) {
+            case (.password, _, .incorrectPassword), (.email, .login, .incorrectPassword):
+                error?.message
+            default: nil
+            }
+        }
         public var fieldError: String? {
             switch (step, error) {
-            case (.email, .notRegistered), (.email, .accountExists), (.email, .signupIncomplete),
-                (.password, .incorrectPassword), (.emailCode, .incorrectCode),
-                (.emailCode, .codeExpired), (.secondFactor(true, _), .incorrectCode):
+            case (.email, _): emailError ?? passwordError
+            case (.password, _): passwordError
+            case (.emailCode, .incorrectCode), (.emailCode, .codeExpired),
+                (.secondFactor(true, _), .incorrectCode):
                 error?.message
             default: nil
             }
@@ -44,7 +59,10 @@ public final class Authentication {
     public let allowsSignup: Bool
     public private(set) var resumedID: String?
     public private(set) var state: State
-    private let flow: RustAuthentication
+    private let store: LoginStore
+    private var flow: RustAuthentication
+    private var startedEmail: String?
+    private var pendingPassword: String?
     private let server: String?
     private let finish: (Authentication) -> Void
     private var task: Task<Void, Never>?
@@ -53,6 +71,7 @@ public final class Authentication {
         store: LoginStore, server: String?, allowsSignup: Bool, mode: Mode = .login,
         email: String = "", finish: @escaping (Authentication) -> Void
     ) {
+        self.store = store
         self.flow = store.authFlow()
         self.server = server
         self.finish = finish
@@ -81,7 +100,7 @@ public final class Authentication {
             let parts = email.split(separator: "@", omittingEmptySubsequences: false)
             return parts.count == 2 && parts.allSatisfy { !$0.isEmpty }
                 && !email.contains(where: \.isWhitespace)
-                && (mode == .login || state.agreedToTerms)
+                && (mode == .login ? !state.password.isEmpty : state.agreedToTerms)
         case .password: return !state.password.isEmpty
         case .emailCode: return state.code.count == 6
         case .secondFactor(let authenticator, _): return !authenticator || state.code.count == 6
@@ -92,7 +111,13 @@ public final class Authentication {
     }
 
     public func updateEmail(_ value: String) {
-        if state.step == .email { edit { $0.email = value } }
+        guard state.editable, state.step == .email else { return }
+        if startedEmail != nil,
+            value.trimmingCharacters(in: .whitespacesAndNewlines) != startedEmail
+        {
+            resetFlow()
+        }
+        edit { $0.email = value }
     }
     public func updatePassword(_ value: String) { edit { $0.password = value } }
     public func agreeToTerms(_ value: Bool) { edit { $0.agreedToTerms = value } }
@@ -100,6 +125,7 @@ public final class Authentication {
 
     public func switchMode() {
         guard allowsSignup, state.editable, state.step == .email else { return }
+        resetFlow()
         state = State(mode: mode == .login ? .signup : .login, email: state.email)
     }
 
@@ -111,6 +137,7 @@ public final class Authentication {
 
     public func resume(_ mode: Mode, id: String, email: String) {
         guard state.editable, state.step == .email else { return }
+        if startedEmail != nil || pendingPassword != nil { resetFlow() }
         resumedID = id
         state = State(mode: mode, step: .resume(id: id), email: email)
         submit()
@@ -118,33 +145,39 @@ public final class Authentication {
 
     public func submit() {
         guard !state.busy, canSubmit else { return }
-        let current = state
+        var current = state
         if current.step == .email {
-            state.email = current.email.trimmingCharacters(in: .whitespacesAndNewlines)
+            current.email = current.email.trimmingCharacters(in: .whitespacesAndNewlines)
+            state.email = current.email
+            if current.mode == .login {
+                submitLogin(email: current.email, password: current.password)
+                return
+            }
         }
-        send { [flow, server, state] in
-            switch state.step {
+        let snapshot = current
+        let activeFlow = flow
+        let server = server
+        send {
+            switch snapshot.step {
             case .email:
-                if state.mode == .login {
-                    return try await flow.login(email: state.email, server: server)
-                }
-                return try await flow.signup(email: state.email, server: server)
+                return try await activeFlow.signup(email: snapshot.email, server: server)
             case .resume(let id):
-                if state.mode == .login { return try await flow.reauthenticate(id: id) }
-                return try await flow.resumeSignup(id: id)
+                if snapshot.mode == .login { return try await activeFlow.reauthenticate(id: id) }
+                return try await activeFlow.resumeSignup(id: id)
             case .password, .newPassword:
-                return try await flow.submitPassword(password: state.password)
+                return try await activeFlow.submitPassword(password: snapshot.password)
             case .emailCode, .secondFactor(true, _):
-                return try await flow.submitCode(code: state.code)
-            case .secondFactor(false, _): return try await flow.pollPasskey()
-            case .retrySave: return try await flow.retrySave()
+                return try await activeFlow.submitCode(code: snapshot.code)
+            case .secondFactor(false, _): return try await activeFlow.pollPasskey()
+            case .retrySave: return try await activeFlow.retrySave()
             }
         }
     }
 
     public func checkPasskey() {
         guard state.editable, case .secondFactor(_, .some) = state.step else { return }
-        send { [flow] in try await flow.pollPasskey() }
+        let activeFlow = flow
+        send { try await activeFlow.pollPasskey() }
     }
 
     public func resendCode() {
@@ -154,9 +187,10 @@ public final class Authentication {
         next.error = nil
         next.code = ""
         state = next
+        let activeFlow = flow
         task = Task {
             do {
-                try await flow.resendCode()
+                try await activeFlow.resendCode()
                 try Task.checkCancellation()
                 var next = state
                 next.busy = false
@@ -175,6 +209,15 @@ public final class Authentication {
     public func retire() {
         task?.cancel()
         flow.cancel()
+        startedEmail = nil
+        pendingPassword = nil
+    }
+
+    private func resetFlow() {
+        flow.cancel()
+        flow = store.authFlow()
+        startedEmail = nil
+        pendingPassword = nil
     }
 
     private func edit(_ change: (inout State) -> Void) {
@@ -183,6 +226,60 @@ public final class Authentication {
         change(&next)
         next.error = nil
         state = next
+    }
+
+    private func startLogin(email: String, password: String) async throws -> AuthenticationStep? {
+        if startedEmail != nil { resetFlow() }
+        let activeFlow = flow
+        let first = try await activeFlow.login(email: email, server: server)
+        try Task.checkCancellation()
+        guard case .password = first else {
+            if case .emailCode = first { pendingPassword = password }
+            await apply(first)
+            return nil
+        }
+        startedEmail = email
+        let result = try await activeFlow.submitPassword(password: password)
+        try Task.checkCancellation()
+        return result
+    }
+
+    private func submitLogin(email: String, password: String) {
+        var next = state
+        next.busy = true
+        next.error = nil
+        state = next
+        task = Task {
+            do {
+                let reused = startedEmail == email
+                let result: AuthenticationStep
+                if !reused {
+                    guard let next = try await startLogin(email: email, password: password) else {
+                        return
+                    }
+                    result = next
+                } else {
+                    do {
+                        let activeFlow = flow
+                        let step = try await activeFlow.submitPassword(password: password)
+                        try Task.checkCancellation()
+                        result = step
+                    } catch AuthenticationError.RestartRequired {
+                        try Task.checkCancellation()
+                        guard let next = try await startLogin(email: email, password: password)
+                        else { return }
+                        result = next
+                    }
+                }
+                startedEmail = nil
+                await apply(result)
+            } catch {
+                guard !Task.isCancelled else { return }
+                if case AuthenticationError.IdentityMismatch = error { startedEmail = nil }
+                if case AuthenticationError.RestartRequired = error { startedEmail = nil }
+                fail(error)
+            }
+        }
     }
 
     private func send(_ operation: @escaping @Sendable () async throws -> AuthenticationStep) {
@@ -194,31 +291,58 @@ public final class Authentication {
             do {
                 let result = try await operation()
                 try Task.checkCancellation()
-                let step: Step
-                switch result {
-                case .emailCode: step = .emailCode
-                case .password: step = mode == .signup ? .newPassword : .password
-                case .secondFactor(let totp, let url):
-                    step = .secondFactor(
-                        authenticator: totp, passkeyURL: url.flatMap(URL.init(string:)))
-                case .waiting: throw AccountError.verificationPending
-                case .retrySave: step = .retrySave
-                case .complete:
-                    finish(self)
-                    return
-                }
-                state = State(mode: mode, step: step, email: state.email)
+                await apply(result)
             } catch {
                 guard !Task.isCancelled else { return }
-                var next = state
-                next.busy = false
-                next.error =
-                    (error as? AuthenticationError)?.accountError
-                    ?? (error as? AccountError) ?? .unavailable
-                if next.error == .incorrectCode { next.code = "" }
-                state = next
+                fail(error)
             }
         }
+    }
+
+    private func apply(_ result: AuthenticationStep) async {
+        if case .password = result, mode == .login, let savedPassword = pendingPassword {
+            pendingPassword = nil
+            do {
+                let activeFlow = flow
+                let unlocked = try await activeFlow.submitPassword(password: savedPassword)
+                try Task.checkCancellation()
+                await apply(unlocked)
+            } catch {
+                guard !Task.isCancelled else { return }
+                let accountError =
+                    (error as? AuthenticationError)?.accountError
+                    ?? (error as? AccountError) ?? .unavailable
+                state = State(mode: mode, step: .password, email: state.email, error: accountError)
+            }
+            return
+        }
+        let step: Step
+        switch result {
+        case .emailCode: step = .emailCode
+        case .password: step = mode == .signup ? .newPassword : .password
+        case .secondFactor(let totp, let url):
+            step = .secondFactor(authenticator: totp, passkeyURL: url.flatMap(URL.init(string:)))
+        case .waiting:
+            fail(AccountError.verificationPending)
+            return
+        case .retrySave: step = .retrySave
+        case .complete:
+            startedEmail = nil
+            pendingPassword = nil
+            finish(self)
+            return
+        }
+        state = State(mode: mode, step: step, email: state.email)
+    }
+
+    private func fail(_ error: Error) {
+        var next = state
+        next.busy = false
+        next.error =
+            (error as? AuthenticationError)?.accountError
+            ?? (error as? AccountError) ?? .unavailable
+        if next.error == .incorrectCode { next.code = "" }
+        state = next
     }
 }
 

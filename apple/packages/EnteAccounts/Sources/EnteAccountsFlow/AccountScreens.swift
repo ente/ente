@@ -63,6 +63,7 @@ public struct AuthenticationPage: View {
     private let authentication: Authentication
     @Environment(\.entePalette) private var palette
     @State private var resendInSeconds = 0
+    @FocusState private var passwordFocused: Bool
     private let onBack: () -> Void
     private let onClose: () -> Void
 
@@ -121,13 +122,30 @@ public struct AuthenticationPage: View {
                 text: Binding(
                     get: { authentication.state.email }, set: { authentication.updateEmail($0) }),
                 placeholder: FlowStrings.emailHint,
-                message: state.fieldError, state: state.fieldError == nil ? .normal : .error
+                message: state.emailError, state: state.emailError == nil ? .normal : .error
             )
             .textContentType(.username).keyboardType(.emailAddress)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
-            .submitLabel(.go)
-            .onSubmit(authentication.submit)
-            if authentication.mode == .signup {
+            .submitLabel(authentication.mode == .login ? .next : .go)
+            .onSubmit {
+                if authentication.mode == .login && !authentication.canSubmit {
+                    passwordFocused = true
+                } else {
+                    authentication.submit()
+                }
+            }
+            if authentication.mode == .login {
+                PasswordField(
+                    text: Binding(
+                        get: { authentication.state.password },
+                        set: { authentication.updatePassword($0) }),
+                    placeholder: FlowStrings.enterYourPasswordHint,
+                    message: state.passwordError,
+                    state: state.passwordError == nil ? .normal : .error,
+                    onSubmit: authentication.submit
+                )
+                .focused($passwordFocused)
+            } else {
                 SignupConsent(
                     agreed: Binding(
                         get: { authentication.state.agreedToTerms },
@@ -140,7 +158,7 @@ public struct AuthenticationPage: View {
                     get: { authentication.state.password },
                     set: { authentication.updatePassword($0) }),
                 placeholder: FlowStrings.enterYourPasswordHint,
-                message: state.fieldError, state: state.fieldError == nil ? .normal : .error,
+                message: state.passwordError, state: state.passwordError == nil ? .normal : .error,
                 autofocus: true, onSubmit: authentication.submit)
         case .emailCode:
             EmailVerificationFields(
@@ -220,8 +238,9 @@ public struct AuthenticationPage: View {
         case .emailCode: FlowStrings.verify
         case .secondFactor(let authenticator, _):
             authenticator ? FlowStrings.verify : FlowStrings.checkStatus
+        case .email:
+            authentication.mode == .login ? FlowStrings.logInLabel : FlowStrings.continueLabel
         case .newPassword: FlowStrings.createAccount
-        default: FlowStrings.continueLabel
         }
     }
 }

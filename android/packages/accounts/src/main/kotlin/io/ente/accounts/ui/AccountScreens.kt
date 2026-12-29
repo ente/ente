@@ -13,6 +13,8 @@ import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -49,12 +51,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
@@ -169,7 +180,7 @@ public fun AuthenticationPage(
                 if (step.authenticator) Strings.verify else Strings.checkStatus
             Authentication.Step.RetrySave -> Strings.retrySaving
             Authentication.Step.NewPassword -> Strings.createAccount
-            Authentication.Step.Email -> Strings.continueLabel
+            Authentication.Step.Email -> if (login) Strings.logIn else Strings.continueLabel
         }
     val icon =
         when (state.step) {
@@ -231,27 +242,36 @@ public fun AuthenticationPage(
             }
         },
     ) {
-        val fieldState = if (state.fieldError == null) InputState.Normal else InputState.Error
         key(state.step, state.mode) {
             when (val step = state.step) {
                 is Authentication.Step.Resume -> Text(state.email)
                 Authentication.Step.Email -> {
-                    InputField(
+                    EmailField(
                         state.email,
                         authentication::updateEmail,
-                        placeholder = Strings.emailHint,
-                        message = state.fieldError,
-                        state = fieldState,
+                        message = state.emailError,
+                        state =
+                            if (state.emailError == null) InputState.Normal else InputState.Error,
                         enabled = state.editable,
-                        keyboardOptions =
-                            KeyboardOptions(
-                                autoCorrectEnabled = false,
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Go,
-                            ),
-                        keyboardActions = KeyboardActions(onGo = { authentication.submit() }),
+                        imeAction = if (login) ImeAction.Next else ImeAction.Go,
+                        keyboardActions =
+                            if (login) KeyboardActions.Default
+                            else KeyboardActions(onGo = { authentication.submit() }),
                     )
-                    if (authentication.mode == Authentication.Mode.Signup) {
+                    if (login) {
+                        PasswordField(
+                            state.password,
+                            authentication::updatePassword,
+                            message = state.passwordError,
+                            state =
+                                if (state.passwordError == null) InputState.Normal
+                                else InputState.Error,
+                            enabled = state.editable,
+                            placeholder = Strings.passwordHint,
+                            keyboardActions = KeyboardActions(onDone = { authentication.submit() }),
+                            autofocus = false,
+                        )
+                    } else {
                         SignupConsent(
                             state.agreedToTerms,
                             authentication::agreeToTerms,
@@ -264,8 +284,10 @@ public fun AuthenticationPage(
                     PasswordField(
                         state.password,
                         authentication::updatePassword,
-                        message = state.fieldError,
-                        state = fieldState,
+                        message = state.passwordError,
+                        state =
+                            if (state.passwordError == null) InputState.Normal
+                            else InputState.Error,
                         enabled = state.editable,
                         placeholder = Strings.passwordHint,
                         keyboardActions = KeyboardActions(onDone = { authentication.submit() }),
@@ -453,6 +475,59 @@ public fun UnfinishedSignupPage(
             confirm = onDiscard,
         )
     }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun EmailField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    message: String?,
+    state: InputState,
+    enabled: Boolean,
+    imeAction: ImeAction,
+    keyboardActions: KeyboardActions,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val canAutofill by rememberUpdatedState(enabled)
+    val update by rememberUpdatedState(onValueChange)
+    val autofill = LocalAutofill.current
+    val tree = LocalAutofillTree.current
+    val node = remember {
+        AutofillNode(
+            autofillTypes = listOf(AutofillType.EmailAddress, AutofillType.Username),
+            onFill = { if (canAutofill) update(it) },
+        )
+    }
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    node.boundingBox = bounds
+    DisposableEffect(tree, node) {
+        tree += node
+        onDispose { tree.children.remove(node.id) }
+    }
+    DisposableEffect(autofill, node, focused, enabled, bounds) {
+        val requested = focused && enabled && bounds != null
+        if (requested) autofill?.requestAutofillForNode(node)
+        onDispose { if (requested) autofill?.cancelAutofillForNode(node) }
+    }
+    InputField(
+        value,
+        onValueChange,
+        Modifier.onGloballyPositioned { bounds = it.boundsInWindow() },
+        placeholder = Strings.emailHint,
+        message = message,
+        state = state,
+        enabled = enabled,
+        keyboardOptions =
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Email,
+                imeAction = imeAction,
+            ),
+        keyboardActions = keyboardActions,
+        interactionSource = interactionSource,
+    )
 }
 
 private fun copySensitive(context: Context, label: String, words: String) {
