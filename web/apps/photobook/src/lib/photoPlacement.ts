@@ -1,3 +1,4 @@
+import { getBookMargins } from "./bookLayout";
 import { makeBlankPage, normalizeBookPages } from "./bookPages";
 import {
     fullSpreadRange,
@@ -10,6 +11,7 @@ import {
     createImportedBookPages,
     getVariantsForCount,
     MAX_AUTO_LAYOUT_PHOTOS,
+    type PageMargin,
 } from "./layouts";
 import { MAX_PRINT_PAGES } from "./printProducts";
 import type { BookPage, Photo } from "./types";
@@ -118,6 +120,7 @@ function addPhotosToPage(page: BookPage, allPhotos: Photo[], added: Photo[]) {
     const slots = applyVariant(
         layoutVariant,
         photos.map((photo) => photo.id),
+        page.margin,
     );
     for (const [
         index,
@@ -134,6 +137,7 @@ export function placeImportedPhotos(
     newPhotos: Photo[],
     destination: PhotoDestination,
     onSpreadPadding?: (count: number) => void,
+    defaultPageMargin?: PageMargin,
 ): BookPage[] {
     if (newPhotos.length === 0 || destination.kind === "gallery") return pages;
     const error = photoDestinationError(pages, destination, newPhotos.length);
@@ -172,9 +176,16 @@ export function placeImportedPhotos(
     if (remaining.length === 0) return updated;
 
     const inserted: BookPage[] = [];
+    const { inherited } = getBookMargins(pages, defaultPageMargin);
     for (let i = 0; i < remaining.length; i += MAX_PAGE_PHOTOS) {
         const photos = remaining.slice(i, i + MAX_PAGE_PHOTOS);
-        inserted.push(addPhotosToPage(makeBlankPage(), allPhotos, photos));
+        inserted.push(
+            addPhotosToPage(
+                { ...makeBlankPage(), margin: inherited },
+                allPhotos,
+                photos,
+            ),
+        );
     }
     if (needsSpreadBlank(pages, insertAt, inserted.length)) {
         inserted.push(makeBlankPage());

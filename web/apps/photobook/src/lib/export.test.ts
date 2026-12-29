@@ -575,7 +575,7 @@ test(`${sizeMm} mm rendering keeps caption and custom-text bounds at least 10 mm
     );
 });
 
-test(`${sizeMm} mm rendering switches centered page text to photo captions`, async () => {
+test(`${sizeMm} mm rendering keeps saved captions on photo-less pages`, async () => {
     const page = {
         ...makeBlankPage(),
         centerText: "Summer\n2026",
@@ -603,7 +603,7 @@ test(`${sizeMm} mm rendering switches centered page text to photo captions`, asy
     )) as unknown as CanvasRecord;
     assert.deepEqual(
         result.textDraws.map((draw) => draw.text),
-        ["Summer", "2026"],
+        ["Summer", "2026", "Top", "Bottom"],
     );
     assert.ok(
         result.textDraws.every(

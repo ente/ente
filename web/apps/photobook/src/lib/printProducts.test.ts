@@ -9,19 +9,30 @@ import {
     getBindingPrintSelection,
     getPrintBinding,
     getPrintExportError,
-    getSpineTitleError,
     NO_PHOTOS_ERROR,
     preparePrintExport,
     PRINT_PRODUCTS,
     PrintExportValidationError,
     type PrintSelection,
 } from "./printProducts";
+import {
+    getSpineTitle,
+    getSpineTitleError,
+    SPINE_TITLE_ENABLED,
+} from "./spineTitle";
 
 const pages = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
         ...makeBlankPage(),
         slots: index === 0 ? applyVariant("1-full", ["cover-photo"]) : [],
     }));
+
+test("a saved title is used for printing only when spine titles are enabled", () => {
+    assert.equal(
+        getSpineTitle(" Camp Journal "),
+        SPINE_TITLE_ENABLED ? "Camp Journal" : "",
+    );
+});
 
 test("spine titles reject emojis and allow ordinary text or an empty spine", () => {
     for (const title of [

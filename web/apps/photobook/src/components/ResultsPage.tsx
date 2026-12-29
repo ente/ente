@@ -1,5 +1,4 @@
 import { useBook } from "@/context/book";
-import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { usePreviews } from "@/hooks/usePreviews";
 import { useSpreads } from "@/hooks/useSpreads";
 import { normalizeBookPages } from "@/lib/bookPages";
@@ -15,18 +14,18 @@ import {
     getBindingPrintSelection,
     getPrintBinding,
     getPrintExportError,
-    getSpineTitle,
-    getSpineTitleError,
     PRINT_BINDINGS,
     PrintExportValidationError,
     type PrintBinding,
     type PrintSelection,
 } from "@/lib/printProducts";
+import { getSpineTitle, getSpineTitleError } from "@/lib/spineTitle";
 import { getSpreadLabel, getSpreadPageIndices } from "@/lib/spreads";
 import {
     editorButtonSx,
     editorToolbarButtonSx,
     headerButtonSx,
+    headerLinkSx,
 } from "@/theme/buttons";
 import { toolbarColors, uiColors } from "@/theme/colors";
 import { dialogPaperSx } from "@/theme/dialogs";
@@ -92,7 +91,6 @@ function ResultsPage({
     onAddPhotos: () => void;
 }) {
     const mobile = useMediaQuery(MOBILE_QUERY, { noSsr: true });
-    const { dismissDeliveryCheck } = usePhotoImport();
     const {
         book,
         blockedEntePhotos,
@@ -239,7 +237,6 @@ function ResultsPage({
     };
 
     const requestBook = (action: BookAction) => {
-        if (action === "checkout") dismissDeliveryCheck();
         if (PRINT_BINDINGS.length === 1)
             continueWithCover(action, PRINT_BINDINGS[0]);
         else if (binding) continueWithCover(action, binding);
@@ -507,14 +504,8 @@ function ResultsPage({
                                 disabled={busy || pages.length === 0}
                                 onClick={() => requestBook("download")}
                                 sx={{
-                                    color: toolbarColors.text,
-                                    "&:hover": { color: toolbarColors.text },
+                                    ...headerLinkSx,
                                     verticalAlign: "baseline",
-                                    textUnderlineOffset: "3px",
-                                    "&:focus-visible": {
-                                        outline: "2px solid currentColor",
-                                        outlineOffset: 2,
-                                    },
                                 }}
                             >
                                 {exportProgress === null

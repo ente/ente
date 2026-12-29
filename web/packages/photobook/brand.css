@@ -9,12 +9,16 @@
     align-items: center;
 }
 
-.photobook-logo > span {
-    margin-top: -1px;
+.photobook-wordmark {
+    color: white;
     padding-inline: 0.125em;
     font:
         400 30px/1 "Gochi Hand",
         cursive;
+}
+
+.photobook-logo > .photobook-wordmark {
+    margin-top: -1px;
     background: var(--photobook-green);
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -25,8 +29,11 @@
         height: 18px;
     }
 
-    .photobook-logo > span {
-        margin-top: 3px;
+    .photobook-wordmark {
         font-size: 24px;
+    }
+
+    .photobook-logo > .photobook-wordmark {
+        margin-top: 3px;
     }
 }

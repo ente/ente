@@ -1,7 +1,32 @@
 import { useBook } from "@/context/book";
-import { useCallback, useRef, useState } from "react";
+import { fullSpreadRange } from "@/lib/fullSpread";
+import { accentGreen } from "@/theme/buttons";
+import { useCallback, useRef, useState, type RefObject } from "react";
 
-export function usePageDrag() {
+function setSpreadDragImage(e: React.DragEvent, canvas: HTMLCanvasElement) {
+    const row = e.currentTarget.closest("[data-spread-index]")!;
+    const [left, right] = row.querySelectorAll<HTMLCanvasElement>(
+        "[data-book-page] canvas",
+    );
+    const size = 120;
+    canvas.width = size * 2;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(left!, 0, 0, size, size);
+    ctx.drawImage(right!, size, 0, size, size);
+    ctx.strokeStyle = accentGreen;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
+    const bounds = left!.getBoundingClientRect();
+    const end = right!.getBoundingClientRect().right;
+    e.dataTransfer.setDragImage(
+        canvas,
+        ((e.clientX - bounds.left) * canvas.width) / (end - bounds.left),
+        ((e.clientY - bounds.top) * size) / bounds.height,
+    );
+}
+
+export function usePageDrag(dragImage: RefObject<HTMLCanvasElement | null>) {
     const { book, reorderPages } = useBook("book", "reorderPages");
     const pageCount = book.pages.length;
 
@@ -15,15 +40,18 @@ export function usePageDrag() {
                 e.preventDefault();
                 return;
             }
-            pageDragSourceRef.current = pageIndex;
-            setPageDragSource(pageIndex);
+            const range = fullSpreadRange(book.pages, pageIndex);
+            pageDragSourceRef.current = range.start;
+            setPageDragSource(range.start);
             e.dataTransfer.effectAllowed = "move";
             e.dataTransfer.setData(
                 "application/x-page-drag",
-                String(pageIndex),
+                String(range.start),
             );
+            if (range.start !== range.end)
+                setSpreadDragImage(e, dragImage.current!);
         },
-        [pageCount],
+        [book.pages, dragImage, pageCount],
     );
 
     const handlePageDragOverPage = useCallback(
@@ -32,9 +60,9 @@ export function usePageDrag() {
             if (pageIndex === 0 || pageIndex === pageCount - 1) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "move";
-            setPageDragTarget(pageIndex);
+            setPageDragTarget(fullSpreadRange(book.pages, pageIndex).start);
         },
-        [pageCount],
+        [book.pages, pageCount],
     );
 
     const handlePageDropOnPage = useCallback(
@@ -42,19 +70,20 @@ export function usePageDrag() {
             e.preventDefault();
             e.stopPropagation();
             const source = pageDragSourceRef.current;
+            const target = fullSpreadRange(book.pages, pageIndex).start;
             if (
                 source !== null &&
-                source !== pageIndex &&
+                source !== target &&
                 pageIndex > 0 &&
                 pageIndex < pageCount - 1
             ) {
-                reorderPages(source, pageIndex);
+                reorderPages(source, target);
             }
             pageDragSourceRef.current = null;
             setPageDragSource(null);
             setPageDragTarget(null);
         },
-        [reorderPages, pageCount],
+        [book.pages, reorderPages, pageCount],
     );
 
     const handlePageDragEndCleanup = useCallback(() => {

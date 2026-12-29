@@ -553,9 +553,9 @@ export default function LandingContent() {
                             which varies by destination. We’ll email you when
                             your book ships.
                         </FAQCard>
-                        <FAQCard question="Do I need an Ente account?">
-                            No. You can upload photos directly from your device,
-                            or paste an Ente album link. No sign-up needed.
+                        <FAQCard question="Can I continue my photobook later?">
+                            Yes. This browser saves your progress automatically,
+                            so you can pick up where you left off.
                         </FAQCard>
                         <FAQCard question="Will I need to pay customs fees?">
                             Shipping is free. Customs fees generally aren’t

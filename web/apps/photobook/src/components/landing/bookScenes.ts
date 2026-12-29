@@ -1,7 +1,7 @@
 import { getVariantPreview } from "@/lib/layouts";
 
 const heroPhotoStyles = ["3-left1-right2", "1-moderate"]
-    .flatMap(getVariantPreview)
+    .flatMap((key) => getVariantPreview(key))
     .map(
         ({ x, y, width, height }) =>
             `--sx:${x / 100};--sy:${y / 100};--sw:${width / 100};--sh:${height / 100}`,

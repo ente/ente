@@ -66,16 +66,20 @@ fn last_capacity(size: usize) -> usize {
 
 pub fn capacity(pages: usize) -> usize {
     let interior = (pages - pages % 2).saturating_sub(2);
-    let mut count = 1;
-    for page in 0..interior {
-        let size = group_size(page);
-        count += if page + 1 == interior {
-            last_capacity(size)
-        } else {
-            size
-        };
-    }
-    count
+    1 + interior_capacity(interior)
+}
+
+fn interior_capacity(pages: usize) -> usize {
+    (0..pages)
+        .map(|i| {
+            let size = group_size(i);
+            if i + 1 == pages {
+                last_capacity(size)
+            } else {
+                size
+            }
+        })
+        .sum()
 }
 
 pub fn ordered_indices(photos: &[Photo]) -> Vec<usize> {
@@ -85,8 +89,14 @@ pub fn ordered_indices(photos: &[Photo]) -> Vec<usize> {
 }
 
 pub fn selected_indices(photos: &[Photo]) -> Vec<usize> {
-    let indices = ordered_indices(photos);
-    let limit = capacity(MAX_PAGES);
+    evenly_spaced(ordered_indices(photos), capacity(MAX_PAGES))
+}
+
+fn evenly_spaced(mut indices: Vec<usize>, limit: usize) -> Vec<usize> {
+    if limit <= 1 {
+        indices.truncate(limit);
+        return indices;
+    }
     if indices.len() <= limit {
         return indices;
     }
@@ -115,7 +125,7 @@ fn crop_loss(photos: &[Photo], page: &Page) -> f64 {
         })
 }
 
-fn interior_pages(photos: &[Photo], mut indices: &[usize]) -> Vec<Page> {
+fn interior_pages(photos: &[Photo], mut indices: &[usize], max_pages: usize) -> Vec<Page> {
     let mut pages = Vec::new();
     while !indices.is_empty() {
         let size = group_size(pages.len());
@@ -128,7 +138,7 @@ fn interior_pages(photos: &[Photo], mut indices: &[usize]) -> Vec<Page> {
         pages.push(page(photos, group));
         indices = rest;
     }
-    if pages.len() % 2 == 1 {
+    if pages.len() % 2 == 1 && pages.len() < max_pages {
         let Some(index) = pages.iter().rposition(|p| p.photo_indices.len() > 1) else {
             pages.push(Page::default());
             return pages;
@@ -150,6 +160,53 @@ fn interior_pages(photos: &[Photo], mut indices: &[usize]) -> Vec<Page> {
     pages
 }
 
+fn auto_interior(
+    photos: &[Photo],
+    interior: &[usize],
+    min_pages: usize,
+    max_pages: usize,
+) -> Vec<Page> {
+    let grouped = interior_pages(photos, interior, max_pages);
+    let target = interior.len().min(min_pages);
+    if grouped.len() < target {
+        (0..target)
+            .map(|i| {
+                let start = i * interior.len() / target;
+                let end = (i + 1) * interior.len() / target;
+                page(photos, &interior[start..end])
+            })
+            .collect()
+    } else {
+        grouped
+    }
+}
+
+pub fn arrange_interior(
+    photos: &[Photo],
+    per_page: Option<usize>,
+    fixed_pages: usize,
+) -> Vec<Page> {
+    arrange_groups(photos, ordered_indices(photos), per_page, fixed_pages)
+}
+
+pub(crate) fn arrange_groups(
+    photos: &[Photo],
+    ordered: Vec<usize>,
+    per_page: Option<usize>,
+    fixed_pages: usize,
+) -> Vec<Page> {
+    let max = MAX_PAGES.saturating_sub(fixed_pages);
+    if let Some(size @ 1..=4) = per_page {
+        evenly_spaced(ordered, max * size)
+            .chunks(size)
+            .map(|group| page(photos, group))
+            .collect()
+    } else {
+        let indices = evenly_spaced(ordered, interior_capacity(max));
+        auto_interior(photos, &indices, MIN_PAGES.saturating_sub(fixed_pages), max)
+    }
+}
+
 fn assemble(photos: &[Photo], indices: &[usize], min_pages: usize) -> Vec<Page> {
     let Some((&cover, interior)) = indices.split_first() else {
         return Vec::new();
@@ -158,17 +215,12 @@ fn assemble(photos: &[Photo], indices: &[usize], min_pages: usize) -> Vec<Page> 
         variant: Some("1-full"),
         photo_indices: vec![cover],
     }];
-    let grouped = interior_pages(photos, interior);
-    let target = interior.len().min(min_pages.saturating_sub(2));
-    if grouped.len() < target {
-        for i in 0..target {
-            let start = i * interior.len() / target;
-            let end = (i + 1) * interior.len() / target;
-            pages.push(page(photos, &interior[start..end]));
-        }
-    } else {
-        pages.extend(grouped);
-    }
+    pages.extend(auto_interior(
+        photos,
+        interior,
+        min_pages.saturating_sub(2),
+        usize::MAX,
+    ));
     pages.push(Page::default());
     if pages.len() < min_pages {
         pages.resize_with(min_pages, Page::default);

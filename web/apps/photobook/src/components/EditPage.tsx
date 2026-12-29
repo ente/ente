@@ -8,8 +8,9 @@ import { fullSpreadRange, needsSpreadBlank } from "@/lib/fullSpread";
 import { canInsertPage } from "@/lib/printProducts";
 import { getSpreadPageIndices } from "@/lib/spreads";
 import type { PhotoSlot, TextBlock } from "@/lib/types";
+import { headerLinkSx } from "@/theme/buttons";
 import { toolbarColors, toolbarShadow, uiColors } from "@/theme/colors";
-import { Box, useMediaQuery } from "@mui/material";
+import { Box, Link, useMediaQuery } from "@mui/material";
 import React, {
     memo,
     useCallback,
@@ -42,12 +43,14 @@ import {
     MAX_DISPLAY_PAGE_SIZE,
     PAGE_GAP,
 } from "./editorLayout";
+import { DeliveryIcon } from "./icons";
 
 function EditPage({
     sidebarOpen,
     sidebarTab,
     sidebarScrollPositions,
     sidebarTabsState,
+    onCheckDelivery,
     onSidebarTabChange,
     onToggleSidebar,
     onAddPhotos,
@@ -56,6 +59,7 @@ function EditPage({
     sidebarTab: SidebarTab;
     sidebarScrollPositions: SidebarScrollPositions;
     sidebarTabsState: SidebarTabsState;
+    onCheckDelivery: () => void;
     onSidebarTabChange: (tab: SidebarTab) => void;
     onToggleSidebar: () => void;
     onAddPhotos: () => void;
@@ -112,7 +116,7 @@ function EditPage({
 
     const autoScroll = useAutoScroll(containerRef);
     const photoDrag = usePhotoDrag(containerRef, autoScroll, clearSelection);
-    const pageDrag = usePageDrag();
+    const pageDrag = usePageDrag(photoDrag.dragGhostRef);
 
     const spreads = useSpreads(pages.length);
 
@@ -261,11 +265,6 @@ function EditPage({
         return { pageWidth: size, pageHeight: size };
     }, [containerWidth, largeDesktop]);
 
-    const fullSpreadThumbnailWidth = Math.min(
-        88,
-        Math.max(44, (containerWidth - pageWidth * 2 - PAGE_GAP) / 2 - 12),
-    );
-
     const scrollRafRef = useRef<number | null>(null);
     const handleMainScroll = useCallback(() => {
         if (scrollRafRef.current !== null) return;
@@ -402,8 +401,8 @@ function EditPage({
             }}
         >
             <BookHeader
-                showSavedIndicator
                 showBookControls={pages.length > 0}
+                wrapToolbar
                 sidebarOpen={sidebarOpen}
                 onToggleSidebar={onToggleSidebar}
                 center={
@@ -428,6 +427,25 @@ function EditPage({
                     </Box>
                 }
             >
+                <Link
+                    component="button"
+                    type="button"
+                    underline="always"
+                    aria-haspopup="dialog"
+                    onClick={onCheckDelivery}
+                    sx={{
+                        ...headerLinkSx,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 0.75,
+                        px: 1,
+                        mr: 2,
+                        whiteSpace: "nowrap",
+                    }}
+                >
+                    <DeliveryIcon aria-hidden sx={{ fontSize: 18 }} />
+                    Check delivery
+                </Link>
                 <EditorPreviewButton />
             </BookHeader>
 
@@ -531,17 +549,27 @@ function EditPage({
                                         rightIndex !== null
                                             ? pages[rightIndex]
                                             : null;
+                                    const spreadSlot = lp?.slots[0]?.spread
+                                        ? lp.slots[0]
+                                        : undefined;
                                     const fullSpreadSelected =
-                                        !!lp?.slots[0]?.spread &&
-                                        ((selectedPageId === lp.id &&
-                                            selectedSlotId ===
-                                                lp.slots[0].id) ||
+                                        !!spreadSlot &&
+                                        ((selectedPageId === lp?.id &&
+                                            selectedSlotId === spreadSlot.id) ||
                                             (selectedPageId === rp?.id &&
                                                 selectedSlotId ===
                                                     rp.slots[0]?.id));
+                                    const isSpreadDragSource =
+                                        leftIndex !== null &&
+                                        pageDrag.pageDragSource === leftIndex;
+                                    const isSpreadPhotoTarget =
+                                        !!spreadSlot &&
+                                        photoDrag.dragOverInfo?.slotId ===
+                                            spreadSlot.id;
 
                                     const isVisible =
                                         visibleSpreads.has(spreadIdx) ||
+                                        isSpreadDragSource ||
                                         (focusedPageId !== null &&
                                             (lp?.id === focusedPageId ||
                                                 rp?.id === focusedPageId)) ||
@@ -555,6 +583,9 @@ function EditPage({
                                             ref={spreadRefs[spreadIdx]}
                                             data-spread-index={spreadIdx}
                                             sx={{
+                                                position: "relative",
+                                                "&:has([data-spread-handle]:focus:active) [data-full-spread-selection]":
+                                                    { opacity: 1 },
                                                 display: "flex",
                                                 gap: `${PAGE_GAP}px`,
                                                 alignItems: "start",
@@ -570,6 +601,62 @@ function EditPage({
                                                 minHeight: pageHeight,
                                             }}
                                         >
+                                            {isVisible && lp && spreadSlot && (
+                                                <Box
+                                                    aria-hidden
+                                                    data-full-spread-selection
+                                                    onDragOver={(e) =>
+                                                        photoDrag.handleSlotDragOver(
+                                                            e,
+                                                            lp.id,
+                                                            spreadSlot.id,
+                                                        )
+                                                    }
+                                                    onDragLeave={() =>
+                                                        photoDrag.handleSlotDragLeave(
+                                                            spreadSlot.id,
+                                                        )
+                                                    }
+                                                    onDrop={(e) =>
+                                                        photoDrag.handleDrop(
+                                                            e,
+                                                            lp.id,
+                                                            spreadSlot.id,
+                                                        )
+                                                    }
+                                                    sx={{
+                                                        position: "absolute",
+                                                        top: 0,
+                                                        left: PICKER_WIDTH,
+                                                        width:
+                                                            pageWidth * 2 +
+                                                            PAGE_GAP,
+                                                        height: pageHeight,
+                                                        outline:
+                                                            isSpreadPhotoTarget
+                                                                ? "2px dashed #08C225"
+                                                                : "2px solid #08C225",
+                                                        bgcolor:
+                                                            isSpreadPhotoTarget
+                                                                ? "rgba(8, 194, 37, 0.1)"
+                                                                : undefined,
+                                                        borderRadius: "2px",
+                                                        pointerEvents:
+                                                            photoDrag.dragSourceInfo
+                                                                ? "auto"
+                                                                : "none",
+                                                        zIndex: 4,
+                                                        opacity:
+                                                            isSpreadPhotoTarget ||
+                                                            fullSpreadSelected ||
+                                                            isSpreadDragSource ||
+                                                            pageDrag.pageDragTarget ===
+                                                                leftIndex
+                                                                ? 1
+                                                                : 0,
+                                                    }}
+                                                />
+                                            )}
                                             {isVisible &&
                                                 spread.left ===
                                                     "printer-blank" && (
@@ -600,9 +687,6 @@ function EditPage({
                                                     pageIndex={leftIndex!}
                                                     pickerSide="left"
                                                     pageWidth={pageWidth}
-                                                    fullSpreadThumbnailWidth={
-                                                        fullSpreadThumbnailWidth
-                                                    }
                                                     pageHeight={pageHeight}
                                                     totalPages={totalPages}
                                                     requiredBlank={isRequiredBlankPage(
@@ -715,9 +799,6 @@ function EditPage({
                                                     pageIndex={rightIndex!}
                                                     pickerSide="right"
                                                     pageWidth={pageWidth}
-                                                    fullSpreadThumbnailWidth={
-                                                        fullSpreadThumbnailWidth
-                                                    }
                                                     pageHeight={pageHeight}
                                                     totalPages={totalPages}
                                                     requiredBlank={isRequiredBlankPage(

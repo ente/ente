@@ -13,65 +13,29 @@
     }
 }
 
-.illustrations {
+.ducky {
+    width: min(190px, 39vw, 27dvh);
+    margin: 0 auto 12px;
+}
+
+@media (max-width: 959px) {
+    .ducky {
+        width: min(240px, 58vw, 36dvh);
+    }
+}
+
+.ducky img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.importing::before {
+    content: "";
     position: absolute;
     inset: 0;
     z-index: -1;
-    overflow: hidden;
     pointer-events: none;
-}
-
-.illustrations svg {
-    position: absolute;
-    height: auto;
-    max-width: 38dvh;
-}
-
-.camera {
-    width: max(165px, 20vw);
-    top: 4%;
-    left: 0;
-    transform: translateX(-19%) rotate(-17deg);
-}
-
-.album {
-    width: max(110px, 13vw);
-    top: 5%;
-    right: 0;
-    transform: translateX(18%) rotate(16deg);
-}
-
-.sticker {
-    width: max(95px, 10.5vw);
-    bottom: 4%;
-    left: 0;
-    transform: translateX(-18%) rotate(-16deg);
-}
-
-.book {
-    width: max(180px, 22vw);
-    right: 0;
-    bottom: 0;
-    transform: translate(8%, 16%) rotate(13deg);
-}
-
-@media (max-width: 600px) {
-    .camera {
-        width: min(32vw, 128px);
-        top: 9%;
-    }
-
-    .album {
-        width: min(24vw, 98px);
-        top: 21%;
-    }
-
-    .sticker {
-        width: min(20vw, 82px);
-        bottom: 12%;
-    }
-
-    .book {
-        width: min(38vw, 154px);
-    }
+    background: url("/images/import/squiggles.svg") center / 600px auto repeat;
+    opacity: 0.006;
 }

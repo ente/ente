@@ -1,4 +1,8 @@
-import type { BookPage, Photo as LayoutPhoto } from "ente-photobook/types";
+import type {
+    BookPage,
+    Photo as LayoutPhoto,
+    PageMargin,
+} from "ente-photobook/types";
 import type { EnteCredentials } from "./ente/types";
 import type { PrintSelection } from "./printProducts";
 export type { BookPage, PhotoSlot, TextBlock } from "ente-photobook/types";
@@ -31,8 +35,12 @@ export interface BookState {
     albumAccessExpiresAt?: number;
     title?: string;
     pages: BookPage[];
+    photosPerPage?: PhotosPerPage;
+    defaultPageMargin?: PageMargin;
     currentSpreadIndex: number;
     printSelection?: PrintSelection;
 }
+
+export type PhotosPerPage = "auto" | 1 | 2 | 3 | 4;
 
 export type AppView = "start" | "edit" | "results";

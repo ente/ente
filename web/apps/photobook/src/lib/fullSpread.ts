@@ -42,9 +42,6 @@ export function fillSpread(pages: BookPage[], pageId: string): BookPage[] {
                           y: 0,
                           width: 100,
                           height: 100,
-                          cropX: 0.5,
-                          cropY: 0.5,
-                          cropZoom: 1,
                           spread: {
                               sourcePageId: pageId,
                               side: i === left ? "left" : "right",
@@ -112,11 +109,14 @@ export function needsSpreadBlank(
     );
 }
 
-export function alignFullSpreads(pages: BookPage[]): BookPage[] {
+export function alignFullSpreads(
+    pages: BookPage[],
+    blankPage = makeBlankPage,
+): BookPage[] {
     const aligned: BookPage[] = [];
     for (const page of pages) {
         if (page.slots[0]?.spread?.side === "left" && aligned.length % 2 !== 0)
-            aligned.push(makeBlankPage());
+            aligned.push(blankPage());
         aligned.push(page);
     }
     return aligned.length === pages.length ? pages : aligned;
