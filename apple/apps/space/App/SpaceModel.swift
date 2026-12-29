@@ -421,7 +421,7 @@ final class SpaceModel {
     func visit(_ postID: Int64) { visits[postID] = post(postID) }
 
     func fetchPost(_ postID: Int64, by authorID: String) async throws {
-        guard let login, !feed.posts.contains(where: { $0.id == postID }) else { return }
+        guard let login, post(postID) == nil else { return }
         do {
             let loaded = settled(
                 try await call { try await $0.post(author: authorID, post: postID) })
@@ -546,7 +546,7 @@ final class SpaceModel {
         let isOwn = own.posts.contains(where: { $0.id == postID })
         feed.posts.removeAll { $0.id == postID }
         own.posts.removeAll { $0.id == postID }
-        visits[postID] = nil
+        let visited = visits.removeValue(forKey: postID)
         let discussion = discussions.removeValue(forKey: postID)
         return mutate(.feed, .own, failing: Strings.couldntDeletePost) { [self] login in
             try await login.deletePost(post: postID)
@@ -554,6 +554,7 @@ final class SpaceModel {
         } undo: { [self] in
             if isListed { feed.posts = (feed.posts + [post]).newestFirst }
             if isOwn { own.posts = (own.posts + [post]).newestFirst }
+            if let visited { visits[postID] = visited }
             discussions[postID] = discussion
         }
     }
