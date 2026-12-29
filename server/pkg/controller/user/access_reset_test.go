@@ -11,6 +11,7 @@ import (
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/controller/authsession"
 	"github.com/ente/museum/pkg/controller/collections"
 	"github.com/ente/museum/pkg/controller/family"
 	"github.com/ente/museum/pkg/controller/public"
@@ -65,9 +66,17 @@ func TestResetUserAccessRevokesSpaceSessionCreatedDuringReset(t *testing.T) {
 			userAuthRepo := &repo.UserAuthRepository{DB: db}
 			photosToken := "space-reset-photos-token"
 			remainingToken := "space-reset-remaining-token"
+			spaceToken := "space-reset-space-token"
 			for _, token := range []string{photosToken, remainingToken} {
 				require.NoError(t, userAuthRepo.AddToken(userID, ente.Photos, token, "127.0.0.1", "test"))
 			}
+			require.NoError(t, userAuthRepo.AddToken(userID, ente.Space, spaceToken, "127.0.0.1", "test"))
+			authCache := cache.New(time.Minute, time.Minute)
+			spaceTokenHash := auth.HashToken(spaceToken)
+			uid, expired, _, err := authsession.Authenticate(userAuthRepo, authCache, spaceTokenHash[:], ente.Space)
+			require.NoError(t, err)
+			require.False(t, expired)
+			require.Equal(t, userID, uid)
 			spaceRepos := spacerepo.NewModule(db, nil)
 			sessions := &spacecontroller.SessionsController{SessionsRepo: spaceRepos.Sessions}
 			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -89,7 +98,7 @@ func TestResetUserAccessRevokesSpaceSessionCreatedDuringReset(t *testing.T) {
 			}
 			controller := &UserController{
 				UserAuthRepo:        userAuthRepo,
-				Cache:               cache.New(time.Minute, time.Minute),
+				Cache:               authCache,
 				SpaceAccessResetter: resetter,
 				CollectionCtrl: &collections.CollectionController{
 					CollectionRepo: &repo.CollectionRepository{DB: db},
@@ -108,9 +117,13 @@ func TestResetUserAccessRevokesSpaceSessionCreatedDuringReset(t *testing.T) {
 
 			require.NoError(t, controller.resetUserAccess(ctx, userID, logrus.NewEntry(logrus.New()), accountDeletion))
 			require.NotNil(t, created)
-			_, err := sessions.ValidateBrowserSession(ctx, created.Response.SessionToken)
+			_, err = sessions.ValidateBrowserSession(ctx, created.Response.SessionToken)
 			require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
 			_, err = sessions.CreateBrowserSession(ctx, userID, remainingToken, wrapKey)
+			require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
+			_, _, _, err = authsession.Authenticate(userAuthRepo, authCache, spaceTokenHash[:], ente.Space)
+			require.ErrorIs(t, err, sql.ErrNoRows)
+			_, err = sessions.CreateBrowserSession(ctx, userID, spaceToken, wrapKey)
 			require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
 		})
 	}

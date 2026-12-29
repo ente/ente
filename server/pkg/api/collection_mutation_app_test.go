@@ -56,7 +56,7 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 	userAuthRepo := &repo.UserAuthRepository{DB: db}
 	authMiddleware := &middleware.AuthMiddleware{UserAuthRepo: userAuthRepo, Cache: cache.New(time.Minute, time.Minute)}
 	router := gin.New()
-	storage := router.Group("/collections", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
+	storage := router.Group("/collections", authMiddleware.TokenAuthMiddleware(nil), middleware.RequireStorageApp())
 	linkAuth := &middleware.CollectionLinkMiddleware{
 		CollectionLinkRepo: linkRepo, CollectionRepo: collectionRepo, Cache: linkRepo.Cache,
 		BillingCtrl: h.Controller.BillingCtrl, PublicCollectionCtrl: h.Controller.CollectionLinkCtrl,
@@ -82,7 +82,7 @@ func TestCollectionMutationAppIsolation(t *testing.T) {
 	storage.GET("/file", h.GetFile)
 	actionRepo := &repo.CollectionActionsRepository{DB: db}
 	actionHandler := &CollectionActionsHandler{Controller: &controller.CollectionActionsController{Repo: actionRepo}}
-	actionsAPI := router.Group("/collection-actions", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
+	actionsAPI := router.Group("/collection-actions", authMiddleware.TokenAuthMiddleware(nil), middleware.RequireStorageApp())
 	actionsAPI.GET("/pending-remove", actionHandler.ListPendingRemove)
 	actionsAPI.GET("/delete-suggestions", actionHandler.ListDeleteSuggestions)
 	actionsAPI.POST("/reject-delete-suggestions", actionHandler.RejectDeleteSuggestions)

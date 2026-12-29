@@ -1,0 +1,1 @@
+ALTER TYPE app ADD VALUE IF NOT EXISTS 'space';

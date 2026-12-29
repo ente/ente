@@ -507,9 +507,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 title="Log out of Space?"
                 description={
                     <>
-                        This will also log you out of Space on
+                        This will also log you out of Space in
                         <br />
-                        any other devices.
+                        all other browsers.
                     </>
                 }
                 confirmLabel="Yes, logout"

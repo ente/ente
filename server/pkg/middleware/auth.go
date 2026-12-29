@@ -108,14 +108,14 @@ func (m *AuthMiddleware) TokenOrJWTAuthMiddleware(jwtClaimScope jwt.ClaimScope) 
 	}
 }
 
-func RejectAuthApp() gin.HandlerFunc {
+func RequireStorageApp() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		app, ok := auth.GetAuthenticatedApp(c)
 		if !ok {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authenticated app"})
 			return
 		}
-		if app == ente.Auth {
+		if !app.IsValidForCollection() {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid app for endpoint"})
 			return
 		}

@@ -45,7 +45,7 @@ func (a authDeps) resolveViewer(c *gin.Context, rawViewerSpaceID string) (*viewe
 	token := auth.GetToken(c)
 	if token != "" && a.UserAuthRepo != nil {
 		app := auth.GetApp(c)
-		if app != ente.Photos {
+		if app != ente.Space && app != ente.Photos {
 			return nil, ente.ErrPermissionDenied
 		}
 		tokenHash := auth.HashToken(token)

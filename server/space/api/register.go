@@ -5,8 +5,8 @@ import "github.com/gin-gonic/gin"
 func Register(privateAPI, publicAPI gin.IRouter, handlers *Handlers) {
 	privateAPI.GET("/account/space", handlers.ListSpaces)
 	privateAPI.POST("/account/space", handlers.CreateSpace)
-	privateAPI.PUT("/account/space/push/subscription", handlers.UpsertWebPushSubscription)
-	privateAPI.DELETE("/account/space/push/subscription", handlers.DeleteWebPushSubscription)
+	privateAPI.PUT("/account/space/push/subscription", withBrowserSession(handlers.UpsertWebPushSubscription))
+	privateAPI.DELETE("/account/space/push/subscription", withBrowserSession(handlers.DeleteWebPushSubscription))
 
 	spaceAPI := privateAPI.Group("/spaces/:spaceID", handlers.RequireSelectedSpace())
 	selected := handlers.withSelectedSpace

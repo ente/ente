@@ -600,7 +600,7 @@ func main() {
 	privateAPI := server.Group("/")
 	privateAPI.Use(authMiddleware.TokenAuthMiddleware(nil), rateLimiter.APIRateLimitForUserMiddleware(urlSanitizer))
 	storageAPI := privateAPI.Group("/")
-	storageAPI.Use(middleware.RejectAuthApp())
+	storageAPI.Use(middleware.RequireStorageApp())
 
 	adminAPI := server.Group("/admin")
 	adminAPI.Use(
@@ -1107,10 +1107,10 @@ func main() {
 	spaceModule.UserTokens = userController
 	spaceHandlers := spaceapi.NewHandlers(spaceModule)
 	spacePrivateAPI := server.Group("/")
-	spacePrivateAPI.Use(spaceHandlers.RequireSpaceBrowserSession(), rateLimiter.APIRateLimitForUserMiddleware(urlSanitizer))
+	spacePrivateAPI.Use(spaceHandlers.RequireSpaceAuth(authMiddleware.TokenAuthMiddleware(nil)), rateLimiter.APIRateLimitForUserMiddleware(urlSanitizer))
 
 	storageAPI.POST("/user-entity/key", userEntityHandler.CreateKey)
-	storageAPI.POST("/user-entity/key/ensure", userEntityHandler.EnsureKey)
+	privateAPI.POST("/user-entity/key/ensure", userEntityHandler.EnsureKey)
 	storageAPI.GET("/user-entity/key", userEntityHandler.GetKey)
 	storageAPI.POST("/user-entity/entity", userEntityHandler.CreateEntity)
 	storageAPI.PUT("/user-entity/entity", userEntityHandler.UpdateEntity)
