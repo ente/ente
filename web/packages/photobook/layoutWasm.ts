@@ -9,6 +9,7 @@ export type {
 
 export const {
     albumEntry,
+    arrangeInterior,
     bookFormat,
     chooseBestVariantKey,
     currencyForCountry,

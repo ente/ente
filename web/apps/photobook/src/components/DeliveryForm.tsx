@@ -69,7 +69,7 @@ export default function DeliveryForm({
     const message = available
         ? "Free standard shipping is available."
         : check.status === "unavailable"
-          ? "We can’t ship this book to the selected country or region."
+          ? "Shipping is unavailable here."
           : check.status === "error"
             ? check.message
             : "";

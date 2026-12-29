@@ -207,6 +207,34 @@ pub struct LayoutPage {
 #[serde(transparent)]
 pub struct Pages(Vec<LayoutPage>);
 
+impl From<Vec<layout::Page>> for Pages {
+    fn from(pages: Vec<layout::Page>) -> Self {
+        Self(
+            pages
+                .into_iter()
+                .map(|p| LayoutPage {
+                    variant: p.variant,
+                    photo_indices: p.photo_indices,
+                })
+                .collect(),
+        )
+    }
+}
+
+#[wasm_bindgen(js_name=arrangeInterior)]
+pub fn arrange_interior(
+    input: <Photos as Tsify>::JsType,
+    per_page: Option<usize>,
+    fixed_pages: usize,
+) -> Result<<Pages as Tsify>::JsType, JsValue> {
+    Ok(Pages::from(layout::arrange_interior(
+        &photos(input)?,
+        per_page,
+        fixed_pages,
+    ))
+    .into_js()?)
+}
+
 #[wasm_bindgen(js_name=layoutPages)]
 pub fn layout_pages(
     input: <Photos as Tsify>::JsType,
@@ -218,16 +246,7 @@ pub fn layout_pages(
     } else {
         layout::auto_layout(&photos)
     };
-    Ok(Pages(
-        pages
-            .into_iter()
-            .map(|p| LayoutPage {
-                variant: p.variant,
-                photo_indices: p.photo_indices,
-            })
-            .collect(),
-    )
-    .into_js()?)
+    Ok(Pages::from(pages).into_js()?)
 }
 
 #[derive(Serialize, Tsify)]

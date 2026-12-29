@@ -1,9 +1,15 @@
 import type { CheckedDeliveryDestination } from "@/lib/checkout";
-import type { PrintBinding } from "@/lib/printProducts";
+import {
+    getBindingPrintSelection,
+    getPrintPageCountError,
+    getPrintProduct,
+    type PrintBinding,
+} from "@/lib/printProducts";
 import { dialogPaperSx } from "@/theme/dialogs";
 import { Dialog } from "@mui/material";
 import { useId } from "react";
 import DeliveryForm from "./DeliveryForm";
+import PrintValidationDialog from "./PrintValidationDialog";
 
 export default function DeliveryCheckDialog({
     cover,
@@ -19,6 +25,19 @@ export default function DeliveryCheckDialog({
     ) => void;
 }) {
     const id = useId();
+    const selection = getBindingPrintSelection(cover);
+    const error = getPrintPageCountError(
+        getPrintProduct(selection.productId)!,
+        pages,
+    );
+    if (error)
+        return (
+            <PrintValidationDialog
+                validation={{ selection, pageCount: pages, error }}
+                onClose={onClose}
+                actionLabel="Back to editing"
+            />
+        );
     return (
         <Dialog
             open

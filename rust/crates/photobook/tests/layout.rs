@@ -1,6 +1,9 @@
 use ente_photobook::{
     format::{MAX_PAGES, MIN_PAGES},
-    layout::{Photo, capacity, imported_book, ordered_indices, selected_indices, spreads},
+    layout::{
+        Photo, arrange_interior, capacity, imported_book, ordered_indices, selected_indices,
+        spreads,
+    },
     variants::{VARIANTS, variant},
 };
 
@@ -48,6 +51,37 @@ fn oversized_album_fits_and_keeps_both_ends() {
     );
     let placed = pages.iter().flat_map(|page| &page.photo_indices);
     assert!(placed.eq(&selected));
+}
+
+#[test]
+fn arranging_only_uses_available_pages_and_samples_in_date_order() {
+    let photos: Vec<_> = (0..600)
+        .rev()
+        .map(|date_taken_ms| Photo {
+            date_taken_ms,
+            ..PHOTO
+        })
+        .collect();
+    for fixed in 2..=MAX_PAGES {
+        for density in [None, Some(1), Some(2), Some(3), Some(4)] {
+            let pages = arrange_interior(&photos, density, fixed);
+            assert_eq!(pages.len(), MAX_PAGES - fixed);
+            let selected: Vec<_> = pages
+                .iter()
+                .flat_map(|p| p.photo_indices.iter().copied())
+                .collect();
+            if let Some(n) = density {
+                assert!(pages.iter().all(|p| p.frames().len() == n));
+            }
+            if !selected.is_empty() {
+                assert_eq!(selected[0], photos.len() - 1);
+            }
+            if selected.len() > 1 {
+                assert_eq!(selected.last(), Some(&0));
+                assert!(selected.windows(2).all(|pair| pair[0] > pair[1]));
+            }
+        }
+    }
 }
 
 #[test]

@@ -11,6 +11,8 @@ import { editorToolbarButtonSx, headerButtonSx } from "@/theme/buttons";
 import { toolbarColors } from "@/theme/colors";
 import { Box, Button } from "@mui/material";
 import { useState } from "react";
+import BookLayoutControls from "./BookLayoutControls";
+import BookSaveButton from "./BookSaveButton";
 import EditorIconButton from "./EditorIconButton";
 import {
     AddPageIcon,
@@ -45,11 +47,10 @@ export default function EditorActions({
             role="group"
             aria-label="Editing tools"
             sx={{
-                display: "flex",
-                flexWrap: "wrap",
+                display: "grid",
+                gridTemplateColumns: "auto minmax(0, 1fr) auto",
                 minWidth: 0,
                 alignItems: "center",
-                justifyContent: "center",
                 gap: "var(--toolbar-inset)",
                 "& .MuiButton-root, & .MuiIconButton-root": {
                     height: 40,
@@ -63,46 +64,69 @@ export default function EditorActions({
                 "& .MuiIconButton-root": { width: 40, minWidth: 40 },
             }}
         >
-            <Button
-                startIcon={<AddPhotosIcon />}
-                onClick={onAddPhotos}
-                disabled={processingPhotos}
-                sx={editorToolbarButtonSx}
-            >
-                Add photos
-            </Button>
-            <Button
-                startIcon={<AddPageIcon />}
-                onClick={onAddPage}
-                disabled={processingPhotos || !canInsertPage(book.pages.length)}
-                sx={editorToolbarButtonSx}
-            >
-                Add pages
-            </Button>
             <Box
-                role="group"
-                aria-label="Edit history"
                 sx={{
-                    display: "flex",
-                    gap: "var(--toolbar-inset)",
-                    pl: "var(--toolbar-inset)",
-                    borderLeft: `1px solid ${toolbarColors.border}`,
+                    pr: "var(--toolbar-inset)",
+                    borderRight: `1px solid ${toolbarColors.border}`,
                 }}
             >
-                <EditorIconButton
-                    label="Undo"
-                    onClick={undo}
-                    disabled={!canUndo || processingPhotos}
+                <BookSaveButton />
+            </Box>
+            <Box
+                sx={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "var(--toolbar-inset)",
+                }}
+            >
+                <Button
+                    startIcon={<AddPhotosIcon />}
+                    onClick={onAddPhotos}
+                    disabled={processingPhotos}
+                    sx={editorToolbarButtonSx}
                 >
-                    <UndoIcon />
-                </EditorIconButton>
-                <EditorIconButton
-                    label="Redo"
-                    onClick={redo}
-                    disabled={!canRedo || processingPhotos}
+                    Add photos
+                </Button>
+                <Button
+                    startIcon={<AddPageIcon />}
+                    onClick={onAddPage}
+                    disabled={
+                        processingPhotos || !canInsertPage(book.pages.length)
+                    }
+                    sx={editorToolbarButtonSx}
                 >
-                    <RedoIcon />
-                </EditorIconButton>
+                    Add pages
+                </Button>
+                <Box sx={{ display: "flex", gap: "var(--toolbar-inset)" }}>
+                    <BookLayoutControls />
+                </Box>
+                <Box
+                    role="group"
+                    aria-label="Edit history"
+                    sx={{
+                        display: "flex",
+                        gap: "var(--toolbar-inset)",
+                        pl: "var(--toolbar-inset)",
+                        borderLeft: `1px solid ${toolbarColors.border}`,
+                    }}
+                >
+                    <EditorIconButton
+                        label="Undo"
+                        onClick={undo}
+                        disabled={!canUndo || processingPhotos}
+                    >
+                        <UndoIcon />
+                    </EditorIconButton>
+                    <EditorIconButton
+                        label="Redo"
+                        onClick={redo}
+                        disabled={!canRedo || processingPhotos}
+                    >
+                        <RedoIcon />
+                    </EditorIconButton>
+                </Box>
             </Box>
             <Box
                 sx={{

@@ -9,10 +9,13 @@ import {
     CheckmarkCircle02Icon,
     CloudUploadIcon,
     Delete02Icon,
+    DeliveryTruck01Icon,
     Edit02Icon,
     FileAddIcon,
+    FloppyDiskIcon,
     ImageAdd02Icon,
     InformationCircleIcon,
+    LayoutGridIcon,
     Location01Icon,
     LockKeyholeIcon,
     MinusSignIcon,
@@ -24,6 +27,7 @@ import {
     RotateCcwIcon,
     RotateCwIcon,
     ShoppingCart02Icon,
+    SquareSquareIcon,
     Tick02Icon,
     Undo03Icon,
 } from "@hugeicons/core-free-icons";
@@ -55,11 +59,20 @@ export const BookIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 export const AddPageIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={FileAddIcon} />,
 );
+export const ArrangeIcon = forwardRef<SVGSVGElement, SvgIconProps>(
+    (props, ref) => <AppIcon {...props} ref={ref} icon={LayoutGridIcon} />,
+);
+export const MarginsIcon = forwardRef<SVGSVGElement, SvgIconProps>(
+    (props, ref) => <AppIcon {...props} ref={ref} icon={SquareSquareIcon} />,
+);
 export const UploadIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={CloudUploadIcon} />,
 );
 export const CheckoutIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={ShoppingCart02Icon} />,
+);
+export const DeliveryIcon = forwardRef<SVGSVGElement, SvgIconProps>(
+    (props, ref) => <AppIcon {...props} ref={ref} icon={DeliveryTruck01Icon} />,
 );
 
 export const ArrowRightIcon = forwardRef<SVGSVGElement, SvgIconProps>(
@@ -109,6 +122,9 @@ export const RotateIcon = forwardRef<SVGSVGElement, SvgIconProps>(
 );
 export const UndoIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={Undo03Icon} />,
+);
+export const SaveIcon = forwardRef<SVGSVGElement, SvgIconProps>(
+    (props, ref) => <AppIcon {...props} ref={ref} icon={FloppyDiskIcon} />,
 );
 export const RedoIcon = forwardRef<SVGSVGElement, SvgIconProps>(
     (props, ref) => <AppIcon {...props} ref={ref} icon={Redo03Icon} />,

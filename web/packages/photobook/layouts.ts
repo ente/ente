@@ -4,8 +4,10 @@ import {
     getMaxAutoLayoutPhotos,
     layoutPages,
     selectedIndices,
+    type Frame,
 } from "./layoutWasm";
-import type { BookPage, Photo, PhotoSlot } from "./types";
+import type { BookPage, PageMargin, Photo, PhotoSlot } from "./types";
+export type { PageMargin } from "./types";
 
 export {
     chooseBestVariantKey,
@@ -27,11 +29,52 @@ export const getVariantsForCount = (count: number, isFrontCover = false) =>
             (isFrontCover || !v.coverOnly),
     );
 
-export const getVariantPreview = (key: string) =>
-    variants.get(key)?.frames ?? [];
+export function getVariantPreview(
+    key: string,
+    margin: PageMargin = "standard",
+) {
+    const frames = variants.get(key)?.frames ?? [];
+    if (margin === "standard") return frames;
+    const inset = marginInset(margin);
+    if (frames.length === 1) {
+        const size = 100 - 2 * inset;
+        return [{ x: inset, y: inset, width: size, height: size }];
+    }
+    return resizeFrames(frames, "standard", margin);
+}
 
-export function applyVariant(key: string, photoIds: string[]): PhotoSlot[] {
-    return getVariantPreview(key).map((frame, i) => ({
+const marginInset = (margin: PageMargin) =>
+    margin === "standard"
+        ? format.margin
+        : margin === "narrow"
+          ? format.safeMargin
+          : 0;
+
+export function resizeFrames(
+    frames: Frame[],
+    from: PageMargin,
+    to: PageMargin,
+) {
+    const base = marginInset(from);
+    const inset = marginInset(to);
+    const scale = (gap: number) =>
+        (100 - 2 * inset + gap) / (100 - 2 * base + gap);
+    const sx = scale(format.hGap);
+    const sy = scale(format.vGap);
+    return frames.map(({ x, y, width, height }) => ({
+        x: inset + (x - base) * sx,
+        y: inset + (y - base) * sy,
+        width: (width + format.hGap) * sx - format.hGap,
+        height: (height + format.vGap) * sy - format.vGap,
+    }));
+}
+
+export function applyVariant(
+    key: string,
+    photoIds: string[],
+    margin?: PageMargin,
+): PhotoSlot[] {
+    return getVariantPreview(key, margin).map((frame, i) => ({
         ...frame,
         id: crypto.randomUUID(),
         photoId: photoIds[i]!,

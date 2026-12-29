@@ -1,14 +1,8 @@
 import { usePhotoImport } from "@/hooks/usePhotoImport";
 import { accentGreen, accentGreenHover } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
-import {
-    Album02Icon,
-    BookOpen02Icon,
-    Camera03Icon,
-    StickerIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Box, LinearProgress, Typography } from "@mui/material";
+import { RiveIllustration } from "ente-base/components/RiveIllustration";
 import { PhotobookLogo } from "ente-photobook/PhotobookLogo";
 import { useEffect, useState } from "react";
 import styles from "./ImportProgress.module.css";
@@ -45,8 +39,9 @@ export default function ImportProgress() {
 
     return (
         <Box
+            className={importing ? styles.importing : undefined}
             sx={{
-                minHeight: "100dvh",
+                height: "100dvh",
                 position: "relative",
                 isolation: "isolate",
                 display: "grid",
@@ -55,34 +50,6 @@ export default function ImportProgress() {
                 bgcolor: uiColors.background,
             }}
         >
-            {importing && (
-                <div className={styles.illustrations} aria-hidden="true">
-                    <HugeiconsIcon
-                        icon={Camera03Icon}
-                        className={styles.camera}
-                        color="#8da28d"
-                        strokeWidth={0.8}
-                    />
-                    <HugeiconsIcon
-                        icon={Album02Icon}
-                        className={styles.album}
-                        color="#a49a83"
-                        strokeWidth={0.85}
-                    />
-                    <HugeiconsIcon
-                        icon={StickerIcon}
-                        className={styles.sticker}
-                        color="#a8956c"
-                        strokeWidth={0.95}
-                    />
-                    <HugeiconsIcon
-                        icon={BookOpen02Icon}
-                        className={styles.book}
-                        color="#92a489"
-                        strokeWidth={0.75}
-                    />
-                </div>
-            )}
             <Box
                 component="header"
                 sx={{
@@ -100,6 +67,24 @@ export default function ImportProgress() {
                 <Box sx={{ width: "100%", maxWidth: 400, textAlign: "center" }}>
                     {importing ? (
                         <>
+                            <RiveIllustration
+                                className={styles.ducky}
+                                src={
+                                    new URL(
+                                        "ente-gallery/assets/ente-login-ducky.riv",
+                                        import.meta.url,
+                                    )
+                                }
+                                stateMachine="Ducky"
+                                fallback={
+                                    <img
+                                        src="/images/import/camera-ducky.svg"
+                                        alt=""
+                                        width={474}
+                                        height={370}
+                                    />
+                                }
+                            />
                             <Typography
                                 component="h1"
                                 sx={{

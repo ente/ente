@@ -3,8 +3,10 @@ import { test } from "vitest";
 import {
     deleteBookPage,
     insertBookPages,
+    pageDeleteRange,
     removePhotosFromPages,
     reorderBookPages,
+    setBookPageLayout,
 } from "./bookPageEdits";
 import { isBlankPage, makeBlankPage } from "./bookPages";
 import { fillSpread } from "./fullSpread";
@@ -46,6 +48,38 @@ function assertSpreads(pages: BookPage[]) {
     }
 }
 
+test("cycling grid margins preserves crops, captions and the chosen layout", () => {
+    const pages = makeBook();
+    const page = pages[1]!;
+    page.layoutVariant = "2-big-right";
+    page.bottomCaption = "Our trip";
+    page.slots = applyVariant(page.layoutVariant, ["a", "b"]);
+    Object.assign(page.slots[0]!, { cropX: 0.3, cropZoom: 1.5, rotation: 90 });
+    const narrow = setBookPageLayout(
+        pages,
+        page.id,
+        page.layoutVariant,
+        "narrow",
+    );
+    const edge = setBookPageLayout(
+        narrow,
+        page.id,
+        page.layoutVariant,
+        "edge-to-edge",
+    );
+    const restored = setBookPageLayout(
+        edge,
+        page.id,
+        page.layoutVariant,
+        "standard",
+    );
+    assert.deepEqual(restored[1], { ...page, margin: "standard" });
+    const switched = setBookPageLayout(narrow, page.id, "2-stacked")[1]!;
+    assert.equal(switched.margin, "narrow");
+    assert.equal(switched.slots[0]!.y, narrow[1]!.slots[0]!.y);
+    assert.equal(switched.bottomCaption, page.bottomCaption);
+});
+
 test("removing photos clears every placement and preserves other photos and captions", () => {
     const pages = makeBook();
     pages[1]!.slots.push({ ...pages[4]!.slots[0]!, spread: undefined });
@@ -63,6 +97,40 @@ test("removing photos clears every placement and preserves other photos and capt
     assert.equal(result[5]!.slots.length, 0);
     assertSpreads(result);
     assert.deepEqual(pages, before);
+});
+
+test("deleting either facing blank removes the pair and moves the next spread forward", () => {
+    const pages = makeBook(26, [8]);
+    pages[6] = makeBlankPage();
+    pages[7] = makeBlankPage();
+    const expected = [...pages.slice(0, 6), ...pages.slice(8)];
+    for (const index of [6, 7]) {
+        const result = deleteBookPage(pages, pages[index]!.id);
+        assert.deepEqual(result.pages, expected);
+        assert.equal(result.spreadPaddingCount, 0);
+        assertSpreads(result.pages);
+    }
+    for (const length of [24, 25]) {
+        const short = pages.slice(0, length - 1).concat(pages.at(-1)!);
+        assert.equal(deleteBookPage(short, short[7]!.id).pages, short);
+    }
+});
+
+test("a blank page only pairs with a blank on the facing interior page", () => {
+    const pages = Array.from({ length: 26 }, makeBlankPage);
+    for (const index of [0, 1, 24, 25])
+        assert.deepEqual(pageDeleteRange(pages, index), {
+            start: index,
+            end: index,
+        });
+    pages[7]!.topCaption = "Day one";
+    for (const index of [6, 7])
+        assert.deepEqual(pageDeleteRange(pages, index), {
+            start: index,
+            end: index,
+        });
+    const { pages: remaining } = deleteBookPage(pages, pages[6]!.id);
+    assert.ok(remaining.includes(pages[7]!));
 });
 
 test("deleting a blank after writing on the inserted page reports its replacement", () => {

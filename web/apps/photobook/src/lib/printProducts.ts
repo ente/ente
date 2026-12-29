@@ -7,7 +7,6 @@ export {
     MIN_PRINT_PAGES,
     PRINT_BINDING_PRICES,
 } from "./bookFormats";
-export const MAX_SPINE_TITLE_LENGTH = 150;
 export const NO_PHOTOS_ERROR =
     "Place at least one photo on a page of your book.";
 
@@ -17,7 +16,8 @@ export const canInsertPage = (pageCount: number, count = 1) =>
     count > 0 &&
     pageCount + count <= MAX_PRINT_PAGES;
 
-export const canDeletePage = (pageCount: number) => pageCount > MIN_PRINT_PAGES;
+export const canDeletePage = (pageCount: number, count = 1) =>
+    pageCount - count >= MIN_PRINT_PAGES;
 
 export const PRINT_PRODUCTS = [
     {
@@ -55,17 +55,6 @@ export const PRINT_BINDINGS: readonly [PrintBinding, ...PrintBinding[]] = [
 export function getPrintBindingLabel(binding: PrintBinding) {
     const inches = (BOOK_SIZE_MM / 25.4).toFixed(1);
     return `${binding} (${inches} x ${inches}")`;
-}
-
-export function getSpineTitle(title?: string) {
-    const text = title?.trim() ?? "";
-    return text === "Untitled photobook (for spine)" ? "" : text;
-}
-
-export function getSpineTitleError(title: string) {
-    return /[0-9#*]\uFE0F?\u20E3|(?![0-9#*])\p{Emoji}/u.test(title)
-        ? "Emojis are not supported"
-        : undefined;
 }
 
 export interface PrintSelection {
@@ -109,7 +98,13 @@ export function getPrintExportError(
     }
     if (!pages.some((page) => page.slots.some((slot) => slot.photoId)))
         return NO_PHOTOS_ERROR;
-    const pageCount = pages.length;
+    return getPrintPageCountError(product, pages.length);
+}
+
+export function getPrintPageCountError(
+    product: PrintProduct,
+    pageCount: number,
+): string | null {
     if (pageCount < product.minPages || pageCount > product.maxPages) {
         const belowMinimum = pageCount < product.minPages;
         const difference = belowMinimum

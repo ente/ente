@@ -1,5 +1,6 @@
 import type { CheckedDeliveryDestination } from "@/lib/checkout";
 import type { EnteCredentials, EnteFileDescriptor } from "@/lib/ente/types";
+import type { PageMargin } from "@/lib/layouts";
 import type { AddPhotosOptions } from "@/lib/photoPlacement";
 import type {
     AppView,
@@ -22,7 +23,8 @@ export interface BookContextValue {
     appView: AppView;
     setAppView: (view: AppView) => void;
     loading: boolean;
-    saveStatus: "saving" | "saved" | null;
+    saveStatus: "saving" | "saved" | "failed";
+    saveNow: () => void;
     deliveryDestination: CheckedDeliveryDestination | null;
     setDeliveryDestination: (
         destination: CheckedDeliveryDestination | null,
@@ -82,7 +84,11 @@ export interface BookContextValue {
         toPageId: string,
     ) => void;
     addPhotoToPage: (photoId: string, pageId: string, slotId?: string) => void;
-    setPageLayout: (pageId: string, variantKey: string) => void;
+    setPageLayout: (
+        pageId: string,
+        variantKey: string,
+        margin?: PageMargin,
+    ) => void;
     addTextBlock: (pageId: string) => TextBlock;
     updateTextBlock: (
         pageId: string,
