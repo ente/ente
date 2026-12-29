@@ -247,7 +247,7 @@ internal constructor(
             ask { spaceRestore(accounts.rustStore, current.id, root) } ?: return connect()
         login = restored
         val cached = ask { restored.cachedSpace() } ?: return connect()
-        model.show(cached)
+        accept(cached)
         enterHome()
         scope.launch {
             try {
