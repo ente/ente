@@ -212,7 +212,7 @@ The path depends on the app:
 - **Mobile (Android and iOS):** Open `Settings > Family`.
 - **Web and desktop:** Open `Settings > Account > Manage subscription`, then select **Manage family**. You can also open your subscription from the storage card at the top of Settings. There is no separate **Family** item in web or desktop Settings.
 
-On mobile, **Family** appears only when you are signed in to an Ente account. It is not shown in gallery mode. If you use the free plan and are not in a family, this page shows an overview with **View plans**. On web and desktop, **Manage family** appears after you subscribe to a paid plan.
+On mobile, **Family** appears only when you are signed in to an Ente account. If you use the free plan and are not in a family, this page shows an overview with **View plans**. On web and desktop, **Manage family** appears after you subscribe to a paid plan.
 
 If you manage the family plan, you can see shared storage and members. From there, you can invite people, resend or revoke pending invitations, set storage limits, and remove members.
 
@@ -224,7 +224,7 @@ Each member's photos stay private unless they choose to share them.
 
 The Family entry is not in the same place on every platform.
 
-- **Mobile (Android and iOS):** Open `Settings > Family`. This item appears when you are signed in. It is not shown in gallery mode.
+- **Mobile (Android and iOS):** Open `Settings > Family`. This item appears when you are signed in.
 - **Web and desktop:** There is no separate **Family** row in Settings. Open `Settings > Account > Manage subscription`, then **Manage family**. You can also open your subscription from the storage card at the top of Settings.
 
 For invites, limits, and leaving a family, see [Where do I manage my family plan?](#manage-family-plan).

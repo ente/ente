@@ -4497,6 +4497,22 @@
   },
   "skip": "Skip",
   "skippedFiles": "Skipped files",
+  "skippedNotBackedUpItems": "{count, plural, one{{count} file not backed up yet was skipped.} other{{count} files not backed up yet were skipped.}}",
+  "@skippedNotBackedUpItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "skippedSharedItems": "{count, plural, one{{count} file shared with you was skipped.} other{{count} files shared with you were skipped.}}",
+  "@skippedSharedItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sharedFilesSkipped": "Some shared files could not be read or had the same name. They were skipped.",
   "slideshow": "Slideshow",
   "slideshowSettings": "Slideshow settings",

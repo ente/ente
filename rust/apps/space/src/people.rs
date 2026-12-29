@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ente_space::{MessageActivity, SpaceActor, SpaceProfile};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -140,25 +142,33 @@ impl SpaceSession {
         };
         let mut revs = self.cache_edits();
         if revs.people == edits {
-            let removed_friends: Vec<String> = self
-                .store()
-                .get::<People>(PEOPLE)
-                .into_iter()
-                .flat_map(|previous| previous.friends)
-                .filter(|old| {
-                    !people
-                        .friends
-                        .iter()
-                        .any(|cur| cur.person.id == old.person.id)
-                })
-                .map(|old| old.person.id)
+            let friend_ids: BTreeSet<String> = people
+                .friends
+                .iter()
+                .map(|entry| entry.person.id.clone())
+                .collect();
+            let known_avatar_ids: BTreeSet<String> = friend_ids
+                .iter()
+                .chain(people.requests.iter().map(|request| &request.person.id))
+                .chain(people.sent.iter().map(|request| &request.person.id))
+                .cloned()
                 .collect();
             self.store().put(PEOPLE, &people);
-            if !removed_friends.is_empty() {
-                revs.people += 1;
-                for friend in removed_friends {
-                    self.remove_author_from_feed(&mut revs, &friend);
+            let mut cached_authors = self.indexed_authors_locked(&revs);
+            cached_authors.extend(self.cached_feed_authors_locked(&revs));
+            let mut evicted = false;
+            for author in cached_authors {
+                if author == own || friend_ids.contains(&author) {
+                    continue;
                 }
+                self.remove_author_posts_from_feed(&mut revs, &author);
+                if !known_avatar_ids.contains(&author) {
+                    self.evict_author_avatars_locked(&mut revs, &author);
+                }
+                evicted = true;
+            }
+            if evicted {
+                revs.people += 1;
             }
         }
         Ok(people)
@@ -169,7 +179,7 @@ impl SpaceSession {
         let relationship = self
             .call(self.ctx().request_friend_by_username(&own, username))
             .await?;
-        Ok(if relationship.status == "friend" {
+        Ok(if relationship.is_friend() {
             FriendState::Friends
         } else {
             FriendState::Requested
@@ -199,7 +209,8 @@ impl SpaceSession {
             people.friends.retain(|entry| entry.person.id != friend);
             self.store().put(PEOPLE, &people);
         }
-        self.remove_author_from_feed(&mut revs, friend);
+        self.remove_author_posts_from_feed(&mut revs, friend);
+        self.evict_author_avatars_locked(&mut revs, friend);
         Ok(())
     }
 

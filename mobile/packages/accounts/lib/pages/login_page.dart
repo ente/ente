@@ -165,7 +165,7 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         onChanged: (value) {
                           setState(() {
-                            _email = value.trim();
+                            _email = value.trim().toLowerCase();
                             _emailIsValid = EmailValidator.validate(_email!);
                             if (_emailIsValid) {
                               _emailInputFieldColor = getEnteColorScheme(

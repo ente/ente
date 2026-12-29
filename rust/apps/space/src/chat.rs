@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use ente_space::{PostPhoto, resolve_quoted_object_key};
+use ente_space::{PostPhoto, QuotedPostPhotos, resolve_quoted_object_key};
 
 use crate::{
     SessionError, SessionResult, SpaceSession,
     pictures::{object_key, photo_id},
-    session::millis,
+    session::{CacheRevisions, millis},
 };
 
 const PAGE: i32 = 100;
@@ -35,24 +35,32 @@ pub struct Messages {
 type QuotedPhotos = BTreeMap<i64, Vec<PostPhoto>>;
 
 impl SpaceSession {
-    pub async fn messages(&self, friend: &str, before: Option<String>) -> SessionResult<Messages> {
+    pub async fn messages(
+        &self,
+        friend: &str,
+        mut before: Option<String>,
+    ) -> SessionResult<Messages> {
         let own = self.own_id().await?;
-        let page = self
-            .call(
-                self.ctx()
-                    .list_message_thread(&own, friend, before, Some(PAGE)),
-            )
-            .await?;
-        let quoted = self.quoted_photos(&own, &page.items).await?;
-        Ok(Messages {
-            messages: page
+        loop {
+            let page = self
+                .call(
+                    self.ctx()
+                        .list_message_thread(&own, friend, before, Some(PAGE)),
+                )
+                .await?;
+            let quoted = self.quoted_photos(&own, &page.items).await?;
+            let messages: Vec<Message> = page
                 .items
                 .into_iter()
                 .rev()
                 .filter_map(|message| open(&own, message, &quoted).transpose())
-                .collect::<SessionResult<_>>()?,
-            earlier: Some(page.next_cursor).filter(|cursor| !cursor.is_empty()),
-        })
+                .collect::<SessionResult<_>>()?;
+            let earlier = Some(page.next_cursor).filter(|cursor| !cursor.is_empty());
+            if !messages.is_empty() || earlier.is_none() {
+                return Ok(Messages { messages, earlier });
+            }
+            before = earlier;
+        }
     }
 
     pub async fn send_message(&self, friend: &str, text: &str) -> SessionResult<Message> {
@@ -109,18 +117,41 @@ impl SpaceSession {
         messages: &[ente_space::Message],
     ) -> SessionResult<QuotedPhotos> {
         let photos_rev = self.cache_edits().photos;
-        self.call(
-            self.ctx()
-                .resolve_quoted_post_photos(own, messages, |post, photos| {
-                    let mut revs = self.cache_edits();
-                    if photos.is_empty() {
-                        self.remove_cached_post_locked(&mut revs, post);
-                    } else {
-                        self.save_photos_locked(&mut revs, post, photos, Some(photos_rev));
-                    }
-                }),
-        )
-        .await
+        let outcomes = self
+            .call(self.ctx().resolve_quoted_post_photos(own, messages))
+            .await?;
+        let mut revs = self.cache_edits();
+        Ok(self.apply_quoted_outcomes_locked(&mut revs, photos_rev, outcomes))
+    }
+
+    fn apply_quoted_outcomes_locked(
+        &self,
+        revs: &mut CacheRevisions,
+        photos_rev: u64,
+        outcomes: BTreeMap<i64, QuotedPostPhotos>,
+    ) -> QuotedPhotos {
+        let mut resolved = QuotedPhotos::new();
+        let mut missing = Vec::new();
+        // Save live quotes before clearing missing ones so a 404 bump cannot suppress live saves.
+        for (post, outcome) in outcomes {
+            match outcome {
+                QuotedPostPhotos::Photos(photos) => {
+                    self.save_photos_locked(revs, post, &photos, Some(photos_rev));
+                    resolved.insert(post, photos);
+                }
+                QuotedPostPhotos::Missing => {
+                    missing.push(post);
+                    resolved.insert(post, Vec::new());
+                }
+                QuotedPostPhotos::Unavailable => {
+                    resolved.insert(post, Vec::new());
+                }
+            }
+        }
+        for post in missing {
+            self.remove_cached_post_locked(revs, post);
+        }
+        resolved
     }
 }
 
@@ -129,8 +160,10 @@ fn open(
     message: ente_space::Message,
     quoted: &QuotedPhotos,
 ) -> SessionResult<Option<Message>> {
-    let (Ok(Some(content)), "regular" | "post_reply") = (message.content, message.kind.as_str())
-    else {
+    if !message.is_displayable() {
+        return Ok(None);
+    }
+    let Ok(Some(content)) = message.content else {
         return Ok(None);
     };
     let quote = message.reply_post_id.map(|post| {
@@ -147,4 +180,32 @@ fn open(
         reaction: message.reaction.ok().flatten(),
         created_at_ms: millis(&message.created_at)?,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pictures::tests::{sample_photo, session};
+
+    #[test]
+    fn quote_batch_saves_live_quotes_even_when_another_quote_is_missing() {
+        let (_dir, session) = session();
+        let missing_photo = sample_photo("friend-1", "old");
+        let live_photo = sample_photo("friend-1", "live");
+        let initial_rev = {
+            let mut revs = session.cache_edits();
+            let rev = revs.photos;
+            session.save_photos_locked(&mut revs, 10, &[missing_photo], Some(rev));
+            rev
+        };
+        let mut outcomes = BTreeMap::new();
+        outcomes.insert(10, QuotedPostPhotos::Missing);
+        outcomes.insert(11, QuotedPostPhotos::Photos(vec![live_photo]));
+        let mut revs = session.cache_edits();
+        let resolved = session.apply_quoted_outcomes_locked(&mut revs, initial_rev, outcomes);
+        assert!(resolved[&10].is_empty());
+        assert_eq!(resolved[&11].len(), 1);
+        assert!(session.saved_photos(10).unwrap().is_empty());
+        assert_eq!(session.saved_photos(11).unwrap().len(), 1);
+    }
 }

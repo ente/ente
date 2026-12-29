@@ -64,7 +64,7 @@ impl AccountSpaceCtx {
             .map_err(map_friend_mutation_error)?
             .json()
             .await?;
-        if response.status == "friend" {
+        if response.is_friend() {
             self.clear_friend_share_cache()?;
         }
         Ok(response)

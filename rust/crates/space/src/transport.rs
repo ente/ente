@@ -473,6 +473,12 @@ pub struct FriendStatusResponse {
     pub status: String,
 }
 
+impl FriendStatusResponse {
+    pub fn is_friend(&self) -> bool {
+        self.status == "friend"
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FriendRelationshipResponse {

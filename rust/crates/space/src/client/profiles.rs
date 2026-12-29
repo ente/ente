@@ -21,7 +21,6 @@ pub struct SavedSpaceProfile {
     pub space_id: String,
     pub avatar: Option<ProfileAvatarResponse>,
     pub avatar_replaced: bool,
-    pub owned_spaces: Vec<SpaceKeyResponse>,
 }
 
 impl AccountSpaceCtx {
@@ -258,17 +257,32 @@ impl AccountSpaceCtx {
                 Ok(created) => created,
                 Err(Error::SpaceLimitReached) => {
                     let owned_spaces = self.refresh_owned_spaces().await?;
-                    let existing = owned_spaces.first().ok_or(Error::ProfileNotFound)?;
+                    let Some(existing) = owned_spaces
+                        .into_iter()
+                        .next()
+                        .filter(|space| space.space_slug.eq_ignore_ascii_case(username.trim()))
+                    else {
+                        return Err(Error::SpaceLimitReached);
+                    };
+                    let avatar_replaced = matches!(avatar, ProfileAvatarChange::Replace(_));
+                    let (updated, _) = self
+                        .update_space_profile_with_slug(
+                            &existing.space_id,
+                            &existing.space_slug,
+                            &existing.space_slug,
+                            name,
+                            avatar,
+                        )
+                        .await?;
                     return Ok(SavedSpaceProfile {
-                        space_id: existing.space_id.clone(),
-                        avatar: None,
-                        avatar_replaced: false,
-                        owned_spaces,
+                        space_id: existing.space_id,
+                        avatar: updated.avatar,
+                        avatar_replaced,
                     });
                 }
                 Err(error) => return Err(error),
             };
-            let owned_spaces = self.refresh_owned_spaces().await?;
+            self.refresh_owned_spaces().await?;
             let (avatar, avatar_replaced) = match avatar {
                 ProfileAvatarChange::Replace(picture) => {
                     let payload = SpaceProfile::payload(name, &created.space_slug);
@@ -283,12 +297,11 @@ impl AccountSpaceCtx {
                 space_id: created.space_id,
                 avatar,
                 avatar_replaced,
-                owned_spaces,
             });
         };
 
         let avatar_replaced = matches!(avatar, ProfileAvatarChange::Replace(_));
-        let (updated, refreshed_spaces) = self
+        let (updated, _) = self
             .update_space_profile_with_slug(
                 &space.space_id,
                 &space.space_slug,
@@ -297,15 +310,116 @@ impl AccountSpaceCtx {
                 avatar,
             )
             .await?;
-        let owned_spaces = match refreshed_spaces {
-            Some(spaces) => spaces,
-            None => self.list_owned_spaces().await?,
-        };
         Ok(SavedSpaceProfile {
             space_id: space.space_id,
             avatar: updated.avatar,
             avatar_replaced,
-            owned_spaces,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::test_support::{owned_space_response, test_account_ctx_with_space_root_key};
+    use crate::crypto::generate_key;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn save_profile_handles_space_limit_conflict_by_slug_match() {
+        let mut server = mockito::Server::new_async().await;
+        let root_key = generate_key();
+        let space_key = generate_key();
+        let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+
+        let initial_owned = server
+            .mock("GET", "/account/space")
+            .expect(1)
+            .with_status(200)
+            .with_body("[]")
+            .create_async()
+            .await;
+        let create_conflict = server
+            .mock("POST", "/account/space")
+            .expect(1)
+            .with_status(409)
+            .with_body(json!({ "code": "CONFLICT" }).to_string())
+            .create_async()
+            .await;
+        let refreshed_other = server
+            .mock("GET", "/account/space")
+            .expect(1)
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key,
+                &space_key,
+                "space_existing",
+                "other_slug",
+                1,
+            ))
+            .create_async()
+            .await;
+        let no_update = server
+            .mock("POST", "/spaces/space_existing/profile")
+            .expect(0)
+            .create_async()
+            .await;
+        let err = ctx
+            .save_profile("River", "river.otter", ProfileAvatarChange::Keep)
+            .await;
+        assert!(matches!(err, Err(Error::SpaceLimitReached)));
+        initial_owned.assert_async().await;
+        create_conflict.assert_async().await;
+        refreshed_other.assert_async().await;
+        no_update.assert_async().await;
+        drop(refreshed_other);
+        drop(no_update);
+        drop(create_conflict);
+
+        let ctx_same = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+        let initial_empty = server
+            .mock("GET", "/account/space")
+            .expect(1)
+            .with_status(200)
+            .with_body("[]")
+            .create_async()
+            .await;
+        let create_conflict = server
+            .mock("POST", "/account/space")
+            .expect(1)
+            .with_status(409)
+            .with_body(json!({ "code": "CONFLICT" }).to_string())
+            .create_async()
+            .await;
+        let refreshed_same = server
+            .mock("GET", "/account/space")
+            .expect(1)
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key,
+                &space_key,
+                "space_existing",
+                "river.otter",
+                1,
+            ))
+            .create_async()
+            .await;
+        let update_profile = server
+            .mock("POST", "/spaces/space_existing/profile")
+            .expect(1)
+            .with_status(200)
+            .with_body(json!({ "status": "ok", "version": 2 }).to_string())
+            .create_async()
+            .await;
+        let saved = ctx_same
+            .save_profile("River", "river.otter", ProfileAvatarChange::Keep)
+            .await
+            .unwrap();
+        assert_eq!(saved.space_id, "space_existing");
+        assert!(!saved.avatar_replaced);
+        initial_empty.assert_async().await;
+        create_conflict.assert_async().await;
+        refreshed_same.assert_async().await;
+        update_profile.assert_async().await;
     }
 }

@@ -26,3 +26,10 @@ func testTokenAuthMiddleware(repos *spacerepo.Module) gin.HandlerFunc {
 	}
 	return authMiddleware.TokenAuthMiddleware(nil)
 }
+
+func newTestSpaceRouter(handlers *Handlers, repos *spacerepo.Module) *gin.Engine {
+	router := gin.New()
+	private := router.Group("", handlers.RequireSpaceAuth(testTokenAuthMiddleware(repos)))
+	Register(private, router.Group(""), handlers)
+	return router
+}

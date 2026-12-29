@@ -239,6 +239,16 @@ pub struct Message {
     pub updated_at: String,
 }
 
+impl Message {
+    pub fn is_displayable(&self) -> bool {
+        matches!(self.content, Ok(Some(_)))
+            && matches!(
+                self.kind.as_str(),
+                crate::client::MESSAGE_KIND_REGULAR | crate::client::MESSAGE_KIND_POST_REPLY
+            )
+    }
+}
+
 pub struct MessageContent {
     pub text: String,
     pub reply_object_key: Option<String>,

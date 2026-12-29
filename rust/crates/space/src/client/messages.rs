@@ -33,18 +33,20 @@ pub fn resolve_quoted_object_key<'a>(
     asset.map(|photo| photo.asset.object_key.as_str())
 }
 
+pub enum QuotedPostPhotos {
+    Photos(Vec<PostPhoto>),
+    Missing,
+    Unavailable,
+}
+
 impl AccountSpaceCtx {
-    pub async fn resolve_quoted_post_photos<S>(
+    pub async fn resolve_quoted_post_photos(
         &self,
         viewer: &str,
         messages: &[Message],
-        on_fetched: S,
-    ) -> Result<BTreeMap<i64, Vec<PostPhoto>>>
-    where
-        S: Fn(i64, &[PostPhoto]),
-    {
+    ) -> Result<BTreeMap<i64, QuotedPostPhotos>> {
         enum QuoteOutcome {
-            Resolved(i64, Vec<PostPhoto>),
+            Resolved(i64, QuotedPostPhotos),
             NotShared(i64, Box<PostResponse>),
         }
 
@@ -52,18 +54,11 @@ impl AccountSpaceCtx {
         // A post reply goes to the author of the post.
         let posts: BTreeMap<_, _> = messages
             .iter()
-            .filter(|message| {
-                matches!(message.content, Ok(Some(_)))
-                    && matches!(
-                        message.kind.as_str(),
-                        MESSAGE_KIND_REGULAR | MESSAGE_KIND_POST_REPLY
-                    )
-            })
+            .filter(|message| message.is_displayable())
             .filter_map(|message| {
                 Some((message.reply_post_id?, message.recipient_space_id.clone()))
             })
             .collect();
-        let on_fetched = &on_fetched;
         let fetches = posts.into_iter().map(|(post, author)| async move {
             let raw = match self.get_post_raw(&author, post, Some(viewer)).await {
                 Ok(raw) => raw,
@@ -72,27 +67,25 @@ impl AccountSpaceCtx {
                     return Err(Error::Http(err));
                 }
                 Err(Error::ProfileNotFound) => {
-                    on_fetched(post, &[]);
-                    return Ok(QuoteOutcome::Resolved(post, Vec::new()));
+                    return Ok(QuoteOutcome::Resolved(post, QuotedPostPhotos::Missing));
                 }
                 Err(Error::Http(err)) if matches!(err.status_code(), Some(403 | 404)) => {
-                    on_fetched(post, &[]);
-                    return Ok(QuoteOutcome::Resolved(post, Vec::new()));
+                    return Ok(QuoteOutcome::Resolved(post, QuotedPostPhotos::Missing));
                 }
-                Err(_) => return Ok(QuoteOutcome::Resolved(post, Vec::new())),
+                Err(_) => return Ok(QuoteOutcome::Resolved(post, QuotedPostPhotos::Unavailable)),
             };
-            match self.open_single_post(raw.clone(), Some(viewer)).await {
-                Ok(fetched) => match fetched.content {
-                    Ok(content) => {
-                        on_fetched(post, &content.photos);
-                        Ok(QuoteOutcome::Resolved(post, content.photos))
-                    }
-                    Err(_) => Ok(QuoteOutcome::Resolved(post, Vec::new())),
-                },
+            match self
+                .open_single_post_photos(raw.clone(), Some(viewer))
+                .await
+            {
+                Ok(photos) => Ok(QuoteOutcome::Resolved(
+                    post,
+                    QuotedPostPhotos::Photos(photos),
+                )),
                 Err(Error::NotShared) => Ok(QuoteOutcome::NotShared(post, Box::new(raw))),
                 Err(Error::SessionUnauthorized) => Err(Error::SessionUnauthorized),
                 Err(Error::Http(err)) if err.status_code() == Some(401) => Err(Error::Http(err)),
-                Err(_) => Ok(QuoteOutcome::Resolved(post, Vec::new())),
+                Err(_) => Ok(QuoteOutcome::Resolved(post, QuotedPostPhotos::Unavailable)),
             }
         });
         let outcomes = stream::iter(fetches)
@@ -105,8 +98,8 @@ impl AccountSpaceCtx {
         let mut not_shared = Vec::new();
         for outcome in outcomes {
             match outcome {
-                QuoteOutcome::Resolved(post, photos) => {
-                    resolved.insert(post, photos);
+                QuoteOutcome::Resolved(post, outcome) => {
+                    resolved.insert(post, outcome);
                 }
                 QuoteOutcome::NotShared(post, raw) => {
                     not_shared.push((post, *raw));
@@ -121,16 +114,10 @@ impl AccountSpaceCtx {
             match refreshed {
                 Ok(_) => {
                     for (post, raw) in not_shared {
-                        match self.open_single_post(raw, Some(viewer)).await {
-                            Ok(fetched) => match fetched.content {
-                                Ok(content) => {
-                                    on_fetched(post, &content.photos);
-                                    resolved.insert(post, content.photos);
-                                }
-                                Err(_) => {
-                                    resolved.insert(post, Vec::new());
-                                }
-                            },
+                        match self.open_single_post_photos(raw, Some(viewer)).await {
+                            Ok(photos) => {
+                                resolved.insert(post, QuotedPostPhotos::Photos(photos));
+                            }
                             Err(Error::SessionUnauthorized) => {
                                 return Err(Error::SessionUnauthorized);
                             }
@@ -138,7 +125,7 @@ impl AccountSpaceCtx {
                                 return Err(Error::Http(err));
                             }
                             Err(_) => {
-                                resolved.insert(post, Vec::new());
+                                resolved.insert(post, QuotedPostPhotos::Unavailable);
                             }
                         }
                     }
@@ -149,7 +136,7 @@ impl AccountSpaceCtx {
                 }
                 Err(_) => {
                     for (post, _) in not_shared {
-                        resolved.insert(post, Vec::new());
+                        resolved.insert(post, QuotedPostPhotos::Unavailable);
                     }
                 }
             }
@@ -693,8 +680,6 @@ impl AccountSpaceCtx {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
     use super::*;
     use crate::client::test_support::test_account_ctx;
 
@@ -731,14 +716,10 @@ mod tests {
             .with_status(401)
             .create_async()
             .await;
-        let saved = RefCell::new(Vec::new());
         let result = ctx
-            .resolve_quoted_post_photos("viewer", &[quoted_message(1)], |post, photos| {
-                saved.borrow_mut().push((post, photos.len()))
-            })
+            .resolve_quoted_post_photos("viewer", &[quoted_message(1)])
             .await;
         assert!(matches!(result, Err(Error::Http(err)) if err.status_code() == Some(401)));
-        assert!(saved.borrow().is_empty());
         unauthorized.assert_async().await;
 
         let deleted_msg = Message {
@@ -851,17 +832,15 @@ mod tests {
                     quoted_message(4),
                     quoted_message(5),
                 ],
-                |post, photos| saved.borrow_mut().push((post, photos.len())),
             )
             .await
             .unwrap();
-        assert_eq!(resolved[&2].len(), 0);
-        assert_eq!(resolved[&3].len(), 0);
-        assert_eq!(resolved[&4].len(), 0);
-        assert_eq!(resolved[&5].len(), 0);
+        assert!(matches!(resolved[&2], QuotedPostPhotos::Missing));
+        assert!(matches!(resolved[&3], QuotedPostPhotos::Unavailable));
+        assert!(matches!(resolved[&4], QuotedPostPhotos::Unavailable));
+        assert!(matches!(resolved[&5], QuotedPostPhotos::Unavailable));
         assert!(!resolved.contains_key(&9));
         assert!(!resolved.contains_key(&10));
-        assert_eq!(*saved.borrow(), vec![(2, 0)]);
         skipped.assert_async().await;
         skipped_unreadable.assert_async().await;
         missing.assert_async().await;
@@ -870,5 +849,78 @@ mod tests {
         unshared_second.assert_async().await;
         owned.assert_async().await;
         shares.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn quoted_post_batch_resolves_live_photos_alongside_missing() {
+        use crate::client::test_support::{
+            owned_space_response, test_account_ctx_with_space_root_key,
+        };
+        let mut server = mockito::Server::new_async().await;
+        let root_key = generate_key();
+        let space_key = generate_key();
+        let post_key = generate_key();
+        let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+        let owned = server
+            .mock("GET", "/account/space")
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key, &space_key, "viewer", "viewer", 1,
+            ))
+            .create_async()
+            .await;
+        let missing = server
+            .mock("GET", "/spaces/author/posts/2")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(404)
+            .create_async()
+            .await;
+        let live = server
+            .mock("GET", "/spaces/viewer/posts/6")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(200)
+            .with_body(
+                serde_json::json!({
+                    "postId": 6,
+                    "spaceId": "viewer",
+                    "spaceSlug": "viewer",
+                    "author": { "spaceId": "viewer", "spaceSlug": "viewer", "publicKey": "", "keyVersion": 1 },
+                    "encryptedPostKey": b64::encode(&encrypt_secretbox_payload(&space_key, &post_key).unwrap()),
+                    "keyVersion": 1,
+                    "objects": [{ "objectKey": "obj-live" }],
+                    "createdAt": "2026-08-01T00:00:00Z",
+                    "viewerLiked": false,
+                    "commentCount": 0,
+                    "likeCount": 0
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let live_msg = Message {
+            recipient_space_id: "viewer".into(),
+            ..quoted_message(6)
+        };
+        let resolved = ctx
+            .resolve_quoted_post_photos("viewer", &[quoted_message(2), live_msg])
+            .await
+            .unwrap();
+        assert!(matches!(resolved[&2], QuotedPostPhotos::Missing));
+        match &resolved[&6] {
+            QuotedPostPhotos::Photos(photos) => {
+                assert_eq!(photos.len(), 1);
+                assert_eq!(photos[0].asset.object_key, "obj-live");
+            }
+            _ => panic!("expected Photos"),
+        }
+        owned.assert_async().await;
+        missing.assert_async().await;
+        live.assert_async().await;
     }
 }
