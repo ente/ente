@@ -50,7 +50,7 @@ final class SpaceWidgetSync {
     init() {
         guard
             let container = FileManager.default.containerURL(
-                forSecurityApplicationGroupIdentifier: "group.io.ente.space.demo")
+                forSecurityApplicationGroupIdentifier: "group.io.ente.space")
         else { preconditionFailure("Missing the Space App Group") }
         settingsURL = container.appending(path: "friends.json")
         snapshots = FriendWidget.snapshots
@@ -180,21 +180,23 @@ final class SpaceWidgetSync {
     ) async {
         var next = next
         var files: [String: Data] = [:]
+        var photoCount = 0
         var isShort = false
         if let post {
             let row = post.photos.prefix(WidgetPost.limit)
             for photo in row {
                 guard let data = try? await jpeg(photo.picture, 1100) else { break }
-                files[WidgetPost.photo(files.count)] = data
+                files[WidgetPost.photo(photoCount)] = data
+                photoCount += 1
             }
-            isShort = files.count < row.count
-            if !files.isEmpty, !post.author.avatar.isEmpty {
+            isShort = photoCount < row.count
+            if photoCount > 0, !post.author.avatar.isEmpty {
                 files[WidgetPost.face] = try? await jpeg(post.author.avatar, 96)
             }
         }
         guard !Task.isCancelled else { return }
         if let authorID = post?.author.id, !settings.ids.contains(authorID) { return }
-        if post != nil, files.isEmpty {
+        if post != nil, photoCount == 0 {
             if let shown = settings.record, isChosen(shown.published, friends: friends) {
                 return wanted = shown
             }
@@ -210,8 +212,8 @@ final class SpaceWidgetSync {
         {
             return wanted = shown
         } else if isShort {
-            next.published.pictures.removeSubrange(files.count...)
-            next.published.content.post?.videos.removeSubrange(files.count...)
+            next.published.pictures.removeSubrange(photoCount...)
+            next.published.content.post?.videos.removeSubrange(photoCount...)
         }
         let expires = next.at + 24 * 60 * 60
         guard

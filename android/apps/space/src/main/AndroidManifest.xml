@@ -23,7 +23,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="entespacedemo" android:host="widget" />
+                <data android:scheme="entespace" android:host="widget" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

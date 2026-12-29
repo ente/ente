@@ -45,9 +45,7 @@ class MainActivity : ComponentActivity() {
     private fun openWidget(intent: Intent) {
         val uri = intent.data ?: return
         if (
-            intent.action != Intent.ACTION_VIEW ||
-                uri.scheme != "entespacedemo" ||
-                uri.host != "widget"
+            intent.action != Intent.ACTION_VIEW || uri.scheme != "entespace" || uri.host != "widget"
         ) {
             return
         }

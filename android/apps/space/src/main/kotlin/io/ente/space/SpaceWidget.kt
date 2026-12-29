@@ -275,7 +275,7 @@ class SpaceWidget : AppWidgetProvider() {
                 age(context, content),
             )
 
-        private fun link(path: String) = Uri.parse("entespacedemo://widget/$path")
+        private fun link(path: String) = Uri.parse("entespace://widget/$path")
 
         private fun tap(context: Context, path: String?): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)

@@ -859,7 +859,7 @@ internal constructor(
         visited[postID]?.let { visited[postID] = update(it) }
     }
 
-    private suspend fun loadComments(current: SpaceLogin, target: Post) {
+    private suspend fun loadComments(current: SpaceLogin, target: Post): List<Comment> {
         if (commentsLoad(target.id) == Load.Failed) discussionLoads[target.id] = Load.Loading
         try {
             val loaded = ask { current.comments(target.author.id, target.id) }
@@ -868,6 +868,7 @@ internal constructor(
                 loaded +
                     comments(target.id).filter { it.id in sendingComments && it.id !in loadedIDs }
             discussionLoads[target.id] = Load.Ready
+            return loaded
         } catch (failure: SpaceException) {
             if (commentsLoad(target.id) == Load.Loading) discussionLoads[target.id] = Load.Failed
             throw failure
@@ -888,12 +889,15 @@ internal constructor(
             throw failure
         } catch (_: SpaceException) {}
         discussionLoads[target.id] = Load.Loading
-        try {
-            loadComments(current, target)
-        } catch (failure: SpaceException.SignedOut) {
-            throw failure
-        } catch (_: SpaceException) {}
-        return comments(target.id).firstOrNull { it.id == placeholder.id }
+        val loaded =
+            try {
+                loadComments(current, target)
+            } catch (failure: SpaceException.SignedOut) {
+                throw failure
+            } catch (_: SpaceException) {
+                return null
+            }
+        return loaded.firstOrNull { it.id == placeholder.id }
     }
 
     private suspend fun publish(

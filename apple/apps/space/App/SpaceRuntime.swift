@@ -36,7 +36,7 @@ final class SpaceRuntime {
         static func == (one: Self, other: Self) -> Bool { one.message == other.message }
     }
 
-    static let widgetTask = "io.ente.space.demo.widget-refresh"
+    static let widgetTask = "io.ente.space.widget-refresh"
 
     private(set) var stage = Stage.starting {
         didSet {

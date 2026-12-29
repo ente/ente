@@ -3,10 +3,10 @@ import Foundation
 
 enum FriendWidget {
     static let kind = "SpaceFriends"
-    static let settingsLink = URL(string: "entespacedemo://widget/settings")
+    static let settingsLink = URL(string: "entespace://widget/settings")
 
     static var snapshots: WidgetSnapshots<WidgetContent> {
-        WidgetSnapshots(group: "group.io.ente.space.demo.widgets", name: "friends")
+        WidgetSnapshots(group: "group.io.ente.space.widgets", name: "friends")
     }
 
 }
@@ -30,6 +30,6 @@ struct WidgetPost: Codable, Equatable {
     var videos: [Bool]
 
     func link(to page: Int) -> URL? {
-        URL(string: "entespacedemo://widget/post/\(tap)/\(page)")
+        URL(string: "entespace://widget/post/\(tap)/\(page)")
     }
 }

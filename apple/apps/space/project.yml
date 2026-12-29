@@ -55,26 +55,26 @@ targets:
     entitlements:
       path: Generated/Space.entitlements
       properties:
-        com.apple.security.application-groups: [group.io.ente.space.demo, group.io.ente.space.demo.widgets]
-        keychain-access-groups: ["$(AppIdentifierPrefix)io.ente.space.demo"]
+        com.apple.security.application-groups: [group.io.ente.space, group.io.ente.space.widgets]
+        keychain-access-groups: ["$(AppIdentifierPrefix)io.ente.space"]
     info:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Space
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.space.demo
-        AccountAppGroup: group.io.ente.space.demo
+        AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.space
+        AccountAppGroup: group.io.ente.space
         CFBundleURLTypes:
-          - CFBundleURLSchemes: [entespacedemo, ente-cli]
-        BGTaskSchedulerPermittedIdentifiers: [io.ente.space.demo.widget-refresh]
+          - CFBundleURLSchemes: [entespace, ente-cli]
+        BGTaskSchedulerPermittedIdentifiers: [io.ente.space.widget-refresh]
         UIBackgroundModes: [fetch]
         UILaunchScreen:
           UIColorName: Canvas
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.demo
+        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/spaceFFI.modulemap'
@@ -87,7 +87,7 @@ targets:
     entitlements:
       path: Generated/SpaceWidget.entitlements
       properties:
-        com.apple.security.application-groups: [group.io.ente.space.demo.widgets]
+        com.apple.security.application-groups: [group.io.ente.space.widgets]
         com.apple.developer.default-data-protection: NSFileProtectionComplete
     info:
       path: Generated/WidgetInfo.plist
@@ -99,7 +99,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.demo.widget
+        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.widget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
 schemes:

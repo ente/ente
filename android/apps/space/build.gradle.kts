@@ -20,7 +20,7 @@ android {
     ndkVersion = "27.3.13750724"
 
     defaultConfig {
-        applicationId = "io.ente.space.demo"
+        applicationId = "io.ente.space"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
