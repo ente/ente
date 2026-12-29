@@ -186,8 +186,16 @@ pub fn arrange_interior(
     per_page: Option<usize>,
     fixed_pages: usize,
 ) -> Vec<Page> {
+    arrange_groups(photos, ordered_indices(photos), per_page, fixed_pages)
+}
+
+pub(crate) fn arrange_groups(
+    photos: &[Photo],
+    ordered: Vec<usize>,
+    per_page: Option<usize>,
+    fixed_pages: usize,
+) -> Vec<Page> {
     let max = MAX_PAGES.saturating_sub(fixed_pages);
-    let ordered = ordered_indices(photos);
     if let Some(size @ 1..=4) = per_page {
         evenly_spaced(ordered, max * size)
             .chunks(size)

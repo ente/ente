@@ -1,4 +1,5 @@
 pub mod album;
+pub mod arrange;
 pub mod format;
 #[cfg(feature = "import")]
 pub mod import;

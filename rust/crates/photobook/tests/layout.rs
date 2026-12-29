@@ -1,10 +1,11 @@
 use ente_photobook::{
-    format::{MAX_PAGES, MIN_PAGES},
+    arrange::{ExistingPage, SpreadSide, arrange_book},
+    format::{H_GAP, MAX_PAGES, MIN_PAGES, SAFE_MARGIN},
     layout::{
         Photo, arrange_interior, capacity, imported_book, ordered_indices, selected_indices,
         spreads,
     },
-    variants::{VARIANTS, variant},
+    variants::{Margin, VARIANTS, variant},
 };
 
 const PHOTO: Photo = Photo {
@@ -22,6 +23,47 @@ fn equal_timestamps_keep_device_order_and_use_album_file_ids() {
         ..PHOTO
     });
     assert_eq!(ordered_indices(&photos), [2, 0, 1]);
+}
+
+#[test]
+fn book_plan_keeps_the_cover_text_and_facing_spread_and_reuses_blanks() {
+    let mut pages: Vec<_> = (0..30).map(|_| ExistingPage::default()).collect();
+    pages[0].photo_indices = vec![Some(0)];
+    for (i, side) in [(16, SpreadSide::Left), (17, SpreadSide::Right)] {
+        pages[i].photo_indices = vec![Some(4)];
+        pages[i].spread = Some(side);
+    }
+    pages[19].has_text = true;
+    let plan = arrange_book(&[PHOTO; 5], &pages, Some(2));
+    assert_eq!(plan.pages.len(), MIN_PAGES);
+    assert_eq!(plan.unused, 0);
+    assert_eq!(plan.pages[1].layout.as_ref().unwrap().photo_indices, [1, 2]);
+    assert_eq!(plan.pages[2].layout.as_ref().unwrap().photo_indices, [3]);
+    assert_eq!(plan.pages[3].original, Some(3));
+    assert!(plan.pages[3].layout.as_ref().unwrap().variant.is_none());
+    for (position, original) in [(0, 0), (4, 16), (5, 17), (6, 19), (MIN_PAGES - 1, 29)] {
+        assert_eq!(plan.pages[position].original, Some(original));
+        assert!(plan.pages[position].layout.is_none());
+    }
+}
+
+#[test]
+fn margins_resize_the_photo_frames_while_preserving_the_gap() {
+    let grid = variant("2-big-right").unwrap();
+    let frames = grid.frames_with_margin(Margin::Narrow);
+    assert_eq!(frames[0].x, SAFE_MARGIN);
+    assert!((frames[1].x - frames[0].x - frames[0].width - H_GAP).abs() < 1e-10);
+    assert!((frames[1].x + frames[1].width - (100.0 - SAFE_MARGIN)).abs() < 1e-10);
+    let restored = frames[1].with_margin(Margin::Narrow, Margin::Standard);
+    assert!((restored.width - grid.frames[1].width).abs() < 1e-10);
+    assert!((restored.x - grid.frames[1].x).abs() < 1e-10);
+    let full = variant("1-moderate")
+        .unwrap()
+        .frames_with_margin(Margin::EdgeToEdge);
+    assert_eq!(
+        (full[0].x, full[0].y, full[0].width, full[0].height),
+        (0.0, 0.0, 100.0, 100.0)
+    );
 }
 
 #[test]

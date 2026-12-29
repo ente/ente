@@ -1,4 +1,4 @@
-use ente_photobook::{album, format, layout, variants};
+use ente_photobook::{album, arrange, format, layout, variants};
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
@@ -76,12 +76,23 @@ fn photos(input: <Photos as Tsify>::JsType) -> Result<Vec<layout::Photo>, JsValu
         .collect())
 }
 
-#[derive(Serialize, Tsify)]
+#[derive(Deserialize, Serialize, Tsify)]
 pub struct Frame {
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+}
+
+impl From<Frame> for variants::Frame {
+    fn from(f: Frame) -> Self {
+        Self {
+            x: f.x,
+            y: f.y,
+            width: f.width,
+            height: f.height,
+        }
+    }
 }
 
 impl From<&variants::Frame> for Frame {
@@ -93,6 +104,58 @@ impl From<&variants::Frame> for Frame {
             height: f.height,
         }
     }
+}
+
+#[derive(Deserialize, Serialize, Tsify)]
+#[serde(transparent)]
+pub struct Frames(Vec<Frame>);
+
+#[derive(Deserialize, Tsify)]
+#[serde(rename_all = "kebab-case")]
+pub enum PageMargin {
+    Standard,
+    Narrow,
+    EdgeToEdge,
+}
+
+impl From<PageMargin> for variants::Margin {
+    fn from(margin: PageMargin) -> Self {
+        match margin {
+            PageMargin::Standard => Self::Standard,
+            PageMargin::Narrow => Self::Narrow,
+            PageMargin::EdgeToEdge => Self::EdgeToEdge,
+        }
+    }
+}
+
+#[wasm_bindgen(js_name=resizeFrames)]
+pub fn resize_frames(
+    input: <Frames as Tsify>::JsType,
+    from: <PageMargin as Tsify>::JsType,
+    to: <PageMargin as Tsify>::JsType,
+) -> Result<<Frames as Tsify>::JsType, JsValue> {
+    let from = PageMargin::from_js(from)?.into();
+    let to = PageMargin::from_js(to)?.into();
+    Ok(Frames(
+        Frames::from_js(input)?
+            .0
+            .into_iter()
+            .map(|frame| Frame::from(&variants::Frame::from(frame).with_margin(from, to)))
+            .collect(),
+    )
+    .into_js()?)
+}
+
+#[wasm_bindgen(js_name=variantFrames)]
+pub fn variant_frames(
+    key: &str,
+    margin: <PageMargin as Tsify>::JsType,
+) -> Result<<Frames as Tsify>::JsType, JsValue> {
+    let margin = PageMargin::from_js(margin)?.into();
+    let frames = variants::variant(key)
+        .map(|v| v.frames_with_margin(margin))
+        .unwrap_or_default();
+    Ok(Frames(frames.iter().map(Frame::from).collect()).into_js()?)
 }
 
 #[derive(Serialize, Tsify)]
@@ -207,18 +270,83 @@ pub struct LayoutPage {
 #[serde(transparent)]
 pub struct Pages(Vec<LayoutPage>);
 
+impl From<layout::Page> for LayoutPage {
+    fn from(page: layout::Page) -> Self {
+        Self {
+            variant: page.variant,
+            photo_indices: page.photo_indices,
+        }
+    }
+}
+
 impl From<Vec<layout::Page>> for Pages {
     fn from(pages: Vec<layout::Page>) -> Self {
-        Self(
-            pages
-                .into_iter()
-                .map(|p| LayoutPage {
-                    variant: p.variant,
-                    photo_indices: p.photo_indices,
-                })
-                .collect(),
-        )
+        Self(pages.into_iter().map(LayoutPage::from).collect())
     }
+}
+
+#[derive(Deserialize, Tsify)]
+#[serde(rename_all = "lowercase")]
+pub enum SpreadSide {
+    Left,
+    Right,
+}
+
+#[derive(Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingPage {
+    photo_indices: Vec<Option<usize>>,
+    has_text: bool,
+    spread: Option<SpreadSide>,
+}
+
+#[derive(Deserialize, Tsify)]
+#[serde(transparent)]
+pub struct ExistingPages(Vec<ExistingPage>);
+
+#[derive(Serialize, Tsify)]
+pub struct PlannedPage {
+    original: Option<usize>,
+    layout: Option<LayoutPage>,
+}
+
+#[derive(Serialize, Tsify)]
+pub struct Arrangement {
+    pages: Vec<PlannedPage>,
+    unused: usize,
+}
+
+#[wasm_bindgen(js_name=arrangeBook)]
+pub fn arrange_book(
+    input: <Photos as Tsify>::JsType,
+    pages: <ExistingPages as Tsify>::JsType,
+    per_page: Option<usize>,
+) -> Result<<Arrangement as Tsify>::JsType, JsValue> {
+    let pages: Vec<_> = ExistingPages::from_js(pages)?
+        .0
+        .into_iter()
+        .map(|p| arrange::ExistingPage {
+            photo_indices: p.photo_indices,
+            has_text: p.has_text,
+            spread: p.spread.map(|side| match side {
+                SpreadSide::Left => arrange::SpreadSide::Left,
+                SpreadSide::Right => arrange::SpreadSide::Right,
+            }),
+        })
+        .collect();
+    let plan = arrange::arrange_book(&photos(input)?, &pages, per_page);
+    Ok(Arrangement {
+        pages: plan
+            .pages
+            .into_iter()
+            .map(|page| PlannedPage {
+                original: page.original,
+                layout: page.layout.map(LayoutPage::from),
+            })
+            .collect(),
+        unused: plan.unused,
+    }
+    .into_js()?)
 }
 
 #[wasm_bindgen(js_name=arrangeInterior)]

@@ -4,7 +4,7 @@ import {
     getMaxAutoLayoutPhotos,
     layoutPages,
     selectedIndices,
-    type Frame,
+    variantFrames,
 } from "./layoutWasm";
 import type { BookPage, PageMargin, Photo, PhotoSlot } from "./types";
 export type { PageMargin } from "./types";
@@ -13,6 +13,7 @@ export {
     chooseBestVariantKey,
     defaultVariantKeyForCount,
     getMaxAutoLayoutPhotos,
+    resizeFrames,
     type Variant as LayoutVariant,
     type Frame as SlotPosition,
 } from "./layoutWasm";
@@ -33,40 +34,9 @@ export function getVariantPreview(
     key: string,
     margin: PageMargin = "standard",
 ) {
-    const frames = variants.get(key)?.frames ?? [];
-    if (margin === "standard") return frames;
-    const inset = marginInset(margin);
-    if (frames.length === 1) {
-        const size = 100 - 2 * inset;
-        return [{ x: inset, y: inset, width: size, height: size }];
-    }
-    return resizeFrames(frames, "standard", margin);
-}
-
-const marginInset = (margin: PageMargin) =>
-    margin === "standard"
-        ? format.margin
-        : margin === "narrow"
-          ? format.safeMargin
-          : 0;
-
-export function resizeFrames(
-    frames: Frame[],
-    from: PageMargin,
-    to: PageMargin,
-) {
-    const base = marginInset(from);
-    const inset = marginInset(to);
-    const scale = (gap: number) =>
-        (100 - 2 * inset + gap) / (100 - 2 * base + gap);
-    const sx = scale(format.hGap);
-    const sy = scale(format.vGap);
-    return frames.map(({ x, y, width, height }) => ({
-        x: inset + (x - base) * sx,
-        y: inset + (y - base) * sy,
-        width: (width + format.hGap) * sx - format.hGap,
-        height: (height + format.vGap) * sy - format.vGap,
-    }));
+    return margin === "standard"
+        ? (variants.get(key)?.frames ?? [])
+        : variantFrames(key, margin);
 }
 
 export function applyVariant(

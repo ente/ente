@@ -9,6 +9,7 @@ export type {
 
 export const {
     albumEntry,
+    arrangeBook,
     arrangeInterior,
     bookFormat,
     chooseBestVariantKey,
@@ -20,6 +21,8 @@ export const {
     isSupportedImage,
     layoutPages,
     orderedIndices,
+    resizeFrames,
     selectedIndices,
     spreads,
+    variantFrames,
 } = await loadPhotobookLayout();

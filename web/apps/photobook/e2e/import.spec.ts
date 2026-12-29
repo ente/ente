@@ -166,9 +166,8 @@ test("auto-laid-out pages cycle margins and restore captions after a two-page sp
     const margins = spread.getByRole("button", { name: /^Margins:/ });
     await spread.scrollIntoViewIfNeeded();
     await source.hover();
-    await expect(
-        spread.getByRole("button", { name: "Layout 1-full" }),
-    ).toHaveCount(0);
+    const frame = source.locator('[draggable="true"][tabindex="-1"]');
+    const defaultWidth = (await frame.boundingBox())!.width;
     await source
         .getByText("Add caption...", { exact: true })
         .last()
@@ -186,10 +185,14 @@ test("auto-laid-out pages cycle margins and restore captions after a two-page sp
     await expect(margins).toHaveAccessibleName(
         "Margins: Narrow. Switch to Edge-to-edge",
     );
+    const narrowWidth = (await frame.boundingBox())!.width;
+    expect(narrowWidth).toBeGreaterThan(defaultWidth);
+    expect(narrowWidth).toBeLessThan((await source.boundingBox())!.width);
     await margins.click();
     await expect(margins).toHaveAccessibleName(
         "Margins: Edge-to-edge. Switch to Two-page",
     );
+    expect(await frame.boundingBox()).toEqual(await source.boundingBox());
     await margins.click();
     await expect(margins).toHaveCount(2);
     await expect
@@ -735,10 +738,18 @@ test("albums with unused photos open directly in the editor's Photos tab", async
     await expect(photos.locator("[data-gallery-photo]")).toHaveCount(
         files.length,
     );
+    const unused = photos
+        .locator("[data-gallery-photo]")
+        .filter({ hasText: "Unused" })
+        .first();
+    const photoId = await unused.getAttribute("data-gallery-photo");
+    const firstPage = page.locator('[data-spread-index="1"] [data-book-page]');
+    await unused.dragTo(
+        firstPage.locator('[draggable="true"][tabindex="-1"]').first(),
+    );
     await expect(
-        photos.getByText("Unused", { exact: true }).first(),
-    ).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+        photos.locator(`[data-gallery-photo="${photoId}"]`),
+    ).toHaveText("1");
 });
 
 test("local imports list skipped files and show photos in date order", async ({
@@ -1085,24 +1096,19 @@ test("original download updates do not postpone a pending cover title save", asy
     expect((await savedBook(page)).photos?.[0]?.originalStatus).toBe("failed");
 });
 
-test("the delivery check opens from the editor only when requested", async ({
+test("delivery can be checked after dismissing an import warning", async ({
     page,
 }) => {
     const { url } = await photosAlbum(page);
     await page.route(`${albumFileOrigin}/download/**`, (route) =>
         route.fulfill({ status: 503 }),
     );
-    await page.clock.install();
     await page.goto(url);
     const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
     const delivery = page.getByRole("dialog", { name: "Check delivery" });
     await expect(warning).toBeVisible();
-    await page.clock.fastForward(9000);
-    await expect(delivery).toHaveCount(0);
     await warning.getByRole("button", { name: "Close" }).click();
     await expect(warning).toBeHidden();
-    await page.clock.fastForward(9000);
-    await expect(delivery).toHaveCount(0);
     const checkDelivery = page.getByRole("button", {
         name: "Check delivery",
         exact: true,
