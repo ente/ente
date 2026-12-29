@@ -194,7 +194,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     TextButton(
                       onPressed: _optForOfflineMode,
                       child: Text(
-                        l10n.useOffline,
+                        l10n.continueWithoutAccount,
                         style: TextStyles.bodyBold.copyWith(
                           color: Colors.white.withValues(alpha: 0.85),
                           decoration: TextDecoration.underline,
@@ -281,10 +281,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
       if (!mounted) return;
       result = await showChoiceActionSheet(
         context,
-        title: context.strings.warning,
+        title: context.strings.codesStayOnThisDevice,
         body: context.strings.offlineModeWarning,
         secondButtonLabel: context.strings.cancel,
-        firstButtonLabel: context.strings.ok,
+        firstButtonLabel: context.strings.continueLabel,
       );
     }
     if (hasOptedBefore ||

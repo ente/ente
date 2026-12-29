@@ -91,17 +91,17 @@ Access the sort menu in the top-right corner (next to the search icon) to change
 
 ![Newest first highlighted on the Edit order sheet on Ente Auth mobile](https://docs-assets.ente.com/screenshots/auth-sort-callout-v4427.png){width=560px}
 
-### Offline mode
+### Use without an account
 
 ![Use without backups entry on Ente Auth mobile login](https://docs-assets.ente.com/screenshots/auth-offline-entry-callout.png){width=320px}
 
-Ente Auth can be used offline. Choose "Use without backups" on the login screen. In this mode, your codes are stored locally on your device.
+You don't need an account to use Ente Auth. Tap **Continue without an account** on the first screen (**Use without backups** in older versions), and your codes are stored only on your device.
 
 Unlike when using an account, data is not synced or backed up to the cloud. You are responsible for manually backing up your codes.
 
-The local vault is encrypted using a key protected by your device's secure storage. Device transfers and OS backups are not supported recovery methods for offline-mode codes. Create an encrypted export or local backup and keep the backup password safe.
+The local vault is encrypted using a key protected by your device's secure storage. Device transfers and OS backups are not supported recovery methods for codes stored without an account. Create an encrypted export or local backup and keep the backup password safe.
 
-Learn more about [using offline mode safely](offline-mode).
+Learn more about [using Ente Auth without an account](offline-mode).
 
 ### Display options
 

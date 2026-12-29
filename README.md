@@ -47,7 +47,7 @@ Ente Photos is a paid service, but we offer 10GB of free storage. You can also c
 
 Our labour of love. Two years ago, while building Ente Photos, we realized that there was no open source end-to-end encrypted authenticator app. We already had the building blocks, so we built one.
 
-Ente Auth is free, and will remain free forever. If you like the service and want to give back, please check out Ente Photos or spread the word.
+Ente Auth is free, and will remain free forever. You can use it without an account, and sign up only if you want encrypted backups and sync. If you like the service and want to give back, please check out Ente Photos or spread the word.
 
 <br />
 
