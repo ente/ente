@@ -3082,16 +3082,50 @@ dependencies = [
  "ente-core",
  "ente-test-support",
  "futures-util",
+ "image",
  "log",
  "md-5 0.11.0",
  "mockito",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "thumbhash",
  "tokio",
  "urlencoding",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "ente-space-native"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "ente-accounts",
+ "ente-core",
+ "ente-space",
+ "hex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "ente-space-uniffi"
+version = "0.0.0"
+dependencies = [
+ "ente-accounts-uniffi",
+ "ente-space",
+ "ente-space-native",
+ "ente-test-support",
+ "image",
+ "tempfile",
+ "tokio",
+ "uniffi",
+ "uuid",
 ]
 
 [[package]]
@@ -9805,6 +9839,12 @@ checksum = "d050e60b33d41c19108b32cea32164033a9013fe3b46cbd4457559bfbf77afaa"
 dependencies = [
  "num_cpus",
 ]
+
+[[package]]
+name = "thumbhash"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b7726e0245a7331bd0c9a1fb4fd99fd695bcd478ca569f0eda2ff2cb14e7a00"
 
 [[package]]
 name = "tiff"

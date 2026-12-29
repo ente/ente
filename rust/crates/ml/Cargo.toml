@@ -13,7 +13,7 @@ ente-image.workspace = true
 fast_image_resize = { workspace = true, features = ["rayon"] }
 half = "2.1.0"
 html-escape = "0.3.0"
-image.workspace = true
+image = { workspace = true, features = ["default"] }
 imageproc = "0.27.0"
 libloading = "0.9.0"
 log.workspace = true
