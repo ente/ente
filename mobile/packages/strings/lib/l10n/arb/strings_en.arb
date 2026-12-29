@@ -3041,7 +3041,7 @@
   "offlineHomeSignupBannerDescription": "Encrypted backups across 2 locations to keep your memories safe.",
   "offlineHomeSignupBannerTitle": "Protect your memories forever",
   "offlineKeyUnavailableMessage": "Ente Auth cannot access the key for the codes stored on this device.",
-  "offlineModeWarning": "Without an account, your codes are not backed up. If this device is lost, reset or replaced, they may be gone.\n\nTo keep a copy elsewhere, turn on Local backup in Settings.",
+  "offlineModeWarning": "Without an account, your codes are not backed up. If this device is lost, reset or replaced, they may be gone.\n\nTurn on Local backup in Settings and keep the backup file off this device.",
   "offlineNameFaceBannerSubtitle": "Sign up to tag them and easily find their photos later.",
   "offlineNameFaceBannerTitle": "Give this face a name",
   "offlineSettingsBannerDesc": "Zero-knowledge encryption means your memories stay yours.",
