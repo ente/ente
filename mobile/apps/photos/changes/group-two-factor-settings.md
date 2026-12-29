@@ -1,0 +1,1 @@
+- Grouped Authenticator app and Passkeys under a dedicated Two-factor authentication page in Security settings.
