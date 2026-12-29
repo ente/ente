@@ -261,6 +261,9 @@ export const FeedSection = ({
                                 <ShareRequestRow
                                     key={share.collectionID}
                                     share={share}
+                                    onRemoteFilesPull={
+                                        operations.onRemoteFilesPull
+                                    }
                                     onResponded={() =>
                                         operations.dispatch({
                                             type: "removePendingShare",

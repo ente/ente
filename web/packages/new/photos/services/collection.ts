@@ -258,45 +258,42 @@ interface CollectionChange {
 }
 
 export const pullCollections = async (includePendingShares: boolean) => {
-    const collections = await savedCollections();
+    let collections = await savedCollections();
     let sinceTime = (await savedCollectionsUpdationTime()) ?? 0;
 
     const revision = shareDecisionRevision;
-    const { changes, pendingShares } = await getCollections(
+    const { changes, rawPendingShares } = await getCollections(
         sinceTime,
         includePendingShares,
     );
+    const pendingShares = await decryptPendingShares(rawPendingShares);
 
-    const result = (collections: Collection[]) =>
-        revision === shareDecisionRevision
-            ? { collections, pendingShares }
-            : { collections };
-
-    if (!changes.length) return result(collections);
-
-    const collectionsByID = new Map(collections.map((c) => [c.id, c]));
-    for (const { id, updationTime, collection } of changes) {
-        sinceTime = Math.max(sinceTime, updationTime);
-        if (collection) {
-            collectionsByID.set(id, collection);
-        } else {
-            await removeCollectionIDLastSyncTime(id);
-            collectionsByID.delete(id);
+    if (changes.length) {
+        const collectionsByID = new Map(collections.map((c) => [c.id, c]));
+        for (const { id, updationTime, collection } of changes) {
+            sinceTime = Math.max(sinceTime, updationTime);
+            if (collection) {
+                collectionsByID.set(id, collection);
+            } else {
+                await removeCollectionIDLastSyncTime(id);
+                collectionsByID.delete(id);
+            }
         }
+
+        collections = [...collectionsByID.values()];
+        await saveCollections(collections);
+        await saveCollectionsUpdationTime(sinceTime);
     }
 
-    const updatedCollections = [...collectionsByID.values()];
-
-    await saveCollections(updatedCollections);
-    await saveCollectionsUpdationTime(sinceTime);
-
-    return result(updatedCollections);
+    return revision === shareDecisionRevision
+        ? { collections, pendingShares }
+        : { collections };
 };
 
 const getCollections = async (
     sinceTime: number,
     includePendingShares: boolean,
-) => {
+): Promise<{ changes: CollectionChange[]; rawPendingShares: unknown[] }> => {
     const res = await fetch(
         await apiURL("/collections/v2", {
             sinceTime,
@@ -306,10 +303,10 @@ const getCollections = async (
         { headers: await authenticatedRequestHeaders() },
     );
     ensureOk(res);
-    const { collections, pendingShares } = CollectionsResponse.parse(
+    const { collections, pendingShares = [] } = CollectionsResponse.parse(
         await res.json(),
     );
-    const changes: CollectionChange[] = await Promise.all(
+    const changes = await Promise.all(
         collections.map(async (c) => ({
             id: c.id,
             updationTime: c.updationTime,
@@ -320,10 +317,7 @@ const getCollections = async (
     );
     return {
         changes,
-        pendingShares:
-            includePendingShares && pendingShares
-                ? await decryptPendingShares(pendingShares)
-                : [],
+        rawPendingShares: includePendingShares ? pendingShares : [],
     };
 };
 

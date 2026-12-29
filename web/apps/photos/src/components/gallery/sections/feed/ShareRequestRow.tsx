@@ -10,6 +10,7 @@ import {
     Typography,
 } from "@mui/material";
 import { useBaseContext } from "ente-base/context";
+import log from "ente-base/log";
 import { useResolvedContactAvatar } from "ente-contacts";
 import { getAvatarColor } from "ente-gallery/utils/avatar-colors";
 import {
@@ -23,9 +24,11 @@ import { FeedActivityIcon } from "./FeedIcons";
 export const ShareRequestRow = ({
     share,
     onResponded,
+    onRemoteFilesPull,
 }: {
     share: PendingCollectionShare;
     onResponded: () => void;
+    onRemoteFilesPull: () => Promise<void>;
 }) => {
     const { showMiniDialog } = useBaseContext();
     const { email, id } = share.invitedBy;
@@ -45,6 +48,11 @@ export const ShareRequestRow = ({
                 decision === "accept" && autoAcceptFuture,
             );
             onResponded();
+            if (decision === "accept") {
+                void onRemoteFilesPull().catch((e: unknown) => {
+                    log.warn("Failed to sync the approved album", e);
+                });
+            }
         };
 
         showMiniDialog({

@@ -49,6 +49,7 @@ const share = {
     invitedBy: { id: 2, email: "ivy@example.org" },
 };
 const onResponded = vi.fn();
+const onRemoteFilesPull = vi.fn(() => Promise.resolve());
 
 beforeAll(async () => {
     await i18n
@@ -66,7 +67,11 @@ beforeEach(() => {
 
 const renderRow = () =>
     renderToStaticMarkup(
-        <ShareRequestRow share={share} onResponded={onResponded} />,
+        <ShareRequestRow
+            share={share}
+            onResponded={onResponded}
+            onRemoteFilesPull={onRemoteFilesPull}
+        />,
     );
 
 const review = () => {
@@ -95,6 +100,7 @@ test("approval defaults to this album only", async () => {
         false,
     );
     expect(onResponded).toHaveBeenCalledOnce();
+    expect(onRemoteFilesPull).toHaveBeenCalledOnce();
 });
 
 test("a failed approval keeps the invitation and opt-in for retry", async () => {
@@ -105,6 +111,7 @@ test("a failed approval keeps the invitation and opt-in for retry", async () => 
     );
     await expect(approve()).rejects.toThrow("offline");
     expect(onResponded).not.toHaveBeenCalled();
+    expect(onRemoteFilesPull).not.toHaveBeenCalled();
     await approve();
     expect(respondToCollectionShareRequest).toHaveBeenLastCalledWith(
         share,
@@ -112,6 +119,14 @@ test("a failed approval keeps the invitation and opt-in for retry", async () => 
         true,
     );
     expect(onResponded).toHaveBeenCalledOnce();
+    expect(onRemoteFilesPull).toHaveBeenCalledOnce();
+});
+
+test("a failed refresh does not turn a successful approval into a retry", async () => {
+    onRemoteFilesPull.mockRejectedValueOnce(new Error("offline"));
+    await review().continue!.action!();
+    expect(onResponded).toHaveBeenCalledOnce();
+    expect(onRemoteFilesPull).toHaveBeenCalledOnce();
 });
 
 test("reject ignores the future albums checkbox", async () => {
@@ -124,6 +139,7 @@ test("reject ignores the future albums checkbox", async () => {
         false,
     );
     expect(onResponded).toHaveBeenCalledOnce();
+    expect(onRemoteFilesPull).not.toHaveBeenCalled();
 });
 
 test.each([
