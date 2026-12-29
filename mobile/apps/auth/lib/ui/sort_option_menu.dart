@@ -63,6 +63,8 @@ class SortCodeMenuWidget extends StatelessWidget {
         child: BottomSheetComponent(
           title: l10n.sortAlbumsBy,
           closeTooltip: l10n.close,
+          isScrollable: true,
+          shrinkWrap: true,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
