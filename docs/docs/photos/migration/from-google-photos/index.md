@@ -53,6 +53,8 @@ Follow the steps below to export the library and import it into Ente. Ente reads
 
 9. Open [the Ente desktop app](https://ente.com/download/), click **Upload**, and select **Google takeout**.
 
+    ![Upload dialog on Ente Photos desktop with Files, Folder, Google takeout, and Apple Photos](https://docs-assets.ente.com/screenshots/desktop-upload-apple-photos.png)
+
 10. Choose how to select the Takeout:
     - **Unzipped folder (recommended)**: If you have multiple ZIP files, extract them all into one parent folder first. Keep the subfolders exactly as Takeout made them instead of flattening everything into one folder. Ente uses that folder layout to match each photo or video with its metadata. Each photo should sit next to a `.json` file with a similar name. That file holds its date, location, and description. Learn more about [Google Takeout metadata](/photos/faq/metadata-and-editing#google-takeout-metadata).
     - **ZIP files**: Select the downloaded ZIP files directly and Ente will extract them. If Google split a media file and its metadata across different ZIPs, the metadata might not be matched correctly. The unzipped folder is the safer choice.
