@@ -152,6 +152,16 @@ pub struct PostContent {
     pub photos: Vec<PostPhoto>,
 }
 
+impl PostContent {
+    pub fn matches_upload_positions(&self, uploaded_count: usize) -> bool {
+        // Go serializes position 0 with omitempty, so it arrives as None.
+        self.photos.len() == uploaded_count
+            && self.photos.iter().enumerate().all(|(index, photo)| {
+                usize::try_from(photo.position.unwrap_or(0)).ok() == Some(index)
+            })
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct PostPhoto {
     pub video: Option<PostVideo>,
@@ -412,5 +422,33 @@ mod tests {
                     .is_content_error()
             );
         }
+    }
+
+    #[test]
+    fn upload_position_matching_treats_omitted_position_as_zero() {
+        let content = |positions: &[Option<i32>]| PostContent {
+            caption: None,
+            photos: positions
+                .iter()
+                .map(|&position| PostPhoto {
+                    video: None,
+                    asset: PostAsset {
+                        space_id: "author".into(),
+                        post_id: 1,
+                        object_key: "key".into(),
+                        encrypted_post_key: String::new(),
+                        key_version: 1,
+                        size: None,
+                    },
+                    position,
+                    metadata: None,
+                })
+                .collect(),
+        };
+        assert!(content(&[None, Some(1)]).matches_upload_positions(2));
+        assert!(content(&[Some(0), Some(1)]).matches_upload_positions(2));
+        assert!(!content(&[Some(1)]).matches_upload_positions(2));
+        assert!(!content(&[Some(1), Some(2)]).matches_upload_positions(2));
+        assert!(!content(&[None, Some(2)]).matches_upload_positions(2));
     }
 }

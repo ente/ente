@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     future::Future,
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -107,6 +108,9 @@ pub(crate) struct CacheRevisions {
     pub(crate) own_posts: u64,
     pub(crate) people: u64,
     pub(crate) photos: u64,
+    pub(crate) evicted_posts: HashMap<i64, u64>,
+    pub(crate) evicted_authors: HashMap<String, u64>,
+    pub(crate) own_avatar: u64,
 }
 
 pub struct SpaceSession {
@@ -235,13 +239,25 @@ impl SpaceSession {
             self.store().put(OWNED_SPACES, &spaces);
         }
         let saved = result.map_err(|error| self.login.error(error))?;
-        if saved.avatar_replaced
-            && let (AvatarChange::Replace { picture }, Some(avatar)) = (&avatar, &saved.avatar)
-        {
-            let id = pictures::avatar_id(&saved.space_id, avatar);
-            let mut revs = self.cache_edits();
-            self.store().put_picture(&id, picture);
-            self.note_avatar_locked(&mut revs, &saved.space_id, &id);
+        match &avatar {
+            AvatarChange::Keep => {}
+            AvatarChange::Remove => {
+                let mut revs = self.cache_edits();
+                revs.own_avatar += 1;
+                self.evict_author_avatars_locked(&mut revs, &saved.space_id);
+            }
+            AvatarChange::Replace { picture } => {
+                if saved.avatar_replaced {
+                    let mut revs = self.cache_edits();
+                    revs.own_avatar += 1;
+                    self.evict_author_avatars_locked(&mut revs, &saved.space_id);
+                    if let Some(avatar) = &saved.avatar {
+                        let id = pictures::avatar_id(&saved.space_id, avatar);
+                        self.store().put_picture(&id, picture);
+                        self.note_avatar_locked(&mut revs, &saved.space_id, &id);
+                    }
+                }
+            }
         }
         self.profile(&saved.space_id).await
     }

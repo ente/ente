@@ -218,6 +218,17 @@ impl SpaceSession {
         let own = self.own_id().await?;
         self.call(self.ctx().mark_notifications_read(own, friend))
             .await?;
+        let mut revs = self.cache_edits();
+        revs.people += 1;
+        if let Some(mut people) = self.store().get::<People>(PEOPLE)
+            && let Some(entry) = people
+                .friends
+                .iter_mut()
+                .find(|entry| entry.person.id == friend)
+        {
+            entry.unread = false;
+            self.store().put(PEOPLE, &people);
+        }
         Ok(())
     }
 
