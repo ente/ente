@@ -264,7 +264,7 @@ impl SpaceSession {
         let matches_upload = raw
             .content
             .as_ref()
-            .is_ok_and(|content| matches_upload_positions(&content.photos, photos.len()));
+            .is_ok_and(|content| content.matches_upload_positions(photos.len()));
         let (post, raw_photos) = open_post_parts(raw)?;
         // A retried `request` can return an older, already-cached post.
         let mut revs = self.cache_edits();
@@ -392,60 +392,8 @@ fn open_post_parts(post: ente_space::Post) -> SessionResult<(Post, Option<Vec<Po
     ))
 }
 
-fn matches_upload_positions(returned: &[PostPhoto], uploaded_count: usize) -> bool {
-    // Go serializes position 0 with omitempty, so it arrives as None.
-    returned.len() == uploaded_count
-        && returned
-            .iter()
-            .enumerate()
-            .all(|(index, photo)| usize::try_from(photo.position.unwrap_or(0)).ok() == Some(index))
-}
-
 fn insert_newest(saved: &mut Vec<Post>, post: Post) {
     saved.retain(|other| other.id != post.id);
     let newer = saved.partition_point(|other| other.created_at_ms > post.created_at_ms);
     saved.insert(newer, post);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ente_space::PostAsset;
-
-    fn photo_at(position: Option<i32>) -> PostPhoto {
-        PostPhoto {
-            video: None,
-            asset: PostAsset {
-                space_id: "author".into(),
-                post_id: 1,
-                object_key: "key".into(),
-                encrypted_post_key: String::new(),
-                key_version: 1,
-                size: None,
-            },
-            position,
-            metadata: None,
-        }
-    }
-
-    #[test]
-    fn upload_position_matching_treats_omitted_position_as_zero() {
-        assert!(matches_upload_positions(
-            &[photo_at(None), photo_at(Some(1))],
-            2
-        ));
-        assert!(matches_upload_positions(
-            &[photo_at(Some(0)), photo_at(Some(1))],
-            2
-        ));
-        assert!(!matches_upload_positions(&[photo_at(Some(1))], 2));
-        assert!(!matches_upload_positions(
-            &[photo_at(Some(1)), photo_at(Some(2))],
-            2
-        ));
-        assert!(!matches_upload_positions(
-            &[photo_at(None), photo_at(Some(2))],
-            2
-        ));
-    }
 }

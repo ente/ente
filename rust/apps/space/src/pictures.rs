@@ -71,7 +71,7 @@ const INDEXED_AUTHORS: &str = "indexed-authors/1";
 impl SpaceSession {
     pub async fn picture(&self, id: &str) -> SessionResult<Vec<u8>> {
         let picture = parse(id).ok_or(SessionError::Invalid)?;
-        let (people_rev, photo) = {
+        let (people_rev, own_avatar_rev, photo) = {
             let revs = self.cache_edits();
             let photo = match picture {
                 Picture::Avatar { .. } => {
@@ -88,7 +88,7 @@ impl SpaceSession {
                     Some(photo)
                 }
             };
-            (revs.people, photo)
+            (revs.people, revs.own_avatar, photo)
         };
         let own = self.own_id().await?;
         let bytes = match picture {
@@ -119,7 +119,11 @@ impl SpaceSession {
                 self.store().put_picture(id, &bytes);
             }
             Picture::Avatar { space, .. } => {
-                if revs.people != people_rev && space != own && !self.cached_people_knows(space) {
+                if space == own {
+                    if revs.own_avatar != own_avatar_rev {
+                        return Err(SessionError::Invalid);
+                    }
+                } else if revs.people != people_rev && !self.cached_people_knows(space) {
                     return Err(SessionError::Invalid);
                 }
                 self.store().put_picture(id, &bytes);
@@ -158,7 +162,17 @@ impl SpaceSession {
         photos: &[PostPhoto],
         expected_photos_rev: Option<u64>,
     ) {
-        if expected_photos_rev.is_some_and(|rev| revs.photos != rev) {
+        if let Some(rev) = expected_photos_rev
+            && (revs
+                .evicted_posts
+                .get(&post)
+                .is_some_and(|&evicted| evicted > rev)
+                || photos.iter().any(|photo| {
+                    revs.evicted_authors
+                        .get(&photo.asset.space_id)
+                        .is_some_and(|&evicted| evicted > rev)
+                }))
+        {
             return;
         }
         let previous = self.saved_photos(post);
@@ -197,6 +211,7 @@ impl SpaceSession {
 
     pub(crate) fn clear_photos_locked(&self, revs: &mut CacheRevisions, post: i64) {
         revs.photos += 1;
+        revs.evicted_posts.insert(post, revs.photos);
         self.save_photos_locked(revs, post, &[], None);
     }
 
@@ -220,6 +235,7 @@ impl SpaceSession {
         feed_post_ids: &[i64],
     ) {
         revs.photos += 1;
+        revs.evicted_authors.insert(author.to_owned(), revs.photos);
         let posts_row = author_posts_row(author);
         let mut posts: BTreeSet<i64> = self.store().get(&posts_row).unwrap_or_default();
         posts.extend(feed_post_ids.iter().copied());
@@ -405,5 +421,57 @@ pub(crate) mod tests {
 
         session.save_photos_locked(&mut revs, 99, &[photo], Some(initial_rev));
         assert!(session.saved_photos(99).unwrap().is_empty());
+    }
+
+    #[test]
+    fn author_eviction_preserves_unaffected_posts_and_blocks_uncached_evicted_author() {
+        let (_dir, session) = session();
+        let initial_rev = session.cache_edits().photos;
+        let evicted_cached = sample_photo("friend-1", "obj-1");
+        let evicted_new = sample_photo("friend-1", "obj-2");
+        let unaffected = sample_photo("friend-2", "obj-3");
+        let mut revs = session.cache_edits();
+        session.save_photos_locked(&mut revs, 10, std::slice::from_ref(&evicted_cached), None);
+
+        session.evict_author_posts_locked(&mut revs, "friend-1", &[]);
+        session.save_photos_locked(&mut revs, 10, &[evicted_cached], Some(initial_rev));
+        session.save_photos_locked(&mut revs, 11, &[evicted_new], Some(initial_rev));
+        session.save_photos_locked(
+            &mut revs,
+            12,
+            std::slice::from_ref(&unaffected),
+            Some(initial_rev),
+        );
+
+        assert!(session.saved_photos(10).unwrap().is_empty());
+        assert!(session.saved_photos(11).is_none());
+        assert_eq!(
+            session.saved_photos(12).unwrap()[0].asset.object_key,
+            unaffected.asset.object_key
+        );
+    }
+
+    #[test]
+    fn clearing_one_post_preserves_other_posts_from_same_author() {
+        let (_dir, session) = session();
+        let initial_rev = session.cache_edits().photos;
+        let removed = sample_photo("friend-1", "obj-1");
+        let kept = sample_photo("friend-1", "obj-2");
+        let mut revs = session.cache_edits();
+
+        session.clear_photos_locked(&mut revs, 20);
+        session.save_photos_locked(&mut revs, 20, &[removed], Some(initial_rev));
+        session.save_photos_locked(
+            &mut revs,
+            21,
+            std::slice::from_ref(&kept),
+            Some(initial_rev),
+        );
+
+        assert!(session.saved_photos(20).unwrap().is_empty());
+        assert_eq!(
+            session.saved_photos(21).unwrap()[0].asset.object_key,
+            kept.asset.object_key
+        );
     }
 }

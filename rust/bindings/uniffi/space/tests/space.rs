@@ -100,10 +100,10 @@ impl Device {
     }
 }
 
-fn photo() -> NewPhoto {
+fn photo_with(shade: u8) -> NewPhoto {
     let mut bytes = Vec::new();
     JpegEncoder::new(&mut bytes)
-        .encode(&[45; 12 * 8 * 3], 12, 8, ExtendedColorType::Rgb8)
+        .encode(&[shade; 12 * 8 * 3], 12, 8, ExtendedColorType::Rgb8)
         .unwrap();
     NewPhoto {
         bytes,
@@ -111,6 +111,10 @@ fn photo() -> NewPhoto {
         height: 8,
         video: None,
     }
+}
+
+fn photo() -> NewPhoto {
+    photo_with(45)
 }
 
 #[test]
@@ -138,15 +142,38 @@ fn account_tokens_restore_and_expire_per_login() -> TestResult {
         assert_eq!(renamed.username, "riverotter");
         drop(login);
         let restored = device.restore(&first)?.unwrap();
+        let first_avatar = renamed.picture.clone().unwrap();
         assert_eq!(restored.cached_space().as_ref(), Some(&renamed));
+        assert_eq!(restored.picture(first_avatar.clone()).await?, photo().bytes);
+        let replaced = restored
+            .save_profile(
+                "River".into(),
+                "riverotter".into(),
+                AvatarChange::Replace {
+                    picture: photo_with(90).bytes,
+                },
+            )
+            .await?;
+        let second_avatar = replaced.picture.clone().unwrap();
+        assert_ne!(first_avatar, second_avatar);
+        assert!(restored.picture(first_avatar).await.is_err());
         assert_eq!(
-            restored.picture(renamed.picture.unwrap()).await?,
-            photo().bytes
+            restored.picture(second_avatar.clone()).await?,
+            photo_with(90).bytes
         );
         let updated = restored
             .save_profile("River".into(), "riverotter".into(), AvatarChange::Remove)
             .await?;
         assert!(updated.picture.is_none());
+        assert!(restored.picture(second_avatar.clone()).await.is_err());
+        assert!(
+            device
+                .restore(&first)?
+                .unwrap()
+                .picture(second_avatar)
+                .await
+                .is_err()
+        );
         let devices = device.logins.devices(first.clone()).await?;
         assert_eq!(devices.len(), 1);
         assert!(devices[0].current);
@@ -348,7 +375,18 @@ async fn share(museum: &Museum) -> TestResult {
             .is_none()
     );
     a.send_message(b_id.clone(), "Thanks".into()).await?;
+    assert!(b.people().await?.friends[0].unread);
     b.mark_read(a_id.clone()).await?;
+    assert!(!b.cached_people().unwrap().friends[0].unread);
+    assert!(
+        !device
+            .restore(&heron)?
+            .unwrap()
+            .cached_people()
+            .unwrap()
+            .friends[0]
+            .unread
+    );
     b.poke(a_id.clone()).await?;
     assert_eq!(a.feed(None).await?.posts[0].id, post.id);
     a.delete_post(post.id).await?;

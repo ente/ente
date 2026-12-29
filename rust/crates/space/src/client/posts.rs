@@ -1,7 +1,7 @@
 use super::{
     AccountSpaceCtx, DecryptedFriendShare, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput,
     PublishPhoto, cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported,
-    retain_content_error,
+    ensure_supported_video, retain_content_error,
 };
 use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key};
 use crate::error::{Error, Result};
@@ -61,6 +61,18 @@ impl AccountSpaceCtx {
             let photo = photo?;
             let width = photo.options.width;
             let height = photo.options.height;
+            if let Some(video) = photo.video.as_ref() {
+                let (Some(width), Some(height)) = (width, height) else {
+                    return Err(Error::InvalidInput("Video dimensions are required".into()));
+                };
+                ensure_supported_video(
+                    &video.bytes,
+                    video.bytes.len(),
+                    width,
+                    height,
+                    video.duration_ms,
+                )?;
+            }
             let mut object = self
                 .upload_post_photo_asset(space_id, &post_key, &photo.bytes, photo.options)
                 .await?;
@@ -1016,5 +1028,51 @@ mod tests {
         ));
         posts.assert_async().await;
         keys.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn publish_post_validates_video_before_uploading_poster() {
+        let mut server = mockito::Server::new_async().await;
+        let ctx = crate::client::test_support::test_account_ctx(&server.url());
+        let presign = server
+            .mock("POST", "/spaces/space-1/uploads/presign")
+            .expect(0)
+            .create_async()
+            .await;
+        let poster = vec![0xff, 0xd8, 0xff, 0xe0];
+
+        let bad_video = PublishPhoto {
+            bytes: poster.clone(),
+            options: crate::PostPhotoAssetOptions {
+                width: Some(12),
+                height: Some(8),
+                ..Default::default()
+            },
+            video: Some(crate::client::PostVideoInput {
+                bytes: b"not an mp4".to_vec(),
+                duration_ms: 1000,
+            }),
+        };
+        assert!(matches!(
+            ctx.publish_post("space-1", std::iter::once(Ok(bad_video)), None, None)
+                .await,
+            Err(Error::InvalidInput(_))
+        ));
+
+        let missing_dims = PublishPhoto {
+            bytes: poster,
+            options: crate::PostPhotoAssetOptions::default(),
+            video: Some(crate::client::PostVideoInput {
+                bytes: b"\0\0\0\x18ftypisom\0\0\x02\0isomiso2".to_vec(),
+                duration_ms: 1000,
+            }),
+        };
+        assert!(matches!(
+            ctx.publish_post("space-1", std::iter::once(Ok(missing_dims)), None, None)
+                .await,
+            Err(Error::InvalidInput(_))
+        ));
+
+        presign.assert_async().await;
     }
 }

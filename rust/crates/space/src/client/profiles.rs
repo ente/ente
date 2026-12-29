@@ -1,5 +1,6 @@
 use super::{
-    AccountSpaceCtx, decrypt_space_profile, map_account_error, map_session_error,
+    AccountSpaceCtx, MAX_SPACE_AVATAR_PLAINTEXT_BYTES, decrypt_space_profile,
+    ensure_space_upload_size, ensure_supported_photo_bytes, map_account_error, map_session_error,
     space_profile_without_payload,
 };
 use crate::crypto::encrypt_secretbox_payload;
@@ -21,6 +22,14 @@ pub struct SavedSpaceProfile {
     pub space_id: String,
     pub avatar: Option<ProfileAvatarResponse>,
     pub avatar_replaced: bool,
+}
+
+fn validate_avatar_change(avatar: &ProfileAvatarChange<'_>) -> Result<()> {
+    if let ProfileAvatarChange::Replace(bytes) = avatar {
+        ensure_supported_photo_bytes(bytes)?;
+        ensure_space_upload_size("avatar", bytes.len(), MAX_SPACE_AVATAR_PLAINTEXT_BYTES)?;
+    }
+    Ok(())
 }
 
 impl AccountSpaceCtx {
@@ -210,7 +219,7 @@ impl AccountSpaceCtx {
         Ok(response)
     }
 
-    pub async fn update_space_profile_with_slug(
+    async fn update_space_profile_with_slug(
         &self,
         space_id: &str,
         current_slug: &str,
@@ -218,6 +227,7 @@ impl AccountSpaceCtx {
         name: &str,
         avatar: ProfileAvatarChange<'_>,
     ) -> Result<(UpdateSpaceProfileResponse, Option<Vec<SpaceKeyResponse>>)> {
+        validate_avatar_change(&avatar)?;
         let mut slug = current_slug.to_owned();
         let mut refreshed_spaces = None;
         if slug != new_slug {
@@ -247,6 +257,7 @@ impl AccountSpaceCtx {
         username: &str,
         avatar: ProfileAvatarChange<'_>,
     ) -> Result<SavedSpaceProfile> {
+        validate_avatar_change(&avatar)?;
         let name = name.trim();
         let existing = self.list_owned_spaces().await?.into_iter().next();
         let Some(space) = existing else {
@@ -421,5 +432,72 @@ mod tests {
         create_conflict.assert_async().await;
         refreshed_same.assert_async().await;
         update_profile.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn save_profile_validates_avatar_before_create_or_rename() {
+        let mut server = mockito::Server::new_async().await;
+        let root_key = generate_key();
+        let space_key = generate_key();
+        let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+
+        let create = server
+            .mock("POST", "/account/space")
+            .expect(0)
+            .create_async()
+            .await;
+        let rename = server
+            .mock("POST", "/spaces/space_existing/slug")
+            .expect(0)
+            .create_async()
+            .await;
+        let update = server
+            .mock("POST", "/spaces/space_existing/profile")
+            .expect(0)
+            .create_async()
+            .await;
+
+        assert!(matches!(
+            ctx.save_profile("River", "river.otter", ProfileAvatarChange::Replace(b"bad"))
+                .await,
+            Err(Error::InvalidInput(_))
+        ));
+        let mut oversized = vec![0xff, 0xd8, 0xff];
+        oversized.resize(MAX_SPACE_AVATAR_PLAINTEXT_BYTES + 1, 0);
+        assert!(matches!(
+            ctx.save_profile(
+                "River",
+                "river.otter",
+                ProfileAvatarChange::Replace(&oversized)
+            )
+            .await,
+            Err(Error::InvalidInput(_))
+        ));
+
+        let ctx_existing = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+        let owned = server
+            .mock("GET", "/account/space")
+            .expect(0)
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key,
+                &space_key,
+                "space_existing",
+                "old_slug",
+                1,
+            ))
+            .create_async()
+            .await;
+        assert!(matches!(
+            ctx_existing
+                .save_profile("River", "new_slug", ProfileAvatarChange::Replace(b"bad"))
+                .await,
+            Err(Error::InvalidInput(_))
+        ));
+
+        create.assert_async().await;
+        rename.assert_async().await;
+        update.assert_async().await;
+        owned.assert_async().await;
     }
 }
