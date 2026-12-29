@@ -200,12 +200,10 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                         model,
                         post.photos.indexOfFirst { it.picture == picture }.coerceAtLeast(0),
                     )
-            } catch (failure: SpaceException) {
-                nav.say(
-                    if (failure is SpaceException.Network) Strings.wallOffline
-                    else Strings.commonError,
-                    Ink.ember,
-                )
+            } catch (_: SpaceException.Network) {
+                nav.say(Strings.wallOffline, Ink.ember)
+            } catch (_: SpaceException) {
+                nav.say(Strings.commonError, Ink.ember)
             }
         }
     }

@@ -48,5 +48,17 @@ internal fun SpaceException.explanationText(): String =
     when (this) {
         is SpaceException.Network -> AccountError.Offline.message
         is SpaceException.Locked -> AccountError.StorageLocked.message
-        else -> AccountError.Unavailable.message
+        is SpaceException.SignedOut,
+        is SpaceException.Unreadable,
+        is SpaceException.UsernameTaken,
+        is SpaceException.UsernameReserved,
+        is SpaceException.UsernameInvalid,
+        is SpaceException.SpaceExists,
+        is SpaceException.NotFound,
+        is SpaceException.FriendLimit,
+        is SpaceException.FriendNotReady,
+        is SpaceException.SelfFriend,
+        is SpaceException.PostLimit,
+        is SpaceException.Invalid,
+        is SpaceException.Failed -> AccountError.Unavailable.message
     }

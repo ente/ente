@@ -71,7 +71,16 @@ fun AddFriendSheet(model: SpaceModel) {
                             is SpaceException.SelfFriend -> Strings.addFriendSelf
                             is SpaceException.FriendLimit -> Strings.addFriendLimit
                             is SpaceException.FriendNotReady -> Strings.friendsNotReady(username)
-                            else -> error.explanationText()
+                            is SpaceException.SignedOut,
+                            is SpaceException.Unreadable,
+                            is SpaceException.Locked,
+                            is SpaceException.UsernameTaken,
+                            is SpaceException.UsernameReserved,
+                            is SpaceException.SpaceExists,
+                            is SpaceException.PostLimit,
+                            is SpaceException.Network,
+                            is SpaceException.Invalid,
+                            is SpaceException.Failed -> error.explanationText()
                         }
                 }
                 sending = false

@@ -88,7 +88,18 @@ private fun SpaceException.usernameState(): UsernameState? =
         is SpaceException.UsernameTaken -> UsernameState.Taken
         is SpaceException.UsernameReserved -> UsernameState.Problem(UsernameProblem.RESERVED)
         is SpaceException.UsernameInvalid -> UsernameState.Problem(UsernameProblem.CHARACTERS)
-        else -> null
+        is SpaceException.SignedOut,
+        is SpaceException.Unreadable,
+        is SpaceException.Locked,
+        is SpaceException.SpaceExists,
+        is SpaceException.NotFound,
+        is SpaceException.FriendLimit,
+        is SpaceException.FriendNotReady,
+        is SpaceException.SelfFriend,
+        is SpaceException.PostLimit,
+        is SpaceException.Network,
+        is SpaceException.Invalid,
+        is SpaceException.Failed -> null
     }
 
 val UsernameKeyboard =

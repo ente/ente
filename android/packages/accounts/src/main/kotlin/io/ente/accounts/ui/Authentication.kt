@@ -322,13 +322,13 @@ public class Authentication(
                     }
                 startedEmail = null
                 apply(result)
+            } catch (failure: AuthenticationException.IdentityMismatch) {
+                startedEmail = null
+                fail(failure.accountError)
+            } catch (failure: AuthenticationException.RestartRequired) {
+                startedEmail = null
+                fail(failure.accountError)
             } catch (failure: AuthenticationException) {
-                if (
-                    failure is AuthenticationException.IdentityMismatch ||
-                        failure is AuthenticationException.RestartRequired
-                ) {
-                    startedEmail = null
-                }
                 fail(failure.accountError)
             }
         }
