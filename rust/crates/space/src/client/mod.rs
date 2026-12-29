@@ -27,6 +27,8 @@ use std::{
 pub use links::SpaceLinkCtx;
 pub use media::ensure_supported_video;
 use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
+pub use messages::resolve_quoted_object_key;
+pub use profiles::ProfileAvatarChange;
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,
@@ -88,6 +90,17 @@ pub struct PostPhotoAssetOptions {
 pub struct PostPhotoInput {
     pub bytes: Vec<u8>,
     pub options: PostPhotoAssetOptions,
+}
+
+pub struct PostVideoInput {
+    pub bytes: Vec<u8>,
+    pub duration_ms: u32,
+}
+
+pub struct PublishPhoto {
+    pub bytes: Vec<u8>,
+    pub options: PostPhotoAssetOptions,
+    pub video: Option<PostVideoInput>,
 }
 
 fn profile_object_id_from_key(object_key: &str) -> Result<String> {

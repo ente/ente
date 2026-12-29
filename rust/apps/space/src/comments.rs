@@ -12,31 +12,24 @@ pub struct Comment {
 impl SpaceSession {
     pub async fn comments(&self, author: &str, post: i64) -> SessionResult<Vec<Comment>> {
         let own = self.own_id().await?;
-        let mut comments = Vec::new();
-        let mut cursor: Option<String> = None;
-        loop {
-            let page = self
-                .call(
-                    self.ctx()
-                        .list_comments(&own, author, post, cursor.as_deref()),
-                )
-                .await?;
-            for comment in page.items {
-                if let (Some(author), Some(text)) = (comment.author, comment.text) {
-                    comments.push(Comment {
-                        id: comment.comment_id,
-                        author: author.into(),
-                        text,
-                        created_at_ms: millis(&comment.created_at)?,
-                        can_delete: comment.can_delete,
-                    });
-                }
-            }
-            if page.next_cursor.is_empty() {
-                return Ok(comments);
-            }
-            cursor = Some(page.next_cursor);
-        }
+        let items = self
+            .call(self.ctx().list_all_comments(&own, author, post))
+            .await?;
+        items
+            .into_iter()
+            .filter_map(|comment| {
+                let (Some(author), Some(text)) = (comment.author, comment.text) else {
+                    return None;
+                };
+                Some(millis(&comment.created_at).map(|created_at_ms| Comment {
+                    id: comment.comment_id,
+                    author: author.into(),
+                    text,
+                    created_at_ms,
+                    can_delete: comment.can_delete,
+                }))
+            })
+            .collect()
     }
 
     // The server is idempotent by `id` for the same post and author.

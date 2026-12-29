@@ -17,7 +17,7 @@ members = [
     "bindings/uniffi/ensu",
     "bindings/uniffi/log",
     "bindings/uniffi/notifications",
-    "bindings/uniffi/space-unstable",
+    "bindings/uniffi/space",
     "bindings/wasm/auth",
     "bindings/wasm/cast",
     "bindings/wasm/ensu",

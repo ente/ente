@@ -104,6 +104,17 @@ pub struct SpaceFriend {
     pub created_at: String,
 }
 
+pub struct SpaceFriendWithChat {
+    pub friend: SpaceFriend,
+    pub chat: Option<ConversationChatSummary>,
+}
+
+pub struct SpacePeople {
+    pub friends: Vec<SpaceFriendWithChat>,
+    pub requests: Vec<SpaceFriendRequest>,
+    pub sent: Vec<SpaceSentFriendRequest>,
+}
+
 pub struct SpaceFriendRequest {
     pub request_id: i64,
     pub requester: SpaceActor,

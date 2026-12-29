@@ -19,8 +19,8 @@ pub fn placeholder(thumb_hash: &str) -> Option<Placeholder> {
     })
 }
 
-// JPEG only (what native sends); other decoders bloat the mobile binary.
-pub(crate) fn thumb_hash(photo: &[u8]) -> Option<String> {
+// JPEG only (what native sends); other decoders bloat mobile binaries.
+pub fn thumb_hash_jpeg(photo: &[u8]) -> Option<String> {
     let photo = image::load_from_memory_with_format(photo, ImageFormat::Jpeg).ok()?;
     let scale = (100.0 / f64::from(photo.width().max(photo.height()))).min(1.0);
     let side = |side| ((f64::from(side) * scale).round() as u32).max(1);
@@ -38,7 +38,7 @@ mod tests {
 
     #[test]
     fn what_is_not_a_photo_or_a_hash_gives_nothing() {
-        assert!(thumb_hash(b"RIFF0000WEBP").is_none());
+        assert!(thumb_hash_jpeg(b"RIFF0000WEBP").is_none());
         for hash in [
             "",
             "lake",

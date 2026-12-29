@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use futures_util::{StreamExt, stream};
+use ente_space::{PostPhoto, resolve_quoted_object_key};
 
 use crate::{
     SessionError, SessionResult, SpaceSession,
@@ -9,7 +9,6 @@ use crate::{
 };
 
 const PAGE: i32 = 100;
-const QUOTES_AT_ONCE: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Quote {
@@ -33,7 +32,7 @@ pub struct Messages {
     pub earlier: Option<String>,
 }
 
-type QuotedPhotos = BTreeMap<i64, Vec<String>>;
+type QuotedPhotos = BTreeMap<i64, Vec<PostPhoto>>;
 
 impl SpaceSession {
     pub async fn messages(&self, friend: &str, before: Option<String>) -> SessionResult<Messages> {
@@ -97,43 +96,14 @@ impl SpaceSession {
     }
 
     async fn quoted_photos(&self, own: &str, messages: &[ente_space::Message]) -> QuotedPhotos {
-        // A post reply goes to the author of the post.
-        let posts: BTreeMap<_, _> = messages
-            .iter()
-            .filter_map(|message| Some((message.reply_post_id?, &message.recipient_space_id)))
-            .collect();
-        let photos: Vec<_> = posts
-            .into_iter()
-            .map(|(post, author)| self.object_keys(own, author, post))
-            .collect();
-        stream::iter(photos)
-            .buffer_unordered(QUOTES_AT_ONCE)
-            .collect()
+        self.ctx()
+            .resolve_quoted_post_photos(
+                own,
+                messages,
+                |post| self.saved_photos(post),
+                |post, photos| self.save_photos(post, photos),
+            )
             .await
-    }
-
-    // A post that is gone or unreadable must not keep its thread from opening.
-    async fn object_keys(&self, own: &str, author: &str, post: i64) -> (i64, Vec<String>) {
-        let photos = match self.saved_photos(post) {
-            Some(photos) => photos,
-            None => {
-                let fetched = self
-                    .call(self.ctx().get_post(author, post, Some(own)))
-                    .await;
-                match fetched.ok().and_then(|fetched| fetched.content.ok()) {
-                    Some(content) => {
-                        self.save_photos(post, &content.photos);
-                        content.photos
-                    }
-                    None => Vec::new(),
-                }
-            }
-        };
-        let keys = photos
-            .into_iter()
-            .map(|photo| photo.asset.object_key)
-            .collect();
-        (post, keys)
     }
 }
 
@@ -147,15 +117,10 @@ fn open(
         return Ok(None);
     };
     let quote = message.reply_post_id.map(|post| {
-        let photos = &quoted[&post];
-        let photo = match &content.reply_object_key {
-            Some(object_key) => photos.iter().find(|photo| *photo == object_key),
-            None => photos.first(),
-        };
-        Quote {
-            post,
-            picture: photo.map(|object_key| photo_id(post, object_key)),
-        }
+        let picture =
+            resolve_quoted_object_key(&quoted[&post], content.reply_object_key.as_deref())
+                .map(|object_key| photo_id(post, object_key));
+        Quote { post, picture }
     });
     Ok(Some(Message {
         id: message.message_id,

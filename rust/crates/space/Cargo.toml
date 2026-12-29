@@ -6,15 +6,18 @@ edition.workspace = true
 [features]
 museum = []
 pq-cutoff-preview = []
+thumbhash = ["dep:thumbhash", "dep:image"]
 
 [dependencies]
 ente-core.workspace = true
 futures-util.workspace = true
+image = { workspace = true, features = ["jpeg"], optional = true }
 log.workspace = true
 md-5.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+thumbhash = { version = "0.1.0", optional = true }
 urlencoding.workspace = true
 zeroize.workspace = true
 

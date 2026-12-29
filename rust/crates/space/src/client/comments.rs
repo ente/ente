@@ -200,6 +200,26 @@ impl AccountSpaceCtx {
         })
     }
 
+    pub async fn list_all_comments(
+        &self,
+        viewer: &str,
+        post_space_id: &str,
+        post_id: i64,
+    ) -> Result<Vec<Comment>> {
+        let mut comments = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let page = self
+                .list_comments(viewer, post_space_id, post_id, cursor.as_deref())
+                .await?;
+            comments.extend(page.items);
+            if page.next_cursor.is_empty() {
+                return Ok(comments);
+            }
+            cursor = Some(page.next_cursor);
+        }
+    }
+
     pub async fn create_comment(
         &self,
         viewer: &str,

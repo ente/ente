@@ -7,14 +7,11 @@ edition.workspace = true
 chrono.workspace = true
 ente-accounts.workspace = true
 ente-core.workspace = true
-ente-space.workspace = true
-futures-util.workspace = true
+ente-space = { workspace = true, features = ["thumbhash"] }
 hex.workspace = true
-image = { workspace = true, features = ["jpeg"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-thumbhash = "0.1.0"
 uuid = { workspace = true, features = ["v4"] }
 zeroize.workspace = true
 

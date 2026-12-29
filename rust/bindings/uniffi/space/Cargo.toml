@@ -1,10 +1,10 @@
 [package]
-name = "ente-space-uniffi-unstable"
+name = "ente-space-uniffi"
 publish = false
 edition.workspace = true
 
 [lib]
-name = "space_unstable"
+name = "space"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]

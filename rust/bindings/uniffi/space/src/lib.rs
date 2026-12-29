@@ -1,4 +1,4 @@
-uniffi::setup_scaffolding!("space_unstable");
+uniffi::setup_scaffolding!("space");
 accounts::uniffi_reexport_scaffolding!();
 
 use std::{path::Path, sync::Arc};

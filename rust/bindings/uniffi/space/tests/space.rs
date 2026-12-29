@@ -9,7 +9,7 @@ use std::{
 use accounts::{AccountStorage, RustLoginStore, StorageError};
 use ente_test_support::{HARDCODED_OTT, Museum, TestResult};
 use image::{ExtendedColorType, codecs::jpeg::JpegEncoder};
-use space_unstable::{
+use space::{
     AvatarChange, FriendState, NewPhoto, NewVideo, SpaceError, SpaceLogin, placeholder,
     space_remove, space_restore, space_sign_in,
 };

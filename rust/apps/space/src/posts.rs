@@ -5,13 +5,12 @@ use std::{
 
 use ente_space::{
     MAX_POST_PHOTOS, MAX_SPACE_POST_PLAINTEXT_BYTES, PostPhoto, PostPhotoAssetOptions,
-    ensure_supported_video,
+    PostVideoInput, PublishPhoto, ensure_supported_video, thumb_hash_jpeg,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Person, SessionError, SessionResult, SpaceSession, pictures::photo_id, session::millis,
-    thumbhash::thumb_hash,
 };
 
 const FEED: &str = "feed/1";
@@ -196,53 +195,37 @@ impl SpaceSession {
             .iter()
             .map(NewPhoto::video)
             .collect::<SessionResult<Vec<_>>>()?;
-        let own = self.own_id().await?;
-        let key = self.ctx().generate_post_key();
-        let mut objects = Vec::with_capacity(photos.len());
-        for (position, (photo, video)) in photos.iter().zip(videos).enumerate() {
-            let options = PostPhotoAssetOptions {
-                width: Some(photo.width),
-                height: Some(photo.height),
-                thumb_hash: thumb_hash(&photo.bytes),
-                ..Default::default()
+        let mut publish_photos = Vec::with_capacity(photos.len());
+        for (photo, video) in photos.iter().zip(videos) {
+            let video = match video {
+                Some((file, duration_ms)) => {
+                    let mut bytes = Vec::new();
+                    file.take(MAX_SPACE_POST_PLAINTEXT_BYTES as u64 + 1)
+                        .read_to_end(&mut bytes)
+                        .map_err(|_| SessionError::Invalid)?;
+                    Some(PostVideoInput { bytes, duration_ms })
+                }
+                None => None,
             };
-            let mut object = self
-                .call(
-                    self.ctx()
-                        .upload_post_photo_asset(&own, &key, &photo.bytes, options),
-                )
-                .await?;
-            object.position = Some(position as i32);
-            if let Some((file, duration)) = video {
-                let mut bytes = Vec::new();
-                file.take(MAX_SPACE_POST_PLAINTEXT_BYTES as u64 + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|_| SessionError::Invalid)?;
-                let asset = self
-                    .call(self.ctx().upload_post_video_asset(
-                        &own,
-                        &key,
-                        &bytes,
-                        photo.width,
-                        photo.height,
-                        duration,
-                    ))
-                    .await?;
-                object.video = Some(Box::new(asset));
-            }
-            objects.push(object);
+            publish_photos.push(PublishPhoto {
+                bytes: photo.bytes.clone(),
+                options: PostPhotoAssetOptions {
+                    width: Some(photo.width),
+                    height: Some(photo.height),
+                    thumb_hash: thumb_hash_jpeg(&photo.bytes),
+                    ..Default::default()
+                },
+                video,
+            });
         }
-        let caption = caption.map(str::trim).filter(|caption| !caption.is_empty());
-        let (id, _) = self
-            .call(self.ctx().create_post_with_request_id(
-                &own,
-                &objects,
-                caption.map(str::as_bytes),
-                Some(&key),
-                Some(request),
-            ))
+        let own = self.own_id().await?;
+        let post = self
+            .call(
+                self.ctx()
+                    .publish_post(&own, publish_photos.into_iter(), caption, Some(request)),
+            )
             .await?;
-        let post = self.post(&own, id).await?;
+        let post = self.opened(post)?;
         for (published, uploaded) in post.photos.iter().zip(photos) {
             self.store()
                 .put_picture(&published.picture, &uploaded.bytes);
