@@ -2339,7 +2339,10 @@
     },
     {
       "title": "auth.peoplefone.com",
-      "slug": "peoplefone"
+      "slug": "peoplefone",
+      "altNames": [
+        "Peoplefone"
+      ]
     },
     {
       "title": "Perkbox",
