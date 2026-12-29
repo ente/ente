@@ -1,6 +1,7 @@
 use super::{
     AccountSpaceCtx, DecryptedFriendShare, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput,
-    cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported, retain_content_error,
+    PublishPhoto, cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported,
+    retain_content_error,
 };
 use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key};
 use crate::error::{Error, Result};
@@ -28,6 +29,26 @@ impl AccountSpaceCtx {
         photos: impl ExactSizeIterator<Item = PostPhotoInput>,
         caption: Option<&str>,
     ) -> Result<Post> {
+        self.publish_post(
+            space_id,
+            photos.map(|photo| PublishPhoto {
+                bytes: photo.bytes,
+                options: photo.options,
+                video: None,
+            }),
+            caption,
+            None,
+        )
+        .await
+    }
+
+    pub async fn publish_post(
+        &self,
+        space_id: &str,
+        photos: impl ExactSizeIterator<Item = PublishPhoto>,
+        caption: Option<&str>,
+        client_request_id: Option<String>,
+    ) -> Result<Post> {
         let photo_count = photos.len();
         if !(1..=MAX_POST_PHOTOS).contains(&photo_count) {
             return Err(Error::InvalidInput("Choose between 1 and 10 photos".into()));
@@ -35,18 +56,38 @@ impl AccountSpaceCtx {
         let post_key = self.generate_post_key();
         let mut objects = Vec::with_capacity(photo_count);
         for (position, photo) in photos.enumerate() {
+            let width = photo.options.width;
+            let height = photo.options.height;
             let mut object = self
                 .upload_post_photo_asset(space_id, &post_key, &photo.bytes, photo.options)
                 .await?;
             object.position = Some(position as i32);
+            if let Some(video) = photo.video {
+                let (Some(width), Some(height)) = (width, height) else {
+                    return Err(Error::InvalidInput("Video dimensions are required".into()));
+                };
+                let asset = self
+                    .upload_post_video_asset(
+                        space_id,
+                        &post_key,
+                        &video.bytes,
+                        width,
+                        height,
+                        video.duration_ms,
+                    )
+                    .await?;
+                object.video = Some(Box::new(asset));
+            }
             objects.push(object);
         }
+        let caption = caption.map(str::trim).filter(|caption| !caption.is_empty());
         let (post_id, _) = self
-            .create_post(
+            .create_post_with_request_id(
                 space_id,
                 &objects,
                 caption.map(str::as_bytes),
                 Some(&post_key),
+                client_request_id,
             )
             .await?;
         self.get_post(space_id, post_id, Some(space_id)).await

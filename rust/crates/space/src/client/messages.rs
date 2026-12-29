@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::{
     AccountSpaceCtx, MESSAGE_KIND_POKE, MESSAGE_KIND_POST_REPLY, MESSAGE_KIND_REGULAR, pq,
     retain_content_error, validate_message_payload,
@@ -6,7 +8,7 @@ use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, genera
 use crate::error::{Error, Result};
 use crate::models::{
     ConversationChatSummary, Conversations, Message, MessageActivity, MessageContent, MessagePage,
-    MessagePayload,
+    MessagePayload, PostPhoto,
 };
 use crate::transport::{
     ConversationChatSummaryResponse, ConversationsResponse, CreateMessageRequest,
@@ -14,8 +16,67 @@ use crate::transport::{
     SpaceActorResponse,
 };
 use ente_core::b64;
+use futures_util::{StreamExt, stream};
+
+const QUOTED_POSTS_AT_ONCE: usize = 8;
+
+pub fn resolve_quoted_object_key<'a>(
+    photos: &'a [PostPhoto],
+    reply_object_key: Option<&str>,
+) -> Option<&'a str> {
+    let asset = match reply_object_key {
+        Some(object_key) => photos
+            .iter()
+            .find(|photo| photo.asset.object_key == object_key),
+        None => photos.first(),
+    };
+    asset.map(|photo| photo.asset.object_key.as_str())
+}
 
 impl AccountSpaceCtx {
+    pub async fn resolve_quoted_post_photos<F, S>(
+        &self,
+        viewer: &str,
+        messages: &[Message],
+        cached: F,
+        on_fetched: S,
+    ) -> BTreeMap<i64, Vec<PostPhoto>>
+    where
+        F: Fn(i64) -> Option<Vec<PostPhoto>>,
+        S: Fn(i64, &[PostPhoto]),
+    {
+        // A post reply goes to the author of the post.
+        let posts: BTreeMap<_, _> = messages
+            .iter()
+            .filter_map(|message| {
+                Some((message.reply_post_id?, message.recipient_space_id.clone()))
+            })
+            .collect();
+        let cached = &cached;
+        let on_fetched = &on_fetched;
+        let fetches = posts.into_iter().map(|(post, author)| async move {
+            let photos = match cached(post) {
+                Some(photos) => photos,
+                None => match self
+                    .get_post(&author, post, Some(viewer))
+                    .await
+                    .ok()
+                    .and_then(|fetched| fetched.content.ok())
+                {
+                    Some(content) => {
+                        on_fetched(post, &content.photos);
+                        content.photos
+                    }
+                    None => Vec::new(),
+                },
+            };
+            (post, photos)
+        });
+        stream::iter(fetches)
+            .buffer_unordered(QUOTED_POSTS_AT_ONCE)
+            .collect()
+            .await
+    }
     pub async fn list_conversations(&self, space_id: &str) -> Result<Conversations> {
         let path = format!("/spaces/{space_id}/conversations");
         let response: ConversationsResponse = self

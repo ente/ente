@@ -4,12 +4,18 @@ use super::{
 };
 use crate::crypto::encrypt_secretbox_payload;
 use crate::error::{Error, Result};
-use crate::models::DecryptedSpaceProfile;
+use crate::models::{DecryptedSpaceProfile, SpaceProfile};
 use crate::transport::{
-    ProfileAvatarPayload, ProfileCoverPayload, SpaceProfileResponse, UpdateSpaceProfileRequest,
-    UpdateSpaceProfileResponse,
+    ProfileAvatarPayload, ProfileCoverPayload, SpaceKeyResponse, SpaceProfileResponse,
+    UpdateSpaceProfileRequest, UpdateSpaceProfileResponse,
 };
 use ente_core::b64;
+
+pub enum ProfileAvatarChange<'a> {
+    Keep,
+    Remove,
+    Replace(&'a [u8]),
+}
 
 impl AccountSpaceCtx {
     pub async fn get_space_profile_raw(
@@ -196,5 +202,38 @@ impl AccountSpaceCtx {
             .await?;
         self.update_cached_owned_space_profile(space_id, request.encrypted_profile)?;
         Ok(response)
+    }
+
+    pub async fn update_space_profile_with_slug(
+        &self,
+        space_id: &str,
+        current_slug: &str,
+        new_slug: &str,
+        name: &str,
+        avatar: ProfileAvatarChange<'_>,
+    ) -> Result<(UpdateSpaceProfileResponse, Option<Vec<SpaceKeyResponse>>)> {
+        let mut slug = current_slug.to_owned();
+        let mut refreshed_spaces = None;
+        if slug != new_slug {
+            slug = self.update_space_slug(space_id, new_slug).await?.space_slug;
+            refreshed_spaces = Some(self.refresh_owned_spaces().await?);
+            self.get_space_profile_for_display(space_id, None, None)
+                .await?;
+        }
+        let profile = SpaceProfile::payload(name, &slug);
+        let updated = match avatar {
+            ProfileAvatarChange::Keep => {
+                self.update_space_profile(space_id, &profile, None, false)
+                    .await?
+            }
+            ProfileAvatarChange::Remove => {
+                self.remove_space_profile_avatar(space_id, &profile).await?
+            }
+            ProfileAvatarChange::Replace(picture) => {
+                self.update_space_profile_with_avatar(space_id, &profile, picture)
+                    .await?
+            }
+        };
+        Ok((updated, refreshed_spaces))
     }
 }

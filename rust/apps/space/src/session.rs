@@ -7,7 +7,7 @@ use std::{
 use chrono::DateTime;
 use ente_accounts::store::LoginStore;
 use ente_core::{crypto::Key, http};
-use ente_space::{AccountSpaceCtx, SpaceKeyResponse, SpaceProfile};
+use ente_space::{AccountSpaceCtx, ProfileAvatarChange, SpaceKeyResponse, SpaceProfile};
 use uuid::Uuid;
 
 use crate::{Person, pictures, store::SpaceStore};
@@ -228,36 +228,21 @@ impl SpaceSession {
         username: &str,
         avatar: AvatarChange,
     ) -> SessionResult<Person> {
-        let (space_id, mut slug) = self.own_space().await?;
-        if slug != username {
-            slug = self
-                .call(self.ctx().update_space_slug(&space_id, username))
-                .await?
-                .space_slug;
-            self.refresh_owned().await?;
-            self.profile(&space_id).await?;
-        }
-        let profile = SpaceProfile::payload(name, &slug);
-        let updated = match &avatar {
-            AvatarChange::Keep => {
-                self.call(
-                    self.ctx()
-                        .update_space_profile(&space_id, &profile, None, false),
-                )
-                .await?
-            }
-            AvatarChange::Remove => {
-                self.call(self.ctx().remove_space_profile_avatar(&space_id, &profile))
-                    .await?
-            }
-            AvatarChange::Replace { picture } => {
-                self.call(
-                    self.ctx()
-                        .update_space_profile_with_avatar(&space_id, &profile, picture),
-                )
-                .await?
-            }
+        let (space_id, slug) = self.own_space().await?;
+        let change = match &avatar {
+            AvatarChange::Keep => ProfileAvatarChange::Keep,
+            AvatarChange::Remove => ProfileAvatarChange::Remove,
+            AvatarChange::Replace { picture } => ProfileAvatarChange::Replace(picture),
         };
+        let (updated, refreshed_spaces) = self
+            .call(
+                self.ctx()
+                    .update_space_profile_with_slug(&space_id, &slug, username, name, change),
+            )
+            .await?;
+        if let Some(spaces) = refreshed_spaces {
+            self.store().put(OWNED_SPACES, &spaces);
+        }
         if let (AvatarChange::Replace { picture }, Some(avatar)) = (&avatar, &updated.avatar) {
             let id = pictures::avatar_id(&space_id, avatar);
             self.store().put_picture(&id, picture);

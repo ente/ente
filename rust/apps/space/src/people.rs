@@ -1,7 +1,4 @@
-use std::collections::HashSet;
-
 use ente_space::{MessageActivity, SpaceActor, SpaceProfile};
-use futures_util::try_join;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -91,18 +88,10 @@ impl SpaceSession {
 
     pub async fn people(&self) -> SessionResult<People> {
         let own = self.own_id().await?;
-        let lists = async {
-            try_join!(
-                self.ctx().list_conversations(&own),
-                self.ctx().list_friend_requests(&own),
-                self.ctx().list_sent_friend_requests(&own),
-            )
-        };
-        let (mut conversations, requests, sent) = self.call(lists).await?;
-        let mut friends = Vec::with_capacity(conversations.friends.len());
-        for friend in conversations.friends {
-            let person = Person::from(friend.friend);
-            let (unread, last) = match conversations.chat_summaries.remove(&person.id) {
+        let fetched = self.call(self.ctx().list_people(&own)).await?;
+        let mut friends = Vec::with_capacity(fetched.friends.len());
+        for entry in fetched.friends {
+            let (unread, last) = match entry.chat {
                 Some(chat) => (
                     !chat.unread_activities.is_empty(),
                     last_message(chat.latest_activity)?,
@@ -110,29 +99,27 @@ impl SpaceSession {
                 None => (false, None),
             };
             friends.push(Friend {
-                person,
+                person: entry.friend.friend.into(),
                 unread,
                 last,
             });
         }
-        let mut requests: Vec<_> = requests
+        let requests = fetched
+            .requests
             .into_iter()
             .map(|request| FriendRequest {
                 id: request.request_id,
                 person: request.requester.into(),
             })
             .collect();
-        let mut sent: Vec<_> = sent
+        let sent = fetched
+            .sent
             .into_iter()
             .map(|request| FriendRequest {
                 id: request.request_id,
                 person: request.target.into(),
             })
             .collect();
-        let mut seen = HashSet::new();
-        friends.retain(|friend| seen.insert(friend.person.id.clone()));
-        requests.retain(|request| seen.insert(request.person.id.clone()));
-        sent.retain(|request| seen.insert(request.person.id.clone()));
         let people = People {
             friends,
             requests,
