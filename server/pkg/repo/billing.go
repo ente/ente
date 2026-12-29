@@ -81,6 +81,7 @@ func (repo *BillingRepository) ReplaceSubscription(subscriptionID int64, s ente.
 		SET storage = $2, original_transaction_id = $3, expiry_time = $4, product_id = $5, payment_provider = $6, attributes = $7,
 			upgraded_at = CASE
 				WHEN $8::bigint = 0 AND payment_provider IN ('stripe', 'appstore', 'playstore')
+					AND $5 <> 'free'
 					AND payment_provider = $6 AND original_transaction_id = $3
 					AND original_transaction_id NOT IN ('', 'none')
 				THEN upgraded_at
