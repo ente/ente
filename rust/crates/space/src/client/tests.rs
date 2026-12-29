@@ -146,18 +146,36 @@ async fn unread_poke_is_hidden_after_identifying_its_kind() {
     };
     let mut unread = activity.clone();
     unread.kind = "regular".into();
+    let mut like = unread.clone();
+    like.id = "activity-2".into();
+    like.activity_type = "message_like".into();
+    like.message_id = Some("message-2".into());
     let summary = ctx
         .open_conversation_summary(
             "space_owner_main",
             ConversationChatSummaryResponse {
-                latest_activity: activity,
-                unread_activities: vec![unread],
+                latest_activity: activity.clone(),
+                unread_activities: vec![unread.clone()],
             },
         )
         .await
         .unwrap();
 
     assert!(summary.unread_activities.is_empty());
+
+    let mixed = ctx
+        .open_conversation_summary(
+            "space_owner_main",
+            ConversationChatSummaryResponse {
+                latest_activity: activity,
+                unread_activities: vec![unread, like],
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(mixed.unread_activities.len(), 1);
+    assert!(!mixed.has_unread());
 }
 
 #[tokio::test]

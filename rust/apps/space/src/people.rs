@@ -171,20 +171,13 @@ impl SpaceSession {
         Ok(people)
     }
 
-    pub async fn add_friend(&self, username: &str) -> SessionResult<FriendState> {
-        let own = self.own_id().await?;
-        let relationship = self
-            .call(self.ctx().request_friend_by_username(&own, username))
-            .await?;
-        let is_friend = relationship.is_friend();
-        let mut revs = self.cache_edits();
-        revs.people += 1;
-        if is_friend
-            && let Some(mut people) = self.store().get::<People>(PEOPLE)
-            && let Some(pos) = people
-                .requests
-                .iter()
-                .position(|entry| entry.person.username.eq_ignore_ascii_case(username))
+    fn promote_request_locked(
+        &self,
+        _revs: &mut crate::session::CacheRevisions,
+        matches: impl Fn(&FriendRequest) -> bool,
+    ) {
+        if let Some(mut people) = self.store().get::<People>(PEOPLE)
+            && let Some(pos) = people.requests.iter().position(matches)
         {
             let accepted = people.requests.remove(pos);
             if !people
@@ -199,6 +192,20 @@ impl SpaceSession {
                 });
             }
             self.store().put(PEOPLE, &people);
+        }
+    }
+
+    pub async fn add_friend(&self, username: &str) -> SessionResult<FriendState> {
+        let own = self.own_id().await?;
+        let target = self.call(self.ctx().lookup_space_by_slug(username)).await?;
+        let relationship = self
+            .call(self.ctx().request_friend_with_target(&own, &target))
+            .await?;
+        let is_friend = relationship.is_friend();
+        let mut revs = self.cache_edits();
+        revs.people += 1;
+        if is_friend {
+            self.promote_request_locked(&mut revs, |entry| entry.person.id == target.space_id);
         }
         Ok(if is_friend {
             FriendState::Friends
@@ -213,23 +220,7 @@ impl SpaceSession {
             .await?;
         let mut revs = self.cache_edits();
         revs.people += 1;
-        if let Some(mut people) = self.store().get::<People>(PEOPLE)
-            && let Some(pos) = people.requests.iter().position(|entry| entry.id == request)
-        {
-            let accepted = people.requests.remove(pos);
-            if !people
-                .friends
-                .iter()
-                .any(|entry| entry.person.id == accepted.person.id)
-            {
-                people.friends.push(Friend {
-                    person: accepted.person,
-                    unread: false,
-                    last: None,
-                });
-            }
-            self.store().put(PEOPLE, &people);
-        }
+        self.promote_request_locked(&mut revs, |entry| entry.id == request);
         Ok(())
     }
 
