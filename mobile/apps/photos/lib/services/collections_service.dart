@@ -202,6 +202,9 @@ class CollectionsService {
         (r) => r.collectionID != request.collectionID,
       ),
     );
+    if (accept) {
+      RemoteSyncService.instance.sync(silently: true).ignore();
+    }
   }
 
   void clearPendingShareRequests() {
