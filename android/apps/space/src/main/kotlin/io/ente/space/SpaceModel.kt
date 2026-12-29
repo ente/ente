@@ -602,11 +602,21 @@ internal constructor(
     }
 
     fun markRead(friendID: String) {
-        ++peopleLoads
+        val wasUnread = friends.any { it.person.id == friendID && it.unread }
+        val version = ++peopleLoads
         friends = friends.map { if (it.person.id == friendID) it.copy(unread = false) else it }
-        quietly { login ->
-            ask { login.markRead(friendID) }
-            loadPeople(login)
+        quietly { current ->
+            try {
+                ask { current.markRead(friendID) }
+            } catch (failure: SpaceException) {
+                if (wasUnread && peopleLoads == version) {
+                    friends = friends.map {
+                        if (it.person.id == friendID) it.copy(unread = true) else it
+                    }
+                }
+                throw failure
+            }
+            loadPeople(current)
         }
     }
 
@@ -713,12 +723,12 @@ internal constructor(
     fun removePost(postID: Long) {
         val target = post(postID)?.takeIf { it.author.id == me.id } ?: return
         val at = posts.indexOf(target)
+        val discussion = discussions.remove(postID)
+        val discussionLoad = discussionLoads.remove(postID)
         posts = posts - target
         own.posts = own.posts.filterNot { it.id == postID }
         visited.remove(postID)
         removed += postID
-        discussions.remove(postID)
-        discussionLoads.remove(postID)
         change(
             Strings.postRemoveFailed,
             undo = {
@@ -726,6 +736,8 @@ internal constructor(
                 own.posts += target
                 if (at < 0) visited[postID] = target
                 else posts = posts.with(target, at) { it.id.toString() }
+                if (discussion != null) discussions[postID] = discussion
+                if (discussionLoad != null) discussionLoads[postID] = discussionLoad
             },
         ) { login ->
             ask { login.deletePost(postID) }

@@ -754,8 +754,21 @@ final class SpaceModel {
 
     @discardableResult
     func markRead(_ friendID: String) -> Task<Bool, Never>? {
-        if let i = friends.firstIndex(where: { $0.id == friendID }) { friends[i].unread = false }
-        return mutate(.people) { try await $0.markRead(friend: friendID) }
+        let wasUnread: Bool
+        if let i = friends.firstIndex(where: { $0.id == friendID }) {
+            wasUnread = friends[i].unread
+            friends[i].unread = false
+        } else {
+            wasUnread = false
+        }
+        return mutate(.people) {
+            try await $0.markRead(friend: friendID)
+        } undo: { [self] in
+            guard wasUnread, let i = friends.firstIndex(where: { $0.id == friendID }) else {
+                return
+            }
+            friends[i].unread = true
+        }
     }
 
     func takeUnsent(_ draft: Draft) -> String? { unsent.removeValue(forKey: draft) }
@@ -827,6 +840,7 @@ final class SpaceModel {
         let message = Strings.couldntRemoveFriend(plainName(friends[i].person))
         let entry = friends.remove(at: i)
         let removed = feed.posts.filter { $0.author.id == friendID }
+        let removedVisits = visits.filter { $0.value.author.id == friendID }
         let conversation = conversations.removeValue(forKey: friendID)
         feed.posts.removeAll { $0.author.id == friendID }
         visits = visits.filter { $0.value.author.id != friendID }
@@ -839,6 +853,7 @@ final class SpaceModel {
             friends.insert(entry, at: min(i, friends.count))
             conversations[friendID] = conversation
             feed.posts = (feed.posts + removed).newestFirst
+            for (id, post) in removedVisits where visits[id] == nil { visits[id] = post }
             syncWidget(checksKept: true)
         }
     }

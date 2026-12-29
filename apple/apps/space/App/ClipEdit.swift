@@ -30,9 +30,11 @@ struct ClipEdit: Equatable {
 
     mutating func slide(to time: Double) {
         let length = length
-        start = min(max(time, 0), duration - length)
-        end = start + length
-        moveCover(to: cover)
+        let next = min(max(time, 0), duration - length)
+        let shift = next - start
+        start = next
+        end = next + length
+        moveCover(to: cover + shift)
     }
 
     mutating func moveCover(to time: Double) {
