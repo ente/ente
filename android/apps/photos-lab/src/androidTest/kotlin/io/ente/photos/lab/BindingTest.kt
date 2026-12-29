@@ -27,8 +27,6 @@ class BindingTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as PhotosLab
 
-        // Verify external-type RustLoginStore crosses the single libphotos_lab_unstable.so
-        // boundary.
         LocalGalleryRoots.selectedLoginId(app.accounts)
 
         val tempDir = File(context.noBackupFilesDir, "binding-test-${UUID.randomUUID()}")

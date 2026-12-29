@@ -183,7 +183,6 @@ fn ios_full_scan_mid_crash_and_recorded_json_fixture() -> TestResult {
     assert!(r1.checkpoint_advanced);
     assert_eq!(r1.unseen_marked, 0);
 
-    // Full scan 2 delivers page 1 (only IOS-A) and crashes before complete_scan.
     let t2 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -310,7 +309,6 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
         .clone();
     assert!(store.check_asset_visible(item_b.source_id, item_b.visibility_epoch)?);
 
-    // Permission narrows mid-scan -> Invalidated!
     let t2 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -336,7 +334,6 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
     assert!(!inv.checkpoint_advanced);
     assert_eq!(inv.visibility_epoch, item_b.visibility_epoch + 1);
 
-    // Before rescan finishes: both assets AND album titles vanish immediately.
     assert!(
         store
             .query_visible_page(Some("ios:main"), None, 10)?
@@ -372,7 +369,6 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
         Err(Error::StaleScan { .. })
     ));
 
-    // Rescan under new visibility_epoch restores A and marks B LimitedUnseen.
     let t3 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -407,7 +403,6 @@ fn permission_narrowed_quarantines_assets_and_albums_immediately() -> TestResult
         .ok_or("missing B after")?;
     assert_eq!(b_after.availability, AssetAvailability::LimitedUnseen);
 
-    // Reselecting B later revives the SAME source_id.
     let t4 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -472,7 +467,6 @@ fn ios_incremental_lazy_metadata_and_capture_time_update_same_stamp() -> TestRes
     let page = store.query_visible_page(Some("ios:main"), None, 10)?;
     let sid = page.items[0].source_id;
 
-    // Hash write without expected_observation_gen is rejected.
     assert!(matches!(
         store.update_lazy_metadata(
             sid,
@@ -485,7 +479,6 @@ fn ios_incremental_lazy_metadata_and_capture_time_update_same_stamp() -> TestRes
         Err(Error::InvalidArgument(_))
     ));
 
-    // Populate lazily fetched filename, size, cloud_id, and content_hash for obs_gen = 1.
     assert!(store.update_lazy_metadata(
         sid,
         Some(1),
@@ -498,9 +491,6 @@ fn ios_incremental_lazy_metadata_and_capture_time_update_same_stamp() -> TestRes
         },
     )?);
 
-    // Incremental scan delivers updated capture_time_us with the SAME revision_stamp
-    // and NULL lazy fields -> capture_time_us updates, lazy fields preserved, and
-    // checkpoint stays c1 until complete_scan commits!
     let t2 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -611,7 +601,6 @@ fn android_offline_version_reset_and_identity_sweep() -> TestResult {
         },
     )?;
 
-    // list_scopes returns persisted scopes so cold-start Android detects unplugged volumes.
     let scopes = store.list_scopes()?;
     assert_eq!(scopes.len(), 1);
     assert_eq!(scopes[0].scope_key, "external_primary");
@@ -1032,17 +1021,16 @@ fn store_id_reset_rollback_detection_and_keyset_pagination() -> TestResult {
 }
 
 #[test]
-fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle() -> TestResult {
+fn ios_incremental_changes_preserve_hashes_only_for_the_same_revision() -> TestResult {
     let dir = tempdir()?;
     let store = LocalGalleryStore::open(dir.path().join("local_gallery.db"))?;
     let store_id = store.identity().store_id;
 
-    let mut asset = ios_asset(
+    let asset = ios_asset(
         "IOS-EDIT",
         1_700_000_000_000_000,
         "1700000000000:0:4032x3024",
     );
-    asset.modified_at_us = Some(1_700_000_100_000_000);
 
     let t1 = store.begin_scan(
         "ios:main",
@@ -1070,38 +1058,41 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
     let seq1 = initial.max_change_seq;
     assert_eq!(initial.sources[0].observation_gen, 1);
 
-    // Identical incremental upsert must NOT bump change_seq or observation_gen.
-    let t_noop = store.begin_scan(
-        "ios:main",
-        SourceKind::PhotoKit,
-        "s-noop",
-        ScanKind::Incremental,
-        None,
-        1200,
-    )?;
-    store.apply_ios_incremental_batch(
-        &t_noop,
-        &IosIncrementalBatch {
-            upserted_assets: vec![asset.clone()],
-            deleted_asset_ids: vec![],
-            unavailable_asset_ids: vec![],
-            album_events: vec![],
-            deleted_album_keys: vec![],
-        },
-    )?;
-    store.complete_scan(
-        &t_noop,
-        &ScanCompletionOutcome::IncrementalApplied {
-            checkpoint_blob: b"c2".to_vec(),
-            media_store_version: None,
-            completed_at_us: 1250,
-        },
-    )?;
+    let apply_change = |item: &ScannedAsset, scan_id: &str, now: i64| -> TestResult {
+        let ticket = store.begin_scan(
+            "ios:main",
+            SourceKind::PhotoKit,
+            scan_id,
+            ScanKind::Incremental,
+            None,
+            now,
+        )?;
+        store.apply_ios_incremental_batch(
+            &ticket,
+            &IosIncrementalBatch {
+                upserted_assets: vec![item.clone()],
+                deleted_asset_ids: vec![],
+                unavailable_asset_ids: vec![],
+                album_events: vec![],
+                deleted_album_keys: vec![],
+            },
+        )?;
+        store.complete_scan(
+            &ticket,
+            &ScanCompletionOutcome::IncrementalApplied {
+                checkpoint_blob: scan_id.as_bytes().to_vec(),
+                media_store_version: None,
+                completed_at_us: now + 50,
+            },
+        )?;
+        Ok(())
+    };
+
+    apply_change(&asset, "s-noop", 1200)?;
     let after_noop = store.changes_since(&store_id, seq1, 50)?;
     assert!(after_noop.sources.is_empty());
     assert_eq!(after_noop.max_change_seq, seq1);
 
-    // Store gen-1 content_hash, then edit (crop) -> observation_gen becomes 2.
     assert!(store.update_lazy_metadata(
         source_id,
         Some(1),
@@ -1120,41 +1111,14 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
     cropped.modified_at_us = Some(1_700_000_050_000_000);
     cropped.revision_stamp = Some("1700000050000:1:3024x3024".to_owned());
 
-    let t_crop = store.begin_scan(
-        "ios:main",
-        SourceKind::PhotoKit,
-        "s-crop",
-        ScanKind::Incremental,
-        None,
-        1300,
-    )?;
-    store.apply_ios_incremental_batch(
-        &t_crop,
-        &IosIncrementalBatch {
-            upserted_assets: vec![cropped.clone()],
-            deleted_asset_ids: vec![],
-            unavailable_asset_ids: vec![],
-            album_events: vec![],
-            deleted_album_keys: vec![],
-        },
-    )?;
-    store.complete_scan(
-        &t_crop,
-        &ScanCompletionOutcome::IncrementalApplied {
-            checkpoint_blob: b"c3".to_vec(),
-            media_store_version: None,
-            completed_at_us: 1350,
-        },
-    )?;
+    apply_change(&cropped, "s-crop", 1300)?;
     let after_crop = store.changes_since(&store_id, seq1, 50)?;
     assert_eq!(after_crop.sources.len(), 1);
     assert_eq!(after_crop.sources[0].observation_gen, 2);
     assert!(after_crop.sources[0].has_adjustments);
-    // Stale gen-1 hash is NOT exposed once observation_gen moved to 2!
     assert_eq!(after_crop.sources[0].content_hash, None);
     assert_eq!(after_crop.sources[0].hash_obs_gen, None);
 
-    // Late hash write for stale gen-1 is ignored without mutating gen-2!
     assert!(!store.update_lazy_metadata(
         source_id,
         Some(1),
@@ -1164,7 +1128,6 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
         }
     )?);
 
-    // Writing adjustment_hash for current gen-2 succeeds.
     assert!(store.update_lazy_metadata(
         source_id,
         Some(2),
@@ -1183,53 +1146,42 @@ fn noop_incremental_upsert_suppresses_change_seq_and_adjustment_hash_lifecycle()
     assert_eq!(with_gen2_hash.sources[0].image_hash, None);
     assert_eq!(with_gen2_hash.sources[0].video_hash, None);
 
-    let mut fav_on_edited = cropped;
-    fav_on_edited.modified_at_us = Some(1_700_000_200_000_000);
-    fav_on_edited.revision_stamp = Some("1700000200000:1:3024x3024".to_owned());
-    let t_fav = store.begin_scan(
-        "ios:main",
-        SourceKind::PhotoKit,
-        "s-fav",
-        ScanKind::Incremental,
-        None,
-        1400,
-    )?;
-    store.apply_asset_batch(&t_fav, &[fav_on_edited])?;
-    store.complete_scan(
-        &t_fav,
-        &ScanCompletionOutcome::IncrementalApplied {
-            checkpoint_blob: b"c4".to_vec(),
-            media_store_version: None,
-            completed_at_us: 1450,
-        },
-    )?;
-    let after_fav = store.changes_since(&store_id, seq1, 50)?;
+    cropped.is_favorite = true;
+    apply_change(&cropped, "s-fav", 1400)?;
+    let after_fav = store.changes_since(&store_id, with_gen2_hash.max_change_seq, 50)?;
+    assert!(after_fav.sources[0].is_favorite);
+    assert_eq!(after_fav.sources[0].observation_gen, 2);
     assert_eq!(
         after_fav.sources[0].adjustment_hash.as_deref(),
         Some("b647c691")
     );
 
+    cropped.modified_at_us = Some(1_700_000_200_000_000);
+    cropped.revision_stamp = Some("1700000200000:1:3024x3024".to_owned());
+    apply_change(&cropped, "s-reedit", 1500)?;
+    let after_edit = store.changes_since(&store_id, after_fav.max_change_seq, 50)?;
+    assert!(after_edit.sources[0].has_adjustments);
+    assert_eq!(after_edit.sources[0].observation_gen, 3);
+    assert_eq!(after_edit.sources[0].adjustment_hash, None);
+    let adjustment = LazyMetadataUpdate {
+        adjustment_hash: Some("3ddf62bc".to_owned()),
+        ..LazyMetadataUpdate::default()
+    };
+    assert!(!store.update_lazy_metadata(source_id, Some(2), &adjustment)?);
+    assert!(store.update_lazy_metadata(source_id, Some(3), &adjustment)?);
+
+    let rehydrated = store.changes_since(&store_id, after_edit.max_change_seq, 50)?;
+    assert_eq!(
+        rehydrated.sources[0].adjustment_hash,
+        adjustment.adjustment_hash
+    );
+
     let mut reverted = asset;
+    reverted.is_favorite = true;
     reverted.modified_at_us = Some(1_700_000_300_000_000);
     reverted.revision_stamp = Some("1700000300000:0:4032x3024".to_owned());
-    let t_rev = store.begin_scan(
-        "ios:main",
-        SourceKind::PhotoKit,
-        "s-rev",
-        ScanKind::Incremental,
-        None,
-        1500,
-    )?;
-    store.apply_asset_batch(&t_rev, &[reverted])?;
-    store.complete_scan(
-        &t_rev,
-        &ScanCompletionOutcome::IncrementalApplied {
-            checkpoint_blob: b"c5".to_vec(),
-            media_store_version: None,
-            completed_at_us: 1550,
-        },
-    )?;
-    let after_rev = store.changes_since(&store_id, seq1, 50)?;
+    apply_change(&reverted, "s-rev", 1600)?;
+    let after_rev = store.changes_since(&store_id, rehydrated.max_change_seq, 50)?;
     assert!(!after_rev.sources[0].has_adjustments);
     assert_eq!(after_rev.sources[0].adjustment_hash, None);
     Ok(())
@@ -1399,7 +1351,6 @@ fn captures_ios_playback_bursts_favorites_and_android_raw_jpeg_lineage() -> Test
     assert_eq!(slomo_row.capture_fps_milli, Some(240_000));
     assert!(slomo_row.is_drm);
 
-    // Editing raw_cover changes instance_id -> bumps observation_gen, without bumping unchanged Camera album.
     let seq_before_edit = store.changes_since(&store_id, 0, 50)?.max_change_seq;
     raw_cover.instance_id = Some("xmp.iid:v2".to_owned());
     let ta2 = store.begin_scan(
@@ -1436,7 +1387,6 @@ fn changes_since_unified_pagination_never_skips_rows() -> TestResult {
     let store = LocalGalleryStore::open(dir.path().join("local_gallery.db"))?;
     let store_id = store.identity().store_id;
 
-    // Create 2 sources (seq 1, 2) and 1 album (seq 3).
     let t1 = store.begin_scan(
         "ios:main",
         SourceKind::PhotoKit,
@@ -1474,7 +1424,6 @@ fn changes_since_unified_pagination_never_skips_rows() -> TestResult {
         },
     )?;
 
-    // Page with limit = 1: must return seq 1, then seq 2, then seq 3 with ZERO skips!
     let mut cursor = 0_i64;
     let mut seen_seqs = Vec::new();
     let mut seen_sources = 0_usize;
@@ -1510,7 +1459,6 @@ fn locator_validation_and_strict_reset_preserve_non_corrupt_files() -> TestResul
     let original_id = store.identity();
     assert_eq!(original_id.schema_version, 1);
 
-    // Mismatched source_kind or volume_name is rejected cleanly.
     let t_and = store.begin_scan(
         "external_primary",
         SourceKind::MediaStore,
@@ -1543,7 +1491,6 @@ fn locator_validation_and_strict_reset_preserve_non_corrupt_files() -> TestResul
     ));
     drop(store);
 
-    // Mutating ddl_hash triggers SchemaResetRequired and open_or_reset rebuilds cleanly.
     let conn = rusqlite::Connection::open(&db_path)?;
     conn.execute(
         "UPDATE local_library_meta SET ddl_hash = '0000000000000000' WHERE singleton = 1",
@@ -1558,7 +1505,6 @@ fn locator_validation_and_strict_reset_preserve_non_corrupt_files() -> TestResul
     assert_ne!(reset.identity().store_id, original_id.store_id);
     drop(reset);
 
-    // Legacy pre-ddl_hash DB also resets cleanly.
     let legacy_path = dir.path().join("legacy_local_gallery.db");
     let legacy = rusqlite::Connection::open(&legacy_path)?;
     legacy.execute_batch(
@@ -1579,14 +1525,12 @@ fn locator_validation_and_strict_reset_preserve_non_corrupt_files() -> TestResul
     assert_ne!(rebuilt.identity().store_id, "old-store");
     drop(rebuilt);
 
-    // Corrupt garbage file (SQLITE_NOTADB) resets cleanly.
     let corrupt_path = dir.path().join("corrupt.db");
     fs::write(&corrupt_path, b"this is not a sqlite database at all")?;
     let from_corrupt = LocalGalleryStore::open_or_reset(&corrupt_path)?;
     assert_eq!(from_corrupt.identity().schema_version, 1);
     drop(from_corrupt);
 
-    // Non-corrupt error (path is a directory -> SQLITE_CANTOPEN) MUST NOT delete it!
     let dir_as_db = dir.path().join("not_a_file.db");
     fs::create_dir(&dir_as_db)?;
     assert!(matches!(
@@ -1595,7 +1539,6 @@ fn locator_validation_and_strict_reset_preserve_non_corrupt_files() -> TestResul
     ));
     assert!(dir_as_db.is_dir());
 
-    // Unknown persisted enum value fails closed instead of silently decoding as MediaStore.
     let bad_enum_path = dir.path().join("bad_enum.db");
     let bad_store = LocalGalleryStore::open(&bad_enum_path)?;
     let t_ok = bad_store.begin_scan(

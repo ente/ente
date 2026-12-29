@@ -12,9 +12,7 @@ pub enum PhotosLabError {
     AccountStore,
 }
 
-/// Installs an app-local panic hook that aborts directly on the panicking thread
-/// so native crash handlers capture symbolicated Rust frames with zero panic text
-/// crossing the UniFFI boundary.
+/// Abort on the panicking thread so native crash reports retain the Rust stack.
 #[uniffi::export]
 pub fn install_abort_panic_hook() {
     PANIC_HOOK.call_once(|| {
@@ -24,8 +22,6 @@ pub fn install_abort_panic_hook() {
     });
 }
 
-/// Cross-component binding entry proving `accounts::RustLoginStore` can be shared
-/// in-process inside the single Photos Lab native binary.
 #[uniffi::export]
 pub fn selected_login_id(
     store: Arc<accounts::RustLoginStore>,

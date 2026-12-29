@@ -21,7 +21,6 @@ pub struct LocalGalleryStore {
 }
 
 impl LocalGalleryStore {
-    /// Wraps a consumer-opened `rusqlite::Connection` (encryption-agnostic).
     pub fn from_connection(mut conn: Connection) -> Result<Self> {
         let identity = init_or_validate(&mut conn)?;
         Ok(Self {
@@ -30,8 +29,6 @@ impl LocalGalleryStore {
         })
     }
 
-    /// Opens `local/local_gallery.db`, failing with `Error::SchemaResetRequired`
-    /// if the on-disk schema version or DDL hash does not match.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         if let Some(parent) = path.parent() {
@@ -41,11 +38,7 @@ impl LocalGalleryStore {
         Self::from_connection(conn)
     }
 
-    /// Opens `local/local_gallery.db`, dropping and rebuilding the disposable
-    /// index file with a fresh `store_id` UUID only on explicit schema mismatch
-    /// or SQLite database corruption (`SQLITE_NOTADB` / `SQLITE_CORRUPT`).
-    /// Transient errors (`SQLITE_BUSY`, `SQLITE_CANTOPEN`, `SQLITE_FULL`, I/O)
-    /// are returned without deleting the file.
+    /// Deletes the index only on schema mismatch, `SQLITE_CORRUPT` or `SQLITE_NOTADB`.
     pub fn open_or_reset(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         match Self::open(path) {
@@ -381,7 +374,7 @@ impl LocalGalleryStore {
         Ok(report)
     }
 
-    /// Stages missing identities in (min_id_exclusive, max_id_inclusive] until scan completion.
+    /// Sweep removals take effect only when the scan commits.
     pub fn apply_android_identity_sweep_page(
         &self,
         ticket: &ScanTicket,
@@ -678,8 +671,6 @@ impl LocalGalleryStore {
         })
     }
 
-    /// Revalidates that `source_id` is still available and verified under both the
-    /// scope's current `visibility_epoch` and the preview request's `expected_visibility_epoch`.
     pub fn check_asset_visible(
         &self,
         source_id: i64,
@@ -779,9 +770,7 @@ impl LocalGalleryStore {
         }
     }
 
-    /// Streams a unified, consistently snapshotted page of source and album
-    /// changes with `change_seq > after_change_seq`, validating `expected_store_id`
-    /// and rollback safety (`after_change_seq <= store_max`).
+    /// Resume with `next_change_seq`. Using `max_change_seq` can skip later pages.
     pub fn changes_since(
         &self,
         expected_store_id: &str,
@@ -890,11 +879,7 @@ impl LocalGalleryStore {
         })
     }
 
-    /// Persists lazily hydrated metadata or content hashes for `source_id`.
-    /// Any write containing a hash (`adjustment_hash`, `content_hash`,
-    /// `image_hash`, `video_hash`) requires `expected_observation_gen = Some(gen)`
-    /// and is ignored (`Ok(false)`) if the asset has since advanced to a newer
-    /// `observation_gen`.
+    /// Hash writes require the observed generation. A stale generation skips the entire update.
     pub fn update_lazy_metadata(
         &self,
         source_id: i64,
@@ -963,8 +948,6 @@ impl LocalGalleryStore {
         Ok(true)
     }
 
-    /// Updates Tier 2 EXIF capture date for an asset whose OS capture date was missing,
-    /// recalculating `display_time_us` to `Capture` and advancing `change_seq`.
     pub fn update_exif_capture_time(&self, source_id: i64, capture_time_us: i64) -> Result<bool> {
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
@@ -1382,7 +1365,7 @@ fn upsert_asset(
                  burst_id = ?31, \
                  represents_burst = ?32, \
                  has_adjustments = ?33, \
-                 adjustment_hash = CASE WHEN ?33 = 0 THEN NULL ELSE adjustment_hash END, \
+                 adjustment_hash = CASE WHEN ?33 AND ?37 = observation_gen THEN adjustment_hash END, \
                  display_name = COALESCE(?34, display_name), \
                  size_bytes = COALESCE(?35, size_bytes), \
                  cloud_id = COALESCE(?36, cloud_id), \
@@ -1945,7 +1928,6 @@ fn finalize_ios_albums_full_tx(
     Ok(())
 }
 
-/// Incrementally updates Android folder album membership for one touched source.
 fn update_android_album_for_source_tx(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,
@@ -1994,8 +1976,6 @@ fn update_android_album_for_source_tx(
     Ok(())
 }
 
-/// Finalizes Android albums on an incremental scan in O(number of albums) without
-/// rewriting memberships or bumping `change_seq` on unchanged albums.
 fn finalize_android_albums_incremental_tx(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,
@@ -2049,10 +2029,6 @@ fn finalize_android_albums_incremental_tx(
     Ok(())
 }
 
-/// Derives Android device albums and memberships from `local_sources.relative_path`
-/// (`album_key = "$volumeName:$relativePath"`) on full scan completion, preserving
-/// explicit titles when supplied and suppressing spurious `change_seq` bumps on
-/// unchanged albums.
 fn rebuild_android_albums_tx(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,

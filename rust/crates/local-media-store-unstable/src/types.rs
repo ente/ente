@@ -368,11 +368,8 @@ pub struct ScannedAsset {
     pub is_hidden: bool,
     pub is_favorite: bool,
     pub is_drm: bool,
-    /// Authoritative OS/EXIF capture timestamp in UTC microseconds.
-    /// `None` when absent or uncertain; excluded from unattended cutoff backup.
     pub capture_time_us: Option<i64>,
     pub capture_time_source: CaptureTimeSource,
-    /// Non-null timeline instant in UTC microseconds for gallery sorting.
     pub display_time_us: i64,
     pub display_time_source: DisplayTimeSource,
     pub modified_at_us: Option<i64>,

@@ -1,13 +1,4 @@
-//! Work-in-progress local device media index (`local/local_gallery.db`).
-//!
-//! Architectural boundaries:
-//! - This crate must never depend on `ente-core`, `ente-accounts`, `ente-photos`,
-//!   or any networking, cryptography, or ML crate.
-//! - `local_gallery.db` is strictly a rebuildable OS/device media index. Durable
-//!   local user state (custom albums, ordering, metadata overrides, culling,
-//!   photobook drafts) belongs in a separate forward-migrated database.
-//! - All APIs and SQLite schemas in this `-unstable` crate may break freely until
-//!   graduation. Common and stable crates must never depend on it.
+//! This device index can be rebuilt from the OS. Keep durable user data elsewhere.
 
 mod local;
 mod schema;

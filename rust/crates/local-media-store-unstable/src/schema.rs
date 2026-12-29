@@ -5,8 +5,7 @@ use crate::{Error, LocalStoreIdentity, Result};
 
 pub const SCHEMA_VERSION: i64 = 1;
 
-/// Included in `ddl_hash()` so enum/value-encoding revisions trigger an
-/// automatic `-unstable` index rebuild alongside DDL text changes.
+// Update this when stored values change meaning without a DDL change.
 const VALUE_ENCODING_FINGERPRINT: &str = "source_kind=photokit|media_store;media_type=0..3;playback=0..6;avail=0..5;cap=os_capture|exif_dto|none;disp=capture|modified|added|first_seen";
 
 const DDL: &str = r#"
@@ -179,8 +178,7 @@ CREATE INDEX IF NOT EXISTS idx_dam_source
 "#;
 
 pub fn configure_connection(conn: &Connection) -> Result<()> {
-    // Set busy_timeout first so journal_mode = WAL waits instead of failing immediately
-    // when another connection is opening or checkpointing the database.
+    // Set the timeout first because enabling WAL can block on another connection.
     conn.execute_batch(
         "PRAGMA busy_timeout = 5000;\n\
          PRAGMA foreign_keys = ON;\n\

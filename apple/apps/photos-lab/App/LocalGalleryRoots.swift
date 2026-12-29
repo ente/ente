@@ -6,8 +6,6 @@ enum LocalStorageError: Error {
     case backupExclusionFailed
 }
 
-/// Manages fail-closed backup-excluded local storage roots inside the app's
-/// private Application Support container (outside the App Group).
 enum LocalGalleryRoots {
     static func ensureLocalDirectory(baseURL: URL? = nil) throws -> URL {
         let root: URL

@@ -58,7 +58,6 @@ final class BindingTests: XCTestCase {
             )
         )
 
-        // Narrowing permission immediately hides B and invalidates delayed preview checks.
         let newEpoch = try localStore.notifyPermissionNarrowed(
             scopeKey: "ios:main", sourceKind: .photoKit, nowUs: 3000)
         XCTAssertEqual(newEpoch, itemB.visibilityEpoch + 1)
@@ -73,7 +72,6 @@ final class BindingTests: XCTestCase {
             )
         )
 
-        // Exercise external-type RustLoginStore across the single linked binary.
         let rustStore = RustLoginStore(
             package: "io.ente.photos",
             version: "0.1.0",
