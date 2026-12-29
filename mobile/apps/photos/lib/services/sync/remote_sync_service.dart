@@ -128,6 +128,14 @@ class RemoteSyncService {
     return true;
   }
 
+  Future<void> syncAfterShareAcceptance() async {
+    final runningSync = _existingSync?.future;
+    if (runningSync != null) {
+      await runningSync;
+    }
+    await sync(silently: true);
+  }
+
   Future<bool> sync({bool silently = false}) async {
     if (!_canSync()) return true;
     final existing = _existingSync;

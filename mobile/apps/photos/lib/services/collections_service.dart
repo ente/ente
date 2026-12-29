@@ -203,7 +203,7 @@ class CollectionsService {
       ),
     );
     if (accept) {
-      RemoteSyncService.instance.sync(silently: true).ignore();
+      RemoteSyncService.instance.syncAfterShareAcceptance().ignore();
     }
   }
 
