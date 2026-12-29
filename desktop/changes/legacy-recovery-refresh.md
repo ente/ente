@@ -1,0 +1,1 @@
+- Fixed stale Legacy recovery actions after a trusted contact or account owner changes a request on another device.

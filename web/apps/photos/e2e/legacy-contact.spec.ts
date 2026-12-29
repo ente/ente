@@ -148,18 +148,30 @@ test("warns before inviting a trusted contact and recovers the owner's account",
             return session;
         };
 
-        await startRecovery();
-        await contactPage
-            .getByRole("button", { name: "Cancel recovery" })
-            .click();
-        await contactPage
-            .getByRole("dialog", { name: "Cancel recovery" })
-            .getByRole("button", { name: "Cancel recovery" })
-            .click();
+        const cancelRecovery = async () => {
+            await contactPage
+                .getByRole("button", { name: "Cancel recovery" })
+                .click();
+            await contactPage
+                .getByRole("dialog", { name: "Cancel recovery" })
+                .getByRole("button", { name: "Cancel recovery" })
+                .click();
+        };
 
         await startRecovery();
+        await cancelRecovery();
+
+        // A recovery starts while the owner is editing the waiting period.
         await page.reload();
         await openLegacy(page, owner.password);
+        await page.getByRole("button", { name: contact.email }).click();
+        await page.getByRole("button", { name: "7 days", exact: true }).click();
+        await startRecovery();
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await page
+            .getByRole("dialog", { name: "Recovery in progress" })
+            .getByRole("button", { name: "Close" })
+            .click();
         const warning = page
             .getByRole("alert")
             .filter({ hasText: contact.email });
@@ -171,9 +183,19 @@ test("warns before inviting a trusted contact and recovers the owner's account",
             .click();
         await expect(warning).toBeHidden();
 
-        await contactPage.reload();
-        await openLegacy(contactPage, contact.password);
-        await ownerRow.click();
+        // The contact still sees Cancel until the server rejects the stale action.
+        const stopped = contactPage.waitForResponse(
+            "**/emergency-contacts/stop-recovery",
+        );
+        await cancelRecovery();
+        expect((await stopped).status()).toBe(409);
+        await contactPage
+            .getByRole("dialog", { name: "Error" })
+            .getByRole("button", { name: "Close" })
+            .click();
+        await expect(
+            contactPage.getByRole("button", { name: "Cancel recovery" }),
+        ).toBeHidden();
         const session = await startRecovery();
         const ownerHeaders = invitation.request().headers();
         const approved = await page.request.post(
