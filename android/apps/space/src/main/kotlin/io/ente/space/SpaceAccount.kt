@@ -179,7 +179,11 @@ internal constructor(
         running?.join()
         val home = home ?: return
         if (stage != Stage.Joined) return
-        val job = home.launch { if (model.refresh()) widget.update(model) else widget.redraw() }
+        val job = home.launch {
+            val refreshed = model.refresh()
+            if (model.opening == Load.Ready) widget.update(model)
+            if (!refreshed) widget.redraw()
+        }
         try {
             job.join()
         } finally {

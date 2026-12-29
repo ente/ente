@@ -37,6 +37,12 @@ private const val LocalID = "local-"
 
 private class WantedReaction(val emoji: String?)
 
+sealed interface PostDraft {
+    data class Comment(val postID: Long) : PostDraft
+
+    data class Reply(val postID: Long) : PostDraft
+}
+
 private class PostPages(private val settled: (List<Post>) -> List<Post>) {
     var posts by mutableStateOf(emptyList<Post>())
     var next by mutableStateOf<String?>(null)
@@ -163,6 +169,7 @@ internal constructor(
     private val messageKeys = mutableMapOf<String, String>()
     private val sendingComments = mutableSetOf<String>()
     private val visited = mutableStateMapOf<Long, Post>()
+    internal val unsent = mutableStateMapOf<PostDraft, String>()
     private val thumbHashes = mutableMapOf<String, String>()
     private val picks = mutableMapOf<String, NewPhoto>()
     private var nextID = 0
@@ -236,6 +243,7 @@ internal constructor(
         messageKeys.clear()
         sendingComments.clear()
         visited.clear()
+        unsent.clear()
         thumbHashes.clear()
         picks.clear()
         likes.clear()
@@ -368,18 +376,38 @@ internal constructor(
         }
     }
 
+    fun takeUnsent(draft: PostDraft): String? = unsent.remove(draft)
+
+    fun keepUnsent(draft: PostDraft, text: String) {
+        if (text.isNotBlank()) unsent[draft] = text
+    }
+
+    private fun giveBack(draft: PostDraft, text: String) {
+        unsent[draft] = unsent[draft]?.let { "$text\n$it" } ?: text
+    }
+
     fun toggleLike(postID: Long) {
         val target = post(postID) ?: return
         if (target.author.id == me.id || !target.readable) return
-        toggle(
-            likes,
-            postID,
-            from = target.liked,
+        val from = target.liked
+        val next = !from
+        showLike(postID, next)
+        if (likes.put(postID, next) != null) return
+        var settled = from
+        change(
             Strings.wallLikeFailed,
-            show = { showLike(postID, it) },
-            refresh = ::loadFeed,
-        ) { login, like ->
-            ask { login.like(target.author.id, postID, like) }
+            undo = {
+                likes.remove(postID)
+                showLike(postID, settled)
+            },
+        ) { current ->
+            while (likes[postID] != settled) {
+                val wanted = likes.getValue(postID)
+                ask { current.like(target.author.id, postID, wanted) }
+                settled = wanted
+            }
+            likes.remove(postID)
+            quietly(::loadFeed)
         }
     }
 
@@ -408,6 +436,7 @@ internal constructor(
                     discussions[postID] = comments(postID).map { if (it.id == id) added else it }
                 } else {
                     discussions[postID] = comments(postID).filterNot { it.id == id }
+                    giveBack(PostDraft.Comment(postID), trimmed)
                     notice = Notice(Strings.postCommentFailed)
                     onFailed()
                 }
@@ -439,14 +468,14 @@ internal constructor(
 
     fun messagesLoad(friendID: String): Load = conversationLoads[friendID] ?: Load.Loading
 
-    suspend fun loadMessages(friendID: String) {
-        val current = login ?: return
-        if (friends.none { it.person.id == friendID }) return
+    suspend fun loadMessages(friendID: String): Boolean {
+        val current = login ?: return false
+        if (friends.none { it.person.id == friendID }) return false
         if (messagesLoad(friendID) == Load.Failed) conversationLoads[friendID] = Load.Loading
-        try {
+        return try {
             chatting.withLock {
                 val page = ask { current.messages(friendID, before = null) }
-                if (friends.none { it.person.id == friendID }) return
+                if (friends.none { it.person.id == friendID }) return false
                 val shown = messages(friendID)
                 val loaded =
                     page.messages.map {
@@ -461,8 +490,10 @@ internal constructor(
                         shown.filter { it.id.startsWith(LocalID) }
             }
             conversationLoads[friendID] = Load.Ready
+            true
         } catch (_: SpaceException) {
             if (messagesLoad(friendID) == Load.Loading) conversationLoads[friendID] = Load.Failed
+            false
         }
     }
 
@@ -508,6 +539,7 @@ internal constructor(
             friend = target,
             undo = {
                 conversations[friendID] = messages(friendID).filterNot { it.id == localID }
+                if (quote != null) giveBack(PostDraft.Reply(quote.post), trimmed)
                 onFailed()
             },
         ) { login ->
@@ -846,37 +878,6 @@ internal constructor(
             liked = likes[post.id] ?: post.liked,
             fresh = post.fresh || post.id in justPosted,
         )
-    }
-
-    private fun <K> toggle(
-        wanted: MutableMap<K, Boolean>,
-        id: K,
-        from: Boolean,
-        failed: String,
-        friend: Person? = null,
-        show: (Boolean) -> Unit,
-        refresh: suspend (SpaceLogin) -> Unit,
-        send: suspend (SpaceLogin, Boolean) -> Unit,
-    ) {
-        show(!from)
-        if (wanted.put(id, !from) != null) return
-        var settled = from
-        change(
-            failed,
-            friend = friend,
-            undo = {
-                wanted.remove(id)
-                show(settled)
-            },
-        ) { current ->
-            while (wanted[id] != settled) {
-                val next = wanted.getValue(id)
-                send(current, next)
-                settled = next
-            }
-            wanted.remove(id)
-            quietly(refresh)
-        }
     }
 
     private fun showReaction(friendID: String, messageID: String, reaction: String?) {

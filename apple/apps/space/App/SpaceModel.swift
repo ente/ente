@@ -451,12 +451,22 @@ final class SpaceModel {
     @discardableResult
     func toggleLike(_ postID: Int64) -> Task<Bool, Never>? {
         guard let post = post(postID), post.author.id != me.id, post.readable else { return nil }
-        return toggle(
-            in: \.wantedLikes, id: postID, from: post.liked, parts: [.feed],
-            failing: Strings.couldntSaveLike,
-            show: { [self] in setLiked(postID, $0) }
-        ) { login, like in
-            try await login.like(author: post.author.id, post: postID, like: like)
+        let from = post.liked
+        let next = !from
+        setLiked(postID, next)
+        let alreadyPending = wantedLikes[postID] != nil
+        wantedLikes[postID] = next
+        guard !alreadyPending, login != nil else { return nil }
+        var settled = from
+        return mutateParts([.feed], failing: Strings.couldntSaveLike) { [self] login in
+            while let target = self.wantedLikes[postID], target != settled {
+                try await login.like(author: post.author.id, post: postID, like: target)
+                settled = target
+            }
+            self.wantedLikes[postID] = nil
+        } undo: { [self] in
+            self.wantedLikes[postID] = nil
+            self.setLiked(postID, settled)
         }
     }
 
@@ -465,30 +475,6 @@ final class SpaceModel {
             feed.posts[i].setLiked(liked)
         }
         visits[postID]?.setLiked(liked)
-    }
-
-    private func toggle<ID: Hashable>(
-        in keyPath: ReferenceWritableKeyPath<SpaceModel, [ID: Bool]>,
-        id: ID, from: Bool, parts: [Part], person: Person? = nil, failing message: String,
-        show: @escaping @MainActor (Bool) -> Void,
-        send: @escaping @MainActor (SpaceLogin, Bool) async throws -> Void
-    ) -> Task<Bool, Never>? {
-        let next = !from
-        show(next)
-        let alreadyPending = self[keyPath: keyPath][id] != nil
-        self[keyPath: keyPath][id] = next
-        guard !alreadyPending, login != nil else { return nil }
-        var settled = from
-        return mutateParts(parts, with: person, failing: message) { [self] login in
-            while let target = self[keyPath: keyPath][id], target != settled {
-                try await send(login, target)
-                settled = target
-            }
-            self[keyPath: keyPath][id] = nil
-        } undo: { [self] in
-            self[keyPath: keyPath][id] = nil
-            show(settled)
-        }
     }
 
     @discardableResult
@@ -628,7 +614,17 @@ final class SpaceModel {
         conversations[friendID] == nil && !messagesFailed(friendID)
     }
 
-    func loadMessages(_ friendID: String) async { await load(.messages(friendID)) }
+    @discardableResult
+    func loadMessages(_ friendID: String) async -> Bool {
+        do {
+            try await reload(.messages(friendID))
+            failed.remove(.messages(friendID))
+            return true
+        } catch {
+            failed.insert(.messages(friendID))
+            return false
+        }
+    }
     func hasEarlier(_ friendID: String) -> Bool { earlier[friendID] != nil }
     func earlierCursor(_ friendID: String) -> String? { earlier[friendID] }
 
@@ -648,13 +644,6 @@ final class SpaceModel {
             pagedThreads.insert(friendID)
         } catch {
             if self.login === login { failed.insert(earlierPart) }
-        }
-    }
-
-    func followMessages(_ friendID: String) async {
-        while login != nil, !Task.isCancelled {
-            await loadMessages(friendID)
-            try? await Task.sleep(for: .seconds(10))
         }
     }
 

@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -55,6 +56,7 @@ import io.ente.components.ConfirmDialog
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
 import io.ente.space.Load
+import io.ente.space.PostDraft
 import io.ente.space.SpaceModel
 import io.ente.space.Strings
 import io.ente.space.aspect
@@ -81,8 +83,13 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     val commentsLoad = model.commentsLoad(post.id)
     var chosenAudience by remember { mutableStateOf(Audience.Friends) }
     val audience = if (canReply) chosenAudience else Audience.Friends
-    var commentText by remember { mutableStateOf("") }
-    var replyText by remember { mutableStateOf("") }
+    val commentDraft = PostDraft.Comment(post.id)
+    val replyDraft = PostDraft.Reply(post.id)
+    var commentText by
+        remember(post.id) { mutableStateOf(model.takeUnsent(commentDraft).orEmpty()) }
+    var replyText by remember(post.id) { mutableStateOf(model.takeUnsent(replyDraft).orEmpty()) }
+    val latestComment by rememberUpdatedState(commentText)
+    val latestReply by rememberUpdatedState(replyText)
     val receipts = remember { mutableStateListOf<String>() }
     var menuOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -94,6 +101,18 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     }
 
     LaunchedEffect(post.id) { model.loadComments(post.id) }
+    LaunchedEffect(model.unsent[commentDraft]) {
+        model.takeUnsent(commentDraft)?.let { commentText = givenBack(it, commentText) }
+    }
+    LaunchedEffect(model.unsent[replyDraft]) {
+        model.takeUnsent(replyDraft)?.let { replyText = givenBack(it, replyText) }
+    }
+    DisposableEffect(post.id) {
+        onDispose {
+            model.keepUnsent(commentDraft, latestComment)
+            model.keepUnsent(replyDraft, latestReply)
+        }
+    }
     LaunchedEffect(route.image) {
         val target = route.image.coerceIn(0, post.photos.lastIndex)
         if (pager.currentPage != target) pager.scrollToPage(target)
@@ -313,9 +332,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                     if (audience == Audience.Friends) {
                         commentText = ""
                         view.tap()
-                        model.addComment(post.id, text) {
-                            commentText = givenBack(text, commentText)
-                        }
+                        model.addComment(post.id, text)
                     } else {
                         replyText = ""
                         val picture =
@@ -324,7 +341,6 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                         receipts += text
                         model.send(post.author.id, text, Quote(post.id, picture)) {
                             receipts -= text
-                            replyText = givenBack(text, replyText)
                         }
                         view.success()
                         nav.say(

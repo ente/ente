@@ -112,16 +112,18 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
         theirs.lastOrNull()?.let(model::messageKey) to
             mine.mapNotNull { message -> message.reaction?.let { "${message.id}:$it" } }
     val place = nav.chat(friend.id)
+    var synced by remember(friend.id) { mutableStateOf(false) }
 
     LaunchedEffect(friend.id) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            synced = false
             while (true) {
-                model.loadMessages(friend.id)
+                if (model.loadMessages(friend.id)) synced = true
                 delay(RefreshEvery)
             }
         }
     }
-    LaunchedEffect(friend.id, load, news) { if (load == Load.Ready) model.markRead(friend.id) }
+    LaunchedEffect(friend.id, synced, news) { if (synced) model.markRead(friend.id) }
 
     ChatBar(
         model,

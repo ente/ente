@@ -11,6 +11,7 @@ struct ChatScreen: View {
     @State private var draft = ""
     @State private var leaving = false
     @State private var atTop = false
+    @State private var synced = false
     @FocusState private var focused: Bool
     @Environment(SpaceUI.self) private var ui
     @Environment(\.scenePhase) private var scenePhase
@@ -101,7 +102,7 @@ struct ChatScreen: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: readMarker) { if isActive { model.markRead(friendID) } }
+            .onChange(of: readMarker) { if isActive && synced { model.markRead(friendID) } }
             .onChange(of: messages.last?.id) { before, now in
                 guard before != nil, let now else { return }
                 withAnimation(.lively) { proxy.scrollTo(now, anchor: .bottom) }
@@ -156,9 +157,15 @@ struct ChatScreen: View {
             }
         }
         .task(id: isActive) {
+            synced = false
             guard isActive else { return }
-            model.markRead(friendID)
-            await model.followMessages(friendID)
+            while !Task.isCancelled {
+                if await model.loadMessages(friendID), !Task.isCancelled, isActive, !synced {
+                    synced = true
+                    model.markRead(friendID)
+                }
+                try? await Task.sleep(for: .seconds(10))
+            }
         }
         .keeping(.message(friendID: friendID), in: model, $draft)
     }

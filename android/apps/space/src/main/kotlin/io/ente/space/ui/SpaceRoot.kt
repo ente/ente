@@ -320,7 +320,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
             }
 
             nav.route?.let { key(it.id) { PostDetailScreen(model, it) } }
-            nav.chatFriendId?.let { ChatScreen(model, it) }
+            nav.chatFriendId?.let { key(it) { ChatScreen(model, it) } }
             if (nav.profile) ProfileScreen(model, account, isSetup = false)
             if (nav.widgetStudio) WidgetStudioScreen(model)
             nav.composer?.let { ComposeScreen(model, it) }
