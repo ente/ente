@@ -23,8 +23,8 @@ class SpaceApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Both bindings share libspace_unstable.so; Accounts reads this before loading.
-        System.setProperty("uniffi.component.accounts.libraryOverride", "space_unstable")
+        // Both bindings share libspace.so; Accounts reads this before loading.
+        System.setProperty("uniffi.component.accounts.libraryOverride", "space")
     }
 
     internal fun rememberDebug(intent: Intent) {

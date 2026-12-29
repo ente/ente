@@ -43,7 +43,7 @@ android {
     }
 }
 
-val bindings = file("generated/io/ente/space/bindings/space_unstable.kt")
+val bindings = file("generated/io/ente/space/bindings/space.kt")
 
 tasks.named("preBuild") {
     doFirst {

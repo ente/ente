@@ -22,15 +22,15 @@ export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$repo_root/rust/target}
 cd "$repo_root/rust"
 env "$linker_key=$toolchain/bin/${target}26-clang" \
     "CC_$target=$toolchain/bin/${target}26-clang" "AR_$target=$toolchain/bin/llvm-ar" \
-    cargo build --locked --release -p ente-space-uniffi-unstable --target "$target"
-lib="$CARGO_TARGET_DIR/$target/release/libspace_unstable.so"
+    cargo build --locked --release -p ente-space-uniffi --target "$target"
+lib="$CARGO_TARGET_DIR/$target/release/libspace.so"
 symbols=$("$toolchain/bin/llvm-nm" -gD --defined-only "$lib")
 grep -q "uniffi_accounts_fn_" <<< "$symbols" || {
     echo "error: Missing re-exported accounts UniFFI symbols in $lib" >&2
     exit 1
 }
-grep -q "uniffi_space_unstable_fn_" <<< "$symbols" || {
-    echo "error: Missing space_unstable UniFFI symbols in $lib" >&2
+grep -q "uniffi_space_fn_" <<< "$symbols" || {
+    echo "error: Missing space UniFFI symbols in $lib" >&2
     exit 1
 }
 rm -rf "$output"

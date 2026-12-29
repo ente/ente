@@ -23,8 +23,8 @@ for arch in $ARCHS; do
         iphonesimulator:x86_64) target=x86_64-apple-ios ;;
         *) echo "Unsupported iOS target: $PLATFORM_NAME/$arch" >&2; exit 1 ;;
     esac
-    cargo build --locked -p ente-space-uniffi-unstable --target "$target" --target-dir "$target_dir" --profile "$profile"
-    cp "$target_dir/$target/$directory/libspace_unstable.a" "$output/$arch.a"
+    cargo build --locked -p ente-space-uniffi --target "$target" --target-dir "$target_dir" --profile "$profile"
+    cp "$target_dir/$target/$directory/libspace.a" "$output/$arch.a"
     libraries+=("$output/$arch.a")
 done
-lipo -create "${libraries[@]}" -output "$output/libspace_unstable.a"
+lipo -create "${libraries[@]}" -output "$output/libspace.a"

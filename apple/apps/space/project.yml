@@ -2,7 +2,7 @@ name: Space
 options:
   preGenCommand: |
     accounts=../../packages/EnteAccounts
-    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ] || [ ! -f "App/Generated/space_unstableFFI.h" ] || [ ! -f "App/Generated/space_unstable.swift" ]; then
+    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ] || [ ! -f "App/Generated/spaceFFI.h" ] || [ ! -f "App/Generated/space.swift" ]; then
       echo "error: Missing Space bindings. Run 'cargo codegen native space' from rust/." >&2
       exit 1
     fi
@@ -15,8 +15,6 @@ settings:
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 1
     TARGETED_DEVICE_FAMILY: 1
-    SWIFT_EMIT_LOC_STRINGS: YES
-    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 packages:
   EnteAccounts:
     path: ../../packages/EnteAccounts
@@ -79,9 +77,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.demo
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/space_unstableFFI.modulemap'
+        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/spaceFFI.modulemap'
         LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/space-rust'
-        OTHER_LDFLAGS: '$(inherited) -lspace_unstable -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
+        OTHER_LDFLAGS: '$(inherited) -lspace -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
   SpaceWidget:
     templates: [Shared]
     type: app-extension
