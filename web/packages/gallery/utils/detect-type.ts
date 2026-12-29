@@ -6,6 +6,8 @@ import {
     KnownNonMediaFileExtensions,
     type FileTypeInfo,
 } from "ente-media/file-type";
+import { needsJPEGConversion } from "ente-media/formats";
+import { potentialFileTypeFromExtension } from "ente-media/live-photo";
 import { fileTypeFromBuffer } from "file-type";
 
 export const detectFileTypeInfo = async (file: File): Promise<FileTypeInfo> =>
@@ -22,7 +24,8 @@ export const detectFileTypeInfoFromChunk = async (
 ): Promise<FileTypeInfo> => {
     try {
         const typeResult = await detectFileTypeFromBuffer(
-            (await readInitialChunk())!,
+            // An empty file has no initial chunk.
+            (await readInitialChunk()) ?? new Uint8Array(),
             fileNameOrPath,
             fileSize,
         );
@@ -88,8 +91,17 @@ const detectFileTypeFromBuffer = async (
             return { ext: "tif", mime: "image/tiff" };
     }
 
-    throw Error("Could not deduce file type from the file's contents");
+    const message = "Could not deduce file type from the file's contents";
+    // Watched folders permanently ignore unsupported files, so keep damaged or
+    // partially written media as a failure that can be retried.
+    throw hasMediaExtension(fileNameOrPath)
+        ? Error(message)
+        : fileTypeNotSupportedError(message);
 };
+
+const hasMediaExtension = (fileNameOrPath: string) =>
+    potentialFileTypeFromExtension(fileNameOrPath) !== undefined ||
+    needsJPEGConversion(lowercaseExtension(fileNameOrPath) ?? "");
 
 const hasTIFFDirectoryBeyondChunk = (buffer: Uint8Array, fileSize: number) => {
     if (buffer.length < 8) return false;
