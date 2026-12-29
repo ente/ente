@@ -3048,7 +3048,9 @@
       ]
     },
     {
-      "title": "Ticketcorner"
+      "title": "Ticketcorner",
+      "fill": true,
+      "hex": "191919"
     },
     {
       "title": "TikTok",
