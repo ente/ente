@@ -88,6 +88,10 @@ func GetApp(c *gin.Context) ente.App {
 		return ente.Locker
 	}
 
+	if strings.HasPrefix(c.GetHeader("X-Client-Package"), "io.ente.space") {
+		return ente.Space
+	}
+
 	return ente.Photos
 }
 

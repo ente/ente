@@ -1,6 +1,7 @@
 use super::{
     AccountSpaceCtx, DecryptedFriendShare, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput,
-    cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported, retain_content_error,
+    PublishPhoto, cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported,
+    ensure_supported_video, retain_content_error,
 };
 use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key};
 use crate::error::{Error, Result};
@@ -8,6 +9,7 @@ use crate::models::{
     HydratedKeys, Post, PostAsset, PostContent, PostPage, PostPhoto, PostVideo, SpaceActor,
     SpaceProfile,
 };
+use crate::rules::{MAX_POST_PHOTOS, MAX_VIDEO_DURATION_MS};
 use crate::transport::{
     CreatePostRequest, CreatePostResponse, LikePostResponse, PostObjectPayload, PostPageResponse,
     PostResponse, SpaceActorResponse, SpaceUnreadStatusResponse, UnreadActivityPageResponse,
@@ -27,25 +29,80 @@ impl AccountSpaceCtx {
         photos: impl ExactSizeIterator<Item = PostPhotoInput>,
         caption: Option<&str>,
     ) -> Result<Post> {
+        self.publish_post(
+            space_id,
+            photos.map(|photo| {
+                Ok(PublishPhoto {
+                    bytes: photo.bytes,
+                    options: photo.options,
+                    video: None,
+                })
+            }),
+            caption,
+            None,
+        )
+        .await
+    }
+
+    pub async fn publish_post(
+        &self,
+        space_id: &str,
+        photos: impl ExactSizeIterator<Item = Result<PublishPhoto>>,
+        caption: Option<&str>,
+        client_request_id: Option<String>,
+    ) -> Result<Post> {
         let photo_count = photos.len();
-        if !(1..=10).contains(&photo_count) {
+        if !(1..=MAX_POST_PHOTOS).contains(&photo_count) {
             return Err(Error::InvalidInput("Choose between 1 and 10 photos".into()));
         }
         let post_key = self.generate_post_key();
         let mut objects = Vec::with_capacity(photo_count);
         for (position, photo) in photos.enumerate() {
+            let photo = photo?;
+            let width = photo.options.width;
+            let height = photo.options.height;
+            if let Some(video) = photo.video.as_ref() {
+                let (Some(width), Some(height)) = (width, height) else {
+                    return Err(Error::InvalidInput("Video dimensions are required".into()));
+                };
+                ensure_supported_video(
+                    &video.bytes,
+                    video.bytes.len(),
+                    width,
+                    height,
+                    video.duration_ms,
+                )?;
+            }
             let mut object = self
                 .upload_post_photo_asset(space_id, &post_key, &photo.bytes, photo.options)
                 .await?;
             object.position = Some(position as i32);
+            if let Some(video) = photo.video {
+                let (Some(width), Some(height)) = (width, height) else {
+                    return Err(Error::InvalidInput("Video dimensions are required".into()));
+                };
+                let asset = self
+                    .upload_post_video_asset(
+                        space_id,
+                        &post_key,
+                        &video.bytes,
+                        width,
+                        height,
+                        video.duration_ms,
+                    )
+                    .await?;
+                object.video = Some(Box::new(asset));
+            }
             objects.push(object);
         }
+        let caption = caption.map(str::trim).filter(|caption| !caption.is_empty());
         let (post_id, _) = self
-            .create_post(
+            .create_post_with_request_id(
                 space_id,
                 &objects,
                 caption.map(str::as_bytes),
                 Some(&post_key),
+                client_request_id,
             )
             .await?;
         self.get_post(space_id, post_id, Some(space_id)).await
@@ -204,6 +261,9 @@ impl AccountSpaceCtx {
         )?;
         if had_friend_shares {
             self.forget_outdated_friend_shares(&page.items)?;
+            let authors: Vec<_> = page.items.iter().map(|post| &post.author).collect();
+            self.reload_friend_shares_missing(space_id, &authors)
+                .await?;
         }
         self.open_post_page(page, Some(space_id)).await
     }
@@ -291,10 +351,48 @@ impl AccountSpaceCtx {
         let post = self
             .get_post_raw(space_id, post_id, viewer_space_id)
             .await?;
-        self.open_single_post(post, viewer_space_id).await
+        self.open_single_post_retrying_shares(post, viewer_space_id)
+            .await
     }
 
-    async fn open_single_post(
+    pub async fn get_post_checked(
+        &self,
+        space_id: &str,
+        post_id: i64,
+        viewer_space_id: Option<&str>,
+    ) -> Result<Option<Post>> {
+        let post = match self.get_post_raw(space_id, post_id, viewer_space_id).await {
+            Ok(post) => post,
+            Err(Error::ProfileNotFound) => return Ok(None),
+            Err(Error::Http(err)) if matches!(err.status_code(), Some(403 | 404)) => {
+                return Ok(None);
+            }
+            Err(err) => return Err(err),
+        };
+        self.open_single_post_retrying_shares(post, viewer_space_id)
+            .await
+            .map(Some)
+    }
+
+    pub(super) async fn open_single_post_retrying_shares(
+        &self,
+        post: PostResponse,
+        viewer_space_id: Option<&str>,
+    ) -> Result<Post> {
+        match self.open_single_post(post.clone(), viewer_space_id).await {
+            Err(Error::NotShared) => {
+                let Some(viewer) = viewer_space_id.filter(|value| !value.trim().is_empty()) else {
+                    return Err(Error::NotShared);
+                };
+                self.clear_friend_share_cache()?;
+                self.list_decrypted_friend_shares_cached(viewer).await?;
+                self.open_single_post(post, viewer_space_id).await
+            }
+            result => result,
+        }
+    }
+
+    pub(super) async fn open_single_post(
         &self,
         post: PostResponse,
         viewer_space_id: Option<&str>,
@@ -305,6 +403,16 @@ impl AccountSpaceCtx {
             content: Ok(post.content?),
             ..post
         })
+    }
+
+    pub(super) async fn open_single_post_photos(
+        &self,
+        post: PostResponse,
+        viewer_space_id: Option<&str>,
+    ) -> Result<Vec<crate::models::PostPhoto>> {
+        self.forget_outdated_friend_shares(std::slice::from_ref(&post))?;
+        let post = self.open_post(post, viewer_space_id).await?;
+        Ok(post.content?.photos)
     }
 
     fn forget_outdated_friend_shares(&self, posts: &[PostResponse]) -> Result<()> {
@@ -454,7 +562,7 @@ impl AccountSpaceCtx {
         let space_key = self
             .resolve_space_key_for_version_for_viewer(space_id, viewer_space_id, Some(key_version))
             .await?
-            .ok_or_else(|| Error::InvalidInput("missing space key for post".into()))?;
+            .ok_or(Error::NotShared)?;
         let packed = b64::decode(encrypted_post_key)?;
         decrypt_secretbox_payload(&space_key, &packed)
     }
@@ -472,9 +580,7 @@ impl AccountSpaceCtx {
                 Some(post.key_version),
             )
             .await?
-            .ok_or_else(|| {
-                Error::InvalidInput(format!("no space key available for post {}", post.post_id))
-            })?;
+            .ok_or(Error::NotShared)?;
         decrypt_post(&space_key, post)
     }
 
@@ -663,7 +769,7 @@ pub(super) fn open_post_content(
                             })?;
                         let duration_ms = metadata
                             .duration_ms
-                            .filter(|duration| (1..=20_000).contains(duration))
+                            .filter(|duration| (1..=MAX_VIDEO_DURATION_MS).contains(duration))
                             .ok_or_else(|| Error::InvalidInput("invalid video duration".into()))?;
                         if metadata.media_type.as_deref() != Some("video/mp4") {
                             return Err(Error::InvalidInput("invalid video format".into()));
@@ -922,5 +1028,51 @@ mod tests {
         ));
         posts.assert_async().await;
         keys.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn publish_post_validates_video_before_uploading_poster() {
+        let mut server = mockito::Server::new_async().await;
+        let ctx = crate::client::test_support::test_account_ctx(&server.url());
+        let presign = server
+            .mock("POST", "/spaces/space-1/uploads/presign")
+            .expect(0)
+            .create_async()
+            .await;
+        let poster = vec![0xff, 0xd8, 0xff, 0xe0];
+
+        let bad_video = PublishPhoto {
+            bytes: poster.clone(),
+            options: crate::PostPhotoAssetOptions {
+                width: Some(12),
+                height: Some(8),
+                ..Default::default()
+            },
+            video: Some(crate::client::PostVideoInput {
+                bytes: b"not an mp4".to_vec(),
+                duration_ms: 1000,
+            }),
+        };
+        assert!(matches!(
+            ctx.publish_post("space-1", std::iter::once(Ok(bad_video)), None, None)
+                .await,
+            Err(Error::InvalidInput(_))
+        ));
+
+        let missing_dims = PublishPhoto {
+            bytes: poster,
+            options: crate::PostPhotoAssetOptions::default(),
+            video: Some(crate::client::PostVideoInput {
+                bytes: b"\0\0\0\x18ftypisom\0\0\x02\0isomiso2".to_vec(),
+                duration_ms: 1000,
+            }),
+        };
+        assert!(matches!(
+            ctx.publish_post("space-1", std::iter::once(Ok(missing_dims)), None, None)
+                .await,
+            Err(Error::InvalidInput(_))
+        ));
+
+        presign.assert_async().await;
     }
 }

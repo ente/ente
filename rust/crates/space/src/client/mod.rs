@@ -25,7 +25,10 @@ use std::{
 };
 
 pub use links::SpaceLinkCtx;
+pub use media::ensure_supported_video;
 use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
+pub use messages::{QuotedPostPhotos, resolve_quoted_object_key};
+pub use profiles::{ProfileAvatarChange, SavedSpaceProfile};
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,
@@ -36,9 +39,11 @@ use crate::models::{
     CreatedSpace, DecryptedFriendShare, DecryptedSpaceProfile, MessagePayload,
     OpenAccountSpaceCtxInput, PostObjectMetadata,
 };
+use crate::rules::{MAX_POST_PHOTOS, MAX_VIDEO_DURATION_MS};
 use crate::transport::{
-    CreateSpaceRequest, FriendShareResponse, PostObjectPayload, SpaceKeyResponse,
-    SpaceKeyVersionResponse, SpaceLookupResponse, SpaceProfileResponse, UpdateSpaceSlugRequest,
+    CreateSpaceRequest, FriendShareResponse, PostObjectPayload, SpaceActorResponse,
+    SpaceKeyResponse, SpaceKeyVersionResponse, SpaceLookupResponse, SpaceProfileResponse,
+    UpdateSpaceSlugRequest,
 };
 use ente_core::{
     b64,
@@ -47,9 +52,9 @@ use ente_core::{
 };
 const UPLOAD_PURPOSE_AVATAR: &str = "avatar";
 const UPLOAD_PURPOSE_COVER: &str = "cover";
-const MESSAGE_KIND_REGULAR: &str = "regular";
-const MESSAGE_KIND_POKE: &str = "poke";
-const MESSAGE_KIND_POST_REPLY: &str = "post_reply";
+pub(crate) const MESSAGE_KIND_REGULAR: &str = "regular";
+pub(crate) const MESSAGE_KIND_POKE: &str = "poke";
+pub(crate) const MESSAGE_KIND_POST_REPLY: &str = "post_reply";
 const ONLY_PHOTOS_UPLOAD_MESSAGE: &str = "only photos can be uploaded";
 
 pub const MAX_SPACE_POST_UPLOAD_BYTES: usize = 15 * 1024 * 1024;
@@ -85,6 +90,17 @@ pub struct PostPhotoAssetOptions {
 pub struct PostPhotoInput {
     pub bytes: Vec<u8>,
     pub options: PostPhotoAssetOptions,
+}
+
+pub struct PostVideoInput {
+    pub bytes: Vec<u8>,
+    pub duration_ms: u32,
+}
+
+pub struct PublishPhoto {
+    pub bytes: Vec<u8>,
+    pub options: PostPhotoAssetOptions,
+    pub video: Option<PostVideoInput>,
 }
 
 fn profile_object_id_from_key(object_key: &str) -> Result<String> {
@@ -136,7 +152,6 @@ pub struct AccountSpaceCtx {
 
 impl AccountSpaceCtx {
     pub fn open(input: OpenAccountSpaceCtxInput) -> Result<Self> {
-        let space_root_key = SecretVec::new(input.space_root_key);
         let api = build_api(
             &input.base_url,
             input.space_session_token,
@@ -144,14 +159,26 @@ impl AccountSpaceCtx {
             input.client_package,
             input.client_version,
         )?;
-        Ok(Self {
+        Ok(Self::open_with_api(
             api,
-            space_root_key,
+            input.space_root_key,
+            input.initial_owned_spaces,
+        ))
+    }
+
+    pub fn open_with_api(
+        api: Api,
+        space_root_key: Vec<u8>,
+        initial_owned_spaces: Option<Vec<SpaceKeyResponse>>,
+    ) -> Self {
+        Self {
+            api,
+            space_root_key: SecretVec::new(space_root_key),
             space_identity_cache: Mutex::new(BTreeMap::new()),
-            owned_spaces_cache: Mutex::new(input.initial_owned_spaces),
+            owned_spaces_cache: Mutex::new(initial_owned_spaces),
             friend_shares_cache: Mutex::new(BTreeMap::new()),
             old_space_keys: Mutex::default(),
-        })
+        }
     }
 
     pub fn api(&self) -> &Api {
@@ -169,7 +196,7 @@ impl AccountSpaceCtx {
         self.refresh_owned_spaces().await
     }
 
-    async fn refresh_owned_spaces(&self) -> Result<Vec<SpaceKeyResponse>> {
+    pub async fn refresh_owned_spaces(&self) -> Result<Vec<SpaceKeyResponse>> {
         let spaces: Vec<SpaceKeyResponse> = self
             .api
             .get("/account/space")
@@ -221,7 +248,7 @@ impl AccountSpaceCtx {
             return Ok(value);
         }
         let space = self
-            .list_owned_spaces_cached()
+            .list_owned_spaces()
             .await?
             .into_iter()
             .find(|value| value.space_id == space_id)
@@ -389,6 +416,26 @@ impl AccountSpaceCtx {
         })
     }
 
+    pub async fn is_space_slug_available(&self, space_slug: &str) -> Result<bool> {
+        #[derive(serde::Deserialize)]
+        struct Availability {
+            available: bool,
+        }
+        let path = format!(
+            "/space/public/slug-availability/{}",
+            urlencoding::encode(space_slug)
+        );
+        let availability: Availability = self
+            .api
+            .get(&path)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(availability.available)
+    }
+
     pub async fn lookup_space_by_slug(&self, space_slug: &str) -> Result<SpaceLookupResponse> {
         let path = format!("/space/public/by-slug/{}", urlencoding::encode(space_slug));
         Ok(self
@@ -446,7 +493,7 @@ impl AccountSpaceCtx {
         &self,
         space_id: &str,
     ) -> Result<Option<ResolvedOwnedSpaceAccess>> {
-        let spaces = self.list_owned_spaces_cached().await?;
+        let spaces = self.list_owned_spaces().await?;
         let Some(record) = spaces.into_iter().find(|value| value.space_id == space_id) else {
             return Ok(None);
         };
@@ -580,15 +627,6 @@ impl AccountSpaceCtx {
             })
     }
 
-    pub(crate) async fn list_owned_spaces_cached(&self) -> Result<Vec<SpaceKeyResponse>> {
-        if let Some(value) = cache_lock(&self.owned_spaces_cache, "owned spaces")?.clone() {
-            return Ok(value);
-        }
-        let value = self.list_owned_spaces().await?;
-        *cache_lock(&self.owned_spaces_cache, "owned spaces")? = Some(value.clone());
-        Ok(value)
-    }
-
     pub(crate) async fn list_decrypted_friend_shares_cached(
         &self,
         space_id: &str,
@@ -620,10 +658,35 @@ impl AccountSpaceCtx {
         Ok(value)
     }
 
+    pub(crate) async fn reload_friend_shares_missing(
+        &self,
+        space_id: &str,
+        actors: &[&SpaceActorResponse],
+    ) -> Result<()> {
+        let friends: Vec<_> = actors
+            .iter()
+            .filter(|actor| actor.space_id != space_id && !actor.encrypted_profile.is_empty())
+            .collect();
+        if friends.is_empty() {
+            return Ok(());
+        }
+        let shares = self.list_decrypted_friend_shares_cached(space_id).await?;
+        let covers = |actor: &SpaceActorResponse| {
+            shares.iter().any(|share| {
+                share.space_id == actor.space_id && share.key_version >= actor.key_version
+            })
+        };
+        if !friends.iter().all(|actor| covers(actor)) {
+            self.clear_friend_share_cache()?;
+            self.list_decrypted_friend_shares_cached(space_id).await?;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn list_all_decrypted_friend_shares(
         &self,
     ) -> Result<Vec<DecryptedFriendShare>> {
-        let spaces = self.list_owned_spaces_cached().await?;
+        let spaces = self.list_owned_spaces().await?;
         let mut all = Vec::new();
         for space in spaces {
             all.extend(
@@ -632,6 +695,10 @@ impl AccountSpaceCtx {
             );
         }
         Ok(all)
+    }
+
+    pub fn cached_owned_spaces(&self) -> Result<Option<Vec<SpaceKeyResponse>>> {
+        Ok(cache_lock(&self.owned_spaces_cache, "owned spaces")?.clone())
     }
 
     pub(crate) fn clear_owned_space_cache(&self) -> Result<()> {
@@ -699,7 +766,7 @@ fn decrypt_post_object_metadata(
 }
 
 fn ensure_post_objects_supported(objects: &[PostObjectPayload], post_key: &[u8]) -> Result<()> {
-    if objects.len() > 10 {
+    if objects.len() > MAX_POST_PHOTOS {
         return Err(Error::InvalidInput("Choose between 1 and 10 items".into()));
     }
     for object in objects {
@@ -715,7 +782,7 @@ fn ensure_post_objects_supported(objects: &[PostObjectPayload], post_key: &[u8])
                 || metadata.media_type.as_deref() != Some("video/mp4")
                 || !metadata
                     .duration_ms
-                    .is_some_and(|duration| (1..=20_000).contains(&duration))
+                    .is_some_and(|duration| (1..=MAX_VIDEO_DURATION_MS).contains(&duration))
             {
                 return Err(Error::InvalidInput(
                     "Videos must be MP4 and at most 20 seconds".into(),

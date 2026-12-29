@@ -471,11 +471,11 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
 
   @override
   String? getEmail() {
-    return _preferences.getString(emailKey);
+    return _preferences.getString(emailKey)?.trim().toLowerCase();
   }
 
   Future<void> setEmail(String email) async {
-    await _preferences.setString(emailKey, email);
+    await _preferences.setString(emailKey, email.trim().toLowerCase());
   }
 
   int? getUserID() {

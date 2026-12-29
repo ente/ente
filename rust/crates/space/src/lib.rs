@@ -2,6 +2,10 @@ pub mod client;
 pub mod crypto;
 pub mod error;
 pub mod models;
+pub mod rules;
+pub mod sign_in;
+#[cfg(feature = "thumbhash")]
+pub mod thumbhash;
 pub mod transport;
 
 pub use client::{
@@ -9,7 +13,9 @@ pub use client::{
     MAX_SPACE_COVER_PLAINTEXT_BYTES, MAX_SPACE_COVER_UPLOAD_BYTES,
     MAX_SPACE_MESSAGE_CIPHER_DECODED_BYTES, MAX_SPACE_MESSAGE_PAYLOAD_BYTES,
     MAX_SPACE_MESSAGE_TEXT_BYTES, MAX_SPACE_MESSAGE_TEXT_CHARS, MAX_SPACE_POST_PLAINTEXT_BYTES,
-    MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, SpaceLinkCtx,
+    MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, PostVideoInput,
+    ProfileAvatarChange, PublishPhoto, QuotedPostPhotos, SavedSpaceProfile, SpaceLinkCtx,
+    ensure_supported_video, resolve_quoted_object_key,
 };
 pub use error::{Error, Result};
 pub use models::{
@@ -17,8 +23,16 @@ pub use models::{
     DecryptedSpaceProfile, HydratedKeys, Message, MessageActivity, MessageContent, MessagePage,
     MessagePayload, Notification, NotificationPage, OpenAccountSpaceCtxInput,
     OpenSpaceLinkCtxInput, Post, PostAsset, PostContent, PostObjectMetadata, PostPage, PostPhoto,
-    PostVideo, SpaceActor, SpaceFriend, SpaceFriendRequest, SpaceProfile, SpaceSentFriendRequest,
+    PostVideo, SpaceActor, SpaceFriend, SpaceFriendRequest, SpaceFriendWithChat, SpacePeople,
+    SpaceProfile, SpaceSentFriendRequest,
 };
+pub use rules::{
+    MAX_POST_PHOTOS, MAX_VIDEO_DURATION_MS, MIN_CLIP_DURATION_MS, UsernameProblem, clip_dimensions,
+    sanitize_username, validate_username,
+};
+pub use sign_in::ensure_root_key;
+#[cfg(feature = "thumbhash")]
+pub use thumbhash::{Placeholder, placeholder, thumb_hash_jpeg};
 pub use transport::{
     ConversationChatSummaryResponse, ConversationsResponse, FriendRelationshipResponse,
     FriendShareResponse, FriendStatusResponse, LikeMessageResponse, LikePostResponse,

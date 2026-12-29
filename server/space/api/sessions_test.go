@@ -11,22 +11,26 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/internal/testutil"
+	"github.com/ente/museum/pkg/controller/user"
+	"github.com/ente/museum/pkg/middleware"
 	baserepo "github.com/ente/museum/pkg/repo"
 	"github.com/ente/museum/pkg/utils/auth"
 	timeutil "github.com/ente/museum/pkg/utils/time"
 	"github.com/ente/museum/space/controller"
 	spacerepo "github.com/ente/museum/space/repo"
 	"github.com/gin-gonic/gin"
+	"github.com/patrickmn/go-cache"
 	"github.com/stretchr/testify/require"
 )
 
 var testSpaceBrowserSessionWrapKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
 
-func setTestAuthenticatedApp(c *gin.Context) {
-	c.Set(auth.AppContextKey, auth.GetApp(c))
+func setTestSpaceApp(c *gin.Context) {
+	c.Set(auth.AppContextKey, ente.Space)
 	c.Next()
 }
 
@@ -72,9 +76,9 @@ func TestCreateSpaceBrowserSessionReturnsTokenWhenCacheEvictionFails(t *testing.
 	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
 	handlers.Module.UserTokens = failingUserTokenTerminator{}
 	authToken := "space-bootstrap-token"
-	require.NoError(t, (&baserepo.UserAuthRepository{DB: repos.Sessions.DB}).AddToken(userID, ente.Photos, authToken, "127.0.0.1", "space-test"))
+	require.NoError(t, (&baserepo.UserAuthRepository{DB: repos.Sessions.DB}).AddToken(userID, ente.Space, authToken, "127.0.0.1", "space-test"))
 	router := gin.New()
-	router.POST("/account/space/sessions", setTestAuthenticatedApp, handlers.CreateBrowserSession)
+	router.POST("/account/space/sessions", setTestSpaceApp, handlers.CreateBrowserSession)
 	req := httptest.NewRequest(http.MethodPost, "/account/space/sessions", bytes.NewBufferString(`{"sessionWrapKey":"`+testSpaceBrowserSessionWrapKey+`"}`))
 	req.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
 	req.Header.Set("X-Auth-Token", authToken)
@@ -98,7 +102,7 @@ func TestCreateSpaceBrowserSessionReturnsTokenWhenCacheEvictionFails(t *testing.
 func TestCreateSpaceBrowserSessionRejectsInvalidWrapKey(t *testing.T) {
 	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
 	router := gin.New()
-	router.POST("/account/space/sessions", setTestAuthenticatedApp, handlers.CreateBrowserSession)
+	router.POST("/account/space/sessions", setTestSpaceApp, handlers.CreateBrowserSession)
 
 	for _, tt := range []struct {
 		name string
@@ -126,42 +130,57 @@ func TestCreateSpaceBrowserSessionRejectsInvalidWrapKey(t *testing.T) {
 
 func TestRegisteredTokenSessionRoutesEnforceAppPolicy(t *testing.T) {
 	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
-	authToken := "space-route-bootstrap-token"
-	require.NoError(t, (&baserepo.UserAuthRepository{DB: repos.Sessions.DB}).AddToken(userID, ente.Photos, authToken, "127.0.0.1", "space-test"))
+	userAuthRepo := &baserepo.UserAuthRepository{DB: repos.Sessions.DB}
+	authCache := cache.New(time.Minute, time.Minute)
+	authMiddleware := &middleware.AuthMiddleware{
+		UserAuthRepo: userAuthRepo,
+		Cache:        authCache,
+	}
+	handlers.Module.UserTokens = &user.UserController{
+		UserAuthRepo: userAuthRepo,
+		Cache:        authCache,
+	}
+	spaceToken := "space-route-bootstrap-token"
+	require.NoError(t, userAuthRepo.AddToken(userID, ente.Space, spaceToken, "127.0.0.1", "space-test"))
 	router := gin.New()
 	tokenPrivateAPI := router.Group("")
-	tokenPrivateAPI.Use(setTestAuthenticatedApp)
+	tokenPrivateAPI.Use(authMiddleware.TokenAuthMiddleware(nil))
 	spacePrivateAPI := router.Group("")
-	spacePrivateAPI.Use(handlers.RequireSpaceBrowserSession())
+	spacePrivateAPI.Use(handlers.RequireSpaceAuth(authMiddleware.TokenAuthMiddleware(nil)))
 	RegisterTokenSessionRoutes(tokenPrivateAPI, handlers)
 	Register(spacePrivateAPI, router.Group(""), handlers)
 
-	for _, clientPackage := range []string{"io.ente.auth", "io.ente.locker"} {
+	exchange := func(token, clientPackage string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(
 			http.MethodPost,
 			"/account/space/sessions",
 			bytes.NewBufferString(`{"sessionWrapKey":"`+testSpaceBrowserSessionWrapKey+`"}`),
 		)
-		req.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
+		req.Header.Set("X-Auth-Token", token)
 		req.Header.Set("X-Client-Package", clientPackage)
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, req)
-		require.Equal(t, http.StatusForbidden, recorder.Code)
+		return recorder
+	}
+	for _, app := range []ente.App{ente.Photos, ente.Auth, ente.Locker} {
+		token := string(app) + "-route-bootstrap-token"
+		require.NoError(t, userAuthRepo.AddToken(userID, app, token, "127.0.0.1", "space-test"))
+		recorder := exchange(token, "io.ente."+string(app))
+		require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
 	}
 
-	sessionReq := httptest.NewRequest(
-		http.MethodPost,
-		"/account/space/sessions",
-		bytes.NewBufferString(`{"sessionWrapKey":"`+testSpaceBrowserSessionWrapKey+`"}`),
-	)
-	sessionReq.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
-	sessionReq.Header.Set("X-Auth-Token", authToken)
-	sessionReq.Header.Set("X-Client-Package", "io.ente.space.web")
-	sessionRecorder := httptest.NewRecorder()
-
-	router.ServeHTTP(sessionRecorder, sessionReq)
-
-	require.Equal(t, http.StatusOK, sessionRecorder.Code)
+	useSpaceToken := func() int {
+		req := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+		req.Header.Set("X-Auth-Token", spaceToken)
+		req.Header.Set("X-Client-Package", "io.ente.space.web")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, req)
+		return recorder.Code
+	}
+	require.Equal(t, http.StatusOK, useSpaceToken())
+	session := exchange(spaceToken, "io.ente.space.web")
+	require.Equal(t, http.StatusOK, session.Code, session.Body.String())
+	require.Equal(t, http.StatusUnauthorized, useSpaceToken())
 
 	getReq := httptest.NewRequest(http.MethodGet, "/account/space", nil)
 	getReq.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
@@ -172,14 +191,14 @@ func TestRegisteredTokenSessionRoutesEnforceAppPolicy(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, getRecorder.Code)
 }
 
-func TestRequireSpaceBrowserSessionAcceptsValidHeader(t *testing.T) {
+func TestRequireSpaceAuthAcceptsValidHeader(t *testing.T) {
 	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
 	token := "valid-space-session-token"
 	tokenHash := sha256.Sum256([]byte(token))
 	require.NoError(t, repos.Sessions.CreateBrowserSession(context.Background(), tokenHash[:], userID, "session-wrap-key", timeutil.NDaysFromNow(1)))
 
 	router := gin.New()
-	router.GET("/space", handlers.RequireSpaceBrowserSession(), func(c *gin.Context) {
+	router.GET("/space", handlers.RequireSpaceAuth(testTokenAuthMiddleware(repos)), func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"userID": c.Request.Header.Get("X-Auth-User-ID")})
 	})
 	req := httptest.NewRequest(http.MethodGet, "/space", nil)
@@ -221,10 +240,10 @@ func TestValidateSpaceBrowserSessionCoalescesLastUsedAtUpdates(t *testing.T) {
 	require.Greater(t, afterOldValidation.LastUsedAt, oldLastUsedAt)
 }
 
-func TestRequireSpaceBrowserSessionRejectsInvalidHeader(t *testing.T) {
-	handlers, _, _ := setupSpaceSessionAPITest(t, nil)
+func TestRequireSpaceAuthRejectsInvalidHeader(t *testing.T) {
+	handlers, repos, _ := setupSpaceSessionAPITest(t, nil)
 	router := gin.New()
-	router.GET("/space", handlers.RequireSpaceBrowserSession(), func(c *gin.Context) {
+	router.GET("/space", handlers.RequireSpaceAuth(testTokenAuthMiddleware(repos)), func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/space", nil)
@@ -235,6 +254,119 @@ func TestRequireSpaceBrowserSessionRejectsInvalidHeader(t *testing.T) {
 	router.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+}
+
+func TestRequireSpaceAuthAccountToken(t *testing.T) {
+	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
+	ctx := context.Background()
+	otherUserID := testutil.InsertUser(t, repos.Sessions.DB, testutil.UserFixture{
+		Email:        "other-space-account-token@example.com",
+		CreationTime: timeutil.Microseconds(),
+	})
+	userSpace, err := testCreateSpace(ctx, repos, userID, "space_token_owner", "root", "public", "secret", "nonce", "profile")
+	require.NoError(t, err)
+	otherSpace, err := testCreateSpace(ctx, repos, otherUserID, "space_token_other", "root", "public", "secret", "nonce", "profile")
+	require.NoError(t, err)
+
+	userAuthRepo := &baserepo.UserAuthRepository{DB: repos.Sessions.DB}
+	spaceToken := "space-account-token"
+	photosToken := "space-photos-account-token"
+	authToken := "space-auth-account-token"
+	lockerToken := "space-locker-account-token"
+	require.NoError(t, userAuthRepo.AddToken(userID, ente.Space, spaceToken, "127.0.0.1", "space-test"))
+	require.NoError(t, userAuthRepo.AddToken(userID, ente.Photos, photosToken, "127.0.0.1", "space-test"))
+	require.NoError(t, userAuthRepo.AddToken(userID, ente.Auth, authToken, "127.0.0.1", "space-test"))
+	require.NoError(t, userAuthRepo.AddToken(userID, ente.Locker, lockerToken, "127.0.0.1", "space-test"))
+
+	otherSessionToken := "other-user-space-session-token"
+	otherSessionHash := sha256.Sum256([]byte(otherSessionToken))
+	require.NoError(t, repos.Sessions.CreateBrowserSession(ctx, otherSessionHash[:], otherUserID, "wrap-key", timeutil.NDaysFromNow(1)))
+
+	router := newTestSpaceRouter(handlers, repos)
+
+	t.Run("accepts space account token", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+		req.Header.Set("X-Auth-Token", spaceToken)
+		req.Header.Set("X-Client-Package", "io.ente.space")
+		req.Header.Set("X-Auth-User-ID", strconv.FormatInt(otherUserID, 10))
+		recorder := httptest.NewRecorder()
+
+		router.ServeHTTP(recorder, req)
+
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		var spaces []struct {
+			SpaceID string `json:"spaceId"`
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &spaces))
+		require.Len(t, spaces, 1)
+		require.Equal(t, userSpace.SpaceID, spaces[0].SpaceID)
+	})
+
+	t.Run("refuses non-space app tokens", func(t *testing.T) {
+		for _, tc := range []struct {
+			token         string
+			clientPackage string
+			wantStatus    int
+		}{
+			{photosToken, "io.ente.photos", http.StatusForbidden},
+			{authToken, "io.ente.auth", http.StatusForbidden},
+			{lockerToken, "io.ente.locker", http.StatusForbidden},
+			{photosToken, "io.ente.space", http.StatusUnauthorized},
+			{authToken, "io.ente.space", http.StatusUnauthorized},
+		} {
+			req := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+			req.Header.Set("X-Auth-Token", tc.token)
+			req.Header.Set("X-Client-Package", tc.clientPackage)
+			req.Header.Set("X-Auth-User-ID", strconv.FormatInt(otherUserID, 10))
+			recorder := httptest.NewRecorder()
+
+			router.ServeHTTP(recorder, req)
+
+			require.Equal(t, tc.wantStatus, recorder.Code, recorder.Body.String())
+			if tc.wantStatus == http.StatusForbidden {
+				require.JSONEq(t, `{}`, recorder.Body.String())
+			}
+		}
+	})
+
+	t.Run("keeps session token behavior unchanged", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+		req.Header.Set(controller.SpaceBrowserSessionTokenHeader, otherSessionToken)
+		req.Header.Set("X-Auth-Token", spaceToken)
+		req.Header.Set("X-Client-Package", "io.ente.space")
+		recorder := httptest.NewRecorder()
+
+		router.ServeHTTP(recorder, req)
+
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		var spaces []struct {
+			SpaceID string `json:"spaceId"`
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &spaces))
+		require.Len(t, spaces, 1)
+		require.Equal(t, otherSpace.SpaceID, spaces[0].SpaceID)
+
+		invalidReq := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+		invalidReq.Header.Set(controller.SpaceBrowserSessionTokenHeader, "invalid-session-token")
+		invalidReq.Header.Set("X-Auth-Token", spaceToken)
+		invalidReq.Header.Set("X-Client-Package", "io.ente.space")
+		invalidRecorder := httptest.NewRecorder()
+
+		router.ServeHTTP(invalidRecorder, invalidReq)
+
+		require.Equal(t, http.StatusUnauthorized, invalidRecorder.Code, invalidRecorder.Body.String())
+		require.JSONEq(t, `{"error":"invalid session"}`, invalidRecorder.Body.String())
+	})
+
+	t.Run("keeps missing header response unchanged", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+		recorder := httptest.NewRecorder()
+
+		router.ServeHTTP(recorder, req)
+
+		require.Equal(t, http.StatusUnauthorized, recorder.Code, recorder.Body.String())
+		require.JSONEq(t, `{"error":"missing session"}`, recorder.Body.String())
+	})
 }
 
 func TestBootstrapBrowserSessionAcceptsHeader(t *testing.T) {
@@ -254,7 +386,7 @@ func TestBootstrapBrowserSessionAcceptsHeader(t *testing.T) {
 	require.JSONEq(t, `{"sessionWrapKey":"session-wrap-key"}`, recorder.Body.String())
 }
 
-func TestDeleteBrowserSessionRevokesAllUserSessions(t *testing.T) {
+func TestBrowserLogoutRevokesAllBrowsersAndKeepsMobileSession(t *testing.T) {
 	handlers, repos, userID := setupSpaceSessionAPITest(t, nil)
 	otherUserID := testutil.InsertUser(t, repos.Sessions.DB, testutil.UserFixture{
 		Email:        "other-space-session@example.com",
@@ -267,8 +399,10 @@ func TestDeleteBrowserSessionRevokesAllUserSessions(t *testing.T) {
 	require.NoError(t, repos.Sessions.CreateBrowserSession(context.Background(), secondHash[:], userID, "second-wrap-key", timeutil.NDaysFromNow(1)))
 	otherHash := sha256.Sum256([]byte("other-user-space-session-token"))
 	require.NoError(t, repos.Sessions.CreateBrowserSession(context.Background(), otherHash[:], otherUserID, "other-wrap-key", timeutil.NDaysFromNow(1)))
-	router := gin.New()
-	router.DELETE("/account/space/sessions/current", handlers.DeleteBrowserSession)
+	accountToken := "mobile-space-token"
+	userAuthRepo := &baserepo.UserAuthRepository{DB: repos.Sessions.DB}
+	require.NoError(t, userAuthRepo.AddToken(userID, ente.Space, accountToken, "127.0.0.1", "space-test"))
+	router := newTestSpaceRouter(handlers, repos)
 	req := httptest.NewRequest(http.MethodDelete, "/account/space/sessions/current", nil)
 	req.Header.Set(controller.SpaceBrowserSessionTokenHeader, token)
 	recorder := httptest.NewRecorder()
@@ -281,6 +415,13 @@ func TestDeleteBrowserSessionRevokesAllUserSessions(t *testing.T) {
 	require.Zero(t, count)
 	require.NoError(t, repos.Sessions.DB.QueryRow(`SELECT COUNT(*) FROM space_browser_sessions WHERE user_id = $1`, otherUserID).Scan(&count))
 	require.Equal(t, 1, count)
+
+	mobileReq := httptest.NewRequest(http.MethodGet, "/account/space", nil)
+	mobileReq.Header.Set("X-Auth-Token", accountToken)
+	mobileReq.Header.Set("X-Client-Package", "io.ente.space")
+	mobileRecorder := httptest.NewRecorder()
+	router.ServeHTTP(mobileRecorder, mobileReq)
+	require.Equal(t, http.StatusOK, mobileRecorder.Code, mobileRecorder.Body.String())
 }
 
 func TestDeleteBrowserSessionDoesNotAcceptExpiredSession(t *testing.T) {

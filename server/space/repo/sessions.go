@@ -25,6 +25,7 @@ func (r *SessionsRepository) ExchangeBrowserSession(ctx context.Context, authTok
 			SET is_deleted = TRUE
 			WHERE user_id = $1
 			  AND token_hash = $2
+			  AND app = 'space'
 			  AND is_deleted = FALSE
 			  AND (last_used_at IS NULL OR last_used_at >= now_utc_micro_seconds() - (365::BIGINT * 24 * 60 * 60 * 1000 * 1000))
 			RETURNING user_id

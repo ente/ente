@@ -159,9 +159,7 @@ func TestRedirectRejectsInvalidProfileAssetObjectID(t *testing.T) {
 	aliceID := insertSpaceControllerUser(t, repos, "alice-asset-redirect@example.com", "alice-public")
 	space, err := testCreateSpace(ctx, repos, aliceID, "alice_asset_redirect", "alice-space-key", "alice-public", "alice-secret", "alice-secret-nonce", "alice-profile")
 	require.NoError(t, err)
-	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-asset-token", "127.0.0.1", "space-test"))
-	ginCtx := newPublicSpaceContext()
-	ginCtx.Request.Header.Set("X-Auth-Token", "alice-asset-token")
+	ginCtx := newSpaceViewerContext(t, userAuthRepo, aliceID)
 
 	resp, err := module.Assets.Redirect(ginCtx, models.AssetRedirectRequest{
 		SpaceID:   space.SpaceID,

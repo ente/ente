@@ -1,5 +1,6 @@
 use super::ONLY_PHOTOS_UPLOAD_MESSAGE;
 use crate::error::{Error, Result};
+use crate::{MAX_SPACE_POST_PLAINTEXT_BYTES, MAX_VIDEO_DURATION_MS};
 
 pub(crate) fn ensure_supported_photo_media_type(
     media_type: Option<&str>,
@@ -61,4 +62,25 @@ fn is_supported_heif_bytes(bytes: &[u8]) -> bool {
         || brand == b"hevs"
         || brand == b"mif1"
         || brand == b"msf1"
+}
+
+pub fn ensure_supported_video(
+    start: &[u8],
+    size: usize,
+    width: i32,
+    height: i32,
+    duration_ms: u32,
+) -> Result<()> {
+    if start.len() < 12
+        || &start[4..8] != b"ftyp"
+        || size > MAX_SPACE_POST_PLAINTEXT_BYTES
+        || width <= 0
+        || height <= 0
+        || !(1..=MAX_VIDEO_DURATION_MS).contains(&duration_ms)
+    {
+        return Err(Error::InvalidInput(
+            "Videos must be MP4, at most 20 seconds and at most 15 MB".into(),
+        ));
+    }
+    Ok(())
 }

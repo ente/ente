@@ -171,12 +171,11 @@ const authenticatorAttestationResponse = (credential: Credential) => {
     return attestationResponse;
 };
 
-const isAllowedRedirectScheme = (url: URL) =>
-    url.protocol === "http:" ||
-    url.protocol === "https:" ||
+const isAllowedAppRedirect = (url: URL) =>
     url.protocol === "ente:" ||
     url.protocol === "enteauth:" ||
     url.protocol === "entelocker:" ||
+    url.protocol === "entespace:" ||
     url.protocol === "ensu:" ||
     url.protocol === "ente-cli:" ||
     // Tauri's internal protocol (used by EnsU desktop) is not an OS-level
@@ -184,20 +183,18 @@ const isAllowedRedirectScheme = (url: URL) =>
     // flow runs inside the app's WebView.
     (url.protocol === "tauri:" && url.hostname === "localhost");
 
+const isAllowedRedirectScheme = (url: URL) =>
+    url.protocol === "http:" ||
+    url.protocol === "https:" ||
+    isAllowedAppRedirect(url);
+
 // Ente-hosted and local builds restrict redirect hosts.
 // Self-hosted Accounts must accept its own hosts.
 const isWhitelistedRedirect = (redirectURL: URL) => {
     if (!isAllowedRedirectScheme(redirectURL)) return false;
     if (!shouldRestrictToWhitelistedRedirect()) return true;
     return (
-        redirectURL.protocol === "ente:" ||
-        redirectURL.protocol === "enteauth:" ||
-        redirectURL.protocol === "entelocker:" ||
-        redirectURL.protocol === "ensu:" ||
-        redirectURL.protocol === "ente-cli:" ||
-        (redirectURL.protocol === "tauri:" &&
-            redirectURL.hostname === "localhost") ||
-        _isWhitelistedRedirect(redirectURL)
+        isAllowedAppRedirect(redirectURL) || _isWhitelistedRedirect(redirectURL)
     );
 };
 

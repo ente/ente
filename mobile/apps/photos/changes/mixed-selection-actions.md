@@ -1,0 +1,3 @@
+- Delete now skips photos shared with you instead of being hidden.
+- Edit time now skips photos shared with you, even in albums you own.
+- Actions like Move to album now show how many files were skipped and why.

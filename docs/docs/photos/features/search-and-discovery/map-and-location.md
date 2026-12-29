@@ -145,6 +145,16 @@ Location tags are created on mobile. On web and desktop you can search with your
 
 The app will automatically cluster photos falling within that radius under your specified location tag.
 
+### Open a saved location on the map
+
+**On mobile:**
+
+1. Open the Search tab
+2. Under **Locations**, tap a saved location
+3. Tap the **Map** button next to **Slideshow** to see that location's photos on the map
+
+![Saved location Paris with the Map button highlighted next to Slideshow on Ente Photos mobile](https://docs-assets.ente.com/screenshots/phone-location-map-button-v1373-callout.png){width=320px}
+
 ### Benefits of location tags
 
 - **Privacy-focused**: All searches run locally on your device

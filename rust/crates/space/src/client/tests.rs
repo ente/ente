@@ -146,18 +146,36 @@ async fn unread_poke_is_hidden_after_identifying_its_kind() {
     };
     let mut unread = activity.clone();
     unread.kind = "regular".into();
+    let mut like = unread.clone();
+    like.id = "activity-2".into();
+    like.activity_type = "message_like".into();
+    like.message_id = Some("message-2".into());
     let summary = ctx
         .open_conversation_summary(
             "space_owner_main",
             ConversationChatSummaryResponse {
-                latest_activity: activity,
-                unread_activities: vec![unread],
+                latest_activity: activity.clone(),
+                unread_activities: vec![unread.clone()],
             },
         )
         .await
         .unwrap();
 
     assert!(summary.unread_activities.is_empty());
+
+    let mixed = ctx
+        .open_conversation_summary(
+            "space_owner_main",
+            ConversationChatSummaryResponse {
+                latest_activity: activity,
+                unread_activities: vec![unread, like],
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(mixed.unread_activities.len(), 1);
+    assert!(!mixed.has_unread());
 }
 
 #[tokio::test]
@@ -461,6 +479,20 @@ async fn upload_post_photo_asset_attaches_photo_metadata() {
     assert_eq!(metadata.thumb_hash.as_deref(), Some("thumbhash-test"));
     presign.assert_async().await;
     upload.assert_async().await;
+}
+
+#[test]
+fn validates_video_header_size_and_duration_before_upload() {
+    let header = b"\0\0\0\x18ftypisom";
+    let limit = MAX_SPACE_POST_PLAINTEXT_BYTES;
+    assert!(ensure_supported_video(header, limit, 1, 1, MAX_VIDEO_DURATION_MS).is_ok());
+    assert!(ensure_supported_video(header, limit + 1, 1, 1, 1).is_err());
+    assert!(ensure_supported_video(header, 12, 1, 1, 0).is_err());
+    assert!(ensure_supported_video(header, 12, 1, 1, MAX_VIDEO_DURATION_MS + 1).is_err());
+    assert!(ensure_supported_video(header, 12, 0, 1, 1).is_err());
+    assert!(ensure_supported_video(header, 12, 1, 0, 1).is_err());
+    assert!(ensure_supported_video(&header[..11], 11, 1, 1, 1).is_err());
+    assert!(ensure_supported_video(TEST_WEBP_BYTES, 12, 1, 1, 1).is_err());
 }
 
 #[tokio::test]
@@ -2961,4 +2993,28 @@ async fn a_space_the_root_key_cannot_open_is_given_no_key_pair() {
 
     owned.assert_async().await;
     add.assert_async().await;
+}
+
+#[tokio::test]
+async fn what_the_asset_host_answers_is_not_taken_for_the_servers() {
+    let mut server = Server::new_async().await;
+    let ctx = test_account_ctx(&server.url());
+    let url = json!({ "url": format!("{}/bucket/photo", server.url()), "expiresIn": 60 });
+    let redirect = server
+        .mock("GET", "/spaces/space/assets/redirect")
+        .match_query(mockito::Matcher::Any)
+        .with_body(url.to_string())
+        .create_async()
+        .await;
+    let host = server.mock("GET", "/bucket/photo").with_status(401);
+    let host = host.create_async().await;
+
+    let refused = ctx.download_encrypted_asset("space", None, "photo").await;
+
+    assert!(matches!(
+        refused,
+        Err(Error::AssetHost(error)) if error.status_code() == Some(401)
+    ));
+    redirect.assert_async().await;
+    host.assert_async().await;
 }

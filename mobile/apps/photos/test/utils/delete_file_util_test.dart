@@ -1,11 +1,18 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:ente_components/ente_components.dart';
 import 'package:ente_strings/ente_strings.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:photos/app_mode.dart';
+import 'package:photos/core/configuration.dart';
+import 'package:photos/core/constants.dart';
+import 'package:photos/db/files_db.dart';
 import 'package:photos/ente_theme_data.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/file/file_type.dart';
@@ -153,6 +160,7 @@ void main() {
 
         expect(remoteDeleteCalls, 1);
         expect(remoteDeleteFiles, [file]);
+        expect(find.text('Moved to trash'), findsOneWidget);
         expect(find.byType(BottomSheetComponent), findsNothing);
         expect(selectedFiles.files, isEmpty);
 
@@ -191,6 +199,53 @@ void main() {
         expect(selectedFiles.files, isEmpty);
       },
     );
+
+    testWidgets('mixed device delete toast adds the skipped files', (
+      tester,
+    ) async {
+      final dir = Directory.systemTemp.createTempSync('delete-device-');
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        paths,
+        (_) async => dir.path,
+      );
+      FlutterSecureStorage.setMockInitialValues({});
+      await tester.runAsync(() async {
+        await Configuration.instance.init(
+          await SharedPreferences.getInstance(),
+        );
+      });
+      addTearDown(() async {
+        await (await FilesDB.instance.sqliteAsyncDB).close();
+        await dir.delete(recursive: true);
+      });
+      final sandbox = Configuration.instance.getSharedMediaDirectory();
+      expect(sandbox.startsWith(dir.path), isTrue);
+      final testFile = File('$sandbox/one.jpg')..createSync();
+      final own = _file(
+        generatedID: 1,
+        localID: '${sharedMediaIdentifier}one.jpg',
+      );
+      final shared = _file(generatedID: 2, uploadedID: 12, ownerID: 2);
+      final selected = SelectedFiles()..selectAll({own, shared});
+      await _pumpDeleteSheet(
+        tester,
+        selectedFiles: selected,
+        split: FilesSplit.split(selected.files, 1),
+      );
+      final button = tester.widget<ButtonComponent>(
+        find.widgetWithText(ButtonComponent, 'Delete from device'),
+      );
+      await tester.runAsync(() async => await button.onTap!());
+      await tester.pumpAndSettle();
+      expect(testFile.existsSync(), isFalse);
+      expect(
+        find.text('Files deleted. 1 file shared with you was skipped.'),
+        findsOneWidget,
+      );
+      await EasyLoading.dismiss(animation: false);
+      await tester.pumpAndSettle();
+    });
 
     testWidgets(
       'delete from both uses the legacy everywhere delete path and clears selection',
@@ -244,6 +299,75 @@ void main() {
       expect(selectedFiles.files, contains(file));
 
       await _settleToast(tester);
+    });
+
+    testWidgets('Delete from Ente skips shared files and pending uploads', (
+      tester,
+    ) async {
+      final ownFile = _file(generatedID: 12, uploadedID: 22);
+      final sharedFile = _file(generatedID: 13, uploadedID: 23, ownerID: 2);
+      final pendingFile = _file(generatedID: 16, localID: 'local-16');
+      final uploading = _file(generatedID: 17, localID: 'local-17');
+      final selectedFiles = SelectedFiles()
+        ..selectAll({ownFile, sharedFile, pendingFile, uploading});
+      List<EnteFile>? remoteDeleteFiles;
+
+      await _pumpDeleteSheet(
+        tester,
+        selectedFiles: selectedFiles,
+        split: FilesSplit(
+          pendingUploads: [pendingFile, uploading],
+          ownedByCurrentUser: [ownFile],
+          ownedByOtherUsers: [sharedFile],
+        ),
+        deleteFromRemoteOnlyOverride: (context, files) async {
+          remoteDeleteFiles = List.of(files);
+        },
+      );
+
+      expect(find.text('Delete 3 items?'), findsOneWidget);
+      selectedFiles.mutateFile(
+        uploading,
+        () =>
+            uploading.applyUploadedData(_file(generatedID: 17, uploadedID: 27)),
+      );
+
+      await tester.tap(find.text('Delete from Ente'));
+      await tester.pumpAndSettle();
+
+      expect(remoteDeleteFiles, [ownFile, pendingFile, uploading]);
+      expect(selectedFiles.files, isEmpty);
+      expect(
+        find.text('Moved to trash. 1 file shared with you was skipped.'),
+        findsOneWidget,
+      );
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('cancelling a mixed ownership delete shows no skipped toast', (
+      tester,
+    ) async {
+      final ownFile = _file(generatedID: 14, uploadedID: 24);
+      final sharedFile = _file(generatedID: 15, uploadedID: 25, ownerID: 2);
+      final selectedFiles = SelectedFiles()..selectAll({ownFile, sharedFile});
+
+      await _pumpDeleteSheet(
+        tester,
+        selectedFiles: selectedFiles,
+        split: FilesSplit(
+          pendingUploads: const [],
+          ownedByCurrentUser: [ownFile],
+          ownedByOtherUsers: [sharedFile],
+        ),
+      );
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      expect(selectedFiles.files, {ownFile, sharedFile});
+      expect(find.textContaining('skipped'), findsNothing);
     });
 
     testWidgets(

@@ -41,6 +41,7 @@ enum NativeTarget {
     Accounts,
     LocalMedia,
     PhotosLab,
+    Space,
     Ensu,
     Cast,
 }
@@ -69,6 +70,7 @@ fn run() -> Result<(), DynError> {
                 Some("accounts") => NativeTarget::Accounts,
                 Some("local-media") => NativeTarget::LocalMedia,
                 Some("photos-lab") => NativeTarget::PhotosLab,
+                Some("space") => NativeTarget::Space,
                 Some("ensu") => NativeTarget::Ensu,
                 Some("cast") => NativeTarget::Cast,
                 _ => return Err(usage_error()),
@@ -102,7 +104,7 @@ fn run() -> Result<(), DynError> {
 }
 
 fn usage_error() -> DynError {
-    "usage: cargo codegen <native [accounts|local-media|photos-lab|ensu|cast]|frb [auth|photos|locker]|napi>".into()
+    "usage: cargo codegen <native [accounts|local-media|photos-lab|space|ensu|cast]|frb [auth|photos|locker]|napi>".into()
 }
 
 fn generate_native(target: NativeTarget) -> Result<(), DynError> {
@@ -110,7 +112,7 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
 
     if matches!(
         target,
-        NativeTarget::All | NativeTarget::Accounts | NativeTarget::PhotosLab
+        NativeTarget::All | NativeTarget::Accounts | NativeTarget::PhotosLab | NativeTarget::Space
     ) {
         let library_dir = rust_root.join("bindings/uniffi/accounts");
         build_host_library(&library_dir)?;
@@ -188,6 +190,20 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
             &photos_lab,
             "android/apps/photos-lab/generated",
             "io/ente/photos/lab/bindings/photos_lab_unstable.kt",
+        )?;
+    }
+
+    if matches!(target, NativeTarget::All | NativeTarget::Space) {
+        let space = UniffiCrate {
+            swift_imports: &["EnteAccounts"],
+            ..UniffiCrate::single("space", rust_root.join("bindings/uniffi/space"))
+        };
+        build_host_library(&space.library_dir)?;
+        generate_swift_prebuild(&space, "apple/apps/space/App/Generated")?;
+        generate_kotlin_prebuild(
+            &space,
+            "android/apps/space/generated",
+            "io/ente/space/bindings/space.kt",
         )?;
     }
 

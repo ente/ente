@@ -5,6 +5,10 @@ description: Frequently asked questions about Ente Auth
 
 # Frequently Asked Questions
 
+### Does Ente Auth require an account?
+
+No. Tap **Continue without an account** on the first screen (**Use without backups** in older versions) and start adding codes. An account is only needed for end-to-end encrypted backups and sync across devices. You can [create one later](#enable-backup-later) without losing your codes. Learn more about [using Ente Auth without an account](/auth/features/offline-mode).
+
 ### How do I add a code to Ente Auth? {#add-code}
 
 **If a service shows a QR code:**
@@ -94,7 +98,7 @@ When you use Ente Auth with an account, your codes are encrypted on your device 
 
 When you sign in, your device uses your password to unlock the master key locally. The key is then protected by your device's secure storage. Keep your recovery key safe so you can regain access if you forget your password.
 
-If you choose **Use without backups**, your codes stay on that device and are not synced to Ente. Make an [encrypted export or local backup](/auth/migration/export) before changing devices or resetting it.
+If you choose **Continue without an account**, your codes stay on that device and are not synced to Ente. Make an [encrypted export or local backup](/auth/migration/export) before changing devices or resetting it.
 
 ### How do I find my recovery key in Ente Auth? {#auth-find-recovery-key}
 
@@ -209,7 +213,7 @@ Usually, this discrepancy occurs because the time in your browser might be incor
 
 > [!TIP]
 >
-> Ente Auth automatically tries to correct for an incorrect system time when it syncs with your account, so codes should be correct even if your device's clock is off. This correction does not work in offline mode.
+> Ente Auth automatically tries to correct for an incorrect system time when it syncs with your account, so codes should be correct even if your device's clock is off. This correction needs an account, so it does not apply when you use Ente Auth without one.
 >
 > If you've recently changed your system time and the codes are still incorrect, try to refresh / restart the app if needed. Also check that your device's date, time and time zone are set correctly.
 
@@ -242,14 +246,10 @@ These checks can also help when only one browser rejects the password. They do n
 A few common reasons and what to check:
 
 - **Wrong account**: confirm you're signed into the same Ente account everywhere. Open `Settings` and check the registered email at the top, then compare across your devices.
-- **Offline mode**: if you were using Ente Auth in **Use without backups** (offline mode), your codes live only on that one device and aren't synced to the cloud. They won't appear on a new device or on the web until you sign in on the original device and let it sync.
+- **No account on that device**: if you chose **Continue without an account** (**Use without backups** in older versions), your codes live only on that one device and aren't synced to the cloud. They won't appear on a new device or on the web until you sign in on the original device and let it sync.
 - **Sync check**: log in once on the web app at [auth.ente.com/login](https://auth.ente.com/login) to confirm whether your codes exist in your account at all. If they show up there, the issue is local to one device — try logging out and back in on that device.
 
-If your codes were created offline and you've since lost access to that device, they cannot be recovered from the server because they were never uploaded.
-
-### Does Ente Auth require an account?
-
-No, Ente Auth does not require an account. You can choose to use the app without backups if you prefer.
+If your codes were added without an account and you've since lost access to that device, they cannot be recovered from the server because they were never uploaded.
 
 ### Can I merge two Ente accounts or move my Auth codes to another account? {#merge-accounts}
 
@@ -289,27 +289,29 @@ To know details of how your data is deleted, including when you delete your acco
 
 ### Can Ente Auth be used offline? {#auth-fully-offline}
 
-Yes. Choose **Use without backups** to use Ente Auth offline without an account. Your codes are stored locally and are not synced or backed up to Ente.
+Yes. Codes are generated on your device, so Ente Auth works without internet, with or without an account.
 
-Desktop and direct-download Android builds may still contact Ente to check for app updates when launched, including in offline mode. Learn more in [Using offline mode safely](/auth/features/offline-mode).
+You can also skip the account entirely. Tap **Continue without an account** on the first screen. Your codes are then stored locally and are not synced or backed up to Ente.
 
-### Will I lose my offline codes if I create an account later?
+Desktop and direct-download Android builds may still contact Ente to check for app updates when launched, even without an account. Learn more about [using Ente Auth without an account](/auth/features/offline-mode).
 
-No. When you sign in after using Ente Auth offline, Ente Auth moves any remaining offline codes into the newly created account so you keep them.
+### Will I lose my codes if I create an account later? {#keep-codes-after-creating-account}
+
+No. When you sign in after using Ente Auth without an account, Ente Auth moves your existing codes into the account so you keep them.
 
 > [!NOTE]
 >
 > The app will still recommend you to export your codes first before starting the sign in, so you have your own copy in case something unexpected happens during the sign-in.
 
-### How do I start backing up my codes after using Ente Auth without backups? {#enable-backup-later}
+### How do I start backing up my codes after using Ente Auth without an account? {#enable-backup-later}
 
-Open **Settings** and tap **Sign in to backup your codes** at the top. Ente Auth suggests exporting your codes first, so you have your own copy. Then create an account or sign in. Your offline codes move into the account and sync from then on.
+Open **Settings** and tap **Sign in to back up your codes** at the top. Ente Auth suggests exporting your codes first, so you have your own copy. Then create an account or sign in. Your existing codes move into the account and sync from then on.
 
 ### Can I use Ente Auth on multiple devices and sync them?
 
 Yes, you can download Ente Auth on multiple devices and sync the codes with end-to-end encryption.
 
-To move your codes to a new phone, install Ente Auth on it and sign in with the same Ente account. Your backed-up codes sync to the new phone, so you don't need to scan each QR code again. Keep the old phone until you've checked that the codes work. If you used Ente Auth without backups, first see [How do I start backing up my codes after using Ente Auth without backups?](#enable-backup-later). To move codes to a different Ente account, see [Can I merge two Ente accounts or move my Auth codes to another account?](#merge-accounts).
+To move your codes to a new phone, install Ente Auth on it and sign in with the same Ente account. Your backed-up codes sync to the new phone, so you don't need to scan each QR code again. Keep the old phone until you've checked that the codes work. If you used Ente Auth without an account, first see [How do I start backing up my codes after using Ente Auth without an account?](#enable-backup-later). To move codes to a different Ente account, see [Can I merge two Ente accounts or move my Auth codes to another account?](#merge-accounts).
 
 ### My phone broke/I got a new phone. How do I get my codes back? {#auth-new-phone}
 
@@ -319,7 +321,7 @@ If Ente asks for a two-factor code that was only on the broken phone, use your E
 
 If you don't remember your password, see [I forgot my Ente Auth password](#auth-forgot-password).
 
-If you used Ente Auth with **Use without backups**, your codes were not synced to Ente. If you saved a local backup or encrypted export outside the old phone and know its password, [import it using Ente encrypted](/auth/troubleshooting/offline-codes-unavailable#you-have-a-local-backup-or-encrypted-export). Without a usable backup, use each website's backup codes or account recovery to set up two-factor authentication again.
+If you used Ente Auth without an account, your codes were not synced to Ente. If you saved a local backup or encrypted export outside the old phone and know its password, [import it using Ente encrypted](/auth/troubleshooting/offline-codes-unavailable#you-have-a-local-backup-or-encrypted-export). Without a usable backup, use each website's backup codes or account recovery to set up two-factor authentication again.
 
 ### Do you support exporting to Google Authenticator format? {#export-google-authenticator}
 
@@ -342,7 +344,7 @@ The HTML export generates individual QR codes for each of your codes, making it 
 
 ### What happens to my codes if I can't use Ente Auth? {#backup-outside-ente}
 
-Codes are generated on your device, so Ente Auth keeps working on a signed-in device without internet. To keep a backup that doesn't depend on Ente, [export your codes](/auth/migration/export) and store the file somewhere safe. An encrypted export can be restored in Ente Auth. For another app, check which format it accepts. Some apps can import a plain-text export, while Google Authenticator needs the **Plain HTML** QR-code export described above. These unencrypted exports let anyone with the file generate your codes, so protect them carefully. For time-based codes (TOTP), you can also add the same account to a second authenticator app when you set up 2FA. Counter-based codes (HOTP) can diverge when one app advances its counter.
+Codes are generated on your device, so Ente Auth keeps working without internet, with or without an account. To keep a backup that doesn't depend on Ente, [export your codes](/auth/migration/export) and store the file somewhere safe. An encrypted export can be restored in Ente Auth. For another app, check which format it accepts. Some apps can import a plain-text export, while Google Authenticator needs the **Plain HTML** QR-code export described above. These unencrypted exports let anyone with the file generate your codes, so protect them carefully. For time-based codes (TOTP), you can also add the same account to a second authenticator app when you set up 2FA. Counter-based codes (HOTP) can diverge when one app advances its counter.
 
 ### What information about my codes is stored on Ente server?
 
@@ -427,13 +429,13 @@ Try the following:
 
 If you are signed in with backups and the option to change the PIN doesn't appear, tap the back arrow on the app lock screen to log out. You can set up app lock again after signing back in. Your backed-up codes remain in your Ente account.
 
-If you chose **Use without backups**, the logout control is unavailable and your codes are stored only on this device. If you can still unlock the app, export your codes before changing the lock or reinstalling. If you cannot unlock it, your local codes may be inaccessible.
+If you chose **Continue without an account**, the logout control is unavailable and your codes are stored only on this device. If you can still unlock the app, export your codes before changing the lock or reinstalling. If you cannot unlock it, your local codes may be inaccessible.
 
 ### Why does Ente Auth still ask for my app lock after I reinstall on Linux? {#auth-linux-app-lock-after-uninstall}
 
 On Linux, app lock secrets can remain in your system keyring after you uninstall Ente Auth (including Flatpak uninstall with `--delete-data`). A new install may still expect the old lock.
 
-1. If you chose **Use without backups** and can still open Ente Auth, export your codes first. Your codes are stored only on this device, and the next steps can make them unrecoverable.
+1. If you chose **Continue without an account** and can still open Ente Auth, export your codes first. Your codes are stored only on this device, and the next steps can make them unrecoverable.
 2. Uninstall Ente Auth if it is still installed.
 3. Clear the Auth secure-storage entry from your system secret service. Prefer your distribution's keyring UI (for example Seahorse). If you use `secret-tool`, remove the Auth secure-storage secret for this app. Attribute names can differ between Flatpak and native packages; one reporter used `secret-tool clear account io.ente.auth.secureStorage`, but confirm the attributes on your system before relying on that exact command.
 4. Install Ente Auth again.
@@ -447,10 +449,10 @@ If you cannot find the leftover secret, contact [support@ente.com](mailto:suppor
 
 Ente Auth can ask for two different passwords:
 
-- **App lock:** If the screen asks you to unlock the app, it wants the PIN or password you set for app lock under `Settings > Security > App lock`, or your device lock. If you are signed in with backups and have forgotten it, use the logout control at the top left of the lock screen, then sign back in. If you chose **Use without backups**, that control is unavailable and your codes are stored only on this device. See [I can't change my app lock PIN](#cant-change-app-lock-pin).
+- **App lock:** If the screen asks you to unlock the app, it wants the PIN or password you set for app lock under `Settings > Security > App lock`, or your device lock. If you are signed in with backups and have forgotten it, use the logout control at the top left of the lock screen, then sign back in. If you chose **Continue without an account**, that control is unavailable and your codes are stored only on this device. See [I can't change my app lock PIN](#cant-change-app-lock-pin).
 - **Ente account password:** If the screen shows your email address and asks for your password, it wants the password of your Ente account. This is the same password you use for Ente Photos or Ente Locker if you use the same account. If you've forgotten it, tap **Forgot password** and enter your [recovery key](/photos/faq/security-and-privacy#use-recovery-key).
 
-If you used Ente Auth without backups, logging out removes the codes from the device. Export them first if you can.
+If you used Ente Auth without an account, logging out removes the codes from the device. Export them first if you can.
 
 ### Codes won't sync, password is rejected, or recovery key keeps failing. Where do I start? {#sync-password-recovery-failures}
 

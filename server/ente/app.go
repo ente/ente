@@ -6,11 +6,12 @@ const (
 	Photos App = "photos"
 	Auth   App = "auth"
 	Locker App = "locker"
+	Space  App = "space"
 )
 
 func (a App) IsValid() bool {
 	switch a {
-	case Photos, Auth, Locker:
+	case Photos, Auth, Locker, Space:
 		return true
 	}
 	return false

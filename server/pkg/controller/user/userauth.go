@@ -430,7 +430,7 @@ const (
 )
 
 func shouldEnforceStorageWarningDeletionLoginBlock(app ente.App) bool {
-	return app == ente.Photos || app == ente.Locker
+	return app == ente.Photos || app == ente.Locker || app == ente.Space
 }
 
 func storageWarningDeletionScheduledError() error {
@@ -501,7 +501,6 @@ func (c *UserController) notifyLogin(ctx *gin.Context, userID int64, app ente.Ap
 		return nil
 	}
 
-	clientPackage := ctx.GetHeader("X-Client-Package")
 	go func() {
 		user, userErr := c.UserRepo.GetUserByIDInternal(userID)
 		if userErr != nil {
@@ -518,13 +517,11 @@ func (c *UserController) notifyLogin(ctx *gin.Context, userID int64, app ente.Ap
 				ente.Photos: "Ente Photos",
 				ente.Auth:   "Ente Auth",
 				ente.Locker: "Ente Locker",
+				ente.Space:  "Ente Space",
 			}
 			appName, ok := appDisplayNames[app]
 			if !ok {
 				appName = "Ente"
-			}
-			if clientPackage == "io.ente.space.web" {
-				appName = "Ente Space"
 			}
 			device := "Unknown Device"
 			if strings.TrimSpace(userAgent) != "" {

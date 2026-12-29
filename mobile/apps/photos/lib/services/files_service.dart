@@ -12,6 +12,7 @@ import 'package:photos/db/files_db.dart';
 import "package:photos/gateways/files/files_gateway.dart";
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/file_load_result.dart";
+import "package:photos/models/files_split.dart";
 import "package:photos/models/freeable_space_info.dart";
 import "package:photos/models/metadata/file_magic.dart";
 import "package:photos/service_locator.dart";
@@ -20,6 +21,7 @@ import "package:photos/services/ignored_files_service.dart";
 import "package:photos/ui/components/action_sheet_widget.dart";
 import "package:photos/ui/components/buttons/button_widget.dart";
 import "package:photos/ui/components/models/button_type.dart";
+import "package:photos/ui/notification/toast.dart";
 
 class FilesService {
   late Logger _logger;
@@ -150,10 +152,9 @@ class FilesService {
     LatLng location,
     BuildContext context,
   ) async {
-    final List<EnteFile> uploadedFiles = files
-        .where((element) => element.uploadedFileID != null)
-        .toList();
-
+    final split = FilesSplit.split(files, _config.getUserID()!);
+    final skipped = split.skippedFilesMessage(context.strings);
+    final toastContext = Navigator.of(context).context;
     final List<EnteFile> remoteFilesToUpdate = [];
     final Map<int, Map<String, dynamic>> fileIDToUpdateMetadata = {};
     await showActionSheet(
@@ -170,11 +171,16 @@ class FilesService {
           isInAlert: true,
           onTap: () async {
             await _editLocationData(
-              uploadedFiles,
+              split.ownedByCurrentUser,
               fileIDToUpdateMetadata,
               remoteFilesToUpdate,
               location,
             );
+            if (remoteFilesToUpdate.isNotEmpty &&
+                skipped.isNotEmpty &&
+                toastContext.mounted) {
+              showToast(toastContext, skipped);
+            }
           },
         ),
         ButtonWidget(
