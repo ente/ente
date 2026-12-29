@@ -28,11 +28,10 @@ func TestSpaceWebPushAccountSubscriptionAPI(t *testing.T) {
 	sessionHash := sha256.Sum256([]byte(sessionToken))
 	require.NoError(t, repos.Sessions.CreateBrowserSession(context.Background(), sessionHash[:], userID, "wrap-key", timeutil.NDaysFromNow(1)))
 
-	publicRouter := gin.New()
-	publicRouter.GET("/space/push/vapid-key", handlers.GetWebPushVAPIDKey)
+	router := newTestSpaceRouter(handlers, repos)
 	keyRequest := httptest.NewRequest(http.MethodGet, "/space/push/vapid-key", nil)
 	keyRecorder := httptest.NewRecorder()
-	publicRouter.ServeHTTP(keyRecorder, keyRequest)
+	router.ServeHTTP(keyRecorder, keyRequest)
 	require.Equal(t, http.StatusOK, keyRecorder.Code)
 	require.JSONEq(t, `{"publicKey":"`+vapidPublicKey+`"}`, keyRecorder.Body.String())
 
@@ -48,15 +47,11 @@ func TestSpaceWebPushAccountSubscriptionAPI(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	privateRouter := gin.New()
-	privateRouter.Use(handlers.RequireSpaceBrowserSession(testTokenAuthMiddleware(repos)))
-	privateRouter.PUT("/account/space/push/subscription", handlers.UpsertWebPushSubscription)
-	privateRouter.DELETE("/account/space/push/subscription", handlers.DeleteWebPushSubscription)
 	subscriptionRequest := httptest.NewRequest(http.MethodPut, "/account/space/push/subscription", bytes.NewReader(payload))
 	subscriptionRequest.Header.Set(controller.SpaceBrowserSessionTokenHeader, sessionToken)
 	subscriptionRequest.Header.Set("Content-Type", "application/json")
 	subscriptionRecorder := httptest.NewRecorder()
-	privateRouter.ServeHTTP(subscriptionRecorder, subscriptionRequest)
+	router.ServeHTTP(subscriptionRecorder, subscriptionRequest)
 	require.Equal(t, http.StatusOK, subscriptionRecorder.Code)
 	require.Contains(t, subscriptionRecorder.Body.String(), `"targetId":"wpt_`)
 
@@ -84,7 +79,7 @@ func TestSpaceWebPushAccountSubscriptionAPI(t *testing.T) {
 		retryRequest.Header.Set(controller.SpaceBrowserSessionTokenHeader, sessionToken)
 		retryRequest.Header.Set("Content-Type", "application/json")
 		retryRecorder := httptest.NewRecorder()
-		privateRouter.ServeHTTP(retryRecorder, retryRequest)
+		router.ServeHTTP(retryRecorder, retryRequest)
 		require.Equal(t, testCase.status, retryRecorder.Code)
 		if testCase.status == http.StatusOK {
 			require.JSONEq(t, subscriptionRecorder.Body.String(), retryRecorder.Body.String())
@@ -105,7 +100,7 @@ func TestSpaceWebPushAccountSubscriptionAPI(t *testing.T) {
 	unsubscriptionRequest.Header.Set(controller.SpaceBrowserSessionTokenHeader, sessionToken)
 	unsubscriptionRequest.Header.Set("Content-Type", "application/json")
 	unsubscriptionRecorder := httptest.NewRecorder()
-	privateRouter.ServeHTTP(unsubscriptionRecorder, unsubscriptionRequest)
+	router.ServeHTTP(unsubscriptionRecorder, unsubscriptionRequest)
 	require.Equal(t, http.StatusOK, unsubscriptionRecorder.Code)
 	require.NoError(t, repos.WebPush.DB.QueryRow(`
 		SELECT COUNT(*)
@@ -247,10 +242,7 @@ func TestSpaceWebPushAccountSubscriptionRejectsAccountToken(t *testing.T) {
 	deletePayload, err := json.Marshal(map[string]string{"endpoint": endpoint})
 	require.NoError(t, err)
 
-	router := gin.New()
-	router.Use(handlers.RequireSpaceBrowserSession(testTokenAuthMiddleware(repos)))
-	router.PUT("/account/space/push/subscription", handlers.UpsertWebPushSubscription)
-	router.DELETE("/account/space/push/subscription", handlers.DeleteWebPushSubscription)
+	router := newTestSpaceRouter(handlers, repos)
 
 	for _, tc := range []struct {
 		method string
