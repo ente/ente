@@ -54,7 +54,6 @@ internal object Strings {
     const val wallMoreFailed = "Couldn't load earlier posts."
 
     const val wallNoneHere = "No photos here yet."
-    const val wallNothingNew = "Nothing new"
     const val wallOffline = "You're offline. Showing what was saved."
 
     fun wallOnlyPerson(name: String) = "Posts by $name"

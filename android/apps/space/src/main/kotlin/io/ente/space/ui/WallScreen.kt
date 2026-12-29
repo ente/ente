@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -221,8 +222,8 @@ private fun WallHeader(model: SpaceModel, only: String?) {
         when {
             only == model.me.id -> Strings.wallOnlyYou
             selected != null -> Strings.wallOnlyPerson(model.plainName(selected))
-            freshCount == 0 -> Strings.wallNothingNew
-            else -> Strings.wallFresh(freshCount)
+            freshCount > 0 -> Strings.wallFresh(freshCount)
+            else -> null
         }
     val profileLabel = Strings.profileTitle
     Row(
@@ -236,7 +237,13 @@ private fun WallHeader(model: SpaceModel, only: String?) {
                 Modifier.semantics { heading() },
                 style = SpaceType.hero,
             )
-            Text(line, style = SpaceType.label, color = Ink.dust)
+            Text(
+                line.orEmpty(),
+                modifier = if (line == null) Modifier.clearAndSetSemantics {} else Modifier,
+                style = SpaceType.label,
+                color = Ink.dust,
+                maxLines = 1,
+            )
         }
         IconAction(nav::openWidgetStudio, kind = IconActionKind.Circular) {
             Icon(

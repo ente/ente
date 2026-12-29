@@ -23,7 +23,7 @@ struct HomeScreen: View {
         return authors + [model.me]
     }
 
-    private var whisper: String {
+    private var whisper: String? {
         if selectedPersonID == model.me.id { return Strings.yourPosts }
         if let id = selectedPersonID,
             let person = model.posts.first(where: { $0.author.id == id })?.author
@@ -31,7 +31,7 @@ struct HomeScreen: View {
             return Strings.postsBy(model.plainName(person))
         }
         let count = model.posts.count { $0.fresh && $0.isShowable && !model.isMine($0) }
-        return count == 0 ? Strings.nothingNew : Strings.newCount(count)
+        return count > 0 ? Strings.newCount(count) : nil
     }
 
     var body: some View {
@@ -107,9 +107,11 @@ struct HomeScreen: View {
                     .font(.spaceHero)
                     .foregroundStyle(Ink.paper)
                     .accessibilityAddTraits(.isHeader)
-                Text(whisper)
+                Text(whisper ?? " ")
                     .font(.spaceWhisper)
                     .foregroundStyle(Ink.dust)
+                    .opacity(whisper == nil ? 0 : 1)
+                    .accessibilityHidden(whisper == nil)
             }
             Spacer(minLength: 0)
             Button {

@@ -89,7 +89,6 @@ enum Strings {
 
     static let yourPosts = "Your posts"
     static func postsBy(_ name: String) -> String { "Posts by \(name)" }
-    static let nothingNew = "Nothing new"
     static func newCount(_ count: Int) -> String { "\(count) new" }
     static let allCaughtUp = "You're all caught up"
     static let posted = "Posted."
