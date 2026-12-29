@@ -63,10 +63,11 @@ targets:
         CFBundleDisplayName: Space
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.space
         AccountAppGroup: group.io.ente.space
         CFBundleURLTypes:
-          - CFBundleURLSchemes: [entespace, ente-cli]
+          - CFBundleURLSchemes: [entespace]
         BGTaskSchedulerPermittedIdentifiers: [io.ente.space.widget-refresh]
         UIBackgroundModes: [fetch]
         UILaunchScreen:
@@ -80,6 +81,9 @@ targets:
         OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/spaceFFI.modulemap'
         LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/space-rust'
         OTHER_LDFLAGS: '$(inherited) -lspace -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(APP_STORE_PROFILE_SPECIFIER)
   SpaceWidget:
     templates: [Shared]
     type: app-extension
@@ -102,6 +106,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.widget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(WIDGET_APP_STORE_PROFILE_SPECIFIER)
 schemes:
   Space:
     build:

@@ -80,8 +80,7 @@ final class SpaceRuntime {
         self.appGroup = appGroup
         self.logins = LoginStore(
             package: "io.ente.space", version: version,
-            // TODO: Switch to a dedicated Space callback once Accounts web accepts it.
-            passkeyRedirect: "ente-cli://passkey", keychain: keychain, appGroup: appGroup)
+            passkeyRedirect: "entespace://passkey", keychain: keychain, appGroup: appGroup)
     }
 
     func start() async {
@@ -156,6 +155,10 @@ final class SpaceRuntime {
         } else {
             widgetRefresh.cancel()
         }
+    }
+
+    func handlePasskeyReturn() {
+        if case .authenticating(let form) = stage { form.checkPasskey() }
     }
 
     func createAccount() async {

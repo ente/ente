@@ -20,7 +20,15 @@ struct SpaceApp: App {
                 .environment(model.pictures)
                 .tint(Ink.paper)
                 .preferredColorScheme(.dark)
-                .onOpenURL { model.open($0) }
+                .onOpenURL { url in
+                    if url.scheme?.caseInsensitiveCompare("entespace") == .orderedSame,
+                        url.host?.caseInsensitiveCompare("passkey") == .orderedSame
+                    {
+                        runtime.handlePasskeyReturn()
+                    } else {
+                        model.open(url)
+                    }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Task { await runtime.scheduleWidgetRefresh() } }

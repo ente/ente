@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,6 +8,14 @@ plugins {
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+
+val keystorePropsFile = file("key.properties")
+val keystoreProps = Properties()
+val hasReleaseKeystore = keystorePropsFile.exists()
+
+if (hasReleaseKeystore) {
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
+}
 
 val abi =
     providers
@@ -19,13 +28,32 @@ android {
     compileSdk = 36
     ndkVersion = "27.3.13750724"
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "io.ente.space"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = "0.1.0"
         ndk.abiFilters += abi
+    }
+
+    buildTypes {
+        release {
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     sourceSets["main"].apply {

@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         app.rememberDebug(intent)
-        if (savedInstanceState == null) openWidget(intent)
+        if (savedInstanceState == null) handleIntent(intent)
         setContent { SpaceRoot(app.account, model) }
     }
 
@@ -39,21 +39,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openWidget(intent)
+        handleIntent(intent)
     }
 
-    private fun openWidget(intent: Intent) {
+    private fun handleIntent(intent: Intent) {
         val uri = intent.data ?: return
-        if (
-            intent.action != Intent.ACTION_VIEW || uri.scheme != "entespace" || uri.host != "widget"
-        ) {
-            return
-        }
-        val path = uri.pathSegments
-        when {
-            path == listOf("settings") -> model.openWidget(null)
-            path.size == 3 && path[0] == "post" ->
-                widgetTap(this, path[1], path[2])?.let(model::openWidget)
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "entespace") return
+        when (uri.host) {
+            "passkey" -> app.account.handlePasskeyReturn()
+            "widget" -> {
+                val path = uri.pathSegments
+                when {
+                    path == listOf("settings") -> model.openWidget(null)
+                    path.size == 3 && path[0] == "post" ->
+                        widgetTap(this, path[1], path[2])?.let(model::openWidget)
+                }
+            }
         }
     }
 }

@@ -29,7 +29,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="ente-cli" android:host="passkey" />
+                <data android:scheme="entespace" android:host="passkey" />
             </intent-filter>
         </activity>
         <receiver

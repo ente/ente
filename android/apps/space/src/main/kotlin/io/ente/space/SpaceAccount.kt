@@ -34,8 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val ClientPackage = "io.ente.space"
-// TODO: Switch to a dedicated Space callback once Accounts web accepts it.
-private const val PasskeyRedirect = "ente-cli://passkey"
+private const val PasskeyRedirect = "entespace://passkey"
 private const val UnsavedRecoveryKey = "unsavedRecoveryKey"
 
 private val AccountSnapshot.login: SavedLogin?
@@ -119,6 +118,12 @@ internal constructor(
                 else -> restore(current)
             }
         }
+    }
+
+    fun handlePasskeyReturn() {
+        val form = (stage as? Stage.Authenticating)?.form ?: return
+        val step = form.state.value.step as? Authentication.Step.SecondFactor ?: return
+        if (step.passkeyURL != null) form.checkPasskey()
     }
 
     fun signUp() = authenticate(Authentication.Mode.Signup)
