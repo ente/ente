@@ -148,6 +148,12 @@ const sidebarActions = (): SidebarAction[] => {
             keywords: ["recovery", "key", "backup"],
         },
         {
+            id: "account.legacy",
+            label: t("legacy"),
+            path: [accountCategory, t("legacy")],
+            keywords: ["trusted contact", "legacy", "account recovery"],
+        },
+        {
             id: "account.twoFactor",
             label: t("two_factor"),
             path: [accountCategory, t("two_factor")],
@@ -359,6 +365,7 @@ export const performSidebarAction = async (
 
         case "account.subscription":
         case "account.recoveryKey":
+        case "account.legacy":
         case "account.twoFactor":
         case "account.twoFactor.reconfigure":
         case "account.passkeys":

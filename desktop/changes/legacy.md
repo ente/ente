@@ -1,0 +1,1 @@
+- Added Legacy to Account settings so you can manage trusted contacts and recover an account.
