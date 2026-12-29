@@ -1,72 +1,6 @@
+import EnteComponents
 import PhotosUI
 import SwiftUI
-
-struct NameField: View {
-    @Binding var name: String
-    var autofocus = false
-    var submit: () -> Void = {}
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        TextField("", text: $name, prompt: Text("Your name").foregroundStyle(Ink.faint))
-            .font(.spaceProseLarge)
-            .foregroundStyle(Ink.paper)
-            .tint(Ink.paper)
-            .textContentType(.name)
-            .textInputAutocapitalization(.words)
-            .autocorrectionDisabled()
-            .submitLabel(.next)
-            .onSubmit(submit)
-            .focused($focused)
-            .padding(.horizontal, Gap.lg)
-            .frame(minHeight: 56)
-            .background(
-                Ink.lifted, in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
-            )
-            .accessibilityLabel("Your name")
-            .onAppear { if autofocus { focused = true } }
-    }
-}
-
-struct UsernameInput: View {
-    @Binding var username: String
-    var tint = Ink.dust
-    var autofocus = false
-    var submitLabel = SubmitLabel.next
-    let submit: () -> Void
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: Gap.hair) {
-            Text(verbatim: "@").font(.spaceProseLarge).foregroundStyle(Ink.dust)
-            TextField("", text: $username, prompt: Text("username").foregroundStyle(Ink.faint))
-                .font(.spaceProseLarge)
-                .foregroundStyle(Ink.paper)
-                .tint(Ink.paper)
-                .textContentType(.username)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.asciiCapable)
-                .submitLabel(submitLabel)
-                .onSubmit(submit)
-                .focused($focused)
-        }
-        .padding(.horizontal, Gap.lg)
-        .frame(minHeight: 56)
-        .background(Ink.lifted, in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
-                .strokeBorder(tint.edge, lineWidth: 1.2)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Username")
-        .onAppear { if autofocus { focused = true } }
-        .onChange(of: username) { _, typed in
-            let clean = sanitizeUsername(typed: typed)
-            if clean != typed { username = clean }
-        }
-    }
-}
 
 enum UsernameState: Equatable {
     case empty, checking, free, taken, unknown
@@ -87,27 +21,33 @@ struct UsernameField: View {
     let runtime: SpaceRuntime
     @Binding var username: String
     @Binding var state: UsernameState
-    var autofocus = false
     var submit: () -> Void = {}
     @State private var checks = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Gap.sm) {
-            UsernameInput(username: $username, tint: tint, autofocus: autofocus, submit: submit)
-            HStack(spacing: Gap.sm) {
-                if state == .checking {
-                    ProgressView().controlSize(.mini).tint(Ink.dust)
-                } else if let symbol {
-                    Image(systemName: symbol).font(.caption.bold())
-                }
-                Text(status).font(.spaceSmall)
-                if state == .unknown {
-                    Button("Try again") { checks += 1 }
-                        .font(.spaceSmall).foregroundStyle(Ink.paper).frame(minHeight: 44)
-                }
+        InputField(
+            text: $username,
+            placeholder: "username",
+            message: status,
+            state: fieldState,
+            leading: { Text(verbatim: "@") }
+        )
+        .textContentType(.username)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .keyboardType(.asciiCapable)
+        .submitLabel(.next)
+        .onSubmit(submit)
+        .onChange(of: username) { _, typed in
+            let clean = sanitizeUsername(typed: typed)
+            if clean != typed { username = clean }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if state == .unknown {
+                ActionButton(
+                    String(localized: "Try again"), variant: .link, size: .small, density: .compact
+                ) { checks += 1 }
             }
-            .foregroundStyle(tint)
-            .padding(.leading, Gap.xs)
         }
         .task(id: "\(username)#\(checks)") { await check() }
     }
@@ -131,33 +71,28 @@ struct UsernameField: View {
 
     private var mine: Bool { runtime.hasProfile && username == model.me.username }
 
-    private var tint: Color {
+    private var fieldState: InputState {
         switch state {
-        case .free: mine ? Ink.dust : Ink.leaf
-        case .taken, .problem(.reserved): Ink.ember
-        default: Ink.dust
+        case .free: mine ? .normal : .success
+        case .taken, .problem(.reserved): .error
+        default: .normal
         }
     }
 
-    private var symbol: String? {
+    private var status: String {
         switch state {
-        case .free: mine ? nil : "checkmark"
-        case .taken, .problem(.reserved): "xmark"
-        default: nil
-        }
-    }
-
-    private var status: LocalizedStringKey {
-        switch state {
-        case .empty: "Friends add you with this."
-        case .checking: "Checking…"
-        case .unknown: "Couldn't check."
-        case .free: mine ? "Friends add you with this." : "@\(username) is free."
-        case .taken: "@\(username) is taken."
-        case .problem(.short): "At least 4 characters."
-        case .problem(.long): "30 characters at most."
-        case .problem(.characters): "Start with a letter or a number."
-        case .problem(.reserved): "Usernames can't start with ente."
+        case .empty: String(localized: "Friends add you with this.")
+        case .checking: String(localized: "Checking…")
+        case .unknown: String(localized: "Couldn't check.")
+        case .free:
+            mine
+                ? String(localized: "Friends add you with this.")
+                : String(localized: "@\(username) is free.")
+        case .taken: String(localized: "@\(username) is taken.")
+        case .problem(.short): String(localized: "At least 4 characters.")
+        case .problem(.long): String(localized: "30 characters at most.")
+        case .problem(.characters): String(localized: "Start with a letter or a number.")
+        case .problem(.reserved): String(localized: "Usernames can't start with ente.")
         }
     }
 }
@@ -200,8 +135,7 @@ struct ProfileScreen: View {
     }
 
     private var changed: Bool {
-        isSetup
-            || name != model.me.displayName || username != model.me.username
+        isSetup || name != model.me.displayName || username != model.me.username
             || picked.picture != nil || removed
     }
 
@@ -227,12 +161,11 @@ struct ProfileScreen: View {
                         Spacer()
                         Text("Edit profile").font(.spaceName).foregroundStyle(Ink.paper)
                         Spacer()
-                        Button("Save", action: save)
-                            .font(.spaceLabel)
-                            .foregroundStyle(ready ? Ink.paper : Ink.faint)
-                            .frame(minHeight: 44)
-                            .disabled(!ready || saving)
-                            .overlay { if saving { ProgressView().tint(Ink.paper) } }
+                        ActionButton(
+                            String(localized: "Save"), size: .small, density: .compact,
+                            loading: saving, action: save
+                        )
+                        .disabled(!ready || saving)
                     }
                 }
 
@@ -249,7 +182,12 @@ struct ProfileScreen: View {
                             Face(person: draft, size: face)
                         }
                     }
-                    .overlay { if picked.isOpening { OpeningMark() } }
+                    .overlay {
+                        if picked.isOpening {
+                            ProgressView().tint(Ink.onPhoto).padding(Gap.md)
+                                .background(Ink.scrim, in: Circle())
+                        }
+                    }
 
                     if picked.picture != nil {
                         Text("Drag to move. Pinch to zoom.")
@@ -263,8 +201,7 @@ struct ProfileScreen: View {
                     HStack(spacing: Gap.sm) {
                         PhotosPicker(selection: $pick, matching: .images) {
                             Label(
-                                hasPicture ? "Change picture" : "Add picture",
-                                systemImage: "photo"
+                                hasPicture ? "Change picture" : "Add picture", systemImage: "photo"
                             )
                             .font(.spaceLabel)
                             .foregroundStyle(Ink.paper)
@@ -272,10 +209,13 @@ struct ProfileScreen: View {
                             .frame(height: 44)
                             .background(Ink.lifted, in: Capsule())
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
 
-                        if picked.picture != nil || !draft.avatar.isEmpty {
-                            SpaceButton(title: "Remove", style: .destructive) {
+                        if hasPicture {
+                            ActionButton(
+                                String(localized: "Remove"), variant: .criticalText, size: .small,
+                                density: .compact
+                            ) {
                                 Haptics.tap()
                                 picked.remove()
                                 pick = nil
@@ -286,16 +226,16 @@ struct ProfileScreen: View {
                 }
 
                 VStack(alignment: .leading, spacing: Gap.md) {
-                    NameField(name: $name, autofocus: isSetup)
+                    InputField(text: $name, placeholder: String(localized: "Your name"))
+                        .textContentType(.name)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .submitLabel(.next)
                     UsernameField(
                         model: model, runtime: runtime, username: $username, state: $usernameState)
                 }
                 .onChange(of: name) { _, updated in
-                    if isSetup && !usernameEdited {
-                        let folded = updated.folding(options: .diacriticInsensitive, locale: nil)
-                        username = String(
-                            sanitizeUsername(typed: folded).drop { $0 == "." || $0 == "_" })
-                    }
+                    if isSetup && !usernameEdited { username = suggested(updated) }
                 }
                 .onChange(of: username) { _, updated in
                     if isSetup && !updated.isEmpty && updated != suggested(name) {
@@ -304,8 +244,12 @@ struct ProfileScreen: View {
                 }
 
                 if isSetup {
-                    SpaceButton(title: "Continue", enabled: ready, loading: saving, action: save)
-                    SpaceButton(title: "Log out", style: .quiet) { leaving = true }
+                    ActionButton(String(localized: "Continue"), loading: saving, action: save)
+                        .disabled(!ready)
+                    ActionButton(
+                        String(localized: "Log out"), variant: .link, size: .small,
+                        density: .compact
+                    ) { leaving = true }
                 }
             }
             .padding(SpaceMetrics.margin)

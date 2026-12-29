@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.Load
 import io.ente.space.R
 import io.ente.space.SpaceModel
@@ -65,7 +68,7 @@ import io.ente.space.isShowable
 @Composable
 fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val focus = LocalFocusManager.current
     val post = model.post(route.id)
     if (post == null || !post.isShowable) {
@@ -88,7 +91,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     val list = rememberLazyListState()
     val doubleTap by rememberUpdatedState {
         if (!mine && !post.liked) model.toggleLike(post.id)
-        if (!mine) haptics.heart()
+        if (!mine) view.heart()
     }
 
     LaunchedEffect(post.id) { model.loadComments(post.id) }
@@ -102,11 +105,13 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
         ) {
             if (mine) {
                 Box {
-                    SpaceIconButton(
-                        Icons.Rounded.MoreVert,
-                        stringResource(R.string.post_more),
-                        { menuOpen = true },
-                    )
+                    IconAction({ menuOpen = true }, kind = IconActionKind.Circular) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            stringResource(R.string.post_more),
+                            Modifier.size(22.dp),
+                        )
+                    }
                     RemoveMenu(
                         menuOpen,
                         stringResource(R.string.post_remove_menu),
@@ -308,7 +313,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                     if (text.isEmpty()) return@AudienceField
                     if (audience == Audience.Friends) {
                         commentText = ""
-                        haptics.tap()
+                        view.tap()
                         model.addComment(post.id, text) {
                             commentText = givenBack(text, commentText)
                         }
@@ -322,7 +327,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
                             receipts -= text
                             replyText = givenBack(text, replyText)
                         }
-                        haptics.success()
+                        view.success()
                         nav.say(
                             R.string.post_sent,
                             Ink.violet,
@@ -354,10 +359,10 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
 
 @Composable
 private fun CommentItem(comment: Comment, model: SpaceModel, onDelete: () -> Unit) {
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     var menuOpen by remember { mutableStateOf(false) }
     val openMenu by rememberUpdatedState {
-        haptics.hold()
+        view.hold()
         menuOpen = true
     }
     Box {

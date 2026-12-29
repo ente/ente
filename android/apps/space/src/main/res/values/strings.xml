@@ -202,7 +202,6 @@
     <string name="widget_preview">Widget preview. %1$s</string>
     <string name="widget_save">Save</string>
     <string name="widget_saved">Saved</string>
-    <string name="widget_small">2 × 2</string>
     <string name="widget_status_none">Choose friends to fill this widget.</string>
     <string name="widget_status_saved">Widget selection saved.</string>
     <string name="widget_status_selected">Selected %1$s.</string>
@@ -212,10 +211,8 @@
     </plurals>
     <string name="widget_status_unsaved_none">No friends, not saved yet.</string>
     <string name="widget_title">Home screen</string>
-    <string name="widget_try">Tap the widget to try it</string>
     <string name="widget_who">Whose photos appear</string>
     <string name="widget_who_detail">Only confirmed friends. They won’t be notified.</string>
-    <string name="widget_wide">4 × 2</string>
     <string name="onboarding_welcome_title">More social, less media.</string>
     <string name="onboarding_welcome_photos">Everyday photos for your friends and family.</string>
     <string name="onboarding_sign_up">Create your Space</string>

@@ -292,7 +292,6 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
         SpaceNav { DraftPost(model, scope, MediaClips(context), context.clipFolder) }
     }
     val view = LocalView.current
-    val haptics = remember(view) { SpaceHaptics(view) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now by
         produceState(System.currentTimeMillis()) {
@@ -306,7 +305,6 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
 
     CompositionLocalProvider(
         LocalSpaceNav provides nav,
-        LocalHaptics provides haptics,
         LocalNow provides now,
     ) {
         Box(
@@ -360,7 +358,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
     LaunchedEffect(model.notice) {
         val notice = model.notice ?: return@LaunchedEffect
         model.notice = null
-        haptics.warning()
+        view.warning()
         nav.say(notice.text, Ink.ember, name = notice.name)
     }
     LaunchedEffect(model.deepLinkPost, nav.composing) {
@@ -384,7 +382,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
 @Composable
 private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val waiting = model.unreadCount + model.requests.size
     Row(
         modifier,
@@ -416,7 +414,7 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
                 .clip(CircleShape)
                 .background(Ink.paper)
                 .clickable(role = Role.Button) {
-                    haptics.tap()
+                    view.tap()
                     nav.compose()
                 },
             contentAlignment = Alignment.Center,

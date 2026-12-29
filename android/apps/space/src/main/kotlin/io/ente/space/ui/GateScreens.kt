@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -26,6 +25,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
 import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
 import io.ente.space.Load
@@ -60,17 +62,11 @@ fun WelcomeScreen(account: SpaceAccount) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.weight(1f))
-        SpaceButton(
-            stringResource(R.string.onboarding_sign_up),
-            onClick = account::signUp,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SpaceButton(
+        ActionButton(stringResource(R.string.onboarding_sign_up), account::signUp)
+        ActionButton(
             stringResource(R.string.onboarding_sign_in),
-            onClick = account::signIn,
-            modifier = Modifier.fillMaxWidth(),
-            container = Ink.lifted,
-            ink = Ink.paper,
+            account::signIn,
+            variant = ActionVariant.Secondary,
         )
         account.server?.let { Text(it, style = SpaceType.small, color = Ink.dust) }
     }
@@ -154,9 +150,15 @@ private fun GateMessage(title: String, note: String? = null, content: @Composabl
 @Composable
 private fun GateActions(action: String, onAction: () -> Unit, onLogOut: (() -> Unit)?) {
     var leaving by remember { mutableStateOf(false) }
-    SpaceButton(action, onAction, Modifier.fillMaxWidth())
+    ActionButton(action, onAction)
     if (onLogOut != null) {
-        TextAction(stringResource(R.string.profile_log_out), { leaving = true }, tint = Ink.dust)
+        ActionButton(
+            stringResource(R.string.profile_log_out),
+            { leaving = true },
+            variant = ActionVariant.Link,
+            size = ActionSize.Small,
+            density = ActionDensity.Compact,
+        )
         if (leaving) {
             ConfirmDialog(
                 stringResource(R.string.profile_log_out_title),

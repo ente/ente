@@ -1,3 +1,4 @@
+import EnteComponents
 import SwiftUI
 
 struct AddFriendSheet: View {
@@ -20,28 +21,32 @@ struct AddFriendSheet: View {
                         Ink.dust)
                 }
 
-                VStack(alignment: .leading, spacing: Gap.sm) {
-                    UsernameInput(
-                        username: $username,
-                        tint: problem == nil ? Ink.dust : Ink.ember,
-                        autofocus: true,
-                        submitLabel: .send,
-                        submit: send
-                    )
-                    .disabled(sending)
-                    if let problem {
-                        Text(problem).font(.spaceSmall).foregroundStyle(Ink.ember)
-                            .padding(.leading, Gap.xs)
-                    }
-                }
+                InputField(
+                    text: $username,
+                    placeholder: "username",
+                    message: problem,
+                    state: problem == nil ? .normal : .error,
+                    leading: { Text(verbatim: "@") }
+                )
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.asciiCapable)
+                .submitLabel(.send)
+                .onSubmit(send)
+                .disabled(sending)
 
-                SpaceButton(title: "Send request", enabled: ready, loading: sending, action: send)
+                ActionButton(String(localized: "Send request"), loading: sending, action: send)
+                    .disabled(!ready)
 
                 HStack(spacing: Gap.md) {
                     Text("Friends can add you as @\(model.me.username)")
                         .font(.spaceLabel).foregroundStyle(Ink.dust)
                     Spacer(minLength: 0)
-                    SpaceButton(title: "Copy", style: .pill) {
+                    ActionButton(
+                        String(localized: "Copy"), variant: .secondary, size: .small,
+                        density: .compact
+                    ) {
                         Haptics.tap()
                         UIPasteboard.general.string = model.me.username
                         ui.say(String(localized: "Username copied"), symbol: "doc.on.doc.fill")
@@ -58,7 +63,11 @@ struct AddFriendSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(sending)
-        .onChange(of: username) { problem = nil }
+        .onChange(of: username) { _, typed in
+            let clean = sanitizeUsername(typed: typed)
+            if clean != typed { username = clean }
+            problem = nil
+        }
     }
 
     private func send() {

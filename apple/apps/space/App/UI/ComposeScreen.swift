@@ -1,3 +1,4 @@
+import EnteComponents
 import PhotosUI
 import SwiftUI
 
@@ -112,7 +113,7 @@ struct ComposeScreen: View {
             } label: {
                 GlassIcon(symbol: "xmark")
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .disabled(posting)
             .accessibilityLabel("Close")
 
@@ -121,12 +122,11 @@ struct ComposeScreen: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
 
-            SpaceButton(
-                title: posting ? "Posting" : "Post",
-                style: .pill,
-                enabled: canPost,
-                loading: posting,
-                action: post)
+            ActionButton(
+                String(localized: posting ? "Posting" : "Post"), size: .small, density: .compact,
+                loading: posting, action: post
+            )
+            .disabled(!canPost)
         }
         .padding(.horizontal, SpaceMetrics.margin)
         .padding(.top, Gap.xl)
@@ -162,7 +162,7 @@ struct ComposeScreen: View {
                                     GlassIcon(symbol: "xmark", size: 34)
                                         .padding(Gap.sm)
                                 }
-                                .buttonStyle(.press)
+                                .buttonStyle(.plain)
                                 .accessibilityLabel("Remove item \(index + 1)")
                             }
                             .clipShape(
@@ -222,7 +222,7 @@ struct ComposeScreen: View {
                 .frame(width: 44, height: 44)
                 .background(Ink.lifted, in: Circle())
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
         .disabled(!possible)
         .accessibilityLabel(label)
     }
@@ -269,7 +269,7 @@ struct ComposeScreen: View {
                 .frame(height: 44)
                 .background(Ink.lifted, in: Capsule())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .disabled(opening)
 
             Spacer()
@@ -450,7 +450,10 @@ private struct ClipOverlay: View {
                     .foregroundStyle(Ink.onPhoto)
                     .multilineTextAlignment(.center)
                     if error == .failed {
-                        SpaceButton(title: "Try again", style: .quiet) { clip.prepare() }
+                        ActionButton(
+                            String(localized: "Try again"), variant: .link, size: .small,
+                            density: .compact
+                        ) { clip.prepare() }
                     }
                 }
                 .padding(Gap.md)

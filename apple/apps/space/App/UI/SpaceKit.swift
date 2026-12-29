@@ -145,74 +145,6 @@ struct PersonName: View {
     }
 }
 
-struct PressStyle: ButtonStyle {
-    var scale: CGFloat = 0.94
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(.pop, value: configuration.isPressed)
-    }
-}
-
-extension ButtonStyle where Self == PressStyle {
-    static var press: PressStyle { PressStyle() }
-}
-
-struct SpaceButton: View {
-    enum Style { case primary, secondary, pill, quiet, destructive }
-
-    let title: LocalizedStringKey
-    var style: Style = .primary
-    var symbol: String?
-    var enabled = true
-    var loading = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Gap.sm) {
-                if loading {
-                    ProgressView().controlSize(.small).tint(foreground)
-                } else if let symbol {
-                    Image(systemName: symbol)
-                }
-                Text(title)
-            }
-            .font(style == .quiet || style == .pill ? .spaceLabel : .spaceName)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, style == .pill ? Gap.lg : Gap.xl)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
-            .background { if let bg = background { Capsule().fill(bg) } }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.press)
-        .disabled(!enabled || loading)
-        .animation(.fade, value: enabled)
-    }
-
-    private var fullWidth: Bool { style == .primary || style == .secondary }
-    private var minHeight: CGFloat { style == .quiet || style == .pill ? 44 : 56 }
-
-    private var foreground: Color {
-        if !enabled && style != .quiet { return Ink.faint }
-        switch style {
-        case .primary: return Ink.canvas
-        case .secondary, .pill: return Ink.paper
-        case .quiet: return Ink.dust
-        case .destructive: return Ink.ember
-        }
-    }
-
-    private var background: Color? {
-        switch style {
-        case .primary: return enabled ? Ink.paper : Ink.lifted
-        case .secondary, .pill: return Ink.lifted
-        case .quiet, .destructive: return nil
-        }
-    }
-}
-
 struct GlassIcon: View {
     let symbol: String
     var size: CGFloat = 44
@@ -289,21 +221,6 @@ struct SegmentedPill<Value: Hashable>: View {
     }
 }
 
-struct AudienceTag: View {
-    let audience: Audience
-    let text: LocalizedStringKey
-
-    var body: some View {
-        HStack(spacing: Gap.xs) {
-            Image(systemName: audience.symbol).imageScale(.small)
-            Text(text)
-        }
-        .font(.spaceSmall)
-        .foregroundStyle(audience.tint)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct AudienceField: View {
     @Binding var text: String
     let audience: Audience
@@ -337,7 +254,7 @@ struct AudienceField: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .disabled(!ready)
             .accessibilityLabel(audience == .friends ? "Post comment" : "Send privately")
         }
@@ -425,58 +342,9 @@ struct LikeMark: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .accessibilityLabel(post.liked ? "Unlike" : "Like")
         }
-    }
-}
-
-struct UnavailablePost: View {
-    let author: String
-
-    var body: some View {
-        VStack(spacing: Gap.sm) {
-            Image(systemName: "eye.slash").font(.title3).foregroundStyle(Ink.faint)
-            Text("This post is unavailable").font(.spaceLabel).foregroundStyle(Ink.dust)
-            Text("\(author) removed it or changed who can see it.")
-                .font(.spaceWhisper)
-                .foregroundStyle(Ink.faint)
-                .multilineTextAlignment(.center)
-        }
-        .padding(Gap.lg)
-        .frame(maxWidth: .infinity, minHeight: 140)
-        .background {
-            RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
-                .strokeBorder(Ink.faint, style: StrokeStyle(lineWidth: 1.2, dash: [6, 6]))
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct SpaceToastView: View {
-    let toast: SpaceToast
-
-    var body: some View {
-        HStack(spacing: Gap.sm) {
-            Image(systemName: toast.symbol)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(toast.tint)
-            Text(toast.text)
-                .font(.spaceLabel)
-                .foregroundStyle(Ink.paper)
-                .lineLimit(2)
-            if toast.chatFriendID != nil {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Ink.dust)
-            }
-        }
-        .padding(.horizontal, Gap.lg).padding(.vertical, Gap.md)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay { Capsule().strokeBorder(toast.tint.edge, lineWidth: 1) }
-        .shadow(color: Ink.scrim, radius: 16, y: 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(toast.text)
     }
 }
 
@@ -486,9 +354,8 @@ struct HeartPop: View {
 
     var body: some View {
         Image(systemName: "heart.fill")
-            .font(.system(size: 76))
+            .font(.system(size: 72))
             .foregroundStyle(Ink.ember)
-            .shadow(color: Ink.scrim, radius: 12, y: 4)
             .scaleEffect(shown ? 1 : 0.3)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(false)
@@ -496,7 +363,7 @@ struct HeartPop: View {
             .task(id: trigger) {
                 guard trigger > 0 else { return }
                 withAnimation(.pop) { shown = true }
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .milliseconds(450))
                 withAnimation(.fade) { shown = false }
             }
     }

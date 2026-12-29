@@ -1,10 +1,5 @@
 package io.ente.space.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,9 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +51,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
+import io.ente.components.ActionVariant
 import io.ente.space.R
 import io.ente.space.SpaceModel
 import io.ente.space.SpaceWidget
@@ -69,10 +69,9 @@ import kotlinx.coroutines.delay
 @Composable
 fun WidgetStudioScreen(model: SpaceModel) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val context = LocalContext.current
     var draft by remember { mutableStateOf(model.widgetIDs) }
-    var wide by remember { mutableStateOf(false) }
     var justSaved by remember { mutableStateOf(false) }
     val saved = model.widgetIDs
     val dirty = draft != saved
@@ -82,30 +81,14 @@ fun WidgetStudioScreen(model: SpaceModel) {
             model.friends.filter { it.person.id in saved }.map { model.plainName(it.person) }
         )
     val ticked = model.friends.count { it.person.id in draft }
-    val statusText: String
-    val statusColor: Color
-    when {
-        justSaved -> {
-            statusText = stringResource(R.string.widget_status_saved)
-            statusColor = Ink.leaf
+    val statusText =
+        when {
+            justSaved -> stringResource(R.string.widget_status_saved)
+            dirty && ticked == 0 -> stringResource(R.string.widget_status_unsaved_none)
+            dirty -> pluralStringResource(R.plurals.widget_status_unsaved, ticked, ticked)
+            savedNames.isEmpty() -> stringResource(R.string.widget_status_none)
+            else -> stringResource(R.string.widget_status_selected, savedNames)
         }
-        dirty && ticked == 0 -> {
-            statusText = stringResource(R.string.widget_status_unsaved_none)
-            statusColor = Ink.paper
-        }
-        dirty -> {
-            statusText = pluralStringResource(R.plurals.widget_status_unsaved, ticked, ticked)
-            statusColor = Ink.paper
-        }
-        savedNames.isEmpty() -> {
-            statusText = stringResource(R.string.widget_status_none)
-            statusColor = Ink.dust
-        }
-        else -> {
-            statusText = stringResource(R.string.widget_status_selected, savedNames)
-            statusColor = Ink.dust
-        }
-    }
 
     LaunchedEffect(justSaved) {
         if (justSaved) {
@@ -126,41 +109,11 @@ fun WidgetStudioScreen(model: SpaceModel) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Gap.xxl),
             verticalArrangement = Arrangement.spacedBy(Gap.lg),
         ) {
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = SpaceMetrics.margin),
-                contentAlignment = Alignment.Center,
-            ) {
-                WidgetPreview(
-                    face,
-                    wide = wide,
-                    onOpen = { post ->
-                        haptics.tap()
-                        nav.jumpToPost(post.id, model)
-                    },
-                )
-            }
-
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = SpaceMetrics.margin),
-                horizontalArrangement = Arrangement.spacedBy(Gap.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.widget_try),
-                    Modifier.weight(1f),
-                    style = SpaceType.small,
-                    color = Ink.dust,
-                )
-                SegmentedPill(
-                    selected = wide,
-                    options =
-                        listOf(
-                            SegmentOption(false, stringResource(R.string.widget_small)),
-                            SegmentOption(true, stringResource(R.string.widget_wide)),
-                        ),
-                    onSelect = { wide = it },
-                    modifier = Modifier.width(156.dp),
-                )
+            Box(Modifier.fillMaxWidth().padding(horizontal = SpaceMetrics.margin)) {
+                WidgetPreview(face) { post ->
+                    view.tap()
+                    nav.jumpToPost(post.id, model)
+                }
             }
 
             Column(
@@ -191,7 +144,7 @@ fun WidgetStudioScreen(model: SpaceModel) {
                         key(entry.person.id) {
                             FriendCard(entry.person, model, chosen = entry.person.id in draft) { on
                                 ->
-                                haptics.tick()
+                                view.tick()
                                 justSaved = false
                                 draft = if (on) draft + entry.person.id else draft - entry.person.id
                             }
@@ -200,18 +153,16 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 }
             }
 
-            SpaceButton(
+            ActionButton(
                 stringResource(R.string.widget_add),
-                enabled = !dirty,
                 onClick = {
-                    haptics.tap()
+                    view.tap()
                     if (!SpaceWidget.requestPin(context))
                         nav.say(R.string.widget_cannot_pin, Ink.dust)
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = SpaceMetrics.margin),
-                container = Ink.lifted,
-                ink = Ink.paper,
-                icon = SpaceIcons.Widgets,
+                modifier = Modifier.padding(horizontal = SpaceMetrics.margin),
+                variant = ActionVariant.Secondary,
+                enabled = !dirty,
             )
 
             Column(
@@ -240,30 +191,25 @@ fun WidgetStudioScreen(model: SpaceModel) {
                 horizontalArrangement = Arrangement.spacedBy(Gap.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AnimatedContent(
-                    targetState = statusText to statusColor,
+                Text(
+                    statusText,
                     modifier = Modifier.weight(1f),
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "saveStatus",
-                ) { (text, tint) ->
-                    Text(
-                        text,
-                        style = SpaceType.whisper,
-                        color = tint,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                SpaceButton(
+                    style = SpaceType.whisper,
+                    color = if (justSaved) Ink.leaf else Ink.dust,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ActionButton(
                     stringResource(if (justSaved) R.string.widget_saved else R.string.widget_save),
                     onClick = {
                         model.saveWidget(draft)
                         draft = model.widgetIDs
-                        haptics.success()
+                        view.success()
                         justSaved = true
                     },
+                    size = ActionSize.Small,
+                    density = ActionDensity.Compact,
                     enabled = dirty,
-                    icon = if (justSaved) Icons.Rounded.Check else null,
                 )
             }
         }
@@ -280,7 +226,7 @@ private fun spokenList(names: List<String>): String =
     }
 
 @Composable
-private fun WidgetPreview(face: WidgetFace, wide: Boolean, onOpen: (Post) -> Unit) {
+private fun WidgetPreview(face: WidgetFace, onOpen: (Post) -> Unit) {
     val label =
         when (face) {
             is WidgetFace.Photo ->
@@ -293,8 +239,9 @@ private fun WidgetPreview(face: WidgetFace, wide: Boolean, onOpen: (Post) -> Uni
             is WidgetFace.Neutral -> stringResource(face.line)
         }
     val description = stringResource(R.string.widget_preview, label)
-    val tileModifier =
-        (if (wide) Modifier.fillMaxWidth().aspectRatio(2f) else Modifier.size(180.dp))
+    Box(
+        Modifier.fillMaxWidth()
+            .height(196.dp)
             .clip(SpaceShape.xl)
             .background(Ink.raised)
             .border(1.dp, Ink.line, SpaceShape.xl)
@@ -302,7 +249,7 @@ private fun WidgetPreview(face: WidgetFace, wide: Boolean, onOpen: (Post) -> Uni
                 if (face is WidgetFace.Photo) onOpen(face.post)
             }
             .semantics { contentDescription = description }
-    Box(tileModifier) {
+    ) {
         when (face) {
             is WidgetFace.Photo -> {
                 val first = face.post.photos.first()
@@ -384,27 +331,23 @@ private fun FriendCard(
     chosen: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    val fill by animateColorAsState(if (chosen) Ink.leaf else Ink.lifted, label = "checkFill")
-    val edge by
-        animateColorAsState(if (chosen) Ink.leaf.copy(alpha = 0.7f) else Ink.line, label = "edge")
-    val rim by animateColorAsState(if (chosen) Ink.leaf else Ink.faint, label = "checkRim")
     Column(
-        Modifier.width(140.dp)
+        Modifier.width(128.dp)
             .clip(SpaceShape.xl)
             .background(Ink.raised)
-            .border(1.5.dp, edge, SpaceShape.xl)
+            .border(1.5.dp, if (chosen) Ink.leaf else Ink.line, SpaceShape.xl)
             .toggleable(value = chosen, role = Role.Checkbox, onValueChange = onToggle)
             .padding(horizontal = Gap.md, vertical = Gap.lg),
         verticalArrangement = Arrangement.spacedBy(Gap.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            PersonFace(person, 72.dp)
+            PersonFace(person, 68.dp)
             Box(
-                Modifier.size(28.dp)
+                Modifier.size(26.dp)
                     .clip(CircleShape)
-                    .background(fill)
-                    .border(1.5.dp, rim, CircleShape),
+                    .background(if (chosen) Ink.leaf else Ink.lifted)
+                    .border(1.5.dp, if (chosen) Ink.leaf else Ink.faint, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Ink.canvas)

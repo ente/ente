@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -35,9 +34,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -69,8 +68,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
 import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.ClipEdit
 import io.ente.space.ClipSource
 import io.ente.space.DraftClip
@@ -85,7 +89,6 @@ import io.ente.space.clipTime
 import io.ente.space.limits
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,7 +102,7 @@ private val maxPhotos
 @Composable
 internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -110,8 +113,6 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
     var editing by remember { mutableStateOf<ClipSession?>(null) }
     var asking by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(false) }
-    var refusals by remember { mutableIntStateOf(0) }
-    var limitShown by remember { mutableStateOf(false) }
     val sending = draft.posting != Posting.No
     val pager = rememberPagerState { chosen.size }
     val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
@@ -140,8 +141,8 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
     fun add(uris: List<Uri>) {
         val room = maxPhotos - chosen.size
         if (uris.size > room) {
-            haptics.warning()
-            refusals += 1
+            view.warning()
+            nav.say(R.string.compose_limit, Ink.ember)
         }
         preparing = true
         scope.launch {
@@ -176,7 +177,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
         val moving = chosen[from]
         chosen[from] = chosen[to]
         chosen[to] = moving
-        haptics.tick()
+        view.tick()
         scope.launch { pager.scrollToPage(to) }
     }
 
@@ -187,13 +188,6 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
     val pickSeveral = remember { PickMultipleVisualMedia(maxPhotos) }
     val picker = rememberLauncherForActivityResult(pickSeveral) { add(it) }
 
-    LaunchedEffect(refusals) {
-        if (refusals > 0) {
-            limitShown = true
-            delay(2600)
-            limitShown = false
-        }
-    }
     LaunchedEffect(draft.posting) {
         if (draft.posting == Posting.Done) {
             nav.posted(draft, model.posts.firstOrNull(model::isMine)?.id)
@@ -229,16 +223,17 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
             onLeave = ::close,
             middle = { BarTitle(stringResource(R.string.common_new_post)) },
         ) {
-            SpaceButton(
+            ActionButton(
                 stringResource(if (sending) R.string.compose_posting else R.string.compose_post),
                 onClick = {
-                    haptics.tap()
+                    view.tap()
                     focus.clearFocus()
                     draft.send()
                 },
-                modifier = Modifier.height(48.dp),
+                size = ActionSize.Small,
+                density = ActionDensity.Compact,
                 enabled = postable,
-                busy = sending,
+                loading = sending,
             )
         }
 
@@ -328,7 +323,7 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
             onRemove = {
                 chosen.getOrNull(pager.currentPage)?.let {
                     draft.remove(it)
-                    haptics.tick()
+                    view.tick()
                 }
             },
         )
@@ -366,21 +361,17 @@ internal fun ComposeScreen(model: SpaceModel, draft: DraftPost) {
                 verticalArrangement = Arrangement.spacedBy(Gap.sm),
             ) {
                 Text(
-                    if (limitShown) stringResource(R.string.compose_limit)
-                    else stringResource(R.string.compose_count, chosen.size, maxPhotos),
+                    stringResource(R.string.compose_count, chosen.size, maxPhotos),
                     style = SpaceType.small,
-                    color = if (limitShown) Ink.ember else Ink.dust,
+                    color = Ink.dust,
                 )
-                SpaceButton(
+                ActionButton(
                     stringResource(
                         if (chosen.isEmpty()) R.string.compose_choose else R.string.compose_add_more
                     ),
                     onClick = { picker.launch(PickVisualMediaRequest(ImageAndVideo)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    variant = ActionVariant.Secondary,
                     enabled = !sending && !preparing && chosen.size < maxPhotos,
-                    container = Ink.lifted,
-                    ink = Ink.paper,
-                    icon = Icons.Rounded.Add,
                 )
             }
         }
@@ -467,7 +458,13 @@ private fun ClipPrint(
                         textAlign = TextAlign.Center,
                     )
                     if (clip.problem == R.string.clip_failed) {
-                        TextAction(stringResource(R.string.common_try_again), onRetry)
+                        ActionButton(
+                            stringResource(R.string.common_try_again),
+                            onRetry,
+                            variant = ActionVariant.Link,
+                            size = ActionSize.Small,
+                            density = ActionDensity.Compact,
+                        )
                     }
                 }
             }
@@ -515,12 +512,13 @@ private fun OrderRow(
         horizontalArrangement = Arrangement.spacedBy(Gap.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SpaceIconButton(
-            Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-            stringResource(R.string.compose_move_earlier),
-            onEarlier,
-            enabled = enabled && showing > 0,
-        )
+        IconAction(onEarlier, kind = IconActionKind.Circular, enabled = enabled && showing > 0) {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                stringResource(R.string.compose_move_earlier),
+                Modifier.size(22.dp),
+            )
+        }
         Text(
             line,
             modifier =
@@ -535,17 +533,23 @@ private fun OrderRow(
             textAlign = TextAlign.Center,
             maxLines = 2,
         )
-        SpaceIconButton(
-            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            stringResource(R.string.compose_move_later),
+        IconAction(
             onLater,
+            kind = IconActionKind.Circular,
             enabled = enabled && showing < count - 1,
-        )
-        SpaceIconButton(
-            Icons.Rounded.Delete,
-            stringResource(R.string.compose_take_out),
-            onRemove,
-            enabled = enabled && count > 0,
-        )
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                stringResource(R.string.compose_move_later),
+                Modifier.size(22.dp),
+            )
+        }
+        IconAction(onRemove, kind = IconActionKind.Circular, enabled = enabled && count > 0) {
+            Icon(
+                Icons.Rounded.Delete,
+                stringResource(R.string.compose_take_out),
+                Modifier.size(22.dp),
+            )
+        }
     }
 }

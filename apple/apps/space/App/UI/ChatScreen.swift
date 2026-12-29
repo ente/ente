@@ -41,7 +41,7 @@ struct ChatScreen: View {
                             .frame(minHeight: 44)
                             .onAppear { atTop = true }
                             .onDisappear { atTop = false }
-                            .task(id: atTop ? messages.first?.id : nil) {
+                            .task(id: atTop ? model.earlierCursor(friendID) : nil) {
                                 if atTop { await model.loadEarlier(friendID) }
                             }
                     } else {
@@ -150,10 +150,12 @@ struct ChatScreen: View {
 
     private func composer(_ friend: Person) -> some View {
         VStack(alignment: .leading, spacing: Gap.sm) {
-            AudienceTag(
-                audience: .onlyYou,
-                text: "Only you and \(model.plainName(friend)) can read this"
+            Label(
+                "Only you and \(model.plainName(friend)) can read this",
+                systemImage: Audience.onlyYou.symbol
             )
+            .font(.spaceSmall)
+            .foregroundStyle(Audience.onlyYou.tint)
             .padding(.leading, Gap.sm)
             AudienceField(
                 text: $draft, audience: .onlyYou, prompt: "Message \(friend.displayName)",
@@ -204,7 +206,7 @@ private struct ChatBubble: View {
                             )
                             .overlay { if opening { ProgressView().tint(Ink.onPhoto) } }
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                     .disabled(opening)
                     .accessibilityLabel("Quoted photo")
                 } else {

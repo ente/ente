@@ -32,7 +32,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,6 +64,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
+import io.ente.components.ActionVariant
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.Load
 import io.ente.space.R
 import io.ente.space.SpaceModel
@@ -184,7 +190,13 @@ fun WallScreen(model: SpaceModel) {
                         LoadNote(moreLoad, R.string.wall_more_failed, onRetry = loadMore)
                     } else {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            TextAction(stringResource(R.string.wall_more), loadMore)
+                            ActionButton(
+                                stringResource(R.string.wall_more),
+                                loadMore,
+                                variant = ActionVariant.Secondary,
+                                size = ActionSize.Small,
+                                density = ActionDensity.Compact,
+                            )
                         }
                     }
                 }
@@ -228,11 +240,13 @@ private fun WallHeader(model: SpaceModel, only: String?) {
             )
             Text(line, style = SpaceType.label, color = Ink.dust)
         }
-        SpaceIconButton(
-            SpaceIcons.Widgets,
-            stringResource(R.string.wall_widgets),
-            nav::openWidgetStudio,
-        )
+        IconAction(nav::openWidgetStudio, kind = IconActionKind.Circular) {
+            Icon(
+                SpaceIcons.Widgets,
+                contentDescription = stringResource(R.string.wall_widgets),
+                modifier = Modifier.size(22.dp),
+            )
+        }
         PersonFace(
             model.me,
             44.dp,
@@ -246,7 +260,7 @@ private fun WallHeader(model: SpaceModel, only: String?) {
 @Composable
 private fun PeopleRail(model: SpaceModel, people: List<Person>) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val chosen = nav.wallPerson
     LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
         items(people, key = { it.id }) { person ->
@@ -258,7 +272,7 @@ private fun PeopleRail(model: SpaceModel, people: List<Person>) {
                 Modifier.width(72.dp)
                     .clip(SpaceShape.md)
                     .clickable {
-                        haptics.tick()
+                        view.tick()
                         nav.wallPerson = if (selected) null else person.id
                     }
                     .padding(vertical = Gap.xs)
@@ -284,13 +298,13 @@ private fun PeopleRail(model: SpaceModel, people: List<Person>) {
 @Composable
 private fun HeroCard(model: SpaceModel, post: Post) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val mine = model.isMine(post)
     val pager = rememberPagerState { post.photos.size }
     val onOpen by rememberUpdatedState { nav.openPost(post.id, model, pager.currentPage) }
     val onLove by rememberUpdatedState {
         if (!mine && !post.liked) model.toggleLike(post.id)
-        if (!mine) haptics.heart()
+        if (!mine) view.heart()
     }
     Column(Modifier.fillMaxWidth()) {
         Box(
@@ -362,13 +376,13 @@ private fun HeroCard(model: SpaceModel, post: Post) {
 @Composable
 private fun WallTile(model: SpaceModel, post: Post) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val mine = model.isMine(post)
     val first = post.photos.first()
     val onOpen by rememberUpdatedState { nav.openPost(post.id, model) }
     val onLove by rememberUpdatedState {
         if (!mine && !post.liked) model.toggleLike(post.id)
-        if (!mine) haptics.heart()
+        if (!mine) view.heart()
     }
     Box(
         Modifier.fillMaxWidth()
@@ -434,7 +448,7 @@ private fun WallTile(model: SpaceModel, post: Post) {
 @Composable
 private fun GoneTile(model: SpaceModel, post: Post) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     Column(
         Modifier.fillMaxWidth()
             .aspectRatio(1.1f)
@@ -442,7 +456,7 @@ private fun GoneTile(model: SpaceModel, post: Post) {
             .background(Ink.raised)
             .border(1.dp, Ink.line, SpaceShape.lg)
             .clickable {
-                haptics.warning()
+                view.warning()
                 nav.say(R.string.common_post_gone, Ink.dust)
             }
             .padding(Gap.lg),
@@ -480,7 +494,7 @@ private fun EmptyWall(model: SpaceModel, only: String?) {
                 style = SpaceType.title,
                 textAlign = TextAlign.Center,
             )
-            SpaceButton(stringResource(R.string.wall_show_everyone), { nav.wallPerson = null })
+            ActionButton(stringResource(R.string.wall_show_everyone), { nav.wallPerson = null })
         } else {
             Text(
                 stringResource(R.string.wall_empty),
@@ -493,17 +507,11 @@ private fun EmptyWall(model: SpaceModel, only: String?) {
                 color = Ink.dust,
                 textAlign = TextAlign.Center,
             )
-            SpaceButton(
-                stringResource(R.string.wall_empty_post),
-                nav::compose,
-                icon = Icons.Rounded.Add,
-            )
-            SpaceButton(
+            ActionButton(stringResource(R.string.wall_empty_post), nav::compose)
+            ActionButton(
                 stringResource(R.string.add_friend),
                 { nav.addingFriend = true },
-                container = Ink.lifted,
-                ink = Ink.paper,
-                icon = SpaceIcons.AddPerson,
+                variant = ActionVariant.Secondary,
             )
         }
     }

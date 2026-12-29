@@ -134,12 +134,3 @@ extension PhotosPickerItem {
         return UIImage(cgImage: image)
     }
 }
-
-struct OpeningMark: View {
-    var body: some View {
-        ProgressView()
-            .tint(Ink.onPhoto)
-            .padding(Gap.md)
-            .background(Ink.scrim, in: Circle())
-    }
-}

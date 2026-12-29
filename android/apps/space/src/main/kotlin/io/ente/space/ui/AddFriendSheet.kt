@@ -5,11 +5,9 @@ import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,9 +16,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
+import io.ente.components.ActionVariant
+import io.ente.components.InputField
+import io.ente.components.InputState
 import io.ente.components.ModalSheet
 import io.ente.space.R
 import io.ente.space.SpaceModel
@@ -32,10 +36,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun AddFriendSheet(model: SpaceModel) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val focus = remember { FocusRequester() }
     val me = model.me.username
     var username by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -52,7 +55,7 @@ fun AddFriendSheet(model: SpaceModel) {
             scope.launch {
                 try {
                     val waiting = model.addFriend(username)
-                    haptics.success()
+                    view.success()
                     leave {
                         nav.say(
                             if (waiting) R.string.add_friend_sent else R.string.add_friend_done,
@@ -61,7 +64,7 @@ fun AddFriendSheet(model: SpaceModel) {
                         )
                     }
                 } catch (error: SpaceException) {
-                    haptics.warning()
+                    view.warning()
                     failure =
                         when (error) {
                             is SpaceException.NotFound,
@@ -80,42 +83,31 @@ fun AddFriendSheet(model: SpaceModel) {
             }
         }
 
-        LaunchedEffect(Unit) { focus.requestFocus() }
-
         Column(verticalArrangement = Arrangement.spacedBy(Gap.lg)) {
             Text(
                 stringResource(R.string.add_friend_hint),
                 style = SpaceType.label,
                 color = Ink.dust,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(Gap.sm)) {
-                ProfileField(
-                    username,
-                    {
-                        username = sanitizeUsername(it)
-                        failure = null
-                    },
-                    stringResource(R.string.profile_username_hint),
-                    prefix = "@",
-                    keyboard = UsernameKeyboard,
-                    onDone = { if (ready) send() },
-                    focus = focus,
-                )
-                failure?.let {
-                    Text(
-                        it,
-                        Modifier.padding(start = Gap.xs),
-                        style = SpaceType.small,
-                        color = Ink.ember,
-                    )
-                }
-            }
-            SpaceButton(
+            InputField(
+                value = username,
+                onValueChange = {
+                    username = sanitizeUsername(it)
+                    failure = null
+                },
+                placeholder = stringResource(R.string.profile_username_hint),
+                message = failure,
+                state = if (failure == null) InputState.Normal else InputState.Error,
+                enabled = !sending,
+                keyboardOptions = UsernameKeyboard,
+                keyboardActions = KeyboardActions(onAny = { if (ready) send() }),
+                leading = { Text("@") },
+            )
+            ActionButton(
                 stringResource(R.string.add_friend_send),
                 onClick = ::send,
-                modifier = Modifier.fillMaxWidth(),
                 enabled = ready,
-                busy = sending,
+                loading = sending,
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Gap.md),
@@ -127,14 +119,17 @@ fun AddFriendSheet(model: SpaceModel) {
                     style = SpaceType.label,
                     color = Ink.dust,
                 )
-                TextAction(
+                ActionButton(
                     stringResource(R.string.add_friend_copy),
-                    {
+                    onClick = {
                         context
                             .getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText(me, me))
                         nav.say(R.string.add_friend_copied)
                     },
+                    variant = ActionVariant.Secondary,
+                    size = ActionSize.Small,
+                    density = ActionDensity.Compact,
                 )
             }
         }

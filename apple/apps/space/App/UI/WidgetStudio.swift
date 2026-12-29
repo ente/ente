@@ -1,3 +1,4 @@
+import EnteComponents
 import SwiftUI
 
 struct WidgetStudio: View {
@@ -62,7 +63,7 @@ struct WidgetStudio: View {
             .clipShape(shape)
             .overlay { shape.strokeBorder(Ink.line, lineWidth: 1) }
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
     }
 
     private var picker: some View {
@@ -118,7 +119,7 @@ struct WidgetStudio: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
         .accessibilityLabel(model.spokenName(person))
         .accessibilityValue(on ? "Chosen" : "Not chosen")
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -156,7 +157,9 @@ struct WidgetStudio: View {
                 .font(.spaceSmall)
                 .foregroundStyle(savedFlash ? Ink.leaf : Ink.dust)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            SpaceButton(title: savedFlash ? "Saved" : "Save", style: .pill, enabled: dirty) {
+            ActionButton(
+                String(localized: savedFlash ? "Saved" : "Save"), size: .small, density: .compact
+            ) {
                 model.saveWidget(chosen)
                 draft = nil
                 Haptics.success()
@@ -166,6 +169,7 @@ struct WidgetStudio: View {
                     savedFlash = false
                 }
             }
+            .disabled(!dirty)
         }
         .padding(.horizontal, SpaceMetrics.margin)
         .padding(.vertical, Gap.md)

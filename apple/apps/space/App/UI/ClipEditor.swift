@@ -1,4 +1,5 @@
 import AVFoundation
+import EnteComponents
 import SwiftUI
 
 @MainActor
@@ -69,13 +70,13 @@ struct ClipEditor: View {
                 } label: {
                     GlassIcon(symbol: "xmark")
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Cancel")
                 Spacer()
                 Text("Your clip").font(.spaceName).foregroundStyle(Ink.paper)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                SpaceButton(title: "Done", style: .pill) {
+                ActionButton(String(localized: "Done"), size: .small, density: .compact) {
                     Haptics.tap()
                     finish(edit)
                 }
@@ -107,7 +108,7 @@ struct ClipEditor: View {
                                 symbol: edit.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                                 size: 36)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .accessibilityLabel(edit.isMuted ? "Turn sound on" : "Turn sound off")
                         .padding(Gap.sm)
                     }
@@ -178,11 +179,6 @@ enum ClipLength {
 
     static func clock(_ seconds: Double) -> String {
         Duration.seconds(seconds.rounded()).formatted(.time(pattern: .minuteSecond))
-    }
-
-    static func spoken(_ seconds: Double) -> String {
-        Duration.seconds(seconds.rounded()).formatted(
-            .units(allowed: [.minutes, .seconds], width: .wide))
     }
 }
 

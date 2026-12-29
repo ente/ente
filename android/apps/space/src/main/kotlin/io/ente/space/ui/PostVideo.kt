@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.Load
 import io.ente.space.R
 import io.ente.space.SpaceModel
@@ -136,13 +138,17 @@ fun PostVideo(model: SpaceModel, picture: String, modifier: Modifier = Modifier)
                     )
                 }
             else ->
-                SpaceIconButton(
-                    Icons.Rounded.PlayArrow,
-                    stringResource(R.string.post_video_play),
+                IconAction(
                     onClick = { if (load == Load.Ready) playing = true else load = Load.Loading },
-                    container = Ink.scrim,
-                    tint = Ink.onPhoto,
-                )
+                    kind = IconActionKind.OnMedia,
+                    modifier = Modifier.clip(CircleShape).background(Ink.scrim),
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.post_video_play),
+                        tint = Ink.onPhoto,
+                    )
+                }
         }
     }
 }

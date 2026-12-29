@@ -5,31 +5,21 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,25 +32,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
 import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
+import io.ente.components.InputField
+import io.ente.components.InputState
 import io.ente.space.R
 import io.ente.space.SpaceAccount
 import io.ente.space.SpaceModel
@@ -113,75 +101,6 @@ val UsernameKeyboard =
     )
 
 @Composable
-fun ProfileField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    hint: String,
-    modifier: Modifier = Modifier,
-    prefix: String? = null,
-    keyboard: KeyboardOptions = KeyboardOptions.Default,
-    onDone: () -> Unit = {},
-    focus: FocusRequester? = null,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(SpaceShape.lg)
-            .background(Ink.lifted)
-            .padding(horizontal = Gap.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (prefix != null) Text(prefix, style = SpaceType.proseLarge, color = Ink.dust)
-        var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-        if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Hint(hint, SpaceType.proseLarge, Ink.faint)
-            BasicTextField(
-                value = field,
-                onValueChange = {
-                    field = it
-                    onValueChange(it.text)
-                },
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .semantics { contentDescription = hint }
-                        .then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
-                textStyle = SpaceType.proseLarge.copy(color = Ink.paper),
-                keyboardOptions = keyboard,
-                keyboardActions = KeyboardActions(onAny = { onDone() }),
-                singleLine = true,
-                cursorBrush = SolidColor(Ink.paper),
-            )
-        }
-    }
-}
-
-@Composable
-fun NameField(
-    name: String,
-    onName: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    onDone: () -> Unit = {},
-    focus: FocusRequester? = null,
-) {
-    ProfileField(
-        name,
-        onName,
-        stringResource(R.string.profile_name_hint),
-        modifier,
-        keyboard =
-            KeyboardOptions(
-                capitalization = KeyboardCapitalization.Words,
-                autoCorrectEnabled = false,
-                imeAction = ImeAction.Next,
-            ),
-        onDone = onDone,
-        focus = focus,
-    )
-}
-
-@Composable
 fun UsernameField(
     profile: SpaceAccount,
     mine: String?,
@@ -190,10 +109,8 @@ fun UsernameField(
     state: UsernameState,
     onState: (UsernameState) -> Unit,
     modifier: Modifier = Modifier,
-    onDone: () -> Unit = {},
-    focus: FocusRequester? = null,
 ) {
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(username, attempt) {
         val problem = validateUsername(username)
@@ -206,10 +123,10 @@ fun UsernameField(
                 delay(TypingPause)
                 try {
                     if (profile.isFree(username)) {
-                        haptics.tick()
+                        view.tick()
                         onState(UsernameState.Free)
                     } else {
-                        haptics.warning()
+                        view.warning()
                         onState(UsernameState.Taken)
                     }
                 } catch (_: SpaceException) {
@@ -222,65 +139,54 @@ fun UsernameField(
     val refused =
         state == UsernameState.Taken ||
             (state is UsernameState.Problem && state.problem == UsernameProblem.RESERVED)
-    val tint =
+    val inputState =
         when {
-            free -> Ink.leaf
-            refused -> Ink.ember
-            else -> Ink.dust
+            free -> InputState.Success
+            refused -> InputState.Error
+            else -> InputState.Normal
         }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Gap.sm)) {
-        ProfileField(
-            username,
-            { typed ->
+    val status =
+        when (state) {
+            UsernameState.Empty -> stringResource(R.string.profile_username_empty)
+            UsernameState.Checking -> stringResource(R.string.profile_username_checking)
+            UsernameState.Free ->
+                if (free) stringResource(R.string.profile_username_free, username)
+                else stringResource(R.string.profile_username_empty)
+            UsernameState.Taken -> stringResource(R.string.profile_username_taken, username)
+            UsernameState.Unchecked -> stringResource(R.string.profile_username_unchecked)
+            is UsernameState.Problem ->
+                when (state.problem) {
+                    UsernameProblem.SHORT -> stringResource(R.string.profile_username_short)
+                    UsernameProblem.LONG -> stringResource(R.string.profile_username_long)
+                    UsernameProblem.CHARACTERS ->
+                        stringResource(R.string.profile_username_characters)
+                    UsernameProblem.RESERVED ->
+                        stringResource(R.string.profile_username_reserved, username)
+                }
+        }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Gap.xs)) {
+        InputField(
+            value = username,
+            onValueChange = { typed ->
                 val next = sanitizeUsername(typed)
                 if (next != username) {
                     onUsername(next)
                     onState(UsernameState.Checking)
                 }
             },
-            stringResource(R.string.profile_username_hint),
-            Modifier.border(1.5.dp, tint.edge, SpaceShape.lg),
-            prefix = "@",
-            keyboard = UsernameKeyboard,
-            onDone = onDone,
-            focus = focus,
+            placeholder = stringResource(R.string.profile_username_hint),
+            message = status,
+            state = inputState,
+            keyboardOptions = UsernameKeyboard,
+            leading = { Text("@") },
         )
-        Row(
-            Modifier.clickable(
-                    enabled = state == UsernameState.Unchecked,
-                    role = Role.Button,
-                    onClick = { attempt += 1 },
-                )
-                .padding(start = Gap.xs)
-                .heightIn(min = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(Gap.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when {
-                free -> Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint)
-                refused -> Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint)
-            }
-            Text(
-                when (state) {
-                    UsernameState.Empty -> stringResource(R.string.profile_username_empty)
-                    UsernameState.Checking -> stringResource(R.string.profile_username_checking)
-                    UsernameState.Free ->
-                        if (free) stringResource(R.string.profile_username_free, username)
-                        else stringResource(R.string.profile_username_empty)
-                    UsernameState.Taken -> stringResource(R.string.profile_username_taken, username)
-                    UsernameState.Unchecked -> stringResource(R.string.profile_username_unchecked)
-                    is UsernameState.Problem ->
-                        when (state.problem) {
-                            UsernameProblem.SHORT -> stringResource(R.string.profile_username_short)
-                            UsernameProblem.LONG -> stringResource(R.string.profile_username_long)
-                            UsernameProblem.CHARACTERS ->
-                                stringResource(R.string.profile_username_characters)
-                            UsernameProblem.RESERVED ->
-                                stringResource(R.string.profile_username_reserved, username)
-                        }
-                },
-                style = SpaceType.small,
-                color = tint,
+        if (state == UsernameState.Unchecked) {
+            ActionButton(
+                stringResource(R.string.common_try_again),
+                { attempt += 1 },
+                variant = ActionVariant.Link,
+                size = ActionSize.Small,
+                density = ActionDensity.Compact,
             )
         }
     }
@@ -350,10 +256,12 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
                 ProfileForm(model, profile, isSetup, onSaved = { nav?.profile = false })
             }
             Spacer(Modifier.size(Gap.sm))
-            TextAction(
+            ActionButton(
                 stringResource(R.string.profile_log_out),
                 { leaving = true },
-                tint = Ink.dust,
+                variant = ActionVariant.Link,
+                size = ActionSize.Small,
+                density = ActionDensity.Compact,
             )
         }
     }
@@ -388,7 +296,15 @@ private fun ProfileLoading(model: SpaceModel, profile: SpaceAccount) {
         color = Ink.dust,
         textAlign = TextAlign.Center,
     )
-    if (failure != null) TextAction(stringResource(R.string.common_try_again), { failure = null })
+    if (failure != null) {
+        ActionButton(
+            stringResource(R.string.common_try_again),
+            { failure = null },
+            variant = ActionVariant.Secondary,
+            size = ActionSize.Small,
+            density = ActionDensity.Compact,
+        )
+    }
 }
 
 @Composable
@@ -398,7 +314,7 @@ private fun ProfileForm(
     isSetup: Boolean,
     onSaved: () -> Unit,
 ) {
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val me = model.me
     var name by rememberSaveable { mutableStateOf(if (isSetup) "" else me.displayName) }
@@ -435,10 +351,10 @@ private fun ProfileForm(
         scope.launch {
             try {
                 profile.save(trimmed, username, change)
-                haptics.success()
+                view.success()
                 if (!isSetup) onSaved()
             } catch (error: SpaceException) {
-                haptics.warning()
+                view.warning()
                 val problem = error.usernameState()
                 if (problem == null) failure = error.explanationText() else usernameState = problem
             }
@@ -458,32 +374,44 @@ private fun ProfileForm(
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
-        TextAction(
+        ActionButton(
             stringResource(
                 if (picture == null && draft.avatar.isEmpty()) R.string.profile_picture_add
                 else R.string.profile_picture_change
             ),
             pick,
+            variant = ActionVariant.Secondary,
+            size = ActionSize.Small,
+            density = ActionDensity.Compact,
         )
         if (picture != null || draft.avatar.isNotEmpty()) {
-            TextAction(
+            ActionButton(
                 stringResource(R.string.profile_picture_remove),
                 {
-                    haptics.tap()
+                    view.tap()
                     crop.show(null)
                     removed = true
                 },
-                tint = Ink.ember,
+                variant = ActionVariant.CriticalText,
+                size = ActionSize.Small,
+                density = ActionDensity.Compact,
             )
         }
     }
 
-    NameField(
-        name,
-        {
+    InputField(
+        value = name,
+        onValueChange = {
             name = it
             if (isSetup && !usernameEdited) username = suggestedUsername(it)
         },
+        placeholder = stringResource(R.string.profile_name_hint),
+        keyboardOptions =
+            KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Next,
+            ),
     )
     UsernameField(
         profile,
@@ -500,7 +428,7 @@ private fun ProfileForm(
     failure?.let {
         Text(it, style = SpaceType.label, color = Ink.ember, textAlign = TextAlign.Center)
     }
-    SpaceButton(
+    ActionButton(
         stringResource(
             when {
                 isSetup && saving -> R.string.onboarding_saving
@@ -510,8 +438,7 @@ private fun ProfileForm(
             }
         ),
         onClick = ::save,
-        modifier = Modifier.fillMaxWidth(),
         enabled = ready,
-        busy = saving,
+        loading = saving,
     )
 }

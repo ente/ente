@@ -1,9 +1,5 @@
 package io.ente.space.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,12 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -60,6 +54,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.Load
 import io.ente.space.R
 import io.ente.space.SpaceModel
@@ -68,8 +64,6 @@ import io.ente.space.bindings.Person
 import io.ente.space.bindings.Quote
 import io.ente.space.bindings.SpaceException
 import io.ente.space.displayName
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -109,7 +103,7 @@ fun ChatScreen(model: SpaceModel, friendId: String) {
 @Composable
 private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val load = model.messagesLoad(friend.id)
@@ -134,7 +128,7 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
         onPoke = {
             model.poke(friend.id)
             nav.say(R.string.common_you_poked, Ink.violet, name = model.plainName(friend))
-            haptics.success()
+            view.success()
         },
         onRemove = {
             model.unfriend(friend.id)
@@ -152,7 +146,7 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
             LoadNote(
                 load,
                 R.string.chat_load_failed,
-                { scope.launch { model.loadMessages(friend.id) } },
+                onRetry = { scope.launch { model.loadMessages(friend.id) } },
             )
         }
     }
@@ -176,7 +170,7 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
                     place.words = givenBack(text, place.words)
                 }
                 place.words = ""
-                haptics.tap()
+                view.tap()
             },
             enabled = load == Load.Ready,
         )
@@ -186,17 +180,11 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
 @Composable
 private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modifier) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val messages = model.messages(friend.id)
     val list = nav.chat(friend.id).list
     val scope = rememberCoroutineScope()
-    val seen = remember(friend.id) { messages.mapTo(HashSet()) { model.messageKey(it) } }
-    val shown =
-        remember(messages) {
-            val older = messages.indexOfFirst { model.messageKey(it) in seen }
-            if (older > 0) messages.take(older).mapTo(seen) { model.messageKey(it) }
-            messages.asReversed()
-        }
+    val shown = remember(messages) { messages.asReversed() }
     val newest = shown.firstOrNull()
     val newestKey = newest?.let(model::messageKey)
     val earlier = model.earlierLoad(friend.id)
@@ -236,25 +224,22 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
         reverseLayout = true,
     ) {
         itemsIndexed(shown, key = { _, message -> model.messageKey(message) }) { index, message ->
-            val key = model.messageKey(message)
             val older = shown.getOrNull(index + 1)
             val follows = older != null && older.mine == message.mine
-            val fresh = remember(key) { seen.add(key) }
             val quote = message.quote
             val picture = quote?.picture
             ChatMessage(
                 message,
                 sender = friend.displayName,
-                fresh = fresh,
                 onHeart =
                     if (message.mine) null
                     else {
                         {
                             model.toggleHeart(friend.id, message.id)
-                            haptics.tap()
+                            view.tap()
                         }
                     },
-                modifier = Modifier.animateItem().padding(top = if (follows) Gap.xs else Gap.lg),
+                modifier = Modifier.padding(top = if (follows) Gap.xs else Gap.lg),
             ) {
                 when {
                     quote == null -> {}
@@ -296,7 +281,7 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                 LoadNote(
                     earlier,
                     R.string.chat_load_failed,
-                    { scope.launch { model.loadEarlier(friend.id) } },
+                    onRetry = { scope.launch { model.loadEarlier(friend.id) } },
                 )
             }
         }
@@ -306,8 +291,6 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
 @Composable
 private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRemove: () -> Unit) {
     val nav = LocalSpaceNav.current
-    val scope = rememberCoroutineScope()
-    val wave = remember { Animatable(0f) }
     val pokeLabel = stringResource(R.string.chat_poke, friend.displayName)
     var menuOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
@@ -320,40 +303,21 @@ private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRem
             PersonName(friend, model, Modifier.weight(1f))
         },
     ) {
-        Box(
-            Modifier.size(48.dp)
-                .clip(CircleShape)
-                .background(Ink.lifted)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.common_poke),
-                ) {
-                    onPoke()
-                    scope.launch {
-                        wave.snapTo(0f)
-                        wave.animateTo(1f, tween(520))
-                    }
-                }
-                .semantics { contentDescription = pokeLabel },
-            contentAlignment = Alignment.Center,
+        IconAction(
+            onPoke,
+            kind = IconActionKind.Circular,
+            modifier = Modifier.semantics { contentDescription = pokeLabel },
         ) {
-            Text(
-                "👋",
-                modifier =
-                    Modifier.clearAndSetSemantics {}
-                        .graphicsLayer {
-                            val swing = wave.value
-                            rotationZ = sin(swing * 3f * PI.toFloat()) * 22f * (1f - swing)
-                        },
-                fontSize = 22.sp,
-            )
+            Text("👋", modifier = Modifier.clearAndSetSemantics {}, fontSize = 20.sp)
         }
         Box {
-            SpaceIconButton(
-                Icons.Rounded.MoreVert,
-                stringResource(R.string.post_more),
-                { menuOpen = true },
-            )
+            IconAction({ menuOpen = true }, kind = IconActionKind.Circular) {
+                Icon(
+                    Icons.Rounded.MoreVert,
+                    stringResource(R.string.post_more),
+                    Modifier.size(22.dp),
+                )
+            }
             RemoveMenu(
                 menuOpen,
                 stringResource(R.string.chat_remove),
@@ -378,35 +342,24 @@ private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRem
 private fun ChatMessage(
     message: Message,
     sender: String,
-    fresh: Boolean,
     onHeart: (() -> Unit)?,
     modifier: Modifier = Modifier,
     quote: @Composable () -> Unit,
 ) {
-    val arrive = remember { Animatable(if (fresh) 0f else 1f) }
     val hearted = message.loved
     val heart by rememberUpdatedState(onHeart)
-    val pop by animateFloatAsState(if (hearted) 1f else 0f, label = "heart")
-    val room by animateDpAsState(if (hearted) Gap.md else 0.dp, label = "heartRoom")
     val heartLabel =
         stringResource(if (hearted) R.string.chat_remove_heart else R.string.chat_heart)
-    LaunchedEffect(Unit) { if (fresh) arrive.animateTo(1f) }
+    val said =
+        if (message.mine) stringResource(R.string.friends_you_said, message.text)
+        else stringResource(R.string.chat_said, sender, message.text)
 
     Column(
-        modifier.fillMaxWidth().padding(bottom = room).graphicsLayer {
-            val landed = arrive.value
-            alpha = landed.coerceIn(0f, 1f)
-            scaleX = 0.72f + 0.28f * landed
-            scaleY = 0.72f + 0.28f * landed
-            transformOrigin = TransformOrigin(if (message.mine) 1f else 0f, 1f)
-        },
+        modifier.fillMaxWidth().padding(bottom = if (hearted) Gap.md else 0.dp),
         horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
     ) {
         quote()
         Box(contentAlignment = if (message.mine) Alignment.BottomStart else Alignment.BottomEnd) {
-            val said =
-                if (message.mine) stringResource(R.string.friends_you_said, message.text)
-                else stringResource(R.string.chat_said, sender, message.text)
             Text(
                 message.text,
                 modifier =
@@ -433,22 +386,19 @@ private fun ChatMessage(
                         .padding(horizontal = Gap.lg, vertical = Gap.sm),
                 style = SpaceType.prose,
             )
-            Icon(
-                Icons.Rounded.Favorite,
-                contentDescription = if (hearted) stringResource(R.string.chat_hearted) else null,
-                modifier =
-                    Modifier.offset(x = if (message.mine) (-8).dp else 8.dp, y = 9.dp)
-                        .size(22.dp)
-                        .graphicsLayer {
-                            scaleX = pop.coerceAtLeast(0f)
-                            scaleY = pop.coerceAtLeast(0f)
-                            alpha = pop.coerceIn(0f, 1f)
-                        }
-                        .clip(CircleShape)
-                        .background(Ink.canvas)
-                        .padding(Gap.xs),
-                tint = Ink.ember,
-            )
+            if (hearted) {
+                Icon(
+                    Icons.Rounded.Favorite,
+                    contentDescription = stringResource(R.string.chat_hearted),
+                    modifier =
+                        Modifier.offset(x = if (message.mine) (-8).dp else 8.dp, y = 9.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Ink.canvas)
+                            .padding(Gap.xs),
+                    tint = Ink.ember,
+                )
+            }
         }
     }
 }

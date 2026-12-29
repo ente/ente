@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,6 +50,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -61,6 +63,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.ClipEdit
 import io.ente.space.ClipFrames
 import io.ente.space.ClipSource
@@ -90,7 +97,7 @@ internal fun ClipEditor(
 ) {
     val nav = LocalSpaceNav.current
     val context = LocalContext.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     var edit by remember { mutableStateOf(initial) }
     var held by remember { mutableStateOf<Long?>(null) }
     val frames = remember { ClipFrames(context, source) }
@@ -110,10 +117,11 @@ internal fun ClipEditor(
             onCancel,
             middle = { BarTitle(stringResource(R.string.clip_title)) },
         ) {
-            SpaceButton(
+            ActionButton(
                 stringResource(R.string.clip_done),
                 onClick = { onDone(edit) },
-                modifier = Modifier.height(48.dp),
+                size = ActionSize.Small,
+                density = ActionDensity.Compact,
             )
         }
         BoxWithConstraints(
@@ -167,16 +175,23 @@ internal fun ClipEditor(
                 }
             }
             if (source.hasSound) {
-                SpaceIconButton(
-                    if (edit.sound) SpaceIcons.SoundOn else SpaceIcons.SoundOff,
-                    stringResource(
-                        if (edit.sound) R.string.post_video_mute else R.string.post_video_unmute
-                    ),
+                IconAction(
                     onClick = {
-                        haptics.tick()
+                        view.tick()
                         edit = edit.copy(sound = !edit.sound)
                     },
-                )
+                    kind = IconActionKind.Circular,
+                ) {
+                    Icon(
+                        if (edit.sound) SpaceIcons.SoundOn else SpaceIcons.SoundOff,
+                        contentDescription =
+                            stringResource(
+                                if (edit.sound) R.string.post_video_mute
+                                else R.string.post_video_unmute
+                            ),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

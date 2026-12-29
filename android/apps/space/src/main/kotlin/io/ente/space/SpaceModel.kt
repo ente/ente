@@ -586,27 +586,34 @@ internal constructor(
     }
 
     fun decline(request: FriendRequest) {
-        val at = requests.indexOf(request)
-        if (at < 0) return
-        ++peopleLoads
-        requests = requests - request
-        change(
+        removeRequest(
+            request,
             R.string.friends_decline_failed,
-            undo = { arrange(requests = requests.with(request, at) { it.person.id }) },
-        ) { login ->
-            ask { login.removeRequest(request.id) }
-            quietly(::loadPeople)
-        }
+            get = { requests },
+            set = { requests = it },
+        )
     }
 
     fun cancelRequest(request: FriendRequest) {
-        val at = sent.indexOf(request)
+        removeRequest(request, R.string.friends_cancel_failed, get = { sent }, set = { sent = it })
+    }
+
+    private fun removeRequest(
+        request: FriendRequest,
+        @StringRes failed: Int,
+        get: () -> List<FriendRequest>,
+        set: (List<FriendRequest>) -> Unit,
+    ) {
+        val at = get().indexOf(request)
         if (at < 0) return
         ++peopleLoads
-        sent = sent - request
+        set(get() - request)
         change(
-            R.string.friends_cancel_failed,
-            undo = { arrange(sent = sent.with(request, at) { it.person.id }) },
+            failed,
+            undo = {
+                set(get().with(request, at) { it.person.id })
+                arrange()
+            },
         ) { login ->
             ask { login.removeRequest(request.id) }
             quietly(::loadPeople)

@@ -18,6 +18,36 @@ final class SpaceModel {
         var id: Int64 { postID }
     }
 
+    private struct PostPages {
+        var posts: [Post] = []
+        var next: String?
+        var isPaged = false
+
+        mutating func lay(_ page: Feed) {
+            let last = page.posts.last?.id
+            if isPaged, let end = posts.lastIndex(where: { $0.id == last }) {
+                posts = page.posts + posts[(end + 1)...]
+            } else {
+                posts = page.posts
+                next = page.next
+                isPaged = false
+            }
+        }
+
+        mutating func append(_ page: Feed) {
+            let shown = Set(posts.map(\.id))
+            posts += page.posts.filter { !shown.contains($0.id) }
+            next = page.next
+            isPaged = true
+        }
+
+        mutating func clear() {
+            posts = []
+            next = nil
+            isPaged = false
+        }
+    }
+
     private enum Link {
         case post(PostLink, authorID: String?)
         case widgetSettings
@@ -37,22 +67,20 @@ final class SpaceModel {
     private(set) var friends: [Friend] = []
     private(set) var requests: [FriendRequest] = []
     private(set) var sent: [FriendRequest] = []
-    private(set) var posts: [Post] = []
+    private var feed = PostPages()
+    private var own = PostPages()
     private var newest: [Post] = []
-    private var own: [Post] = []
     private var visits: [Int64: Post] = [:]
     private(set) var unsent: [Draft: String] = [:]
     var notice: String?
     var deepLinkPost: PostLink?
     var deepLinkSettings = false
 
+    var posts: [Post] { feed.posts }
     private var discussions: [Int64: [Comment]] = [:]
     private var sendingComments: Set<String> = []
-    private var commentCounts: [Int64: Int] = [:]
     private var conversations: [String: [Message]] = [:]
     private var earlier: [String: String] = [:]
-    private var next: String?
-    private var ownNext: String?
     private var failed: Set<Part> = []
     private(set) var hasReadFeed = false
     private let widgetSync = SpaceWidgetSync()
@@ -65,17 +93,15 @@ final class SpaceModel {
     @ObservationIgnored private var clock = 0
     @ObservationIgnored private var known: Set<Part> = []
     @ObservationIgnored private var paging: Set<Part> = []
-    @ObservationIgnored private var paged: Set<Part> = []
+    @ObservationIgnored private var pagedThreads: Set<String> = []
     @ObservationIgnored private var link: Link?
     @ObservationIgnored private var linkFetch: Task<Void, Never>?
-    @ObservationIgnored private var likes: [Int64: (agreed: Bool, pending: Int)] = [:]
-    @ObservationIgnored private var hearts:
-        [String: (loved: [String: Bool], last: LastMessage?, pending: Int)] = [:]
-    @ObservationIgnored private var touched: [Int64: Int] = [:]
+    @ObservationIgnored private var wantedLikes: [Int64: Bool] = [:]
+    @ObservationIgnored private var wantedHearts: [String: Bool] = [:]
 
-    var hasMore: Bool { next != nil }
+    var hasMore: Bool { feed.next != nil }
     var feedFailed: Bool { failed.contains(.feed) }
-    var hasMoreOwnPosts: Bool { ownNext != nil }
+    var hasMoreOwnPosts: Bool { own.next != nil }
     var unreadCount: Int { friends.count { $0.unread } }
     var widgetIDs: Set<String> { widgetSync.ids }
 
@@ -87,20 +113,20 @@ final class SpaceModel {
             return try await self.call { try await $0.picture(id: id) }
         }
         SpaceVideos.removeAll()
-        if let feed = await Task.detached(operation: { login.cachedFeed() }).value,
+        if let cached = await Task.detached(operation: { login.cachedFeed() }).value,
             self.login === login
         {
-            showFeed(Feed(posts: feed, next: nil))
+            showFeed(Feed(posts: cached, next: nil))
         }
         if let people = await Task.detached(operation: { login.cachedPeople() }).value,
             self.login === login
         {
             showPeople(people)
         }
-        if let own = await Task.detached(operation: { login.cachedOwnPosts() }).value,
+        if let cached = await Task.detached(operation: { login.cachedOwnPosts() }).value,
             self.login === login
         {
-            showOwn(Feed(posts: own, next: nil))
+            showOwn(Feed(posts: cached, next: nil))
         }
     }
 
@@ -113,9 +139,9 @@ final class SpaceModel {
         friends = []
         requests = []
         sent = []
-        posts = []
+        feed.clear()
+        own.clear()
         newest = []
-        own = []
         visits = [:]
         unsent = [:]
         notice = nil
@@ -123,11 +149,8 @@ final class SpaceModel {
         deepLinkSettings = false
         discussions = [:]
         sendingComments = []
-        commentCounts = [:]
         conversations = [:]
         earlier = [:]
-        next = nil
-        ownNext = nil
         failed = []
         hasReadFeed = false
         reads = [:]
@@ -135,10 +158,9 @@ final class SpaceModel {
         changes = [:]
         known = []
         paging = []
-        paged = []
-        likes = [:]
-        hearts = [:]
-        touched = [:]
+        pagedThreads = []
+        wantedLikes = [:]
+        wantedHearts = [:]
         link = nil
         linkFetch?.cancel()
         phase = .opening
@@ -173,18 +195,15 @@ final class SpaceModel {
         guard let login, paging.insert(.feed).inserted else { return }
         defer { paging.remove(.feed) }
         failed.remove(.feed)
-        while let cursor = next {
+        while let cursor = feed.next {
             guard let page = try? await call({ try await $0.feed(cursor: cursor) }) else {
                 if self.login === login { failed.insert(.feed) }
                 return
             }
             guard self.login === login else { return }
-            guard next == cursor else { continue }
-            let shown = Set(posts.map(\.id))
+            guard feed.next == cursor else { continue }
             page.posts.forEach(notePictures)
-            posts += page.posts.filter { !shown.contains($0.id) }
-            next = page.next
-            paged.insert(.feed)
+            feed.append(Feed(posts: page.posts.map(settled), next: page.next))
             return
         }
     }
@@ -222,7 +241,6 @@ final class SpaceModel {
             try await read(part) {
                 try await $0.ownPosts(cursor: nil)
             } show: {
-                for post in $0.posts { commentCounts[post.id] = Int(post.comments) }
                 showOwn($0)
             }
         case .people:
@@ -237,7 +255,6 @@ final class SpaceModel {
                 try await $0.comments(author: post.author.id, post: postID)
             } show: {
                 discussions[postID] = $0
-                commentCounts[postID] = $0.count
             }
         case .messages(let friendID):
             try await read(part) {
@@ -262,36 +279,6 @@ final class SpaceModel {
         }
     }
 
-    @discardableResult
-    private func mutate(
-        _ parts: Part..., with person: Person? = nil, failing message: String? = nil,
-        _ send: @escaping @MainActor (SpaceLogin) async throws -> Void,
-        undo: @escaping @MainActor () -> Void = {}
-    ) -> Task<Bool, Never>? {
-        guard let login else { return nil }
-        let earlier = parts.compactMap { changes[$0] }
-        for part in parts {
-            reads[part] = nil
-            writes[part, default: 0] += 1
-        }
-        let sending = Task {
-            for change in earlier { _ = await change.value }
-            guard self.login === login else { return false }
-            var failure: Error?
-            do { try await call(send) } catch { failure = error }
-            guard self.login === login else { return failure == nil }
-            for part in parts { writes[part, default: 0] -= 1 }
-            if let failure {
-                undo()
-                if let message { notice = Self.notReady(failure, person) ?? message }
-            }
-            for part in parts { Task { try? await reload(part) } }
-            return failure == nil
-        }
-        for part in parts { changes[part] = sending }
-        return sending
-    }
-
     private static func notReady(_ error: Error, _ person: Person?) -> String? {
         guard case SpaceError.FriendNotReady = error, let person else { return nil }
         return friendNotReady(person.username)
@@ -308,42 +295,44 @@ final class SpaceModel {
         } catch { failed.insert(part) }
     }
 
+    private func settled(_ post: Post) -> Post {
+        guard let liked = wantedLikes[post.id], liked != post.liked else { return post }
+        var copy = post
+        copy.setLiked(liked)
+        return copy
+    }
+
     private func showFeed(_ page: Feed) {
-        for post in page.posts {
-            notePictures(of: post)
-            commentCounts[post.id] = nil
-        }
-        newest = page.posts
-        lay(page, over: &posts, &next, .feed)
+        page.posts.forEach(notePictures)
+        let settledPosts = page.posts.map(settled)
+        newest = settledPosts
+        feed.lay(Feed(posts: settledPosts, next: page.next))
         settle(.feed)
     }
 
     private func showOwn(_ page: Feed) {
         page.posts.forEach(notePictures)
-        lay(page, over: &own, &ownNext, .own)
-    }
-
-    private func lay(_ page: Feed, over posts: inout [Post], _ next: inout String?, _ part: Part) {
-        let last = page.posts.last?.id
-        if paged.contains(part), let end = posts.lastIndex(where: { $0.id == last }) {
-            posts = page.posts + posts[(end + 1)...]
-        } else {
-            posts = page.posts
-            next = page.next
-            paged.remove(part)
-        }
+        own.lay(page)
     }
 
     private func showThread(_ thread: Messages, with friendID: String) {
-        let part = Part.messages(friendID)
+        let incoming = thread.messages.map { message -> Message in
+            guard let loved = wantedHearts[message.id], loved != message.loved else {
+                return message
+            }
+            var copy = message
+            copy.loved = loved
+            return copy
+        }
         let known = messages(friendID)
-        let first = thread.messages.first?.id
-        if paged.contains(part), let start = known.firstIndex(where: { $0.id == first }) {
-            conversations[friendID] = known[..<start] + thread.messages
+        let first = incoming.first?.id
+        if pagedThreads.contains(friendID), let start = known.firstIndex(where: { $0.id == first })
+        {
+            conversations[friendID] = known[..<start] + incoming
         } else {
-            conversations[friendID] = thread.messages
+            conversations[friendID] = incoming
             earlier[friendID] = thread.earlier
-            paged.remove(part)
+            pagedThreads.remove(friendID)
         }
     }
 
@@ -372,8 +361,10 @@ final class SpaceModel {
 
     func show(_ person: Person) {
         me = person
-        for i in posts.indices where posts[i].author.id == person.id { posts[i].author = person }
-        for i in own.indices { own[i].author = person }
+        for i in feed.posts.indices where feed.posts[i].author.id == person.id {
+            feed.posts[i].author = person
+        }
+        for i in own.posts.indices { own.posts[i].author = person }
         discussions = discussions.mapValues { list in
             list.map {
                 guard $0.author.id == person.id else { return $0 }
@@ -385,57 +376,45 @@ final class SpaceModel {
     }
 
     func post(_ id: Int64) -> Post? {
-        posts.first { $0.id == id } ?? own.first { $0.id == id } ?? visits[id]
+        feed.posts.first { $0.id == id } ?? own.posts.first { $0.id == id } ?? visits[id]
     }
 
     var ownPosts: [Post] {
-        let listed = posts.filter { $0.author.id == me.id }
+        let listed = feed.posts.filter { $0.author.id == me.id }
         let ids = Set(listed.map(\.id))
-        return (listed + own.filter { !ids.contains($0.id) }).filter(\.isShowable).newestFirst
+        return (listed + own.posts.filter { !ids.contains($0.id) }).filter(\.isShowable).newestFirst
     }
 
     func loadOwnPosts() async { try? await reload(.own) }
 
     func loadMoreOwnPosts() async {
-        guard let login, let cursor = ownNext, let turn = reads[.own],
+        guard let login, let cursor = own.next, let turn = reads[.own],
             paging.insert(.own).inserted
         else { return }
         defer { paging.remove(.own) }
         guard let page = try? await call({ try await $0.ownPosts(cursor: cursor) }),
             self.login === login, reads[.own] == turn, writes[.own, default: 0] == 0
         else { return }
-        let shown = Set(own.map(\.id))
         page.posts.forEach(notePictures)
-        for post in page.posts { commentCounts[post.id] = Int(post.comments) }
-        own += page.posts.filter { !shown.contains($0.id) }
-        ownNext = page.next
-        paged.insert(.own)
+        own.append(page)
     }
 
     func visit(_ postID: Int64) { visits[postID] = post(postID) }
 
     func fetchPost(_ postID: Int64, by authorID: String) async throws {
-        guard let login, !posts.contains(where: { $0.id == postID }) else { return }
-        clock += 1
-        let turn = clock
+        guard let login, !feed.posts.contains(where: { $0.id == postID }) else { return }
         do {
-            let post = try await call { try await $0.post(author: authorID, post: postID) }
-            guard self.login === login, likes[postID] == nil, touched[postID, default: 0] < turn
-            else { return }
-            notePictures(of: post)
-            commentCounts[postID] = nil
-            visits[postID] = post
-            if let i = own.firstIndex(where: { $0.id == postID }) { own[i] = post }
+            let loaded = settled(
+                try await call { try await $0.post(author: authorID, post: postID) })
+            guard self.login === login else { return }
+            notePictures(of: loaded)
+            visits[postID] = loaded
+            if let i = own.posts.firstIndex(where: { $0.id == postID }) { own.posts[i] = loaded }
         } catch SpaceError.NotFound {
             guard self.login === login else { return }
             visits[postID] = nil
-            own.removeAll { $0.id == postID }
+            own.posts.removeAll { $0.id == postID }
         }
-    }
-
-    private func touch(_ postID: Int64) {
-        clock += 1
-        touched[postID] = clock
     }
 
     func saveVideo(_ picture: String) async -> URL? {
@@ -453,33 +432,83 @@ final class SpaceModel {
     @discardableResult
     func toggleLike(_ postID: Int64) -> Task<Bool, Never>? {
         guard let post = post(postID), post.author.id != me.id, post.readable else { return nil }
-        let liked = !post.liked
-        setLiked(postID, liked)
-        guard login != nil else { return nil }
-        var entry = likes[postID] ?? (agreed: post.liked, pending: 0)
-        entry.pending += 1
-        likes[postID] = entry
-        touch(postID)
-        return mutate(.feed, failing: String(localized: "Couldn't save your like.")) { [self] in
-            try await $0.like(author: post.author.id, post: postID, like: liked)
-            likes[postID]?.agreed = liked
-            _ = endLike(postID)
-        } undo: { [self] in
-            if let agreed = endLike(postID) { setLiked(postID, agreed) }
+        return toggle(
+            in: \.wantedLikes, id: postID, from: post.liked, parts: [.feed],
+            failing: String(localized: "Couldn't save your like."),
+            show: { [self] in setLiked(postID, $0) }
+        ) { login, like in
+            try await login.like(author: post.author.id, post: postID, like: like)
         }
     }
 
-    private func endLike(_ postID: Int64) -> Bool? {
-        touch(postID)
-        likes[postID]?.pending -= 1
-        guard let entry = likes[postID], entry.pending == 0 else { return nil }
-        likes[postID] = nil
-        return entry.agreed
+    private func setLiked(_ postID: Int64, _ liked: Bool) {
+        if let i = feed.posts.firstIndex(where: { $0.id == postID }) {
+            feed.posts[i].setLiked(liked)
+        }
+        visits[postID]?.setLiked(liked)
     }
 
-    private func setLiked(_ postID: Int64, _ liked: Bool) {
-        if let i = posts.firstIndex(where: { $0.id == postID }) { posts[i].setLiked(liked) }
-        visits[postID]?.setLiked(liked)
+    private func toggle<ID: Hashable>(
+        in keyPath: ReferenceWritableKeyPath<SpaceModel, [ID: Bool]>,
+        id: ID, from: Bool, parts: [Part], person: Person? = nil, failing message: String,
+        show: @escaping @MainActor (Bool) -> Void,
+        send: @escaping @MainActor (SpaceLogin, Bool) async throws -> Void
+    ) -> Task<Bool, Never>? {
+        let next = !from
+        show(next)
+        let alreadyPending = self[keyPath: keyPath][id] != nil
+        self[keyPath: keyPath][id] = next
+        guard !alreadyPending, login != nil else { return nil }
+        var settled = from
+        return mutateParts(parts, with: person, failing: message) { [self] login in
+            while let target = self[keyPath: keyPath][id], target != settled {
+                try await send(login, target)
+                settled = target
+            }
+            self[keyPath: keyPath][id] = nil
+        } undo: { [self] in
+            self[keyPath: keyPath][id] = nil
+            show(settled)
+        }
+    }
+
+    @discardableResult
+    private func mutate(
+        _ parts: Part..., with person: Person? = nil, failing message: String? = nil,
+        _ send: @escaping @MainActor (SpaceLogin) async throws -> Void,
+        undo: @escaping @MainActor () -> Void = {}
+    ) -> Task<Bool, Never>? {
+        mutateParts(parts, with: person, failing: message, send, undo: undo)
+    }
+
+    @discardableResult
+    private func mutateParts(
+        _ parts: [Part], with person: Person? = nil, failing message: String? = nil,
+        _ send: @escaping @MainActor (SpaceLogin) async throws -> Void,
+        undo: @escaping @MainActor () -> Void = {}
+    ) -> Task<Bool, Never>? {
+        guard let login else { return nil }
+        let earlier = parts.compactMap { changes[$0] }
+        for part in parts {
+            reads[part] = nil
+            writes[part, default: 0] += 1
+        }
+        let sending = Task {
+            for change in earlier { _ = await change.value }
+            guard self.login === login else { return false }
+            var failure: Error?
+            do { try await call(send) } catch { failure = error }
+            guard self.login === login else { return failure == nil }
+            for part in parts { writes[part, default: 0] -= 1 }
+            if let failure {
+                undo()
+                if let message { notice = Self.notReady(failure, person) ?? message }
+            }
+            for part in parts { Task { try? await reload(part) } }
+            return failure == nil
+        }
+        for part in parts { changes[part] = sending }
+        return sending
     }
 
     func publish(_ photos: [NewPhoto], _ caption: String, request: String) async throws -> Int64 {
@@ -492,10 +521,10 @@ final class SpaceModel {
                 answer = .success(post)
                 guard self.login === login else { return }
                 notePictures(of: post)
-                posts.removeAll { $0.id == post.id }
-                posts.insert(post, at: 0)
-                own.removeAll { $0.id == post.id }
-                own.insert(post, at: 0)
+                feed.posts.removeAll { $0.id == post.id }
+                feed.posts.insert(post, at: 0)
+                own.posts.removeAll { $0.id == post.id }
+                own.posts.insert(post, at: 0)
             } catch {
                 answer = .failure(error)
                 throw error
@@ -508,25 +537,24 @@ final class SpaceModel {
     @discardableResult
     func removePost(_ postID: Int64) -> Task<Bool, Never>? {
         guard let post = post(postID), post.author.id == me.id else { return nil }
-        let isListed = posts.contains(where: { $0.id == postID })
-        let isOwn = own.contains(where: { $0.id == postID })
-        posts.removeAll { $0.id == postID }
-        own.removeAll { $0.id == postID }
+        let isListed = feed.posts.contains(where: { $0.id == postID })
+        let isOwn = own.posts.contains(where: { $0.id == postID })
+        feed.posts.removeAll { $0.id == postID }
+        own.posts.removeAll { $0.id == postID }
         visits[postID] = nil
-        touch(postID)
         let discussion = discussions.removeValue(forKey: postID)
         return mutate(.feed, .own, failing: String(localized: "Couldn't delete the post.")) {
             try await $0.deletePost(post: postID)
         } undo: { [self] in
-            if isListed { posts = (posts + [post]).newestFirst }
-            if isOwn { own = (own + [post]).newestFirst }
+            if isListed { feed.posts = (feed.posts + [post]).newestFirst }
+            if isOwn { own.posts = (own.posts + [post]).newestFirst }
             discussions[postID] = discussion
         }
     }
 
     func comments(_ postID: Int64) -> [Comment] { discussions[postID] ?? [] }
     func isSendingComment(_ id: String) -> Bool { sendingComments.contains(id) }
-    func commentCount(_ post: Post) -> Int { commentCounts[post.id] ?? Int(post.comments) }
+    func commentCount(_ post: Post) -> Int { discussions[post.id]?.count ?? Int(post.comments) }
 
     func commentsFailed(_ postID: Int64) -> Bool {
         discussions[postID] == nil && failed.contains(.comments(postID))
@@ -539,15 +567,12 @@ final class SpaceModel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let post = post(postID), post.readable else { return nil }
         let before = discussions[postID]
-        let count = commentCount(post)
         let commentID = UUID().uuidString
         let comment = Comment(
             id: commentID, author: me, text: text,
             createdAtMs: Int64(Date.now.timeIntervalSince1970 * 1000), canDelete: true)
         sendingComments.insert(commentID)
         discussions[postID, default: []].append(comment)
-        commentCounts[postID] = count + 1
-        touch(postID)
         return mutate(.comments(postID), failing: String(localized: "Couldn't post your comment."))
         {
             [self] login in
@@ -563,7 +588,6 @@ final class SpaceModel {
             sendingComments.remove(commentID)
             discussions[postID]?.removeAll { $0.id == commentID }
             if before == nil, comments(postID).isEmpty { discussions[postID] = nil }
-            commentCounts[postID] = count
             giveBack(text, to: .comment(postID: postID))
         }
     }
@@ -571,17 +595,13 @@ final class SpaceModel {
     @discardableResult
     func deleteComment(_ commentID: String, on postID: Int64) -> Task<Bool, Never>? {
         guard let i = discussions[postID]?.firstIndex(where: { $0.id == commentID }),
-            let comment = discussions[postID]?.remove(at: i), let post = post(postID)
+            let comment = discussions[postID]?.remove(at: i)
         else { return nil }
-        let count = commentCount(post)
-        commentCounts[postID] = count - 1
-        touch(postID)
         return mutate(.comments(postID), failing: String(localized: "Couldn't delete the comment."))
         {
             try await $0.deleteComment(post: postID, comment: commentID)
         } undo: { [self] in
             discussions[postID, default: []].insert(comment, at: min(i, comments(postID).count))
-            commentCounts[postID] = count
         }
     }
 
@@ -597,6 +617,7 @@ final class SpaceModel {
 
     func loadMessages(_ friendID: String) async { await load(.messages(friendID)) }
     func hasEarlier(_ friendID: String) -> Bool { earlier[friendID] != nil }
+    func earlierCursor(_ friendID: String) -> String? { earlier[friendID] }
 
     func loadEarlier(_ friendID: String) async {
         let part = Part.messages(friendID)
@@ -611,7 +632,7 @@ final class SpaceModel {
         else { return }
         conversations[friendID] = thread.messages + messages(friendID)
         earlier[friendID] = thread.earlier
-        paged.insert(part)
+        pagedThreads.insert(friendID)
     }
 
     func followMessages(_ friendID: String) async {
@@ -668,44 +689,26 @@ final class SpaceModel {
     func toggleHeart(_ messageID: String, from friendID: String) -> Task<Bool, Never>? {
         guard let message = messages(friendID).first(where: { $0.id == messageID }), !message.mine
         else { return nil }
-        let loved = !message.loved
-        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
-        let nextLast =
-            loved
-            ? LastMessage(text: message.text, mine: true, heart: true, createdAtMs: nowMs)
-            : messages(friendID).last.map {
-                LastMessage(text: $0.text, mine: $0.mine, heart: false, createdAtMs: $0.createdAtMs)
+        let previousLast = last(friendID)
+        return toggle(
+            in: \.wantedHearts, id: messageID, from: message.loved,
+            parts: [.messages(friendID), .people], person: friend(friendID),
+            failing: String(localized: "Couldn't save your heart."),
+            show: { [self] loved in
+                setLoved(messageID, from: friendID, loved)
+                if loved {
+                    let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
+                    setLast(
+                        friendID,
+                        LastMessage(text: message.text, mine: true, heart: true, createdAtMs: nowMs)
+                    )
+                } else {
+                    setLast(friendID, previousLast)
+                }
             }
-        if login != nil {
-            var taps = hearts[friendID] ?? (loved: [:], last: last(friendID), pending: 0)
-            taps.pending += 1
-            taps.loved[messageID] = taps.loved[messageID] ?? message.loved
-            hearts[friendID] = taps
+        ) { login, love in
+            try await login.love(message: messageID, love: love)
         }
-        setLoved(messageID, from: friendID, loved)
-        setLast(friendID, nextLast)
-        return mutate(
-            .messages(friendID), .people, with: friend(friendID),
-            failing: String(localized: "Couldn't save your heart.")
-        ) { [self] in
-            try await $0.love(message: messageID, love: loved)
-            hearts[friendID]?.loved[messageID] = loved
-            hearts[friendID]?.last = nextLast
-            _ = endHeart(friendID)
-        } undo: { [self] in
-            guard let taps = endHeart(friendID) else { return }
-            for (id, value) in taps.loved { setLoved(id, from: friendID, value) }
-            setLast(friendID, taps.last)
-        }
-    }
-
-    private func endHeart(_ friendID: String) -> (
-        loved: [String: Bool], last: LastMessage?, pending: Int
-    )? {
-        hearts[friendID]?.pending -= 1
-        guard let taps = hearts[friendID], taps.pending == 0 else { return nil }
-        hearts[friendID] = nil
-        return taps
     }
 
     private func setLoved(_ messageID: String, from friendID: String, _ loved: Bool) {
@@ -763,23 +766,29 @@ final class SpaceModel {
 
     @discardableResult
     func decline(_ requestID: Int64) -> Task<Bool, Never>? {
-        guard let i = requests.firstIndex(where: { $0.id == requestID }) else { return nil }
-        let request = requests.remove(at: i)
-        return mutate(.people, failing: String(localized: "Couldn't decline the request.")) {
-            try await $0.removeRequest(request: requestID)
-        } undo: { [self] in
-            requests.insert(request, at: min(i, requests.count))
-        }
+        removeRequest(
+            requestID, from: \.requests, failing: String(localized: "Couldn't decline the request.")
+        )
     }
 
     @discardableResult
     func cancel(_ requestID: Int64) -> Task<Bool, Never>? {
-        guard let i = sent.firstIndex(where: { $0.id == requestID }) else { return nil }
-        let request = sent.remove(at: i)
-        return mutate(.people, failing: String(localized: "Couldn't cancel the request.")) {
+        removeRequest(
+            requestID, from: \.sent, failing: String(localized: "Couldn't cancel the request."))
+    }
+
+    private func removeRequest(
+        _ requestID: Int64, from keyPath: ReferenceWritableKeyPath<SpaceModel, [FriendRequest]>,
+        failing message: String
+    ) -> Task<Bool, Never>? {
+        guard let i = self[keyPath: keyPath].firstIndex(where: { $0.id == requestID }) else {
+            return nil
+        }
+        let request = self[keyPath: keyPath].remove(at: i)
+        return mutate(.people, failing: message) {
             try await $0.removeRequest(request: requestID)
         } undo: { [self] in
-            sent.insert(request, at: min(i, sent.count))
+            self[keyPath: keyPath].insert(request, at: min(i, self[keyPath: keyPath].count))
         }
     }
 
@@ -794,9 +803,9 @@ final class SpaceModel {
         guard let i = friends.firstIndex(where: { $0.id == friendID }) else { return nil }
         let message = String(localized: "Couldn't remove \(plainName(friends[i].person)).")
         let entry = friends.remove(at: i)
-        let removed = posts.filter { $0.author.id == friendID }
+        let removed = feed.posts.filter { $0.author.id == friendID }
         let conversation = conversations.removeValue(forKey: friendID)
-        posts.removeAll { $0.author.id == friendID }
+        feed.posts.removeAll { $0.author.id == friendID }
         visits = visits.filter { $0.value.author.id != friendID }
         syncWidget(checksKept: true)
         return mutate(.people, .feed, failing: message) {
@@ -804,7 +813,7 @@ final class SpaceModel {
         } undo: { [self] in
             friends.insert(entry, at: min(i, friends.count))
             conversations[friendID] = conversation
-            posts = (posts + removed).newestFirst
+            feed.posts = (feed.posts + removed).newestFirst
             syncWidget(checksKept: true)
         }
     }
@@ -818,7 +827,6 @@ final class SpaceModel {
     }
 
     func finishWidget() async { await widgetSync.finish() }
-    func finishLink() async { await linkFetch?.value }
     func forgetWidget() { widgetSync.forget() }
 
     func saveWidget(_ ids: Set<String>) {

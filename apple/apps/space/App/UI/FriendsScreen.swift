@@ -1,3 +1,4 @@
+import EnteComponents
 import SwiftUI
 
 struct FriendsScreen: View {
@@ -84,7 +85,7 @@ struct FriendsScreen: View {
             } label: {
                 GlassIcon(symbol: "person.badge.plus")
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .accessibilityLabel("Add a friend")
         }
         .padding(.bottom, Gap.sm)
@@ -104,10 +105,10 @@ struct FriendsScreen: View {
                 }
             }
             HStack(spacing: Gap.md) {
-                SpaceButton(title: "Not now", style: .secondary) {
+                ActionButton(String(localized: "Not now"), variant: .secondary) {
                     withAnimation(.settle) { _ = model.decline(request.id) }
                 }
-                SpaceButton(title: "Accept", symbol: "checkmark") {
+                ActionButton(String(localized: "Accept")) {
                     let person = request.person
                     Haptics.success()
                     withAnimation(.lively) {
@@ -132,7 +133,9 @@ struct FriendsScreen: View {
             Text(verbatim: "@\(request.person.username)")
                 .font(.spaceName).foregroundStyle(Ink.paper).lineLimit(1)
             Spacer(minLength: 0)
-            SpaceButton(title: "Cancel", style: .pill) {
+            ActionButton(
+                String(localized: "Cancel"), variant: .secondary, size: .small, density: .compact
+            ) {
                 Haptics.tap()
                 withAnimation(.settle) { _ = model.cancel(request.id) }
             }
@@ -168,7 +171,7 @@ struct FriendsScreen: View {
                 .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .accessibilityAction(named: Text("Poke")) { poke(person) }
 
             if let latest {
@@ -186,7 +189,7 @@ struct FriendsScreen: View {
                             }
                         }
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel(
                     "Latest photo from \(model.spokenName(person)), \(latest.spokenAge)")
             }
@@ -261,7 +264,7 @@ struct FriendsScreen: View {
                     .strokeBorder(Ink.line, lineWidth: 1)
             }
         }
-        .buttonStyle(.press)
+        .buttonStyle(.plain)
         .padding(.top, Gap.md)
     }
 

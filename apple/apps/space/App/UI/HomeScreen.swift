@@ -1,3 +1,4 @@
+import EnteComponents
 import SwiftUI
 
 struct HomeScreen: View {
@@ -119,7 +120,7 @@ struct HomeScreen: View {
             } label: {
                 Face(person: model.me, size: 42)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .accessibilityLabel("You")
         }
     }
@@ -153,7 +154,7 @@ struct HomeScreen: View {
                         .frame(width: 68)
                         .opacity(selectedPersonID != nil && !selected ? 0.42 : 1)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -168,9 +169,9 @@ struct HomeScreen: View {
                     Text("No photos here yet.")
                         .font(.spaceTitle)
                         .foregroundStyle(Ink.paper)
-                    SpaceButton(title: "Show everyone", style: .pill) {
-                        selectedPersonID = nil
-                    }
+                    ActionButton(
+                        String(localized: "Show everyone"), size: .small, density: .compact
+                    ) { selectedPersonID = nil }
                 } else {
                     Text("No photos yet.")
                         .font(.spaceTitle)
@@ -179,13 +180,11 @@ struct HomeScreen: View {
                         .font(.spaceProse)
                         .foregroundStyle(Ink.dust)
                         .multilineTextAlignment(.center)
-                    SpaceButton(title: "Post a photo", symbol: "plus") {
+                    ActionButton(String(localized: "Post a photo")) {
                         Haptics.tap()
                         ui.composing = true
                     }
-                    SpaceButton(
-                        title: "Add a friend", style: .secondary, symbol: "person.badge.plus"
-                    ) {
+                    ActionButton(String(localized: "Add a friend"), variant: .secondary) {
                         Haptics.tap()
                         ui.adding = true
                     }
@@ -196,10 +195,24 @@ struct HomeScreen: View {
         } else if model.feedFailed {
             LoadFailure(text: "Couldn't load earlier posts.") { await model.loadEarlierPosts() }
                 .frame(maxWidth: .infinity)
-        } else if selectedPersonID == model.me.id && model.hasMoreOwnPosts {
-            SpaceButton(title: "Load earlier", style: .quiet) {
-                Task { await model.loadMoreOwnPosts() }
+        } else if selectedPersonID == model.me.id {
+            if model.hasMoreOwnPosts {
+                ActionButton(
+                    String(localized: "Load earlier"), variant: .link, size: .small,
+                    density: .compact
+                ) { Task { await model.loadMoreOwnPosts() } }
+                .frame(maxWidth: .infinity)
+            } else {
+                Text("That's everything.")
+                    .font(.spaceWhisper)
+                    .foregroundStyle(Ink.faint)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, Gap.sm)
             }
+        } else if selectedPersonID != nil && model.hasMore {
+            ActionButton(
+                String(localized: "Load earlier"), variant: .link, size: .small, density: .compact
+            ) { Task { await model.loadMore() } }
             .frame(maxWidth: .infinity)
         } else if model.hasMore || !model.hasReadFeed {
             ProgressView().tint(Ink.dust).frame(maxWidth: .infinity).padding(.vertical, Gap.md)
@@ -213,7 +226,7 @@ struct HomeScreen: View {
     }
 
     private func isNearEnd(_ post: Post) -> Bool {
-        selectedPersonID == nil && model.posts.suffix(6).contains { $0.id == post.id }
+        selectedPersonID != model.me.id && shown.suffix(6).contains { $0.id == post.id }
     }
 }
 
@@ -311,7 +324,21 @@ private struct WallTile: View {
 
     var body: some View {
         if !post.isShowable {
-            UnavailablePost(author: model.plainName(post.author))
+            VStack(spacing: Gap.sm) {
+                Image(systemName: "eye.slash").font(.title3).foregroundStyle(Ink.faint)
+                Text("This post is unavailable").font(.spaceLabel).foregroundStyle(Ink.dust)
+                Text("\(model.plainName(post.author)) removed it or changed who can see it.")
+                    .font(.spaceWhisper)
+                    .foregroundStyle(Ink.faint)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(Gap.lg)
+            .frame(maxWidth: .infinity, minHeight: 140)
+            .background {
+                RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
+                    .strokeBorder(Ink.faint, style: StrokeStyle(lineWidth: 1.2, dash: [6, 6]))
+            }
+            .accessibilityElement(children: .combine)
         } else {
             let first = post.photos[0]
             ZStack {

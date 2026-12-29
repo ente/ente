@@ -22,10 +22,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -51,19 +49,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,7 +71,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -82,6 +78,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
+import io.ente.components.ActionVariant
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.Load
 import io.ente.space.Pictures
 import io.ente.space.R
@@ -94,32 +96,36 @@ import io.ente.space.isStranger
 import java.io.IOException
 import kotlinx.coroutines.delay
 
-class SpaceHaptics(private val view: View) {
-    fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-
-    fun tap() = view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-
-    fun hold() = view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-
-    fun success() =
-        view.performHapticFeedback(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
-            else HapticFeedbackConstants.CONTEXT_CLICK
-        )
-
-    fun warning() =
-        view.performHapticFeedback(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT
-            else HapticFeedbackConstants.LONG_PRESS
-        )
-
-    fun heart() {
-        tap()
-        view.postDelayed({ success() }, 90)
-    }
+internal fun View.tick() {
+    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 }
 
-val LocalHaptics = staticCompositionLocalOf<SpaceHaptics> { error("SpaceRoot provides haptics") }
+internal fun View.tap() {
+    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+}
+
+internal fun View.hold() {
+    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+}
+
+internal fun View.success() {
+    performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
+        else HapticFeedbackConstants.CONTEXT_CLICK
+    )
+}
+
+internal fun View.warning() {
+    performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT
+        else HapticFeedbackConstants.LONG_PRESS
+    )
+}
+
+internal fun View.heart() {
+    tap()
+    postDelayed({ success() }, 90)
+}
 
 private val pictures: Pictures
     @Composable get() = (LocalContext.current.applicationContext as SpaceApp).pictures
@@ -149,26 +155,15 @@ fun SpacePhoto(
                 role = Role.Image
             }
     Box(modifier.then(spoken).background(Ink.raised).onSizeChanged { box = it }) {
-        if (picture == null) {
-            store.placeholder(id)?.let {
-                Image(
-                    it,
-                    contentDescription = null,
-                    modifier = Modifier.matchParentSize(),
-                    alignment = alignment,
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        } else {
-            picture?.let {
-                Image(
-                    it,
-                    contentDescription = null,
-                    modifier = Modifier.matchParentSize(),
-                    alignment = alignment,
-                    contentScale = ContentScale.Crop,
-                )
-            }
+        val shown = picture ?: store.placeholder(id)
+        shown?.let {
+            Image(
+                it,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                alignment = alignment,
+                contentScale = ContentScale.Crop,
+            )
         }
     }
 }
@@ -178,12 +173,7 @@ fun SpacePhoto(
 fun printAspect(aspect: Float): Float = aspect.coerceIn(0.72f, 1.6f)
 
 @Composable
-fun PersonFace(
-    person: Person,
-    size: Dp,
-    modifier: Modifier = Modifier,
-    ring: Color? = null,
-) {
+fun PersonFace(person: Person, size: Dp, modifier: Modifier = Modifier, ring: Color? = null) {
     Box(modifier, contentAlignment = Alignment.Center) {
         val inset = Modifier.padding(if (ring != null) Gap.xs else 0.dp)
         if (person.avatar.isEmpty()) {
@@ -259,7 +249,9 @@ fun TopBar(
         horizontalArrangement = Arrangement.spacedBy(Gap.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SpaceIconButton(icon, label, onLeave)
+        IconAction(onLeave, kind = IconActionKind.Circular) {
+            Icon(icon, contentDescription = label, Modifier.size(22.dp))
+        }
         middle()
         actions()
     }
@@ -274,93 +266,6 @@ fun RowScope.BarTitle(text: String) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-}
-
-@Composable
-fun SpaceButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    container: Color = Ink.paper,
-    ink: Color = Ink.canvas,
-    icon: ImageVector? = null,
-    busy: Boolean = false,
-) {
-    val fill by animateColorAsState(if (enabled) container else Ink.lifted, label = "buttonFill")
-    val tint = if (enabled) ink else Ink.faint
-    Row(
-        modifier
-            .heightIn(min = 52.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Gap.xl),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
-            Spacer(Modifier.width(Gap.sm))
-        } else if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
-            Spacer(Modifier.width(Gap.sm))
-        }
-        Text(
-            text,
-            style = SpaceType.name,
-            color = tint,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-        )
-    }
-}
-
-@Composable
-fun SpaceIconButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    container: Color = Ink.lifted,
-    tint: Color = Ink.paper,
-) {
-    Box(
-        modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            modifier = Modifier.size(22.dp),
-            tint = if (enabled) tint else Ink.faint,
-        )
-    }
-}
-
-@Composable
-fun TextAction(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tint: Color = Ink.paper,
-) {
-    Box(
-        modifier
-            .heightIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(Ink.lifted)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = Gap.lg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = SpaceType.label, color = tint, maxLines = 1)
-    }
 }
 
 data class SegmentOption<T>(
@@ -379,7 +284,7 @@ fun <T> SegmentedPill(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     Row(
         modifier.clip(CircleShape).background(Ink.lifted).padding(Gap.xs).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(Gap.xs),
@@ -400,7 +305,7 @@ fun <T> SegmentedPill(
                     .background(fill)
                     .selectable(selected = isSelected, role = Role.RadioButton) {
                         if (!isSelected) {
-                            haptics.tick()
+                            view.tick()
                             onSelect(option.value)
                         }
                     }
@@ -435,7 +340,7 @@ fun LikeButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val tint by animateColorAsState(if (liked) Ink.ember else Ink.paper, label = "likeTint")
     val description =
         when {
@@ -447,7 +352,7 @@ fun LikeButton(
         modifier
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) {
-                haptics.tap()
+                view.tap()
                 onToggle()
             }
             .semantics { contentDescription = description }
@@ -564,7 +469,13 @@ fun LoadNote(
     ) {
         if (load == Load.Failed) {
             Text(stringResource(failed), style = SpaceType.label, color = Ink.dust)
-            TextAction(stringResource(R.string.common_try_again), onRetry)
+            ActionButton(
+                stringResource(R.string.common_try_again),
+                onRetry,
+                variant = ActionVariant.Secondary,
+                size = ActionSize.Small,
+                density = ActionDensity.Compact,
+            )
         } else {
             CircularProgressIndicator(Modifier.size(24.dp), color = Ink.dust, strokeWidth = 2.5.dp)
         }
@@ -690,11 +601,8 @@ fun MediaPlayerSurface(
     LaunchedEffect(muted, requestAudioFocus, isVisible) {
         val vol = if (muted) 0f else 1f
         player.setVolume(vol, vol)
-        if (!muted && requestAudioFocus && isVisible) {
-            audio.requestAudioFocus(focus)
-        } else {
-            audio.abandonAudioFocusRequest(focus)
-        }
+        if (!muted && requestAudioFocus && isVisible) audio.requestAudioFocus(focus)
+        else audio.abandonAudioFocusRequest(focus)
     }
     if (activeLoop != null) {
         LaunchedEffect(isPrepared, isVisible, effectKey) {
@@ -729,145 +637,47 @@ fun MediaPlayerSurface(
 
 object SpaceIcons {
     val People: ImageVector by lazy {
-        glyph("People") {
-            moveTo(9f, 4.5f)
-            arcToRelative(3.5f, 3.5f, 0f, true, false, 0f, 7f)
-            arcToRelative(3.5f, 3.5f, 0f, true, false, 0f, -7f)
-            close()
-            moveTo(2f, 19f)
-            curveToRelative(0f, -3.1f, 3.1f, -5f, 7f, -5f)
-            reflectiveCurveToRelative(7f, 1.9f, 7f, 5f)
-            verticalLineToRelative(1f)
-            horizontalLineTo(2f)
-            close()
-            moveTo(17f, 6f)
-            arcToRelative(3f, 3f, 0f, true, false, 0f, 6f)
-            arcToRelative(3f, 3f, 0f, true, false, 0f, -6f)
-            close()
-            moveTo(17.6f, 14.1f)
-            curveToRelative(2.6f, 0.4f, 4.4f, 2f, 4.4f, 4.4f)
-            verticalLineTo(20f)
-            horizontalLineToRelative(-4f)
-            verticalLineToRelative(-1f)
-            curveToRelative(0f, -1.9f, -0.9f, -3.6f, -2.3f, -4.7f)
-            close()
-        }
-    }
-
-    val AddPerson: ImageVector by lazy {
-        glyph("AddPerson") {
-            moveTo(9f, 4.5f)
-            arcToRelative(3.5f, 3.5f, 0f, true, false, 0f, 7f)
-            arcToRelative(3.5f, 3.5f, 0f, true, false, 0f, -7f)
-            close()
-            moveTo(2f, 19f)
-            curveToRelative(0f, -3.1f, 3.1f, -5f, 7f, -5f)
-            reflectiveCurveToRelative(7f, 1.9f, 7f, 5f)
-            verticalLineToRelative(1f)
-            horizontalLineTo(2f)
-            close()
-            moveTo(18f, 6f)
-            horizontalLineToRelative(2f)
-            verticalLineToRelative(3f)
-            horizontalLineToRelative(3f)
-            verticalLineToRelative(2f)
-            horizontalLineToRelative(-3f)
-            verticalLineToRelative(3f)
-            horizontalLineToRelative(-2f)
-            verticalLineToRelative(-3f)
-            horizontalLineToRelative(-3f)
-            verticalLineToRelative(-2f)
-            horizontalLineToRelative(3f)
-            close()
-        }
-    }
-
-    val SoundOn: ImageVector by lazy {
-        glyph("SoundOn") {
-            speaker()
-            moveTo(16f, 8f)
-            curveToRelative(1.7f, 0.8f, 2.8f, 2.3f, 2.8f, 4f)
-            reflectiveCurveToRelative(-1.1f, 3.2f, -2.8f, 4f)
-            close()
-        }
-    }
-
-    val SoundOff: ImageVector by lazy {
-        glyph("SoundOff") {
-            speaker()
-            moveTo(15.5f, 10f)
-            lineToRelative(1f, -1f)
-            lineToRelative(2f, 2f)
-            lineToRelative(2f, -2f)
-            lineToRelative(1f, 1f)
-            lineToRelative(-2f, 2f)
-            lineToRelative(2f, 2f)
-            lineToRelative(-1f, 1f)
-            lineToRelative(-2f, -2f)
-            lineToRelative(-2f, 2f)
-            lineToRelative(-1f, -1f)
-            lineToRelative(2f, -2f)
-            close()
-        }
-    }
-
-    val Widgets: ImageVector by lazy {
-        glyph("Widgets") {
-            tile(3f, 3f, 8f, 2.2f)
-            tile(13f, 3f, 8f, 2.2f)
-            tile(3f, 13f, 8f, 2.2f)
-            tile(13f, 13f, 8f, 2.2f)
-        }
-    }
-
-    val Album: ImageVector by lazy {
-        glyph("Album") {
-            tile(3f, 7f, 14f, 3f)
-            moveTo(8f, 3f)
-            horizontalLineToRelative(10f)
-            arcToRelative(3f, 3f, 0f, false, true, 3f, 3f)
-            verticalLineToRelative(10f)
-            arcToRelative(1f, 1f, 0f, false, true, -2f, 0f)
-            verticalLineTo(6f)
-            arcToRelative(1f, 1f, 0f, false, false, -1f, -1f)
-            horizontalLineTo(8f)
-            arcToRelative(1f, 1f, 0f, false, true, 0f, -2f)
-            close()
-        }
-    }
-}
-
-private fun glyph(name: String, block: PathBuilder.() -> Unit): ImageVector =
-    ImageVector.Builder(
-            name = name,
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
+        glyph(
+            "People",
+            "M9,4.5a3.5,3.5 0 1,0 0,7a3.5,3.5 0 1,0 0,-7Z M2,19c0,-3.1 3.1,-5 7,-5s7,1.9 7,5v1H2Z " +
+                "M17,6a3,3 0 1,0 0,6a3,3 0 1,0 0,-6Z M17.6,14.1c2.6,0.4 4.4,2 4.4,4.4V20h-4v-1c0,-1.9 -0.9,-3.6 -2.3,-4.7Z",
         )
-        .apply { path(fill = SolidColor(Color.Black), pathBuilder = block) }
+    }
+    val AddPerson: ImageVector by lazy {
+        glyph(
+            "AddPerson",
+            "M9,4.5a3.5,3.5 0 1,0 0,7a3.5,3.5 0 1,0 0,-7Z M2,19c0,-3.1 3.1,-5 7,-5s7,1.9 7,5v1H2Z " +
+                "M18,6h2v3h3v2h-3v3h-2v-3h-3v-2h3Z",
+        )
+    }
+    val SoundOn: ImageVector by lazy {
+        glyph("SoundOn", "M3,9h4l6,-5v16l-6,-5H3Z M16,8c1.7,0.8 2.8,2.3 2.8,4s-1.1,3.2 -2.8,4Z")
+    }
+    val SoundOff: ImageVector by lazy {
+        glyph(
+            "SoundOff",
+            "M3,9h4l6,-5v16l-6,-5H3Z M15.5,10l1,-1l2,2l2,-2l1,1l-2,2l2,2l-1,1l-2,-2l-2,2l-1,-1l2,-2Z",
+        )
+    }
+    val Widgets: ImageVector by lazy {
+        glyph(
+            "Widgets",
+            "M5.2,3h3.6a2.2,2.2 0 0,1 2.2,2.2v3.6a2.2,2.2 0 0,1 -2.2,2.2H5.2a2.2,2.2 0 0,1 -2.2,-2.2V5.2a2.2,2.2 0 0,1 2.2,-2.2Z " +
+                "M15.2,3h3.6a2.2,2.2 0 0,1 2.2,2.2v3.6a2.2,2.2 0 0,1 -2.2,2.2h-3.6a2.2,2.2 0 0,1 -2.2,-2.2V5.2a2.2,2.2 0 0,1 2.2,-2.2Z " +
+                "M5.2,13h3.6a2.2,2.2 0 0,1 2.2,2.2v3.6a2.2,2.2 0 0,1 -2.2,2.2H5.2a2.2,2.2 0 0,1 -2.2,-2.2v-3.6a2.2,2.2 0 0,1 2.2,-2.2Z " +
+                "M15.2,13h3.6a2.2,2.2 0 0,1 2.2,2.2v3.6a2.2,2.2 0 0,1 -2.2,2.2h-3.6a2.2,2.2 0 0,1 -2.2,-2.2v-3.6a2.2,2.2 0 0,1 2.2,-2.2Z",
+        )
+    }
+    val Album: ImageVector by lazy {
+        glyph(
+            "Album",
+            "M6,7h8a3,3 0 0,1 3,3v8a3,3 0 0,1 -3,3H6a3,3 0 0,1 -3,-3v-8a3,3 0 0,1 3,-3Z " +
+                "M8,3h10a3,3 0 0,1 3,3v10a1,1 0 0,1 -2,0V6a1,1 0 0,0 -1,-1H8a1,1 0 0,1 0,-2Z",
+        )
+    }
+}
+
+private fun glyph(name: String, pathData: String): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.Black))
         .build()
-
-private fun PathBuilder.speaker() {
-    moveTo(3f, 9f)
-    horizontalLineToRelative(4f)
-    lineToRelative(6f, -5f)
-    verticalLineToRelative(16f)
-    lineToRelative(-6f, -5f)
-    horizontalLineToRelative(-4f)
-    close()
-}
-
-private fun PathBuilder.tile(x: Float, y: Float, side: Float, r: Float) {
-    val edge = side - 2 * r
-    moveTo(x + r, y)
-    horizontalLineToRelative(edge)
-    arcToRelative(r, r, 0f, false, true, r, r)
-    verticalLineToRelative(edge)
-    arcToRelative(r, r, 0f, false, true, -r, r)
-    horizontalLineToRelative(-edge)
-    arcToRelative(r, r, 0f, false, true, -r, -r)
-    verticalLineToRelative(-edge)
-    arcToRelative(r, r, 0f, false, true, r, -r)
-    close()
-}

@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -45,6 +45,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
+import io.ente.components.ActionVariant
+import io.ente.components.IconAction
+import io.ente.components.IconActionKind
 import io.ente.space.R
 import io.ente.space.SpaceModel
 import io.ente.space.bindings.Friend
@@ -55,7 +61,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun FriendsScreen(model: SpaceModel) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     var joined by remember { mutableStateOf(emptySet<String>()) }
     var fresh by remember { mutableStateOf(emptySet<String>()) }
     val friends =
@@ -105,11 +111,13 @@ fun FriendsScreen(model: SpaceModel) {
                     )
                     Text(summary, style = SpaceType.label, color = Ink.dust)
                 }
-                SpaceIconButton(
-                    SpaceIcons.AddPerson,
-                    stringResource(R.string.add_friend),
-                    onClick = { nav.addingFriend = true },
-                )
+                IconAction({ nav.addingFriend = true }, kind = IconActionKind.Circular) {
+                    Icon(
+                        SpaceIcons.AddPerson,
+                        contentDescription = stringResource(R.string.add_friend),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
 
@@ -117,7 +125,7 @@ fun FriendsScreen(model: SpaceModel) {
             RequestCard(
                 request,
                 onAccept = {
-                    haptics.success()
+                    view.success()
                     joined = joined + request.person.id
                     fresh = fresh + request.person.id
                     model.accept(request)
@@ -140,11 +148,10 @@ fun FriendsScreen(model: SpaceModel) {
                         color = Ink.dust,
                         textAlign = TextAlign.Center,
                     )
-                    SpaceButton(
+                    ActionButton(
                         stringResource(R.string.add_friend),
                         onClick = { nav.addingFriend = true },
                         modifier = Modifier.padding(top = Gap.md),
-                        icon = SpaceIcons.AddPerson,
                     )
                 }
             }
@@ -156,7 +163,7 @@ fun FriendsScreen(model: SpaceModel) {
                 entry,
                 welcomed = entry.person.id in fresh,
                 onPoke = {
-                    haptics.success()
+                    view.success()
                     model.poke(entry.person.id)
                     nav.say(
                         R.string.common_you_poked,
@@ -197,10 +204,12 @@ fun FriendsScreen(model: SpaceModel) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                TextAction(
+                ActionButton(
                     stringResource(R.string.friends_cancel),
                     { model.cancelRequest(request) },
-                    tint = Ink.dust,
+                    variant = ActionVariant.Secondary,
+                    size = ActionSize.Small,
+                    density = ActionDensity.Compact,
                 )
             }
         }
@@ -253,20 +262,13 @@ private fun RequestCard(request: FriendRequest, onAccept: () -> Unit, onDecline:
             color = Ink.dust,
         )
         Row(Modifier.padding(top = Gap.lg), horizontalArrangement = Arrangement.spacedBy(Gap.md)) {
-            SpaceButton(
+            ActionButton(
                 stringResource(R.string.friends_decline),
                 onDecline,
                 Modifier.weight(1f),
-                container = Ink.lifted,
-                ink = Ink.paper,
+                variant = ActionVariant.Secondary,
             )
-            SpaceButton(
-                stringResource(R.string.friends_accept),
-                onAccept,
-                Modifier.weight(1f),
-                container = Ink.leaf,
-                icon = Icons.Rounded.Check,
-            )
+            ActionButton(stringResource(R.string.friends_accept), onAccept, Modifier.weight(1f))
         }
     }
 }
@@ -320,7 +322,7 @@ private fun WidgetCard(model: SpaceModel) {
 @Composable
 private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPoke: () -> Unit) {
     val nav = LocalSpaceNav.current
-    val haptics = LocalHaptics.current
+    val view = LocalView.current
     val person = entry.person
     val last = entry.last
     val text = last?.text.orEmpty()
@@ -349,7 +351,7 @@ private fun FriendRow(model: SpaceModel, entry: Friend, welcomed: Boolean, onPok
                 onLongClickLabel = pokeLabel,
                 onClick = { nav.openChat(person.id) },
                 onLongClick = {
-                    haptics.hold()
+                    view.hold()
                     onPoke()
                 },
             )

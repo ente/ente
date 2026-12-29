@@ -77,7 +77,7 @@ struct AccountRoot: View {
                 title: "Sign in again",
                 note: Text(
                     "Your sign-in ended. Sign in as \(login.email) to pick up where you left off."),
-                actionTitle: "Sign in again",
+                actionTitle: String(localized: "Sign in again"),
                 action: runtime.signInAgain,
                 endsSessions: false,
                 logOut: { Task { await runtime.logOut() } })
@@ -85,7 +85,7 @@ struct AccountRoot: View {
             NoticePage(
                 title: "That didn't work",
                 note: Text(failure.message),
-                actionTitle: "Try again",
+                actionTitle: String(localized: "Try again"),
                 action: { Task { await failure.retry() } },
                 logOut: runtime.hasSavedLogin ? { Task { await runtime.logOut() } } : nil)
         }
@@ -198,7 +198,7 @@ struct SpaceShell: View {
                 } else {
                     NoticePage(
                         title: "Couldn't reach your space.",
-                        actionTitle: "Try again",
+                        actionTitle: String(localized: "Try again"),
                         action: { Task { try? await model.refresh() } },
                         logOut: { Task { await runtime.logOut() } })
                 }
@@ -287,9 +287,25 @@ struct ToastLayer: View {
                 if let friendID = toast.chatFriendID { ui.openChat(friendID) }
                 withAnimation(.settle) { ui.toast = nil }
             } label: {
-                SpaceToastView(toast: toast)
+                HStack(spacing: Gap.sm) {
+                    Image(systemName: toast.symbol)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(toast.tint)
+                    Text(toast.text).font(.spaceLabel).foregroundStyle(Ink.paper).lineLimit(2)
+                    if toast.chatFriendID != nil {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Ink.dust)
+                    }
+                }
+                .padding(.horizontal, Gap.lg).padding(.vertical, Gap.md)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay { Capsule().strokeBorder(toast.tint.edge, lineWidth: 1) }
+                .shadow(color: Ink.scrim, radius: 16, y: 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(toast.text)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .padding(.top, Gap.sm)
             .padding(.horizontal, SpaceMetrics.margin)
             .transition(.move(edge: .top).combined(with: .opacity))
@@ -329,7 +345,7 @@ private struct SpaceBar: View {
                     .frame(width: 56, height: 44)
                     .background(Ink.paper, in: Capsule())
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .accessibilityLabel("New post")
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -359,10 +375,14 @@ private struct YouSheet: View {
                             Ink.dust)
                     }
                     Spacer(minLength: 0)
-                    SpaceButton(title: "Edit", style: .pill, enabled: runtime.hasProfile) {
+                    ActionButton(
+                        String(localized: "Edit"), variant: .secondary, size: .small,
+                        density: .compact
+                    ) {
                         Haptics.tap()
                         editing = true
                     }
+                    .disabled(!runtime.hasProfile)
                 }
 
                 if !mine.isEmpty {
@@ -379,7 +399,7 @@ private struct YouSheet: View {
                                             RoundedRectangle(
                                                 cornerRadius: Corner.md, style: .continuous))
                                 }
-                                .buttonStyle(.press)
+                                .buttonStyle(.plain)
                                 .accessibilityLabel("Your post from \(post.spokenAge)")
                                 .task(id: model.hasMoreOwnPosts) {
                                     if mine.suffix(6).contains(where: { $0.id == post.id }) {
@@ -412,10 +432,12 @@ private struct YouSheet: View {
                         Ink.lifted,
                         in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
 
-                SpaceButton(title: "Log out", style: .quiet) { leaving = true }
-                    .frame(maxWidth: .infinity)
+                ActionButton(
+                    String(localized: "Log out"), variant: .link, size: .small, density: .compact
+                ) { leaving = true }
+                .frame(maxWidth: .infinity)
             }
         }
         .sheet(isPresented: $editing) {

@@ -1,3 +1,4 @@
+import EnteComponents
 import SwiftUI
 
 struct WelcomeScreen: View {
@@ -19,8 +20,8 @@ struct WelcomeScreen: View {
                 .font(.spaceName)
                 .foregroundStyle(Ink.dust)
             Spacer()
-            SpaceButton(title: "Create your Space", action: onCreate)
-            SpaceButton(title: "Log in", style: .secondary, action: onSignIn)
+            ActionButton(String(localized: "Create your Space"), action: onCreate)
+            ActionButton(String(localized: "Log in"), variant: .secondary, action: onSignIn)
         }
         .multilineTextAlignment(.center)
         .padding(SpaceMetrics.margin)
@@ -45,14 +46,14 @@ struct WaitingScreen: View {
 struct NoticePage: View {
     let title: LocalizedStringKey
     var note: Text?
-    let actionTitle: LocalizedStringKey
+    let actionTitle: String
     let action: () -> Void
     var endsSessions = true
     var logOut: (() -> Void)?
     @State private var leaving = false
 
     var body: some View {
-        VStack(spacing: Gap.xs) {
+        VStack(spacing: Gap.sm) {
             Spacer()
             VStack(spacing: Gap.md) {
                 Text(title).font(.spaceHero).foregroundStyle(Ink.paper)
@@ -61,12 +62,14 @@ struct NoticePage: View {
             }
             .multilineTextAlignment(.center)
             Spacer()
-            SpaceButton(title: actionTitle) {
+            ActionButton(actionTitle) {
                 Haptics.tap()
                 action()
             }
             if logOut != nil {
-                SpaceButton(title: "Log out", style: .quiet) { leaving = true }
+                ActionButton(
+                    String(localized: "Log out"), variant: .link, size: .small, density: .compact
+                ) { leaving = true }
             }
         }
         .frame(maxWidth: .infinity)

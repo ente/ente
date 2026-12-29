@@ -82,7 +82,7 @@ struct PostDetail: View {
             } label: {
                 GlassIcon(symbol: "chevron.down")
             }
-            .buttonStyle(.press)
+            .buttonStyle(.plain)
             .accessibilityLabel("Close")
 
             if !immersed {
@@ -161,7 +161,7 @@ struct PostDetail: View {
                                     ? "speaker.slash.fill" : "speaker.wave.2.fill",
                                 size: 36)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                         .accessibilityLabel(video.isMuted ? "Turn sound on" : "Turn sound off")
                         .padding(Gap.md)
                     }
@@ -177,7 +177,7 @@ struct PostDetail: View {
                 } label: {
                     GlassIcon(symbol: "play.fill", size: 64)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Play")
             }
         }
@@ -206,7 +206,7 @@ struct PostDetail: View {
                         } label: {
                             PrivateReceipt(name: model.plainName(post.author), text: text)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.plain)
                     }
                 }
                 Rectangle().fill(Ink.line).frame(height: 1)
