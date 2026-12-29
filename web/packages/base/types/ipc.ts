@@ -50,6 +50,8 @@ export interface Electron {
     setLastShownChangelogVersion: (version: number) => Promise<void>;
     isAutoLaunchEnabled: () => Promise<boolean>;
     toggleAutoLaunch: () => Promise<void>;
+    isLinuxHardwareVideoDecodingEnabled: () => Promise<boolean>;
+    setLinuxHardwareVideoDecodingEnabled: (enabled: boolean) => Promise<void>;
     getNativeDeviceLockCapability: () => Promise<NativeDeviceLockCapability>;
     promptDeviceLock: (reason: string) => Promise<boolean>;
 

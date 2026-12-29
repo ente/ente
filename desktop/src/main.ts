@@ -53,8 +53,12 @@ const main = () => {
 
     registerPrivilegedSchemes();
 
-    // VA-API video decoding can fail on Linux and leave videos blank.
-    if (process.platform === "linux") {
+    // VA-API video decoding can fail on Linux and leave videos blank, so it is
+    // opt-in there (Preferences > Advanced).
+    if (
+        process.platform === "linux" &&
+        !userPreferences.get("linuxHardwareVideoDecoding")
+    ) {
         app.commandLine.appendSwitch("disable-accelerated-video-decode");
     }
 

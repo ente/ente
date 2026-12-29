@@ -1026,6 +1026,8 @@
     "language": "Language",
     "select_language": "Select language",
     "advanced": "Advanced",
+    "hardware_video_decoding": "Hardware video decoding",
+    "hardware_video_decoding_description": "Turn off if videos stay blank. Restart Ente to apply.",
     "export_directory_does_not_exist": "Invalid export directory",
     "export_directory_does_not_exist_message": "<p>The export directory you have selected does not exist.</p><p>Please select a valid directory.</p>",
     "storage_unit": {

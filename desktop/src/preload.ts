@@ -76,6 +76,12 @@ const isAutoLaunchEnabled = () => ipcRenderer.invoke("isAutoLaunchEnabled");
 
 const toggleAutoLaunch = () => ipcRenderer.invoke("toggleAutoLaunch");
 
+const isLinuxHardwareVideoDecodingEnabled = () =>
+    ipcRenderer.invoke("isLinuxHardwareVideoDecodingEnabled");
+
+const setLinuxHardwareVideoDecodingEnabled = (enabled: boolean) =>
+    ipcRenderer.invoke("setLinuxHardwareVideoDecodingEnabled", enabled);
+
 const getNativeDeviceLockCapability = (): Promise<NativeDeviceLockCapability> =>
     ipcRenderer.invoke("getNativeDeviceLockCapability");
 
@@ -296,6 +302,8 @@ contextBridge.exposeInMainWorld("electron", {
     setLastShownChangelogVersion,
     isAutoLaunchEnabled,
     toggleAutoLaunch,
+    isLinuxHardwareVideoDecodingEnabled,
+    setLinuxHardwareVideoDecodingEnabled,
     getNativeDeviceLockCapability,
     promptDeviceLock,
     onMainWindowFocus,

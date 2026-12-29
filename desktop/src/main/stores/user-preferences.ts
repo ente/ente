@@ -3,6 +3,7 @@ import type { ThemeMode } from "../../types/ipc";
 
 interface UserPreferences {
     hideDockIcon?: boolean;
+    linuxHardwareVideoDecoding?: boolean;
     skipAppVersion?: string;
     muteUpdateNotificationVersion?: string;
     lastShownChangelogVersion?: number;
@@ -13,6 +14,7 @@ interface UserPreferences {
 
 const userPreferencesSchema: Schema<UserPreferences> = {
     hideDockIcon: { type: "boolean" },
+    linuxHardwareVideoDecoding: { type: "boolean" },
     skipAppVersion: { type: "string" },
     muteUpdateNotificationVersion: { type: "string" },
     lastShownChangelogVersion: { type: "number" },

@@ -687,7 +687,18 @@ const AdvancedSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
     const { cfUploadProxyDisabled } = useSettingsSnapshot();
     const [isAutoLaunchEnabled, setIsAutoLaunchEnabled] = useState(false);
 
+    const [isHWDecodingEnabled, setIsHWDecodingEnabled] = useState(false);
+
     const electron = globalThis.electron;
+    const isLinuxDesktop = !!electron && navigator.platform.startsWith("Linux");
+
+    useEffect(() => {
+        if (isLinuxDesktop) {
+            void electron
+                .isLinuxHardwareVideoDecodingEnabled()
+                .then(setIsHWDecodingEnabled);
+        }
+    }, [electron, isLinuxDesktop]);
 
     const refreshAutoLaunchEnabled = useCallback(async () => {
         return electron
@@ -710,6 +721,11 @@ const AdvancedSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
 
     const toggleAutoLaunch = () =>
         void electron?.toggleAutoLaunch().then(refreshAutoLaunchEnabled);
+
+    const toggleHWDecoding = () =>
+        void electron
+            ?.setLinuxHardwareVideoDecodingEnabled(!isHWDecodingEnabled)
+            .then(() => setIsHWDecodingEnabled(!isHWDecodingEnabled));
 
     return (
         <TitledNestedSidebarDrawer
@@ -754,6 +770,37 @@ const AdvancedSettings: React.FC<NestedSidebarDrawerVisibilityProps> = ({
                             />
                         }
                     />
+                )}
+                {isLinuxDesktop && (
+                    <Stack>
+                        <RowCard
+                            title={t("hardware_video_decoding")}
+                            endIcon={
+                                <EnteSwitch
+                                    checked={isHWDecodingEnabled}
+                                    onChange={toggleHWDecoding}
+                                    slotProps={{
+                                        input: {
+                                            "aria-label": t(
+                                                "hardware_video_decoding",
+                                            ),
+                                        },
+                                    }}
+                                />
+                            }
+                        />
+                        <Typography
+                            variant="small"
+                            sx={{
+                                color: "text.faint",
+                                pl: 2,
+                                pr: 1,
+                                py: "6px",
+                            }}
+                        >
+                            {t("hardware_video_decoding_description")}
+                        </Typography>
+                    </Stack>
                 )}
             </Stack>
         </TitledNestedSidebarDrawer>

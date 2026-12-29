@@ -177,6 +177,14 @@ export const attachIPCHandlers = () => {
 
     handle("toggleAutoLaunch", () => autoLauncher.toggleAutoLaunch());
 
+    handle("isLinuxHardwareVideoDecodingEnabled", () =>
+        Boolean(userPreferences.get("linuxHardwareVideoDecoding")),
+    );
+
+    handle("setLinuxHardwareVideoDecodingEnabled", (_, enabled: unknown) => {
+        userPreferences.set("linuxHardwareVideoDecoding", enabled === true);
+    });
+
     handle("getNativeDeviceLockCapability", () =>
         getNativeDeviceLockCapability(),
     );
