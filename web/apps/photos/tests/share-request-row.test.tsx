@@ -46,6 +46,7 @@ vi.mock("@mui/material", async (original) => ({
 const share = {
     collectionID: 7,
     albumName: "2025 <3 Paris<br/></strong>",
+    isFavorites: false,
     invitedBy: { id: 2, email: "ivy@example.org" },
 };
 const onResponded = vi.fn();

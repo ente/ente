@@ -24,7 +24,6 @@ import {
     isArchivedCollection,
     isDefaultHiddenCollection,
     isHiddenCollection,
-    sharedFavoritesName,
     type PendingCollectionShare,
 } from "ente-new/photos/services/collection";
 import {
@@ -322,7 +321,16 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
                 ...state,
                 collections,
                 pendingShares: (
-                    action.pendingShares ?? state.pendingShares
+                    action.pendingShares?.map((share) =>
+                        share.isFavorites
+                            ? {
+                                  ...share,
+                                  albumName: sharedFavoritesName(
+                                      share.ownerEmail,
+                                  ),
+                              }
+                            : share,
+                    ) ?? state.pendingShares
                 ).filter(
                     (share) => !collectionNameByID.has(share.collectionID),
                 ),
@@ -579,6 +587,13 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
 
 export const useGalleryReducer = () =>
     useReducer(galleryReducer, initialGalleryState);
+
+const sharedFavoritesName = (ownerEmail?: string) => {
+    const initial = ownerEmail?.at(0)?.toUpperCase();
+    return initial
+        ? t("person_favorites", { name: initial })
+        : t("shared_favorites");
+};
 
 const deriveCollectionFiles = (
     lastSyncedCollectionFiles: GalleryState["lastSyncedCollectionFiles"],

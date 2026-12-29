@@ -64,6 +64,13 @@ const invitation = {
     inviterID: invitedBy.id,
     inviterEmail: invitedBy.email,
 };
+const pending = {
+    collectionID: album.id,
+    albumName: album.name,
+    isFavorites: false,
+    ownerEmail: album.owner.email,
+    invitedBy,
+};
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(async () => {
@@ -100,8 +107,8 @@ test("an empty collection diff can include separate invitations from one sender"
     expect(await pullCollections(true)).toEqual({
         collections: [],
         pendingShares: [
-            { collectionID: 10, albumName: "Maple", invitedBy },
-            { collectionID: 11, albumName: "Cedar", invitedBy },
+            pending,
+            { ...pending, collectionID: 11, albumName: "Cedar" },
         ],
     });
     expect(apiURL).toHaveBeenCalledExactlyOnceWith("/collections/v2", {
@@ -134,9 +141,13 @@ test("shared Favorites use the owner's initial, not the inviting admin's", async
         }),
     );
 
-    expect((await pullCollections(true)).pendingShares).toEqual([
-        { collectionID: 10, albumName: "O's favorites", invitedBy },
-        { collectionID: 11, albumName: "shared_favorites", invitedBy },
+    const state = galleryReducer(
+        { ...initialGalleryState, user: { id: 1 } as LocalUser },
+        { type: "setCollections", ...(await pullCollections(true)) },
+    );
+    expect(state.pendingShares.map((share) => share.albumName)).toEqual([
+        "O's favorites",
+        "shared_favorites",
     ]);
 });
 
@@ -204,8 +215,8 @@ test("a removal keeps its invitation while an accepted album drops it", async ()
 });
 
 test("an older pull cannot restore an answered invitation", async () => {
-    const maple = { collectionID: 10, albumName: "Maple", invitedBy };
-    const cedar = { collectionID: 11, albumName: "Cedar", invitedBy };
+    const maple = pending;
+    const cedar = { ...pending, collectionID: 11, albumName: "Cedar" };
     const response = Promise.withResolvers<Response>();
     fetchMock.mockReturnValueOnce(response.promise);
     const pull = pullCollections(true);

@@ -44,7 +44,6 @@ import {
     type Session,
 } from "ente-photos-wasm";
 import { batch, splitByPredicate } from "ente-utils/array";
-import { t } from "i18next";
 import { z } from "zod";
 import { batched, type UpdateMagicMetadataRequest } from "./file";
 import {
@@ -248,6 +247,8 @@ const CollectionsResponse = z.object({
 export interface PendingCollectionShare {
     collectionID: number;
     albumName: string;
+    isFavorites: boolean;
+    ownerEmail?: string;
     invitedBy: { id: number; email: string };
 }
 
@@ -328,9 +329,9 @@ const decryptPendingShares = async (shares: unknown[]) => {
             const album = await decryptPendingShare(collectionSession(), share);
             pending.push({
                 collectionID: album.collectionID,
-                albumName: album.isFavorites
-                    ? sharedFavoritesName(album.ownerEmail)
-                    : album.albumName,
+                albumName: album.albumName,
+                isFavorites: album.isFavorites,
+                ownerEmail: album.ownerEmail,
                 invitedBy: { id: album.inviterID, email: album.inviterEmail },
             });
         } catch (e) {
@@ -466,13 +467,6 @@ export const collectionUserFacingName = (collection: Collection) =>
     isDefaultHiddenCollection(collection)
         ? defaultHiddenCollectionUserFacingName
         : collection.name;
-
-export const sharedFavoritesName = (ownerEmail?: string) => {
-    const initial = ownerEmail?.at(0)?.toUpperCase();
-    return initial
-        ? t("person_favorites", { name: initial })
-        : t("shared_favorites");
-};
 
 interface CollectionFileItem {
     id: number;
