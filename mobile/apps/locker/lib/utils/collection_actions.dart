@@ -541,7 +541,8 @@ class CollectionActions {
         );
       }
       return false;
-    } else if (email.trim() == Configuration.instance.getEmail()) {
+    } else if (email.trim().toLowerCase() ==
+        Configuration.instance.getEmail()) {
       if (context != null && context.mounted) {
         await showBottomSheetComponent(
           context: context,

@@ -186,9 +186,9 @@ Slideshows show photos and Live Photos. Videos are not included.
 
 Yes, for photos that are already on your device. Ente needs an internet connection to download any photos stored only in Ente.
 
-### Can I start a slideshow from On device albums or Gallery mode? {#album-slideshow-gallery-mode}
+### Can I start a slideshow from On device albums? {#album-slideshow-gallery-mode}
 
-Yes. Open an **On device** album and tap the play button on the album cover. If you have scrolled down, tap the three dots in the top-right corner and select **Slideshow** instead. Because this works with device albums, you can also use it while browsing without an account in [Gallery mode](/photos/faq/gallery-mode).
+Yes. Open an **On device** album and tap the play button on the album cover. If you have scrolled down, tap the three dots in the top-right corner and select **Slideshow** instead.
 
 ### How do I view only my starred or Favorite photos? {#view-favorites}
 

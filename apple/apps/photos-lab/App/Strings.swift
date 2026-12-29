@@ -16,10 +16,32 @@ enum Strings {
     static let addAccount = "Add account"
     static let chooseAccount = "Choose an account"
     static func moreOptions(_ email: String) -> String { "More options for \(email)" }
-    static let emptyLibrary = "Your library is empty"
-    static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
     static func switchTo(_ email: String) -> String { "Switch to \(email)" }
     static func logInAgainAs(_ email: String) -> String { "Log in again as \(email)" }
+
+    static let openSettings = "Open Settings"
+    static let askTitle = "See the photos on this iPhone"
+    static let askMessage = "Browse your library without uploading it to Ente."
+    static let accessOffTitle = "Photo access is off"
+    static let accessOffMessage = "Turn it on in Settings to see the photos on this iPhone."
+    static let restrictedMessage = "Photo access is restricted on this iPhone."
+    static let nothingSelectedTitle = "No photos selected"
+    static let noPhotosTitle = "No photos yet"
+    static let noPhotosMessage = "Photos you take or save on this iPhone show up here."
+    static let galleryFailedTitle = "Couldn't load your photos"
+    static let selectPhotos = "Select photos"
+    static let showingSelected = "Showing selected photos"
+    static let gridSize = "Grid size"
+    static let largeTiles = "Large"
+    static let mediumTiles = "Medium"
+    static let smallTiles = "Small"
+    static let photo = "Photo"
+    static let video = "Video"
+    static let playVideo = "Play video"
+    static let previousPhoto = "Previous"
+    static let nextPhoto = "Next"
+    static let unavailable = "Preview unavailable"
+    static let cloudUnavailable = "Connect to the internet to load this item from iCloud."
 
     static let appearance = "Appearance"
     static let systemTheme = "System"

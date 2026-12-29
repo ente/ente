@@ -1107,7 +1107,7 @@ func main() {
 	spaceModule.UserTokens = userController
 	spaceHandlers := spaceapi.NewHandlers(spaceModule)
 	spacePrivateAPI := server.Group("/")
-	spacePrivateAPI.Use(spaceHandlers.RequireSpaceBrowserSession(authMiddleware.TokenAuthMiddleware(nil)), rateLimiter.APIRateLimitForUserMiddleware(urlSanitizer))
+	spacePrivateAPI.Use(spaceHandlers.RequireSpaceAuth(authMiddleware.TokenAuthMiddleware(nil)), rateLimiter.APIRateLimitForUserMiddleware(urlSanitizer))
 
 	storageAPI.POST("/user-entity/key", userEntityHandler.CreateKey)
 	privateAPI.POST("/user-entity/key/ensure", userEntityHandler.EnsureKey)
