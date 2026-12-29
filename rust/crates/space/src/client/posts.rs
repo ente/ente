@@ -393,6 +393,16 @@ impl AccountSpaceCtx {
         })
     }
 
+    pub(super) async fn open_single_post_photos(
+        &self,
+        post: PostResponse,
+        viewer_space_id: Option<&str>,
+    ) -> Result<Vec<crate::models::PostPhoto>> {
+        self.forget_outdated_friend_shares(std::slice::from_ref(&post))?;
+        let post = self.open_post(post, viewer_space_id).await?;
+        Ok(post.content?.photos)
+    }
+
     fn forget_outdated_friend_shares(&self, posts: &[PostResponse]) -> Result<()> {
         let mut shares = cache_lock(&self.friend_shares_cache, "friend shares")?;
         let is_outdated = |share: &DecryptedFriendShare| {

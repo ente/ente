@@ -288,6 +288,7 @@ async fn share(museum: &Museum) -> TestResult {
     assert_eq!(fs::read(saved)?, bytes);
 
     b.like(a_id.clone(), post.id, true).await?;
+    assert!(b.cached_feed().unwrap()[0].liked);
     assert_eq!(a.post(a_id.clone(), post.id).await?.likes, 1);
     b.add_comment(a_id.clone(), post.id, "comment".into(), "Where?".into())
         .await?;

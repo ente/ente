@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs::File,
     io::{Read, Seek},
 };
@@ -122,21 +123,13 @@ impl SpaceSession {
         };
         let page = self.call(self.ctx().list_feed(&own, cursor, None)).await?;
         let seen = self.newest_seen();
-        let mut posts = Vec::with_capacity(page.items.len());
-        let mut raw_photos = Vec::with_capacity(page.items.len());
-        for raw in page.items {
-            let (mut post, photos) = open_post_parts(raw)?;
+        let (mut posts, raw_photos) = open_page_items(page.items)?;
+        for post in &mut posts {
             post.fresh =
                 post.author.id != own && seen.is_some_and(|seen| post.created_at_ms > seen);
-            if let Some(photos) = photos {
-                raw_photos.push((post.id, photos));
-            }
-            posts.push(post);
         }
         let mut revs = self.cache_edits();
-        for (post_id, photos) in raw_photos {
-            self.save_photos_locked(&mut revs, post_id, &photos, Some(photos_rev));
-        }
+        self.save_page_locked(&mut revs, raw_photos, photos_rev);
         if first && revs.feed == edits {
             self.store().put(FEED, &posts);
             if seen.is_none() {
@@ -164,19 +157,9 @@ impl SpaceSession {
         let page = self
             .call(self.ctx().list_posts(&own, Some(&own), cursor, None))
             .await?;
-        let mut posts = Vec::with_capacity(page.items.len());
-        let mut raw_photos = Vec::with_capacity(page.items.len());
-        for raw in page.items {
-            let (post, photos) = open_post_parts(raw)?;
-            if let Some(photos) = photos {
-                raw_photos.push((post.id, photos));
-            }
-            posts.push(post);
-        }
+        let (posts, raw_photos) = open_page_items(page.items)?;
         let mut revs = self.cache_edits();
-        for (post_id, photos) in raw_photos {
-            self.save_photos_locked(&mut revs, post_id, &photos, Some(photos_rev));
-        }
+        self.save_page_locked(&mut revs, raw_photos, photos_rev);
         if first && revs.own_posts == edits {
             self.store().put(OWN_POSTS, &posts);
         }
@@ -184,6 +167,17 @@ impl SpaceSession {
             posts,
             next: Some(page.next_cursor).filter(|cursor| !cursor.is_empty()),
         })
+    }
+
+    fn save_page_locked(
+        &self,
+        revs: &mut CacheRevisions,
+        raw_photos: Vec<(i64, Vec<PostPhoto>)>,
+        photos_rev: u64,
+    ) {
+        for (post_id, photos) in raw_photos {
+            self.save_photos_locked(revs, post_id, &photos, Some(photos_rev));
+        }
     }
 
     pub async fn post(&self, author: &str, post: i64) -> SessionResult<Post> {
@@ -215,6 +209,12 @@ impl SpaceSession {
             return Err(SessionError::Invalid);
         }
         self.call(self.ctx().like_post(&own, post, like)).await?;
+        let mut revs = self.cache_edits();
+        Self::edit_row(self.store(), &mut revs.feed, FEED, |saved| {
+            if let Some(entry) = saved.iter_mut().find(|entry| entry.id == post) {
+                entry.liked = like;
+            }
+        });
         Ok(())
     }
 
@@ -294,7 +294,16 @@ impl SpaceSession {
         Ok(())
     }
 
-    pub(crate) fn remove_author_from_feed(&self, revs: &mut CacheRevisions, author: &str) {
+    pub(crate) fn cached_feed_authors_locked(&self, _revs: &CacheRevisions) -> BTreeSet<String> {
+        self.store()
+            .get::<Vec<Post>>(FEED)
+            .into_iter()
+            .flatten()
+            .map(|post| post.author.id)
+            .collect()
+    }
+
+    pub(crate) fn remove_author_posts_from_feed(&self, revs: &mut CacheRevisions, author: &str) {
         let removed_ids: Vec<i64> = self
             .store()
             .get::<Vec<Post>>(FEED)
@@ -303,7 +312,7 @@ impl SpaceSession {
             .filter(|post| post.author.id == author)
             .map(|post| post.id)
             .collect();
-        self.evict_author_locked(revs, author, &removed_ids);
+        self.evict_author_posts_locked(revs, author, &removed_ids);
         Self::edit_row(self.store(), &mut revs.feed, FEED, |saved| {
             saved.retain(|post| post.author.id != author);
         });
@@ -335,6 +344,21 @@ impl SpaceSession {
             store.put(row, &posts);
         }
     }
+}
+
+type OpenedPage = (Vec<Post>, Vec<(i64, Vec<PostPhoto>)>);
+
+fn open_page_items(items: Vec<ente_space::Post>) -> SessionResult<OpenedPage> {
+    let mut posts = Vec::with_capacity(items.len());
+    let mut raw_photos = Vec::with_capacity(items.len());
+    for raw in items {
+        let (post, photos) = open_post_parts(raw)?;
+        if let Some(photos) = photos {
+            raw_photos.push((post.id, photos));
+        }
+        posts.push(post);
+    }
+    Ok((posts, raw_photos))
 }
 
 fn open_post_parts(post: ente_space::Post) -> SessionResult<(Post, Option<Vec<PostPhoto>>)> {

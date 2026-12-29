@@ -27,7 +27,7 @@ use std::{
 pub use links::SpaceLinkCtx;
 pub use media::ensure_supported_video;
 use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
-pub use messages::resolve_quoted_object_key;
+pub use messages::{QuotedPostPhotos, resolve_quoted_object_key};
 pub use profiles::{ProfileAvatarChange, SavedSpaceProfile};
 
 use crate::crypto::{
@@ -52,9 +52,9 @@ use ente_core::{
 };
 const UPLOAD_PURPOSE_AVATAR: &str = "avatar";
 const UPLOAD_PURPOSE_COVER: &str = "cover";
-const MESSAGE_KIND_REGULAR: &str = "regular";
+pub(crate) const MESSAGE_KIND_REGULAR: &str = "regular";
 const MESSAGE_KIND_POKE: &str = "poke";
-const MESSAGE_KIND_POST_REPLY: &str = "post_reply";
+pub(crate) const MESSAGE_KIND_POST_REPLY: &str = "post_reply";
 const ONLY_PHOTOS_UPLOAD_MESSAGE: &str = "only photos can be uploaded";
 
 pub const MAX_SPACE_POST_UPLOAD_BYTES: usize = 15 * 1024 * 1024;

@@ -66,6 +66,8 @@ fn author_avatars_row(author: &str) -> String {
     format!("author-avatars/1:{author}")
 }
 
+const INDEXED_AUTHORS: &str = "indexed-authors/1";
+
 impl SpaceSession {
     pub async fn picture(&self, id: &str) -> SessionResult<Vec<u8>> {
         let picture = parse(id).ok_or(SessionError::Invalid)?;
@@ -131,14 +133,21 @@ impl SpaceSession {
         let Some(Picture::Photo { post, object_key }) = parse(picture) else {
             return Err(SessionError::Invalid);
         };
-        let video = self
-            .saved_photo(post, object_key)?
-            .video
-            .ok_or(SessionError::Invalid)?;
+        let video = {
+            let _revs = self.cache_edits();
+            self.saved_photo(post, object_key)?
+                .video
+                .ok_or(SessionError::Invalid)?
+        };
         let own = self.own_id().await?;
         let bytes = self
             .call(self.ctx().download_post_asset(&video.asset, Some(&own)))
             .await?;
+        let _revs = self.cache_edits();
+        let _ = self
+            .saved_photo(post, object_key)?
+            .video
+            .ok_or(SessionError::Invalid)?;
         fs::write(path, bytes).map_err(|_| SessionError::Failed)
     }
 
@@ -196,10 +205,15 @@ impl SpaceSession {
         let mut avatars: BTreeSet<String> = self.store().get(&row).unwrap_or_default();
         if avatars.insert(id.to_owned()) {
             self.store().put(&row, &avatars);
+            self.update_indexed_authors(space, true);
         }
     }
 
-    pub(crate) fn evict_author_locked(
+    pub(crate) fn indexed_authors_locked(&self, _revs: &CacheRevisions) -> BTreeSet<String> {
+        self.store().get(INDEXED_AUTHORS).unwrap_or_default()
+    }
+
+    pub(crate) fn evict_author_posts_locked(
         &self,
         revs: &mut CacheRevisions,
         author: &str,
@@ -213,13 +227,40 @@ impl SpaceSession {
             self.save_photos_locked(revs, post_id, &[], None);
         }
         self.store().put(&posts_row, &BTreeSet::<i64>::new());
+        let avatars: BTreeSet<String> = self
+            .store()
+            .get(&author_avatars_row(author))
+            .unwrap_or_default();
+        if avatars.is_empty() {
+            self.update_indexed_authors(author, false);
+        }
+    }
 
+    pub(crate) fn evict_author_avatars_locked(&self, _revs: &mut CacheRevisions, author: &str) {
         let avatars_row = author_avatars_row(author);
         let avatars: BTreeSet<String> = self.store().get(&avatars_row).unwrap_or_default();
         for avatar in avatars {
             self.store().remove_picture(&avatar);
         }
         self.store().put(&avatars_row, &BTreeSet::<String>::new());
+        let posts: BTreeSet<i64> = self
+            .store()
+            .get(&author_posts_row(author))
+            .unwrap_or_default();
+        if posts.is_empty() {
+            self.update_indexed_authors(author, false);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn evict_author_locked(
+        &self,
+        revs: &mut CacheRevisions,
+        author: &str,
+        feed_post_ids: &[i64],
+    ) {
+        self.evict_author_posts_locked(revs, author, feed_post_ids);
+        self.evict_author_avatars_locked(revs, author);
     }
 
     pub(crate) fn saved_photos(&self, post: i64) -> Option<Vec<PostPhoto>> {
@@ -238,12 +279,36 @@ impl SpaceSession {
         let row = author_posts_row(author);
         let mut posts: BTreeSet<i64> = self.store().get(&row).unwrap_or_default();
         edit(&mut posts);
+        let has_posts = !posts.is_empty();
         self.store().put(&row, &posts);
+        if has_posts {
+            self.update_indexed_authors(author, true);
+        } else {
+            let avatars: BTreeSet<String> = self
+                .store()
+                .get(&author_avatars_row(author))
+                .unwrap_or_default();
+            if avatars.is_empty() {
+                self.update_indexed_authors(author, false);
+            }
+        }
+    }
+
+    fn update_indexed_authors(&self, author: &str, present: bool) {
+        let mut authors: BTreeSet<String> = self.store().get(INDEXED_AUTHORS).unwrap_or_default();
+        let changed = if present {
+            authors.insert(author.to_owned())
+        } else {
+            authors.remove(author)
+        };
+        if changed {
+            self.store().put(INDEXED_AUTHORS, &authors);
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::store::SpaceStore;
     use ente_core::{
@@ -271,7 +336,7 @@ mod tests {
         }
     }
 
-    fn session() -> (tempfile::TempDir, SpaceSession) {
+    pub(crate) fn session() -> (tempfile::TempDir, SpaceSession) {
         let dir = tempfile::tempdir().unwrap();
         let store = SpaceStore::open(dir.path(), Uuid::new_v4(), &Key::generate()).unwrap();
         let http = Http::new().unwrap();
@@ -292,7 +357,7 @@ mod tests {
         (dir, session)
     }
 
-    fn sample_photo(author: &str, object_key: &str) -> PostPhoto {
+    pub(crate) fn sample_photo(author: &str, object_key: &str) -> PostPhoto {
         PostPhoto {
             video: None,
             asset: PostAsset {

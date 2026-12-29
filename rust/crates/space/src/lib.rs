@@ -14,8 +14,8 @@ pub use client::{
     MAX_SPACE_MESSAGE_CIPHER_DECODED_BYTES, MAX_SPACE_MESSAGE_PAYLOAD_BYTES,
     MAX_SPACE_MESSAGE_TEXT_BYTES, MAX_SPACE_MESSAGE_TEXT_CHARS, MAX_SPACE_POST_PLAINTEXT_BYTES,
     MAX_SPACE_POST_UPLOAD_BYTES, PostPhotoAssetOptions, PostPhotoInput, PostVideoInput,
-    ProfileAvatarChange, PublishPhoto, SavedSpaceProfile, SpaceLinkCtx, ensure_supported_video,
-    resolve_quoted_object_key,
+    ProfileAvatarChange, PublishPhoto, QuotedPostPhotos, SavedSpaceProfile, SpaceLinkCtx,
+    ensure_supported_video, resolve_quoted_object_key,
 };
 pub use error::{Error, Result};
 pub use models::{
