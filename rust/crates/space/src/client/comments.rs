@@ -19,6 +19,14 @@ struct DiscussionPayload {
     text: String,
 }
 
+fn is_ambiguous_write_error(error: &Error) -> bool {
+    match error {
+        Error::Http(ente_core::http::Error::Network(_)) => true,
+        Error::Http(err) => matches!(err.status_code(), Some(408 | 500..=599)),
+        _ => false,
+    }
+}
+
 fn encrypt_contribution(key: &[u8], payload: &DiscussionPayload) -> Result<String> {
     let mut bytes =
         serde_json::to_vec(payload).map_err(|_| Error::InvalidInput("invalid comment".into()))?;
@@ -264,6 +272,53 @@ impl AccountSpaceCtx {
             .json(&serde_json::json!({"commentId":comment_id, "replyToId":reply_to_id, "cipher":encrypt_contribution(&key, &payload)?}))
             .send().await?.error_for_status()?;
         Ok(())
+    }
+
+    pub async fn create_comment_confirmed(
+        &self,
+        viewer: &str,
+        post_space_id: &str,
+        post_id: i64,
+        comment_id: &str,
+        reply_to_id: Option<&str>,
+        text: &str,
+    ) -> Result<()> {
+        let error = match self
+            .create_comment(
+                viewer,
+                post_space_id,
+                post_id,
+                comment_id,
+                reply_to_id,
+                text,
+            )
+            .await
+        {
+            Ok(()) => return Ok(()),
+            Err(error) => error,
+        };
+        if !is_ambiguous_write_error(&error) {
+            return Err(error);
+        }
+        let expected_reply_to = reply_to_id.unwrap_or_default();
+        match self.list_all_comments(viewer, post_space_id, post_id).await {
+            Ok(comments)
+                if comments.iter().any(|comment| {
+                    !comment.deleted
+                        && comment.comment_id == comment_id
+                        && comment
+                            .author
+                            .as_ref()
+                            .is_some_and(|author| author.space_id == viewer)
+                        && comment.reply_to_id == expected_reply_to
+                }) =>
+            {
+                Ok(())
+            }
+            Err(Error::SessionUnauthorized) => Err(Error::SessionUnauthorized),
+            Err(Error::Http(err)) if err.status_code() == Some(401) => Err(Error::Http(err)),
+            _ => Err(error),
+        }
     }
 
     pub async fn delete_comment(&self, viewer: &str, post_id: i64, comment_id: &str) -> Result<()> {
@@ -732,5 +787,203 @@ mod tests {
         post_fetch.assert_async().await;
         page1.assert_async().await;
         page2.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn create_comment_confirmed_reconciles_only_ambiguous_failures() {
+        use crate::client::test_support::{
+            owned_space_response, test_account_ctx_with_space_root_key,
+        };
+        use serde_json::json;
+
+        let mut server = mockito::Server::new_async().await;
+        let root_key = generate_key();
+        let space_key = generate_key();
+        let post_key = generate_key();
+        let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+        let owned = server
+            .mock("GET", "/account/space")
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key,
+                &space_key,
+                "space_owner_main",
+                "owner",
+                1,
+            ))
+            .create_async()
+            .await;
+        let post_fetch = server
+            .mock("GET", "/spaces/space_owner_main/posts/42")
+            .match_query(Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "space_owner_main".into(),
+            ))
+            .expect_at_least(1)
+            .with_status(200)
+            .with_body(
+                json!({
+                    "postId": 42,
+                    "spaceId": "space_owner_main",
+                    "spaceSlug": "owner",
+                    "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                    "encryptedPostKey": b64::encode(&encrypt_secretbox_payload(&space_key, &post_key).unwrap()),
+                    "keyVersion": 1,
+                    "objects": [],
+                    "createdAt": "2026-08-01T00:00:00Z",
+                    "viewerLiked": false
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+
+        let bad_request = server
+            .mock("POST", "/spaces/space_owner_main/discussions/42/comments")
+            .with_status(400)
+            .create_async()
+            .await;
+        let no_list = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .expect(0)
+            .create_async()
+            .await;
+        let err = ctx
+            .create_comment_confirmed("space_owner_main", "space_owner_main", 42, "c1", None, "hi")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Http(e) if e.status_code() == Some(400)));
+        bad_request.assert_async().await;
+        no_list.assert_async().await;
+        drop(bad_request);
+        drop(no_list);
+
+        let comment_cipher = |id: &str, reply_to: &str, text: &str| {
+            encrypt_contribution(
+                &post_key,
+                &DiscussionPayload {
+                    kind: "comment".into(),
+                    post_id: 42,
+                    comment_id: id.into(),
+                    author_space_id: "space_owner_main".into(),
+                    reply_to_id: reply_to.into(),
+                    text: text.into(),
+                },
+            )
+            .unwrap()
+        };
+
+        let server_err = server
+            .mock("POST", "/spaces/space_owner_main/discussions/42/comments")
+            .expect_at_least(1)
+            .with_status(500)
+            .create_async()
+            .await;
+        let confirmed = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .with_status(200)
+            .with_body(
+                json!({
+                    "items": [{
+                        "commentId": "c-ok",
+                        "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                        "parentId": "",
+                        "replyToId": "",
+                        "cipher": comment_cipher("c-ok", "", "hi"),
+                        "createdAt": "2026-08-01T00:00:00Z",
+                        "canDelete": true,
+                        "reactions": []
+                    }],
+                    "nextCursor": ""
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        ctx.create_comment_confirmed(
+            "space_owner_main",
+            "space_owner_main",
+            42,
+            "c-ok",
+            None,
+            "hi",
+        )
+        .await
+        .unwrap();
+        confirmed.assert_async().await;
+        drop(confirmed);
+
+        let wrong_reply = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .expect(3)
+            .with_status(200)
+            .with_body(
+                json!({
+                    "items": [
+                        {
+                            "commentId": "c-wrong",
+                            "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                            "parentId": "p1",
+                            "replyToId": "other",
+                            "cipher": comment_cipher("c-wrong", "other", "hi"),
+                            "createdAt": "2026-08-01T00:00:00Z",
+                            "canDelete": true,
+                            "reactions": []
+                        },
+                        {
+                            "commentId": "c-deleted",
+                            "author": null,
+                            "parentId": "",
+                            "replyToId": "",
+                            "cipher": "",
+                            "createdAt": "2026-08-01T00:00:00Z",
+                            "canDelete": false,
+                            "reactions": []
+                        }
+                    ],
+                    "nextCursor": ""
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        for id in ["c-wrong", "c-deleted", "c-missing"] {
+            let err = ctx
+                .create_comment_confirmed(
+                    "space_owner_main",
+                    "space_owner_main",
+                    42,
+                    id,
+                    None,
+                    "hi",
+                )
+                .await
+                .unwrap_err();
+            assert!(matches!(err, Error::Http(e) if e.status_code() == Some(500)));
+        }
+        wrong_reply.assert_async().await;
+        drop(wrong_reply);
+
+        let unauth_list = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .with_status(401)
+            .create_async()
+            .await;
+        let err = ctx
+            .create_comment_confirmed(
+                "space_owner_main",
+                "space_owner_main",
+                42,
+                "c-401",
+                None,
+                "hi",
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Http(e) if e.status_code() == Some(401)));
+        unauth_list.assert_async().await;
+        server_err.assert_async().await;
+        owned.assert_async().await;
+        post_fetch.assert_async().await;
     }
 }

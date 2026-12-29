@@ -116,24 +116,32 @@ impl SpaceSession {
     pub async fn feed(&self, cursor: Option<String>) -> SessionResult<Feed> {
         let own = self.own_id().await?;
         let first = cursor.is_none();
-        let edits = self.cache_edits().feed;
+        let (edits, photos_rev) = {
+            let revs = self.cache_edits();
+            (revs.feed, revs.photos)
+        };
         let page = self.call(self.ctx().list_feed(&own, cursor, None)).await?;
         let seen = self.newest_seen();
         let mut posts = Vec::with_capacity(page.items.len());
-        for post in page.items {
-            let mut post = self.opened(post)?;
+        let mut raw_photos = Vec::with_capacity(page.items.len());
+        for raw in page.items {
+            let (mut post, photos) = open_post_parts(raw)?;
             post.fresh =
                 post.author.id != own && seen.is_some_and(|seen| post.created_at_ms > seen);
+            if let Some(photos) = photos {
+                raw_photos.push((post.id, photos));
+            }
             posts.push(post);
         }
-        if first {
-            let revs = self.cache_edits();
-            if revs.feed == edits {
-                self.store().put(FEED, &posts);
-                if seen.is_none() {
-                    let newest = posts.first().map_or(0, |post| post.created_at_ms);
-                    self.store().put(NEWEST_SEEN, &newest);
-                }
+        let mut revs = self.cache_edits();
+        for (post_id, photos) in raw_photos {
+            self.save_photos_locked(&mut revs, post_id, &photos, Some(photos_rev));
+        }
+        if first && revs.feed == edits {
+            self.store().put(FEED, &posts);
+            if seen.is_none() {
+                let newest = posts.first().map_or(0, |post| post.created_at_ms);
+                self.store().put(NEWEST_SEEN, &newest);
             }
         }
         Ok(Feed {
@@ -149,20 +157,28 @@ impl SpaceSession {
     pub async fn own_posts(&self, cursor: Option<String>) -> SessionResult<Feed> {
         let own = self.own_id().await?;
         let first = cursor.is_none();
-        let edits = self.cache_edits().own_posts;
+        let (edits, photos_rev) = {
+            let revs = self.cache_edits();
+            (revs.own_posts, revs.photos)
+        };
         let page = self
             .call(self.ctx().list_posts(&own, Some(&own), cursor, None))
             .await?;
-        let posts = page
-            .items
-            .into_iter()
-            .map(|post| self.opened(post))
-            .collect::<SessionResult<Vec<_>>>()?;
-        if first {
-            let revs = self.cache_edits();
-            if revs.own_posts == edits {
-                self.store().put(OWN_POSTS, &posts);
+        let mut posts = Vec::with_capacity(page.items.len());
+        let mut raw_photos = Vec::with_capacity(page.items.len());
+        for raw in page.items {
+            let (post, photos) = open_post_parts(raw)?;
+            if let Some(photos) = photos {
+                raw_photos.push((post.id, photos));
             }
+            posts.push(post);
+        }
+        let mut revs = self.cache_edits();
+        for (post_id, photos) in raw_photos {
+            self.save_photos_locked(&mut revs, post_id, &photos, Some(photos_rev));
+        }
+        if first && revs.own_posts == edits {
+            self.store().put(OWN_POSTS, &posts);
         }
         Ok(Feed {
             posts,
@@ -172,16 +188,24 @@ impl SpaceSession {
 
     pub async fn post(&self, author: &str, post: i64) -> SessionResult<Post> {
         let own = self.own_id().await?;
+        let photos_rev = self.cache_edits().photos;
         match self
-            .call(self.ctx().get_post(author, post, Some(&own)))
-            .await
+            .call(self.ctx().get_post_checked(author, post, Some(&own)))
+            .await?
         {
-            Ok(loaded) => self.opened(loaded),
-            Err(SessionError::NotFound) => {
-                self.remove_cached_post(post);
+            Some(loaded) => {
+                let (post, photos) = open_post_parts(loaded)?;
+                if let Some(photos) = photos {
+                    let mut revs = self.cache_edits();
+                    self.save_photos_locked(&mut revs, post.id, &photos, Some(photos_rev));
+                }
+                Ok(post)
+            }
+            None => {
+                let mut revs = self.cache_edits();
+                self.remove_cached_post_locked(&mut revs, post);
                 Err(SessionError::NotFound)
             }
-            Err(error) => Err(error),
         }
     }
 
@@ -231,19 +255,28 @@ impl SpaceSession {
             })
         });
         let own = self.own_id().await?;
-        let post = self
+        let raw = self
             .call(
                 self.ctx()
                     .publish_post(&own, publish_photos, caption, Some(request)),
             )
             .await?;
-        let post = self.opened(post)?;
-        for (published, uploaded) in post.photos.iter().zip(photos) {
-            self.store()
-                .put_picture(&published.picture, &uploaded.bytes);
-        }
+        let matches_upload = raw
+            .content
+            .as_ref()
+            .is_ok_and(|content| matches_upload_positions(&content.photos, photos.len()));
+        let (post, raw_photos) = open_post_parts(raw)?;
         // A retried `request` can return an older, already-cached post.
         let mut revs = self.cache_edits();
+        if let Some(raw_photos) = raw_photos {
+            self.save_photos_locked(&mut revs, post.id, &raw_photos, None);
+        }
+        if matches_upload {
+            for (published, uploaded) in post.photos.iter().zip(photos) {
+                self.store()
+                    .put_picture(&published.picture, &uploaded.bytes);
+            }
+        }
         Self::edit_row(self.store(), &mut revs.own_posts, OWN_POSTS, |saved| {
             insert_newest(saved, post.clone());
         });
@@ -256,7 +289,8 @@ impl SpaceSession {
     pub async fn delete_post(&self, post: i64) -> SessionResult<()> {
         let own = self.own_id().await?;
         self.call(self.ctx().delete_post(&own, post)).await?;
-        self.remove_cached_post(post);
+        let mut revs = self.cache_edits();
+        self.remove_cached_post_locked(&mut revs, post);
         Ok(())
     }
 
@@ -269,17 +303,14 @@ impl SpaceSession {
             .filter(|post| post.author.id == author)
             .map(|post| post.id)
             .collect();
-        for post_id in removed_ids {
-            self.clear_photos(post_id);
-        }
+        self.evict_author_locked(revs, author, &removed_ids);
         Self::edit_row(self.store(), &mut revs.feed, FEED, |saved| {
             saved.retain(|post| post.author.id != author);
         });
     }
 
-    fn remove_cached_post(&self, post: i64) {
-        self.clear_photos(post);
-        let mut revs = self.cache_edits();
+    pub(crate) fn remove_cached_post_locked(&self, revs: &mut CacheRevisions, post: i64) {
+        self.clear_photos_locked(revs, post);
         Self::edit_row(self.store(), &mut revs.own_posts, OWN_POSTS, |saved| {
             saved.retain(|other| other.id != post);
         });
@@ -304,23 +335,24 @@ impl SpaceSession {
             store.put(row, &posts);
         }
     }
+}
 
-    fn opened(&self, post: ente_space::Post) -> SessionResult<Post> {
-        let created_at_ms = millis(&post.created_at)?;
-        let readable = post.content.is_ok();
-        let (caption, photos) = match post.content {
-            Ok(content) => {
-                let photos = content
-                    .photos
-                    .iter()
-                    .map(|photo| Photo::new(post.post_id, photo))
-                    .collect();
-                self.save_photos(post.post_id, &content.photos);
-                (content.caption, photos)
-            }
-            Err(_) => (None, Vec::new()),
-        };
-        Ok(Post {
+fn open_post_parts(post: ente_space::Post) -> SessionResult<(Post, Option<Vec<PostPhoto>>)> {
+    let created_at_ms = millis(&post.created_at)?;
+    let readable = post.content.is_ok();
+    let (caption, photos, raw_photos) = match post.content {
+        Ok(content) => {
+            let photos = content
+                .photos
+                .iter()
+                .map(|photo| Photo::new(post.post_id, photo))
+                .collect();
+            (content.caption, photos, Some(content.photos))
+        }
+        Err(_) => (None, Vec::new(), None),
+    };
+    Ok((
+        Post {
             id: post.post_id,
             author: post.author.into(),
             caption,
@@ -331,12 +363,65 @@ impl SpaceSession {
             comments: post.comment_count,
             fresh: false,
             readable,
-        })
-    }
+        },
+        raw_photos,
+    ))
+}
+
+fn matches_upload_positions(returned: &[PostPhoto], uploaded_count: usize) -> bool {
+    // Go serializes position 0 with omitempty, so it arrives as None.
+    returned.len() == uploaded_count
+        && returned
+            .iter()
+            .enumerate()
+            .all(|(index, photo)| usize::try_from(photo.position.unwrap_or(0)).ok() == Some(index))
 }
 
 fn insert_newest(saved: &mut Vec<Post>, post: Post) {
     saved.retain(|other| other.id != post.id);
     let newer = saved.partition_point(|other| other.created_at_ms > post.created_at_ms);
     saved.insert(newer, post);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ente_space::PostAsset;
+
+    fn photo_at(position: Option<i32>) -> PostPhoto {
+        PostPhoto {
+            video: None,
+            asset: PostAsset {
+                space_id: "author".into(),
+                post_id: 1,
+                object_key: "key".into(),
+                encrypted_post_key: String::new(),
+                key_version: 1,
+                size: None,
+            },
+            position,
+            metadata: None,
+        }
+    }
+
+    #[test]
+    fn upload_position_matching_treats_omitted_position_as_zero() {
+        assert!(matches_upload_positions(
+            &[photo_at(None), photo_at(Some(1))],
+            2
+        ));
+        assert!(matches_upload_positions(
+            &[photo_at(Some(0)), photo_at(Some(1))],
+            2
+        ));
+        assert!(!matches_upload_positions(&[photo_at(Some(1))], 2));
+        assert!(!matches_upload_positions(
+            &[photo_at(Some(1)), photo_at(Some(2))],
+            2
+        ));
+        assert!(!matches_upload_positions(
+            &[photo_at(None), photo_at(Some(2))],
+            2
+        ));
+    }
 }

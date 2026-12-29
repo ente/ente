@@ -106,6 +106,7 @@ pub(crate) struct CacheRevisions {
     pub(crate) feed: u64,
     pub(crate) own_posts: u64,
     pub(crate) people: u64,
+    pub(crate) photos: u64,
 }
 
 pub struct SpaceSession {
@@ -224,78 +225,42 @@ impl SpaceSession {
         username: &str,
         avatar: AvatarChange,
     ) -> SessionResult<Person> {
-        let name = name.trim();
-        let existing = self
-            .call(self.ctx().list_owned_spaces())
-            .await?
-            .into_iter()
-            .next();
-        let Some(space) = existing else {
-            let created = match self
-                .call(
-                    self.ctx()
-                        .create_space(username, &SpaceProfile::payload(name, username)),
-                )
-                .await
-            {
-                Ok(created) => created,
-                Err(SessionError::SpaceExists) => {
-                    self.refresh_owned().await?;
-                    return self.space().await?.ok_or(SessionError::Failed);
-                }
-                Err(error) => return Err(error),
-            };
-            self.refresh_owned().await?;
-            if let AvatarChange::Replace { picture } = &avatar {
-                let payload = SpaceProfile::payload(name, &created.space_slug);
-                let updated = self
-                    .call(self.ctx().update_space_profile_with_avatar(
-                        &created.space_id,
-                        &payload,
-                        picture,
-                    ))
-                    .await?;
-                if let Some(avatar) = &updated.avatar {
-                    let id = pictures::avatar_id(&created.space_id, avatar);
-                    self.store().put_picture(&id, picture);
-                }
-            }
-            return self.profile(&created.space_id).await;
-        };
-
         let change = match &avatar {
             AvatarChange::Keep => ProfileAvatarChange::Keep,
             AvatarChange::Remove => ProfileAvatarChange::Remove,
             AvatarChange::Replace { picture } => ProfileAvatarChange::Replace(picture),
         };
-        let result = self
-            .call(self.ctx().update_space_profile_with_slug(
-                &space.space_id,
-                &space.space_slug,
-                username,
-                name,
-                change,
-            ))
-            .await;
-        let (updated, refreshed_spaces) = match result {
-            Ok(value) => value,
-            Err(error) => {
-                if space.space_slug != username
-                    && let Ok(spaces) = self.ctx().list_owned_spaces().await
-                {
-                    self.store().put(OWNED_SPACES, &spaces);
-                }
-                return Err(error);
-            }
-        };
-        if let Some(spaces) = refreshed_spaces {
+        let result = self.ctx().save_profile(name, username, change).await;
+        if let Ok(Some(spaces)) = self.ctx().cached_owned_spaces() {
             self.store().put(OWNED_SPACES, &spaces);
         }
-        if let (AvatarChange::Replace { picture }, Some(avatar)) = (&avatar, &updated.avatar) {
-            let id = pictures::avatar_id(&space.space_id, avatar);
+        let saved = result.map_err(|error| self.login.error(error))?;
+        if saved.avatar_replaced
+            && let (AvatarChange::Replace { picture }, Some(avatar)) = (&avatar, &saved.avatar)
+        {
+            let id = pictures::avatar_id(&saved.space_id, avatar);
+            let mut revs = self.cache_edits();
             self.store().put_picture(&id, picture);
+            self.note_avatar_locked(&mut revs, &saved.space_id, &id);
         }
-        self.profile(&space.space_id).await
+        self.profile(&saved.space_id).await
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(
+        ctx: AccountSpaceCtx,
+        logins: Arc<LoginStore>,
+        store: SpaceStore,
+    ) -> Self {
+        Self {
+            ctx,
+            login: Login {
+                logins,
+                revision: Uuid::new_v4(),
+            },
+            store,
+            cache_edits: Mutex::default(),
+        }
     }
 
     pub(crate) fn ctx(&self) -> &AccountSpaceCtx {

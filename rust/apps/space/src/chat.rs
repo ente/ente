@@ -22,8 +22,8 @@ pub struct Message {
     pub mine: bool,
     pub text: String,
     pub quote: Option<Quote>,
-    // Only the recipient can heart a message.
-    pub loved: bool,
+    // Only the recipient can react to a message.
+    pub reaction: Option<String>,
     pub created_at_ms: i64,
 }
 
@@ -60,7 +60,7 @@ impl SpaceSession {
         let sent = self
             .call(self.ctx().send_message(&own, friend, text))
             .await?;
-        self.sent(&own, sent).await
+        self.sent(&own, sent)
     }
 
     pub async fn reply_to_post(
@@ -78,20 +78,28 @@ impl SpaceSession {
                     .reply_to_post(&own, author, post, text, object_key),
             )
             .await?;
-        self.sent(&own, sent).await
+        self.sent(&own, sent)
     }
 
-    pub async fn love(&self, message: &str, love: bool) -> SessionResult<()> {
+    pub async fn react(
+        &self,
+        friend: &str,
+        message: &str,
+        emoji: Option<&str>,
+    ) -> SessionResult<()> {
         let own = self.own_id().await?;
-        self.call(self.ctx().like_message(&own, message, love))
-            .await?;
-        Ok(())
+        self.call(
+            self.ctx()
+                .set_message_reaction(&own, friend, message, emoji),
+        )
+        .await
     }
 
-    async fn sent(&self, own: &str, message: ente_space::Message) -> SessionResult<Message> {
-        let quoted = self
-            .quoted_photos(own, std::slice::from_ref(&message))
-            .await?;
+    fn sent(&self, own: &str, message: ente_space::Message) -> SessionResult<Message> {
+        let mut quoted = QuotedPhotos::new();
+        if let Some(post) = message.reply_post_id {
+            quoted.insert(post, self.saved_photos(post).unwrap_or_default());
+        }
         open(own, message, &quoted)?.ok_or(SessionError::Failed)
     }
 
@@ -100,12 +108,18 @@ impl SpaceSession {
         own: &str,
         messages: &[ente_space::Message],
     ) -> SessionResult<QuotedPhotos> {
-        self.call(self.ctx().resolve_quoted_post_photos(
-            own,
-            messages,
-            |post| self.saved_photos(post),
-            |post, photos| self.save_photos(post, photos),
-        ))
+        let photos_rev = self.cache_edits().photos;
+        self.call(
+            self.ctx()
+                .resolve_quoted_post_photos(own, messages, |post, photos| {
+                    let mut revs = self.cache_edits();
+                    if photos.is_empty() {
+                        self.remove_cached_post_locked(&mut revs, post);
+                    } else {
+                        self.save_photos_locked(&mut revs, post, photos, Some(photos_rev));
+                    }
+                }),
+        )
         .await
     }
 }
@@ -120,9 +134,9 @@ fn open(
         return Ok(None);
     };
     let quote = message.reply_post_id.map(|post| {
-        let picture =
-            resolve_quoted_object_key(&quoted[&post], content.reply_object_key.as_deref())
-                .map(|object_key| photo_id(post, object_key));
+        let photos = quoted.get(&post).map(Vec::as_slice).unwrap_or(&[]);
+        let picture = resolve_quoted_object_key(photos, content.reply_object_key.as_deref())
+            .map(|object_key| photo_id(post, object_key));
         Quote { post, picture }
     });
     Ok(Some(Message {
@@ -130,7 +144,7 @@ fn open(
         mine: message.sender_space_id == own,
         text: content.text,
         quote,
-        loved: message.liked,
+        reaction: message.reaction.ok().flatten(),
         created_at_ms: millis(&message.created_at)?,
     }))
 }

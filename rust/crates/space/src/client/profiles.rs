@@ -6,8 +6,8 @@ use crate::crypto::encrypt_secretbox_payload;
 use crate::error::{Error, Result};
 use crate::models::{DecryptedSpaceProfile, SpaceProfile};
 use crate::transport::{
-    ProfileAvatarPayload, ProfileCoverPayload, SpaceKeyResponse, SpaceProfileResponse,
-    UpdateSpaceProfileRequest, UpdateSpaceProfileResponse,
+    ProfileAvatarPayload, ProfileAvatarResponse, ProfileCoverPayload, SpaceKeyResponse,
+    SpaceProfileResponse, UpdateSpaceProfileRequest, UpdateSpaceProfileResponse,
 };
 use ente_core::b64;
 
@@ -15,6 +15,13 @@ pub enum ProfileAvatarChange<'a> {
     Keep,
     Remove,
     Replace(&'a [u8]),
+}
+
+pub struct SavedSpaceProfile {
+    pub space_id: String,
+    pub avatar: Option<ProfileAvatarResponse>,
+    pub avatar_replaced: bool,
+    pub owned_spaces: Vec<SpaceKeyResponse>,
 }
 
 impl AccountSpaceCtx {
@@ -233,5 +240,72 @@ impl AccountSpaceCtx {
             }
         };
         Ok((updated, refreshed_spaces))
+    }
+
+    pub async fn save_profile(
+        &self,
+        name: &str,
+        username: &str,
+        avatar: ProfileAvatarChange<'_>,
+    ) -> Result<SavedSpaceProfile> {
+        let name = name.trim();
+        let existing = self.list_owned_spaces().await?.into_iter().next();
+        let Some(space) = existing else {
+            let created = match self
+                .create_space(username, &SpaceProfile::payload(name, username))
+                .await
+            {
+                Ok(created) => created,
+                Err(Error::SpaceLimitReached) => {
+                    let owned_spaces = self.refresh_owned_spaces().await?;
+                    let existing = owned_spaces.first().ok_or(Error::ProfileNotFound)?;
+                    return Ok(SavedSpaceProfile {
+                        space_id: existing.space_id.clone(),
+                        avatar: None,
+                        avatar_replaced: false,
+                        owned_spaces,
+                    });
+                }
+                Err(error) => return Err(error),
+            };
+            let owned_spaces = self.refresh_owned_spaces().await?;
+            let (avatar, avatar_replaced) = match avatar {
+                ProfileAvatarChange::Replace(picture) => {
+                    let payload = SpaceProfile::payload(name, &created.space_slug);
+                    let updated = self
+                        .update_space_profile_with_avatar(&created.space_id, &payload, picture)
+                        .await?;
+                    (updated.avatar, true)
+                }
+                ProfileAvatarChange::Keep | ProfileAvatarChange::Remove => (None, false),
+            };
+            return Ok(SavedSpaceProfile {
+                space_id: created.space_id,
+                avatar,
+                avatar_replaced,
+                owned_spaces,
+            });
+        };
+
+        let avatar_replaced = matches!(avatar, ProfileAvatarChange::Replace(_));
+        let (updated, refreshed_spaces) = self
+            .update_space_profile_with_slug(
+                &space.space_id,
+                &space.space_slug,
+                username,
+                name,
+                avatar,
+            )
+            .await?;
+        let owned_spaces = match refreshed_spaces {
+            Some(spaces) => spaces,
+            None => self.list_owned_spaces().await?,
+        };
+        Ok(SavedSpaceProfile {
+            space_id: space.space_id,
+            avatar: updated.avatar,
+            avatar_replaced,
+            owned_spaces,
+        })
     }
 }

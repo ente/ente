@@ -13,7 +13,7 @@ use crate::models::{
 use crate::transport::{
     ConversationChatSummaryResponse, ConversationsResponse, CreateMessageRequest,
     LikeMessageResponse, MessageConversationActivity, MessagePageResponse, MessageResponse,
-    SpaceActorResponse,
+    PostResponse, SpaceActorResponse,
 };
 use ente_core::b64;
 use futures_util::{StreamExt, stream};
@@ -34,60 +34,127 @@ pub fn resolve_quoted_object_key<'a>(
 }
 
 impl AccountSpaceCtx {
-    pub async fn resolve_quoted_post_photos<F, S>(
+    pub async fn resolve_quoted_post_photos<S>(
         &self,
         viewer: &str,
         messages: &[Message],
-        cached: F,
         on_fetched: S,
     ) -> Result<BTreeMap<i64, Vec<PostPhoto>>>
     where
-        F: Fn(i64) -> Option<Vec<PostPhoto>>,
         S: Fn(i64, &[PostPhoto]),
     {
+        enum QuoteOutcome {
+            Resolved(i64, Vec<PostPhoto>),
+            NotShared(i64, Box<PostResponse>),
+        }
+
+        // Skip deleted and unreadable messages before collecting quotes.
         // A post reply goes to the author of the post.
         let posts: BTreeMap<_, _> = messages
             .iter()
+            .filter(|message| {
+                matches!(message.content, Ok(Some(_)))
+                    && matches!(
+                        message.kind.as_str(),
+                        MESSAGE_KIND_REGULAR | MESSAGE_KIND_POST_REPLY
+                    )
+            })
             .filter_map(|message| {
                 Some((message.reply_post_id?, message.recipient_space_id.clone()))
             })
             .collect();
-        let cached = &cached;
         let on_fetched = &on_fetched;
         let fetches = posts.into_iter().map(|(post, author)| async move {
-            let photos = match cached(post) {
-                Some(photos) => photos,
-                None => match self.get_post(&author, post, Some(viewer)).await {
-                    Ok(fetched) => match fetched.content {
-                        Ok(content) => {
-                            on_fetched(post, &content.photos);
-                            content.photos
-                        }
-                        Err(_) => Vec::new(),
-                    },
-                    Err(Error::SessionUnauthorized) => return Err(Error::SessionUnauthorized),
-                    Err(Error::Http(err)) if err.status_code() == Some(401) => {
-                        return Err(Error::Http(err));
-                    }
-                    Err(Error::ProfileNotFound | Error::NotShared) => {
-                        on_fetched(post, &[]);
-                        Vec::new()
-                    }
-                    Err(Error::Http(err)) if matches!(err.status_code(), Some(403 | 404)) => {
-                        on_fetched(post, &[]);
-                        Vec::new()
-                    }
-                    Err(_) => Vec::new(),
-                },
+            let raw = match self.get_post_raw(&author, post, Some(viewer)).await {
+                Ok(raw) => raw,
+                Err(Error::SessionUnauthorized) => return Err(Error::SessionUnauthorized),
+                Err(Error::Http(err)) if err.status_code() == Some(401) => {
+                    return Err(Error::Http(err));
+                }
+                Err(Error::ProfileNotFound) => {
+                    on_fetched(post, &[]);
+                    return Ok(QuoteOutcome::Resolved(post, Vec::new()));
+                }
+                Err(Error::Http(err)) if matches!(err.status_code(), Some(403 | 404)) => {
+                    on_fetched(post, &[]);
+                    return Ok(QuoteOutcome::Resolved(post, Vec::new()));
+                }
+                Err(_) => return Ok(QuoteOutcome::Resolved(post, Vec::new())),
             };
-            Ok((post, photos))
+            match self.open_single_post(raw.clone(), Some(viewer)).await {
+                Ok(fetched) => match fetched.content {
+                    Ok(content) => {
+                        on_fetched(post, &content.photos);
+                        Ok(QuoteOutcome::Resolved(post, content.photos))
+                    }
+                    Err(_) => Ok(QuoteOutcome::Resolved(post, Vec::new())),
+                },
+                Err(Error::NotShared) => Ok(QuoteOutcome::NotShared(post, Box::new(raw))),
+                Err(Error::SessionUnauthorized) => Err(Error::SessionUnauthorized),
+                Err(Error::Http(err)) if err.status_code() == Some(401) => Err(Error::Http(err)),
+                Err(_) => Ok(QuoteOutcome::Resolved(post, Vec::new())),
+            }
         });
-        stream::iter(fetches)
+        let outcomes = stream::iter(fetches)
             .buffer_unordered(QUOTED_POSTS_AT_ONCE)
             .collect::<Vec<_>>()
             .await
             .into_iter()
-            .collect()
+            .collect::<Result<Vec<_>>>()?;
+        let mut resolved = BTreeMap::new();
+        let mut not_shared = Vec::new();
+        for outcome in outcomes {
+            match outcome {
+                QuoteOutcome::Resolved(post, photos) => {
+                    resolved.insert(post, photos);
+                }
+                QuoteOutcome::NotShared(post, raw) => {
+                    not_shared.push((post, *raw));
+                }
+            }
+        }
+        if !not_shared.is_empty() {
+            let refreshed = match self.clear_friend_share_cache() {
+                Ok(()) => self.list_decrypted_friend_shares_cached(viewer).await,
+                Err(err) => Err(err),
+            };
+            match refreshed {
+                Ok(_) => {
+                    for (post, raw) in not_shared {
+                        match self.open_single_post(raw, Some(viewer)).await {
+                            Ok(fetched) => match fetched.content {
+                                Ok(content) => {
+                                    on_fetched(post, &content.photos);
+                                    resolved.insert(post, content.photos);
+                                }
+                                Err(_) => {
+                                    resolved.insert(post, Vec::new());
+                                }
+                            },
+                            Err(Error::SessionUnauthorized) => {
+                                return Err(Error::SessionUnauthorized);
+                            }
+                            Err(Error::Http(err)) if err.status_code() == Some(401) => {
+                                return Err(Error::Http(err));
+                            }
+                            Err(_) => {
+                                resolved.insert(post, Vec::new());
+                            }
+                        }
+                    }
+                }
+                Err(Error::SessionUnauthorized) => return Err(Error::SessionUnauthorized),
+                Err(Error::Http(err)) if err.status_code() == Some(401) => {
+                    return Err(Error::Http(err));
+                }
+                Err(_) => {
+                    for (post, _) in not_shared {
+                        resolved.insert(post, Vec::new());
+                    }
+                }
+            }
+        }
+        Ok(resolved)
     }
     pub async fn list_conversations(&self, space_id: &str) -> Result<Conversations> {
         let path = format!("/spaces/{space_id}/conversations");
@@ -666,17 +733,32 @@ mod tests {
             .await;
         let saved = RefCell::new(Vec::new());
         let result = ctx
-            .resolve_quoted_post_photos(
-                "viewer",
-                &[quoted_message(1)],
-                |_| None,
-                |post, photos| saved.borrow_mut().push((post, photos.len())),
-            )
+            .resolve_quoted_post_photos("viewer", &[quoted_message(1)], |post, photos| {
+                saved.borrow_mut().push((post, photos.len()))
+            })
             .await;
         assert!(matches!(result, Err(Error::Http(err)) if err.status_code() == Some(401)));
         assert!(saved.borrow().is_empty());
         unauthorized.assert_async().await;
 
+        let deleted_msg = Message {
+            content: Ok(None),
+            ..quoted_message(9)
+        };
+        let unreadable_msg = Message {
+            content: Err(Error::NotShared),
+            ..quoted_message(10)
+        };
+        let skipped = server
+            .mock("GET", "/spaces/author/posts/9")
+            .expect(0)
+            .create_async()
+            .await;
+        let skipped_unreadable = server
+            .mock("GET", "/spaces/author/posts/10")
+            .expect(0)
+            .create_async()
+            .await;
         let missing = server
             .mock("GET", "/spaces/author/posts/2")
             .match_query(mockito::Matcher::UrlEncoded(
@@ -695,19 +777,98 @@ mod tests {
             .with_status(500)
             .create_async()
             .await;
+        let unshared_body = serde_json::json!({
+            "postId": 4,
+            "spaceId": "author",
+            "spaceSlug": "author",
+            "author": { "spaceId": "author", "spaceSlug": "author", "publicKey": "", "keyVersion": 1 },
+            "encryptedPostKey": "",
+            "keyVersion": 1,
+            "objects": [],
+            "createdAt": "2026-08-01T00:00:00Z",
+            "viewerLiked": false,
+            "commentCount": 0,
+            "likeCount": 0
+        });
+        let unshared = server
+            .mock("GET", "/spaces/author/posts/4")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(200)
+            .with_body(unshared_body.to_string())
+            .create_async()
+            .await;
+        let unshared_second = server
+            .mock("GET", "/spaces/author/posts/5")
+            .match_query(mockito::Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "viewer".into(),
+            ))
+            .with_status(200)
+            .with_body({
+                let mut body = unshared_body;
+                body["postId"] = serde_json::json!(5);
+                body.to_string()
+            })
+            .create_async()
+            .await;
+        let owned = server
+            .mock("GET", "/account/space")
+            .expect_at_least(1)
+            .with_status(200)
+            .with_body("[]")
+            .create_async()
+            .await;
+        let warm_shares = server
+            .mock("GET", "/spaces/viewer/friends/shares")
+            .expect(1)
+            .with_status(200)
+            .with_body("[]")
+            .create_async()
+            .await;
+        ctx.list_decrypted_friend_shares_cached("viewer")
+            .await
+            .unwrap();
+        warm_shares.assert_async().await;
+        drop(warm_shares);
+        let shares = server
+            .mock("GET", "/spaces/viewer/friends/shares")
+            .expect(1)
+            .with_status(200)
+            .with_body("[]")
+            .create_async()
+            .await;
         let resolved = ctx
             .resolve_quoted_post_photos(
                 "viewer",
-                &[quoted_message(2), quoted_message(3)],
-                |_| None,
+                &[
+                    deleted_msg,
+                    unreadable_msg,
+                    quoted_message(2),
+                    quoted_message(3),
+                    quoted_message(4),
+                    quoted_message(5),
+                ],
                 |post, photos| saved.borrow_mut().push((post, photos.len())),
             )
             .await
             .unwrap();
         assert_eq!(resolved[&2].len(), 0);
         assert_eq!(resolved[&3].len(), 0);
+        assert_eq!(resolved[&4].len(), 0);
+        assert_eq!(resolved[&5].len(), 0);
+        assert!(!resolved.contains_key(&9));
+        assert!(!resolved.contains_key(&10));
         assert_eq!(*saved.borrow(), vec![(2, 0)]);
+        skipped.assert_async().await;
+        skipped_unreadable.assert_async().await;
         missing.assert_async().await;
         transient.assert_async().await;
+        unshared.assert_async().await;
+        unshared_second.assert_async().await;
+        owned.assert_async().await;
+        shares.assert_async().await;
     }
 }

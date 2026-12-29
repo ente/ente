@@ -43,7 +43,7 @@ impl SpaceSession {
         let own = self.own_id().await?;
         self.call(
             self.ctx()
-                .create_comment(&own, author, post, id, None, text),
+                .create_comment_confirmed(&own, author, post, id, None, text),
         )
         .await
     }
