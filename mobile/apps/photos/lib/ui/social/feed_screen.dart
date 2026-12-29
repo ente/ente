@@ -12,12 +12,14 @@ import "package:photos/db/files_db.dart";
 import "package:photos/events/tab_changed_event.dart";
 import "package:photos/models/collection/collection_items.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/home_tab.dart";
 import "package:photos/models/social/feed_data_provider.dart";
 import "package:photos/models/social/feed_item.dart";
 import "package:photos/models/social/social_data_provider.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import 'package:photos/services/social_notification_coordinator.dart';
+import "package:photos/services/sync/remote_sync_service.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/components/buttons/icon_button_widget.dart";
 import "package:photos/ui/social/comments_screen.dart";
@@ -96,7 +98,6 @@ class _FeedScreenState extends State<FeedScreen> {
   static const _kFeedLoadMoreStep = 50;
   static const _kMaxFeedLimit = 500;
   static const _kLoadMoreThresholdPx = 200.0;
-  static const _kFeedTabIndex = 2;
 
   List<FeedItem> _feedItems = [];
   bool _isLoading = true;
@@ -131,8 +132,12 @@ class _FeedScreenState extends State<FeedScreen> {
       _tabChangedEventSubscription = Bus.instance.on<TabChangedEvent>().listen((
         event,
       ) {
-        if (event.selectedIndex == _kFeedTabIndex) {
+        if (event.selectedIndex == feedTabIndex) {
           _activateFeed();
+          if (event.source == TabChangedEventSource.collectionsPage &&
+              _scrollController.hasClients) {
+            _scrollController.jumpTo(0);
+          }
         }
       });
     }
@@ -170,12 +175,14 @@ class _FeedScreenState extends State<FeedScreen> {
     return showShareRequestSheet(
       context,
       request: request,
-      onRespond: (accept, autoAcceptFuture) =>
-          CollectionsService.instance.respondToCollectionShareRequest(
-            request,
-            accept: accept,
-            autoAcceptFuture: autoAcceptFuture,
-          ),
+      onRespond: (accept, autoAcceptFuture) async {
+        await CollectionsService.instance.respondToCollectionShareRequest(
+          request,
+          accept: accept,
+          autoAcceptFuture: autoAcceptFuture,
+        );
+        if (accept) unawaited(_syncAndRefresh(afterApproval: true));
+      },
     );
   }
 
@@ -232,13 +239,22 @@ class _FeedScreenState extends State<FeedScreen> {
     return results;
   }
 
-  Future<void> _syncAndRefresh() async {
+  Future<void> _syncAndRefresh({bool afterApproval = false}) async {
     try {
-      final hasNewSocialData = await FeedDataProvider.instance
-          .syncAllSharedCollections();
+      if (afterApproval) {
+        try {
+          await RemoteSyncService.instance.syncAfterShareAcceptance();
+        } catch (e, s) {
+          _logger.warning("Failed to sync after share approval", e, s);
+        }
+        FeedDataProvider.instance.invalidateCache();
+      } else {
+        final hasNewSocialData = await FeedDataProvider.instance
+            .syncAllSharedCollections();
+        if (!hasNewSocialData) return;
+      }
 
       if (!mounted) return;
-      if (!hasNewSocialData) return;
 
       final freshItems = await FeedDataProvider.instance.getFeedItems(
         limit: _currentLimit,
@@ -265,11 +281,11 @@ class _FeedScreenState extends State<FeedScreen> {
     if (flagService.shareRequests &&
         Configuration.instance.hasConfiguredAccount()) {
       try {
-        await CollectionsService.instance.sync();
-        FeedDataProvider.instance.invalidateCache();
+        await RemoteSyncService.instance.sync(silently: true);
       } catch (e, s) {
         _logger.warning("Failed to refresh share requests", e, s);
       }
+      FeedDataProvider.instance.invalidateCache();
     }
 
     if (mounted) {

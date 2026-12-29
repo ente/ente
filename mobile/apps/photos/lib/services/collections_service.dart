@@ -199,12 +199,11 @@ class CollectionsService {
     );
     replacePendingShareRequests(
       _pendingShareRequests.value.where(
-        (r) => r.collectionID != request.collectionID,
+        (r) =>
+            r.collectionID != request.collectionID ||
+            r.inviter.id != request.inviter.id,
       ),
     );
-    if (accept) {
-      RemoteSyncService.instance.syncAfterShareAcceptance().ignore();
-    }
   }
 
   void clearPendingShareRequests() {
