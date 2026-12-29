@@ -23,7 +23,7 @@ pub fn decrypt_pending_share(
 ) -> Result<DecryptedPendingShare, SessionError> {
     Ok(client::decrypt_pending_share(
         session.as_ref(),
-        serde_json::from_str(&share_json)?,
+        share_json.parse()?,
     )?)
 }
 
