@@ -44,6 +44,8 @@ targets:
     dependencies:
       - target: SpaceWidget
         embed: true
+      - target: SpaceNotificationService
+        embed: true
       - package: EnteAccounts
         product: EnteAccounts
       - package: EnteAccounts
@@ -111,6 +113,33 @@ targets:
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: $(WIDGET_APP_STORE_PROFILE_SPECIFIER)
+  SpaceNotificationService:
+    type: app-extension
+    platform: iOS
+    sources: [NotificationService]
+    entitlements:
+      path: Generated/SpaceNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.ente.space]
+        keychain-access-groups: ["$(AppIdentifierPrefix)io.ente.space"]
+    info:
+      path: Generated/NotificationServiceInfo.plist
+      properties:
+        CFBundleDisplayName: Space Notification Service
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.NotificationServiceExtension
+        TARGETED_DEVICE_FAMILY: 1
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: $(NOTIFICATION_SERVICE_APP_STORE_PROFILE_SPECIFIER)
 schemes:
   Space:
     build:

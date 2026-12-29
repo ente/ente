@@ -136,6 +136,7 @@ jobs:
                       DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
                       APP_STORE_PROFILE_SPECIFIER="Space App Store" \
                       WIDGET_APP_STORE_PROFILE_SPECIFIER="Space Widget App Store" \
+                      NOTIFICATION_SERVICE_APP_STORE_PROFILE_SPECIFIER="Space Notification Service Extension App Store" \
                       CURRENT_PROJECT_VERSION="$((1 + GITHUB_RUN_NUMBER))"
 
                   xcodebuild -exportArchive \

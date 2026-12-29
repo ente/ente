@@ -191,6 +191,7 @@ Space:
 
 - `io.ente.space` -> `Space App Store`
 - `io.ente.space.widget` -> `Space Widget App Store`
+- `io.ente.space.NotificationServiceExtension` -> `Space Notification Service Extension App Store`
 
 ### Entitlements
 

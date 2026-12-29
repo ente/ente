@@ -22,6 +22,8 @@
         <string>Space App Store</string>
         <key>io.ente.space.widget</key>
         <string>Space Widget App Store</string>
+        <key>io.ente.space.NotificationServiceExtension</key>
+        <string>Space Notification Service Extension App Store</string>
     </dict>
 </dict>
 </plist>
