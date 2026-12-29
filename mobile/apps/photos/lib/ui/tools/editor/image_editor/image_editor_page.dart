@@ -57,7 +57,8 @@ class ImageEditorPage extends StatefulWidget {
   State<ImageEditorPage> createState() => _ImageEditorPageState();
 }
 
-class _ImageEditorPageState extends State<ImageEditorPage> {
+class _ImageEditorPageState extends State<ImageEditorPage>
+    with SingleTickerProviderStateMixin {
   final _mainEditorBarKey = GlobalKey<ImageEditorMainBottomBarState>();
   final editorKey = GlobalKey<ProImageEditorState>();
   final _imageReady = Completer<void>();
@@ -65,6 +66,10 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
     () => editorKey.currentState,
   );
   final _layerScaleRotate = ImageEditorLayerScaleRotate();
+  late final _straightenGrid = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
   SubEditor? _activeSubEditor;
   final _logger = Logger("ImageEditor");
 
@@ -235,6 +240,12 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
   }
 
   @override
+  void dispose() {
+    _straightenGrid.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isLightMode = Theme.of(context).brightness == Brightness.light;
     final colors = context.componentColors;
@@ -310,13 +321,7 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
                   }
                 },
                 onStartCloseSubEditor: (value) {
-                  if (value == SubEditor.cropRotate) {
-                    final crop =
-                        editorKey.currentState?.cropRotateEditor.currentState;
-                    if (crop != null) {
-                      ImageEditorStraightenGrid.setVisible(crop, false);
-                    }
-                  }
+                  if (value == SubEditor.cropRotate) _straightenGrid.reset();
                   _mainEditorBarKey.currentState?.setState(() {});
                 },
                 onPopInvoked: (didPop, result) {
@@ -475,8 +480,16 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
                   bodyItems: (editor, stream) => [
                     ReactiveWidget(
                       stream: stream,
-                      builder: (_) => Positioned.fill(
-                        child: ImageEditorStraightenGrid(editor: editor),
+                      builder: (context) => Positioned.fill(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            foregroundPainter: StraightenGridPainter(
+                              editor,
+                              context,
+                              _straightenGrid,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -504,6 +517,7 @@ class _ImageEditorPageState extends State<ImageEditorPage> {
                           configs: cropRotateEditor.configs,
                           callbacks: cropRotateEditor.callbacks,
                           editor: cropRotateEditor,
+                          straightenGrid: _straightenGrid,
                         ),
                       ),
                 ),
