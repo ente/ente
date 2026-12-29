@@ -76,7 +76,7 @@ class _ChangeEmailBottomSheetState extends State<_ChangeEmailBottomSheet> {
 
   Future<void> _verify() async {
     final l10n = context.strings;
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
 
     if (!isValidEmail(email)) {
       await showErrorBottomSheetComponent<void>(

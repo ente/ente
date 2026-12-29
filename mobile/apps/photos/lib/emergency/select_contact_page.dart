@@ -215,7 +215,8 @@ class _AddContactSheetState extends State<AddContactSheet> {
         assetPath: "assets/warning-grey.png",
       );
       return false;
-    } else if (email.trim() == Configuration.instance.getEmail()) {
+    } else if (email.trim().toLowerCase() ==
+        Configuration.instance.getEmail()) {
       if (!mounted) return false;
       await showAlertBottomSheet(
         context,
