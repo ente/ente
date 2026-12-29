@@ -473,7 +473,7 @@ class _ImageEditorPageState extends State<ImageEditorPage>
                   background: colors.backgroundBase,
                   cropCornerColor: colors.primary,
                   helperLineColor: colors.specialWhite,
-                  helperLineWidth: 1,
+                  helperLineWidth: 0.75,
                   uiOverlayStyle: editorUiOverlayStyle,
                 ),
                 widgets: CropRotateEditorWidgets(
