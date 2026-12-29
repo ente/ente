@@ -37,6 +37,7 @@ class AlbumVerticalListWidget extends StatefulWidget {
   final SelectedFiles? selectedFiles;
   final List<SharedMediaFile>? sharedFiles;
   final String searchQuery;
+  final String skippedFilesMessage;
   final bool shouldShowCreateAlbum;
   final bool enableSelection;
   final List<Collection> selectedCollections;
@@ -53,6 +54,7 @@ class AlbumVerticalListWidget extends StatefulWidget {
     this.searchQuery,
     this.shouldShowCreateAlbum, {
     required this.selectedCollections,
+    required this.skippedFilesMessage,
     this.recentCollections = const [],
     this.sharedCollections = const [],
     this.enableSelection = false,
@@ -226,10 +228,10 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
     final success = await _addToCollection(context, item.id, true);
     if (success) {
       if (!context.mounted) return;
-      showShortToast(
-        context,
-        context.strings.addedSuccessfullyTo(albumName: item.displayName),
+      final added = context.strings.addedSuccessfullyTo(
+        albumName: item.displayName,
       );
+      showToastWithSkipped(context, added, widget.skippedFilesMessage);
       if (!context.mounted) return;
       Navigator.pop(context);
       if (!context.mounted) return;
@@ -354,13 +356,16 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
             collection,
             showProgressDialog: false,
           )) {
-            if (widget.actionType == CollectionActionType.restoreFiles) {
-              if (!context.mounted) return;
-              showShortToast(context, 'Restored files to album ' + albumName);
-            } else {
-              if (!context.mounted) return;
-              showShortToast(context, "Album '" + albumName + "' created.");
-            }
+            if (!context.mounted) return;
+            showToastWithSkipped(
+              context,
+              widget.skippedFilesMessage.isNotEmpty
+                  ? context.strings.movedSuccessfullyTo(albumName: albumName)
+                  : widget.actionType == CollectionActionType.restoreFiles
+                  ? 'Restored files to album ' + albumName
+                  : "Album '" + albumName + "' created.",
+              widget.skippedFilesMessage,
+            );
 
             if (!context.mounted) return;
             Navigator.pop(context);
@@ -433,7 +438,7 @@ class _AlbumVerticalListWidgetState extends State<AlbumVerticalListWidget> {
       }
       if (toastMessage.isNotEmpty) {
         if (!context.mounted) return;
-        showShortToast(context, toastMessage);
+        showToastWithSkipped(context, toastMessage, widget.skippedFilesMessage);
       }
       if (shouldNavigateToCollection) {
         if (!context.mounted) return;
