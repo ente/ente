@@ -209,7 +209,7 @@ class SettingsSearchRegistry {
           icon: HugeIcons.strokeRoundedSmartPhone01,
           routeBuilder: (_) => const TwoFactorSettingsPage(),
           isSubPage: true,
-          keywords: ["2fa", "two factor", "authenticator", "otp", "passkey"],
+          keywords: ["2fa", "two factor"],
         ),
       if (Configuration.instance.hasConfiguredAccount() && !isLocalGallery)
         SettingsSearchItem(

@@ -1201,7 +1201,6 @@
       "albumName": {}
     }
   },
-  "disableTwofactor": "Disable two-factor",
   "disablingTwofactorAuthentication": "Disabling two-factor authentication...",
   "discardChanges": "Discard",
   "discardEditsQuestion": "Discard edits?",
@@ -4924,7 +4923,6 @@
   "@turnOffAuthenticatorAppQuestion": {
     "description": "Confirmation dialog title when turning off the authenticator app"
   },
-  "twofactor": "Two-factor",
   "twofactorAuthenticationHasBeenDisabled": "Two-factor authentication has been disabled",
   "twofactorAuthenticationSuccessfullyReset": "Two-factor authentication successfully reset",
   "@twofactorAuthenticationSuccessfullyReset": {
