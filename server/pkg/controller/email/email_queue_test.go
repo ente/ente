@@ -128,7 +128,7 @@ func TestSendOnboardingMails(t *testing.T) {
 		day           int64
 		subject, from string
 	}{
-		{7, CustomerHelloSubject, "vishnu@ente.io"},
+		{7, CustomerHelloSubject, "vishnu@ente.com"},
 		{15, FamilyNudgeSubject, sender.From},
 		{27, firstRenewalSubject, sender.From},
 	} {
