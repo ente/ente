@@ -1,4 +1,4 @@
-//! This device index can be rebuilt from the OS. Keep durable user data elsewhere.
+// This device index can be rebuilt from the OS. Keep durable user data elsewhere.
 
 mod local;
 mod schema;

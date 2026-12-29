@@ -12,7 +12,7 @@ pub enum PhotosLabError {
     AccountStore,
 }
 
-/// Abort on the panicking thread so native crash reports retain the Rust stack.
+// Abort on the panicking thread so native crash reports retain the Rust stack.
 #[uniffi::export]
 pub fn install_abort_panic_hook() {
     PANIC_HOOK.call_once(|| {

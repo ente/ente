@@ -38,7 +38,6 @@ impl LocalGalleryStore {
         Self::from_connection(conn)
     }
 
-    /// Deletes the index only on schema mismatch, `SQLITE_CORRUPT` or `SQLITE_NOTADB`.
     pub fn open_or_reset(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         match Self::open(path) {
@@ -374,7 +373,6 @@ impl LocalGalleryStore {
         Ok(report)
     }
 
-    /// Sweep removals take effect only when the scan commits.
     pub fn apply_android_identity_sweep_page(
         &self,
         ticket: &ScanTicket,
@@ -770,7 +768,7 @@ impl LocalGalleryStore {
         }
     }
 
-    /// Resume with `next_change_seq`. Using `max_change_seq` can skip later pages.
+    // Resume with `next_change_seq`. Using `max_change_seq` can skip later pages.
     pub fn changes_since(
         &self,
         expected_store_id: &str,
@@ -879,7 +877,6 @@ impl LocalGalleryStore {
         })
     }
 
-    /// Hash writes require the observed generation. A stale generation skips the entire update.
     pub fn update_lazy_metadata(
         &self,
         source_id: i64,
