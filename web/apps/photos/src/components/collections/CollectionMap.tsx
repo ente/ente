@@ -72,6 +72,7 @@ interface CollectionMapProps extends Pick<
     | "collectionNameByID"
     | "emailByUserID"
 > {
+    showSidebar?: boolean;
     selectedPlace?: PlaceSelection;
     placeSelectionRevision: number;
     collectionSummary: CollectionSummary;
@@ -994,6 +995,7 @@ function createMarkerIcon(
 }
 
 export const CollectionMap: React.FC<CollectionMapProps> = ({
+    showSidebar = true,
     selectedPlace,
     placeSelectionRevision,
     collectionSummary,
@@ -1140,28 +1142,30 @@ export const CollectionMap: React.FC<CollectionMapProps> = ({
     } else {
         body = (
             <Box sx={{ position: "relative", height: "100%", width: "100%" }}>
-                <CollectionSidebar
-                    collectionSummary={collectionSummary}
-                    visibleFiles={visibleFiles}
-                    isVisiblePhotosUpdating={isVisiblePhotosUpdating}
-                    user={user}
-                    favoriteFileIDs={favoriteFileIDs}
-                    pendingFavoriteUpdates={pendingFavoriteUpdates}
-                    pendingVisibilityUpdates={pendingVisibilityUpdates}
-                    onToggleFavorite={handleToggleFavorite}
-                    onFileVisibilityUpdate={
-                        handleFileVisibilityUpdateWithLocalState
-                    }
-                    onRemotePull={handleRemotePull}
-                    onVisualFeedback={onVisualFeedback}
-                    onAddSaveGroup={onAddSaveGroup}
-                    onMarkTempDeleted={handleMarkTempDeleted}
-                    onAddFileToCollection={onAddFileToCollection}
-                    onRemoteFilesPull={onRemoteFilesPull}
-                    fileNormalCollectionIDs={fileNormalCollectionIDs}
-                    collectionNameByID={collectionNameByID}
-                    emailByUserID={emailByUserID}
-                />
+                {showSidebar && (
+                    <CollectionSidebar
+                        collectionSummary={collectionSummary}
+                        visibleFiles={visibleFiles}
+                        isVisiblePhotosUpdating={isVisiblePhotosUpdating}
+                        user={user}
+                        favoriteFileIDs={favoriteFileIDs}
+                        pendingFavoriteUpdates={pendingFavoriteUpdates}
+                        pendingVisibilityUpdates={pendingVisibilityUpdates}
+                        onToggleFavorite={handleToggleFavorite}
+                        onFileVisibilityUpdate={
+                            handleFileVisibilityUpdateWithLocalState
+                        }
+                        onRemotePull={handleRemotePull}
+                        onVisualFeedback={onVisualFeedback}
+                        onAddSaveGroup={onAddSaveGroup}
+                        onMarkTempDeleted={handleMarkTempDeleted}
+                        onAddFileToCollection={onAddFileToCollection}
+                        onRemoteFilesPull={onRemoteFilesPull}
+                        fileNormalCollectionIDs={fileNormalCollectionIDs}
+                        collectionNameByID={collectionNameByID}
+                        emailByUserID={emailByUserID}
+                    />
+                )}
                 <Box sx={{ width: "100%", height: "100%" }}>
                     <MapCanvas
                         mapComponents={mapComponents}

@@ -1,7 +1,10 @@
 import { CollectionMap } from "@/components/collections/CollectionMap";
+import log from "ente-base/log";
+import type { EnteFile } from "ente-media/file";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
 import { t } from "i18next";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { listPlaces } from "../../../../services/places";
 import { GallerySectionLayout } from "../../navigation/GallerySectionLayout";
 import { homeDestination } from "../../navigation/navigation-state";
 import { NavigationFrame } from "../../navigation/NavigationPrimitives";
@@ -20,6 +23,27 @@ export const PlacesSection = ({
         () => albumFiles(library, albumView(library, homeDestination)),
         [library],
     );
+    const [result, setResult] = useState<{
+        files: EnteFile[];
+        groups: Awaited<ReturnType<typeof listPlaces>> | null;
+    }>();
+
+    useEffect(() => {
+        let cancelled = false;
+        void listPlaces(files)
+            .then((groups) => {
+                if (!cancelled) setResult({ files, groups });
+            })
+            .catch((error: unknown) => {
+                log.error("Failed to list places", error);
+                if (!cancelled) setResult({ files, groups: null });
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [files]);
+
+    const groups = result?.files === files ? result.groups : undefined;
     const [query, setQuery] = useState("");
     const { selectPlace } = usePhotosNavigation();
     const mapFileSource = useMemo(
@@ -57,7 +81,7 @@ export const PlacesSection = ({
                     mobileDrawerProps={presentation.mobileDrawerProps}
                 >
                     <PlacesList
-                        files={files}
+                        groups={groups}
                         searchQuery={query}
                         selectedPlace={navigation.selectedPlace}
                         onSelectPlace={(place) => {
@@ -70,6 +94,7 @@ export const PlacesSection = ({
         >
             {summary && (
                 <CollectionMap
+                    showSidebar={!!result}
                     collectionSummary={summary}
                     files={files}
                     selectedPlace={navigation.selectedPlace}

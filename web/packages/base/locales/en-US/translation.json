@@ -667,6 +667,7 @@
     "location": "Location",
     "view_on_map": "View on OpenStreetMap",
     "map": "Map",
+    "grouping_photos_locally": "Grouping photos locally…",
     "your_map": "Your map",
     "enable_map": "Enable map",
     "disable_map": "Disable map",
