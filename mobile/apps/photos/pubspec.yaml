@@ -20,13 +20,13 @@ dependencies:
   collection: 1.19.1
   connectivity_plus: 6.1.4
   crypto: 3.0.7
-  cupertino_http: 3.1.1
+  cupertino_http: 3.3.0
   cupertino_icons: 1.0.8
   cupertino_ui: 1.1.8
   defer_pointer: 0.0.2
   device_info_plus: 11.5.0
-  dio: 5.11.1
-  dio_http2_adapter: 2.9.0
+  dio: 5.12.0
+  dio_http2_adapter: 2.9.1
   dotted_border: 3.1.0
   email_validator: 3.0.0
   encrypt: 5.0.3
