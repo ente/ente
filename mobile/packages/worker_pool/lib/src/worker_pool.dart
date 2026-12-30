@@ -5,15 +5,30 @@ import 'dart:isolate';
 
 import 'package:worker_pool/src/errors.dart';
 
+const String _kParentExitMessage = '__worker_pool_parent_exit__';
+const String _kParentPingAck = '__worker_pool_parent_ping_ack__';
+const Duration _kDefaultStartupTimeout = Duration(seconds: 30);
+
+typedef _WorkerInitMessage = ({
+  SendPort mainPort,
+  SendPort parentControlPort,
+  Duration startupTimeout,
+});
+
 enum _PoolState { stopped, starting, running }
 
 class WorkerPool {
   static final WorkerPool shared = WorkerPool();
 
   final int defaultWorkers;
+  final Duration startupTimeout;
   void Function(Object error, StackTrace stackTrace)? onError;
 
-  WorkerPool({this.defaultWorkers = 4, this.onError}) {
+  WorkerPool({
+    this.defaultWorkers = 4,
+    this.startupTimeout = _kDefaultStartupTimeout,
+    this.onError,
+  }) {
     if (defaultWorkers < 1) {
       throw ArgumentError.value(
         defaultWorkers,
@@ -21,9 +36,17 @@ class WorkerPool {
         'Must be at least 1',
       );
     }
+    if (startupTimeout <= Duration.zero) {
+      throw ArgumentError.value(
+        startupTimeout,
+        'startupTimeout',
+        'Must be greater than zero',
+      );
+    }
   }
 
   final List<_IsolateWorker> _workers = [];
+  final Set<_IsolateWorker> _startingWorkers = {};
   final Queue<_PendingTask> _queue = Queue<_PendingTask>();
   final Map<int, _PendingTask> _inFlight = {};
 
@@ -143,8 +166,9 @@ class WorkerPool {
     final active = List<_PendingTask>.of(_inFlight.values);
     _inFlight.clear();
 
-    final workers = List<_IsolateWorker>.of(_workers);
+    final workers = <_IsolateWorker>[..._workers, ..._startingWorkers];
     _workers.clear();
+    _startingWorkers.clear();
     await Future.wait(workers.map((w) => w.stopAndAwaitExit()));
 
     for (final task in active) {
@@ -159,12 +183,18 @@ class WorkerPool {
     final worker = _IsolateWorker(
       name: 'worker-pool-$index',
       generation: gen,
+      startupTimeout: startupTimeout,
       onResponse: _handleResponse,
       onUncaughtError: _handleUncaughtError,
       onUnexpectedExit: _handleUnexpectedExit,
     );
-    await worker.start();
-    if (gen != _generation) {
+    _startingWorkers.add(worker);
+    try {
+      await worker.start();
+    } finally {
+      _startingWorkers.remove(worker);
+    }
+    if (gen != _generation || worker.disposed) {
       await worker.stopAndAwaitExit();
       return;
     }
@@ -332,6 +362,7 @@ class _PendingTask {
 class _IsolateWorker {
   final String name;
   final int generation;
+  final Duration startupTimeout;
   final void Function(_IsolateWorker worker, _WorkResponse response) onResponse;
   final void Function(
     _IsolateWorker worker,
@@ -344,10 +375,12 @@ class _IsolateWorker {
   final ReceivePort _receivePort = ReceivePort();
   final ReceivePort _errorPort = ReceivePort();
   final ReceivePort _exitPort = ReceivePort();
-  final Completer<SendPort> _handshakeCompleter = Completer<SendPort>();
+  final Completer<SendPort?> _handshakeCompleter = Completer<SendPort?>();
   final Completer<void> _exitCompleter = Completer<void>();
 
   Isolate? _isolate;
+  Future<Isolate>? _spawnFuture;
+  Future<void>? _stopFuture;
   SendPort? _sendPort;
   StreamSubscription<dynamic>? _receiveSub;
   StreamSubscription<dynamic>? _errorSub;
@@ -358,19 +391,28 @@ class _IsolateWorker {
   _IsolateWorker({
     required this.name,
     required this.generation,
+    required this.startupTimeout,
     required this.onResponse,
     required this.onUncaughtError,
     required this.onUnexpectedExit,
-  });
+  }) {
+    _handshakeCompleter.future.ignore();
+  }
 
   Future<void> start() async {
     _receiveSub = _receivePort.listen((dynamic message) {
-      if (disposed) {
+      if (message is SendPort && _sendPort == null) {
+        _sendPort = message;
+        if (disposed) {
+          Isolate.current.removeOnExitListener(message);
+          return;
+        }
+        if (!_handshakeCompleter.isCompleted) {
+          _handshakeCompleter.complete(message);
+        }
         return;
       }
-      if (message is SendPort && !_handshakeCompleter.isCompleted) {
-        _sendPort = message;
-        _handshakeCompleter.complete(message);
+      if (disposed) {
         return;
       }
       if (message is _WorkResponse) {
@@ -396,10 +438,14 @@ class _IsolateWorker {
         _exitCompleter.complete();
       }
       if (!_handshakeCompleter.isCompleted) {
-        _handshakeCompleter.completeError(
-          WorkerException('Worker isolate exited before handshake'),
-          StackTrace.current,
-        );
+        if (disposed) {
+          _handshakeCompleter.complete(null);
+        } else {
+          _handshakeCompleter.completeError(
+            WorkerException('Worker isolate exited before handshake'),
+            StackTrace.current,
+          );
+        }
         return;
       }
       if (!disposed) {
@@ -408,15 +454,28 @@ class _IsolateWorker {
     });
 
     try {
-      _isolate = await Isolate.spawn(
+      final spawnFuture = Isolate.spawn<_WorkerInitMessage>(
         _workerMain,
-        _receivePort.sendPort,
+        (
+          mainPort: _receivePort.sendPort,
+          parentControlPort: Isolate.current.controlPort,
+          startupTimeout: startupTimeout,
+        ),
         debugName: name,
         errorsAreFatal: false,
         onError: _errorPort.sendPort,
         onExit: _exitPort.sendPort,
       );
-      await _handshakeCompleter.future;
+      _spawnFuture = spawnFuture;
+      final isolate = await spawnFuture;
+      _isolate = isolate;
+      if (disposed) {
+        return;
+      }
+      final sendPort = await _handshakeCompleter.future;
+      if (sendPort == null || disposed) {
+        return;
+      }
     } catch (_) {
       await stopAndAwaitExit();
       rethrow;
@@ -427,18 +486,35 @@ class _IsolateWorker {
     _sendPort!.send(request);
   }
 
-  Future<void> stopAndAwaitExit() async {
-    if (disposed) {
-      return;
-    }
+  Future<void> stopAndAwaitExit() => _stopFuture ??= _stopAndAwaitExitImpl();
+
+  Future<void> _stopAndAwaitExitImpl() async {
     disposed = true;
-    final isolate = _isolate;
+    if (!_handshakeCompleter.isCompleted) {
+      _handshakeCompleter.complete(null);
+    }
+    var isolate = _isolate;
+    if (isolate == null) {
+      final spawnFuture = _spawnFuture;
+      if (spawnFuture != null) {
+        try {
+          isolate = await spawnFuture;
+          _isolate = isolate;
+        } catch (_) {
+          isolate = null;
+        }
+      }
+    }
     if (isolate != null) {
       isolate.kill(priority: Isolate.immediate);
       await _exitCompleter.future.timeout(
         const Duration(seconds: 2),
         onTimeout: () {},
       );
+    }
+    final sendPort = _sendPort;
+    if (sendPort != null) {
+      Isolate.current.removeOnExitListener(sendPort);
     }
     await _receiveSub?.cancel();
     await _errorSub?.cancel();
@@ -493,48 +569,90 @@ final class _WorkFailure extends _WorkResponse {
   const _WorkFailure(super.id, this.error, this.stackTrace);
 }
 
-Future<void> _workerMain(SendPort mainPort) async {
+void _workerMain(_WorkerInitMessage init) {
   final workerPort = ReceivePort();
-  mainPort.send(workerPort.sendPort);
+  final parent = Isolate(init.parentControlPort);
+  var handshakeComplete = false;
+  Timer? startupTimer;
 
-  await for (final dynamic message in workerPort) {
-    if (message is! _WorkRequest) {
-      continue;
+  Never exitWorker({required bool removeExitListener}) {
+    startupTimer?.cancel();
+    startupTimer = null;
+    if (removeExitListener) {
+      parent.removeOnExitListener(workerPort.sendPort);
     }
+    workerPort.close();
+    Isolate.exit();
+  }
+
+  workerPort.listen((dynamic message) {
+    if (message == _kParentExitMessage) {
+      exitWorker(removeExitListener: false);
+    }
+    if (message == _kParentPingAck) {
+      if (handshakeComplete) {
+        return;
+      }
+      handshakeComplete = true;
+      startupTimer?.cancel();
+      startupTimer = null;
+      init.mainPort.send(workerPort.sendPort);
+      return;
+    }
+    if (!handshakeComplete || message is! _WorkRequest) {
+      return;
+    }
+    unawaited(_executeRequest(init.mainPort, message));
+  });
+
+  startupTimer = Timer(init.startupTimeout, () {
+    if (!handshakeComplete) {
+      exitWorker(removeExitListener: true);
+    }
+  });
+
+  parent.addOnExitListener(workerPort.sendPort, response: _kParentExitMessage);
+  parent.ping(
+    workerPort.sendPort,
+    response: _kParentPingAck,
+    priority: Isolate.immediate,
+  );
+}
+
+Future<void> _executeRequest(SendPort mainPort, _WorkRequest request) async {
+  try {
+    final result = await request.execute();
     try {
-      final result = await message.execute();
-      try {
-        mainPort.send(_WorkSuccess(message.id, result));
-      } catch (sendError, sendStack) {
-        mainPort.send(
-          _WorkFailure(
-            message.id,
-            WorkerException(
-              sendError.toString(),
-              errorType: sendError.runtimeType.toString(),
-              taskName: message.taskName,
-            ),
-            sendStack.toString(),
+      mainPort.send(_WorkSuccess(request.id, result));
+    } catch (sendError, sendStack) {
+      mainPort.send(
+        _WorkFailure(
+          request.id,
+          WorkerException(
+            sendError.toString(),
+            errorType: sendError.runtimeType.toString(),
+            taskName: request.taskName,
           ),
-        );
-      }
-    } catch (error, stackTrace) {
-      final stackString = stackTrace.toString();
-      try {
-        mainPort.send(_WorkFailure(message.id, error, stackString));
-      } catch (_) {
-        mainPort.send(
-          _WorkFailure(
-            message.id,
-            WorkerException(
-              error.toString(),
-              errorType: error.runtimeType.toString(),
-              taskName: message.taskName,
-            ),
-            stackString,
+          sendStack.toString(),
+        ),
+      );
+    }
+  } catch (error, stackTrace) {
+    final stackString = stackTrace.toString();
+    try {
+      mainPort.send(_WorkFailure(request.id, error, stackString));
+    } catch (_) {
+      mainPort.send(
+        _WorkFailure(
+          request.id,
+          WorkerException(
+            error.toString(),
+            errorType: error.runtimeType.toString(),
+            taskName: request.taskName,
           ),
-        );
-      }
+          stackString,
+        ),
+      );
     }
   }
 }
