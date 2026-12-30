@@ -1,1 +1,0 @@
-- Added Brazilian Portuguese.

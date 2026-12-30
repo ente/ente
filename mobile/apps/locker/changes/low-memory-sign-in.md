@@ -1,1 +1,0 @@
-- Fixed the missing recovery key option when sign-in fails on low-memory devices.
