@@ -80,15 +80,16 @@ func AcceptsPQ(c *gin.Context) bool {
 }
 
 func GetApp(c *gin.Context) ente.App {
-	if strings.HasPrefix(c.GetHeader("X-Client-Package"), "io.ente.auth") {
+	clientPackage := c.GetHeader("X-Client-Package")
+	if strings.HasPrefix(clientPackage, "io.ente.auth") {
 		return ente.Auth
 	}
 
-	if strings.HasPrefix(c.GetHeader("X-Client-Package"), "io.ente.locker") {
+	if strings.HasPrefix(clientPackage, "io.ente.locker") {
 		return ente.Locker
 	}
 
-	if strings.HasPrefix(c.GetHeader("X-Client-Package"), "io.ente.space") {
+	if strings.HasPrefix(clientPackage, "io.ente.space") || strings.HasPrefix(clientPackage, "com.ente.space") {
 		return ente.Space
 	}
 
