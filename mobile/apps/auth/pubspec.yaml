@@ -17,7 +17,7 @@ dependencies:
   confetti: 0.8.0
   connectivity_plus: 6.1.4
   cupertino_ui: 1.1.8
-  dio: 5.11.1
+  dio: 5.12.0
   dots_indicator: 5.0.0
   dotted_border: 3.1.0
   email_validator: 3.0.0
