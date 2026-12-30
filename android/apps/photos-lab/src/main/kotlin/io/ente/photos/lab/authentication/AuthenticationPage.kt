@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import io.ente.accounts.ui.AccountError
 import io.ente.accounts.ui.EmailVerificationFields
 import io.ente.accounts.ui.NewPasswordFields
 import io.ente.accounts.ui.PasswordExplanation

@@ -1,4 +1,5 @@
 import EnteAccounts
+import EnteAccountsFlow
 import Foundation
 
 @MainActor
@@ -139,11 +140,9 @@ final class AccountModel: ObservableObject {
 
     static func storageMessage(_ error: Error) -> String {
         switch error {
-        case AuthenticationError.Locked: Strings.unlockDevice
-        case AuthenticationError.DamagedLogin: Strings.damagedLogin
         case AuthenticationError.Corrupt: Strings.savedAccountsDamaged
         case AuthenticationError.RestartRequired: Strings.sessionExpired
-        default: Strings.savedAccountsUnavailable
+        default: (error as? AuthenticationError ?? .Unavailable).storageMessage
         }
     }
 }
