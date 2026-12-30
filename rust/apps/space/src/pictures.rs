@@ -72,22 +72,14 @@ impl SpaceSession {
     pub async fn picture(&self, id: &str) -> SessionResult<Vec<u8>> {
         let picture = parse(id).ok_or(SessionError::Invalid)?;
         let (people_rev, own_avatar_rev, photo) = {
-            let revs = self.cache_edits();
+            let revs = self.cache_revisions();
             let photo = match picture {
-                Picture::Avatar { .. } => {
-                    if let Some(bytes) = self.store().picture(id) {
-                        return Ok(bytes);
-                    }
-                    None
-                }
-                Picture::Photo { post, object_key } => {
-                    let photo = self.saved_photo(post, object_key)?;
-                    if let Some(bytes) = self.store().picture(id) {
-                        return Ok(bytes);
-                    }
-                    Some(photo)
-                }
+                Picture::Avatar { .. } => None,
+                Picture::Photo { post, object_key } => Some(self.saved_photo(post, object_key)?),
             };
+            if let Some(bytes) = self.store().picture(id) {
+                return Ok(bytes);
+            }
             (revs.people, revs.own_avatar, photo)
         };
         let own = self.own_id().await?;
@@ -138,7 +130,7 @@ impl SpaceSession {
             return Err(SessionError::Invalid);
         };
         let video = {
-            let _revs = self.cache_edits();
+            let _revs = self.cache_revisions();
             self.saved_photo(post, object_key)?
                 .video
                 .ok_or(SessionError::Invalid)?
@@ -175,7 +167,11 @@ impl SpaceSession {
         {
             return;
         }
-        let previous = self.saved_photos(post);
+        let row = photos_row(post);
+        let previous: Option<Vec<PostPhoto>> = self.store().get(&row);
+        if previous.as_deref() == Some(photos) && !self.store().is_unsaved(&row) {
+            return;
+        }
         if let Some(previous) = &previous {
             for old in previous {
                 if !photos
@@ -206,7 +202,7 @@ impl SpaceSession {
                 posts.insert(post);
             });
         }
-        self.store().put(&photos_row(post), &photos);
+        self.store().put(&row, &photos);
     }
 
     pub(crate) fn clear_photos_locked(&self, revs: &mut CacheRevisions, post: i64) {

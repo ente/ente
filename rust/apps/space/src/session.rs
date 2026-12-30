@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     future::Future,
     path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard},
 };
 
 use chrono::DateTime;
@@ -131,7 +131,7 @@ pub struct SpaceSession {
     ctx: AccountSpaceCtx,
     login: Login,
     store: SpaceStore,
-    cache_edits: Mutex<CacheRevisions>,
+    cache: RwLock<CacheRevisions>,
 }
 
 struct Login {
@@ -182,7 +182,7 @@ impl SavedSpace {
             ctx: AccountSpaceCtx::open_with_api(self.session.api, root_key, owned),
             login: self.login,
             store: self.store,
-            cache_edits: Mutex::default(),
+            cache: RwLock::default(),
         }
     }
 }
@@ -308,7 +308,7 @@ impl SpaceSession {
                 revision: Uuid::new_v4(),
             },
             store,
-            cache_edits: Mutex::default(),
+            cache: RwLock::default(),
         }
     }
 
@@ -320,10 +320,12 @@ impl SpaceSession {
         &self.store
     }
 
-    pub(crate) fn cache_edits(&self) -> MutexGuard<'_, CacheRevisions> {
-        self.cache_edits
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    pub(crate) fn cache_revisions(&self) -> RwLockReadGuard<'_, CacheRevisions> {
+        self.cache.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn cache_edits(&self) -> RwLockWriteGuard<'_, CacheRevisions> {
+        self.cache.write().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) async fn call<T>(
