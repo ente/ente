@@ -5,7 +5,7 @@ import type { BookPage, TextBlock } from "./types";
 export const TEXT_LINE_HEIGHT = 1.4;
 export const CENTER_TEXT_FONT_WEIGHT = 600;
 export const CAPTION_FONT_WEIGHT = 300;
-export const CAPTION_TEXT_COLOR = "#555555";
+export const PRINT_TEXT_COLOR = "#2a2a2a";
 const TITLE_FONT_SIZE = Math.min(
     5,
     (COVER_INSET_PCT - 2 * PRINT_SAFE_MARGIN_PCT) / TEXT_LINE_HEIGHT,

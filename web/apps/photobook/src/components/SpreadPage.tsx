@@ -7,12 +7,12 @@ import { canFillSpread } from "@/lib/fullSpread";
 import { getPhotoDrawLayout } from "@/lib/photoCrop";
 import {
     CAPTION_FONT_WEIGHT,
-    CAPTION_TEXT_COLOR,
     CENTER_TEXT_FONT_WEIGHT,
     constrainTextBlock,
     getCaptionLayout,
     getCenterTextLayout,
     getTextBlockLayout,
+    PRINT_TEXT_COLOR,
     TEXT_LINE_HEIGHT,
 } from "@/lib/printLayout";
 import type { BookPage, PhotoSlot, TextBlock } from "@/lib/types";
@@ -894,10 +894,7 @@ function SpreadPage({
                             ? CENTER_TEXT_FONT_WEIGHT
                             : CAPTION_FONT_WEIGHT,
                         lineHeight: TEXT_LINE_HEIGHT,
-                        color:
-                            isFrontCover || isBackCover
-                                ? "#2a2a2a"
-                                : CAPTION_TEXT_COLOR,
+                        color: PRINT_TEXT_COLOR,
                         textAlign: "center",
                         boxSizing: "border-box",
                     };
@@ -945,11 +942,11 @@ function SpreadPage({
                                     page[key] ? undefined : true
                                 }
                                 style={{
-                                    color:
-                                        page[key] ||
-                                        (!isFrontCover && !isBackCover)
-                                            ? "inherit"
-                                            : "#aaa",
+                                    color: page[key]
+                                        ? "inherit"
+                                        : isFrontCover || isBackCover
+                                          ? "#aaa"
+                                          : "#555555",
                                     pointerEvents: "none",
                                 }}
                             >

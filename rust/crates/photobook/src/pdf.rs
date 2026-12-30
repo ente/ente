@@ -2,7 +2,7 @@ use std::hash::{DefaultHasher, Hasher};
 
 use moxcms::{ColorProfile, ProfileText};
 
-use crate::{Error, cmyk::CmykJpegEncoder};
+use crate::{Error, cmyk::CmykJpegEncoder, outline::trace};
 
 const HEADER: &[u8] = b"%PDF-1.6\n%\xE2\xE3\xCF\xD3\n";
 const PRODUCER: &str = "Ente Photobook";
@@ -21,10 +21,20 @@ pub struct PageSize {
     pub height_mm: f64,
 }
 
+pub struct BlackInkShape {
+    pub coverage: Vec<u8>,
+    pub width: u16,
+    pub height: u16,
+    pub left_mm: f64,
+    pub top_mm: f64,
+    pub pixels_per_mm: f64,
+}
+
 pub struct PdfX4Writer {
     encoder: CmykJpegEncoder,
     page_width: String,
     page_height: String,
+    page_height_mm: f64,
     created_at: i64,
     buffer: Vec<u8>,
     written: u64,
@@ -53,6 +63,7 @@ impl PdfX4Writer {
             encoder: CmykJpegEncoder::new(&profile)?,
             page_width: format!("{:.5}", width_mm * POINTS_PER_MM),
             page_height: format!("{:.5}", height_mm * POINTS_PER_MM),
+            page_height_mm: height_mm,
             created_at: created_at_unix_seconds,
             buffer: HEADER.to_vec(),
             written: 0,
@@ -86,15 +97,21 @@ impl PdfX4Writer {
         srgb_rgba: Vec<u8>,
         width: u16,
         height: u16,
+        black_ink: &[BlackInkShape],
     ) -> Result<Vec<u8>, Error> {
+        let mut shapes = String::new();
+        for shape in black_ink {
+            shapes.push_str(&self.black_ink_operators(shape)?);
+        }
         let jpeg = self.encoder.encode(srgb_rgba, width, height)?;
         self.content_hash.write(&jpeg);
+        self.content_hash.write(shapes.as_bytes());
 
         let page = self.offsets.len();
         let (image, content) = (page + 1, page + 2);
         let page_box = format!("[0 0 {} {}]", self.page_width, self.page_height);
         let placement = format!(
-            "q\n{} 0 0 {} 0 0 cm\n/Im0 Do\nQ\n",
+            "q\n{} 0 0 {} 0 0 cm\n/Im0 Do\nQ\n{shapes}",
             self.page_width, self.page_height
         );
         self.object(
@@ -117,6 +134,38 @@ impl PdfX4Writer {
         self.stream_object(content, "", placement.as_bytes());
         self.pages.push(page);
         Ok(self.flush())
+    }
+
+    fn black_ink_operators(&self, shape: &BlackInkShape) -> Result<String, Error> {
+        let (width, height) = (shape.width, shape.height);
+        let expected_len = usize::from(width) * usize::from(height);
+        if expected_len == 0 || shape.coverage.len() != expected_len {
+            return Err(Error::InvalidDimensions {
+                width,
+                height,
+                len: shape.coverage.len(),
+            });
+        }
+        let outlines = trace(&shape.coverage, usize::from(width));
+        if outlines.is_empty() {
+            return Ok(String::new());
+        }
+        let mut operators = "0 0 0 1 k\n".to_owned();
+        for outline in outlines {
+            for (index, [x, y]) in outline.into_iter().enumerate() {
+                let x_mm = shape.left_mm + x / shape.pixels_per_mm;
+                let y_mm = self.page_height_mm - shape.top_mm - y / shape.pixels_per_mm;
+                operators.push_str(&format!(
+                    "{:.3} {:.3} {}\n",
+                    x_mm * POINTS_PER_MM,
+                    y_mm * POINTS_PER_MM,
+                    if index == 0 { 'm' } else { 'l' }
+                ));
+            }
+            operators.push_str("h\n");
+        }
+        operators.push_str("f\n");
+        Ok(operators)
     }
 
     pub fn finish(mut self) -> Result<Vec<u8>, Error> {
@@ -353,7 +402,7 @@ mod tests {
         let mut pdf = Vec::new();
         for &(width, height) in sizes {
             let pixels = vec![200; usize::from(width) * usize::from(height) * 4];
-            pdf.extend(writer.add_page(pixels, width, height).unwrap());
+            pdf.extend(writer.add_page(pixels, width, height, &[]).unwrap());
         }
         pdf.extend(writer.finish().unwrap());
         pdf
@@ -419,10 +468,68 @@ mod tests {
     }
 
     #[test]
+    fn draws_shapes_over_the_image_in_black_ink_only() {
+        let mut writer = writer();
+        let shape = BlackInkShape {
+            coverage: vec![255; 100 * 50],
+            width: 100,
+            height: 50,
+            left_mm: 20.0,
+            top_mm: 30.0,
+            pixels_per_mm: 10.0,
+        };
+        let page = writer.add_page(vec![255; 16], 2, 2, &[shape]).unwrap();
+        let content = &page[find(&page, b"/Im0 Do\nQ\n").unwrap()..];
+        let content =
+            std::str::from_utf8(&content[..find(content, b"endstream").unwrap()]).unwrap();
+        assert!(content.contains("Q\n0 0 0 1 k\n"), "{content}");
+        assert!(content.ends_with("h\nf\n\n"), "{content}");
+
+        let points = content
+            .lines()
+            .filter(|line| line.ends_with(" m") || line.ends_with(" l"))
+            .map(|line| {
+                let mut numbers = line.split(' ').map(str::parse::<f64>);
+                [0; 2].map(|_| numbers.next().unwrap().unwrap() / POINTS_PER_MM)
+            })
+            .collect::<Vec<_>>();
+        let bounds = |axis: usize| {
+            points
+                .iter()
+                .map(|point| point[axis])
+                .fold((f64::MAX, f64::MIN), |(low, high), value| {
+                    (low.min(value), high.max(value))
+                })
+        };
+        for ((low, high), (expected_low, expected_high)) in
+            [(bounds(0), (20.0, 30.0)), (bounds(1), (175.0, 180.0))]
+        {
+            assert!((low - expected_low).abs() < 0.01, "{low}");
+            assert!((high - expected_high).abs() < 0.01, "{high}");
+        }
+    }
+
+    #[test]
+    fn rejects_shapes_with_mismatched_dimensions() {
+        let shape = BlackInkShape {
+            coverage: vec![255; 5],
+            width: 2,
+            height: 2,
+            left_mm: 0.0,
+            top_mm: 0.0,
+            pixels_per_mm: 1.0,
+        };
+        assert!(matches!(
+            writer().add_page(vec![255; 16], 2, 2, &[shape]),
+            Err(Error::InvalidDimensions { .. })
+        ));
+    }
+
+    #[test]
     fn returns_the_file_in_page_chunks() {
         let mut writer = writer();
-        let first = writer.add_page(vec![0; 16], 2, 2).unwrap();
-        let second = writer.add_page(vec![0; 16], 2, 2).unwrap();
+        let first = writer.add_page(vec![0; 16], 2, 2, &[]).unwrap();
+        let second = writer.add_page(vec![0; 16], 2, 2, &[]).unwrap();
         let last = writer.finish().unwrap();
         assert!(first.starts_with(HEADER));
         assert!(find(&first, b"/DestOutputProfile").is_some());
@@ -434,10 +541,10 @@ mod tests {
     #[test]
     fn keeps_offsets_exact_past_four_gibibytes() {
         let mut writer = writer();
-        writer.add_page(vec![0; 16], 2, 2).unwrap();
+        writer.add_page(vec![0; 16], 2, 2, &[]).unwrap();
         writer.written += 1 << 32;
         let page_start = writer.written;
-        let page = writer.add_page(vec![0; 16], 2, 2).unwrap();
+        let page = writer.add_page(vec![0; 16], 2, 2, &[]).unwrap();
         assert_eq!(writer.offsets[10], page_start);
 
         let last = writer.finish().unwrap();
@@ -452,7 +559,7 @@ mod tests {
     #[test]
     fn rejects_files_too_large_for_the_xref_table() {
         let mut writer = writer();
-        writer.add_page(vec![0; 16], 2, 2).unwrap();
+        writer.add_page(vec![0; 16], 2, 2, &[]).unwrap();
         writer.written = MAX_XREF_OFFSET;
         assert!(matches!(writer.finish(), Err(Error::TooLarge)));
     }

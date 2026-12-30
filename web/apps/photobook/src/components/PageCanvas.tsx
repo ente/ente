@@ -4,7 +4,6 @@ import { getCachedImage, loadImageCached } from "@/lib/imageCache";
 import { getPhotoDrawLayout } from "@/lib/photoCrop";
 import {
     CAPTION_FONT_WEIGHT,
-    CAPTION_TEXT_COLOR,
     CENTER_TEXT_FONT_WEIGHT,
     getBrandingLayout,
     getCaptionLayout,
@@ -12,6 +11,7 @@ import {
     getInterFont,
     getOutfitFont,
     getTextBlockLayout,
+    PRINT_TEXT_COLOR,
     SAFE_AREA,
     TEXT_LINE_HEIGHT,
     type CaptionLayout,
@@ -295,7 +295,6 @@ function CaptionText({
     lineHeight = TEXT_LINE_HEIGHT,
     fontFamily = getInterFont(),
     fontWeight = CAPTION_FONT_WEIGHT,
-    color = "#2a2a2a",
 }: {
     text: string;
     layout: CaptionLayout | null;
@@ -305,7 +304,6 @@ function CaptionText({
     lineHeight?: number;
     fontFamily?: string;
     fontWeight?: number;
-    color?: string;
 }) {
     if (isEditing) return null;
     if (!text) return null;
@@ -327,7 +325,7 @@ function CaptionText({
                 wrap="none"
                 fontFamily={fontFamily}
                 fontStyle={String(fontWeight)}
-                fill={color}
+                fill={PRINT_TEXT_COLOR}
                 align="center"
                 verticalAlign="middle"
             />
@@ -382,8 +380,6 @@ const PageCanvasContent = memo(function PageCanvasContent({
     const topCaption = getCaptionLayout(page, "top", isFrontCover);
     const bottomCaption = getCaptionLayout(page, "bottom", isFrontCover);
     const centerText = getCenterTextLayout(page);
-    const captionColor =
-        isFrontCover || isBackCover ? "#2a2a2a" : CAPTION_TEXT_COLOR;
 
     return (
         <>
@@ -429,7 +425,6 @@ const PageCanvasContent = memo(function PageCanvasContent({
                     pageWidth={pageWidth}
                     pageHeight={pageHeight}
                     isEditing={editingCaption === "top"}
-                    color={captionColor}
                     fontFamily={isFrontCover ? getOutfitFont() : getInterFont()}
                     fontWeight={
                         isFrontCover
@@ -448,7 +443,6 @@ const PageCanvasContent = memo(function PageCanvasContent({
                         pageWidth={pageWidth}
                         pageHeight={pageHeight}
                         isEditing={editingCaption === "bottom"}
-                        color={captionColor}
                         fontFamily={
                             isFrontCover ? getOutfitFont() : getInterFont()
                         }

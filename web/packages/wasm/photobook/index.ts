@@ -1,6 +1,8 @@
 import { transfer, wrap, type Remote } from "comlink";
 import { workerReady } from "ente-utils/worker";
-import type { PhotobookWorker } from "./worker";
+import type { BlackInkShape, PhotobookWorker } from "./worker";
+
+export type { BlackInkShape };
 
 export class PhotobookPdf {
     private constructor(
@@ -25,11 +27,20 @@ export class PhotobookPdf {
         }
     }
 
-    addPage(pixels: Uint8Array<ArrayBuffer>, width: number, height: number) {
+    addPage(
+        pixels: Uint8Array<ArrayBuffer>,
+        width: number,
+        height: number,
+        blackInk: BlackInkShape[],
+    ) {
         return this.remote.addPage(
             transfer(pixels, [pixels.buffer]),
             width,
             height,
+            transfer(
+                blackInk,
+                blackInk.map(({ coverage }) => coverage.buffer),
+            ),
         );
     }
 

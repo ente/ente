@@ -24,6 +24,31 @@ impl From<Error> for JsValue {
 }
 
 #[wasm_bindgen]
+pub struct BlackInkShape(ente_photobook::BlackInkShape);
+
+#[wasm_bindgen]
+impl BlackInkShape {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        coverage: Vec<u8>,
+        width: u16,
+        height: u16,
+        left_mm: f64,
+        top_mm: f64,
+        pixels_per_mm: f64,
+    ) -> Self {
+        Self(ente_photobook::BlackInkShape {
+            coverage,
+            width,
+            height,
+            left_mm,
+            top_mm,
+            pixels_per_mm,
+        })
+    }
+}
+
+#[wasm_bindgen]
 pub struct PdfX4Writer(ente_photobook::PdfX4Writer);
 
 #[wasm_bindgen]
@@ -53,8 +78,13 @@ impl PdfX4Writer {
         srgb_rgba: Vec<u8>,
         width: u16,
         height: u16,
+        black_ink: Vec<BlackInkShape>,
     ) -> Result<Vec<u8>, Error> {
-        Ok(self.0.add_page(srgb_rgba, width, height)?)
+        let black_ink = black_ink
+            .into_iter()
+            .map(|BlackInkShape(shape)| shape)
+            .collect::<Vec<_>>();
+        Ok(self.0.add_page(srgb_rgba, width, height, &black_ink)?)
     }
 
     pub fn finish(self) -> Result<Vec<u8>, Error> {

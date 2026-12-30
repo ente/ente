@@ -1,3 +1,4 @@
+import type { BlackInkShape } from "ente-photobook-wasm";
 import JSZip from "jszip";
 import { BOOK_SIZE_MM } from "./bookFormats";
 import { drawCoverTitle, usesCoverTitle } from "./coverTitle";
@@ -6,7 +7,6 @@ import { createPdfWriter } from "./pdfx";
 import { getPhotoDrawLayout } from "./photoCrop";
 import {
     CAPTION_FONT_WEIGHT,
-    CAPTION_TEXT_COLOR,
     CENTER_TEXT_FONT_WEIGHT,
     COVER_TITLE_WEIGHT,
     getBrandingLayout,
@@ -16,6 +16,7 @@ import {
     getInterFont,
     getOutfitFont,
     getTextBlockLayout,
+    PRINT_TEXT_COLOR,
     SAFE_AREA,
     TEXT_LINE_HEIGHT,
 } from "./printLayout";
@@ -23,6 +24,8 @@ import { preparePrintExport, type PrintSelection } from "./printProducts";
 import type { BookPage } from "./types";
 
 const DPI = 300;
+const CAPTION_OUTLINE_SCALE = 4;
+const MAX_BLACK_CHANNEL = 40;
 const MM_PER_INCH = 25.4;
 
 interface RenderSize {
@@ -75,6 +78,123 @@ function createPhotoUrlResolver() {
     };
 }
 
+type CaptionInk = Partial<Record<"top" | "bottom", BlackInkShape>>;
+
+function getPageText(
+    page: BookPage,
+    position: "center" | "top" | "bottom",
+    isFrontCover: boolean,
+) {
+    if (position === "center") {
+        const layout = getCenterTextLayout(page);
+        if (!page.centerText || !layout) return null;
+        return { ...layout, isTitle: true };
+    }
+    const text = position === "top" ? page.topCaption : page.bottomCaption;
+    const layout = getCaptionLayout(page, position, isFrontCover);
+    if (!text || !layout) return null;
+    return {
+        ...layout,
+        lines: [text],
+        lineHeight: TEXT_LINE_HEIGHT,
+        isTitle: isFrontCover,
+    };
+}
+
+function drawPageText(
+    ctx: CanvasRenderingContext2D,
+    text: NonNullable<ReturnType<typeof getPageText>>,
+    color: string,
+    width: number,
+    height: number,
+) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(
+        (text.x / 100) * width,
+        (text.y / 100) * height,
+        (text.width / 100) * width,
+        (text.height / 100) * height,
+    );
+    ctx.clip();
+    ctx.fillStyle = color;
+    const fontFamily = text.isTitle ? getOutfitFont() : getInterFont();
+    const fontWeight = text.isTitle
+        ? CENTER_TEXT_FONT_WEIGHT
+        : CAPTION_FONT_WEIGHT;
+    ctx.font = `${fontWeight} ${(text.fontSize / 100) * height}px ${fontFamily}, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const lineHeight = text.fontSize * text.lineHeight;
+    const startY = text.y + (text.height - text.lines.length * lineHeight) / 2;
+    text.lines.forEach((line, index) => {
+        ctx.fillText(
+            line,
+            width / 2,
+            ((startY + (index + 0.5) * lineHeight) / 100) * height,
+        );
+    });
+    ctx.restore();
+}
+
+async function renderCaptionInk(
+    page: BookPage,
+    { widthMm, heightMm, widthPx, heightPx }: RenderSize,
+    isBackCover: boolean,
+): Promise<CaptionInk> {
+    await document.fonts.ready;
+    const captions: CaptionInk = {};
+    for (const position of ["top", "bottom"] as const) {
+        if (position === "bottom" && isBackCover) continue;
+        const text = getPageText(page, position, false);
+        if (!text) continue;
+
+        const inkHeight = Math.min(text.height, text.fontSize * 3);
+        const inkY = text.y + (text.height - inkHeight) / 2;
+        const left = Math.floor((text.x / 100) * widthPx);
+        const right = Math.ceil(((text.x + text.width) / 100) * widthPx);
+        const top = Math.floor((inkY / 100) * heightPx);
+        const bottom = Math.ceil(((inkY + inkHeight) / 100) * heightPx);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = (right - left) * CAPTION_OUTLINE_SCALE;
+        canvas.height = (bottom - top) * CAPTION_OUTLINE_SCALE;
+        const { width, height } = canvas;
+        const ctx = canvas.getContext("2d")!;
+        ctx.scale(CAPTION_OUTLINE_SCALE, CAPTION_OUTLINE_SCALE);
+        ctx.translate(-left, -top);
+        drawPageText(ctx, text, "#000000", widthPx, heightPx);
+        const { data } = ctx.getImageData(0, 0, width, height);
+        canvas.width = 0;
+
+        const coverage = getBlackCoverage(data);
+        if (!coverage) continue;
+        captions[position] = {
+            coverage,
+            width,
+            height,
+            leftMm: (left / widthPx) * widthMm,
+            topMm: (top / heightPx) * heightMm,
+            pixelsPerMm: (CAPTION_OUTLINE_SCALE * widthPx) / widthMm,
+        };
+    }
+    return captions;
+}
+
+function getBlackCoverage(rgba: Uint8ClampedArray) {
+    const coverage = new Uint8Array(rgba.length / 4);
+    for (let i = 0; i < coverage.length; i++) {
+        const offset = i * 4;
+        const isColored =
+            rgba[offset]! > MAX_BLACK_CHANNEL ||
+            rgba[offset + 1]! > MAX_BLACK_CHANNEL ||
+            rgba[offset + 2]! > MAX_BLACK_CHANNEL;
+        if (isColored) return null;
+        coverage[i] = rgba[offset + 3]!;
+    }
+    return coverage;
+}
+
 export async function renderPageToCanvas(
     page: BookPage,
     resolvePhotoUrl: (photoId: string) => Promise<string | null>,
@@ -82,6 +202,7 @@ export async function renderPageToCanvas(
     height: number,
     isBackCover = false,
     isFrontCover = false,
+    captionInk: CaptionInk = {},
 ): Promise<HTMLCanvasElement> {
     await document.fonts.ready;
     const canvas = document.createElement("canvas");
@@ -150,55 +271,11 @@ export async function renderPageToCanvas(
         );
     }
 
-    const centerText = getCenterTextLayout(page);
     for (const position of ["center", "top", "bottom"] as const) {
         if (position === "bottom" && isBackCover) continue;
-        const text =
-            position === "center"
-                ? page.centerText
-                : position === "top"
-                  ? page.topCaption
-                  : page.bottomCaption;
-        const layout =
-            position === "center"
-                ? centerText
-                : getCaptionLayout(page, position, isFrontCover);
-        if (!text || !layout) continue;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(
-            (layout.x / 100) * width,
-            (layout.y / 100) * height,
-            (layout.width / 100) * width,
-            (layout.height / 100) * height,
-        );
-        ctx.clip();
-        ctx.fillStyle =
-            position !== "center" && !isFrontCover && !isBackCover
-                ? CAPTION_TEXT_COLOR
-                : "#2a2a2a";
-        const isTitle = position === "center" || isFrontCover;
-        const fontFamily = isTitle ? getOutfitFont() : getInterFont();
-        const fontWeight = isTitle
-            ? CENTER_TEXT_FONT_WEIGHT
-            : CAPTION_FONT_WEIGHT;
-        ctx.font = `${fontWeight} ${(layout.fontSize / 100) * height}px ${fontFamily}, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const lines = position === "center" ? centerText!.lines : [text];
-        const lineHeight =
-            layout.fontSize *
-            (position === "center" ? centerText!.lineHeight : TEXT_LINE_HEIGHT);
-        const startY =
-            layout.y + (layout.height - lines.length * lineHeight) / 2;
-        lines.forEach((line, index) => {
-            ctx.fillText(
-                line,
-                width / 2,
-                ((startY + (index + 0.5) * lineHeight) / 100) * height,
-            );
-        });
-        ctx.restore();
+        if (position !== "center" && captionInk[position]) continue;
+        const text = getPageText(page, position, isFrontCover);
+        if (text) drawPageText(ctx, text, PRINT_TEXT_COLOR, width, height);
     }
 
     if (isBackCover) {
@@ -281,16 +358,22 @@ export async function exportPdfX4Pages(
     const writer = await createPdfWriter(pageSize);
     try {
         for (const [i, page] of pages.entries()) {
+            const isFrontCover = i === 0;
+            const isBackCover = i === pages.length - 1;
+            const captionInk = isFrontCover
+                ? {}
+                : await renderCaptionInk(page, pageSize, isBackCover);
             const canvas = await renderPageToCanvas(
                 page,
                 resolver.resolve,
                 pageSize.widthPx,
                 pageSize.heightPx,
-                i === pages.length - 1,
-                i === 0,
+                isBackCover,
+                isFrontCover,
+                captionInk,
             );
 
-            await writer.addPage(canvas);
+            await writer.addPage(canvas, Object.values(captionInk));
             onProgress?.(Math.round(((i + 1) / pages.length) * 95));
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }

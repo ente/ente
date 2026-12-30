@@ -68,6 +68,14 @@ interface CanvasRecord {
         height: number;
         rotation: number;
     }[];
+    blackInk?: {
+        width: number;
+        height: number;
+        leftMm: number;
+        topMm: number;
+        pixelsPerMm: number;
+        inkedPixels: number;
+    }[];
 }
 const documentDescriptor = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -120,7 +128,23 @@ beforeAll(() => {
                         rotate(angle: number) {
                             transform.rotation += angle;
                         },
+                        scale: vi.fn(),
                         fillRect: vi.fn(),
+                        getImageData(
+                            _x: number,
+                            _y: number,
+                            width: number,
+                            height: number,
+                        ) {
+                            const data = new Uint8ClampedArray(
+                                width * height * 4,
+                            );
+                            const red = canvas.marks.join().includes("🌊")
+                                ? 200
+                                : 0;
+                            data.set([red, 0, 0, 255]);
+                            return { data };
+                        },
                         measureText(text: string) {
                             return {
                                 width:
@@ -231,8 +255,14 @@ beforeAll(() => {
     vi.spyOn(pdfx, "createPdfWriter").mockImplementation((size) => {
         const pages: CanvasRecord[] = [];
         return Promise.resolve({
-            addPage: (canvas) => {
-                pages.push(canvas as unknown as CanvasRecord);
+            addPage: (canvas, blackInk) => {
+                pages.push({
+                    ...(canvas as unknown as CanvasRecord),
+                    blackInk: blackInk.map(({ coverage, ...shape }) => ({
+                        ...shape,
+                        inkedPixels: coverage.filter(Boolean).length,
+                    })),
+                });
                 return Promise.resolve();
             },
             finish: () =>
@@ -331,6 +361,34 @@ test(`${sizeMm} mm PDF export preserves all 24 pages including a blank interior 
         heightPx: 2480,
     });
     assert.deepEqual(pages, original);
+});
+
+test("PDF export prints captions in black ink instead of in the page image", async () => {
+    const pages = bookWithBlankPage(24).map((page, i) => ({
+        ...page,
+        slots: i === 0 ? applyVariant("1-moderate", ["cover-photo"]) : [],
+        centerText: "",
+        topCaption: ["Title", "Went kayaking", "Waves 🌊"][i] ?? "",
+        bottomCaption: i === 1 ? "in the seas" : "",
+    }));
+    const blob = await exportPdfX4Pages(pages, DEFAULT_PRINT_SELECTION);
+    const [cover, captioned, emoji] = (
+        JSON.parse(await blob.text()) as { pages: CanvasRecord[] }
+    ).pages;
+
+    assert.deepEqual(cover!.marks, ["photo", "Title"]);
+    assert.deepEqual(cover!.blackInk, []);
+    assert.deepEqual(captioned!.marks, []);
+    assert.equal(captioned!.blackInk!.length, 2);
+    for (const shape of captioned!.blackInk!) {
+        assert.equal(shape.inkedPixels, 1);
+        assert.ok(shape.leftMm >= 9.9);
+        assert.ok(shape.topMm >= 9.9);
+        assert.ok(shape.leftMm + shape.width / shape.pixelsPerMm <= 200.1);
+        assert.ok(shape.topMm + shape.height / shape.pixelsPerMm <= 200.1);
+    }
+    assert.deepEqual(emoji!.marks, ["Waves 🌊"]);
+    assert.deepEqual(emoji!.blackInk, []);
 });
 
 test("PDF export adds an even-count blank immediately before the back cover", async () => {
