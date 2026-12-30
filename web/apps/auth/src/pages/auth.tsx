@@ -21,6 +21,7 @@ import { Box, Button, Stack, Typography } from "@mui/material";
 import { Button as AuthButton } from "ente-accounts/components/auth/Button";
 import { ScreenHeader } from "ente-accounts/components/auth/ScreenHeader";
 import { sessionExpiredDialogAttributes } from "ente-accounts/components/utils/dialog";
+import { savedLocalUser } from "ente-accounts/services/accounts-db";
 import { stashRedirect } from "ente-accounts/services/redirect";
 import { isExtension } from "ente-base/app";
 import { LoadingIndicator } from "ente-base/components/loaders";
@@ -40,6 +41,7 @@ const Page: React.FC = () => {
     const { logout, showMiniDialog, onGenericError } = useBaseContext();
 
     const router = useRouter();
+    const [userEmail, setUserEmail] = useState<string>();
     const [codes, setCodes] = useState<Code[]>([]);
     const [timeOffset, setTimeOffset] = useState(0);
     const [searchTerm, setSearchTerm] = useState("");
@@ -56,6 +58,7 @@ const Page: React.FC = () => {
     const fetchCodes = useCallback(async () => {
         setView("loading");
         try {
+            setUserEmail(savedLocalUser()?.email);
             let result;
             if (isExtensionPopup()) {
                 result = await popupCodes(({ codes, timeOffset }) => {
@@ -188,7 +191,11 @@ const Page: React.FC = () => {
     );
 
     const layout = (
-        <AuthLayout searchTerm={searchTerm} onSearchTermChange={setSearchTerm}>
+        <AuthLayout
+            userEmail={userEmail}
+            searchTerm={searchTerm}
+            onSearchTermChange={setSearchTerm}
+        >
             {view === "error" ? (
                 <Stack
                     sx={{
