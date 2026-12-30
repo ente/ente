@@ -319,7 +319,7 @@ const AccountMenu = ({ email }: { email?: string }) => {
                             overflowWrap: "anywhere",
                         }}
                     >
-                        <Typography variant="mini" color="text.muted">
+                        <Typography variant="mini" sx={{ color: "text.muted" }}>
                             {t("auth_signed_in_as")}
                         </Typography>
                         <Typography variant="small">{email}</Typography>
