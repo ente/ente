@@ -58,6 +58,44 @@ fn invitations_refresh_even_when_no_albums_change() {
 }
 
 #[test]
+fn invitations_skip_albums_already_in_the_library() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let mut active = invitation(42, "Accepted elsewhere");
+    active["updationTime"] = json!(20);
+    let snapshot = server
+        .mock("GET", "/collections/v2")
+        .match_query(Matcher::UrlEncoded("includePendingShares".into(), "true".into()))
+        .with_body(json!({
+            "collections": [
+                active,
+                {"id": 43, "owner": {"id": 2}, "type": "album", "updationTime": 20, "isDeleted": true}
+            ],
+            "pendingShares": [active, invitation(43, "Still pending")]
+        }).to_string())
+        .expect(3)
+        .create();
+
+    let pending = home.json(&["photos", "album", "invitations", "list"]);
+    assert_eq!(pending.as_array().unwrap().len(), 1);
+    assert_eq!(pending[0]["albumId"], "43");
+    assert_eq!(
+        home.json(&["photos", "album", "list", "--offline"])[0]["id"],
+        "42"
+    );
+
+    for action in ["approve", "reject"] {
+        let error = failure(&home.run(&["photos", "album", "invitations", action, "42", "--yes"]));
+        assert!(
+            error.contains("no pending invitation matches 42"),
+            "{error}"
+        );
+    }
+    snapshot.assert();
+}
+
+#[test]
 fn unreadable_invitations_do_not_hide_other_invitations_or_albums() {
     let mut server = mockito::Server::new();
     let home = TestHome::new();
