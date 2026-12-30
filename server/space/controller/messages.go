@@ -77,9 +77,17 @@ func (c *MessagesController) Create(ctx context.Context, senderSpace *repo.Space
 		return nil, err
 	}
 	if notificationKind == spaceMessageNotificationKindPoke {
-		go c.ActivityNotifier.OnSpacePokeSent(spaceActivityActor(senderSpace), recipientSpace.OwnerID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityPokeSent,
+			Actor:           spaceActivityActor(senderSpace),
+			RecipientUserID: recipientSpace.OwnerID,
+		})
 	} else {
-		go c.ActivityNotifier.OnSpaceMessageSent(spaceActivityActor(senderSpace), recipientSpace.OwnerID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityMessageSent,
+			Actor:           spaceActivityActor(senderSpace),
+			RecipientUserID: recipientSpace.OwnerID,
+		})
 	}
 	return toMessageResponse(*message), nil
 }
@@ -133,7 +141,13 @@ func (c *MessagesController) ReplyToPost(ctx context.Context, senderSpace *repo.
 		}
 		return nil, err
 	}
-	go c.ActivityNotifier.OnSpacePostReplied(spaceActivityActor(senderSpace), recipientSpace.OwnerID)
+	go c.ActivityNotifier.Notify(SpaceActivity{
+		Kind:            spaceActivityPostReplied,
+		Actor:           spaceActivityActor(senderSpace),
+		RecipientUserID: recipientSpace.OwnerID,
+		PostOwner:       spaceActivityActor(space),
+		PostID:          postID,
+	})
 	return toMessageResponse(*message), nil
 }
 
@@ -228,7 +242,11 @@ func (c *MessagesController) SetLike(ctx context.Context, actorSpace *repo.Space
 		return nil, err
 	}
 	if like && changed {
-		go c.ActivityNotifier.OnSpaceMessageLiked(spaceActivityActor(actorSpace), recipientUserID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityMessageLiked,
+			Actor:           spaceActivityActor(actorSpace),
+			RecipientUserID: recipientUserID,
+		})
 	}
 	return &models.LikeMessageResponse{Liked: like}, nil
 }
@@ -285,7 +303,11 @@ func (c *MessagesController) SetReaction(ctx context.Context, actorSpace *repo.S
 		return nil, err
 	}
 	if added {
-		go c.ActivityNotifier.OnSpaceMessageLiked(spaceActivityActor(actorSpace), sender.OwnerID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityMessageLiked,
+			Actor:           spaceActivityActor(actorSpace),
+			RecipientUserID: sender.OwnerID,
+		})
 	}
 	return &models.LikeMessageResponse{Liked: true}, nil
 }

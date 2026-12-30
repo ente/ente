@@ -86,11 +86,19 @@ func (c *FriendsController) Add(ctx context.Context, requesterSpace *repo.SpaceR
 		return nil, err
 	}
 	if becameFriends {
-		go c.ActivityNotifier.OnSpaceFriendAdded(spaceActivityActor(requesterSpace), request.RequesterID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityFriendAdded,
+			Actor:           spaceActivityActor(requesterSpace),
+			RecipientUserID: request.RequesterID,
+		})
 		return &models.FriendStatusResponse{Status: "friend"}, nil
 	}
 	if created {
-		go c.ActivityNotifier.OnSpaceFriendRequested(spaceActivityActor(requesterSpace), request.TargetID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityFriendRequested,
+			Actor:           spaceActivityActor(requesterSpace),
+			RecipientUserID: request.TargetID,
+		})
 	}
 	return &models.FriendStatusResponse{Status: "requested"}, nil
 }
@@ -152,7 +160,11 @@ func (c *FriendsController) ConfirmRequest(ctx context.Context, targetSpace *rep
 		return nil, err
 	}
 	if created {
-		go c.ActivityNotifier.OnSpaceFriendAdded(spaceActivityActor(targetSpace), requesterID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityFriendAdded,
+			Actor:           spaceActivityActor(targetSpace),
+			RecipientUserID: requesterID,
+		})
 	}
 	return &models.FriendStatusResponse{Status: "friend"}, nil
 }

@@ -18,6 +18,7 @@ type Module struct {
 	Drips         *DripsRepository
 	Links         *LinksRepository
 	WebPush       *WebPushRepository
+	NativePush    *NativePushRepository
 	Notifications *NotificationsRepository
 	Pokes         *PokesRepository
 }
@@ -60,6 +61,10 @@ type LinksRepository struct {
 }
 
 type WebPushRepository struct {
+	DB *sql.DB
+}
+
+type NativePushRepository struct {
 	DB *sql.DB
 }
 
@@ -272,6 +277,14 @@ type SpaceWebPushSubscriptionRecord struct {
 	Public   bool
 }
 
+type SpaceNativePushSubscriptionRecord struct {
+	FCMToken              string
+	UserID                int64
+	Platform              string
+	NotificationPublicKey []byte
+	UpdatedAt             int64
+}
+
 func NewModule(db *sql.DB, s3Config *s3config.S3Config) *Module {
 	return &Module{
 		Comments:      &CommentsRepository{DB: db},
@@ -285,6 +298,7 @@ func NewModule(db *sql.DB, s3Config *s3config.S3Config) *Module {
 		Drips:         &DripsRepository{DB: db},
 		Links:         &LinksRepository{DB: db},
 		WebPush:       &WebPushRepository{DB: db},
+		NativePush:    &NativePushRepository{DB: db},
 		Notifications: &NotificationsRepository{DB: db},
 		Pokes:         &PokesRepository{DB: db},
 	}

@@ -42,7 +42,11 @@ func (c *PokesController) Create(ctx context.Context, sender *repo.SpaceRecord, 
 		return err
 	}
 	if created {
-		go c.ActivityNotifier.OnSpacePokeSent(spaceActivityActor(sender), recipient.OwnerID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityPokeSent,
+			Actor:           spaceActivityActor(sender),
+			RecipientUserID: recipient.OwnerID,
+		})
 	}
 	return nil
 }

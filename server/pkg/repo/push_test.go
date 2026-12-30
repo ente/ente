@@ -272,3 +272,84 @@ func TestEncryptedPushTokenEligibility(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, tokens, "removing internal status must stop iOS album-share pushes")
 }
+
+func TestPeriodicPushExcludesNonPhotosApps(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "apps@example.com", CreationTime: 1})
+	authRepo := &UserAuthRepository{DB: db}
+	for _, tc := range []struct {
+		token string
+		app   ente.App
+	}{
+		{"photos-ios", ente.Photos},
+		{"space-ios", ente.Space},
+		{"locker-ios", ente.Locker},
+	} {
+		require.NoError(t, authRepo.AddToken(1, tc.app, tc.token, "", ""))
+		hash := sha256.Sum256([]byte(tc.token))
+		_, err := db.Exec(`INSERT INTO push_tokens(user_id, fcm_token, platform, session_token_hash, last_notified_at)
+			VALUES(1, $1, 'ios', $2, 0)`, tc.token, hash[:])
+		require.NoError(t, err)
+	}
+	_, err := db.Exec(`INSERT INTO push_tokens(user_id, fcm_token, platform, last_notified_at)
+		VALUES(1, 'legacy-ios', 'ios', 0)`)
+	require.NoError(t, err)
+
+	r := &PushTokenRepository{DB: db}
+	tokens, err := r.GetTokensToBeNotified(1, 100)
+	require.NoError(t, err)
+	var fcmTokens []string
+	for _, token := range tokens {
+		fcmTokens = append(fcmTokens, token.FCMToken)
+	}
+	require.ElementsMatch(t, []string{"photos-ios", "legacy-ios"}, fcmTokens)
+}
+
+func TestRemoveTokenForSession(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	authRepo := &UserAuthRepository{DB: db}
+	pushRepo := &PushTokenRepository{DB: db}
+	for _, id := range []int64{1, 2} {
+		testutil.InsertUser(t, db, testutil.UserFixture{UserID: id, Email: fmt.Sprintf("rm-%d@example.com", id), CreationTime: 1})
+	}
+	for _, session := range []struct {
+		userID int64
+		token  string
+		fcm    string
+	}{
+		{1, "u1-s1", "fcm-u1-s1"},
+		{1, "u1-s2", "fcm-u1-s2"},
+		{2, "u2-s1", "fcm-u2-s1"},
+	} {
+		require.NoError(t, authRepo.AddToken(session.userID, ente.Space, session.token, "", ""))
+		hash := sha256.Sum256([]byte(session.token))
+		platform := "android"
+		require.NoError(t, pushRepo.AddToken(session.userID, hash[:], ente.PushTokenRequest{FCMToken: session.fcm, Platform: &platform}))
+	}
+	targetHash := sha256.Sum256([]byte("u1-s1"))
+	require.NoError(t, pushRepo.RemoveTokenForSession(1, targetHash[:]))
+	rows, err := db.Query(`SELECT fcm_token FROM push_tokens`)
+	require.NoError(t, err)
+	defer rows.Close()
+	var remaining []string
+	for rows.Next() {
+		var tok string
+		require.NoError(t, rows.Scan(&tok))
+		remaining = append(remaining, tok)
+	}
+	require.NoError(t, rows.Err())
+	require.ElementsMatch(t, []string{"fcm-u1-s2", "fcm-u2-s1"}, remaining)
+
+	// Wrong userID with another user's session hash deletes nothing.
+	otherHash := sha256.Sum256([]byte("u2-s1"))
+	require.NoError(t, pushRepo.RemoveTokenForSession(1, otherHash[:]))
+	var count int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM push_tokens WHERE fcm_token = 'fcm-u2-s1'`).Scan(&count))
+	require.Equal(t, 1, count)
+}

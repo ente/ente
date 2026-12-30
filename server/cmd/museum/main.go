@@ -1099,7 +1099,10 @@ func main() {
 	spaceModule := spacecontroller.NewModule(
 		spaceRepos,
 		userAuthRepo,
-		spacecontroller.NewSpaceWebPushSender(spaceRepos.WebPush, spaceWebPushConfig),
+		spacecontroller.NewSpaceActivityNotifier(
+			spacecontroller.NewSpaceWebPushSender(spaceRepos.WebPush, spaceWebPushConfig),
+			spacecontroller.NewSpaceNativePushSender(spaceRepos.NativePush, pushController),
+		),
 		spaceWebPushConfig,
 	)
 	spaceModule.Posts.AbuseNotifier = discordController
@@ -1169,6 +1172,7 @@ func main() {
 
 	pushHandler := &api.PushHandler{PushController: pushController}
 	privateAPI.POST("/push/token", pushHandler.AddToken)
+	privateAPI.DELETE("/push/token", pushHandler.RemoveToken)
 
 	embeddingController := embeddingCtrl.New(embeddingRepo, objectCleanupController, queueRepo, taskLockingRepo, fileRepo, hostName)
 

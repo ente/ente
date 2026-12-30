@@ -92,5 +92,12 @@ func (c *CommentsController) notify(ctx context.Context, actor *repo.SpaceRecord
 	if err != nil {
 		return
 	}
-	go c.ActivityNotifier.OnSpaceComment(spaceActivityActor(actor), recipients, spaceActivityActor(&owner), postID, commentID)
+	go c.ActivityNotifier.Notify(SpaceActivity{
+		Kind:              spaceActivityComment,
+		Actor:             spaceActivityActor(actor),
+		PostOwner:         spaceActivityActor(&owner),
+		PostID:            postID,
+		CommentID:         commentID,
+		CommentRecipients: recipients,
+	})
 }

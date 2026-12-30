@@ -50,8 +50,8 @@ func (repo *PushTokenRepository) GetTokensToBeNotified(lastNotificationTime int6
 		WHERE p.last_notified_at < $1 AND p.platform = 'ios'
 		AND (p.session_token_hash IS NULL OR EXISTS (
 			SELECT 1 FROM tokens t WHERE t.token_hash = p.session_token_hash
-			AND t.user_id = p.user_id AND t.is_deleted = false
-		)) LIMIT $2`, lastNotificationTime, limit)
+			AND t.user_id = p.user_id AND t.is_deleted = false AND t.app = $3
+		)) LIMIT $2`, lastNotificationTime, limit, string(ente.Photos))
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
@@ -113,5 +113,10 @@ func (repo *PushTokenRepository) RemoveTokensByFCM(fcmTokens []string) error {
 
 func (repo *PushTokenRepository) RemoveTokensForUser(userID int64) error {
 	_, err := repo.DB.Exec(`DELETE FROM push_tokens WHERE user_id = $1`, userID)
+	return stacktrace.Propagate(err, "")
+}
+
+func (repo *PushTokenRepository) RemoveTokenForSession(userID int64, sessionTokenHash []byte) error {
+	_, err := repo.DB.Exec(`DELETE FROM push_tokens WHERE user_id = $1 AND session_token_hash = $2`, userID, sessionTokenHash)
 	return stacktrace.Propagate(err, "")
 }
