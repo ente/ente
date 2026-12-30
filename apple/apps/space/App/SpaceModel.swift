@@ -87,8 +87,7 @@ final class SpaceModel {
     var posts: [Post] { feed.posts }
     private var discussions: [Int64: [Comment]] = [:]
     private var sendingComments: Set<String> = []
-    private var conversations: [String: [Message]] = [:]
-    private var earlier: [String: String] = [:]
+    private var conversations: [String: Conversation] = [:]
     private var failed: Set<Part> = []
     private(set) var hasReadFeed = false
     private let widgetSync = SpaceWidgetSync()
@@ -101,7 +100,6 @@ final class SpaceModel {
     @ObservationIgnored private var clock = 0
     @ObservationIgnored private var known: Set<Part> = []
     @ObservationIgnored private var paging: Set<Part> = []
-    @ObservationIgnored private var pagedThreads: Set<String> = []
     @ObservationIgnored private var link: URL?
     @ObservationIgnored private var linkFetch: Task<Void, Never>?
     private struct WantedReaction: Equatable {
@@ -181,7 +179,6 @@ final class SpaceModel {
         discussions = [:]
         sendingComments = []
         conversations = [:]
-        earlier = [:]
         failed = []
         hasReadFeed = false
         reads = [:]
@@ -189,7 +186,6 @@ final class SpaceModel {
         changes = [:]
         known = []
         paging = []
-        pagedThreads = []
         wantedLikes = [:]
         wantedReactions = [:]
         wantedCommentReactions = [:]
@@ -296,7 +292,7 @@ final class SpaceModel {
             try await read(part) {
                 try await $0.messages(friend: friendID, before: nil)
             } show: {
-                showThread($0, with: friendID)
+                if friend(friendID) != nil { showThread($0, with: friendID) }
             }
         case .earlier: break
         }
@@ -357,16 +353,7 @@ final class SpaceModel {
             copy.reaction = wanted.emoji
             return copy
         }
-        let known = messages(friendID)
-        let first = incoming.first?.id
-        if pagedThreads.contains(friendID), let start = known.firstIndex(where: { $0.id == first })
-        {
-            conversations[friendID] = known[..<start] + incoming
-        } else {
-            conversations[friendID] = incoming
-            earlier[friendID] = thread.earlier
-            pagedThreads.remove(friendID)
-        }
+        conversations[friendID, default: Conversation()].show(incoming, before: thread.earlier)
     }
 
     private func showPeople(_ people: People) {
@@ -569,12 +556,14 @@ final class SpaceModel {
 
     @discardableResult
     private func mutateParts(
-        _ parts: [Part], with person: Person? = nil, failing message: String? = nil,
+        _ parts: [Part], orderedBy order: [Part]? = nil, with person: Person? = nil,
+        failing message: String? = nil,
         _ send: @escaping @MainActor (SpaceLogin) async throws -> Void,
         undo: @escaping @MainActor () -> Void = {}
     ) -> Task<Bool, Never>? {
         guard let login else { return nil }
-        let earlier = parts.compactMap { changes[$0] }
+        let order = order ?? parts
+        let earlier = order.compactMap { changes[$0] }
         for part in parts {
             reads[part] = nil
             writes[part, default: 0] += 1
@@ -598,7 +587,7 @@ final class SpaceModel {
             }
             return failure == nil
         }
-        for part in parts { changes[part] = sending }
+        for part in order { changes[part] = sending }
         return sending
     }
 
@@ -848,7 +837,7 @@ final class SpaceModel {
         discussions[postID]?[i] = comment
     }
 
-    func messages(_ friendID: String) -> [Message] { conversations[friendID] ?? [] }
+    func messages(_ friendID: String) -> [Message] { conversations[friendID]?.messages ?? [] }
 
     func messagesFailed(_ friendID: String) -> Bool {
         conversations[friendID] == nil && failed.contains(.messages(friendID))
@@ -869,23 +858,22 @@ final class SpaceModel {
             return false
         }
     }
-    func hasEarlier(_ friendID: String) -> Bool { earlier[friendID] != nil }
-    func earlierCursor(_ friendID: String) -> String? { earlier[friendID] }
+    func hasEarlier(_ friendID: String) -> Bool { conversations[friendID]?.earlier != nil }
+    func earlierCursor(_ friendID: String) -> String? { conversations[friendID]?.earlier }
 
     func loadEarlier(_ friendID: String) async {
         let part = Part.messages(friendID)
         let earlierPart = Part.earlier(friendID)
-        guard let login, let cursor = earlier[friendID], paging.insert(part).inserted else {
+        guard let login, let cursor = conversations[friendID]?.earlier, paging.insert(part).inserted
+        else {
             return
         }
         defer { paging.remove(part) }
         failed.remove(earlierPart)
         do {
             let thread = try await call { try await $0.messages(friend: friendID, before: cursor) }
-            guard self.login === login, earlier[friendID] == cursor else { return }
-            conversations[friendID] = thread.messages + messages(friendID)
-            earlier[friendID] = thread.earlier
-            pagedThreads.insert(friendID)
+            guard self.login === login, conversations[friendID]?.earlier == cursor else { return }
+            conversations[friendID]?.prepend(thread)
         } catch {
             if self.login === login { failed.insert(earlierPart) }
         }
@@ -908,10 +896,10 @@ final class SpaceModel {
         let message = Message(
             id: localID, mine: true, text: text, quote: quote, reaction: nil, createdAtMs: nowMs)
         let wasLoaded = conversations[friendID] != nil
-        conversations[friendID, default: []].append(message)
+        conversations[friendID, default: Conversation()].messages.append(message)
         reconcileLast(friendID)
-        return mutate(
-            .messages(friendID), .people, with: person,
+        return mutateParts(
+            [.messages(friendID), .people], orderedBy: [.messages(friendID)], with: person,
             failing: Strings.couldntSendMessage
         ) { [self] login in
             let sent: Message
@@ -921,11 +909,11 @@ final class SpaceModel {
             } else {
                 sent = try await login.sendMessage(friend: friendID, text: text)
             }
-            if let i = conversations[friendID]?.firstIndex(where: { $0.id == localID }) {
-                conversations[friendID]?[i] = sent
+            if let i = conversations[friendID]?.messages.firstIndex(where: { $0.id == localID }) {
+                conversations[friendID]?.messages[i] = sent
             }
         } undo: { [self] in
-            conversations[friendID]?.removeAll { $0.id == localID }
+            conversations[friendID]?.messages.removeAll { $0.id == localID }
             if !wasLoaded, messages(friendID).isEmpty { conversations[friendID] = nil }
             reconcileLast(friendID)
             giveBack(
@@ -959,7 +947,8 @@ final class SpaceModel {
         guard login != nil else { return nil }
         var settled = previous
         return mutateParts(
-            [.messages(friendID), .people], with: friend(friendID),
+            [.messages(friendID), .people], orderedBy: [.messages(friendID)],
+            with: friend(friendID),
             failing: Strings.couldntSaveReaction
         ) { [self] login in
             while self.login === login, let target = self.wantedReactions[messageID],
@@ -983,8 +972,8 @@ final class SpaceModel {
     }
 
     private func setReaction(_ messageID: String, from friendID: String, _ reaction: String?) {
-        if let i = conversations[friendID]?.firstIndex(where: { $0.id == messageID }) {
-            conversations[friendID]?[i].reaction = reaction
+        if let i = conversations[friendID]?.messages.firstIndex(where: { $0.id == messageID }) {
+            conversations[friendID]?.messages[i].reaction = reaction
         }
     }
 
@@ -993,7 +982,7 @@ final class SpaceModel {
     }
 
     private func reconcileLast(_ friendID: String) {
-        guard let latest = conversations[friendID]?.last else { return }
+        guard let latest = conversations[friendID]?.messages.last else { return }
         setLast(
             friendID,
             LastMessage(
@@ -1018,7 +1007,7 @@ final class SpaceModel {
         } else {
             wasUnread = false
         }
-        return mutate(.people) {
+        return mutateParts([.people], orderedBy: [.messages(friendID)]) {
             try await $0.markRead(friend: friendID)
         } undo: { [self] in
             guard wasUnread, let i = friends.firstIndex(where: { $0.id == friendID }) else {
@@ -1046,8 +1035,9 @@ final class SpaceModel {
         guard let i = requests.firstIndex(where: { $0.id == requestID }) else { return nil }
         let request = requests.remove(at: i)
         friends.insert(Friend(person: request.person, unread: false, last: nil), at: 0)
-        return mutate(
-            .people, .feed, with: request.person,
+        return mutateParts(
+            [.people, .feed], orderedBy: [.people, .feed, .messages(request.person.id)],
+            with: request.person,
             failing: Strings.couldntAcceptRequest
         ) {
             try await $0.acceptRequest(request: requestID)
@@ -1103,7 +1093,9 @@ final class SpaceModel {
         visits = visits.filter { $0.value.author.id != friendID }
         pictures.evictDecoded()
         syncWidget(checksKept: true)
-        return mutate(.people, .feed, failing: message) { [self] login in
+        return mutateParts(
+            [.people, .feed], orderedBy: [.people, .feed, .messages(friendID)], failing: message
+        ) { [self] login in
             try await login.unfriend(friend: friendID)
             pictures.evictDecoded()
         } undo: { [self] in
