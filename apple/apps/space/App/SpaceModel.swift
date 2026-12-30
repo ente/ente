@@ -60,9 +60,10 @@ final class SpaceModel {
     }
 
     private enum Part: Hashable {
-        case feed, people, own
+        case feed, people, own, chatSummaries
         case comments(Int64)
         case messages(String)
+        case readReceipt(String)
         case earlier(String)
     }
 
@@ -96,6 +97,7 @@ final class SpaceModel {
     @ObservationIgnored private weak var runtime: SpaceRuntime?
     @ObservationIgnored private var reads: [Part: Int] = [:]
     @ObservationIgnored private var writes: [Part: Int] = [:]
+    @ObservationIgnored private var settledDuringRead: Set<Part> = []
     @ObservationIgnored private var changes: [Part: Task<Bool, Never>] = [:]
     @ObservationIgnored private var clock = 0
     @ObservationIgnored private var known: Set<Part> = []
@@ -183,6 +185,7 @@ final class SpaceModel {
         hasReadFeed = false
         reads = [:]
         writes = [:]
+        settledDuringRead = []
         changes = [:]
         known = []
         paging = []
@@ -274,8 +277,9 @@ final class SpaceModel {
                 failed.remove(part)
                 showOwn($0)
             }
-        case .people:
-            try await read(part) {
+        case .people, .chatSummaries:
+            settledDuringRead.removeAll()
+            try await read(.people) {
                 try await $0.people()
             } show: {
                 showPeople($0)
@@ -294,7 +298,7 @@ final class SpaceModel {
             } show: {
                 if friend(friendID) != nil { showThread($0, with: friendID) }
             }
-        case .earlier: break
+        case .earlier, .readReceipt: break
         }
     }
 
@@ -357,13 +361,24 @@ final class SpaceModel {
     }
 
     private func showPeople(_ people: People) {
-        let removedFriends = friends.contains { old in
-            !people.friends.contains { $0.id == old.id }
+        let allowed = Set(people.friends.map(\.id)).union([me.id])
+        let removedFriends = friends.contains { !allowed.contains($0.id) }
+        var incoming = people.friends
+        func changed(_ part: Part) -> Bool {
+            writes[part, default: 0] > 0 || settledDuringRead.contains(part)
         }
-        friends = people.friends
+        if changed(.chatSummaries) {
+            for i in incoming.indices {
+                let id = incoming[i].id
+                if changed(.messages(id)) { incoming[i].last = last(id) }
+                if changed(.readReceipt(id)), let previous = friends.first(where: { $0.id == id }) {
+                    incoming[i].unread = previous.unread
+                }
+            }
+        }
+        friends = incoming
         requests = people.requests
         sent = people.sent
-        let allowed = Set(people.friends.map(\.id)).union([me.id])
         feed.posts.removeAll { !allowed.contains($0.author.id) }
         visits = visits.filter { allowed.contains($0.value.author.id) }
         if removedFriends { pictures.evictDecoded() }
@@ -578,11 +593,14 @@ final class SpaceModel {
                 reads[part] = nil
                 writes[part, default: 0] -= 1
             }
+            if parts.contains(.chatSummaries) { settledDuringRead.formUnion(parts) }
             if let failure {
                 undo()
                 if let message { notice = Self.notReady(failure, person) ?? message }
             }
             for part in parts where writes[part, default: 0] == 0 {
+                if case .readReceipt = part { continue }
+                if part == .chatSummaries, writes[.people, default: 0] > 0 { continue }
                 Task { try? await reload(part) }
             }
             return failure == nil
@@ -899,7 +917,7 @@ final class SpaceModel {
         conversations[friendID, default: Conversation()].messages.append(message)
         reconcileLast(friendID)
         return mutateParts(
-            [.messages(friendID), .people], orderedBy: [.messages(friendID)], with: person,
+            [.messages(friendID), .chatSummaries], orderedBy: [.messages(friendID)], with: person,
             failing: Strings.couldntSendMessage
         ) { [self] login in
             let sent: Message
@@ -947,7 +965,7 @@ final class SpaceModel {
         guard login != nil else { return nil }
         var settled = previous
         return mutateParts(
-            [.messages(friendID), .people], orderedBy: [.messages(friendID)],
+            [.messages(friendID), .chatSummaries], orderedBy: [.messages(friendID)],
             with: friend(friendID),
             failing: Strings.couldntSaveReaction
         ) { [self] login in
@@ -1007,7 +1025,9 @@ final class SpaceModel {
         } else {
             wasUnread = false
         }
-        return mutateParts([.people], orderedBy: [.messages(friendID)]) {
+        return mutateParts(
+            [.readReceipt(friendID), .chatSummaries], orderedBy: [.messages(friendID)]
+        ) {
             try await $0.markRead(friend: friendID)
         } undo: { [self] in
             guard wasUnread, let i = friends.firstIndex(where: { $0.id == friendID }) else {
