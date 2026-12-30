@@ -204,6 +204,10 @@ internal class LocalGalleryModel(
             items = page.items
             nextCursor = page.nextCursor
             albums = listedAlbums
+            if (metrics.hasPartialFailure) {
+                pendingSweep = pendingSweep || sweep
+                errorMessage = Strings.somethingWentWrongPleaseTryAgain
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: DeviceMediaException.PermissionDenied) {

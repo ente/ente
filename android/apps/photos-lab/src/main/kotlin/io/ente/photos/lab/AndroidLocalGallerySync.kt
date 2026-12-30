@@ -43,6 +43,7 @@ internal data class AndroidSyncMetrics(
     val assetsUpserted: Int,
     val hardDeleted: Long,
     val elapsedMs: Long,
+    val hasPartialFailure: Boolean = false,
 )
 
 internal class AndroidLocalGallerySync(
@@ -106,6 +107,7 @@ internal class AndroidLocalGallerySync(
             var volumesScanned = 0
             var assetsUpserted = 0
             var hardDeleted = 0L
+            var hasPartialFailure = false
             try {
                 for (inspection in inspections) {
                     val volume = inspection.volumeName
@@ -120,19 +122,25 @@ internal class AndroidLocalGallerySync(
                         }
                         continue
                     }
-                    volumesScanned++
-                    if (!forceFull && inspection.status == VolumeSyncStatus.MOUNTED_READY) {
-                        val checkpoint = checkNotNull(checkpoints[volume])
-                        val result = runIncrementalVolume(volume, checkpoint, runIdentitySweep)
-                        if (result != null) {
-                            assetsUpserted += result.changed
-                            hardDeleted += result.deleted
-                            continue
+                    try {
+                        if (!forceFull && inspection.status == VolumeSyncStatus.MOUNTED_READY) {
+                            val checkpoint = checkNotNull(checkpoints[volume])
+                            val result = runIncrementalVolume(volume, checkpoint, runIdentitySweep)
+                            if (result != null) {
+                                volumesScanned++
+                                assetsUpserted += result.changed
+                                hardDeleted += result.deleted
+                                continue
+                            }
+                            assetsUpserted +=
+                                runFullVolume(volume, library.reader.mediaStoreVersion(volume))
+                        } else {
+                            assetsUpserted +=
+                                runFullVolume(volume, inspection.currentMediaStoreVersion)
                         }
-                        assetsUpserted +=
-                            runFullVolume(volume, library.reader.mediaStoreVersion(volume))
-                    } else {
-                        assetsUpserted += runFullVolume(volume, inspection.currentMediaStoreVersion)
+                        volumesScanned++
+                    } catch (_: VolumeVersionUnavailableException) {
+                        hasPartialFailure = true
                     }
                 }
             } catch (error: LocalStoreException.StaleScan) {
@@ -140,11 +148,19 @@ internal class AndroidLocalGallerySync(
                 throw error
             }
 
-            AndroidSyncMetrics(volumesScanned, assetsUpserted, hardDeleted, elapsedMs(startedAt))
+            AndroidSyncMetrics(
+                volumesScanned,
+                assetsUpserted,
+                hardDeleted,
+                elapsedMs(startedAt),
+                hasPartialFailure,
+            )
         }
     }
 
     private data class IncrementalResult(val changed: Int, val deleted: Long = 0)
+
+    private class VolumeVersionUnavailableException : Exception()
 
     private fun beginScan(volume: String, kind: ScanKind, version: String): ScanTicket =
         store.beginScan(
@@ -158,6 +174,13 @@ internal class AndroidLocalGallerySync(
 
     private suspend fun invalidateScan(ticket: ScanTicket, outcome: ScanCompletionOutcome) {
         if (store.completeScan(ticket, outcome).evictPreviews) invalidateVisibility()
+    }
+
+    private suspend fun resetScan(ticket: ScanTicket, reason: VolumeResetReason) {
+        invalidateScan(ticket, resetCompletionOutcome(reason))
+        if (reason == VolumeResetReason.MEDIA_STORE_VERSION_UNAVAILABLE) {
+            throw VolumeVersionUnavailableException()
+        }
     }
 
     private suspend fun runIncrementalVolume(
@@ -186,7 +209,7 @@ internal class AndroidLocalGallerySync(
                 IncrementalResult(outcome.changedAssetCount, deleted)
             }
             is VolumeIncrementalOutcome.RequiresFullRescan -> {
-                invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
+                resetScan(ticket, outcome.reason)
                 null
             }
             is VolumeIncrementalOutcome.VolumeOffline -> {
@@ -204,7 +227,7 @@ internal class AndroidLocalGallerySync(
         if (mediaStoreVersion == null) {
             store.notifyPermissionNarrowed(volumeName, SourceKind.MEDIA_STORE, nowEpochMicros())
             invalidateVisibility()
-            throw DeviceMediaException.OsError("MediaStore version unavailable for $volumeName")
+            throw VolumeVersionUnavailableException()
         }
         val count = scanFullVolumeOnce(volumeName, mediaStoreVersion)
         if (count != null) return count
@@ -212,13 +235,8 @@ internal class AndroidLocalGallerySync(
         currentCoroutineContext().ensureActive()
         val latest =
             library.reader.mediaStoreVersion(volumeName)
-                ?: throw DeviceMediaException.OsError(
-                    "MediaStore version unavailable for $volumeName"
-                )
-        return scanFullVolumeOnce(volumeName, latest)
-            ?: throw DeviceMediaException.OsError(
-                "MediaStore version changed again for $volumeName"
-            )
+                ?: throw VolumeVersionUnavailableException()
+        return scanFullVolumeOnce(volumeName, latest) ?: throw VolumeVersionUnavailableException()
     }
 
     private suspend fun scanFullVolumeOnce(volumeName: String, mediaStoreVersion: String): Int? {
@@ -256,17 +274,12 @@ internal class AndroidLocalGallerySync(
                 invalidateScan(ticket, ScanCompletionOutcome.AccessLost(nowEpochMicros()))
             is VolumeFullScanOutcome.VolumeOffline -> completeOffline(ticket)
             is VolumeFullScanOutcome.Invalidated -> {
-                invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
+                resetScan(ticket, outcome.reason)
                 if (
                     outcome.reason == VolumeResetReason.MEDIA_STORE_VERSION_CHANGED ||
                         outcome.reason == VolumeResetReason.MEDIA_STORE_CHANGED_MID_SCAN
                 ) {
                     return null
-                }
-                if (outcome.reason == VolumeResetReason.MEDIA_STORE_VERSION_UNAVAILABLE) {
-                    throw DeviceMediaException.OsError(
-                        "MediaStore version unavailable for $volumeName"
-                    )
                 }
             }
         }
@@ -310,7 +323,7 @@ internal class AndroidLocalGallerySync(
                 return report.unseenMarked.toLong()
             }
             is IdentitySweepOutcome.RequiresFullRescan -> {
-                invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
+                resetScan(ticket, outcome.reason)
                 return null
             }
             is IdentitySweepOutcome.VolumeOffline -> completeOffline(ticket)
