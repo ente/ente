@@ -451,7 +451,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin && \"$SRCROOT/../../../packages/ente_crypto_dart_adapter/scripts/thin_libsodium.sh\" \"$SCRIPT_INPUT_FILE_1\"";
+			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin && /bin/sh \"$SRCROOT/../../../packages/ente_crypto_dart_adapter/scripts/thin_libsodium.sh\" \"$SCRIPT_INPUT_FILE_1\"";
 		};
 		749C1562F11CD5B9108FB75A /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
