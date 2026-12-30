@@ -1,0 +1,1 @@
+- Fixed Ente staying open in the background after closing a photo opened from an external gallery app.

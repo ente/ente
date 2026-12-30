@@ -14,7 +14,7 @@ use vault::{Login, Vault};
 pub use vault::{PendingSignup, SavedLogin};
 
 pub use authentication::{Authentication, AuthenticationStep, Request};
-pub use session::Reader;
+pub use session::{OpenedSession, Reader};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

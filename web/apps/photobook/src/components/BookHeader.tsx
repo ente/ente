@@ -2,7 +2,6 @@ import { headerButtonSx } from "@/theme/buttons";
 import { toolbarColors } from "@/theme/colors";
 import { Box, IconButton } from "@mui/material";
 import type { ReactNode } from "react";
-import BookSaveStatus from "./BookSaveStatus";
 import BookTitleInput from "./BookTitleInput";
 import { EDITOR_HEADER_HEIGHT } from "./editorLayout";
 import { CloseSidebarIcon, OpenSidebarIcon } from "./icons";
@@ -10,17 +9,17 @@ import { CloseSidebarIcon, OpenSidebarIcon } from "./icons";
 export default function BookHeader({
     children,
     center,
+    wrapToolbar = false,
     showBookControls = true,
     titleDisabled = false,
-    showSavedIndicator = false,
     sidebarOpen,
     onToggleSidebar,
 }: {
     children: ReactNode;
     center?: ReactNode;
+    wrapToolbar?: boolean;
     showBookControls?: boolean;
     titleDisabled?: boolean;
-    showSavedIndicator?: boolean;
     sidebarOpen?: boolean;
     onToggleSidebar?: () => void;
 }) {
@@ -29,10 +28,13 @@ export default function BookHeader({
             component="header"
             sx={{
                 display: "grid",
+                gridTemplateAreas: center
+                    ? '"title center actions"'
+                    : '"title actions"',
                 gridTemplateColumns: {
                     xs: "minmax(0, 1fr) minmax(0, max-content)",
                     md: center
-                        ? `minmax(${showSavedIndicator ? 288 : 0}px, 1fr) auto minmax(max-content, 1fr)`
+                        ? "minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)"
                         : "minmax(0, 1fr) auto",
                 },
                 alignItems: "center",
@@ -42,13 +44,22 @@ export default function BookHeader({
                 gap: 1,
                 px: 1,
                 flexShrink: 0,
+                ...(wrapToolbar &&
+                    showBookControls && {
+                        "@media (max-width: 1439px)": {
+                            gridTemplateAreas:
+                                '"title actions" "center center"',
+                            gridTemplateColumns: "1fr auto",
+                            rowGap: 0.5,
+                            py: 1,
+                        },
+                    }),
             }}
         >
             {showBookControls && (
                 <Box
                     sx={{
-                        gridColumn: 1,
-                        gridRow: 1,
+                        gridArea: "title",
                         display: "flex",
                         alignItems: "center",
                         gap: 1,
@@ -67,13 +78,15 @@ export default function BookHeader({
                                 height: headerButtonSx.height,
                                 width: headerButtonSx.height,
                                 borderRadius: headerButtonSx.borderRadius,
+                                mr: 0.5,
                                 flexShrink: 0,
                                 color: toolbarColors.text,
-                                bgcolor: "transparent",
+                                bgcolor: toolbarColors.control,
                                 boxShadow: "none",
                                 transition: "background-color 120ms ease",
+                                "& .MuiSvgIcon-root": { fontSize: 22 },
                                 "&:hover, &.Mui-focusVisible": {
-                                    bgcolor: toolbarColors.background,
+                                    bgcolor: toolbarColors.hover,
                                 },
                                 "&:active": { bgcolor: toolbarColors.active },
                             }}
@@ -86,15 +99,14 @@ export default function BookHeader({
                         </IconButton>
                     )}
                     <BookTitleInput disabled={titleDisabled} />
-                    {showSavedIndicator && <BookSaveStatus />}
                 </Box>
             )}
             {showBookControls && center && (
                 <Box
                     sx={{
-                        gridColumn: 2,
-                        gridRow: 1,
+                        gridArea: "center",
                         justifySelf: "center",
+                        maxWidth: "100%",
                         minWidth: 0,
                     }}
                 >
@@ -103,8 +115,7 @@ export default function BookHeader({
             )}
             <Box
                 sx={{
-                    gridColumn: { xs: 2, md: center ? 3 : 2 },
-                    gridRow: 1,
+                    gridArea: "actions",
                     justifySelf: "end",
                     display: showBookControls ? "flex" : "none",
                     alignItems: "center",

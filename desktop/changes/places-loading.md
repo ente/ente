@@ -1,0 +1,1 @@
+- Centered the Places loading indicator and added a message explaining that photos are grouped by location on your device.

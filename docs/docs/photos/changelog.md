@@ -7,6 +7,52 @@ description: Release notes of recent updates to Ente Photos mobile and desktop a
 
 A short summary list of changes to the Ente Photos mobile and desktop apps. For a more descriptive list with screenshots and blog post links, see the [news](https://ente.com/news).
 
+## v1.3.73 (mobile) - Dec 2026
+
+- Added Then & now, Year in a flash and One day to Memories.
+- Share memory now leads with a private link, with Originals and Video side by side below it.
+- Sharing a memory starts with all items selected.
+- Photos and portrait videos in Memories now fill the screen where they can, and photos move gently towards the people in them.
+- Memories have handwritten opening titles, and exported videos show the title and the selected dates from the first frame.
+- Memory Lane now matches the rest of Memories.
+- See backup progress and the latest backed-up photo in the home screen’s app bar.
+- Fixed Android backups getting stuck on some photos when direct file access is denied, by falling back to Android’s MediaStore reader.
+- Fixed an issue on Android where backup could look stuck instead of showing the “Allow full photo access” banner with steps to resume.
+- Fixed a case where backup could get stuck if a photo was removed from the device during upload.
+- Fixed uploads starting when a member has space left but the family plan has too little space for the file.
+- Added a map button to locations, next to the slideshow button.
+- Updated the app icons to the new e design.
+- Archived albums are now treated like hidden albums for notifications about likes, comments, replies and new photos.
+- Fixed crop and rotate in the photo editor taking several seconds to open on some phones.
+- Fixed the order of photos in Guest view when dragging backwards across rows.
+- Made signup more reliable on unstable connections.
+- Fixed an issue opening the Change password screen after signing in.
+- Fixed an issue where Photos tried to show notifications after you turned them off.
+- Fixed an issue where Photos tried to schedule memory reminders when notifications were turned off.
+- Fixed an issue where Photos tried to schedule ritual reminders when notifications were turned off.
+- Removed "Continue without an account" from the welcome screen. Gallery mode keeps working if you already use it.
+
+## v2.0.1 (desktop) - Dec 2026
+
+- Added support for importing Apple Photos folders with XMP sidecars, preserving dates, locations, and captions.
+- Added the option to select and ignore multiple people at once in the People tab.
+- Added Back buttons to the Duplicates and Large files screens.
+- Fixed excessive CPU usage and log growth. - @VanshajPoonia
+- Reduced memory use when uploading large files.
+- Fixed notifications covering buttons in dialogs.
+- Disabled the built-in update check in Flatpak builds. - @RajatX24
+- Updated download notifications to close automatically after successful downloads.
+- Added the option to resend an email code after 30 seconds.
+- Reduced memory use when grouping faces in large libraries. - @Sabari-Vasan-SM
+- Fixed available storage in Settings for family plan members.
+- Added a right-click menu for people with quick actions such as Ignore.
+- Added post-quantum encryption to sharing and other flows.
+- Updated referral details to show usable storage only when a cap applies.
+- Fixed an issue where previously rejected faces remained hidden even after accepting a person suggestion.
+- Added "Require approval" for guest uploads via public album links.
+- Fixed participant details staying stale when reopening the sharing drawer. - @y9ndra
+- Added Up and Down arrow key shortcuts to adjust video volume in 5% steps. - @y9ndra
+
 ## v1.3.72 (mobile) - Dec 2026
 
 - Redesigned the map: jump to a country or city, pull up the photos in view, and go to the nearest photos when there are none.

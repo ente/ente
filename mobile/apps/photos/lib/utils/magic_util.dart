@@ -33,8 +33,9 @@ enum _VisibilityAction { hide, unHide, archive, unarchive }
 Future<void> changeVisibility(
   BuildContext context,
   List<EnteFile> files,
-  int newVisibility,
-) async {
+  int newVisibility, {
+  String skippedMessage = "",
+}) async {
   final dialog = createProgressDialog(
     context,
     newVisibility == archiveVisibility
@@ -46,11 +47,12 @@ Future<void> changeVisibility(
     await FileMagicService.instance.changeVisibility(files, newVisibility);
     await dialog.hide();
     if (context.mounted) {
-      showShortToast(
+      showToastWithSkipped(
         context,
         newVisibility == archiveVisibility
             ? context.strings.successfullyArchived
             : context.strings.successfullyUnarchived,
+        skippedMessage,
       );
     }
   } catch (e, s) {
@@ -313,8 +315,9 @@ Future<void> changeAlbumDescription(
 
 Future<bool> editTime(
   BuildContext context,
-  Map<EnteFile, DateTime> filesToWallClocks,
-) async {
+  Map<EnteFile, DateTime> filesToWallClocks, {
+  String skippedMessage = "",
+}) async {
   try {
     final files = filesToWallClocks.keys
         .where((file) => file.uploadedFileID != null)
@@ -349,7 +352,7 @@ Future<bool> editTime(
       }
       await dialog.hide();
       if (context.mounted) {
-        showShortToast(context, context.strings.done);
+        showToastWithSkipped(context, context.strings.done, skippedMessage);
       }
     } catch (e, s) {
       _logger.severe("failed to update times $fileIdToTimeUpdate", e, s);

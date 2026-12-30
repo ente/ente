@@ -1,11 +1,11 @@
 ---
-title: Offline codes unavailable - Auth
-description: Recover or reset Ente Auth when the key for offline codes is unavailable
+title: Unable to access your codes - Auth
+description: Recover or reset Ente Auth when the key for codes stored without an account is unavailable
 ---
 
-# Offline codes unavailable
+# Unable to access your codes
 
-Ente Auth shows **Unable to access your codes** when an offline-only installation no longer has access to its encryption key in the operating system's secure storage.
+Ente Auth shows **Unable to access your codes** when an installation used without an account no longer has access to its encryption key in the operating system's secure storage.
 
 ## When this can happen
 
@@ -41,19 +41,19 @@ Choose the first case that applies.
 
 ### Your codes were already synced to Ente
 
-Reset Ente Auth using the steps below, then select **Log in**. Signing in restores the codes already stored in that Ente account. It does not recover codes that existed only in the inaccessible offline database.
+Reset Ente Auth using the steps below, then select **Log in**. Signing in restores the codes already stored in that Ente account. It does not recover codes that existed only in the inaccessible local database.
 
 ### You have a local backup or encrypted export
 
 Before resetting Ente Auth, confirm that the backup file is stored outside the app's data and that you know its encryption password.
 
-After resetting the app, select **Use without backups**, then open `Settings > Data > Import codes > Ente encrypted`. Automatic local backups use the Ente encrypted format. For an export from another authenticator, select its importer instead.
+After resetting the app, select **Continue without an account**, then open `Settings > Data > Import codes > Ente encrypted`. Automatic local backups use the Ente encrypted format. For an export from another authenticator, select its importer instead.
 
 ### You do not have a synced copy or usable backup
 
 > [!WARNING]
 >
-> Do not reset, uninstall, or clear Ente Auth's data yet. Try to restore access to the original secure storage first. If its key has been permanently lost, the encrypted offline database cannot be recovered.
+> Do not reset, uninstall, or clear Ente Auth's data yet. Try to restore access to the original secure storage first. If its key has been permanently lost, the encrypted local database cannot be recovered.
 
 - **On Android:** Try the original device and Android profile. A Keystore key cannot be recovered from app data copied without it.
 - **On iOS:** Try the original iPhone. A device-only key cannot be recovered from data restored to another device.

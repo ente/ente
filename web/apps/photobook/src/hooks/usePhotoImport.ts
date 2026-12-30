@@ -56,11 +56,6 @@ function usePhotoImportSession() {
     const [importSource, setImportSource] = useState<ImportSource>();
     const importActive = !!importSource;
     const [importCompleted, setImportCompleted] = useState(false);
-    const [deliveryCheckPending, setDeliveryCheckPending] = useState(false);
-    const dismissDeliveryCheck = useCallback(
-        () => setDeliveryCheckPending(false),
-        [],
-    );
     useEffect(() => {
         if (importCompleted && hasBook && router.pathname === "/app")
             setImportSource(undefined);
@@ -114,7 +109,6 @@ function usePhotoImportSession() {
             importingRef.current = true;
             setImportSource(source);
             setImportCompleted(false);
-            setDeliveryCheckPending(false);
             setImporting(true);
             setImportError(null);
             setSkippedPhotos(undefined);
@@ -222,7 +216,6 @@ function usePhotoImportSession() {
                 handoffRef.current = null;
                 setEnteUrl("");
                 setDeliveryDestination(null);
-                setDeliveryCheckPending(true);
                 setImportCompleted(true);
             } catch (e) {
                 const cancelled =
@@ -317,7 +310,6 @@ function usePhotoImportSession() {
                     );
                 retryFilesRef.current = [];
                 setDeliveryDestination(null);
-                setDeliveryCheckPending(true);
                 setImportCompleted(true);
             } catch (error) {
                 setImportError(
@@ -428,8 +420,6 @@ function usePhotoImportSession() {
         fromPhotos: typeof launch === "object" || importSource === "photos",
         importCompleted,
         clearImportCompleted,
-        deliveryCheckPending,
-        dismissDeliveryCheck,
         importing: !!launch || importing || (importActive && importCompleted),
         dismissImport,
         chooseAnotherAlbum,

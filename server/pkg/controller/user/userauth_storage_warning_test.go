@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/ente/museum/ente"
@@ -33,11 +34,13 @@ func TestEnsureStorageWarningDeletionLoginAllowedHonorsActiveLoginGrace(t *testi
 		SentTime:   time.Microseconds(),
 	})
 
-	err := (&UserController{
+	controller := &UserController{
 		NotificationHistoryRepo: &repo.NotificationHistoryRepository{DB: db},
-	}).ensureStorageWarningDeletionLoginAllowed(userID, ente.Photos)
-	if err != nil {
-		t.Fatalf("expected active login grace to allow login, got %v", err)
+	}
+	for _, app := range []ente.App{ente.Photos, ente.Locker, ente.Space} {
+		if err := controller.ensureStorageWarningDeletionLoginAllowed(userID, app); err != nil {
+			t.Fatalf("expected active login grace to allow %s login, got %v", app, err)
+		}
 	}
 }
 
@@ -92,10 +95,17 @@ func TestEnsureStorageWarningDeletionLoginAllowedBlocksAfterLoginGraceExpires(t 
 		SentTime:   200,
 	})
 
-	err := (&UserController{
+	controller := &UserController{
 		NotificationHistoryRepo: &repo.NotificationHistoryRepository{DB: db},
-	}).ensureStorageWarningDeletionLoginAllowed(userID, ente.Photos)
-	if err == nil {
-		t.Fatal("expected expired login grace to block login")
+	}
+	for _, app := range []ente.App{ente.Photos, ente.Locker, ente.Space} {
+		err := controller.ensureStorageWarningDeletionLoginAllowed(userID, app)
+		if err == nil {
+			t.Fatalf("expected expired login grace to block %s login", app)
+		}
+		var apiErr *ente.ApiError
+		if !errors.As(err, &apiErr) || apiErr.Code != StorageWarningDeletionScheduledCode {
+			t.Fatalf("expected %s login error code %q, got %v", app, StorageWarningDeletionScheduledCode, err)
+		}
 	}
 }

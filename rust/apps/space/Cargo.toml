@@ -1,0 +1,22 @@
+[package]
+name = "ente-space-native"
+publish = false
+edition.workspace = true
+
+[dependencies]
+chrono.workspace = true
+ente-accounts.workspace = true
+ente-core.workspace = true
+ente-space = { workspace = true, features = ["thumbhash"] }
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

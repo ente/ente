@@ -84,7 +84,7 @@ func TestCollectionAppIsolation(t *testing.T) {
 			}}
 			gin.SetMode(gin.TestMode)
 			router := gin.New()
-			storage := router.Group("/", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
+			storage := router.Group("/", authMiddleware.TokenAuthMiddleware(nil), middleware.RequireStorageApp())
 			storage.GET("/collections/:collectionID", collectionHandler.GetCollectionByID)
 			storage.GET("/collections/file", collectionHandler.GetFile)
 			storage.DELETE("/collections/v3/:collectionID", collectionHandler.TrashV3)
@@ -283,7 +283,7 @@ func TestCollectionShareDecisions(t *testing.T) {
 		CastRepo: &castrepo.Repository{DB: db},
 	}}
 	router := gin.New()
-	storage := router.Group("/collections", authMiddleware.TokenAuthMiddleware(nil), middleware.RejectAuthApp())
+	storage := router.Group("/collections", authMiddleware.TokenAuthMiddleware(nil), middleware.RequireStorageApp())
 	storage.POST("/share", h.Share)
 	storage.POST("/unshare", h.UnShare)
 	storage.GET("/file", h.GetFile)

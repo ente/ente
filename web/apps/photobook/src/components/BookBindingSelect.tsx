@@ -10,9 +10,9 @@ import {
     type PrintBinding,
 } from "@/lib/printProducts";
 import { accentGreen } from "@/theme/buttons";
-import { pageMenuColors, toolbarColors, toolbarShadow } from "@/theme/colors";
+import { toolbarColors } from "@/theme/colors";
 import { dialogSelectSx } from "@/theme/dialogs";
-import { pageMenuItemSx, pageMenuPaperSx } from "@/theme/menus";
+import { bookDropdownMenuProps } from "@/theme/menus";
 import { Box, MenuItem, Select } from "@mui/material";
 import { ChevronDownIcon } from "./icons";
 
@@ -36,39 +36,7 @@ export default function BookBindingSelect({
             disabled={disabled || processingPhotos}
             inputProps={{ "aria-label": "Photobook type" }}
             IconComponent={ChevronDownIcon}
-            MenuProps={{
-                anchorOrigin: { vertical: "bottom", horizontal: "right" },
-                transformOrigin: { vertical: "top", horizontal: "right" },
-                sx: {
-                    "& .MuiMenuItem-root": {
-                        ...pageMenuItemSx,
-                        borderRadius: "14px",
-                        minHeight: 44,
-                        px: "12px",
-                        py: "8px",
-                        fontSize: 14,
-                        lineHeight: "20px",
-                        "&.Mui-selected": { bgcolor: "transparent" },
-                        "&.Mui-selected:hover, &.Mui-selected.Mui-focusVisible":
-                            { bgcolor: pageMenuColors.hover },
-                        "&.Mui-selected:active": {
-                            bgcolor: pageMenuColors.active,
-                        },
-                    },
-                },
-                slotProps: {
-                    paper: {
-                        sx: {
-                            ...pageMenuPaperSx,
-                            width: 248,
-                            borderRadius: "20px",
-                            p: "6px",
-                            boxShadow: toolbarShadow,
-                        },
-                    },
-                    list: { sx: { p: 0 } },
-                },
-            }}
+            MenuProps={bookDropdownMenuProps(248)}
             onChange={(event) => {
                 const next = event.target.value;
                 if (next && next !== binding)

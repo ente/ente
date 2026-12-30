@@ -1,0 +1,1 @@
+- Fixed on-device machine learning staying paused on Android devices that report an unknown battery health status.

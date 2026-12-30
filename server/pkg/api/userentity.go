@@ -6,6 +6,7 @@ import (
 	"github.com/ente/museum/ente"
 	model "github.com/ente/museum/ente/userentity"
 	userentity "github.com/ente/museum/pkg/controller/userentity"
+	"github.com/ente/museum/pkg/utils/auth"
 	"github.com/ente/museum/pkg/utils/handler"
 	"github.com/ente/stacktrace"
 	"github.com/gin-gonic/gin"
@@ -35,6 +36,15 @@ func (h *UserEntityHandler) CreateKey(c *gin.Context) {
 
 func (h *UserEntityHandler) EnsureKey(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
+	app, ok := auth.GetAuthenticatedApp(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authenticated app"})
+		return
+	}
+	if app != ente.Space && !app.IsValidForCollection() {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid app for endpoint"})
+		return
+	}
 	var request model.EntityKeyRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		handler.Error(c,
@@ -43,6 +53,10 @@ func (h *UserEntityHandler) EnsureKey(c *gin.Context) {
 	}
 	if err := request.Type.IsValid(); err != nil {
 		handler.Error(c, stacktrace.Propagate(err, "Invalid EntityType"))
+		return
+	}
+	if app == ente.Space && request.Type != model.Space {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid app for endpoint"})
 		return
 	}
 	resp, err := h.Controller.EnsureKey(c, request)

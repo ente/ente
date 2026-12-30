@@ -155,11 +155,6 @@ function PageStrip({
                             gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
                             gap: "2px",
                             minHeight: thumbnailWidth + labelLineHeight + 4,
-                            "&:hover .page-strip-thumbnail": {
-                                transform: "translateY(-2px)",
-                                boxShadow:
-                                    "0 0 0 1px rgba(255,255,255,0.18), 0 6px 12px rgba(0,0,0,0.3)",
-                            },
                             "&:focus-visible": { outline: "none" },
                             "&:focus-visible .page-strip-thumbnail": {
                                 outline: `2px solid ${uiColors.text}`,
@@ -210,10 +205,6 @@ function PageStrip({
                                                 boxShadow: thumbnailShadow,
                                                 borderRadius: 0.5,
                                                 overflow: "hidden",
-                                                transition:
-                                                    "transform 120ms ease, box-shadow 120ms ease",
-                                                "@media (prefers-reduced-motion: reduce)":
-                                                    { transition: "none" },
                                             }}
                                         >
                                             {page && pageIndex !== null && (

@@ -15,6 +15,8 @@ settings:
 packages:
   EnteAccounts:
     path: ../../packages/EnteAccounts
+  EnteDeviceMedia:
+    path: ../../packages/EnteDeviceMedia
   EnteKeychain:
     path: ../../packages/EnteKeychain
   EnteComponents:
@@ -31,6 +33,7 @@ targets:
       - package: EnteAccounts
         product: EnteAccountsUI
       - package: EnteComponents
+      - package: EnteDeviceMedia
       - package: EnteKeychain
     preBuildScripts:
       - name: Build Accounts Rust library
@@ -47,6 +50,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: Show your photos and videos in Photos Lab.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSFaceIDUsageDescription: Verify your identity before showing your recovery key.
         AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.photos.lab
         AccountAppGroup: group.io.ente.photos.lab.shared

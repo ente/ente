@@ -20,6 +20,8 @@ import "package:photos/ui/viewer/file/external_video_viewer.dart";
 import "package:photos/ui/viewer/file/image_zoom/image_zoom_viewer.dart";
 import "package:receive_sharing_intent/receive_sharing_intent.dart";
 
+const _finishTaskChannel = MethodChannel("io.ente/finishTask");
+
 class FileViewer extends StatefulWidget {
   final SharedMediaFile? sharedMediaFile;
   const FileViewer({super.key, this.sharedMediaFile});
@@ -514,7 +516,11 @@ class FileViewerState extends State<FileViewer> {
     }
     _isClosingViewer = true;
     try {
-      await SystemChannels.platform.invokeMethod('SystemNavigator.pop');
+      if (_isExternalView) {
+        await _finishTaskChannel.invokeMethod('finishAndRemoveTask');
+      } else {
+        await SystemChannels.platform.invokeMethod('SystemNavigator.pop');
+      }
     } finally {
       _isClosingViewer = false;
     }

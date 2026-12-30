@@ -1,3 +1,4 @@
+import 'package:ente_strings/ente_strings.dart';
 import 'package:photos/models/file/file.dart';
 
 class FilesSplit {
@@ -15,6 +16,15 @@ class FilesSplit {
       pendingUploads.length + ownedByCurrentUser.length;
 
   int get count => totalFileOwnedCount + ownedByOtherUsers.length;
+
+  String skippedFilesMessage(StringsLocalizations l10n) {
+    return [
+      if (ownedByOtherUsers.isNotEmpty)
+        l10n.skippedSharedItems(count: ownedByOtherUsers.length),
+      if (pendingUploads.isNotEmpty)
+        l10n.skippedNotBackedUpItems(count: pendingUploads.length),
+    ].join(" ");
+  }
 
   static FilesSplit split(Iterable<EnteFile> files, int currentUserID) {
     final List<EnteFile> ownedByCurrentUser = [],

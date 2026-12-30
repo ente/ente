@@ -340,7 +340,7 @@ export const sidebar = [
                 items: [
                     { text: "Overview", link: "/auth/features/" },
                     {
-                        text: "Offline mode",
+                        text: "Use without an account",
                         link: "/auth/features/offline-mode",
                     },
                 ],
@@ -393,7 +393,7 @@ export const sidebar = [
                 collapsed: true,
                 items: [
                     {
-                        text: "Offline codes unavailable",
+                        text: "Unable to access your codes",
                         link: "/auth/troubleshooting/offline-codes-unavailable",
                     },
                     {

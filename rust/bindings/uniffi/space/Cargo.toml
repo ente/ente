@@ -1,0 +1,27 @@
+[package]
+name = "ente-space-uniffi"
+publish = false
+edition.workspace = true
+
+[lib]
+name = "space"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+museum = []
+
+[dependencies]
+ente-accounts-uniffi.workspace = true
+ente-space.workspace = true
+ente-space-native.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
+uuid.workspace = true
+
+[dev-dependencies]
+ente-test-support.workspace = true
+image = { workspace = true, features = ["jpeg"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

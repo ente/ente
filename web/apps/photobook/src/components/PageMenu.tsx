@@ -1,6 +1,12 @@
+import { useBookSelector } from "@/context/book";
+import { pageDeleteRange } from "@/lib/bookPageEdits";
 import { canDeletePage, canInsertPage } from "@/lib/printProducts";
 import { pageMenuColors, uiColors } from "@/theme/colors";
-import { pageMenuItemSx, pageMenuPaperSx } from "@/theme/menus";
+import {
+    bookMenuShadowSx,
+    pageMenuItemSx,
+    pageMenuPaperSx,
+} from "@/theme/menus";
 import { IconButton, Menu, MenuItem } from "@mui/material";
 import { useState } from "react";
 import { AddPageIcon, DeleteIcon, MoreIcon } from "./icons";
@@ -32,6 +38,11 @@ export default function PageMenu({
     const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
     const [restoreFocus, setRestoreFocus] = useState(true);
     const [requiredPageDialogOpen, setRequiredPageDialogOpen] = useState(false);
+    const pairStart = useBookSelector(({ book }) => {
+        if (!anchorEl) return undefined;
+        const { start, end } = pageDeleteRange(book.pages, pageIndex);
+        return start < end ? start : undefined;
+    });
     const isFrontCover = pageIndex === 0;
     const isBackCover = pageIndex === totalPages - 1;
     const isInterior = !isFrontCover && !isBackCover;
@@ -93,6 +104,7 @@ export default function PageMenu({
                 onClose={() => setAnchorEl(null)}
                 onClick={(event) => event.stopPropagation()}
                 disableRestoreFocus={!restoreFocus}
+                sx={bookMenuShadowSx}
                 anchorOrigin={{ vertical: "bottom", horizontal: side }}
                 transformOrigin={{ vertical: "top", horizontal: side }}
                 slotProps={{
@@ -132,7 +144,12 @@ export default function PageMenu({
                     <MenuItem
                         dense
                         disableRipple
-                        disabled={!canDeletePage(totalPages)}
+                        disabled={
+                            !canDeletePage(
+                                totalPages,
+                                pairStart === undefined ? 1 : 2,
+                            )
+                        }
                         onClick={() =>
                             runAction(() => {
                                 if (requiredBlank)
@@ -158,7 +175,11 @@ export default function PageMenu({
                         }}
                     >
                         <DeleteIcon sx={{ fontSize: 18, flexShrink: 0 }} />
-                        {fullSpread ? "Delete spread" : "Delete page"}
+                        {fullSpread
+                            ? "Delete spread"
+                            : pairStart === undefined
+                              ? "Delete page"
+                              : `Delete pages ${pairStart}–${pairStart + 1}`}
                     </MenuItem>
                 )}
             </Menu>

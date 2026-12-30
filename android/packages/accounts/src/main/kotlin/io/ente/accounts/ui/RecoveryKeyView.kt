@@ -33,6 +33,7 @@ public fun RecoveryKeyView(
     onCopy: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    neutral: Boolean = false,
 ) {
     val palette = LocalEntePalette.current
     var copied by remember { mutableStateOf(false) }
@@ -46,9 +47,9 @@ public fun RecoveryKeyView(
             words,
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(EnteRadius.extraLarge))
-                .background(palette.primaryDarker)
+                .background(if (neutral) palette.fill else palette.primaryDarker)
                 .padding(24.dp),
-            color = Color.White,
+            color = if (neutral) palette.text else Color.White,
             style =
                 TextStyle(
                     fontFamily = FontFamily.Monospace,

@@ -3,7 +3,8 @@ import EnteComponents
 import SwiftUI
 
 struct AccountHome: View {
-    @Environment(\.entePalette) private var palette
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var gallery = LocalGalleryModel()
     @ObservedObject var account: AccountModel
     let login: SavedLogin
     @Binding var theme: ThemeMode
@@ -11,27 +12,43 @@ struct AccountHome: View {
     @State private var afterSettings: (() -> Void)?
 
     var body: some View {
+        ZStack {
+            home.accessibilityHidden(gallery.selection != nil)
+            if let photo = gallery.selection {
+                PhotoPreview(gallery: gallery, photo: photo).id(photo)
+            }
+        }
+        .onAppear { if phase == .active { gallery.start() } }
+        .onChange(of: phase) { value in
+            if value == .active { gallery.start() }
+            if value == .background { gallery.stop() }
+        }
+        .onDisappear { gallery.stop() }
+        .task(id: phase == .active && gallery.access.canRead) {
+            guard phase == .active, gallery.access.canRead else { return }
+            for await _ in gallery.library.observer.changes() {
+                guard !Task.isCancelled else { return }
+                gallery.refresh()
+            }
+        }
+    }
+
+    private var home: some View {
         NavigationStack {
-            IllustratedPage(
-                Strings.emptyLibrary, message: Strings.signedInAs(login.email), alignment: .bottom
-            ) {
-                Image("Ducky").resizable().scaledToFit()
-            }
-            .padding(.bottom, 40)
-            .background { Mosaic().padding(.horizontal, 2.5).ignoresSafeArea(edges: .bottom) }
-            .background(palette.background.ignoresSafeArea())
-            .toolbar {
-                PlainToolbarItem(placement: .navigationBarLeading) { Wordmark(height: 28) }
-                PlainToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        settings = true
-                    } label: {
-                        Avatar(login.email, size: .large).padding(6).glassCircle()
+            LocalGallery(gallery: gallery)
+                .toolbar {
+                    PlainToolbarItem(placement: .navigationBarLeading) { Wordmark(height: 28) }
+                    PlainToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            settings = true
+                        } label: {
+                            Avatar(login.email, size: .large).padding(6).glassCircle()
+                        }
+                        .accessibilityLabel(Strings.accounts)
+                        .accessibilityValue(login.email)
                     }
-                    .accessibilityLabel(Strings.accounts)
                 }
-            }
-            .navigationBarTitleDisplayMode(.inline)
+                .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(
             isPresented: $settings,

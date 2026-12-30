@@ -1,0 +1,11 @@
+<!-- A stack only tells its cards how large they may be. This makes them fill that, where a
+     FrameLayout would shrink to the photo. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:foreground="@drawable/widget_edge">
+    <include
+        layout="@layout/widget_photo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</RelativeLayout>

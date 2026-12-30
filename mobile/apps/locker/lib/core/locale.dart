@@ -15,7 +15,8 @@ const List<Locale> appSupportedLocales = <Locale>[
   Locale('ko'),
   Locale('nl'),
   Locale('pl'),
-  Locale('pt'),
+  Locale('pt', 'BR'),
+  Locale('pt', 'PT'),
   Locale('ro'),
   Locale('ru'),
   Locale('sv'),
@@ -53,15 +54,12 @@ Future<Locale?> getLocale({bool noFallback = false}) async {
     'locale',
   );
   if (savedValue != null) {
-    late Locale savedLocale;
-    if (savedValue.contains('_')) {
-      final List<String> parts = savedValue.split('_');
-      savedLocale = Locale(parts[0], parts[1]);
-    } else {
-      savedLocale = Locale(savedValue);
-    }
+    final parts = savedValue.split('_');
+    final savedLocale = _normalizedLocale(
+      parts.length == 1 ? Locale(parts[0]) : Locale(parts[0], parts[1]),
+    );
     if (appSupportedLocales.contains(savedLocale)) {
-      return _normalizedLocale(savedLocale);
+      return savedLocale;
     }
   }
   if (autoDetectedLocale != null) {
@@ -89,7 +87,8 @@ Future<void> setLocale(Locale locale) async {
 }
 
 Locale _normalizedLocale(Locale locale) => switch (locale.languageCode) {
-  'pt' => const Locale('pt', 'PT'),
+  'pt' when locale.countryCode == 'PT' => const Locale('pt', 'PT'),
+  'pt' => const Locale('pt', 'BR'),
   'zh' => const Locale('zh', 'CN'),
   _ => locale,
 };

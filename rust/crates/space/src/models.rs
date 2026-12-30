@@ -104,6 +104,17 @@ pub struct SpaceFriend {
     pub created_at: String,
 }
 
+pub struct SpaceFriendWithChat {
+    pub friend: SpaceFriend,
+    pub chat: Option<ConversationChatSummary>,
+}
+
+pub struct SpacePeople {
+    pub friends: Vec<SpaceFriendWithChat>,
+    pub requests: Vec<SpaceFriendRequest>,
+    pub sent: Vec<SpaceSentFriendRequest>,
+}
+
 pub struct SpaceFriendRequest {
     pub request_id: i64,
     pub requester: SpaceActor,
@@ -141,6 +152,17 @@ pub struct PostContent {
     pub photos: Vec<PostPhoto>,
 }
 
+impl PostContent {
+    pub fn matches_upload_positions(&self, uploaded_count: usize) -> bool {
+        // Go serializes position 0 with omitempty, so it arrives as None.
+        self.photos.len() == uploaded_count
+            && self.photos.iter().enumerate().all(|(index, photo)| {
+                usize::try_from(photo.position.unwrap_or(0)).ok() == Some(index)
+            })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct PostPhoto {
     pub video: Option<PostVideo>,
     pub asset: PostAsset,
@@ -148,6 +170,7 @@ pub struct PostPhoto {
     pub metadata: Option<PostObjectMetadata>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct PostAsset {
     pub space_id: String,
     pub post_id: i64,
@@ -157,6 +180,7 @@ pub struct PostAsset {
     pub size: Option<i64>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct PostVideo {
     pub asset: PostAsset,
     pub duration_ms: u32,
@@ -169,6 +193,17 @@ pub struct SpaceProfile {
 }
 
 impl SpaceProfile {
+    pub fn preferred_name(&self) -> Option<&str> {
+        self.full_name.as_deref().or(self.display_name.as_deref())
+    }
+
+    // The web client writes the name under both keys and repeats the username.
+    pub fn payload(name: &str, username: &str) -> Vec<u8> {
+        serde_json::json!({ "displayName": name, "fullName": name, "username": username })
+            .to_string()
+            .into_bytes()
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.iter().all(u8::is_ascii_whitespace) {
             return Ok(Self::default());
@@ -212,6 +247,16 @@ pub struct Message {
     pub viewer_liked: bool,
     pub created_at: String,
     pub updated_at: String,
+}
+
+impl Message {
+    pub fn is_displayable(&self) -> bool {
+        matches!(self.content, Ok(Some(_)))
+            && matches!(
+                self.kind.as_str(),
+                crate::client::MESSAGE_KIND_REGULAR | crate::client::MESSAGE_KIND_POST_REPLY
+            )
+    }
 }
 
 pub struct MessageContent {
@@ -262,6 +307,15 @@ pub struct MessageActivity {
 pub struct ConversationChatSummary {
     pub latest_activity: MessageActivity,
     pub unread_activities: Vec<MessageActivity>,
+}
+
+impl ConversationChatSummary {
+    pub fn has_unread(&self) -> bool {
+        self.unread_activities.iter().any(|activity| {
+            activity.activity_type != "message_like"
+                && activity.kind != crate::client::MESSAGE_KIND_POKE
+        })
+    }
 }
 
 pub struct Conversations {
@@ -350,6 +404,16 @@ mod tests {
         .unwrap();
         assert_eq!(profile.full_name.as_deref(), Some("Alice"));
         assert_eq!(profile.display_name.as_deref(), Some("A"));
+        assert_eq!(profile.preferred_name(), Some("Alice"));
+        assert_eq!(
+            SpaceProfile {
+                full_name: None,
+                display_name: Some("A".into()),
+            }
+            .preferred_name(),
+            Some("A")
+        );
+        assert_eq!(SpaceProfile::default().preferred_name(), None);
         for bytes in [b" ".as_slice(), br#"{"fullName":42,"displayName":" "}"#] {
             assert_eq!(
                 SpaceProfile::from_bytes(bytes).unwrap(),
@@ -367,5 +431,70 @@ mod tests {
                     .is_content_error()
             );
         }
+    }
+
+    #[test]
+    fn upload_position_matching_treats_omitted_position_as_zero() {
+        let content = |positions: &[Option<i32>]| PostContent {
+            caption: None,
+            photos: positions
+                .iter()
+                .map(|&position| PostPhoto {
+                    video: None,
+                    asset: PostAsset {
+                        space_id: "author".into(),
+                        post_id: 1,
+                        object_key: "key".into(),
+                        encrypted_post_key: String::new(),
+                        key_version: 1,
+                        size: None,
+                    },
+                    position,
+                    metadata: None,
+                })
+                .collect(),
+        };
+        assert!(content(&[None, Some(1)]).matches_upload_positions(2));
+        assert!(content(&[Some(0), Some(1)]).matches_upload_positions(2));
+        assert!(!content(&[Some(1)]).matches_upload_positions(2));
+        assert!(!content(&[Some(1), Some(2)]).matches_upload_positions(2));
+        assert!(!content(&[None, Some(2)]).matches_upload_positions(2));
+    }
+
+    #[test]
+    fn conversation_has_unread_excludes_reactions_and_pokes() {
+        let activity = |activity_type: &str, kind: &str| MessageActivity {
+            id: "id".into(),
+            activity_type: activity_type.into(),
+            kind: kind.into(),
+            created_at: "2026-08-01T00:00:00Z".into(),
+            outgoing: false,
+            message_id: None,
+            content: Ok(None),
+            reaction: Ok(None),
+            post_id: None,
+            post_space_id: None,
+        };
+        let summary = |unread_activities: Vec<MessageActivity>| ConversationChatSummary {
+            latest_activity: activity("message", "regular"),
+            unread_activities,
+        };
+
+        assert!(!summary(vec![activity("message_like", "regular")]).has_unread());
+        assert!(!summary(vec![activity("message", "poke")]).has_unread());
+        assert!(
+            !summary(vec![
+                activity("message", "poke"),
+                activity("message_like", "regular"),
+            ])
+            .has_unread()
+        );
+        assert!(
+            summary(vec![
+                activity("message_like", "regular"),
+                activity("message", "regular"),
+            ])
+            .has_unread()
+        );
     }
 }

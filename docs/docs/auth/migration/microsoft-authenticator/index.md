@@ -23,7 +23,7 @@ Since Microsoft Authenticator does not provide a portable export file, the safes
 
 Install Ente Auth on your phone or desktop.
 
-Log in to your Ente account if you want encrypted backups and sync. You can also use Ente Auth without backups.
+You don't need an Ente account. Tap **Continue without an account** to start right away, or log in if you want encrypted backups and sync.
 
 ### Step 2: Open the account's security settings
 

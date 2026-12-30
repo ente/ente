@@ -38,6 +38,16 @@ func newPublicSpaceContext() *gin.Context {
 	return ctx
 }
 
+func newSpaceViewerContext(t *testing.T, repo *baserepo.UserAuthRepository, userID int64) *gin.Context {
+	t.Helper()
+	token := "space-viewer-" + strconv.FormatInt(userID, 10)
+	require.NoError(t, repo.AddToken(userID, ente.Space, token, "127.0.0.1", "space-test"))
+	ctx := newPublicSpaceContext()
+	ctx.Request.Header.Set("X-Auth-Token", token)
+	ctx.Request.Header.Set("X-Client-Package", "io.ente.space")
+	return ctx
+}
+
 func TestResolveViewerRejectsForgedUserHeaderWithoutToken(t *testing.T) {
 	module, repos, _, ctx := setupSpaceAuthControllerTest(t)
 	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
@@ -57,29 +67,27 @@ func TestResolveViewerEnforcesTokenAppPolicy(t *testing.T) {
 	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
 	space, err := testCreateSpace(ctx, repos, aliceID, "alice", "alice-space-key", "alice-public", "alice-secret", "alice-secret-nonce", "alice-profile")
 	require.NoError(t, err)
-	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-token", "127.0.0.1", "space-test"))
-	ginCtx := newPublicSpaceContext()
-	ginCtx.Request.Header.Set("X-Auth-Token", "alice-token")
-	ginCtx.Request.Header.Set("X-Client-Package", "io.ente.space.web")
-	ginCtx.Request.Header.Set("X-Auth-User-ID", "999999")
-
-	resp, err := module.Spaces.GetProfile(ginCtx, models.GetSpaceProfileRequest{SpaceID: space.SpaceID})
-
+	req := models.GetSpaceProfileRequest{SpaceID: space.SpaceID}
+	viewer := newSpaceViewerContext(t, userAuthRepo, aliceID)
+	viewer.Request.Header.Set("X-Auth-User-ID", "999999")
+	resp, err := module.Spaces.GetProfile(viewer, req)
 	require.NoError(t, err)
-	require.NotNil(t, resp)
 	require.Equal(t, space.SpaceID, resp.SpaceID)
 
-	for _, app := range []ente.App{ente.Auth, ente.Locker} {
+	for _, app := range []ente.App{ente.Photos, ente.Auth, ente.Locker} {
 		token := "alice-" + string(app) + "-token"
 		require.NoError(t, userAuthRepo.AddToken(aliceID, app, token, "127.0.0.1", "space-test"))
-		deniedCtx := newPublicSpaceContext()
-		deniedCtx.Request.Header.Set("X-Auth-Token", token)
-		deniedCtx.Request.Header.Set("X-Client-Package", "io.ente."+string(app))
-
-		resp, err = module.Spaces.GetProfile(deniedCtx, models.GetSpaceProfileRequest{SpaceID: space.SpaceID})
-
+		denied := newPublicSpaceContext()
+		denied.Request.Header.Set("X-Auth-Token", token)
+		denied.Request.Header.Set("X-Client-Package", "io.ente."+string(app))
+		resp, err := module.Spaces.GetProfile(denied, req)
 		require.Nil(t, resp)
 		require.ErrorIs(t, err, ente.ErrPermissionDenied)
+
+		denied.Request.Header.Set("X-Client-Package", "io.ente.space.web")
+		resp, err = module.Spaces.GetProfile(denied, req)
+		require.Nil(t, resp)
+		require.ErrorIs(t, err, ente.ErrAuthenticationRequired)
 	}
 }
 

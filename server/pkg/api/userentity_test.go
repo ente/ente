@@ -16,6 +16,7 @@ import (
 	"github.com/ente/museum/internal/testutil"
 	userentitycontroller "github.com/ente/museum/pkg/controller/userentity"
 	userentityrepo "github.com/ente/museum/pkg/repo/userentity"
+	"github.com/ente/museum/pkg/utils/auth"
 	"github.com/gin-gonic/gin"
 )
 
@@ -270,6 +271,55 @@ func performCreateUserEntityKeyRequest(
 	return recorder
 }
 
+func TestEnsureKeyEnforcesAppScope(t *testing.T) {
+	handler, db := setupUserEntityHandlerTest(t)
+	userID := testutil.InsertUser(t, db, testutil.UserFixture{
+		UserID:       209,
+		Email:        "userentity-ensure-scope@ente.com",
+		CreationTime: 1,
+	})
+	body := func(entityType string) []byte {
+		payload, err := json.Marshal(map[string]any{
+			"type":         entityType,
+			"encryptedKey": "a2V5",
+			"header":       "aGVhZGVy",
+		})
+		if err != nil {
+			t.Fatalf("failed to marshal request body: %v", err)
+		}
+		return payload
+	}
+
+	for _, tc := range []struct {
+		name       string
+		app        ente.App
+		payload    []byte
+		wantStatus int
+	}{
+		{"space allows space key", ente.Space, body("space"), http.StatusOK},
+		{"space rejects contact key", ente.Space, body("contact"), http.StatusForbidden},
+		{"auth rejects space key", ente.Auth, body("space"), http.StatusForbidden},
+		{"auth rejects malformed json before binding", ente.Auth, []byte("{"), http.StatusForbidden},
+		{"photos allows space key", ente.Photos, body("space"), http.StatusOK},
+		{"missing authenticated app", "", body("space"), http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := performEnsureUserEntityKeyRawRequest(handler, userID, tc.app, tc.payload)
+			if recorder.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body=%s", recorder.Code, tc.wantStatus, recorder.Body.String())
+			}
+		})
+	}
+
+	var contactCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM entity_key WHERE user_id = $1 AND type = 'contact'`, userID).Scan(&contactCount); err != nil {
+		t.Fatalf("count contact keys: %v", err)
+	}
+	if contactCount != 0 {
+		t.Fatalf("contact key count = %d, want 0", contactCount)
+	}
+}
+
 func performEnsureUserEntityKeyRequest(
 	t *testing.T,
 	handler *UserEntityHandler,
@@ -278,12 +328,20 @@ func performEnsureUserEntityKeyRequest(
 ) *httptest.ResponseRecorder {
 	t.Helper()
 
-	gin.SetMode(gin.TestMode)
-
 	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatalf("failed to marshal request body: %v", err)
 	}
+	return performEnsureUserEntityKeyRawRequest(handler, userID, ente.Photos, payload)
+}
+
+func performEnsureUserEntityKeyRawRequest(
+	handler *UserEntityHandler,
+	userID int64,
+	app ente.App,
+	payload []byte,
+) *httptest.ResponseRecorder {
+	gin.SetMode(gin.TestMode)
 
 	recorder := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/user-entity/key/ensure", bytes.NewReader(payload))
@@ -291,6 +349,12 @@ func performEnsureUserEntityKeyRequest(
 	req.Header.Set("X-Auth-User-ID", strconv.FormatInt(userID, 10))
 
 	router := gin.New()
+	if app != "" {
+		router.Use(func(c *gin.Context) {
+			c.Set(auth.AppContextKey, app)
+			c.Next()
+		})
+	}
 	router.POST("/user-entity/key/ensure", handler.EnsureKey)
 	router.ServeHTTP(recorder, req)
 

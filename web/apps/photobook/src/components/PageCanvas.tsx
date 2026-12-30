@@ -1,4 +1,5 @@
 import { useBookSelector } from "@/context/book";
+import { usesCoverTitle } from "@/lib/coverTitle";
 import { getCachedImage, loadImageCached } from "@/lib/imageCache";
 import { getPhotoDrawLayout } from "@/lib/photoCrop";
 import {
@@ -18,6 +19,8 @@ import {
 import type { BookPage, PhotoSlot, TextBlock } from "@/lib/types";
 import { memo, useEffect, useMemo, useState } from "react";
 import { Group, Image as KonvaImage, Rect, Text } from "react-konva";
+
+import { CoverTitlePreview } from "./CoverTitle";
 
 export type CaptionPosition = "top" | "bottom";
 
@@ -398,6 +401,16 @@ const PageCanvasContent = memo(function PageCanvasContent({
                 />
             ))}
 
+            {isFrontCover &&
+                !hideCenterText &&
+                page.coverTitle &&
+                usesCoverTitle(page) && (
+                    <CoverTitlePreview
+                        title={page.coverTitle}
+                        width={pageWidth}
+                        height={pageHeight}
+                    />
+                )}
             {!hideCenterText && page.centerText && (
                 <CaptionText
                     text={centerText?.lines.join("\n") ?? ""}

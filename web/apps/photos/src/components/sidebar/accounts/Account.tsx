@@ -14,10 +14,7 @@ import { RowCard } from "ente-base/components/v2/RowCard";
 import { useBaseContext } from "ente-base/context";
 import { formattedStorageByteSize } from "ente-gallery/utils/units";
 import { useUserDetailsSnapshot } from "ente-new/photos/components/utils/use-snapshot";
-import {
-    reauthenticateWithAppLock,
-    suppressAutoLockOnBlurForTrustedPrompt,
-} from "ente-new/photos/services/app-lock";
+import { suppressAutoLockOnBlurForTrustedPrompt } from "ente-new/photos/services/app-lock";
 import type { SidebarActionID } from "ente-new/photos/services/search/types";
 import { disable2FA, get2FAStatus } from "ente-new/photos/services/user";
 import {
@@ -40,6 +37,7 @@ import React, {
 } from "react";
 import { DeleteAccount } from "../account/DeleteAccount";
 import { SessionsSettings } from "../account/SessionsSettings";
+import { LegacySettings } from "./legacy/LegacySettings";
 import { ManageMemberSubscription } from "./ManageMemberSubscription";
 import { RecoveryKeyDialog } from "./RecoveryKeyDialog";
 import { openManageSubscription } from "./subscription";
@@ -48,6 +46,7 @@ export type AccountAction = Extract<
     SidebarActionID,
     | "account.subscription"
     | "account.recoveryKey"
+    | "account.legacy"
     | "account.twoFactor"
     | "account.twoFactor.reconfigure"
     | "account.passkeys"
@@ -122,6 +121,8 @@ export const Account: React.FC<AccountProps> = ({
     } = useModalVisibility();
     const { show: showRecoveryKey, props: recoveryKeyVisibilityProps } =
         useModalVisibility();
+    const { show: showLegacy, props: legacyVisibilityProps } =
+        useModalVisibility();
     const { show: showSessions, props: sessionsVisibilityProps } =
         useModalVisibility();
     const { show: showDeleteAccount, props: deleteAccountVisibilityProps } =
@@ -191,17 +192,12 @@ export const Account: React.FC<AccountProps> = ({
         onGenericError,
     ]);
 
-    const handleRecoveryKey = useCallback(async () => {
-        if (isDesktop) {
-            const reauthResult = await reauthenticateWithAppLock();
-            if (reauthResult === "cancelled") return;
-            if (reauthResult === "fallback" && !(await onAuthenticateUser()))
-                return;
-        } else {
-            if (!(await onAuthenticateUser())) return;
-        }
-        showRecoveryKey();
-    }, [onAuthenticateUser, showRecoveryKey]);
+    const authenticateAndShow = useCallback(
+        async (show: () => void) => {
+            if (await onAuthenticateUser()) show();
+        },
+        [onAuthenticateUser],
+    );
 
     const handlePasskeys = useCallback(async () => {
         onRootClose();
@@ -210,18 +206,6 @@ export const Account: React.FC<AccountProps> = ({
         }
         await openAccountsManagePasskeysPage(recoveryKeyMnemonic);
     }, [onRootClose]);
-
-    const handleActiveSessions = useCallback(async () => {
-        if (isDesktop) {
-            const reauthResult = await reauthenticateWithAppLock();
-            if (reauthResult === "cancelled") return;
-            if (reauthResult === "fallback" && !(await onAuthenticateUser()))
-                return;
-        } else {
-            if (!(await onAuthenticateUser())) return;
-        }
-        showSessions();
-    }, [onAuthenticateUser, showSessions]);
 
     const handleDeleteAccount = useCallback(() => {
         showDeleteAccount();
@@ -293,7 +277,10 @@ export const Account: React.FC<AccountProps> = ({
                 handleManageSubscription();
                 break;
             case "account.recoveryKey":
-                void handleRecoveryKey();
+                void authenticateAndShow(showRecoveryKey);
+                break;
+            case "account.legacy":
+                void authenticateAndShow(showLegacy);
                 break;
             case "account.twoFactor.reconfigure":
                 handleReconfigureTwoFactor();
@@ -313,17 +300,19 @@ export const Account: React.FC<AccountProps> = ({
                 handleDeleteAccount();
                 break;
             case "account.sessions":
-                void handleActiveSessions();
+                void authenticateAndShow(showSessions);
                 break;
         }
         onActionHandled?.();
     }, [
         handleManageSubscription,
-        handleActiveSessions,
+        authenticateAndShow,
+        showSessions,
+        showLegacy,
         handleChangeEmail,
         handleChangePassword,
         handleDeleteAccount,
-        handleRecoveryKey,
+        showRecoveryKey,
         handlePasskeys,
         open,
         onActionHandled,
@@ -347,7 +336,11 @@ export const Account: React.FC<AccountProps> = ({
                 />
                 <RowCard
                     title={t("recovery_key")}
-                    onClick={() => void handleRecoveryKey()}
+                    onClick={() => void authenticateAndShow(showRecoveryKey)}
+                />
+                <RowCard
+                    title={t("legacy")}
+                    onClick={() => void authenticateAndShow(showLegacy)}
                 />
                 <RowCard
                     title={t("two_factor")}
@@ -381,7 +374,7 @@ export const Account: React.FC<AccountProps> = ({
                             ? undefined
                             : t("account_sessions", { count: sessionCount })
                     }
-                    onClick={handleActiveSessions}
+                    onClick={() => void authenticateAndShow(showSessions)}
                 />
                 <RowCard
                     title={t("change_password")}
@@ -411,6 +404,12 @@ export const Account: React.FC<AccountProps> = ({
                 <ManageMemberSubscription
                     {...manageMemberSubscriptionVisibilityProps}
                     {...{ userDetails }}
+                />
+            )}
+            {legacyVisibilityProps.open && (
+                <LegacySettings
+                    {...legacyVisibilityProps}
+                    onRootClose={onRootClose}
                 />
             )}
             <SessionsSettings

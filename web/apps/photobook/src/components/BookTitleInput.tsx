@@ -3,20 +3,32 @@ import {
     getSpineTitle,
     getSpineTitleError,
     MAX_SPINE_TITLE_LENGTH,
-} from "@/lib/printProducts";
+    SPINE_TITLE_ENABLED,
+} from "@/lib/spineTitle";
 import { headerButtonSx } from "@/theme/buttons";
 import { uiColors } from "@/theme/colors";
 import { Box, Tooltip, useMediaQuery } from "@mui/material";
+import { PhotobookWordmark } from "ente-photobook/PhotobookLogo";
 import { useState } from "react";
 import { MOBILE_QUERY } from "./editorLayout";
 
-export default function BookTitleInput({
-    disabled = false,
-    onValidate,
-}: {
+interface BookTitleInputProps {
     disabled?: boolean;
     onValidate?: (valid: boolean) => void;
-}) {
+}
+
+export default function BookTitleInput(props: BookTitleInputProps) {
+    return SPINE_TITLE_ENABLED ? (
+        <SpineTitleInput {...props} />
+    ) : (
+        <PhotobookWordmark />
+    );
+}
+
+function SpineTitleInput({
+    disabled = false,
+    onValidate,
+}: BookTitleInputProps) {
     const compact = useMediaQuery(MOBILE_QUERY);
     const { book, setBook } = useBook("book", "setBook");
     const bookTitle = getSpineTitle(book.title);

@@ -41,15 +41,14 @@ pub enum Error {
 
 impl Error {
     fn name(&self) -> Option<&'static str> {
+        if let Some(ente_core::http::Error::Http { status, .. }) = self.http() {
+            match status {
+                404 | 410 => return Some("content_unavailable"),
+                403 => return Some("permission_denied"),
+                _ => {}
+            }
+        }
         match self {
-            Self::Space(ente_space::Error::Http(ente_core::http::Error::Http {
-                status: 404 | 410,
-                ..
-            })) => Some("content_unavailable"),
-            Self::Space(ente_space::Error::Http(ente_core::http::Error::Http {
-                status: 403,
-                ..
-            })) => Some("permission_denied"),
             Self::Space(error) if error.is_content_error() => Some("content_unavailable"),
             Self::Space(ente_space::Error::SpaceLimitReached) => Some("space_limit_reached"),
             Self::Space(ente_space::Error::SpaceSlugAlreadyExists) => {
@@ -76,6 +75,15 @@ impl Error {
         }
     }
 
+    fn http(&self) -> Option<&ente_core::http::Error> {
+        match self {
+            Self::Space(ente_space::Error::Http(error) | ente_space::Error::AssetHost(error)) => {
+                Some(error)
+            }
+            _ => None,
+        }
+    }
+
     fn message(&self) -> String {
         ente_core::error::chain(self)
     }
@@ -87,21 +95,13 @@ impl From<Error> for JsValue {
         if let Some(name) = error.name() {
             js_error.set_name(name);
         }
-        if let Error::Space(ente_space::Error::Http(http_error)) = &error
-            && let Some(status) = http_error.status_code()
-        {
+        if let Some(status) = error.http().and_then(ente_core::http::Error::status_code) {
             let _ = js_sys::Reflect::set(&js_error, &"status".into(), &status.into());
         }
-        let code = match &error {
-            Error::Space(ente_space::Error::Http(ente_core::http::Error::Api { code, .. })) => {
-                Some(code.as_str())
-            }
-            Error::Space(ente_space::Error::Http(ente_core::http::Error::Network(_))) => {
-                Some("network_error")
-            }
-            Error::Space(ente_space::Error::Http(ente_core::http::Error::Parse(_))) => {
-                Some("response_parse_error")
-            }
+        let code = match error.http() {
+            Some(ente_core::http::Error::Api { code, .. }) => Some(code.as_str()),
+            Some(ente_core::http::Error::Network(_)) => Some("network_error"),
+            Some(ente_core::http::Error::Parse(_)) => Some("response_parse_error"),
             _ => error.name(),
         };
         if let Some(code) = code {

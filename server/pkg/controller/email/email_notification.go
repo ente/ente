@@ -1,7 +1,6 @@
 package email
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -40,7 +39,6 @@ const (
 
 	onboardingMailLock      = "onboarding_mail_lock"
 	CustomerHelloSubject    = "Hello from Ente"
-	CustomerHelloTemplate   = "customer_hello.html"
 	CustomerHelloTemplateID = "customer_hello"
 
 	StorageLimitExceededMailLock   = "storage_limit_exceeded_mail_lock"
@@ -205,7 +203,7 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 			subject = firstRenewalSubject
 			data = map[string]any{
 				"RenewalDate":   formatDate(batch.RenewalDay),
-				"BillingPeriod": cmp.Or(batch.BillingPeriod, "billing period"),
+				"BillingPeriod": batch.BillingPeriod,
 			}
 		case payPalPlanEndingTemplateID:
 			subject = payPalPlanEndingSubject
@@ -221,7 +219,6 @@ func (c *EmailNotificationController) SendOnboardingMails(now int64) {
 		}
 		sender.Send(context.Background(), users, ente.ProductMailsEmailType, id, subject, template, data)
 	}
-	c.sendLegacyHelloMails()
 }
 
 func (c *EmailNotificationController) OnFirstFileUpload(userID int64, userAgent string) {
@@ -318,54 +315,6 @@ func (c *EmailNotificationController) OnSubscriptionCancelled(userID int64) {
 	err = email.SendTemplatedEmail([]string{user.Email}, "vishnu@ente.com", "vishnu@ente.com", SubscriptionCancelledSubject, SubscriptionCancelledTemplate, nil, nil)
 	if err != nil {
 		log.Error("Error sending email", err)
-	}
-}
-
-func (c *EmailNotificationController) sendLegacyHelloMails() {
-	if viper.GetString("smtp.host") == "" {
-		return
-	}
-
-	users, err := c.UserRepo.GetUsersWhoUpgradedNDaysAgo(7)
-	if err != nil {
-		log.Error("Error while fetching users", err)
-		return
-	}
-	if len(users) == 0 {
-		return
-	}
-	userIDs := make([]int64, len(users))
-	for i, u := range users {
-		userIDs[i] = u.ID
-	}
-	subscribed, err := c.SubscriptionSender.Subscriptions.SubscribedUserIDs(context.Background(), userIDs, ente.ProductMailsEmailType)
-	if err != nil {
-		log.WithError(err).Error("Could not check Product Mails subscriptions for Hello")
-		return
-	}
-	for _, u := range users {
-		if !subscribed[u.ID] {
-			continue
-		}
-		lastNotificationTime, err := c.NotificationHistoryRepo.GetLastNotificationTime(u.ID, CustomerHelloTemplateID)
-		logger := log.WithFields(log.Fields{
-			"user_id": u.ID,
-			"email":   u.Email,
-		})
-		if err != nil {
-			logger.Error("Could not fetch last notification time", err)
-			continue
-		}
-		if lastNotificationTime > 0 {
-			continue
-		}
-		logger.Info("Sending hello email to customer")
-		err = email.SendTemplatedEmailV2([]string{u.Email}, "vishnu@ente.com", "vishnu@ente.com", CustomerHelloSubject, "base_v2.html", CustomerHelloTemplate, nil, nil)
-		if err != nil {
-			logger.Info("Error notifying", err)
-			continue
-		}
-		c.NotificationHistoryRepo.SetLastNotificationTimeToNow(u.ID, CustomerHelloTemplateID)
 	}
 }
 

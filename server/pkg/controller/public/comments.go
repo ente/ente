@@ -2,8 +2,6 @@ package public
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"sort"
 
 	"github.com/ente/museum/ente"
@@ -212,19 +210,11 @@ func (c *CommentsController) resolveModeratorActor(ctx *gin.Context) (*socialcon
 	if token == "" {
 		return nil, nil
 	}
-	app := auth.GetApp(ctx)
-	tokenHash := auth.HashToken(token)
-	userID, expired, err := c.UserAuthRepo.GetUserIDWithTokenHash(tokenHash[:], app)
+	actor, err := resolveAccountActor(ctx, c.UserAuthRepo, token)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ente.ErrAuthenticationRequired
-		}
-		return nil, stacktrace.Propagate(err, "")
+		return nil, err
 	}
-	if expired {
-		return nil, ente.ErrAuthenticationRequired
-	}
-	return &socialcontroller.Actor{UserID: &userID}, nil
+	return &actor, nil
 }
 
 func (c *CommentsController) deleteCommentWithActor(ctx *gin.Context, commentID string, actor socialcontroller.Actor, requireAccess bool) error {
