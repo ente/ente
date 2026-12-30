@@ -348,7 +348,6 @@ struct SpaceShell: View {
         .onChange(of: ui.tab, initial: true) {
             if ui.tab == .friends {
                 runtime.push.clearDelivered(threadIDs: ["friends"])
-                Task { await model.refreshPeopleNow() }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -421,10 +420,16 @@ private struct SpaceBar: View {
     @Environment(SpaceUI.self) private var ui
 
     var body: some View {
-        @Bindable var ui = ui
         HStack(spacing: Gap.xs) {
             SegmentedPill(
-                selection: $ui.tab,
+                selection: Binding(
+                    get: { ui.tab },
+                    set: { tab in
+                        ui.tab = tab
+                        if tab == .friends {
+                            Task { await model.refreshPeopleNow() }
+                        }
+                    }),
                 options: [
                     .init(
                         value: .home, title: Strings.home, symbol: "rectangle.stack.fill",

@@ -399,10 +399,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
         nav.route?.id?.let(account.push::clearPost)
     }
     LaunchedEffect(nav.tab) {
-        if (nav.tab == SpaceTab.Friends) {
-            account.push.clearFriends()
-            model.refreshPeople()
-        }
+        if (nav.tab == SpaceTab.Friends) account.push.clearFriends()
     }
     LaunchedEffect(model.pendingPush, nav.composing, model.opening) {
         val raw = model.pendingPush ?: return@LaunchedEffect
@@ -449,7 +446,10 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
                         badge = waiting,
                     ),
                 ),
-            onSelect = { nav.tab = it },
+            onSelect = { tab ->
+                nav.tab = tab
+                if (tab == SpaceTab.Friends) model.refreshPeople()
+            },
             modifier = Modifier.widthIn(max = 260.dp).shadow(16.dp, CircleShape),
         )
         Box(
