@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.ente.accounts.ui.AuthenticationPage
@@ -380,6 +381,17 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
             model.deepLinkPost = null
             nav.jumpToPost(tap.postID, model, tap.image)
         }
+    }
+    DisposableEffect(lifecycle, nav.chatFriendId, nav.route?.id, nav.tab) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                nav.chatFriendId?.let(account.push::clearChat)
+                nav.route?.id?.let(account.push::clearPost)
+                if (nav.tab == SpaceTab.Friends) account.push.clearFriends()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(nav.chatFriendId, nav.route?.id) {
         account.push.setActiveScreen(nav.chatFriendId, nav.route?.id)

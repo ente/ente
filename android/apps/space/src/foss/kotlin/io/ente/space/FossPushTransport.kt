@@ -2,10 +2,7 @@ package io.ente.space
 
 import android.content.Context
 
-internal fun createPushTransport(context: Context): PushTransport {
-    context.applicationContext
-    return FossPushTransport
-}
+internal fun Context.createPushTransport(): PushTransport = FossPushTransport
 
 private object FossPushTransport : PushTransport {
     override val supported: Boolean = false

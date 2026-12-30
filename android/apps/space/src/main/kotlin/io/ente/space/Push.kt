@@ -30,6 +30,7 @@ import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
+import java.security.ProviderException
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +100,6 @@ data class PushEvent(
     val actorSlug: String,
     val postSpaceId: String?,
     val postId: Long?,
-    val commentId: String?,
 )
 
 sealed interface PushTap {
@@ -240,7 +240,7 @@ internal class SpacePushController(
     fun onNewToken(token: String) {
         if (!supported || token.isBlank() || !userEnabled || session == null) return
         val gen = tokenGeneration.incrementAndGet()
-        scope.launch { sync(force = true, providedToken = token, tokenGen = gen) }
+        scope.launch { sync(force = false, providedToken = token, tokenGen = gen) }
     }
 
     fun retryPendingLogoutCleanup() {
@@ -259,6 +259,12 @@ internal class SpacePushController(
     private suspend fun retryPendingTokenDeleteLocked() {
         if (!userEnabled && prefs.getBoolean(PrefPendingTokenDelete, false)) {
             transport.setAutoInitEnabled(false)
+            val active = session
+            if (active != null) {
+                try {
+                    active.login.unregisterPushToken()
+                } catch (_: SpaceException) {}
+            }
             if (transport.deleteToken() && !userEnabled) {
                 prefs.edit().remove(PrefPendingTokenDelete).apply()
             }
@@ -298,7 +304,7 @@ internal class SpacePushController(
                     nextAvatarIds[contact.id] = picture
                     continue
                 }
-                val bitmap = runCatching { fetchAvatar(picture) }.getOrNull() ?: continue
+                val bitmap = fetchAvatar(picture) ?: continue
                 val wrote =
                     synchronized(stateLock) {
                         if (
@@ -362,6 +368,7 @@ internal class SpacePushController(
                     clearRegistrationPrefs()
                     clearLocalKeyAndNotifications()
                     clearAvatars()
+                    runCatching { namesItem.remove() }
                     next
                 }
             val active = session
@@ -483,11 +490,13 @@ internal class SpacePushController(
                 if (!userEnabled) return@withLock false
                 if (!hasSystemPermission()) {
                     transport.setAutoInitEnabled(false)
-                    try {
-                        active.login.unregisterPushToken()
-                    } catch (_: SpaceException) {}
-                    if (epoch.get() == startEpoch) {
-                        clearRegistrationPrefs()
+                    if (hasStoredRegistration()) {
+                        try {
+                            active.login.unregisterPushToken()
+                        } catch (_: SpaceException) {}
+                        if (epoch.get() == startEpoch) {
+                            clearRegistrationPrefs()
+                        }
                     }
                     return@withLock false
                 }
@@ -525,6 +534,10 @@ internal class SpacePushController(
             }
         }
 
+    private fun hasStoredRegistration(): Boolean =
+        prefs.getLong(PrefLastRegisteredAt, 0L) > 0L ||
+            prefs.getString(PrefLastRegisteredLogin, null) != null
+
     private fun needsRegistration(loginId: String, tokenDigest: String, force: Boolean): Boolean {
         if (force) return true
         val lastTokenDigest = prefs.getString(PrefLastRegisteredTokenDigest, null)
@@ -550,6 +563,8 @@ internal class SpacePushController(
                     try {
                         keyItem.remove()
                     } catch (_: GeneralSecurityException) {
+                        return null
+                    } catch (_: ProviderException) {
                         return null
                     } catch (_: IllegalStateException) {
                         return null
@@ -579,6 +594,8 @@ internal class SpacePushController(
                 clearRegistrationPrefs()
                 stored to true
             } catch (_: GeneralSecurityException) {
+                null
+            } catch (_: ProviderException) {
                 null
             } catch (_: IllegalStateException) {
                 null
@@ -722,6 +739,8 @@ internal class SpacePushController(
             KeyLookup.Damaged
         } catch (_: GeneralSecurityException) {
             KeyLookup.Damaged
+        } catch (_: ProviderException) {
+            KeyLookup.Damaged
         } catch (_: JSONException) {
             KeyLookup.Damaged
         } catch (_: IllegalArgumentException) {
@@ -744,6 +763,12 @@ internal class SpacePushController(
         } catch (_: IllegalStateException) {
             StoredContacts(emptyMap(), emptyMap())
         } catch (_: DamagedItemException) {
+            StoredContacts(emptyMap(), emptyMap())
+        } catch (_: GeneralSecurityException) {
+            StoredContacts(emptyMap(), emptyMap())
+        } catch (_: ProviderException) {
+            StoredContacts(emptyMap(), emptyMap())
+        } catch (_: IOException) {
             StoredContacts(emptyMap(), emptyMap())
         } catch (_: JSONException) {
             StoredContacts(emptyMap(), emptyMap())
@@ -769,10 +794,10 @@ internal class SpacePushController(
             try {
                 namesItem.remove()
                 namesItem.write(bytes)
-            } catch (_: GeneralSecurityException) {} catch (_: IllegalStateException) {} catch (
-                _: IOException) {}
-        } catch (_: GeneralSecurityException) {} catch (_: IllegalStateException) {} catch (
-            _: IOException) {}
+            } catch (_: GeneralSecurityException) {} catch (_: ProviderException) {} catch (
+                _: IllegalStateException) {} catch (_: IOException) {}
+        } catch (_: GeneralSecurityException) {} catch (_: ProviderException) {} catch (
+            _: IllegalStateException) {} catch (_: IOException) {}
     }
 
     private fun jsonToStringMap(obj: JSONObject?): Map<String, String> {
@@ -791,10 +816,7 @@ internal class SpacePushController(
         val digest =
             MessageDigest.getInstance("SHA-256")
                 .digest("$loginId:$actorSpaceId".toByteArray(Charsets.UTF_8))
-        return buildString(digest.size * 2 + 4) {
-            for (byte in digest) append("%02x".format(byte))
-            append(".jpg")
-        }
+        return "${digest.toHex()}.jpg"
     }
 
     private fun readAvatar(loginId: String, actorSpaceId: String): Bitmap? {
@@ -867,9 +889,20 @@ internal class SpacePushController(
     }
 }
 
+private const val HexDigits = "0123456789abcdef"
+
+private fun ByteArray.toHex(): String =
+    buildString(size * 2) {
+        for (byte in this@toHex) {
+            val value = byte.toInt() and 0xff
+            append(HexDigits[value ushr 4])
+            append(HexDigits[value and 0x0f])
+        }
+    }
+
 private fun tokenDigest(token: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
-    return buildString(digest.size * 2) { for (byte in digest) append("%02x".format(byte)) }
+    return digest.toHex()
 }
 
 private val ChatForegroundKinds =
@@ -891,7 +924,6 @@ private fun parsePushEvent(plaintext: ByteArray): PushEvent? =
             actorSlug = json.optString("actorSlug"),
             postSpaceId = json.optString("postSpaceId").takeIf(String::isNotBlank),
             postId = if (json.has("postId")) json.optLong("postId").takeIf { it > 0L } else null,
-            commentId = json.optString("commentId").takeIf(String::isNotBlank),
         )
     } catch (_: JSONException) {
         null

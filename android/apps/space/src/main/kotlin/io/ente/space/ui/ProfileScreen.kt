@@ -312,6 +312,7 @@ private fun NotificationsToggleRow(profile: SpaceAccount) {
     }
     var busy by remember { mutableStateOf(false) }
     var openedSettings by remember { mutableStateOf(false) }
+    var requestingPermission by remember { mutableStateOf(false) }
 
     fun refreshState() {
         enabled = profile.push.isActive()
@@ -341,7 +342,7 @@ private fun NotificationsToggleRow(profile: SpaceAccount) {
                     }
                 } else {
                     openedSettings = false
-                    refreshState()
+                    if (!busy && !requestingPermission) refreshState()
                 }
             }
         }
@@ -351,6 +352,7 @@ private fun NotificationsToggleRow(profile: SpaceAccount) {
 
     val permissionLauncher =
         rememberLauncherForActivityResult(RequestPermission()) { granted ->
+            requestingPermission = false
             if (granted) {
                 enabled = true
                 needsSettings = false
@@ -390,6 +392,7 @@ private fun NotificationsToggleRow(profile: SpaceAccount) {
                 refreshState()
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !needsSettings) {
+            requestingPermission = true
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             openSettings()

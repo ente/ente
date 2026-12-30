@@ -283,15 +283,18 @@ struct SpaceShell: View {
                 SpaceBar(model: model)
                     .padding(.bottom, Gap.sm)
             }
+            .overlay(alignment: .top) { if !ui.adding && ui.openedPost == nil { ToastLayer() } }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: SpaceRoute.self) { route in
-                switch route {
-                case .chat(let friendID): ChatScreen(model: model, friendID: friendID)
-                case .widgetStudio: WidgetStudio(model: model)
+                Group {
+                    switch route {
+                    case .chat(let friendID): ChatScreen(model: model, friendID: friendID)
+                    case .widgetStudio: WidgetStudio(model: model)
+                    }
                 }
+                .overlay(alignment: .top) { if !ui.adding && ui.openedPost == nil { ToastLayer() } }
             }
         }
-        .overlay(alignment: .top) { if !ui.adding && ui.openedPost == nil { ToastLayer() } }
         .environment(ui)
         .sheet(item: $ui.openedPost) { link in
             PostDetail(model: model, link: link)
@@ -346,6 +349,14 @@ struct SpaceShell: View {
             if ui.tab == .friends {
                 runtime.push.clearDelivered(threadIDs: ["friends"])
                 Task { await model.refreshPeopleNow() }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                updateActivePushScreen()
+                if ui.tab == .friends {
+                    runtime.push.clearDelivered(threadIDs: ["friends"])
+                }
             }
         }
     }
@@ -501,34 +512,44 @@ private struct YouSheet: View {
                             }
                         }
                     }
+                    .padding(.horizontal, -SpaceMetrics.margin)
+                    .contentMargins(.horizontal, SpaceMetrics.margin, for: .scrollContent)
                 }
 
-                Button {
-                    Haptics.tap()
-                    ui.openWidgetStudio()
-                } label: {
-                    HStack(spacing: Gap.md) {
-                        Image(systemName: "square.grid.2x2.fill").foregroundStyle(Ink.leaf)
-                        Text(Strings.friendsOnHomeScreen).font(.spaceName)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(
-                            Ink.dust)
+                VStack(spacing: Gap.sm) {
+                    Button {
+                        Haptics.tap()
+                        ui.openWidgetStudio()
+                    } label: {
+                        HStack(spacing: Gap.md) {
+                            Image(systemName: "square.grid.2x2.fill")
+                                .foregroundStyle(Ink.leaf)
+                                .frame(width: 24)
+                            Text(Strings.friendsOnHomeScreen).font(.spaceName)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.caption.bold())
+                                .foregroundStyle(Ink.dust)
+                        }
+                        .foregroundStyle(Ink.paper)
+                        .padding(.horizontal, Gap.lg)
+                        .padding(.vertical, Gap.md)
+                        .frame(minHeight: 56)
+                        .background(
+                            Ink.lifted,
+                            in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
                     }
-                    .foregroundStyle(Ink.paper)
-                    .padding(Gap.lg)
-                    .background(
-                        Ink.lifted,
-                        in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                    .buttonStyle(.plain)
 
-                NotificationToggleRow(push: runtime.push)
+                    NotificationToggleRow(push: runtime.push)
+                }
 
                 ActionButton(
                     Strings.logOut, variant: .link, size: .small, density: .compact
                 ) { leaving = true }
                 .frame(maxWidth: .infinity)
             }
+            .padding(SpaceMetrics.margin)
+            .padding(.top, Gap.lg)
         }
         .sheet(isPresented: $editing) {
             ProfileScreen(model: model, runtime: runtime, isSetup: false)
@@ -544,8 +565,6 @@ private struct YouSheet: View {
             ui.leaves = true
             ui.showsYou = false
         }
-        .padding(SpaceMetrics.margin)
-        .padding(.top, Gap.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Ink.raised.ignoresSafeArea())
         .presentationDetents([.fraction(0.64), .large])
@@ -563,12 +582,14 @@ private struct NotificationToggleRow: View {
                 set: { enabled in Task { await push.toggle(enabled: enabled) } })
         ) {
             HStack(spacing: Gap.md) {
-                Image(systemName: "bell.fill").foregroundStyle(Ink.paper)
+                Image(systemName: "bell.fill")
+                    .foregroundStyle(push.isEnabled ? Ink.leaf : Ink.dust)
+                    .frame(width: 24)
                 VStack(alignment: .leading, spacing: Gap.hair) {
                     Text(Strings.notifications).font(.spaceName).foregroundStyle(Ink.paper)
                     if push.needsSettings {
                         Text(Strings.turnOnInSettings)
-                            .font(.spaceLabel)
+                            .font(.spaceSmall)
                             .foregroundStyle(Ink.dust)
                     }
                 }
@@ -576,7 +597,9 @@ private struct NotificationToggleRow: View {
         }
         .tint(Ink.leaf)
         .disabled(push.busy)
-        .padding(Gap.lg)
+        .padding(.horizontal, Gap.lg)
+        .padding(.vertical, Gap.md)
+        .frame(minHeight: 56)
         .background(
             Ink.lifted,
             in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))

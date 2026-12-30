@@ -389,8 +389,6 @@ internal constructor(
             wall.posts = wall.posts.filterNot { it.id == postID }
             own.posts = own.posts.filterNot { it.id == postID }
             PostCheckResult.Unavailable
-        } catch (_: SpaceException.Network) {
-            PostCheckResult.Offline
         } catch (_: SpaceException) {
             PostCheckResult.Offline
         }
@@ -436,8 +434,6 @@ internal constructor(
                     "comment_reaction" -> event.postId?.let { loadComments(it) }
                     "friend_requested",
                     "friend_added" -> loadPeople(current)
-                    "post_created",
-                    "poke_sent" -> load(current)
                     else -> load(current)
                 }
             } catch (_: SpaceException) {}

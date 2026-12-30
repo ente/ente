@@ -72,7 +72,7 @@ tasks.register("lint") {
         allprojects.map { project ->
             project.tasks.matching {
                 it.name in listOf("ktfmtCheck", "detekt", "detektMain", "detektTest") ||
-                    (it.name.startsWith("lint") && it.name.endsWith("Debug"))
+                    it.name in listOf("lintDebug", "lintPlayDebug", "lintFossDebug")
             }
         }
     )

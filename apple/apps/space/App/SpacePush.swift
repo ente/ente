@@ -61,6 +61,7 @@ final class SpacePushController {
     @ObservationIgnored private var latestContacts: [PushContact] = []
     @ObservationIgnored private var avatarFetcher: (@MainActor (String) async throws -> Data?)?
     @ObservationIgnored private var avatarSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingEnableFromSettings = false
 
     var userEnabled: Bool {
         get { defaults.bool(forKey: Self.enabledKey) }
@@ -87,6 +88,9 @@ final class SpacePushController {
         enqueue { [weak self] in
             guard let self else { return }
             if !self.userEnabled && self.defaults.bool(forKey: Self.pendingTokenDeleteKey) {
+                if let active = self.session {
+                    try? await active.login.unregisterPushToken()
+                }
                 let deleted = await self.deleteFCMToken()
                 if deleted && !self.userEnabled {
                     self.defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
@@ -97,13 +101,14 @@ final class SpacePushController {
         }
     }
 
-    func detachForegroundHandler() {
-        onForegroundEvent = nil
-    }
-
     func onForeground() {
         retryPendingTokenDeleteIfNeeded()
         guard session != nil else { return }
+        if pendingEnableFromSettings {
+            pendingEnableFromSettings = false
+            Task { await resumeEnableFromSettings() }
+            return
+        }
         enqueue { [weak self] in
             guard let self else { return }
             await self.refreshPermissionStatus()
@@ -115,7 +120,7 @@ final class SpacePushController {
         guard !token.isEmpty, userEnabled, session != nil else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            _ = await self.sync(force: true, providedToken: token)
+            _ = await self.sync(force: false, providedToken: token)
         }
     }
 
@@ -162,6 +167,9 @@ final class SpacePushController {
             guard let self, !self.userEnabled,
                 self.defaults.bool(forKey: Self.pendingTokenDeleteKey)
             else { return }
+            if let active = self.session {
+                try? await active.login.unregisterPushToken()
+            }
             let deleted = await self.deleteFCMToken()
             if deleted && !self.userEnabled {
                 self.defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
@@ -205,12 +213,16 @@ final class SpacePushController {
                 guard let picture = contact.picture, !picture.isEmpty else { continue }
                 let fileName = SpacePushStore.avatarFileName(
                     loginId: loginId, actorSpaceId: contact.id)
-                if existingAvatarIds[contact.id] == picture,
-                    store.readAvatar(loginId: loginId, actorSpaceId: contact.id) != nil
-                {
-                    keepFiles.insert(fileName)
-                    nextAvatarIds[contact.id] = picture
-                    continue
+                let contactID = contact.id
+                if existingAvatarIds[contactID] == picture {
+                    let exists = await Task.detached(priority: .utility) {
+                        store.readAvatar(loginId: loginId, actorSpaceId: contactID) != nil
+                    }.value
+                    if exists {
+                        keepFiles.insert(fileName)
+                        nextAvatarIds[contactID] = picture
+                        continue
+                    }
                 }
                 guard let fetcher,
                     let data = try? await fetcher(picture),
@@ -220,7 +232,6 @@ final class SpacePushController {
                 guard !Task.isCancelled, let self, self.epoch == startEpoch, self.userEnabled,
                     self.session?.loginId == loginId
                 else { return }
-                let contactID = contact.id
                 let wrote = await Task.detached(priority: .utility) {
                     lock.withLock { currentEpoch in
                         guard currentEpoch == startEpoch else { return false }
@@ -266,10 +277,29 @@ final class SpacePushController {
     }
 
     func refreshPermissionStatus() async {
+        guard !busy else { return }
+        await applyPermissionStatus()
+    }
+
+    private func applyPermissionStatus() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         let allowed = Self.isAuthorized(settings.authorizationStatus)
         isEnabled = userEnabled && allowed
         needsSettings = settings.authorizationStatus == .denied || (userEnabled && !allowed)
+    }
+
+    private func resumeEnableFromSettings() async {
+        guard !busy, session != nil else { return }
+        busy = true
+        defer { busy = false }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if Self.isAuthorized(settings.authorizationStatus) {
+            isEnabled = true
+            needsSettings = false
+            UIApplication.shared.registerForRemoteNotifications()
+            _ = await enable()
+        }
+        await applyPermissionStatus()
     }
 
     func toggle(enabled: Bool) async {
@@ -277,8 +307,10 @@ final class SpacePushController {
         busy = true
         defer { busy = false }
         if !enabled {
+            isEnabled = false
+            needsSettings = false
             await disable()
-            await refreshPermissionStatus()
+            await applyPermissionStatus()
             return
         }
         let center = UNUserNotificationCenter.current()
@@ -289,6 +321,8 @@ final class SpacePushController {
                 (try? await center.requestAuthorization(options: [.alert, .badge, .sound]))
                 ?? false
             if granted {
+                isEnabled = true
+                needsSettings = false
                 UIApplication.shared.registerForRemoteNotifications()
                 _ = await enable()
             } else {
@@ -296,6 +330,8 @@ final class SpacePushController {
                 isEnabled = false
             }
         case .authorized, .provisional, .ephemeral:
+            isEnabled = true
+            needsSettings = false
             UIApplication.shared.registerForRemoteNotifications()
             _ = await enable()
         case .denied:
@@ -303,7 +339,7 @@ final class SpacePushController {
         @unknown default:
             openSystemSettings()
         }
-        await refreshPermissionStatus()
+        await applyPermissionStatus()
     }
 
     func enable() async -> Bool {
@@ -329,11 +365,15 @@ final class SpacePushController {
         let active = session
         avatarSyncTask?.cancel()
         avatarSyncTask = nil
+        pendingEnableFromSettings = false
         userEnabled = false
         defaults.set(true, forKey: Self.pendingTokenDeleteKey)
+        UIApplication.shared.unregisterForRemoteNotifications()
+        apnsToken = nil
+        resolveApnsWaiters(with: nil)
         clearRegistrationPrefs()
         clearLocalKeyAndNotifications()
-        clearCachedContacts(includeNames: false)
+        clearCachedContacts(includeNames: true)
         await enqueueResult { [weak self] in
             guard let self, self.epoch == targetEpoch else { return }
             if let active {
@@ -353,7 +393,11 @@ final class SpacePushController {
         latestContacts = []
         avatarSyncTask?.cancel()
         avatarSyncTask = nil
+        pendingEnableFromSettings = false
         _ = bumpEpoch()
+        UIApplication.shared.unregisterForRemoteNotifications()
+        apnsToken = nil
+        resolveApnsWaiters(with: nil)
         clearLocalKeyAndNotifications()
         clearCachedContacts(includeNames: true)
         userEnabled = false
@@ -373,7 +417,7 @@ final class SpacePushController {
 
     func handleForegroundNotification(ciphertextB64: String?) -> UNNotificationPresentationOptions {
         guard let ciphertextB64, let event = decryptEvent(ciphertextB64: ciphertextB64) else {
-            return [.banner, .sound]
+            return [.banner, .list, .sound]
         }
         onForegroundEvent?(event)
         let chatMatch =
@@ -387,7 +431,7 @@ final class SpacePushController {
         if chatMatch || postMatch {
             return []
         }
-        return [.banner, .sound]
+        return [.banner, .list, .sound]
     }
 
     func handleNotificationTap(ciphertextB64: String?) -> SpacePushTap? {
@@ -428,9 +472,11 @@ final class SpacePushController {
             if firebaseConfigured {
                 Messaging.messaging().isAutoInitEnabled = false
             }
-            try? await active.login.unregisterPushToken()
-            if epoch == startEpoch {
-                clearRegistrationPrefs()
+            if hasStoredRegistration {
+                try? await active.login.unregisterPushToken()
+                if epoch == startEpoch {
+                    clearRegistrationPrefs()
+                }
             }
             return false
         }
@@ -465,6 +511,11 @@ final class SpacePushController {
             defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
         }
         return true
+    }
+
+    private var hasStoredRegistration: Bool {
+        defaults.double(forKey: Self.lastRegisteredAtKey) > 0
+            || defaults.string(forKey: Self.lastRegisteredLoginKey) != nil
     }
 
     private func needsRegistration(loginId: String, tokenDigest: String, force: Bool) -> Bool {
@@ -623,6 +674,7 @@ final class SpacePushController {
 
     private func openSystemSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        pendingEnableFromSettings = true
         UIApplication.shared.open(url)
     }
 
@@ -746,7 +798,7 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         if Thread.isMainThread {
             let options = MainActor.assumeIsolated {
                 self.push?.handleForegroundNotification(ciphertextB64: ciphertext) ?? [
-                    .banner, .sound,
+                    .banner, .list, .sound,
                 ]
             }
             completionHandler(options)
@@ -756,7 +808,7 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
                 MainActor.assumeIsolated {
                     let options =
                         self?.push?.handleForegroundNotification(ciphertextB64: ciphertext) ?? [
-                            .banner, .sound,
+                            .banner, .list, .sound,
                         ]
                     finish(options)
                 }

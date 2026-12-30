@@ -154,9 +154,6 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
-          NSExtensionAttributes:
-            IntentsSupported:
-              - INSendMessageIntent
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ente.space.NotificationServiceExtension

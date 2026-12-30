@@ -7,8 +7,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-internal fun createPushTransport(context: Context): PushTransport =
-    PlayPushTransport(context.applicationContext)
+internal fun Context.createPushTransport(): PushTransport = PlayPushTransport(applicationContext)
 
 private class PlayPushTransport(private val context: Context) : PushTransport {
     override val supported: Boolean = true

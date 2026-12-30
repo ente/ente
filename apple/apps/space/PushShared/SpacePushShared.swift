@@ -17,6 +17,7 @@ enum SpacePushConstants {
     static let maxAvatarBytes = 65_536
     static let minCiphertextBytes = 1137
     static let maxCiphertextBytes = 4096
+    static let maxCiphertextBase64Bytes = 6000
     static let privateKeyBytes = 32
     static let publicKeyBytes = 1216
 
@@ -226,7 +227,6 @@ struct SpacePushEvent: Sendable, Equatable {
     let actorSlug: String
     let postSpaceId: String?
     let postId: Int64?
-    let commentId: String?
 
     private struct RawPayload: Decodable {
         let v: Int?
@@ -235,7 +235,6 @@ struct SpacePushEvent: Sendable, Equatable {
         let actorSlug: String?
         let postSpaceId: String?
         let postId: Int64?
-        let commentId: String?
     }
 
     static func parse(_ plaintext: Data) -> Self? {
@@ -246,14 +245,12 @@ struct SpacePushEvent: Sendable, Equatable {
         else { return nil }
         let postSpaceId = raw.postSpaceId.flatMap { $0.isEmpty ? nil : $0 }
         let postId = raw.postId.flatMap { $0 > 0 ? $0 : nil }
-        let commentId = raw.commentId.flatMap { $0.isEmpty ? nil : $0 }
         return Self(
             kind: kind,
             actorSpaceId: actorSpaceId,
             actorSlug: raw.actorSlug ?? "",
             postSpaceId: postSpaceId,
-            postId: postId,
-            commentId: commentId)
+            postId: postId)
     }
 
     var isChatForegroundKind: Bool {
@@ -375,7 +372,7 @@ enum SpacePushTap: Equatable, Sendable {
 }
 
 func decodePushCiphertext(_ ciphertextB64: String) -> Data? {
-    guard ciphertextB64.utf8.count <= SpacePushConstants.maxCiphertextBytes,
+    guard ciphertextB64.utf8.count <= SpacePushConstants.maxCiphertextBase64Bytes,
         let data = Data(base64Encoded: ciphertextB64, options: .ignoreUnknownCharacters),
         data.count >= SpacePushConstants.minCiphertextBytes,
         data.count <= SpacePushConstants.maxCiphertextBytes
