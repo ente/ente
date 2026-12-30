@@ -30,6 +30,7 @@ const (
 	spaceActivityMessageLiked    = "message_liked"
 	spaceActivityFriendAdded     = "friend_added"
 	spaceActivityFriendRequested = "friend_requested"
+	spaceActivityComment         = "comment"
 	spaceWebPushSendRate         = "50-H"
 	spaceWebPushTTLSeconds       = 24 * 60 * 60
 	// Firefox Android's FCM bridge rejects encrypted records larger than 2744 bytes.
@@ -54,16 +55,78 @@ func spaceActivityActor(space *repo.SpaceRecord) SpaceActivityActor {
 	}
 }
 
+type SpaceActivity struct {
+	Kind              string
+	Actor             SpaceActivityActor
+	RecipientUserID   int64
+	PostOwner         SpaceActivityActor
+	PostID            int64
+	CommentID         string
+	CommentRecipients []repo.CommentNotificationRecipient
+}
+
 type SpaceActivityNotifier interface {
-	OnSpaceComment(actor SpaceActivityActor, recipients []repo.CommentNotificationRecipient, postOwner SpaceActivityActor, postID int64, commentID string)
-	OnSpacePostCreated(actor SpaceActivityActor, postID int64)
-	OnSpacePostLiked(actor SpaceActivityActor, recipientUserID int64)
-	OnSpacePostReplied(actor SpaceActivityActor, recipientUserID int64)
-	OnSpaceMessageSent(actor SpaceActivityActor, recipientUserID int64)
-	OnSpacePokeSent(actor SpaceActivityActor, recipientUserID int64)
-	OnSpaceMessageLiked(actor SpaceActivityActor, recipientUserID int64)
-	OnSpaceFriendAdded(actor SpaceActivityActor, recipientUserID int64)
-	OnSpaceFriendRequested(actor SpaceActivityActor, recipientUserID int64)
+	Notify(activity SpaceActivity)
+}
+
+type noopSpaceActivityNotifier struct{}
+
+func (noopSpaceActivityNotifier) Notify(SpaceActivity) {}
+
+type compositeSpaceActivityNotifier struct {
+	notifiers []SpaceActivityNotifier
+}
+
+func NewSpaceActivityNotifier(notifiers ...SpaceActivityNotifier) SpaceActivityNotifier {
+	active := make([]SpaceActivityNotifier, 0, len(notifiers))
+	for _, notifier := range notifiers {
+		if notifier != nil {
+			active = append(active, notifier)
+		}
+	}
+	switch len(active) {
+	case 0:
+		return noopSpaceActivityNotifier{}
+	case 1:
+		return active[0]
+	default:
+		return &compositeSpaceActivityNotifier{notifiers: active}
+	}
+}
+
+func (n *compositeSpaceActivityNotifier) Notify(activity SpaceActivity) {
+	var wg sync.WaitGroup
+	for _, notifier := range n.notifiers {
+		wg.Add(1)
+		go func(notifier SpaceActivityNotifier) {
+			defer wg.Done()
+			notifier.Notify(activity)
+		}(notifier)
+	}
+	wg.Wait()
+}
+
+func (n *SpaceWebPushSender) Notify(activity SpaceActivity) {
+	switch activity.Kind {
+	case spaceActivityPostCreated:
+		n.OnSpacePostCreated(activity.Actor, activity.PostID)
+	case spaceActivityPostLiked:
+		n.OnSpacePostLiked(activity.Actor, activity.RecipientUserID)
+	case spaceActivityPostReplied:
+		n.OnSpacePostReplied(activity.Actor, activity.RecipientUserID)
+	case spaceActivityMessageSent:
+		n.OnSpaceMessageSent(activity.Actor, activity.RecipientUserID)
+	case spaceActivityPokeSent:
+		n.OnSpacePokeSent(activity.Actor, activity.RecipientUserID)
+	case spaceActivityMessageLiked:
+		n.OnSpaceMessageLiked(activity.Actor, activity.RecipientUserID)
+	case spaceActivityFriendAdded:
+		n.OnSpaceFriendAdded(activity.Actor, activity.RecipientUserID)
+	case spaceActivityFriendRequested:
+		n.OnSpaceFriendRequested(activity.Actor, activity.RecipientUserID)
+	case spaceActivityComment:
+		n.OnSpaceComment(activity.Actor, activity.CommentRecipients, activity.PostOwner, activity.PostID, activity.CommentID)
+	}
 }
 
 type SpaceWebPushSender struct {

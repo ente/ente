@@ -26,20 +26,6 @@ func setupPostsControllerTest(t *testing.T) (*PostsController, *spacerepo.Module
 	return NewModule(repos, nil, noopSpaceActivityNotifier{}, nil).Posts, repos, context.Background()
 }
 
-type noopSpaceActivityNotifier struct{}
-
-func (noopSpaceActivityNotifier) OnSpaceComment(SpaceActivityActor, []spacerepo.CommentNotificationRecipient, SpaceActivityActor, int64, string) {
-}
-
-func (noopSpaceActivityNotifier) OnSpacePostCreated(SpaceActivityActor, int64)     {}
-func (noopSpaceActivityNotifier) OnSpacePostLiked(SpaceActivityActor, int64)       {}
-func (noopSpaceActivityNotifier) OnSpacePostReplied(SpaceActivityActor, int64)     {}
-func (noopSpaceActivityNotifier) OnSpaceMessageSent(SpaceActivityActor, int64)     {}
-func (noopSpaceActivityNotifier) OnSpacePokeSent(SpaceActivityActor, int64)        {}
-func (noopSpaceActivityNotifier) OnSpaceMessageLiked(SpaceActivityActor, int64)    {}
-func (noopSpaceActivityNotifier) OnSpaceFriendAdded(SpaceActivityActor, int64)     {}
-func (noopSpaceActivityNotifier) OnSpaceFriendRequested(SpaceActivityActor, int64) {}
-
 func testSpaceBytes(value string) []byte {
 	return []byte(value)
 }

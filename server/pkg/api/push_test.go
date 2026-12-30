@@ -98,3 +98,79 @@ func TestPushPlatformRegistration(t *testing.T) {
 		})
 	}
 }
+
+func TestPushTokenRegisterAndRemoveForSpace(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "space-push@example.com", CreationTime: 1})
+	authRepo := &repo.UserAuthRepository{DB: db}
+	require.NoError(t, authRepo.AddToken(1, ente.Space, "space-s1", "", ""))
+	require.NoError(t, authRepo.AddToken(1, ente.Space, "space-s2", "", ""))
+
+	router := gin.New()
+	handler := PushHandler{PushController: &controller.PushController{PushRepo: &repo.PushTokenRepository{DB: db}}}
+	router.POST("/push/token", handler.AddToken)
+	router.DELETE("/push/token", handler.RemoveToken)
+
+	_, pubB64 := testutil.PQKeyPair(t)
+	pubBytes, err := base64.StdEncoding.DecodeString(pubB64)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"blank token", fmt.Sprintf(`{"fcmToken":"   ","platform":"android","notificationKey":"%s"}`, pubB64)},
+		{"whitespace token", fmt.Sprintf(`{"fcmToken":"bad token","platform":"android","notificationKey":"%s"}`, pubB64)},
+		{"oversized token", fmt.Sprintf(`{"fcmToken":"%s","platform":"android","notificationKey":"%s"}`, strings.Repeat("a", 4097), pubB64)},
+		{"invalid key", `{"fcmToken":"valid-tok","platform":"android","notificationKey":"AAAA"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/push/token", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Auth-User-ID", "1")
+			req.Header.Set("X-Auth-Token", "space-s1")
+			resp := httptest.NewRecorder()
+			router.ServeHTTP(resp, req)
+			require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
+		})
+	}
+
+	for _, tc := range []struct {
+		session string
+		fcm     string
+	}{
+		{"space-s1", "fcm-space-1"},
+		{"space-s2", "fcm-space-2"},
+	} {
+		body := fmt.Sprintf(`{"fcmToken":"%s","platform":"android","notificationKey":"%s"}`, tc.fcm, pubB64)
+		req := httptest.NewRequest(http.MethodPost, "/push/token", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Auth-User-ID", "1")
+		req.Header.Set("X-Auth-Token", tc.session)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	}
+
+	var storedKey []byte
+	var storedPlatform string
+	require.NoError(t, db.QueryRow(`SELECT platform, notification_public_key FROM push_tokens WHERE fcm_token = 'fcm-space-1'`).Scan(&storedPlatform, &storedKey))
+	require.Equal(t, "android", storedPlatform)
+	require.Equal(t, pubBytes, storedKey)
+
+	delReq := httptest.NewRequest(http.MethodDelete, "/push/token", nil)
+	delReq.Header.Set("X-Auth-User-ID", "1")
+	delReq.Header.Set("X-Auth-Token", "space-s1")
+	delResp := httptest.NewRecorder()
+	router.ServeHTTP(delResp, delReq)
+	require.Equal(t, http.StatusOK, delResp.Code, delResp.Body.String())
+
+	var count1, count2 int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM push_tokens WHERE fcm_token = 'fcm-space-1'`).Scan(&count1))
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM push_tokens WHERE fcm_token = 'fcm-space-2'`).Scan(&count2))
+	require.Equal(t, 0, count1)
+	require.Equal(t, 1, count2)
+}

@@ -136,7 +136,12 @@ func (c *PostsController) Create(ctx context.Context, space *repo.SpaceRecord, r
 }
 
 func (c *PostsController) notifyFriendsOfNewPost(actor SpaceActivityActor, postID int64) {
-	go c.ActivityNotifier.OnSpacePostCreated(actor, postID)
+	go c.ActivityNotifier.Notify(SpaceActivity{
+		Kind:      spaceActivityPostCreated,
+		Actor:     actor,
+		PostOwner: actor,
+		PostID:    postID,
+	})
 }
 
 func (c *PostsController) postResponses(ctx context.Context, posts []repo.SpacePostRecord, includeAuthor bool) ([]models.PostResponse, error) {
@@ -270,7 +275,13 @@ func (c *PostsController) SetLike(ctx context.Context, actorSpace *repo.SpaceRec
 		return nil, err
 	}
 	if like && created {
-		go c.ActivityNotifier.OnSpacePostLiked(spaceActivityActor(actorSpace), post.OwnerID)
+		go c.ActivityNotifier.Notify(SpaceActivity{
+			Kind:            spaceActivityPostLiked,
+			Actor:           spaceActivityActor(actorSpace),
+			RecipientUserID: post.OwnerID,
+			PostOwner:       spaceActivityActor(space),
+			PostID:          postID,
+		})
 	}
 	return &models.LikePostResponse{Liked: like}, nil
 }

@@ -2,8 +2,11 @@ package ente
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+var ErrPushTokenUnregistered = errors.New("fcm: unregistered token")
 
 type PushTokenRequest struct {
 	FCMToken             string  `json:"fcmToken" binding:"required"`
