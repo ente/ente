@@ -2,11 +2,15 @@ package io.ente.space.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,8 +30,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,24 +53,60 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.ente.components.ActionButton
+import io.ente.components.ActionDensity
+import io.ente.components.ActionSize
 import io.ente.components.ActionVariant
 import io.ente.components.ConfirmDialog
 import io.ente.components.IconAction
 import io.ente.components.IconActionKind
+import io.ente.components.ModalSheet
 import io.ente.space.Load
 import io.ente.space.PostDraft
 import io.ente.space.SpaceModel
 import io.ente.space.Strings
 import io.ente.space.aspect
 import io.ente.space.bindings.Comment
+import io.ente.space.bindings.CommentReaction
 import io.ente.space.bindings.Quote
 import io.ente.space.displayName
 import io.ente.space.isShowable
+
+private val QuickReactions = listOf("❤️", "😂", "😮", "😢", "🙏", "👍")
+
+private fun quickReactions(ownEmoji: String?): List<String> =
+    if (ownEmoji == null || ownEmoji in QuickReactions) QuickReactions
+    else QuickReactions.dropLast(1) + ownEmoji
+
+private data class ReactionGroup(val emoji: String, val count: Int, val mine: Boolean)
+
+private fun reactionGroups(reactions: List<CommentReaction>): List<ReactionGroup> {
+    val ownEmoji = reactions.firstOrNull { it.mine }?.emoji
+    val counts = LinkedHashMap<String, Int>()
+    for (reaction in reactions) {
+        if (!reaction.mine) counts[reaction.emoji] = (counts[reaction.emoji] ?: 0) + 1
+    }
+    if (ownEmoji != null) counts[ownEmoji] = (counts[ownEmoji] ?: 0) + 1
+    return counts.map { (emoji, count) -> ReactionGroup(emoji, count, mine = emoji == ownEmoji) }
+}
+
+private fun orderedReactions(reactions: List<CommentReaction>): List<CommentReaction> {
+    val ownFirst = reactions.sortedByDescending { it.mine }
+    val groups = LinkedHashMap<String, MutableList<CommentReaction>>()
+    for (reaction in ownFirst) {
+        groups.getOrPut(reaction.emoji) { mutableListOf() }.add(reaction)
+    }
+    return groups.values.flatten()
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,6 +136,10 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     val receipts = remember { mutableStateListOf<String>() }
     var menuOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var reactionsCommentID by remember(post.id) { mutableStateOf<String?>(null) }
+    val reactionsComment = reactionsCommentID?.let { id ->
+        comments.firstOrNull { it.id == id && it.reactions.isNotEmpty() }
+    }
     val pager = rememberPagerState(initialPage = route.image) { post.photos.size }
     val list = rememberLazyListState()
     val doubleTap by rememberUpdatedState {
@@ -101,6 +148,7 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
     }
 
     LaunchedEffect(post.id) { model.loadComments(post.id) }
+    LaunchedEffect(reactionsComment) { if (reactionsComment == null) reactionsCommentID = null }
     LaunchedEffect(model.unsent[commentDraft]) {
         model.takeUnsent(commentDraft)?.let { commentText = givenBack(it, commentText) }
     }
@@ -289,7 +337,14 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
             }
 
             items(comments, key = { it.id }) { comment ->
-                CommentItem(comment, model) { model.deleteComment(post.id, comment) }
+                CommentItem(
+                    comment = comment,
+                    model = model,
+                    isSending = model.isSendingComment(comment.id),
+                    onReact = { emoji -> model.reactToComment(post.id, comment.id, emoji) },
+                    onShowReactions = { reactionsCommentID = comment.id },
+                    onDelete = { model.deleteComment(post.id, comment) },
+                )
             }
         }
 
@@ -376,12 +431,34 @@ fun PostDetailScreen(model: SpaceModel, route: PostRoute) {
             },
         )
     }
+
+    if (reactionsComment != null) {
+        CommentReactionsSheet(
+            comment = reactionsComment,
+            model = model,
+            canRemoveAny = mine,
+            onRemove = { actorID ->
+                model.removeCommentReaction(post.id, reactionsComment.id, actorID)
+            },
+            onDismiss = { reactionsCommentID = null },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun CommentItem(comment: Comment, model: SpaceModel, onDelete: () -> Unit) {
+private fun CommentItem(
+    comment: Comment,
+    model: SpaceModel,
+    isSending: Boolean,
+    onReact: (String) -> Unit,
+    onShowReactions: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val view = LocalView.current
     var menuOpen by remember { mutableStateOf(false) }
+    val ownEmoji = comment.reactions.firstOrNull { it.mine }?.emoji
+    val groups = remember(comment.reactions) { reactionGroups(comment.reactions) }
     val openMenu by rememberUpdatedState {
         view.hold()
         menuOpen = true
@@ -390,7 +467,7 @@ private fun CommentItem(comment: Comment, model: SpaceModel, onDelete: () -> Uni
         Row(
             Modifier.fillMaxWidth()
                 .then(
-                    if (!comment.canDelete) Modifier
+                    if (isSending) Modifier
                     else
                         Modifier.pointerInput(comment.id) {
                             detectTapGestures(onLongPress = { openMenu() })
@@ -400,18 +477,210 @@ private fun CommentItem(comment: Comment, model: SpaceModel, onDelete: () -> Uni
             horizontalArrangement = Arrangement.spacedBy(Gap.md),
         ) {
             PersonFace(comment.author, 34.dp)
-            Column(Modifier.weight(1f)) {
-                PersonName(comment.author, model, style = SpaceType.label)
-                Text(comment.text, style = SpaceType.prose)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.xs)) {
+                Column(
+                    Modifier.semantics(mergeDescendants = true) {
+                        if (!isSending) {
+                            customActions =
+                                listOf(
+                                    CustomAccessibilityAction(Strings.postCommentActions) {
+                                        menuOpen = true
+                                        true
+                                    }
+                                )
+                        }
+                    }
+                ) {
+                    PersonName(comment.author, model, style = SpaceType.label)
+                    Text(comment.text, style = SpaceType.prose)
+                }
+                if (groups.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Gap.xs),
+                        verticalArrangement = Arrangement.spacedBy(Gap.xs),
+                    ) {
+                        groups.forEach { group ->
+                            val description =
+                                Strings.postCommentReactionCount(group.emoji, group.count)
+                            Row(
+                                Modifier.clip(CircleShape)
+                                    .background(if (group.mine) Ink.leaf.wash else Ink.lifted)
+                                    .border(
+                                        1.dp,
+                                        if (group.mine) Ink.leaf.edge else Ink.line,
+                                        CircleShape,
+                                    )
+                                    .combinedClickable(
+                                        enabled = !isSending,
+                                        role = Role.Button,
+                                        onClick = {
+                                            view.tap()
+                                            onReact(group.emoji)
+                                        },
+                                        onLongClickLabel = Strings.postCommentReactions,
+                                        onLongClick = {
+                                            view.hold()
+                                            onShowReactions()
+                                        },
+                                    )
+                                    .semantics {
+                                        contentDescription = description
+                                        selected = group.mine
+                                    }
+                                    .padding(horizontal = Gap.sm, vertical = Gap.xs),
+                                horizontalArrangement = Arrangement.spacedBy(Gap.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(group.emoji, fontSize = 14.sp)
+                                Text(
+                                    group.count.toString(),
+                                    style = SpaceType.small,
+                                    color = if (group.mine) Ink.leaf else Ink.dust,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (comment.canDelete) {
-            RemoveMenu(
-                menuOpen,
-                Strings.postCommentDelete,
+        if (!isSending) {
+            CommentMenu(
+                open = menuOpen,
+                ownEmoji = ownEmoji,
+                hasReactions = comment.reactions.isNotEmpty(),
+                canDelete = comment.canDelete,
                 onDismiss = { menuOpen = false },
-                onRemove = onDelete,
+                onReact = onReact,
+                onShowReactions = onShowReactions,
+                onDelete = onDelete,
             )
+        }
+    }
+}
+
+@Composable
+private fun CommentMenu(
+    open: Boolean,
+    ownEmoji: String?,
+    hasReactions: Boolean,
+    canDelete: Boolean,
+    onDismiss: () -> Unit,
+    onReact: (String) -> Unit,
+    onShowReactions: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val view = LocalView.current
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.background(Ink.lifted),
+    ) {
+        Row(
+            Modifier.padding(horizontal = Gap.sm, vertical = Gap.xs),
+            horizontalArrangement = Arrangement.spacedBy(Gap.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            quickReactions(ownEmoji).forEach { emoji ->
+                val isSelected = emoji == ownEmoji
+                val reactLabel =
+                    if (isSelected) Strings.postCommentRemoveOwnReaction(emoji)
+                    else Strings.postCommentReact(emoji)
+                Box(
+                    Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) Ink.leaf.wash else Ink.raised)
+                        .border(
+                            1.dp,
+                            if (isSelected) Ink.leaf.edge else Ink.line,
+                            CircleShape,
+                        )
+                        .clickable(role = Role.Button) {
+                            onDismiss()
+                            view.tap()
+                            onReact(emoji)
+                        }
+                        .semantics {
+                            contentDescription = reactLabel
+                            selected = isSelected
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(emoji, fontSize = 20.sp)
+                }
+            }
+        }
+        if (hasReactions || canDelete) {
+            HorizontalDivider(color = Ink.line)
+        }
+        if (hasReactions) {
+            DropdownMenuItem(
+                text = { Text(Strings.postCommentReactions, style = SpaceType.label) },
+                onClick = {
+                    onDismiss()
+                    onShowReactions()
+                },
+            )
+        }
+        if (canDelete) {
+            DropdownMenuItem(
+                text = {
+                    Text(Strings.postCommentDelete, style = SpaceType.label, color = Ink.ember)
+                },
+                onClick = {
+                    onDismiss()
+                    onDelete()
+                },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = Ink.ember)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentReactionsSheet(
+    comment: Comment,
+    model: SpaceModel,
+    canRemoveAny: Boolean,
+    onRemove: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val view = LocalView.current
+    val items = remember(comment.reactions) { orderedReactions(comment.reactions) }
+    ModalSheet(title = Strings.postCommentReactions, dismissed = onDismiss) { _ ->
+        Column(verticalArrangement = Arrangement.spacedBy(Gap.md)) {
+            items.forEach { reaction ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Gap.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PersonFace(reaction.actor, 36.dp)
+                    PersonName(
+                        reaction.actor,
+                        model,
+                        Modifier.weight(1f),
+                        style = SpaceType.label,
+                    )
+                    Text(reaction.emoji, fontSize = 20.sp)
+                    if (reaction.mine || canRemoveAny) {
+                        val removeLabel =
+                            Strings.postCommentRemoveReaction(model.plainName(reaction.actor))
+                        ActionButton(
+                            Strings.commonRemove,
+                            onClick = {
+                                view.tap()
+                                onRemove(reaction.actor.id)
+                            },
+                            modifier = Modifier.semantics { contentDescription = removeLabel },
+                            variant = ActionVariant.Secondary,
+                            size = ActionSize.Small,
+                            density = ActionDensity.Compact,
+                        )
+                    }
+                }
+            }
         }
     }
 }

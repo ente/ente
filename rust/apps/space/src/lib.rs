@@ -7,7 +7,7 @@ mod session;
 mod store;
 
 pub use chat::{Message, Messages, Quote};
-pub use comments::Comment;
+pub use comments::{Comment, CommentReaction};
 pub use ente_space::{Placeholder, placeholder};
 pub use people::{Friend, FriendRequest, FriendState, LastMessage, People, Person};
 pub use posts::{Feed, NewPhoto, NewVideo, Photo, Post};

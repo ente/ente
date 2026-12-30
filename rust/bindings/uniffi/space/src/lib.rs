@@ -7,8 +7,8 @@ use accounts::RustLoginStore;
 pub use ente_space::UsernameProblem;
 use ente_space_native::SpaceSession;
 pub use ente_space_native::{
-    AvatarChange, Comment, Feed, Friend, FriendRequest, FriendState, LastMessage, Message,
-    Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, Quote,
+    AvatarChange, Comment, CommentReaction, Feed, Friend, FriendRequest, FriendState, LastMessage,
+    Message, Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, Quote,
     SessionError as SpaceError,
 };
 use uuid::Uuid;
@@ -129,12 +129,20 @@ pub enum FriendState {
 }
 
 #[uniffi::remote(Record)]
+pub struct CommentReaction {
+    pub actor: Person,
+    pub emoji: String,
+    pub mine: bool,
+}
+
+#[uniffi::remote(Record)]
 pub struct Comment {
     pub id: String,
     pub author: Person,
     pub text: String,
     pub created_at_ms: i64,
     pub can_delete: bool,
+    pub reactions: Vec<CommentReaction>,
 }
 
 #[uniffi::remote(Record)]
@@ -367,6 +375,27 @@ impl SpaceLogin {
 
     pub async fn delete_comment(&self, post: i64, comment: String) -> Result<(), SpaceError> {
         self.0.delete_comment(post, &comment).await
+    }
+
+    pub async fn react_to_comment(
+        &self,
+        author: String,
+        post: i64,
+        comment: String,
+        emoji: Option<String>,
+    ) -> Result<(), SpaceError> {
+        self.0
+            .react_to_comment(&author, post, &comment, emoji.as_deref())
+            .await
+    }
+
+    pub async fn remove_comment_reaction(
+        &self,
+        post: i64,
+        comment: String,
+        actor: String,
+    ) -> Result<(), SpaceError> {
+        self.0.remove_comment_reaction(post, &comment, &actor).await
     }
 
     pub async fn messages(

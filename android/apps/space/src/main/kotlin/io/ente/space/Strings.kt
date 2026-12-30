@@ -67,9 +67,24 @@ internal object Strings {
     fun postAgo(age: String) = "$age ago"
 
     const val postComment = "Comment"
+    const val postCommentActions = "Comment actions"
     const val postCommentDelete = "Delete"
     const val postCommentDeleteFailed = "Couldn't delete the comment."
     const val postCommentFailed = "Couldn't post your comment."
+
+    fun postCommentReact(emoji: String) = "React with $emoji"
+
+    fun postCommentReactionCount(emoji: String, count: Int) =
+        if (count == 1) "$emoji, 1 reaction" else "$emoji, $count reactions"
+
+    const val postCommentReactFailed = "Couldn't save your reaction."
+    const val postCommentReactionRemoveFailed = "Couldn't remove the reaction."
+    const val postCommentReactions = "Reactions"
+
+    fun postCommentRemoveOwnReaction(emoji: String) = "Remove $emoji reaction"
+
+    fun postCommentRemoveReaction(name: String) = "Remove $name's reaction"
+
     const val postCommentsFailed = "Couldn't load comments."
     const val postJustNow = "Just now"
     const val postMore = "More"

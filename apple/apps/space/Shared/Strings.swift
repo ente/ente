@@ -77,6 +77,15 @@ enum Strings {
     static let couldntDeletePost = "Couldn't delete the post."
     static let couldntPostComment = "Couldn't post your comment."
     static let couldntDeleteComment = "Couldn't delete the comment."
+    static let couldntSaveReaction = "Couldn't save your reaction."
+    static let couldntRemoveReaction = "Couldn't remove the reaction."
+    static let reactions = "Reactions"
+    static func reactWith(_ emoji: String) -> String { "React with \(emoji)" }
+    static func removeReaction(_ emoji: String) -> String { "Remove \(emoji) reaction" }
+    static func reactionCount(_ emoji: String, count: Int) -> String {
+        count == 1 ? "\(emoji), 1 reaction" : "\(emoji), \(count) reactions"
+    }
+    static func removeReactionBy(_ name: String) -> String { "Remove \(name)'s reaction" }
     static let couldntSendMessage = "Couldn't send your message."
     static let couldntSaveHeart = "Couldn't save your heart."
     static func couldntPoke(_ name: String) -> String { "Couldn't poke \(name)." }
