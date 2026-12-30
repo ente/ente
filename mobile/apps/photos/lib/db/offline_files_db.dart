@@ -31,8 +31,8 @@ class OfflineFilesDB with SqlDbBase {
       _databaseName,
     );
     _logger.info("Opening offline files DB at $databaseDirectory");
-    final asyncDBConnection = SqliteDatabase(
-      path: databaseDirectory,
+    final asyncDBConnection = openOwnedDatabase(
+      databaseDirectory,
       maxReaders: 2,
     );
     await migrate(asyncDBConnection, _migrationScripts);
