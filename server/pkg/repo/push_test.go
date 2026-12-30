@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -391,4 +392,42 @@ func TestAddTokenReplacesPreviousTokenForSpaceSession(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	require.ElementsMatch(t, []string{"space-s1-new", "space-s2", "photos-1", "photos-2"}, remaining)
+}
+
+func TestAddTokenSerializesConcurrentSpaceSessionRotation(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "concurrent-space@example.com", CreationTime: 1})
+	require.NoError(t, (&UserAuthRepository{DB: db}).AddToken(1, ente.Space, "space-concurrent", "", ""))
+	hash := sha256.Sum256([]byte("space-concurrent"))
+	pushRepo := &PushTokenRepository{DB: db}
+	android := "android"
+
+	for round := range 20 {
+		start := make(chan struct{})
+		errs := make(chan error, 8)
+		var wg sync.WaitGroup
+		for worker := range 8 {
+			wg.Add(1)
+			go func(worker int) {
+				defer wg.Done()
+				<-start
+				errs <- pushRepo.AddToken(1, hash[:], ente.PushTokenRequest{
+					FCMToken: fmt.Sprintf("r%d-w%d", round, worker),
+					Platform: &android,
+				})
+			}(worker)
+		}
+		close(start)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			require.NoError(t, err)
+		}
+		var count int
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM push_tokens WHERE session_token_hash = $1`, hash[:]).Scan(&count))
+		require.Equal(t, 1, count, "round %d left multiple push tokens for one Space session", round)
+	}
 }

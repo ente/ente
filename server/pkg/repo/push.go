@@ -33,7 +33,7 @@ func (repo *PushTokenRepository) AddToken(userID int64, sessionTokenHash []byte,
 	defer tx.Rollback()
 
 	var app ente.App
-	err = tx.QueryRow(`SELECT app FROM tokens WHERE user_id = $1 AND token_hash = $2 AND is_deleted = false FOR SHARE`,
+	err = tx.QueryRow(`SELECT app FROM tokens WHERE user_id = $1 AND token_hash = $2 AND is_deleted = false FOR NO KEY UPDATE`,
 		userID, sessionTokenHash).Scan(&app)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ente.ErrAuthenticationRequired

@@ -265,6 +265,43 @@ func TestSpaceNativePushDropsWhenQueueFull(t *testing.T) {
 	require.Empty(t, fcm.takeMessages())
 }
 
+func TestSpaceNativePushDoesNotConsumeQuotaWithoutSubscription(t *testing.T) {
+	_, repos, ctx := setupPostsControllerTest(t)
+	aliceID := insertSpaceControllerUser(t, repos, "alice-quota@example.com", "aq-pub")
+	bobID := insertSpaceControllerUser(t, repos, "bob-quota@example.com", "bq-pub")
+	aliceSpace, err := testCreateSpace(ctx, repos, aliceID, "alice_quota", "k", "aq-pub", "s", "n", "p")
+	require.NoError(t, err)
+	bobSpace, err := testCreateSpace(ctx, repos, bobID, "bob_quota", "k", "bq-pub", "s", "n", "p")
+	require.NoError(t, err)
+	require.NoError(t, testAddFriend(ctx, repos, bobID, bobSpace.SpaceID, aliceSpace.SpaceID, "a", aliceSpace.CurrentVersion, "b", bobSpace.CurrentVersion))
+
+	fcm := &fakeSpaceFCMSender{hasFCM: true}
+	sender := NewSpaceNativePushSender(repos.NativePush, fcm)
+	actor := spaceActivityActor(aliceSpace)
+
+	for range 55 {
+		sender.Notify(SpaceActivity{Kind: spaceActivityMessageSent, Actor: actor, RecipientUserID: bobID})
+		sender.Notify(SpaceActivity{Kind: spaceActivityPostCreated, Actor: actor, PostOwner: actor, PostID: 1})
+	}
+	require.Empty(t, fcm.takeMessages())
+
+	_, bobPubB64 := testutil.PQKeyPair(t)
+	bobPub, err := base64.StdEncoding.DecodeString(bobPubB64)
+	require.NoError(t, err)
+	bobHash := insertControllerSpaceToken(t, repos, bobID, "bob-quota-token")
+	androidPlatform := "android"
+	require.NoError(t, (&baserepo.PushTokenRepository{DB: repos.NativePush.DB}).AddToken(bobID, bobHash, ente.PushTokenRequest{
+		FCMToken:        "fcm-bob-quota",
+		Platform:        &androidPlatform,
+		NotificationKey: bobPub,
+	}))
+
+	sender.Notify(SpaceActivity{Kind: spaceActivityMessageSent, Actor: actor, RecipientUserID: bobID})
+	require.Len(t, fcm.takeMessages(), 1)
+	sender.Notify(SpaceActivity{Kind: spaceActivityPostCreated, Actor: actor, PostOwner: actor, PostID: 2})
+	require.Len(t, fcm.takeMessages(), 1)
+}
+
 func TestCompositeSpaceActivityNotifierFansOutToAll(t *testing.T) {
 	first := newRecordingSpaceActivityNotifier()
 	second := newRecordingSpaceActivityNotifier()

@@ -104,9 +104,6 @@ func (n *SpaceNativePushSender) Notify(activity SpaceActivity) {
 
 func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
 	rateKey := strconv.FormatInt(activity.Actor.UserID, 10) + ":" + spaceActivityPostCreated
-	if !n.allowSend(activity.Actor.UserID, rateKey) {
-		return
-	}
 	payload := spaceNativePushPayload{
 		Version:      spaceNativePushVersion,
 		Kind:         spaceActivityPostCreated,
@@ -115,6 +112,7 @@ func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
 		PostSpaceID:  activity.Actor.SpaceID,
 		PostID:       activity.PostID,
 	}
+	rateChecked := false
 	afterToken := ""
 	for {
 		lookupCtx, cancel := context.WithTimeout(context.Background(), spaceNativePushLookupTimeout)
@@ -132,6 +130,12 @@ func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
 		}
 		if len(subscriptions) == 0 {
 			return
+		}
+		if !rateChecked {
+			rateChecked = true
+			if !n.allowSend(activity.Actor.UserID, rateKey) {
+				return
+			}
 		}
 		n.sendDeliveries([]spaceNativePushDelivery{{payload: payload, subscriptions: subscriptions}})
 		if len(subscriptions) < spaceNativePushFriendPageSize {
@@ -157,9 +161,6 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 				continue
 			}
 			seen[recipient.UserID] = struct{}{}
-			if !n.allowSend(activity.Actor.UserID, actorKey+":"+strconv.FormatInt(recipient.UserID, 10)) {
-				continue
-			}
 			userIDs = append(userIDs, recipient.UserID)
 		}
 		if len(userIDs) == 0 {
@@ -188,6 +189,9 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 				continue
 			}
 			dispatched[recipient.UserID] = struct{}{}
+			if !n.allowSend(activity.Actor.UserID, actorKey+":"+strconv.FormatInt(recipient.UserID, 10)) {
+				continue
+			}
 			kind := recipient.Kind
 			if kind != "comment_reply" && kind != "comment_reaction" {
 				kind = spaceActivityComment
@@ -211,9 +215,6 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 	if activity.RecipientUserID <= 0 || activity.RecipientUserID == activity.Actor.UserID {
 		return nil
 	}
-	if !n.allowSend(activity.Actor.UserID, actorKey+":"+strconv.FormatInt(activity.RecipientUserID, 10)) {
-		return nil
-	}
 	lookupCtx, cancel := context.WithTimeout(context.Background(), spaceNativePushLookupTimeout)
 	subscriptions, err := n.nativePushRepo.ListActiveForUsers(lookupCtx, []int64{activity.RecipientUserID})
 	cancel()
@@ -223,6 +224,9 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 		return nil
 	}
 	if len(subscriptions) == 0 {
+		return nil
+	}
+	if !n.allowSend(activity.Actor.UserID, actorKey+":"+strconv.FormatInt(activity.RecipientUserID, 10)) {
 		return nil
 	}
 	payload := spaceNativePushPayload{
