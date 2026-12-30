@@ -59,7 +59,7 @@ export function PhotosAuthShell({
                 <RiveIllustration
                     src={
                         new URL(
-                            "../assets/ente-login-ducky.riv",
+                            "ente-gallery/assets/ente-login-ducky.riv",
                             import.meta.url,
                         )
                     }

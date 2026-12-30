@@ -33,6 +33,7 @@ allprojects {
             "**/io/ente/accounts/bindings/accounts.kt",
             "**/io/ente/localmedia/bindings/local_media_unstable.kt",
             "**/io/ente/photos/lab/bindings/photos_lab_unstable.kt",
+            "**/io/ente/space/bindings/space.kt",
         )
     }
     tasks.withType<Detekt>().configureEach {
@@ -41,6 +42,7 @@ allprojects {
             "**/io/ente/accounts/bindings/accounts.kt",
             "**/io/ente/localmedia/bindings/local_media_unstable.kt",
             "**/io/ente/photos/lab/bindings/photos_lab_unstable.kt",
+            "**/io/ente/space/bindings/space.kt",
         )
     }
 

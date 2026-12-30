@@ -1,20 +1,63 @@
+import { pageDeleteRange as layoutDeleteRange } from "ente-photobook/layoutWasm";
 import {
     isBlankPage,
     isRequiredBlankPage,
     makeBlankPage,
     normalizeBookPages,
+    pageContent,
 } from "./bookPages";
 import {
     alignFullSpreads,
+    fillSpread,
     fullSpreadRange,
     needsSpreadBlank,
+    splitFullSpread,
 } from "./fullSpread";
+import { getVariantPreview, type PageMargin } from "./layouts";
 import { canDeletePage, canInsertPage, MAX_PRINT_PAGES } from "./printProducts";
 import type { BookPage } from "./types";
 
 export interface BookPageEdit {
     pages: BookPage[];
     spreadPaddingCount: number;
+}
+
+export function setBookPageLayout(
+    pages: BookPage[],
+    pageId: string,
+    variant: string,
+    margin?: PageMargin,
+): BookPage[] {
+    if (variant === "1-spread") return fillSpread(pages, pageId);
+    if (pageId === pages.at(-1)?.id) return pages;
+    const sourceId =
+        pages.find((page) => page.id === pageId)?.slots[0]?.spread
+            ?.sourcePageId ?? pageId;
+    const split = splitFullSpread(pages, pageId);
+    const page = split.find((p) => p.id === sourceId);
+    if (!page) return pages;
+    const slots = page.slots.filter((slot) => slot.photoId);
+    const pageMargin = margin ?? page.margin;
+    const frames = getVariantPreview(variant, pageMargin);
+    if (!frames.length || slots.length !== frames.length) return pages;
+    return split.map((p) =>
+        p.id === sourceId
+            ? {
+                  ...p,
+                  margin: pageMargin,
+                  layoutVariant: variant,
+                  slots: slots.map((slot, i) => ({
+                      ...slot,
+                      ...frames[i],
+                      ...(margin === undefined && {
+                          cropX: 0.5,
+                          cropY: 0.5,
+                          cropZoom: 1,
+                      }),
+                  })),
+              }
+            : p,
+    );
 }
 
 export function removePhotosFromPages(
@@ -57,20 +100,25 @@ export function insertBookPages(
     return { pages: normalizeBookPages(updated), spreadPaddingCount };
 }
 
+export function pageDeleteRange(pages: BookPage[], index: number) {
+    if (!pages[index]) return { start: index, end: index };
+    return layoutDeleteRange(pages.map(pageContent), index);
+}
+
 export function deleteBookPage(
     pages: BookPage[],
     pageId: string,
 ): BookPageEdit {
     const unchanged = { pages, spreadPaddingCount: 0 };
     const index = pages.findIndex((page) => page.id === pageId);
+    const { start, end } = pageDeleteRange(pages, index);
     if (
-        !canDeletePage(pages.length) ||
+        !canDeletePage(pages.length, end - start + 1) ||
         index <= 0 ||
         index === pages.length - 1 ||
         isRequiredBlankPage(pages, pageId)
     )
         return unchanged;
-    const { start, end } = fullSpreadRange(pages, index);
     const filtered = pages.filter((_, i) => i < start || i > end);
     const aligned = alignFullSpreads(filtered);
     const spreadPaddingCount = aligned.length - filtered.length;

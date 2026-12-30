@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { BOOK_SIZE_MM } from "./bookFormats";
+import { drawCoverTitle, usesCoverTitle } from "./coverTitle";
 import { getPhotoBlob } from "./db";
 import { createPdfWriter } from "./pdfx";
 import { getPhotoDrawLayout } from "./photoCrop";
@@ -7,9 +8,11 @@ import {
     CAPTION_FONT_WEIGHT,
     CAPTION_TEXT_COLOR,
     CENTER_TEXT_FONT_WEIGHT,
+    COVER_TITLE_WEIGHT,
     getBrandingLayout,
     getCaptionLayout,
     getCenterTextLayout,
+    getCoverTitleLayout,
     getInterFont,
     getOutfitFont,
     getTextBlockLayout,
@@ -132,6 +135,19 @@ export async function renderPageToCanvas(
                 "A photo could not be rendered. Re-import your photos before downloading.",
             );
         }
+    }
+
+    if (isFrontCover && page.coverTitle && usesCoverTitle(page)) {
+        await document.fonts.load(
+            `${COVER_TITLE_WEIGHT} 32px ${getOutfitFont()}`,
+            page.coverTitle,
+        );
+        drawCoverTitle(
+            ctx,
+            width,
+            height,
+            getCoverTitleLayout(page.coverTitle),
+        );
     }
 
     const centerText = getCenterTextLayout(page);

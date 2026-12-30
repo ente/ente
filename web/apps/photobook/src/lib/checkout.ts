@@ -1,3 +1,4 @@
+import { supportedDeliveryCountryCodes } from "./deliveryCountries";
 import type { PrintBinding } from "./printProducts";
 
 const worker =
@@ -25,6 +26,10 @@ export async function checkDelivery(
     destination: DeliveryDestination,
     signal?: AbortSignal,
 ) {
+    if (!supportedDeliveryCountryCodes.has(destination.countryCode)) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        return false;
+    }
     const response = await send(
         "/checkout",
         "",

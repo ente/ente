@@ -1341,7 +1341,9 @@ class ClusterFeedbackService<T> {
     final allClusterIdsToCountMap = await mlDataDB.clusterIdToFaceCount();
     final ignoredClusters = await mlDataDB.getPersonIgnoredClusters(p.remoteID);
     ignoredClusters.addAll(await _getExcludedSuggestionClusterIDs());
-    final personClusters = await mlDataDB.getPersonClusterIDs(p.remoteID);
+    final personClusters = (await mlDataDB.getPersonClusterIDs(p.remoteID))
+        .where((clusterID) => (allClusterIdsToCountMap[clusterID] ?? 0) > 0)
+        .toSet();
     if (personClusters.isEmpty) {
       return [];
     }
@@ -1412,18 +1414,22 @@ class ClusterFeedbackService<T> {
     }
     w?.reset();
 
-    final clusterAvg = clusterAvgBigClusters;
-    final moreSuggestionsMean = clusterAvg == null
-        ? <(String, double, String)>[]
-        : await _calcSuggestionsMeanWithFallback(
-            clusterAvg,
-            personClusters,
-            ignoredClusters,
-            maxMeanDistance,
-            canUseVectorDb: canUseVectorDb,
-            perClusterResultCount: 12,
-            onVectorDbFailed: () => canUseVectorDb = false,
-          );
+    final clusterAvg =
+        clusterAvgBigClusters ??
+        await _getUpdateClusterAvg(
+          allClusterIdsToCountMap,
+          ignoredClustersForAverages,
+          minClusterSize: 1,
+        );
+    final moreSuggestionsMean = await _calcSuggestionsMeanWithFallback(
+      clusterAvg,
+      personClusters,
+      ignoredClusters,
+      maxMeanDistance,
+      canUseVectorDb: canUseVectorDb,
+      perClusterResultCount: 12,
+      onVectorDbFailed: () => canUseVectorDb = false,
+    );
     if (moreSuggestionsMean.isEmpty) {
       _logger.info(
         "No suggestions found using mean, even with higher threshold",

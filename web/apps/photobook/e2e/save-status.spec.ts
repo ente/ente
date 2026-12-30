@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { Photo } from "../src/lib/types";
+import { makeBlankPage } from "../src/lib/bookPages";
+import { SPINE_TITLE_ENABLED } from "../src/lib/spineTitle";
+import type { BookState, Photo } from "../src/lib/types";
 
 declare global {
     interface Window {
         photobookSaveLabels: string[];
-        photobookSaveTransitions: { label: string; time: number }[];
-        photobookSpinnerAppearances: number;
+        photobookSpinnerShown: boolean;
         photobookSaveTest: {
             heldTitles: string[];
             startedTitles: string[];
@@ -35,14 +36,73 @@ async function importTestPhotos(page: Page) {
     await expect(page).toHaveURL(/\/app$/);
 }
 
+function readSavedBook(page: Page) {
+    return page.evaluate(
+        () =>
+            new Promise<BookState>((resolve, reject) => {
+                const request = indexedDB.open("photobook", 1);
+                request.onerror = () => reject(request.error!);
+                request.onsuccess = () => {
+                    const db = request.result;
+                    const read = db
+                        .transaction("metadata")
+                        .objectStore("metadata")
+                        .get("bookState");
+                    db.close();
+                    read.onerror = () => reject(read.error!);
+                    read.onsuccess = () => resolve(read.result as BookState);
+                };
+            }),
+    );
+}
+
 test("save status waits for the latest draft and never confirms a failed write", async ({
     page,
 }) => {
     await importTestPhotos(page);
-    const status = page.locator('header [role="status"]');
-    const label = status.locator('span[aria-hidden="false"] > span:last-child');
-    await expect(label).toHaveText("Saved in this browser");
-    const bounds = await status.boundingBox();
+    const cover = page
+        .locator('[data-spread-index="0"] [data-book-page]')
+        .last();
+    const editCoverTitle = async (next: string) => {
+        await cover.hover();
+        await cover
+            .getByRole("button", { name: /^(Add title…|Edit cover title)$/ })
+            .click();
+        const input = cover.getByRole("textbox");
+        await input.fill(next);
+        await input.press("Tab");
+    };
+    const tools = page.getByRole("navigation", { name: "Photobook tools" });
+    const save = tools.getByRole("button", { name: "Save", exact: true });
+    const label = tools.getByRole("status");
+    await expect(label).toHaveText("Saved");
+    const buttons = tools.getByRole("button");
+    await expect(buttons.first()).toHaveAccessibleName("Save");
+    await expect(buttons.nth(1)).toHaveAccessibleName("Add photos");
+    await expect(buttons.last()).toHaveAccessibleName("Reset");
+    const icon = save.locator(":scope > svg");
+    const check = save.getByTestId("save-confirmation");
+    const spinner = save.getByRole("progressbar", { includeHidden: true });
+    await expect(check).toHaveCount(0);
+    await expect(icon).toHaveCSS("color", "rgb(255, 255, 255)");
+    const disk = await icon.innerHTML();
+    await expect(save).toHaveCSS("background-color", "rgb(58, 58, 58)");
+    await expect(save).toHaveAccessibleDescription("Saved");
+    await expect(save.locator("svg")).toHaveCount(1);
+    await save.hover();
+    await expect(save).toHaveCSS("background-color", "rgb(72, 72, 72)");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    const bounds = await save.boundingBox();
+    await save.click();
+    await expect(spinner).toBeVisible();
+    await expect(spinner).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(spinner).toHaveCSS("animation-duration", "2s");
+    await expect(save).toHaveAccessibleDescription("Saved");
+    await expect(check).toHaveCSS("color", "rgb(255, 255, 255)");
+    expect(await icon.innerHTML()).not.toBe(disk);
+    await expect(check).toHaveCount(0);
+    expect(await icon.innerHTML()).toBe(disk);
+    await expect(spinner).toHaveCount(0);
 
     await page.evaluate(() => {
         window.photobookSaveTest = {
@@ -60,7 +120,7 @@ test("save status waits for the latest draft and never confirms a failed write",
         ) {
             if (this.name !== "metadata" || key !== "bookState")
                 return put.call(this, value, key);
-            const { title } = value as { title: string };
+            const title = (value as BookState).pages[0]!.coverTitle ?? "";
             const state = window.photobookSaveTest;
             if (title === state.failedTitle)
                 throw new DOMException(
@@ -81,13 +141,11 @@ test("save status waits for the latest draft and never confirms a failed write",
         };
     });
 
-    const title = page.getByRole("textbox", { name: "Photobook title" });
-    await title.fill("First edit");
-    await title.press("Enter");
+    await editCoverTitle("First edit");
     await expect(label).toHaveText("Saving…");
-    await expect(status.locator("svg").first()).toBeHidden();
-    await expect(status.locator(".MuiCircularProgress-root")).toBeVisible();
-    expect(await status.boundingBox()).toMatchObject({
+    await expect(icon).toHaveCount(0);
+    await expect(spinner).toBeVisible();
+    expect(await save.boundingBox()).toMatchObject({
         width: bounds?.width,
         height: bounds?.height,
     });
@@ -95,8 +153,7 @@ test("save status waits for the latest draft and never confirms a failed write",
         .poll(() => page.evaluate(() => window.photobookSaveTest.startedTitles))
         .toContain("First edit");
 
-    await title.fill("Second edit");
-    await title.press("Enter");
+    await editCoverTitle("Second edit");
     await page.evaluate(() => {
         window.photobookSaveTest.heldTitles = ["Second edit"];
     });
@@ -104,70 +161,68 @@ test("save status waits for the latest draft and never confirms a failed write",
         .poll(() => page.evaluate(() => window.photobookSaveTest.startedTitles))
         .toContain("Second edit");
     await expect(label).toHaveText("Saving…");
-    await expect(status.locator("svg").first()).toBeHidden();
-    await expect(status.locator(".MuiCircularProgress-root")).toBeVisible();
 
     await page.evaluate(() => {
         window.photobookSaveTest.heldTitles = [];
     });
-    await expect(label).toHaveText("Saved in this browser");
-    await expect(status.locator("svg").first()).toBeVisible();
-    expect(await status.boundingBox()).toMatchObject({
+    await expect(label).toHaveText("Saved");
+    await expect(check).toBeVisible();
+    await expect(spinner).toHaveCount(0);
+    expect(await save.boundingBox()).toMatchObject({
         width: bounds?.width,
         height: bounds?.height,
     });
 
-    await title.fill("Failed edit");
-    await title.press("Enter");
+    await editCoverTitle("Failed edit");
     await expect(label).toHaveText("Saving…");
-    await expect(status).toBeHidden();
-    await title.fill("Recovered edit");
-    await title.press("Enter");
+    const retry = tools.getByRole("button", { name: "Retry save" });
+    await expect(retry).toBeVisible();
+    await expect(retry).toHaveText("Retry save");
+    await expect(label).toHaveText("Retry save");
+    await page.evaluate(() => {
+        window.photobookSaveTest.failedTitle = null;
+    });
+    await retry.click();
+    await expect(spinner).toBeVisible();
+    await expect(label).toHaveText("Saved");
+    await expect(check).toBeVisible();
+    await editCoverTitle("Recovered edit");
     await expect(label).toHaveText("Saving…");
-    await expect(status).toBeVisible();
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(save).toBeVisible();
+    await expect(label).toHaveText("Saved");
 
     await page.reload();
-    await expect(title).toHaveValue("Recovered edit");
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(
+        cover.getByText("Recovered edit", { exact: true }),
+    ).toBeVisible();
+    await expect(label).toHaveText("Saved");
     await page.evaluate(() => {
         window.photobookSaveLabels = [];
-        window.photobookSaveTransitions = [];
-        window.photobookSpinnerAppearances = 0;
+        window.photobookSpinnerShown = false;
         new MutationObserver(() => {
             const label = document.querySelector(
-                'header [role="status"] > span[aria-hidden="false"] > span:last-child',
+                'nav[aria-label="Photobook tools"] [role="status"]',
             );
             if (label?.textContent)
                 window.photobookSaveLabels.push(label.textContent);
             if (
-                label?.textContent &&
-                window.photobookSaveTransitions.at(-1)?.label !==
-                    label.textContent
-            )
-                window.photobookSaveTransitions.push({
-                    label: label.textContent,
-                    time: performance.now(),
-                });
-            if (
                 document.querySelector(
-                    'header [role="status"] .MuiCircularProgress-root',
+                    'nav[aria-label="Photobook tools"] [role="progressbar"]',
                 )
             )
-                window.photobookSpinnerAppearances++;
+                window.photobookSpinnerShown = true;
         }).observe(document.body, {
             subtree: true,
             childList: true,
             characterData: true,
-            attributes: true,
-            attributeFilter: ["aria-hidden"],
         });
     });
     const interiorSpread = page.locator('[data-spread-index="1"]');
     const interior = interiorSpread.locator("[data-book-page]").first();
     const photo = interior.locator('[draggable="true"][tabindex="-1"]');
+    const preview = page.getByRole("button", { name: "Preview", exact: true });
     await interior.scrollIntoViewIfNeeded();
-    await title.focus();
+    await preview.focus();
     await photo.click();
     await interiorSpread.click({ position: { x: 2, y: 2 } });
     await interior.hover();
@@ -178,8 +233,8 @@ test("save status waits for the latest draft and never confirms a failed write",
     await caption.click();
     const captionInput = interior.locator("input");
     await expect(captionInput).toBeFocused();
-    await title.focus();
-    await expect(title).toBeFocused();
+    await preview.focus();
+    await expect(preview).toBeFocused();
     await expect(caption).toBeVisible();
     await caption.click();
     await expect(captionInput).toBeFocused();
@@ -190,62 +245,40 @@ test("save status waits for the latest draft and never confirms a failed write",
     ).toBeDisabled();
     await page.locator('[data-spread-index="6"]').scrollIntoViewIfNeeded();
     await expect
-        .poll(() =>
-            page.evaluate(
-                () =>
-                    new Promise<number>((resolve) => {
-                        const request = indexedDB.open("photobook", 1);
-                        request.onsuccess = () => {
-                            const db = request.result;
-                            const tx = db.transaction("metadata");
-                            const read = tx
-                                .objectStore("metadata")
-                                .get("bookState");
-                            tx.oncomplete = () => {
-                                db.close();
-                                resolve(
-                                    (
-                                        read.result as {
-                                            currentSpreadIndex: number;
-                                        }
-                                    ).currentSpreadIndex,
-                                );
-                            };
-                        };
-                    }),
-            ),
-        )
+        .poll(() => readSavedBook(page).then((book) => book.currentSpreadIndex))
         .toBeGreaterThan(0);
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(label).toHaveText("Saved");
     await page.getByRole("button", { name: "Preview", exact: true }).click();
-    await expect(status).toHaveCount(0);
+    await expect(save).toHaveCount(0);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(label).toHaveText("Saved");
     expect(await page.evaluate(() => window.photobookSaveLabels)).not.toContain(
         "Saving…",
     );
-    expect(await page.evaluate(() => window.photobookSpinnerAppearances)).toBe(
-        0,
-    );
-    await expect(status.locator(".MuiCircularProgress-root")).toHaveCount(0);
+    expect(await page.evaluate(() => window.photobookSpinnerShown)).toBe(false);
     await interior.scrollIntoViewIfNeeded();
     await photo.click();
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     await expect(label).toHaveText("Saving…");
-    await expect(label).toHaveText("Saved in this browser");
-    const transitions = await page.evaluate(
-        () => window.photobookSaveTransitions,
-    );
-    const saving = transitions.find((state) => state.label === "Saving…")!;
-    const saved = transitions.at(-1)!;
-    expect(saved.label).toBe("Saved in this browser");
-    expect(saved.time - saving.time).toBeGreaterThanOrEqual(950);
+    await expect(spinner).toBeVisible();
+    await expect(label).toHaveText("Saved");
+    await expect(check).toBeVisible();
     await interiorSpread.click({ position: { x: 2, y: 2 } });
     await caption.click();
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
     await captionInput.fill("Edited caption");
-    await title.focus();
-    await expect(label).toHaveText("Saving…");
-    await expect(label).toHaveText("Saved in this browser");
+    await save.click();
+    await page.clock.runFor(50);
+    await expect
+        .poll(async () =>
+            (await readSavedBook(page)).pages.flatMap((p) => [
+                p.topCaption,
+                p.bottomCaption,
+            ]),
+        )
+        .toContain("Edited caption");
+    await page.clock.resume();
     await page.reload();
     await interior.scrollIntoViewIfNeeded();
     await expect(interior.getByText("Edited caption")).toBeVisible();
@@ -303,9 +336,9 @@ test("continuing a book skips an unsupported Ente photo once", async ({
 }) => {
     await importTestPhotos(page);
     const status = page.locator(
-        'header [role="status"] > span[aria-hidden="false"]',
+        'nav[aria-label="Photobook tools"] [role="status"]',
     );
-    await expect(status).toHaveText("Saved in this browser");
+    await expect(status).toHaveText("Saved");
     await setSavedEnteCover(page, "cover.DNG", "failed");
     await page.goto("/");
     const resume = page
@@ -317,9 +350,9 @@ test("continuing a book skips an unsupported Ente photo once", async ({
     const warning = page.getByRole("dialog", { name: "1 photo skipped" });
     await expect(warning.getByRole("listitem")).toHaveText(["cover.DNG"]);
     await warning.getByRole("button", { name: "Got it" }).click();
-    await expect(status).toHaveText("Saved in this browser");
+    await expect(status).toHaveText("Saved");
     await page.reload();
-    await expect(status).toHaveText("Saved in this browser");
+    await expect(status).toHaveText("Saved");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
         page.locator(
@@ -338,9 +371,9 @@ test("background photo download updates do not show saving", async ({
 }) => {
     await importTestPhotos(page);
     const label = page.locator(
-        'header [role="status"] > span[aria-hidden="false"] > span:last-child',
+        'nav[aria-label="Photobook tools"] [role="status"]',
     );
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(label).toHaveText("Saved");
     await setSavedEnteCover(page, "cover.png", "pending");
     let finishDownload!: () => void;
     const download = new Promise<void>((resolve) => {
@@ -354,7 +387,7 @@ test("background photo download updates do not show saving", async ({
         window.photobookSaveLabels = [];
         new MutationObserver(() => {
             const label = document.querySelector(
-                'header [role="status"] > span[aria-hidden="false"] > span:last-child',
+                'nav[aria-label="Photobook tools"] [role="status"]',
             );
             if (label?.textContent)
                 window.photobookSaveLabels.push(label.textContent);
@@ -369,7 +402,7 @@ test("background photo download updates do not show saving", async ({
     );
     await page.reload();
     await downloadStarted;
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(label).toHaveText("Saved");
     finishDownload();
     const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
     await expect(warning.getByRole("listitem")).toHaveText(["cover.png"]);
@@ -394,7 +427,7 @@ test("background photo download updates do not show saving", async ({
             ),
         )
         .toBe("failed");
-    await expect(label).toHaveText("Saved in this browser");
+    await expect(label).toHaveText("Saved");
     expect(await page.evaluate(() => window.photobookSaveLabels)).not.toContain(
         "Saving…",
     );
@@ -405,9 +438,9 @@ test("removing a failed original from the book can be undone", async ({
 }) => {
     await importTestPhotos(page);
     const status = page.locator(
-        'header [role="status"] > span[aria-hidden="false"]',
+        'nav[aria-label="Photobook tools"] [role="status"]',
     );
-    await expect(status).toHaveText("Saved in this browser");
+    await expect(status).toHaveText("Saved");
     await setSavedEnteCover(page, "cover.heic", "failed");
     await page.reload();
     const warning = page.getByRole("dialog", { name: "1 photo can’t be used" });
@@ -422,7 +455,27 @@ test("removing a failed original from the book can be undone", async ({
     await expect(warning).toHaveCount(0);
 });
 
+test("the header shows the white photobook wordmark while spine titles are unavailable", async ({
+    page,
+}) => {
+    test.skip(SPINE_TITLE_ENABLED);
+    await importTestPhotos(page);
+    const wordmark = page
+        .locator("header")
+        .getByText("photobook", { exact: true });
+    const input = page.getByRole("textbox", { name: "Photobook title" });
+    await expect(wordmark).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(input).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(wordmark).toBeVisible();
+    await expect(input).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(wordmark).toBeVisible();
+    await expect(input).toHaveCount(0);
+});
+
 test("checkout waits for a spine title with no emojis", async ({ page }) => {
+    test.skip(!SPINE_TITLE_ENABLED);
     await importTestPhotos(page);
     const title = page.getByRole("textbox", { name: "Photobook title" });
     const message = "Emojis are not supported";
@@ -435,8 +488,8 @@ test("checkout waits for a spine title with no emojis", async ({ page }) => {
     );
     await title.press("Enter");
     await expect(
-        page.locator('header [role="status"] > span[aria-hidden="false"]'),
-    ).toHaveText("Saved in this browser");
+        page.locator('nav[aria-label="Photobook tools"] [role="status"]'),
+    ).toHaveText("Saved");
     await page.reload();
     await expect(title).toHaveValue("Camp Journal 🏕️");
     const orderRequests: string[] = [];
@@ -474,6 +527,109 @@ test("checkout waits for a spine title with no emojis", async ({ page }) => {
     ).toBeVisible();
 });
 
+for (const [pageCount, title] of [
+    [22, "Too few pages"],
+    [102, "Too many pages"],
+    [23, "Check delivery"],
+    [100, "Check delivery"],
+] as const) {
+    test(`Check delivery opens “${title}” for a ${pageCount}-page draft`, async ({
+        page,
+    }) => {
+        await importTestPhotos(page);
+        await expect(
+            page
+                .getByRole("navigation", { name: "Photobook tools" })
+                .getByRole("status"),
+        ).toHaveText("Saved");
+        const book = await readSavedBook(page);
+        book.pages = Array.from({ length: pageCount }, makeBlankPage);
+        await page.evaluate(
+            (draft) =>
+                new Promise<void>((resolve, reject) => {
+                    const open = indexedDB.open("photobook", 1);
+                    open.onerror = () => reject(open.error!);
+                    open.onsuccess = () => {
+                        const db = open.result;
+                        const tx = db.transaction("metadata", "readwrite");
+                        tx.objectStore("metadata").put(draft, "bookState");
+                        tx.oncomplete = () => resolve();
+                        tx.onabort = () => reject(tx.error!);
+                        db.close();
+                    };
+                }),
+            book,
+        );
+        await page.reload();
+        await page
+            .getByRole("button", { name: "Check delivery", exact: true })
+            .click();
+        const dialog = page.getByRole("dialog", { name: title, exact: true });
+        await expect(dialog).toBeVisible();
+        if (title === "Check delivery") {
+            await expect(dialog.getByRole("combobox")).toBeVisible();
+        } else {
+            await expect(page.getByRole("combobox")).toHaveCount(0);
+            await dialog
+                .getByRole("button", { name: "Back to editing" })
+                .click();
+            await expect(dialog).toBeHidden();
+        }
+    });
+}
+
+for (const entry of ["editor", "desktop preview", "mobile preview"]) {
+    test(`only supported countries request a delivery quote from the ${entry}`, async ({
+        page,
+    }) => {
+        const quotes: unknown[] = [];
+        await page.route("**/checkout", (route) => {
+            quotes.push(route.request().postDataJSON());
+            return route.fulfill({ status: 204 });
+        });
+        if (entry === "mobile preview")
+            await page.setViewportSize({ width: 393, height: 852 });
+        await importTestPhotos(page);
+        if (entry === "desktop preview")
+            await page
+                .getByRole("button", { name: "Preview", exact: true })
+                .click();
+        await page
+            .getByRole("button", {
+                name: entry === "editor" ? "Check delivery" : "Continue",
+                exact: true,
+            })
+            .click();
+        const dialog = page.getByRole("dialog");
+        const country = dialog.getByRole("combobox", {
+            name: "Country or region",
+        });
+        const check = dialog.getByRole("button", { name: "Check delivery" });
+        await country.fill("India");
+        await page.getByRole("option", { name: "India", exact: true }).click();
+        await check.click();
+        await expect(
+            dialog.getByRole("button", { name: "Checking delivery…" }),
+        ).toBeDisabled();
+        await expect(dialog.getByRole("status")).toHaveText(
+            "Shipping is unavailable here.",
+        );
+        expect(quotes).toEqual([]);
+
+        await country.fill("Canada");
+        await page.getByRole("option", { name: "Canada" }).click();
+        await check.click();
+        await expect(
+            dialog.getByRole("button", {
+                name: entry === "editor" ? "Continue" : "Checkout",
+            }),
+        ).toBeEnabled();
+        expect(quotes).toEqual([
+            { cover: "layflat", pages: 24, destination: { countryCode: "CA" } },
+        ]);
+    });
+}
+
 test("delivery is checked by country again when the book’s page count changes", async ({
     page,
 }) => {
@@ -484,6 +640,9 @@ test("delivery is checked by country again when the book’s page count changes"
         return route.fulfill({ status: quotes.length === 1 ? 204 : 422 });
     });
     await importTestPhotos(page);
+    await page
+        .getByRole("button", { name: "Check delivery", exact: true })
+        .click();
     const check = page.getByRole("dialog", { name: "Check delivery" });
     await check.getByRole("combobox").fill("Canada");
     await page.getByRole("option", { name: "Canada" }).click();
@@ -505,7 +664,7 @@ test("delivery is checked by country again when the book’s page count changes"
     await page.getByRole("option", { name: "Canada" }).click();
     await checkout.getByRole("button", { name: "Check delivery" }).click();
     await expect(checkout.getByRole("status")).toHaveText(
-        /can’t ship this book/,
+        "Shipping is unavailable here.",
     );
     expect(quotes).toEqual(
         [24, 26].map((pages) => ({
@@ -521,8 +680,8 @@ test("download and checkout reopen the photo dialog when a retry fails", async (
 }) => {
     await importTestPhotos(page);
     await expect(
-        page.locator('header [role="status"] > span[aria-hidden="false"]'),
-    ).toHaveText("Saved in this browser");
+        page.locator('nav[aria-label="Photobook tools"] [role="status"]'),
+    ).toHaveText("Saved");
     await setSavedEnteCover(page, "cover.heic", "failed");
     const original = "https://photobook-download.test/**";
     await page.route(original, (route) => route.fulfill({ status: 403 }));

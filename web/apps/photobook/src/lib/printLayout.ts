@@ -1,4 +1,4 @@
-import { COVER_INSET_PCT, PRINT_SAFE_MARGIN_PCT } from "./bookFormats";
+import { COVER_INSET_PCT, format, PRINT_SAFE_MARGIN_PCT } from "./bookFormats";
 import { getCaptionZones } from "./layouts";
 import type { BookPage, TextBlock } from "./types";
 
@@ -82,12 +82,15 @@ export function getCaptionLayout(
         ? measureCenterText
         : measureCaptionText,
 ): CaptionLayout | null {
-    if (!page.slots.some((slot) => slot.photoId)) return null;
-    const zones = getCaptionZones(page);
-    const zone = position === "top" ? zones.topPct : zones.bottomPct;
+    const text = position === "top" ? page.topCaption : page.bottomCaption;
+    let zone = format.margin;
+    if (page.slots.some((slot) => slot.photoId)) {
+        if (page.margin && page.margin !== "standard") return null;
+        const zones = getCaptionZones(page);
+        zone = position === "top" ? zones.topPct : zones.bottomPct;
+    } else if (!text) return null;
     const height = zone - 2 * PRINT_SAFE_MARGIN_PCT;
     if (height <= 0) return null;
-    const text = position === "top" ? page.topCaption : page.bottomCaption;
     let fontSize = Math.min(
         isFrontCover ? TITLE_FONT_SIZE : 1.6,
         height / TEXT_LINE_HEIGHT,
@@ -167,20 +170,60 @@ export function getCenterTextLayout(
 ): CenterTextLayout | null {
     if (page.slots.some((slot) => slot.photoId)) return null;
     const text = page.centerText || "Add text...";
+    const maxHeight =
+        page.topCaption || page.bottomCaption
+            ? 100 - 2 * format.margin
+            : SAFE_AREA.height;
+    return centeredTextLayout(
+        text,
+        CENTER_TEXT_WIDTH,
+        TITLE_FONT_SIZE,
+        maxHeight,
+        measure,
+    );
+}
+
+export const COVER_TITLE_WEIGHT = 700;
+const COVER_TITLE_FONT_SIZE = 8;
+const measureCoverTitle: MeasureText = (text, size) =>
+    measureTextWithFont(text, size, getOutfitFont(), COVER_TITLE_WEIGHT);
+
+export function getCoverTitleLayout(text: string) {
+    const maxLines = Math.max(2, text.split(/\r?\n/).length);
+    return centeredTextLayout(
+        text,
+        80,
+        COVER_TITLE_FONT_SIZE,
+        Math.min(
+            SAFE_AREA.height,
+            maxLines * COVER_TITLE_FONT_SIZE * CENTER_TEXT_LINE_HEIGHT,
+        ),
+        measureCoverTitle,
+        maxLines,
+    );
+}
+
+function centeredTextLayout(
+    text: string,
+    width: number,
+    maxFontSize: number,
+    maxHeight: number,
+    measure: MeasureText,
+    maxLines = Infinity,
+): CenterTextLayout {
     const wrap = (size: number) =>
-        wrapCenterText(text, size, CENTER_TEXT_WIDTH - size * 0.2, measure);
-    let fontSize = TITLE_FONT_SIZE;
+        wrapCenterText(text, size, width - size * 0.2, measure);
+    const fits = (lines: string[], size: number) =>
+        lines.length <= maxLines &&
+        lines.length * size * CENTER_TEXT_LINE_HEIGHT <= maxHeight;
+    let fontSize = maxFontSize;
     let lines = wrap(fontSize);
-    if (lines.length * fontSize * CENTER_TEXT_LINE_HEIGHT > SAFE_AREA.height) {
+    if (!fits(lines, fontSize)) {
         let low = 0;
         let high = fontSize;
         for (let i = 0; i < 20; i++) {
             const candidate = (low + high) / 2;
-            if (
-                wrap(candidate).length * candidate * CENTER_TEXT_LINE_HEIGHT <=
-                SAFE_AREA.height
-            )
-                low = candidate;
+            if (fits(wrap(candidate), candidate)) low = candidate;
             else high = candidate;
         }
         fontSize = low;
@@ -188,9 +231,9 @@ export function getCenterTextLayout(
     }
     const height = lines.length * fontSize * CENTER_TEXT_LINE_HEIGHT;
     return {
-        x: (100 - CENTER_TEXT_WIDTH) / 2,
+        x: (100 - width) / 2,
         y: (100 - height) / 2,
-        width: CENTER_TEXT_WIDTH,
+        width,
         height,
         fontSize,
         lines,

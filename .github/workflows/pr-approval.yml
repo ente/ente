@@ -67,6 +67,7 @@ jobs:
                                   "desktop/",
                                   "rust/crates/photobook/",
                                   "rust/crates/space/",
+                                  "rust/bindings/wasm/photobook-layout/",
                                   "rust/bindings/wasm/space/",
                                   "docs/docs/",
                                   "infra/workers/photobook-albums/",

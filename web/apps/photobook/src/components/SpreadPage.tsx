@@ -2,6 +2,7 @@ import { useBook, useBookSelector } from "@/context/book";
 import { useDragDraft } from "@/hooks/useDragDraft";
 import type { DragInfo, PhotoDragSource } from "@/hooks/usePhotoDrag";
 import { usePreviews } from "@/hooks/usePreviews";
+import { usesCoverTitle } from "@/lib/coverTitle";
 import { canFillSpread } from "@/lib/fullSpread";
 import { getPhotoDrawLayout } from "@/lib/photoCrop";
 import {
@@ -19,7 +20,7 @@ import { bookPageShadow, uiColors } from "@/theme/colors";
 import { Box, Typography } from "@mui/material";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Layer, Stage } from "react-konva";
-import { PAGE_GAP } from "./editorLayout";
+import { CoverTitleEditor } from "./CoverTitle";
 import LayoutPicker from "./LayoutPicker";
 import type { CaptionPosition } from "./PageCanvas";
 import PageCanvas from "./PageCanvas";
@@ -37,7 +38,6 @@ interface SpreadPageProps {
     pageIndex: number;
     pickerSide: "left" | "right";
     pageWidth: number;
-    fullSpreadThumbnailWidth: number;
     pageHeight: number;
     totalPages: number;
     requiredBlank: boolean;
@@ -91,7 +91,6 @@ function SpreadPage({
     pageIndex,
     pickerSide,
     pageWidth,
-    fullSpreadThumbnailWidth,
     pageHeight,
     totalPages,
     requiredBlank,
@@ -175,6 +174,7 @@ function SpreadPage({
     const captionInputRef = useRef<HTMLInputElement>(null);
     const [editingCenterText, setEditingCenterText] = useState(false);
     const [centerTextDraft, setCenterTextDraft] = useState("");
+    const [coverPhotoDropped, setCoverPhotoDropped] = useState(false);
     const [textDraft, setTextDraft] = useState<{
         id: string;
         value: string;
@@ -186,6 +186,8 @@ function SpreadPage({
 
     const isBackCover = pageIndex === totalPages - 1;
     const isFrontCover = pageIndex === 0;
+
+    const centeredCover = isFrontCover && usesCoverTitle(page);
 
     const handleCaptionClick = (position: CaptionPosition) => {
         onClearSelection();
@@ -217,8 +219,10 @@ function SpreadPage({
 
     const isInterior = pageIndex > 0 && !isBackCover;
     const isDragTarget =
-        pageDragTarget === pageIndex && pageDragSource !== null;
-    const isDragSource = pageDragSource === pageIndex;
+        !page.slots[0]?.spread &&
+        pageDragTarget === pageIndex &&
+        pageDragSource !== null;
+    const isDragSource = !page.slots[0]?.spread && pageDragSource === pageIndex;
     const photoCount = page.slots.filter((s) => s.photoId !== null).length;
     useEffect(() => {
         if (photoCount > 0) setEditingCenterText(false);
@@ -286,6 +290,16 @@ function SpreadPage({
         <Box>
             <Box
                 data-book-page={page.id}
+                onDropCapture={
+                    centeredCover && dragSourceInfo
+                        ? () => setCoverPhotoDropped(true)
+                        : undefined
+                }
+                onMouseLeave={
+                    coverPhotoDropped
+                        ? () => setCoverPhotoDropped(false)
+                        : undefined
+                }
                 sx={{
                     position: "relative",
                     bgcolor: uiColors.paper,
@@ -294,11 +308,7 @@ function SpreadPage({
                         : bookPageShadow,
                     borderRadius: 0.5,
                     zIndex:
-                        selectedSlot?.spread?.side === "left"
-                            ? 3
-                            : selectedSlot
-                              ? 2
-                              : undefined,
+                        selectedSlot && !selectedSlot.spread ? 2 : undefined,
                     opacity: isDragSource ? 0.4 : 1,
                     transition: "box-shadow 0.15s, opacity 0.15s",
                     "@media (hover: hover)": {
@@ -351,6 +361,7 @@ function SpreadPage({
                             hideCaptions
                             hideCenterText
                             dragOverSlotId={
+                                !page.slots[0]?.spread &&
                                 dragOverInfo?.pageId === page.id
                                     ? dragOverInfo.slotId
                                     : null
@@ -427,6 +438,7 @@ function SpreadPage({
                 {page.slots.map((slot) => (
                     <div
                         key={slot.id}
+                        data-spread-handle={slot.spread ? true : undefined}
                         tabIndex={-1}
                         draggable={!!slot.photoId}
                         onMouseDown={(event) => {
@@ -586,33 +598,14 @@ function SpreadPage({
                     selectedSlot.spread?.side !== "right" &&
                     !dragSourceInfo &&
                     pageDragSource === null && (
-                        <>
-                            {selectedSlot.spread && (
-                                <Box
-                                    aria-hidden
-                                    data-full-spread-selection
-                                    sx={{
-                                        position: "absolute",
-                                        top: 0,
-                                        left: 0,
-                                        width: pageWidth * 2 + PAGE_GAP,
-                                        height: pageHeight,
-                                        border: "2px solid #08C225",
-                                        borderRadius: "2px",
-                                        pointerEvents: "none",
-                                        zIndex: 4,
-                                    }}
-                                />
-                            )}
-                            <PhotoToolbar
-                                key={`${selectedSlot.id}-${selectedSlot.photoId}`}
-                                pageId={page.id}
-                                slot={selectedSlot}
-                                pageWidth={pageWidth}
-                                pageHeight={pageHeight}
-                                onPanStart={handlePanStart}
-                            />
-                        </>
+                        <PhotoToolbar
+                            key={`${selectedSlot.id}-${selectedSlot.photoId}`}
+                            pageId={page.id}
+                            slot={selectedSlot}
+                            pageWidth={pageWidth}
+                            pageHeight={pageHeight}
+                            onPanStart={handlePanStart}
+                        />
                     )}
                 {selectedPageId === page.id &&
                     editingTextId &&
@@ -714,7 +707,24 @@ function SpreadPage({
                             />
                         );
                     })()}
-                {photoCount === 0 &&
+                {centeredCover && (
+                    <CoverTitleEditor
+                        title={page.coverTitle ?? ""}
+                        height={pageHeight}
+                        suppressHover={coverPhotoDropped}
+                        photoActive={
+                            selectedPageId === page.id ||
+                            !!dragSourceInfo ||
+                            pageDragSource !== null
+                        }
+                        onEdit={onClearSelection}
+                        onSave={(coverTitle) =>
+                            updatePage(page.id, { coverTitle })
+                        }
+                    />
+                )}
+                {!centeredCover &&
+                    photoCount === 0 &&
                     (page.centerText ||
                         (!isBackCover && page.textBlocks.length === 0)) &&
                     (() => {
@@ -752,7 +762,6 @@ function SpreadPage({
                             <textarea
                                 autoFocus
                                 aria-label="Page text"
-                                placeholder="Add text..."
                                 value={value}
                                 wrap="soft"
                                 onChange={(event) =>
@@ -853,12 +862,13 @@ function SpreadPage({
                         );
                     })()}
                 {(["top", "bottom"] as const).map((position) => {
-                    if (position === "bottom" && isBackCover) return null;
+                    if (centeredCover || (position === "bottom" && isBackCover))
+                        return null;
                     const key =
                         position === "top" ? "topCaption" : "bottomCaption";
                     const isEditing = editingCaption === position;
                     const captionPage = isEditing
-                        ? { ...page, [key]: captionValue }
+                        ? { ...page, [key]: captionValue || page[key] }
                         : page;
                     const layout = getCaptionLayout(
                         captionPage,
@@ -932,9 +942,7 @@ function SpreadPage({
                         >
                             <span
                                 data-caption-placeholder={
-                                    !isFrontCover && !page[key]
-                                        ? true
-                                        : undefined
+                                    page[key] ? undefined : true
                                 }
                                 style={{
                                     color:
@@ -980,7 +988,7 @@ function SpreadPage({
             rotation: s.rotation ?? 0,
         }));
 
-    const showPicker = photoCount > 0 && !isBackCover && !isPhotoSelected;
+    const showPicker = photoCount > 0 && isInterior && !isPhotoSelected;
     const pickerContainer = (
         <Box
             sx={{
@@ -995,28 +1003,15 @@ function SpreadPage({
             }}
         >
             {showPicker && (
-                <Box
-                    data-page-control
-                    sx={{
-                        minHeight: 0,
-                        overflowY: allowFullSpread ? "visible" : "auto",
-                        position: "relative",
-                        zIndex: allowFullSpread ? 3 : undefined,
-                        p: "2px",
-                        m: "-2px",
-                    }}
-                >
-                    <LayoutPicker
-                        side={pickerSide}
-                        photoCount={photoCount}
-                        currentVariant={page.layoutVariant}
-                        thumbnails={slotThumbnails}
-                        onSelect={(key) => setPageLayout(page.id, key)}
-                        isFrontCover={isFrontCover}
-                        allowFullSpread={allowFullSpread}
-                        fullSpreadThumbnailWidth={fullSpreadThumbnailWidth}
-                    />
-                </Box>
+                <LayoutPicker
+                    side={pickerSide}
+                    page={page}
+                    thumbnails={slotThumbnails}
+                    onSelect={(key, margin) =>
+                        setPageLayout(page.id, key, margin)
+                    }
+                    allowFullSpread={allowFullSpread}
+                />
             )}
             {!isPhotoSelected && (
                 <PageMenu

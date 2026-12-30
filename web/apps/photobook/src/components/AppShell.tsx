@@ -2,6 +2,7 @@ import EditPage from "@/components/EditPage";
 import ResultsPage from "@/components/ResultsPage";
 import { useBook, useBookSelector } from "@/context/book";
 import { usePhotoImport } from "@/hooks/usePhotoImport";
+import { normalizeBookPages } from "@/lib/bookPages";
 import { imageFileAccept, splitImageFiles } from "@/lib/imageFormats";
 import { MAX_AUTO_LAYOUT_PHOTOS } from "@/lib/photoPlacement";
 import { getPrintBinding, PRINT_BINDINGS } from "@/lib/printProducts";
@@ -89,12 +90,11 @@ export default function AppShell() {
         importActive,
         importCompleted,
         clearImportCompleted,
-        deliveryCheckPending,
-        dismissDeliveryCheck,
         skippedPhotoCount,
         setSkippedPhotos,
     } = usePhotoImport();
     const [deliveryCheckOpen, setDeliveryCheckOpen] = useState(false);
+    const openDeliveryCheck = useCallback(() => setDeliveryCheckOpen(true), []);
     const [dismissedFailures, setDismissedFailures] =
         useState<WeakSet<Photo>>();
     const failedOriginals = blockedEntePhotos.filter(
@@ -102,31 +102,11 @@ export default function AppShell() {
             photo.originalStatus === "failed" && !dismissedFailures?.has(photo),
     );
     const importReady = !importActive && skippedPhotoCount === 0;
-    const showPhotoChoice =
-        importReady && importCompleted && isLargeAlbum && !mobile;
     const showOriginalError =
         importReady &&
-        !showPhotoChoice &&
         !deliveryCheckOpen &&
         failedOriginals.length > 0 &&
         !blockedEntePhotos.some((photo) => photo.originalStatus === "pending");
-    const scheduleDeliveryCheck =
-        !mobile &&
-        importReady &&
-        !showPhotoChoice &&
-        !showOriginalError &&
-        deliveryCheckPending;
-    useEffect(() => {
-        if (!scheduleDeliveryCheck) {
-            setDeliveryCheckOpen(false);
-            return;
-        }
-        const timeout = window.setTimeout(
-            () => setDeliveryCheckOpen(true),
-            8000,
-        );
-        return () => window.clearTimeout(timeout);
-    }, [scheduleDeliveryCheck]);
     useEffect(() => {
         if (importActive) {
             sidebarScrollPositions.current = { pages: 0, photos: 0 };
@@ -136,8 +116,7 @@ export default function AppShell() {
             setSidebarTab(
                 hasPlacedPhotos && !isLargeAlbum ? "pages" : "photos",
             );
-            if (!importActive && (!isLargeAlbum || mobile))
-                clearImportCompleted();
+            if (!importActive) clearImportCompleted();
         }
     }, [
         importActive,
@@ -145,7 +124,6 @@ export default function AppShell() {
         clearImportCompleted,
         hasPlacedPhotos,
         isLargeAlbum,
-        mobile,
     ]);
     const [photoImportError, setPhotoImportError] = useState<string | null>(
         null,
@@ -205,6 +183,7 @@ export default function AppShell() {
                             sidebarTab={sidebarTab}
                             sidebarScrollPositions={sidebarScrollPositions}
                             sidebarTabsState={sidebarTabsState}
+                            onCheckDelivery={openDeliveryCheck}
                             onSidebarTabChange={setSidebarTab}
                             onToggleSidebar={toggleSidebar}
                             onAddPhotos={handleAddPhotos}
@@ -286,17 +265,6 @@ export default function AppShell() {
             </Snackbar>
 
             <PhotoChoiceDialog
-                open={showPhotoChoice}
-                title="Make it yours"
-                description="We’ve picked some photos to get you started. You’ll find your whole album in the Photos tab to choose from."
-                primary={{
-                    label: "Start editing",
-                    onClick: clearImportCompleted,
-                }}
-                onClose={clearImportCompleted}
-            />
-
-            <PhotoChoiceDialog
                 open={spreadPageNotice > 0}
                 icon="book"
                 title={
@@ -313,14 +281,14 @@ export default function AppShell() {
                 onClose={clearSpreadPageNotice}
             />
 
-            {scheduleDeliveryCheck && deliveryCheckOpen && (
+            {deliveryCheckOpen && (
                 <DeliveryCheckDialog
                     cover={
                         getPrintBinding(book.printSelection) ??
                         PRINT_BINDINGS[0]
                     }
-                    pages={book.pages.length}
-                    onClose={dismissDeliveryCheck}
+                    pages={normalizeBookPages(book.pages).length}
+                    onClose={() => setDeliveryCheckOpen(false)}
                     onDestinationChange={setDeliveryDestination}
                 />
             )}
