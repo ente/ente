@@ -33,15 +33,17 @@ export const islandControlDark = "#161616";
 export const groundLight = "#f4f4f4";
 export const groundDark = "#161616";
 
-interface TopBarProps {
+interface AuthLayoutProps extends React.PropsWithChildren {
     userEmail?: string;
     searchTerm: string;
     onSearchTermChange: (term: string) => void;
 }
 
-export const AuthLayout: React.FC<React.PropsWithChildren<TopBarProps>> = ({
+export const AuthLayout: React.FC<AuthLayoutProps> = ({
+    userEmail,
+    searchTerm,
+    onSearchTermChange,
     children,
-    ...topBarProps
 }) => (
     <Stack
         sx={(theme) => ({
@@ -50,7 +52,7 @@ export const AuthLayout: React.FC<React.PropsWithChildren<TopBarProps>> = ({
             ...theme.applyStyles("dark", { backgroundColor: groundDark }),
         })}
     >
-        <TopBar {...topBarProps} />
+        <TopBar {...{ userEmail, searchTerm, onSearchTermChange }} />
         <Stack
             component="main"
             sx={(theme) => ({
@@ -72,6 +74,12 @@ export const AuthLayout: React.FC<React.PropsWithChildren<TopBarProps>> = ({
         </Stack>
     </Stack>
 );
+
+interface TopBarProps {
+    userEmail?: string;
+    searchTerm: string;
+    onSearchTermChange: (term: string) => void;
+}
 
 const TopBar: React.FC<TopBarProps> = ({
     userEmail,
@@ -299,7 +307,25 @@ const AccountMenu = ({ email }: { email?: string }) => {
                     list: { sx: { py: 0.5 } },
                 }}
             >
-                {email && <AccountMenuHeader email={email} />}
+                {email && (
+                    <Stack
+                        component="li"
+                        role="presentation"
+                        sx={{
+                            px: 2,
+                            py: 1.25,
+                            gap: 0.5,
+                            maxWidth: 310,
+                            overflowWrap: "anywhere",
+                        }}
+                    >
+                        <Typography variant="mini" color="text.muted">
+                            {t("auth_signed_in_as")}
+                        </Typography>
+                        <Typography variant="small">{email}</Typography>
+                    </Stack>
+                )}
+                {email && <Divider sx={{ my: "4px !important" }} />}
                 <MenuItem onClick={handleGetApp} sx={menuItemSx}>
                     <HugeiconsIcon
                         icon={SmartPhone01Icon}
@@ -324,28 +350,6 @@ const AccountMenu = ({ email }: { email?: string }) => {
         </>
     );
 };
-
-const AccountMenuHeader = ({ email }: { email: string }) => (
-    <>
-        <Stack
-            component="li"
-            role="presentation"
-            sx={{
-                px: 2,
-                py: 1.25,
-                gap: 0.5,
-                maxWidth: 310,
-                overflowWrap: "anywhere",
-            }}
-        >
-            <Typography variant="mini" sx={{ color: "text.muted" }}>
-                {t("auth_signed_in_as")}
-            </Typography>
-            <Typography variant="small">{email}</Typography>
-        </Stack>
-        <Divider sx={{ my: "4px !important" }} />
-    </>
-);
 
 const toolbarButtonSx = (theme: Theme) => ({
     minWidth: 0,

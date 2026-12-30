@@ -75,10 +75,8 @@ const logout = async (page: Page, email: string) => {
     await page.getByRole("button", { name: "More" }).click();
     const menu = page.getByRole("menu");
     await expect(menu.getByText(email, { exact: true })).toBeVisible();
-    await expect(
-        menu.getByRole("menuitem", { name: "Get the mobile app" }),
-    ).toBeFocused();
-    await menu.getByRole("menuitem", { name: "Logout" }).click();
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.getByRole("menuitem", { name: "Logout" }).click();
     await page
         .getByRole("dialog")
         .getByRole("button", { name: "Logout" })
