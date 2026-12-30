@@ -18,6 +18,7 @@ import "package:photos/ui/settings/memories_settings_screen.dart";
 import "package:photos/ui/settings/ml/machine_learning_settings_page.dart";
 import "package:photos/ui/settings/notification_settings_screen.dart";
 import "package:photos/ui/settings/security/security_settings_page.dart";
+import "package:photos/ui/settings/security/two_factor_settings_page.dart";
 import "package:photos/ui/settings/streaming/video_streaming_settings_page.dart";
 import "package:photos/ui/settings/support/help_support_page.dart";
 import "package:photos/ui/settings/widget_settings_screen.dart";
@@ -202,11 +203,21 @@ class SettingsSearchRegistry {
     items.addAll([
       if (Configuration.instance.hasConfiguredAccount() && !isLocalGallery)
         SettingsSearchItem(
-          title: l10n.twofactor,
+          title: l10n.twoFactorAuthTitle,
           subtitle: l10n.security,
           sectionPath: l10n.security,
           icon: HugeIcons.strokeRoundedSmartPhone01,
-          routeBuilder: (_) => const SecuritySettingsPage(),
+          routeBuilder: (_) => const TwoFactorSettingsPage(),
+          isSubPage: true,
+          keywords: ["2fa", "two factor"],
+        ),
+      if (Configuration.instance.hasConfiguredAccount() && !isLocalGallery)
+        SettingsSearchItem(
+          title: l10n.authenticatorApp,
+          subtitle: l10n.twoFactorAuthTitle,
+          sectionPath: "${l10n.security} > ${l10n.twoFactorAuthTitle}",
+          icon: HugeIcons.strokeRoundedSmartPhone01,
+          routeBuilder: (_) => const TwoFactorSettingsPage(),
           isSubPage: true,
           keywords: ["2fa", "two factor", "authenticator", "otp"],
         ),
@@ -222,13 +233,13 @@ class SettingsSearchRegistry {
         ),
       if (Configuration.instance.hasConfiguredAccount() && !isLocalGallery)
         SettingsSearchItem(
-          title: context.strings.passkey,
-          subtitle: l10n.security,
-          sectionPath: l10n.security,
+          title: l10n.passkeys,
+          subtitle: l10n.twoFactorAuthTitle,
+          sectionPath: "${l10n.security} > ${l10n.twoFactorAuthTitle}",
           icon: HugeIcons.strokeRoundedFingerAccess,
-          routeBuilder: (_) => const SecuritySettingsPage(),
+          routeBuilder: (_) => const TwoFactorSettingsPage(),
           isSubPage: true,
-          keywords: ["passkey", "webauthn", "biometric"],
+          keywords: ["passkey", "passkeys", "webauthn", "biometric"],
         ),
       SettingsSearchItem(
         title: l10n.crashReporting,

@@ -133,6 +133,31 @@ void main() {
     expect(title?.style?.fontWeight, FontWeight.w700);
   });
 
+  testWidgets("Feed and review show Untitled for blank album names", (
+    tester,
+  ) async {
+    final service = CollectionsService.instance;
+    addTearDown(service.clearPendingShareRequests);
+    service.replacePendingShareRequests([
+      (inviter: request.inviter, collectionID: 10, albumName: ""),
+      (inviter: request.inviter, collectionID: 11, albumName: "   "),
+    ]);
+    await tester.pumpWidget(_app(const FeedScreen()));
+    await tester.pumpAndSettle();
+
+    final rows = find.text(
+      "wants to share the album “Untitled”",
+      findRichText: true,
+    );
+    expect(rows, findsNWidgets(2));
+    await tester.tap(rows.last);
+    await tester.pumpAndSettle();
+    expect(
+      find.text("ivy@example.com wants to share the album “Untitled”."),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     "Feed can approve and reject separate albums from the same sender",
     (tester) async {

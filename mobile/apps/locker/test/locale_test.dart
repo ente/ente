@@ -7,9 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => autoDetectedLocale = null);
 
-  test('normalizes Portuguese to pt-PT', () {
-    expect(_resolve(const Locale('pt')), const Locale('pt', 'PT'));
-    expect(_resolve(const Locale('pt', 'BR')), const Locale('pt', 'PT'));
+  test('normalizes Portuguese variants', () {
+    expect(_resolve(const Locale('pt')), const Locale('pt', 'BR'));
+    expect(_resolve(const Locale('pt', 'BR')), const Locale('pt', 'BR'));
+    expect(_resolve(const Locale('pt', 'PT')), const Locale('pt', 'PT'));
   });
 
   test('resolves Chinese device variants to the enabled translation', () {
@@ -22,15 +23,15 @@ void main() {
     }
   });
 
-  test('restores the generic Portuguese selector as pt-PT', () async {
+  test('restores the generic Portuguese selector as pt-BR', () async {
     SharedPreferences.setMockInitialValues({'locale': 'pt'});
 
-    expect(await getLocale(), const Locale('pt', 'PT'));
+    expect(await getLocale(), const Locale('pt', 'BR'));
   });
 
   testWidgets('loads common strings for the Portuguese locale', (tester) async {
     const selectedLocale = Locale('pt');
-    const resolvedPortuguese = Locale('pt', 'PT');
+    const resolvedPortuguese = Locale('pt', 'BR');
     late Locale resolvedLocale;
     late String value;
 

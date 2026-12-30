@@ -1,24 +1,33 @@
 ---
-title: Gallery mode
-description: Use Ente Photos as a gallery app without an account
+title: Gallery mode (discontinued)
+description: Gallery mode, the option to use Ente Photos without an account, has been discontinued for new users
 ---
 
-# Gallery mode
+# Gallery mode (discontinued)
 
-Ente Photos can be used as a gallery app on your phone without creating an account. This is called **gallery mode**. It gives you a private, on-device photo gallery with smart features like face recognition and natural language search, all without uploading anything to the cloud.
+> [!NOTE]
+>
+> **Gallery mode has been discontinued.** Starting with v1.3.73 of the Ente Photos mobile app, the welcome screen no longer has the **Continue without account** option. You need an Ente account to start using Ente Photos.
 
-> **Availability**: Gallery mode is available on the **Ente Photos mobile app** (iOS and Android).
+Gallery mode let you use Ente Photos on your phone as a gallery app, without an account and without backing anything up.
 
-## Getting started
+## If you are new to Ente Photos {#new-users}
 
-![Welcome screen on Ente Photos mobile with Continue without an account highlighted](https://docs-assets.ente.com/screenshots/phone-gallery-mode-continue-callout.png){width=320px}
+[Create an account](/photos/getting-started/signup) to use Ente Photos. Nothing is uploaded until you choose what to back up.
 
-1. Download Ente Photos from the App Store or Google Play
-2. On the welcome screen, tap **Continue without account**
-3. Grant Ente access to your photo library when prompted
-4. Your device photos appear in the gallery, organized by date
+## If you already use gallery mode {#existing-users}
 
-Ente scans your device for photos and videos and groups them by their native album or folder (Camera, Screenshots, WhatsApp Images, etc.). These appear in the **Albums** tab as device folders you can browse.
+You can keep using gallery mode after you update the app. Your photos stay on your device.
+
+You cannot return to gallery mode if you:
+
+- Uninstall Ente Photos or clear its app data
+- Move to a new phone
+- Sign in to an Ente account, even if you sign out later
+
+Photos in gallery mode are not backed up to Ente. To back them up, [create an account from gallery mode](#signing-up).
+
+If you have questions, write to [support@ente.com](mailto:support@ente.com).
 
 ## Feature comparison: gallery mode vs signed-in mode {#feature-comparison}
 
@@ -82,7 +91,3 @@ After signing up:
 - ML and magic search will only run for backed up photos; indexes built in gallery mode are not preserved
 - All cloud features (sharing, cross-device sync, etc.) become available
 - Shared albums become available under the "Shared" and "Received" tabs in the Albums section
-
-## Going back
-
-If you entered gallery mode from the welcome screen and haven't signed up, pressing the back button on the home screen returns you to the welcome screen where you can create an account or sign in.

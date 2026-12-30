@@ -51,10 +51,11 @@ class ComputeController {
       _canRunMLGivenUserInteraction() &&
       !computeBlocked;
 
-  void _setDeviceHealth(bool healthy) {
+  void _setDeviceHealth(bool healthy, {DeviceHealthSnapshot? snapshot}) {
     if (_isDeviceHealthy == healthy) return;
     _isDeviceHealthy = healthy;
-    _logger.info("Device health changed, healthy: $healthy");
+    final details = snapshot == null ? '' : ' (${_describeSnapshot(snapshot)})';
+    _logger.info("Device health changed, healthy: $healthy$details");
     Bus.instance.fire(DeviceHealthChangedEvent(healthy));
   }
 
@@ -289,11 +290,42 @@ class ComputeController {
     );
     if (!evaluation.isHealthy) {
       _logger.warning(
-        'Device health is unacceptable: ${evaluation.issues.map((e) => e.name).join(', ')}',
+        'Device health is unacceptable: '
+        '${evaluation.issues.map((e) => e.name).join(', ')} '
+        '(${_describeSnapshot(snapshot)})',
       );
     }
-    _setDeviceHealth(evaluation.isHealthy);
+    _setDeviceHealth(evaluation.isHealthy, snapshot: snapshot);
     _fireControlEvent();
+  }
+
+  String _describeSnapshot(DeviceHealthSnapshot snapshot) {
+    final parts = <String>[];
+    final battery = snapshot.battery;
+    if (battery.status == DeviceSignalStatus.available) {
+      parts.add('level=${battery.levelPercent}%');
+      if (battery.temperatureCelsius != null) {
+        parts.add('temp=${battery.temperatureCelsius!.toStringAsFixed(1)}C');
+      }
+      if (battery.health != null) {
+        final health = battery.health == DeviceBatteryHealth.unknown
+            ? 'unknown(${battery.rawHealthCode ?? 'missing'})'
+            : battery.health!.name;
+        parts.add('health=$health');
+      }
+    } else {
+      final error = battery.errorCode == null ? '' : '(${battery.errorCode})';
+      parts.add('battery=${battery.status.name}$error');
+    }
+
+    final thermal = snapshot.thermal;
+    if (thermal.status == DeviceSignalStatus.available) {
+      parts.add('thermal=${thermal.state!.name}');
+    } else {
+      final error = thermal.errorCode == null ? '' : '(${thermal.errorCode})';
+      parts.add('thermal=${thermal.status.name}$error');
+    }
+    return parts.join(', ');
   }
 
   void _onDeviceHealthError(Object error, [StackTrace? stackTrace]) {

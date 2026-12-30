@@ -160,8 +160,13 @@ void main() {
       expect(open(session, 2, sealed), collectionKey);
       final service = CollectionsService.instance;
       final original = service.shareRequestSession;
-      service.shareRequestSession = () => session;
+      var sessionLookups = 0;
+      service.shareRequestSession = () {
+        sessionLookups++;
+        return session;
+      };
       addTearDown(() => service.shareRequestSession = original);
+      expect(service.decryptPendingShares(const []), isEmpty);
       final invitation = service.decryptPendingShares([
         <String, dynamic>{},
         {
@@ -175,6 +180,7 @@ void main() {
           'encryptedKey': sealed.encryptedKey,
         },
       ]).single;
+      expect(sessionLookups, 1);
       expect(invitation.albumName, 'Trip');
       expect(invitation.ownerId, 2);
       expect(invitation.inviterEmail, 'admin@example.org');

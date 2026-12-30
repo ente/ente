@@ -1,0 +1,1 @@
+- Fixed uploads and previews of some TIFF and DNG photos that Ente could not recognise.

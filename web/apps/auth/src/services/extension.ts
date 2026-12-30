@@ -26,7 +26,7 @@ declare const chrome: {
     runtime: { getURL: (path: string) => string };
     storage: {
         local: ExtensionStorage & {
-            setAccessLevel: (options: {
+            setAccessLevel?: (options: {
                 accessLevel: "TRUSTED_CONTEXTS";
             }) => Promise<void>;
         };
@@ -244,8 +244,11 @@ export const clearExtensionUnlock = () =>
         isExtensionPopup() ? clearPopupSession() : forgetPopupSession(),
     );
 
-export const initializeExtensionStorage = () =>
-    chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+export const initializeExtensionStorage = async () => {
+    await chrome.storage.local.setAccessLevel?.({
+        accessLevel: "TRUSTED_CONTEXTS",
+    });
+};
 
 export const isExtensionLogoutPending = async () =>
     (await chrome.storage.local.get("logoutPending")).logoutPending === true;

@@ -19,7 +19,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Auth home'), findsOneWidget);
-    expect(find.text('Use without backups'), findsNothing);
+    expect(find.text('Continue without an account'), findsNothing);
 
     await tester.tap(find.text('Show import success'));
     await tester.pump();
@@ -38,7 +38,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Auth home'), findsOneWidget);
-    expect(find.text('Use without backups'), findsNothing);
+    expect(find.text('Continue without an account'), findsNothing);
     expect(find.text('OK'), findsNothing);
   });
 }
@@ -53,7 +53,7 @@ class _OnboardingShell extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Use without backups'),
+            const Text('Continue without an account'),
             ElevatedButton(
               onPressed: () {
                 Navigator.of(context).push(

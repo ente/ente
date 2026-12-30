@@ -4,13 +4,16 @@ import {
     getMaxAutoLayoutPhotos,
     layoutPages,
     selectedIndices,
+    variantFrames,
 } from "./layoutWasm";
-import type { BookPage, Photo, PhotoSlot } from "./types";
+import type { BookPage, PageMargin, Photo, PhotoSlot } from "./types";
+export type { PageMargin } from "./types";
 
 export {
     chooseBestVariantKey,
     defaultVariantKeyForCount,
     getMaxAutoLayoutPhotos,
+    resizeFrames,
     type Variant as LayoutVariant,
     type Frame as SlotPosition,
 } from "./layoutWasm";
@@ -27,11 +30,21 @@ export const getVariantsForCount = (count: number, isFrontCover = false) =>
             (isFrontCover || !v.coverOnly),
     );
 
-export const getVariantPreview = (key: string) =>
-    variants.get(key)?.frames ?? [];
+export function getVariantPreview(
+    key: string,
+    margin: PageMargin = "standard",
+) {
+    return margin === "standard"
+        ? (variants.get(key)?.frames ?? [])
+        : variantFrames(key, margin);
+}
 
-export function applyVariant(key: string, photoIds: string[]): PhotoSlot[] {
-    return getVariantPreview(key).map((frame, i) => ({
+export function applyVariant(
+    key: string,
+    photoIds: string[],
+    margin?: PageMargin,
+): PhotoSlot[] {
+    return getVariantPreview(key, margin).map((frame, i) => ({
         ...frame,
         id: crypto.randomUUID(),
         photoId: photoIds[i]!,

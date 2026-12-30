@@ -53,3 +53,15 @@ void showToast(
 void showShortToast(BuildContext context, String message) {
   showToast(context, message, toastLength: Toast.LENGTH_SHORT);
 }
+
+void showToastWithSkipped(
+  BuildContext context,
+  String message,
+  String skipped,
+) {
+  if (skipped.isEmpty) {
+    showShortToast(context, message);
+  } else {
+    showToast(context, "$message. $skipped");
+  }
+}

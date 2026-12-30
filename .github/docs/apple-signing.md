@@ -187,6 +187,12 @@ Photos Lab:
 
 - `io.ente.photos.lab` -> `Photos Lab App Store`
 
+Space:
+
+- `com.ente.space` -> `Space App Store`
+- `com.ente.space.widget` -> `Space Widget App Store`
+- `com.ente.space.NotificationServiceExtension` -> `Space Notification Service Extension App Store`
+
 ### Entitlements
 
 When adding new entitlements, the profile needs to be regenerated.

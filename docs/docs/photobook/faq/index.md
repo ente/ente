@@ -19,11 +19,11 @@ Check the Photobook pricing section for the current price. Shipping is included.
 
 ### Can I come back to my book later? {#photobook-saved-draft}
 
-Yes. Ente saves your draft in your browser. Open [your book](https://photobook.ente.com/app) in the same browser on the same computer to continue.
+Yes. Your browser saves the draft automatically. Click **Save** to save it immediately. Open [your book](https://photobook.ente.com/app) in the same browser on the same computer to continue.
 
 ### Can I print the book myself? {#photobook-pdf}
 
-Yes. [Download the Full-Resolution PDF](/photobook/how-it-works#view-the-full-resolution-file) to print it yourself or send it to a print service.
+Yes. [Download the Full-Resolution PDF](/photobook/how-it-works#preview-your-book) to print it yourself or send it to a print service.
 
 ## Privacy and delivery
 
@@ -37,7 +37,7 @@ Allow 4 to 6 days for printing, plus shipping time. Shipping time varies by dest
 
 ### Can you deliver to my country? {#photobook-delivery-countries}
 
-In the delivery dialog, enter your destination and click **Check delivery** to see whether we deliver there.
+Click **Check delivery** in the editor, select your country or region, and check availability.
 
 ### Will I need to pay customs fees? {#photobook-customs}
 
@@ -53,7 +53,9 @@ In the album's sharing settings, allow downloads and check that the link hasn't 
 
 ### Why did the app skip some photos? {#photobook-skipped-photos}
 
-Photobook skips unsupported file formats. Convert those photos to JPEG or PNG, then add them again.
+If a photo appears in **Photos**, it imported successfully. When the book reaches its page limit, Arrange chooses photos from across the album. The rest stay in **Photos** for you to place. Try more photos per page to fit more into the book.
+
+If an import warning lists a photo, check that the file opens on your device. For an unsupported format, convert it to JPEG or PNG and add it again.
 
 ### Where can I get help with my book or order? {#photobook-support}
 

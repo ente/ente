@@ -25,6 +25,7 @@ import "package:photos/services/machine_learning/face_ml/person/person_service.d
 import "package:photos/services/memories/memories_computer.dart";
 import "package:photos/services/memories/memory_sources.dart";
 import "package:photos/src/rust/api/memories_api.dart" as rust;
+import "package:photos/utils/contact_string_util.dart";
 
 class RustMemoriesComputer implements MemoriesComputer {
   final _logger = Logger("RustMemoriesComputer");
@@ -177,11 +178,13 @@ class RustMemoriesComputer implements MemoriesComputer {
         .toList();
     final currentUserEmail = isLocalGalleryMode
         ? null
-        : Configuration.instance.getEmail();
+        : normalizeContactLinkEmail(Configuration.instance.getEmail());
     final me = currentUserEmail == null
         ? null
         : persons.firstWhereOrNull(
-            (person) => person.data.email == currentUserEmail,
+            (person) =>
+                normalizeContactLinkEmail(person.data.email) ==
+                currentUserEmail,
           );
     final currentUserID = isLocalGalleryMode
         ? null

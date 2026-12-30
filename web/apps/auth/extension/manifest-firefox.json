@@ -1,0 +1,12 @@
+{
+    "incognito": "not_allowed",
+    "browser_specific_settings": {
+        "gecko": {
+            "id": "auth@ente.io",
+            "strict_min_version": "149.0",
+            "data_collection_permissions": {
+                "required": ["personallyIdentifyingInfo", "authenticationInfo"]
+            }
+        }
+    }
+}

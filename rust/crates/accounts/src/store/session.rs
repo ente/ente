@@ -32,7 +32,31 @@ impl Reader {
     }
 }
 
+pub struct OpenedSession {
+    pub session: Session,
+    pub revision: Uuid,
+}
+
 impl LoginStore {
+    pub fn session(&self, id: Uuid) -> Result<OpenedSession> {
+        let (revision, session) = self.access(|vault, _| vault.open(id, &self.client))?;
+        Ok(OpenedSession { session, revision })
+    }
+
+    pub fn pause_session(&self, revision: Uuid) -> Result<()> {
+        self.queue_pause(revision)?;
+        self.access(|_, _| Ok(()))
+    }
+
+    fn queue_pause(&self, revision: Uuid) -> Result<()> {
+        self.writer
+            .lock()
+            .map_err(|_| Error::Invalid)?
+            .pending_pauses
+            .insert(revision);
+        Ok(())
+    }
+
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {
         let (revision, session) = self.access(|vault, _| vault.open(id, &self.client))?;
         let result = sessions::list(&session).await;
@@ -41,11 +65,7 @@ impl LoginStore {
         })) = &result
             && code == "AUTH_TOKEN_INVALID"
         {
-            self.writer
-                .lock()
-                .map_err(|_| Error::Invalid)?
-                .pending_pauses
-                .insert(revision);
+            self.queue_pause(revision)?;
         }
         self.access(|vault, _| {
             vault.current(id, revision)?.ensure_active()?;

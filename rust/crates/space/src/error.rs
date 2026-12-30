@@ -7,6 +7,9 @@ pub enum Error {
     Http(#[from] http::Error),
 
     #[error(transparent)]
+    AssetHost(http::Error),
+
+    #[error(transparent)]
     Crypto(#[from] crypto::Error),
 
     #[error("base64 decode error: {0}")]
@@ -39,6 +42,9 @@ pub enum Error {
     #[error("space profile not found")]
     ProfileNotFound,
 
+    #[error("space is not shared with the viewer")]
+    NotShared,
+
     #[error("friend needs to open Space first")]
     FriendNotReady,
 
@@ -69,6 +75,7 @@ impl Error {
                 | Self::Base64Decode(_)
                 | Self::InvalidInput(_)
                 | Self::MissingFriendSealedSpaceKey
+                | Self::NotShared
         )
     }
 }

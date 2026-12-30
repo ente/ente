@@ -27,7 +27,7 @@ class SortCodeMenuWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.strings;
     return Semantics(
-      label: l10n.editOrder,
+      label: l10n.sort,
       identifier: 'auth_sort_codes',
       child: IconButton(
         style: IconButton.styleFrom(
@@ -39,7 +39,7 @@ class SortCodeMenuWidget extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.md),
           ),
         ),
-        tooltip: l10n.editOrder,
+        tooltip: l10n.sort,
         icon: SvgPicture.asset(
           'assets/svg/filter-icon.svg',
           width: IconSizes.medium,
@@ -61,33 +61,60 @@ class SortCodeMenuWidget extends StatelessWidget {
       builder: (sheetContext) => Semantics(
         identifier: 'auth_sort_sheet',
         child: BottomSheetComponent(
-          title: l10n.editOrder,
+          title: l10n.sortAlbumsBy,
           closeTooltip: l10n.close,
-          content: MenuGroupComponent(
-            showDividers: true,
-            items: [
-              if (onEditTags != null)
+          isScrollable: true,
+          shrinkWrap: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MenuGroupComponent(
+                showDividers: true,
+                items: [
+                  for (final key in _menuOrder)
+                    MenuComponent(
+                      title: _labelFor(l10n, key),
+                      selected: key == currentKey,
+                      trailing: RadioComponent(
+                        selected: key == currentKey,
+                        onChanged: (_) => _select(sheetContext, key),
+                      ),
+                      onTap: () => _select(sheetContext, key),
+                    ),
+                ],
+              ),
+              if (onEditTags != null) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Spacing.md,
+                    Spacing.lg,
+                    Spacing.md,
+                    Spacing.sm,
+                  ),
+                  child: Text(
+                    l10n.tags,
+                    style: TextStyles.mini.copyWith(
+                      color: sheetContext.componentColors.textLight,
+                    ),
+                  ),
+                ),
                 Semantics(
                   identifier: 'auth_edit_tags',
                   child: MenuComponent(
-                    title: l10n.editTags,
-                    leading: const Icon(Icons.reorder),
+                    title: pendingTranslation('Reorder tags'),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      size: IconSizes.medium,
+                      color: sheetContext.componentColors.textLight,
+                    ),
                     onTap: () {
                       Navigator.of(sheetContext).pop();
                       onEditTags!();
                     },
                   ),
                 ),
-              for (final key in _menuOrder)
-                MenuComponent(
-                  title: _labelFor(l10n, key),
-                  selected: key == currentKey,
-                  trailing: RadioComponent(
-                    selected: key == currentKey,
-                    onChanged: (_) => _select(sheetContext, key),
-                  ),
-                  onTap: () => _select(sheetContext, key),
-                ),
+              ],
             ],
           ),
         ),

@@ -8,7 +8,7 @@ environment:
 
 dependencies:
   cronet_http: 1.6.0
-  dio: 5.11.1
+  dio: 5.12.0
   ente_configuration:
     path: ../../packages/configuration
   ente_events:

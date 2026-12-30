@@ -23,6 +23,7 @@ export type SidebarActionID =
     | "freeUpSpace.largeFiles"
     | "account.subscription"
     | "account.recoveryKey"
+    | "account.legacy"
     | "account.twoFactor"
     | "account.twoFactor.reconfigure"
     | "account.passkeys"

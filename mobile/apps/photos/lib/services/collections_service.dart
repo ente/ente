@@ -199,12 +199,11 @@ class CollectionsService {
     );
     replacePendingShareRequests(
       _pendingShareRequests.value.where(
-        (r) => r.collectionID != request.collectionID,
+        (r) =>
+            r.collectionID != request.collectionID ||
+            r.inviter.id != request.inviter.id,
       ),
     );
-    if (accept) {
-      RemoteSyncService.instance.syncAfterShareAcceptance().ignore();
-    }
   }
 
   void clearPendingShareRequests() {
@@ -306,10 +305,11 @@ class CollectionsService {
   Iterable<rust.DecryptedPendingShare> decryptPendingShares(
     List<dynamic> shares,
   ) sync* {
+    late final session = shareRequestSession();
     for (final share in shares) {
       try {
         yield rust.decryptPendingShare(
-          session: shareRequestSession(),
+          session: session,
           shareJson: jsonEncode(share),
         );
       } catch (e, s) {

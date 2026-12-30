@@ -900,12 +900,15 @@ class PersonService {
     await updatePerson(updatedPerson);
     await refreshPersonCache();
     if (hideFromMemories == true && !person.data.hideFromMemories) {
-      final currentUserEmail = Configuration.instance.getEmail();
+      final currentUserEmail = normalizeContactLinkEmail(
+        Configuration.instance.getEmail(),
+      );
       unawaited(
         memoriesCacheService.purgePersonFromMemoriesCache(
           id,
           isCurrentUser:
-              currentUserEmail != null && person.data.email == currentUserEmail,
+              currentUserEmail != null &&
+              normalizeContactLinkEmail(person.data.email) == currentUserEmail,
         ),
       );
     }

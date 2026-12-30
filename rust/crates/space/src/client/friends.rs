@@ -1,6 +1,11 @@
+use std::collections::HashSet;
+
 use super::{AccountSpaceCtx, retain_content_error};
 use crate::error::{Error, Result};
-use crate::models::{SpaceActor, SpaceFriend, SpaceFriendRequest, SpaceSentFriendRequest};
+use crate::models::{
+    SpaceActor, SpaceFriend, SpaceFriendRequest, SpaceFriendWithChat, SpacePeople,
+    SpaceSentFriendRequest,
+};
 use crate::transport::{
     AddFriendPayload, ConfirmFriendRequestPayload, FriendRelationshipResponse,
     FriendStatusResponse, FriendTargetPayload, RefreshFriendSharesRequest, ShareUpdatePayload,
@@ -23,7 +28,7 @@ fn map_friend_mutation_error(error: http::Error) -> Error {
 }
 
 impl AccountSpaceCtx {
-    async fn request_friend_with_target(
+    pub async fn request_friend_with_target(
         &self,
         requester_space_id: &str,
         target: &SpaceLookupResponse,
@@ -59,7 +64,7 @@ impl AccountSpaceCtx {
             .map_err(map_friend_mutation_error)?
             .json()
             .await?;
-        if response.status == "friend" {
+        if response.is_friend() {
             self.clear_friend_share_cache()?;
         }
         Ok(response)
@@ -194,6 +199,37 @@ impl AccountSpaceCtx {
             .error_for_status()?;
         self.clear_friend_share_cache()?;
         Ok(())
+    }
+
+    pub async fn list_people(&self, space_id: &str) -> Result<SpacePeople> {
+        let (mut conversations, requests, sent) = futures_util::try_join!(
+            self.list_conversations(space_id),
+            self.list_friend_requests(space_id),
+            self.list_sent_friend_requests(space_id),
+        )?;
+        let mut seen = HashSet::new();
+        let friends = conversations
+            .friends
+            .into_iter()
+            .filter(|friend| seen.insert(friend.friend.space_id.clone()))
+            .map(|friend| {
+                let chat = conversations.chat_summaries.remove(&friend.friend.space_id);
+                SpaceFriendWithChat { friend, chat }
+            })
+            .collect();
+        let requests = requests
+            .into_iter()
+            .filter(|request| seen.insert(request.requester.space_id.clone()))
+            .collect();
+        let sent = sent
+            .into_iter()
+            .filter(|request| seen.insert(request.target.space_id.clone()))
+            .collect();
+        Ok(SpacePeople {
+            friends,
+            requests,
+            sent,
+        })
     }
 
     pub async fn list_space_friends(&self, space_id: &str) -> Result<Vec<SpaceFriend>> {

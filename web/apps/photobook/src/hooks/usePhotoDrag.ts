@@ -139,6 +139,12 @@ export function usePhotoDrag(
         [],
     );
 
+    const handleSlotDragLeave = (slotId: string) => {
+        if (dragOverRef.current?.slotId !== slotId) return;
+        dragOverRef.current = null;
+        setDragOverInfo(null);
+    };
+
     const placePhoto = useCallback(
         (source: PhotoDragSource, pageId: string, slotId?: string) => {
             if (source.kind === "gallery")
@@ -243,10 +249,7 @@ export function usePhotoDrag(
                 (source.kind === "gallery" || source.pageId !== pageId) &&
                 page.slots.length === 1 &&
                 slot?.photoId &&
-                slot.x === 0 &&
-                slot.y === 0 &&
-                slot.width === 100 &&
-                slot.height === 100
+                page.margin === "edge-to-edge"
             ) {
                 setPendingDrop({ source, target: { pageId, slotId: slot.id } });
             } else if (slotId || availablePhotoSpaces(page, isFrontCover) > 0) {
@@ -293,6 +296,7 @@ export function usePhotoDrag(
         handleDragStart,
         handleGalleryDragStart,
         handleSlotDragOver,
+        handleSlotDragLeave,
         handleDrop,
         handlePageDragOver,
         awaitingDropChoice: !!pendingDrop,

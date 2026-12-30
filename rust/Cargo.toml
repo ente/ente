@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "apps/cli",
     "apps/ensu/src-tauri",
+    "apps/space",
     "bindings/frb/auth",
     "bindings/frb/lib",
     "bindings/frb/locker",
@@ -16,6 +17,7 @@ members = [
     "bindings/uniffi/ensu",
     "bindings/uniffi/log",
     "bindings/uniffi/notifications",
+    "bindings/uniffi/space",
     "bindings/wasm/auth",
     "bindings/wasm/cast",
     "bindings/wasm/ensu",
@@ -68,6 +70,7 @@ clap_complete = "4.6.11"
 dialoguer = { version = "0.12.0", default-features = false }
 dirs = "7.0.0"
 ente-accounts = { path = "crates/accounts" }
+ente-accounts-uniffi = { path = "bindings/uniffi/accounts" }
 ente-assets = { path = "crates/assets" }
 ente-auth = { path = "crates/auth" }
 ente-cast = { path = "crates/cast" }
@@ -91,6 +94,7 @@ ente-photobook = { path = "crates/photobook", default-features = false }
 ente-photos = { path = "crates/photos" }
 ente-photos-export = { path = "crates/photos-export" }
 ente-space = { path = "crates/space" }
+ente-space-native = { path = "apps/space" }
 ente-test-support = { path = "crates/test-support" }
 ente-uniffi-log = { path = "bindings/uniffi/log" }
 ente-vecdb = { path = "crates/vecdb" }
@@ -106,7 +110,7 @@ hex = "0.4.0"
 hkdf = "0.13.0"
 hmac = "0.13.0"
 icu_casemap = "2.2.0"
-image = "0.25.10"
+image = { version = "0.25.10", default-features = false }
 jpeg-encoder = "0.7.1"
 js-sys = "0.3.102"
 keyring = { version = "3.6.3", default-features = false }

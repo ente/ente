@@ -196,8 +196,9 @@ class UserService {
     if (profile != null) {
       await _preferences.setBool(kIsEmailMFAEnabled, profile.isEmailMFAEnabled);
     }
-    if (userDetails.email != _config.getEmail()) {
-      await setEmail(userDetails.email);
+    final serverEmail = userDetails.email.trim().toLowerCase();
+    if (serverEmail != _config.getEmail()) {
+      await setEmail(serverEmail);
     }
     return userDetails;
   }
@@ -322,8 +323,9 @@ class UserService {
   }
 
   Future<void> setEmail(String email) async {
-    await _config.setEmail(email);
-    emailValueNotifier.value = email;
+    final normalized = email.trim().toLowerCase();
+    await _config.setEmail(normalized);
+    emailValueNotifier.value = normalized;
   }
 
   Future<void> changeEmail(
@@ -331,25 +333,26 @@ class UserService {
     String email,
     String ott,
   ) async {
+    final normalizedEmail = email.trim().toLowerCase();
     final dialog = createProgressDialog(context, context.strings.pleaseWait);
     await dialog.show();
     try {
       final userID = _config.getUserID();
       await AccountSettings.instance.host.session().changeEmail(
-        email: email,
+        email: normalizedEmail,
         ott: ott,
       );
       if (_config.getUserID() != userID || _config.getToken() == null) {
         await dialog.hide();
         return;
       }
-      await setEmail(email);
+      await setEmail(normalizedEmail);
       await dialog.hide();
       Bus.instance.fire(UserDetailsChangedEvent());
       if (context.mounted) {
         showShortToast(
           context,
-          context.strings.emailChangedTo(newEmail: email),
+          context.strings.emailChangedTo(newEmail: normalizedEmail),
         );
         Navigator.of(context).popUntil((route) => route.isFirst);
       }

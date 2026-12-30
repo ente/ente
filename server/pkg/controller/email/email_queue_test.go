@@ -57,7 +57,6 @@ func TestSendOnboardingMails(t *testing.T) {
 		Streams:             map[ente.EmailType]string{ente.ProductMailsEmailType: "product-mails"},
 	}
 	job := &EmailNotificationController{
-		UserRepo:                sender.Users,
 		LockController:          &lock.LockController{TaskLockingRepo: &repo.TaskLockRepository{DB: db}, HostName: "test"},
 		NotificationHistoryRepo: history,
 		EmailQueue:              &repo.EmailQueueRepository{DB: db},
@@ -118,12 +117,6 @@ func TestSendOnboardingMails(t *testing.T) {
 	require.Len(t, transport.messages, 3)
 	require.Equal(t, SubscriptionUpgradedSubject, transport.messages[2].Subject)
 
-	oldHost := viper.GetString("smtp.host")
-	t.Cleanup(func() { viper.Set("smtp.host", oldHost) })
-	viper.Set("smtp.host", "")
-	_, err = db.Exec(`UPDATE subscriptions SET upgraded_at = $1 WHERE user_id = $2`, time.Now().UnixMicro()-7*onboardingDay-1, paidID)
-	require.NoError(t, err)
-
 	for _, tc := range []struct {
 		day           int64
 		subject, from string
@@ -145,7 +138,7 @@ func TestSendOnboardingMails(t *testing.T) {
 		require.Contains(t, msg.HTMLBody, "Unsubscribe")
 		if tc.day == 27 {
 			require.Equal(t, 2, strings.Count(msg.HTMLBody, "February 20, 1970"))
-			require.Contains(t, msg.HTMLBody, "this past billing period.")
+			require.Contains(t, msg.HTMLBody, "Thank you for being with us.")
 		}
 	}
 	job.EnqueueFirstPaymentMails(payment, now)
@@ -175,4 +168,29 @@ func TestSendOnboardingMails(t *testing.T) {
 	job.SendOnboardingMails(nextExpiry - 3*onboardingDay)
 	require.Len(t, transport.messages, 8)
 	require.Contains(t, transport.messages[7].HTMLBody, formatDate(nextExpiry))
+
+	for _, tc := range []struct {
+		period string
+		days   int64
+	}{
+		{"month", 30},
+		{"year", 365},
+	} {
+		t.Run(tc.period, func(t *testing.T) {
+			userID := testutil.InsertUser(t, db, testutil.UserFixture{Email: tc.period + "@example.test", CreationTime: 1})
+			expiry := now + tc.days*onboardingDay
+			testutil.InsertSubscription(t, db, testutil.SubscriptionFixture{UserID: userID, ProductID: "paid", Storage: 1, ExpiryTime: expiry})
+			_, err := db.Exec(`UPDATE subscriptions SET upgraded_at = $1 WHERE user_id = $2`, now, userID)
+			require.NoError(t, err)
+			_, err = db.Exec(`INSERT INTO email_subscriptions(user_id,email_type,subscribed) VALUES ($1,$2,true)`, userID, ente.ProductMailsEmailType)
+			require.NoError(t, err)
+			due := expiry - repo.RenewalLeadTime
+			require.NoError(t, job.EmailQueue.Add(userID, firstRenewalTemplateID, due))
+
+			before := len(transport.messages)
+			job.SendOnboardingMails(due)
+			require.Len(t, transport.messages, before+1)
+			require.Contains(t, transport.messages[before].HTMLBody, "Thank you for being with us this past "+tc.period+".")
+		})
+	}
 }

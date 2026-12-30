@@ -157,7 +157,7 @@ For an up-to-date guide of how to retrieve the encrypted authenticator tokens an
 ## Importing to Ente Authenticator (Method 1, method 2.1, method 4)
 
 1. Copy the TXT file to one of your devices with Ente Authenticator.
-2. Log in to your account (if you haven't already), or press "Use without backups".
+2. Log in to your account (if you haven't already), or press "Continue without an account".
 3. Open the navigation menu (hamburger button on the top left), then press "Data", then press "Import codes".
 4. Select the "Plain text" option.
 5. Select the TXT file that was made earlier.
@@ -167,7 +167,7 @@ For an up-to-date guide of how to retrieve the encrypted authenticator tokens an
 ## Importing to Ente Authenticator (Method 2)
 
 1. Copy the JSON file to one of your devices with Ente Authenticator.
-2. Log in to your account (if you haven't already), or press "Use without backups".
+2. Log in to your account (if you haven't already), or press "Continue without an account".
 3. Open the navigation menu (hamburger button on the top left), then press "Data", then press "Import codes".
 4. Select the "Bitwarden" option.
 5. Select the JSON file that was made earlier.
@@ -179,7 +179,7 @@ If this didn't work, refer to [**method 2.1**](#method-2-1-if-the-export-worked-
 ## Importing to Ente Authenticator (Method 3)
 
 1. Open Ente Authenticator on your phone
-2. Log in to your account (if you haven't already), or press "Use without backups".
+2. Log in to your account (if you haven't already), or press "Continue without an account".
 3. Click the add button in the bottom right of the app.
 4. Select "Scan a QR code" and scan the code from the browser.
 

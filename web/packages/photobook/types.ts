@@ -37,6 +37,8 @@ export interface PhotoSlot {
     spread?: { sourcePageId: string; side: "left" | "right" };
 }
 
+export type PageMargin = "standard" | "narrow" | "edge-to-edge";
+
 export interface BookPage {
     id: string;
     slots: PhotoSlot[];
@@ -44,5 +46,7 @@ export interface BookPage {
     topCaption: string;
     bottomCaption: string;
     centerText?: string;
+    coverTitle?: string;
     layoutVariant?: string;
+    margin?: PageMargin;
 }

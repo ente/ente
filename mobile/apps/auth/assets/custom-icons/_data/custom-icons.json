@@ -17,6 +17,10 @@
       "fill": true
     },
     {
+      "title": "3CX",
+      "slug": "3cx-light"
+    },
+    {
       "title": "Aadhaar",
       "slug": "aadhaar",
       "altNames": [
@@ -2590,6 +2594,13 @@
         "redotpay.com"
       ]
     },
+	{
+      "title": "Register.it",
+      "slug": "register-it",
+	  "altNames": [
+        "RegisterIT"
+      ]
+    },
     {
       "title": "Registro br",
       "slug": "registro_br",
@@ -2739,6 +2750,13 @@
     },
     {
       "title": "SignWell",
+      "fill": true
+    },
+    {
+      "title": "SimpleFIN",
+      "altNames": [
+        "SimpleFIN Bridge"
+      ],
       "fill": true
     },
     {

@@ -15,7 +15,6 @@ import (
 	"github.com/ente/museum/space/controller"
 	"github.com/ente/museum/space/models"
 	"github.com/ente/museum/space/repo"
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,9 +37,7 @@ func TestNotificationsAPIIsRecipientScoped(t *testing.T) {
 	sessionToken := "notification-owner-session"
 	sessionHash := sha256.Sum256([]byte(sessionToken))
 	require.NoError(t, repos.Sessions.CreateBrowserSession(ctx, sessionHash[:], ownerID, "wrap-key", timeutil.NDaysFromNow(1)))
-	router := gin.New()
-	private := router.Group("", handlers.RequireSpaceBrowserSession())
-	Register(private, router.Group(""), handlers)
+	router := newTestSpaceRouter(handlers, repos)
 	serve := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set(controller.SpaceBrowserSessionTokenHeader, sessionToken)

@@ -217,7 +217,7 @@ test("back-cover logo ends 10 mm above the page edge", () => {
     assert.ok(Math.abs(layout.x + layout.width / 2 - 50) < epsilon);
 });
 
-test("adding and removing photos switches between centered text and captions", () => {
+test("saved captions return when the last photo is removed, for every margin", () => {
     const page = {
         ...makeBlankPage(),
         centerText: "Summer in the city",
@@ -228,20 +228,45 @@ test("adding and removing photos switches between centered text and captions", (
     assert.equal(centered.fontSize, coverTitleFontSize);
     assert.equal(centered.x + centered.width / 2, 50);
     assert.equal(centered.y + centered.height / 2, 50);
-    assert.equal(getCaptionLayout(page, "top", false, measure), null);
-    assert.equal(getCaptionLayout(page, "bottom", false, measure), null);
-
-    const withPhoto = { ...page, slots: applyVariant("1-moderate", ["photo"]) };
-    assert.equal(getCenterTextLayout(withPhoto, measure), null);
-    assert.ok(getCaptionLayout(withPhoto, "top", false, measure));
-    assert.ok(getCaptionLayout(withPhoto, "bottom", false, measure));
-    const emptied = {
-        ...withPhoto,
-        slots: withPhoto.slots.map((slot) => ({ ...slot, photoId: null })),
-    };
-    assert.deepEqual(getCenterTextLayout(emptied, measure), centered);
-    assert.equal(getCaptionLayout(emptied, "top", false, measure), null);
-    assert.equal(emptied.centerText, page.centerText);
+    for (const margin of ["standard", "narrow", "edge-to-edge"] as const) {
+        const withPhoto = {
+            ...page,
+            margin,
+            slots: applyVariant("1-moderate", ["photo"], margin),
+        };
+        assert.equal(getCenterTextLayout(withPhoto, measure), null);
+        for (const position of ["top", "bottom"] as const) {
+            assert.equal(
+                !!getCaptionLayout(withPhoto, position, false, measure),
+                margin === "standard",
+            );
+            const emptyCaption = getCaptionLayout(
+                page,
+                position,
+                false,
+                measure,
+            );
+            assert.ok(emptyCaption);
+            for (const slots of [
+                [],
+                withPhoto.slots.map((slot) => ({ ...slot, photoId: null })),
+            ]) {
+                const emptied = { ...withPhoto, slots };
+                assert.deepEqual(
+                    getCaptionLayout(emptied, position, false, measure),
+                    emptyCaption,
+                );
+                assert.deepEqual(
+                    getCenterTextLayout(emptied, measure),
+                    centered,
+                );
+            }
+            assert.equal(
+                getCaptionLayout(makeBlankPage(), position, false, measure),
+                null,
+            );
+        }
+    }
 });
 
 test("page text wraps at a fixed column width without shrinking ordinary paragraphs", () => {

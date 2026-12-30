@@ -13,7 +13,7 @@ dependencies:
   camera: 0.12.1
   collection: 1.19.1
   cupertino_ui: 1.1.8
-  dio: 5.11.1
+  dio: 5.12.0
   dots_indicator: 5.0.0
   dotted_border: 3.1.0
   ente_account_settings:

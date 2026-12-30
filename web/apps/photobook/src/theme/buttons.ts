@@ -22,6 +22,15 @@ export const editorButtonSx = {
     "& .MuiButton-startIcon": { ml: 0, mr: "6px" },
 } as const;
 
+export const headerLinkSx = {
+    color: toolbarColors.text,
+    fontSize: 13,
+    lineHeight: "20px",
+    textUnderlineOffset: "3px",
+    "&:hover": { color: toolbarColors.text },
+    "&:focus-visible": { outline: "2px solid currentColor", outlineOffset: 2 },
+} as const;
+
 export const headerButtonSx = {
     ...editorButtonSx,
     flexShrink: 0,

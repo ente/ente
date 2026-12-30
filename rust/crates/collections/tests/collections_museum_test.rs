@@ -50,6 +50,7 @@ async fn collection_share_requests(museum: &Museum) -> TestResult {
     let accept_future = Accept {
         auto_accept_future: true,
     };
+    let mut cursor = 0;
     for (name, decision, expected) in [
         ("Accept once", Some(accept_once), "ACCEPTED"),
         ("Decline", Some(Decline), "DECLINED"),
@@ -69,6 +70,14 @@ async fn collection_share_requests(museum: &Museum) -> TestResult {
         };
         if let Some(decision) = decision {
             assert_eq!(status()?, "PENDING", "{name}");
+            let pending = client::diff(&recipient, cursor).await?;
+            cursor = pending.cursor;
+            assert!(
+                !pending
+                    .collections
+                    .iter()
+                    .any(|c| c.id == id && !c.is_deleted())
+            );
             let page: Value = recipient
                 .api
                 .get("/collections/v2")
@@ -96,6 +105,26 @@ async fn collection_share_requests(museum: &Museum) -> TestResult {
                 .await?;
         }
         assert_eq!(status()?, expected, "{name}");
+
+        let page = client::diff(&recipient, cursor).await?;
+        cursor = page.cursor;
+        let shared = page
+            .collections
+            .iter()
+            .find(|c| c.id == id && !c.is_deleted());
+        if decision == Some(Decline) {
+            assert!(shared.is_none());
+            assert!(matches!(
+                client::files_diff(&recipient, id, 0).await,
+                Err(Error::Http(error)) if error.status_code() == Some(404)
+            ));
+        } else {
+            let album = shared.ok_or("accepted album missing from recipient sync")?;
+            let opened_key = album.open_key(&recipient)?;
+            assert_eq!(opened_key, key);
+            assert_eq!(album.open_name_bytes(&opened_key)?, name.as_bytes());
+            client::files_diff(&recipient, id, 0).await?;
+        }
     }
     Ok(())
 }

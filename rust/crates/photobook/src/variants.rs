@@ -1,6 +1,23 @@
 use std::sync::LazyLock;
 
-use crate::format::{COVER_INSET, H_GAP, MARGIN, V_GAP};
+use crate::format::{COVER_INSET, H_GAP, MARGIN, SAFE_MARGIN, V_GAP};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Margin {
+    Standard,
+    Narrow,
+    EdgeToEdge,
+}
+
+impl Margin {
+    fn inset(self) -> f64 {
+        match self {
+            Self::Standard => MARGIN,
+            Self::Narrow => SAFE_MARGIN,
+            Self::EdgeToEdge => 0.0,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
@@ -11,6 +28,23 @@ pub struct Frame {
 }
 
 impl Frame {
+    pub fn with_margin(self, from: Margin, to: Margin) -> Self {
+        if from == to {
+            return self;
+        }
+        let base = from.inset();
+        let inset = to.inset();
+        let scale = |gap| (100.0 - 2.0 * inset + gap) / (100.0 - 2.0 * base + gap);
+        let sx = scale(H_GAP);
+        let sy = scale(V_GAP);
+        Self {
+            x: inset + (self.x - base) * sx,
+            y: inset + (self.y - base) * sy,
+            width: (self.width + H_GAP) * sx - H_GAP,
+            height: (self.height + V_GAP) * sy - V_GAP,
+        }
+    }
+
     const fn inset(margin: f64) -> Self {
         let size = 100.0 - 2.0 * margin;
         Self {
@@ -169,6 +203,16 @@ pub struct Variant {
 }
 
 impl Variant {
+    pub fn frames_with_margin(&self, margin: Margin) -> Vec<Frame> {
+        if self.frames.len() == 1 && margin != Margin::Standard {
+            return vec![Frame::inset(margin.inset())];
+        }
+        self.frames
+            .iter()
+            .map(|f| f.with_margin(Margin::Standard, margin))
+            .collect()
+    }
+
     fn new(key: &'static str, frames: Vec<Frame>) -> Self {
         Self {
             key,

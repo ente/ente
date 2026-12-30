@@ -1,6 +1,6 @@
 {{define "content"}}
 <p style="{{template "bodyTextStyle"}}; padding-top: 18px">Hi there,</p>
-<p style="{{template "bodyTextStyle"}}">Your Ente plan renews on <strong>{{.RenewalDate}}</strong>. Thank you for being with us this past {{.BillingPeriod}}. Your support keeps Ente independent and private.</p>
+<p style="{{template "bodyTextStyle"}}">Your Ente plan renews on <strong>{{.RenewalDate}}</strong>. Thank you for being with us{{with .BillingPeriod}} this past {{.}}{{end}}. Your support keeps Ente independent and private.</p>
 <p style="{{template "bodyTextStyle"}}"><strong>If auto-renewal is on</strong></p>
 <p style="{{template "bodyTextStyle"}}">You don't need to do anything. Your photos keep backing up, and everyone on your family plan keeps their storage.</p>
 <p style="{{template "bodyTextStyle"}}"><strong>If you've turned it off</strong></p>

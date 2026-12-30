@@ -55,8 +55,12 @@ include(":fonts")
 
 project(":fonts").projectDir = file("packages/fonts")
 
-include(":keychain", ":photos-lab")
+include(":keychain", ":photos-lab", ":space", ":widgets")
 
 project(":keychain").projectDir = file("packages/keychain")
 
 project(":photos-lab").projectDir = file("apps/photos-lab")
+
+project(":space").projectDir = file("apps/space")
+
+project(":widgets").projectDir = file("packages/widgets")

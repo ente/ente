@@ -1,0 +1,1 @@
+- Fixed an error when tapping Done while renaming a location.

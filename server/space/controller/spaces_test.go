@@ -23,9 +23,7 @@ func TestGetProfileReturnsHistoricalVersion(t *testing.T) {
 	rotated, err := testRotateKey(ctx, repos, aliceID, space.SpaceID, space.CurrentVersion, "alice-space-key-v2", "wrapped-prev-key", "alice-profile-v2")
 	require.NoError(t, err)
 	require.Equal(t, 2, rotated.CurrentVersion)
-	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-token", "127.0.0.1", "space-test"))
-	ginCtx := newPublicSpaceContext()
-	ginCtx.Request.Header.Set("X-Auth-Token", "alice-token")
+	ginCtx := newSpaceViewerContext(t, userAuthRepo, aliceID)
 	version := 1
 
 	resp, err := module.Spaces.GetProfile(ginCtx, models.GetSpaceProfileRequest{
@@ -52,9 +50,7 @@ func TestGetProfileIncludesFriendsCount(t *testing.T) {
 	bobSpace, err := testCreateSpace(ctx, repos, bobID, "bob_friends", "bob-space-key", "bob-friends-public", "bob-friends-secret", "bob-friends-secret-nonce", "bob-profile")
 	require.NoError(t, err)
 	require.NoError(t, testAddFriend(ctx, repos, aliceID, aliceSpace.SpaceID, bobSpace.SpaceID, "bob-share-key", bobSpace.CurrentVersion, "alice-share-key", aliceSpace.CurrentVersion))
-	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-friends-token", "127.0.0.1", "space-test"))
-	ginCtx := newPublicSpaceContext()
-	ginCtx.Request.Header.Set("X-Auth-Token", "alice-friends-token")
+	ginCtx := newSpaceViewerContext(t, userAuthRepo, aliceID)
 
 	resp, err := module.Spaces.GetProfile(ginCtx, models.GetSpaceProfileRequest{
 		SpaceID: aliceSpace.SpaceID,
@@ -246,9 +242,7 @@ func TestGetProfileRejectsInvalidVersion(t *testing.T) {
 	aliceID := insertSpaceControllerUser(t, repos, "alice@example.com", "alice-public")
 	space, err := testCreateSpace(ctx, repos, aliceID, "alice", "alice-space-key", "alice-public", "alice-secret", "alice-secret-nonce", "alice-profile")
 	require.NoError(t, err)
-	require.NoError(t, userAuthRepo.AddToken(aliceID, ente.Photos, "alice-token", "127.0.0.1", "space-test"))
-	ginCtx := newPublicSpaceContext()
-	ginCtx.Request.Header.Set("X-Auth-Token", "alice-token")
+	ginCtx := newSpaceViewerContext(t, userAuthRepo, aliceID)
 	version := 0
 
 	resp, err := module.Spaces.GetProfile(ginCtx, models.GetSpaceProfileRequest{

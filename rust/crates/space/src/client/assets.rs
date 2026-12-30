@@ -1,7 +1,8 @@
 use super::{
     AccountSpaceCtx, PostPhotoAssetOptions, UPLOAD_PURPOSE_AVATAR, UPLOAD_PURPOSE_COVER,
     encrypt_post_object_metadata, ensure_space_upload_size, ensure_supported_photo_bytes,
-    ensure_supported_photo_media_type, map_account_error, profile_object_id_from_key,
+    ensure_supported_photo_media_type, ensure_supported_video, map_account_error,
+    profile_object_id_from_key,
 };
 use crate::crypto::{content_md5_base64, encrypt_asset_payload};
 use crate::error::{Error, Result};
@@ -25,16 +26,7 @@ impl AccountSpaceCtx {
         height: i32,
         duration_ms: u32,
     ) -> Result<PostObjectPayload> {
-        if plaintext.len() < 12
-            || &plaintext[4..8] != b"ftyp"
-            || width <= 0
-            || height <= 0
-            || !(1..=20_000).contains(&duration_ms)
-        {
-            return Err(Error::InvalidInput(
-                "Videos must be MP4 and at most 20 seconds".into(),
-            ));
-        }
+        ensure_supported_video(plaintext, plaintext.len(), width, height, duration_ms)?;
         let mut object = self
             .upload_post_asset(space_id, post_key, plaintext, None)
             .await?;
@@ -139,8 +131,16 @@ impl AccountSpaceCtx {
                 .error_for_status()?;
             Ok(())
         })
-        .await?;
-        Ok(())
+        .await
+        .map_err(Error::AssetHost)
+    }
+
+    async fn download(&self, url: &str) -> Result<Vec<u8>> {
+        let bytes = async {
+            let response = self.api().http().get(url).send().await?;
+            response.error_for_status()?.bytes().await
+        };
+        bytes.await.map_err(Error::AssetHost)
     }
 
     pub async fn upload_post_asset(
@@ -278,23 +278,11 @@ impl AccountSpaceCtx {
         let space_key = self
             .resolve_space_key_for_version_for_viewer(space_id, viewer_space_id, Some(key_version))
             .await?
-            .ok_or_else(|| {
-                Error::InvalidInput(format!(
-                    "no space key available for {space_id} version {key_version}"
-                ))
-            })?;
+            .ok_or(Error::NotShared)?;
         let download = self
             .get_profile_asset_url(space_id, viewer_space_id, asset_type, object_id)
             .await?;
-        let encrypted = self
-            .api()
-            .http()
-            .get(&download.url)
-            .send()
-            .await?
-            .error_for_status()?
-            .bytes()
-            .await?;
+        let encrypted = self.download(&download.url).await?;
         crate::crypto::decrypt_asset_payload(&space_key, &encrypted)
     }
 
@@ -329,15 +317,7 @@ impl AccountSpaceCtx {
         let download = self
             .get_asset_url(space_id, viewer_space_id, object_key)
             .await?;
-        Ok(self
-            .api()
-            .http()
-            .get(&download.url)
-            .send()
-            .await?
-            .error_for_status()?
-            .bytes()
-            .await?)
+        self.download(&download.url).await
     }
 
     pub async fn download_decrypted_asset(

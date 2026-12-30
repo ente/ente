@@ -39,11 +39,22 @@ func scanSpaceDripCandidates(rows *sql.Rows) ([]SpaceDripCandidate, error) {
 
 func (r *DripsRepository) ListProfileMissingCandidates(ctx context.Context, now int64, threshold int64, excludeTemplateIDs []string, limit int) ([]SpaceDripCandidate, error) {
 	rows, err := r.DB.QueryContext(ctx, `
+		WITH sessions AS (
+			SELECT user_id, created_at
+			FROM space_browser_sessions
+			WHERE expires_at > $2
+
+			UNION ALL
+
+			SELECT user_id, creation_time
+			FROM tokens
+			WHERE app = 'space' AND NOT is_deleted
+			  AND last_used_at >= $2 - (365::BIGINT * 24 * 60 * 60 * 1000 * 1000)
+		)
 		SELECT s.user_id
-		FROM space_browser_sessions s
+		FROM sessions s
 		JOIN users u ON u.user_id = s.user_id AND u.encrypted_email IS NOT NULL
 		WHERE s.created_at <= $1
-		  AND s.expires_at > $2
 		  AND NOT EXISTS (
 		      SELECT 1
 		      FROM spaces owned

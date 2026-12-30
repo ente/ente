@@ -650,7 +650,9 @@ class _AlbumsTabState extends State<AlbumsTab>
     return ValueListenableBuilder(
       valueListenable: CollectionsService.instance.pendingShareRequests,
       builder: (context, requests, _) {
-        if (requests.isEmpty) return const SizedBox.shrink();
+        if (!flagService.shareRequests || requests.isEmpty) {
+          return const SizedBox.shrink();
+        }
         return Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: Spacing.lg,
@@ -661,12 +663,15 @@ class _AlbumsTabState extends State<AlbumsTab>
             subtitle: strings.reviewInFeed,
             icon: HugeIcons.strokeRoundedUserAdd01,
             showChevron: true,
-            onTap: () => Bus.instance.fire(
-              TabChangedEvent(
-                feedTabIndex,
-                TabChangedEventSource.collectionsPage,
-              ),
-            ),
+            onTap: () {
+              widget.selectedAlbums?.clearAll();
+              Bus.instance.fire(
+                TabChangedEvent(
+                  feedTabIndex,
+                  TabChangedEventSource.collectionsPage,
+                ),
+              );
+            },
           ),
         );
       },
@@ -1152,8 +1157,7 @@ class _AlbumsTabState extends State<AlbumsTab>
                           physics: const BouncingScrollPhysics(),
                           slivers: [
                             if (_effectiveFilter == _AlbumsFilter.received &&
-                                !_isSearchActive &&
-                                flagService.shareRequests)
+                                !_isSearchActive)
                               SliverToBoxAdapter(
                                 child: _buildShareRequestsMenuItem(strings),
                               ),

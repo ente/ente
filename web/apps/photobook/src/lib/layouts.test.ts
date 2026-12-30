@@ -104,6 +104,36 @@ test("extra padding is an optional front-cover layout", () => {
     assert.equal(inset.right, inset.bottom);
 });
 
+test("smaller margins expand the layout to the page edges and preserve the gaps between photos", () => {
+    for (const [mode, mm] of [
+        ["narrow", 10],
+        ["edge-to-edge", 0],
+    ] as const) {
+        const inset = (mm / 210) * 100;
+        for (const count of [1, 2, 3, 4]) {
+            for (const variant of getVariantsForCount(count)) {
+                for (const key of [
+                    variant.key,
+                    getMirrorVariant(variant.key),
+                ]) {
+                    if (!key) continue;
+                    assertSameBounds(bounds(getVariantPreview(key, mode)), {
+                        left: inset,
+                        top: inset,
+                        right: 100 - inset,
+                        bottom: 100 - inset,
+                    });
+                }
+            }
+        }
+        const [first, right, below] = getVariantPreview("4-grid", mode);
+        const horizontalGap = right!.x - (first!.x + first!.width);
+        const verticalGap = below!.y - (first!.y + first!.height);
+        assert.ok(Math.abs(horizontalGap - format.hGap) < 1e-8);
+        assert.ok(Math.abs(verticalGap - format.vGap) < 1e-8);
+    }
+});
+
 test("four-photo staggered layouts are selectable, retain every photo, and never overlap", () => {
     const primary = "4-staggered";
     const mirror = "4-staggered-reverse";

@@ -44,12 +44,11 @@ func (a authDeps) resolveViewer(c *gin.Context, rawViewerSpaceID string) (*viewe
 	viewerSpaceID := strings.TrimSpace(rawViewerSpaceID)
 	token := auth.GetToken(c)
 	if token != "" && a.UserAuthRepo != nil {
-		app := auth.GetApp(c)
-		if app != ente.Photos {
+		if auth.GetApp(c) != ente.Space {
 			return nil, ente.ErrPermissionDenied
 		}
 		tokenHash := auth.HashToken(token)
-		userID, expired, err := a.UserAuthRepo.GetUserIDWithTokenHash(tokenHash[:], app)
+		userID, expired, err := a.UserAuthRepo.GetUserIDWithTokenHash(tokenHash[:], ente.Space)
 		if err == nil && !expired && userID > 0 {
 			viewer := &viewerAuth{UserID: userID}
 			if viewerSpaceID != "" {

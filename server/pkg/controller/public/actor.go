@@ -22,20 +22,7 @@ func resolvePublicActor(c *gin.Context, userAuthRepo *repo.UserAuthRepository, j
 		return actor, nil
 	}
 	if token := auth.GetToken(c); token != "" {
-		app := auth.GetApp(c)
-		tokenHash := auth.HashToken(token)
-		userID, expired, err := userAuthRepo.GetUserIDWithTokenHash(tokenHash[:], app)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return socialcontroller.Actor{}, ente.ErrAuthenticationRequired
-			}
-			return socialcontroller.Actor{}, stacktrace.Propagate(err, "")
-		}
-		if expired {
-			return socialcontroller.Actor{}, ente.ErrAuthenticationRequired
-		}
-		return socialcontroller.Actor{UserID: &userID}, nil
-
+		return resolveAccountActor(c, userAuthRepo, token)
 	}
 
 	anonID, anonToken := extractAnonIdentity(c, bodyAnonID, bodyAnonToken)
@@ -57,6 +44,25 @@ func resolvePublicActor(c *gin.Context, userAuthRepo *repo.UserAuthRepository, j
 		return socialcontroller.Actor{}, err
 	}
 	return actor, nil
+}
+
+func resolveAccountActor(c *gin.Context, userAuthRepo *repo.UserAuthRepository, token string) (socialcontroller.Actor, error) {
+	app := auth.GetApp(c)
+	if !app.IsValidForCollection() {
+		return socialcontroller.Actor{}, ente.ErrPermissionDenied
+	}
+	tokenHash := auth.HashToken(token)
+	userID, expired, err := userAuthRepo.GetUserIDWithTokenHash(tokenHash[:], app)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return socialcontroller.Actor{}, ente.ErrAuthenticationRequired
+		}
+		return socialcontroller.Actor{}, stacktrace.Propagate(err, "")
+	}
+	if expired {
+		return socialcontroller.Actor{}, ente.ErrAuthenticationRequired
+	}
+	return socialcontroller.Actor{UserID: &userID}, nil
 }
 
 func extractAnonIdentity(c *gin.Context, bodyAnonID *string, bodyAnonToken string) (*string, string) {
