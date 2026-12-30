@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:math" as math;
 
 import "package:ente_components/ente_components.dart";
@@ -8,6 +9,7 @@ import "package:photos/ente_theme_data.dart";
 import "package:photos/models/file/extensions/file_props.dart";
 import "package:photos/models/file/file.dart";
 import "package:photos/models/file/file_type.dart";
+import "package:photos/service_locator.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_gallery_tile_badge.dart";
@@ -15,12 +17,13 @@ import "package:photos/ui/map/map_live_photo_preview.dart";
 import "package:photos/ui/viewer/file/hero_image.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
 
+const _compactGap = 6.0;
+const _compactBead = 3.0;
+const _focusedGap = 9.0;
+
 class PhotoMapMarker extends StatelessWidget {
   static const heroTagPrefix = "map_pin_";
   static const _compactSide = 46.0;
-  static const _compactGap = 6.0;
-  static const _compactBead = 3.0;
-  static const _focusedGap = 9.0;
   static const markerSize = Size(174, 148 + _focusedGap);
   static const compactBounds = Rect.fromLTRB(
     -_compactSide / 2,
@@ -67,17 +70,22 @@ class PhotoMapMarker extends StatelessWidget {
     return _buildPin(context, file.duration);
   }
 
-  Widget _buildPin(BuildContext context, int? seconds) {
-    final theme = Theme.of(context).colorScheme.enteTheme;
-    final colors = theme.colorScheme;
-    final dark = EnteTheme.isDark(context);
-    final frame = dark
-        ? Color.alphaBlend(colors.strokeFainter, colors.backgroundElevated2)
-        : colors.backgroundElevated;
+  Widget _buildPin(
+    BuildContext context,
+    int? seconds, [
+    ValueChanged<int?>? onDuration,
+  ]) {
+    final scheme = Theme.of(context).colorScheme;
     final callback = onTap;
     final name = file.mapDisplayName;
     final video = count == 1 && file.fileType == FileType.video;
     final trashPreview = preview && file.isTrash;
+    final hasBottomLabel =
+        preview &&
+        video &&
+        !trashPreview &&
+        (file.debugCaption != null ||
+            (file.localID != null && localSettings.showLocalIDOverThumbnails));
     final time = video && seconds != null && seconds > 0
         ? secondsToDuration(seconds)
         : null;
@@ -91,6 +99,9 @@ class PhotoMapMarker extends StatelessWidget {
       file,
       rawThumbnail: !preview,
       shouldShowVideoOverlayIcon: false,
+      onLocalVideoDuration: onDuration,
+      onThumbnailLoaded: onDuration == null ? null : (_) => onDuration(null),
+      onLoadFailed: onDuration == null ? null : () => onDuration(null),
     );
     final image = callback == null
         ? thumbnail
@@ -104,8 +115,6 @@ class PhotoMapMarker extends StatelessWidget {
           );
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final duration = disableAnimations ? Duration.zero : Motion.standard;
-    final edge = dark ? colors.strokeMuted : colors.strokeFaint;
-    final accent = dark ? colors.primary400 : colors.greenDark;
     final content = <Widget>[
       image,
       if (focused &&
@@ -132,37 +141,39 @@ class PhotoMapMarker extends StatelessWidget {
             : focus == 0
             ? compact
             : Size.lerp(compact, _focusedSize(context), focus)!;
-        final radius = preview
-            ? 14.0
-            : Radii.md + (Radii.button - Radii.md) * focus;
+        final frame = _PinFrame(scheme, focus, preview: preview);
         final rim = preview ? 2.25 : 2 + focus;
-        final gap = preview
-            ? 7.5
-            : _compactGap + (_focusedGap - _compactGap) * focus;
-        final bead = preview ? 4.0 : _compactBead + 2 * focus;
         final card = Container(
           width: size.width,
           height: size.height,
-          margin: EdgeInsets.only(bottom: gap + bead),
+          margin: EdgeInsets.only(bottom: frame.gap + frame.bead),
           padding: EdgeInsets.all(rim),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius - rim),
+            borderRadius: BorderRadius.circular(frame.corner - rim),
             child: Stack(
               fit: StackFit.expand,
               children: [
                 ...content,
                 if (video && !trashPreview)
-                  _VideoDuration(time: time, focus: focus, preview: preview),
+                  ExcludeSemantics(
+                    child: _VideoDuration(
+                      time: time,
+                      focus: focus,
+                      preview: preview,
+                    ),
+                  ),
               ],
             ),
           ),
         );
         return Padding(
-          padding: EdgeInsets.only(bottom: size.height + gap - bead),
+          padding: EdgeInsets.only(
+            bottom: size.height + frame.gap - frame.bead,
+          ),
           child: Semantics(
             button: callback != null,
             selected: preview ? null : focused,
-            excludeSemantics: !trashPreview,
+            excludeSemantics: !preview,
             label: label,
             onTap: callback == null ? null : () => callback(context),
             child: GestureDetector(
@@ -170,16 +181,13 @@ class PhotoMapMarker extends StatelessWidget {
               excludeFromSemantics: true,
               onTap: callback == null ? null : () => callback(context),
               child: CustomPaint(
-                painter: _PinFrame(
-                  frame: frame,
-                  edge: edge,
-                  dot: preview ? accent : Color.lerp(frame, accent, focus)!,
-                  shadows: theme.shadowMenu,
-                  corner: radius,
-                  bead: bead,
-                  gap: gap,
-                ),
-                child: card,
+                painter: frame,
+                child: hasBottomLabel
+                    ? MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: file.debugCaption == null ? 1.25 : 1,
+                        child: card,
+                      )
+                    : card,
               ),
             ),
           ),
@@ -249,37 +257,48 @@ class _LocalVideoPin extends StatefulWidget {
 }
 
 class _LocalVideoPinState extends State<_LocalVideoPin> {
-  late final _asset = widget.pin.file.getAsset;
+  final _thumbnail = Completer<int?>();
+  late final _duration = _thumbnail.future.then((seconds) async {
+    if (seconds != null || !mounted) return seconds;
+    return (await widget.pin.file.getAsset)?.duration;
+  });
+
+  void _resolve(int? seconds) {
+    if (!_thumbnail.isCompleted) _thumbnail.complete(seconds);
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
-    future: widget.pin.count == 1 ? _asset : null,
+    future: widget.pin.count == 1 ? _duration : null,
     builder: (context, snapshot) =>
-        widget.pin._buildPin(context, snapshot.data?.duration),
+        widget.pin._buildPin(context, snapshot.data, _resolve),
   );
 }
 
 class _PinFrame extends CustomPainter {
-  const _PinFrame({
-    required this.frame,
-    required this.edge,
-    required this.dot,
-    required this.shadows,
-    required this.corner,
-    required this.bead,
-    required this.gap,
-  });
+  const _PinFrame(this.scheme, this.focus, {required this.preview});
 
-  final Color frame;
-  final Color edge;
-  final Color dot;
-  final List<BoxShadow> shadows;
-  final double corner;
-  final double bead;
-  final double gap;
+  final ColorScheme scheme;
+  final double focus;
+  final bool preview;
+
+  double get corner =>
+      preview ? 14 : Radii.md + (Radii.button - Radii.md) * focus;
+  double get bead => preview ? 4 : _compactBead + 2 * focus;
+  double get gap =>
+      preview ? 7.5 : _compactGap + (_focusedGap - _compactGap) * focus;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final theme = scheme.enteTheme;
+    final colors = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final frame = dark
+        ? Color.alphaBlend(colors.strokeFainter, colors.backgroundElevated2)
+        : colors.backgroundElevated;
+    final edge = dark ? colors.strokeMuted : colors.strokeFaint;
+    final accent = dark ? colors.primary400 : colors.greenDark;
+    final dot = preview ? accent : Color.lerp(frame, accent, focus)!;
     final x = size.width / 2;
     final top = bead - size.height;
     final radius = Radius.circular(corner);
@@ -308,7 +327,7 @@ class _PinFrame extends CustomPainter {
       ..lineTo(-x, top + corner)
       ..arcToPoint(Offset(-x + corner, top), radius: radius)
       ..close();
-    for (final shadow in shadows) {
+    for (final shadow in theme.shadowMenu) {
       canvas.drawPath(path.shift(shadow.offset), shadow.toPaint());
     }
     final paint = Paint()..color = frame;
@@ -325,13 +344,9 @@ class _PinFrame extends CustomPainter {
 
   @override
   bool shouldRepaint(_PinFrame oldDelegate) =>
-      frame != oldDelegate.frame ||
-      edge != oldDelegate.edge ||
-      dot != oldDelegate.dot ||
-      shadows != oldDelegate.shadows ||
-      corner != oldDelegate.corner ||
-      bead != oldDelegate.bead ||
-      gap != oldDelegate.gap;
+      scheme != oldDelegate.scheme ||
+      focus != oldDelegate.focus ||
+      preview != oldDelegate.preview;
 }
 
 class _VideoDuration extends StatelessWidget {
@@ -355,13 +370,13 @@ class _VideoDuration extends StatelessWidget {
           ? const EdgeInsets.fromLTRB(Spacing.xl, 3, 3, 3)
           : EdgeInsets.all(3 + (Spacing.sm - 3) * focus),
       child: Align(
-        alignment: Alignment.bottomRight,
+        alignment: preview ? Alignment.topRight : Alignment.bottomRight,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Container(
             padding: EdgeInsets.symmetric(
               horizontal: Spacing.xs + 2 * focus,
-              vertical: 2,
+              vertical: preview ? 1 : 2,
             ),
             decoration: BoxDecoration(
               color: colors.specialScrim.withValues(alpha: 0.56),

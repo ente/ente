@@ -176,6 +176,7 @@ Future<Uint8List?> getThumbnailFromLocal(
   EnteFile file, {
   int size = thumbnailSmallSize,
   int quality = thumbnailQuality,
+  void Function(int)? onVideoDuration,
 }) async {
   final lruCachedThumbnail = ThumbnailInMemoryLruCache.get(file, size);
   if (lruCachedThumbnail != null) {
@@ -201,18 +202,22 @@ Future<Uint8List?> getThumbnailFromLocal(
       return data;
     });
   } else {
-    return file.getAsset.then((asset) async {
-      // asset.exists may return false for files in the android device trash
-      if (asset == null || !(await asset.exists || file.isDeviceTrash)) {
-        return null;
-      }
-      return asset
-          .thumbnailDataWithSize(ThumbnailSize(size, size), quality: quality)
-          .then((data) {
-            ThumbnailInMemoryLruCache.put(file, data, size);
-            return data;
-          });
-    });
+    AssetEntity? asset;
+    try {
+      asset = await file.getAsset;
+    } finally {
+      onVideoDuration?.call(asset?.duration ?? 0);
+    }
+    // asset.exists may return false for files in the android device trash
+    if (asset == null || !(await asset.exists || file.isDeviceTrash)) {
+      return null;
+    }
+    final data = await asset.thumbnailDataWithSize(
+      ThumbnailSize(size, size),
+      quality: quality,
+    );
+    ThumbnailInMemoryLruCache.put(file, data, size);
+    return data;
   }
 }
 

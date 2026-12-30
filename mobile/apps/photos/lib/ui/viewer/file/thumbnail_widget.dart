@@ -54,6 +54,7 @@ class ThumbnailWidget extends StatefulWidget {
   final bool shouldShowVideoOverlayIcon;
   final VoidCallback? onLoadFailed;
   final ValueChanged<ImageProvider>? onThumbnailLoaded;
+  final ValueChanged<int?>? onLocalVideoDuration;
 
   ThumbnailWidget(
     this.file, {
@@ -78,6 +79,7 @@ class ThumbnailWidget extends StatefulWidget {
     this.shouldShowVideoOverlayIcon = true,
     this.onLoadFailed,
     this.onThumbnailLoaded,
+    this.onLocalVideoDuration,
   }) : super(key: key ?? Key(file.tag));
 
   @override
@@ -360,6 +362,7 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
     return _loadWithRetry()
         .then((thumbData) async {
           if (thumbData == null) {
+            if (mounted) widget.onLocalVideoDuration?.call(null);
             if (widget.file.isUploaded) {
               _logger.info("Removing localID reference for " + widget.file.tag);
               if (widget.file.isTrash) {
@@ -489,7 +492,11 @@ class _ThumbnailWidgetState extends State<ThumbnailWidget> {
 
     return relevantTaskQueue.runTask(
       _localThumbnailQueueTaskId!,
-      () => getThumbnailFromLocal(widget.file, size: widget.thumbnailSize),
+      () => getThumbnailFromLocal(
+        widget.file,
+        size: widget.thumbnailSize,
+        onVideoDuration: widget.onLocalVideoDuration,
+      ),
     );
   }
 
