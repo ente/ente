@@ -9,8 +9,8 @@ case "$crate" in
         out_dir=space-rust
         ;;
     notifications)
-        package=ente-notification-uniffi
-        lib=libente_notification_uniffi.a
+        package=ente-space-notifications-uniffi
+        lib=libspace_notifications.a
         out_dir=space-notification-rust
         ;;
     *)

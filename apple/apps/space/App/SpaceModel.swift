@@ -473,31 +473,26 @@ final class SpaceModel {
         pendingPush = tap
     }
 
-    func refreshForPush(_ event: SpacePushEvent) {
+    func refreshForPush(_ event: PushEvent) {
         guard login != nil else { return }
         Task {
-            switch event.kind {
-            case SpacePushConstants.kindMessageSent,
-                SpacePushConstants.kindPostReplied,
-                SpacePushConstants.kindMessageLiked:
+            switch event.refresh {
+            case .messages:
                 try? await reload(.people)
                 try? await reload(.messages(event.actorSpaceId))
-            case SpacePushConstants.kindPostLiked:
+            case .post:
                 if let postID = event.postId, let authorID = event.postSpaceId {
                     _ = await verifyPost(postID, by: authorID)
                 } else {
                     try? await refresh()
                 }
-            case SpacePushConstants.kindComment,
-                SpacePushConstants.kindCommentReply,
-                SpacePushConstants.kindCommentReaction:
+            case .comments:
                 if let postID = event.postId {
                     try? await reload(.comments(postID))
                 }
-            case SpacePushConstants.kindFriendRequested,
-                SpacePushConstants.kindFriendAdded:
+            case .people:
                 try? await reload(.people)
-            default:
+            case .feed:
                 try? await refresh()
             }
         }

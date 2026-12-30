@@ -50,7 +50,7 @@ final class SpacePushController {
     @ObservationIgnored private let store = SpacePushStore.fromBundle()
     @ObservationIgnored private var session: Session?
     @ObservationIgnored private var foreground = ForegroundState()
-    @ObservationIgnored private var onForegroundEvent: ((SpacePushEvent) -> Void)?
+    @ObservationIgnored private var onForegroundEvent: ((PushEvent) -> Void)?
     @ObservationIgnored private var epoch: UInt64 = 0
     @ObservationIgnored private let cacheLock = OSAllocatedUnfairLock(initialState: UInt64(0))
     @ObservationIgnored private var tail: Task<Void, Never>?
@@ -79,7 +79,7 @@ final class SpacePushController {
         login: SpaceLogin,
         loginId: String,
         mySpaceId: String,
-        onForegroundEvent: @escaping (SpacePushEvent) -> Void,
+        onForegroundEvent: @escaping (PushEvent) -> Void,
         fetchAvatar: @escaping @MainActor (String) async throws -> Data?
     ) {
         session = Session(login: login, loginId: loginId, mySpaceId: mySpaceId)
@@ -425,16 +425,13 @@ final class SpacePushController {
         guard let (event, loginID) = result else { return [.banner, .list, .sound] }
         guard session == nil || session?.loginId == loginID else { return [] }
         onForegroundEvent?(event)
-        let chatMatch =
-            foreground.activeChatID != nil
-            && foreground.activeChatID == event.actorSpaceId
-            && event.isChatForegroundKind
-        let postMatch =
-            foreground.activePostID != nil
-            && foreground.activePostID == event.postId
-            && event.isPostForegroundKind
-        if chatMatch || postMatch {
-            return []
+        switch event.refresh {
+        case .messages:
+            if foreground.activeChatID == event.actorSpaceId { return [] }
+        case .post, .comments:
+            if let postID = event.postId, foreground.activePostID == postID { return [] }
+        case .people, .feed:
+            break
         }
         return [.banner, .list, .sound]
     }
@@ -456,13 +453,12 @@ final class SpacePushController {
     }
 
     nonisolated private static func decryptEvent(_ text: String, store: SpacePushStore)
-        -> (SpacePushEvent, String)?
+        -> (PushEvent, String)?
     {
         guard case .found(let key) = store.readKey(),
             let ciphertext = decodePushCiphertext(text),
-            let plaintext = try? decryptSpaceNotification(
-                ciphertext: ciphertext, privateKey: key.privateKey),
-            let event = SpacePushEvent.parse(plaintext)
+            let event = try? decryptSpaceNotification(
+                ciphertext: ciphertext, privateKey: key.privateKey)
         else { return nil }
         return (event, key.loginId)
     }

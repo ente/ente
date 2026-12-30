@@ -18,6 +18,8 @@ import io.ente.space.bindings.People
 import io.ente.space.bindings.Person
 import io.ente.space.bindings.Placeholder
 import io.ente.space.bindings.Post
+import io.ente.space.bindings.PushEvent
+import io.ente.space.bindings.PushRefresh
 import io.ente.space.bindings.Quote
 import io.ente.space.bindings.SpaceException
 import io.ente.space.bindings.SpaceLogin
@@ -388,14 +390,12 @@ internal constructor(
         val current = login ?: return
         scope?.launch {
             try {
-                when (event.kind) {
-                    "message_sent",
-                    "post_replied",
-                    "message_liked" -> {
+                when (event.refresh) {
+                    PushRefresh.MESSAGES -> {
                         loadPeople(current)
                         loadMessages(event.actorSpaceId)
                     }
-                    "post_liked" -> {
+                    PushRefresh.POST -> {
                         val authorId = event.postSpaceId
                         val postId = event.postId
                         if (authorId != null && postId != null) {
@@ -404,12 +404,9 @@ internal constructor(
                             load(current)
                         }
                     }
-                    "comment",
-                    "comment_reply",
-                    "comment_reaction" -> event.postId?.let { loadComments(it) }
-                    "friend_requested",
-                    "friend_added" -> loadPeople(current)
-                    else -> load(current)
+                    PushRefresh.COMMENTS -> event.postId?.let { loadComments(it) }
+                    PushRefresh.PEOPLE -> loadPeople(current)
+                    PushRefresh.FEED -> load(current)
                 }
             } catch (_: SpaceException) {}
         }

@@ -8,7 +8,6 @@ enum SpacePushConstants {
     static let title = "Ente Space"
     static let genericBody = "New activity"
     static let someone = "Someone"
-    static let supportedPayloadVersion = 1
     static let pushActiveDefaultsKey = "SpacePushActive"
     static let keychainService = "com.ente.space.push"
     static let keyAccount = "key"
@@ -20,30 +19,6 @@ enum SpacePushConstants {
     static let maxCiphertextBase64Bytes = 6000
     static let privateKeyBytes = 32
     static let publicKeyBytes = 1216
-
-    static let kindPostCreated = "post_created"
-    static let kindPostLiked = "post_liked"
-    static let kindComment = "comment"
-    static let kindCommentReply = "comment_reply"
-    static let kindCommentReaction = "comment_reaction"
-    static let kindMessageSent = "message_sent"
-    static let kindPostReplied = "post_replied"
-    static let kindMessageLiked = "message_liked"
-    static let kindPokeSent = "poke_sent"
-    static let kindFriendRequested = "friend_requested"
-    static let kindFriendAdded = "friend_added"
-
-    static let chatForegroundKinds: Set<String> = [
-        kindMessageSent,
-        kindPostReplied,
-        kindMessageLiked,
-    ]
-    static let postForegroundKinds: Set<String> = [
-        kindPostLiked,
-        kindComment,
-        kindCommentReply,
-        kindCommentReaction,
-    ]
 }
 
 struct StoredPushKey: Codable, Sendable {
@@ -221,46 +196,7 @@ struct SpacePushStore: Sendable {
     }
 }
 
-struct SpacePushEvent: Sendable, Equatable {
-    let kind: String
-    let actorSpaceId: String
-    let actorSlug: String
-    let postSpaceId: String?
-    let postId: Int64?
-
-    private struct RawPayload: Decodable {
-        let v: Int?
-        let kind: String?
-        let actorSpaceId: String?
-        let actorSlug: String?
-        let postSpaceId: String?
-        let postId: Int64?
-    }
-
-    static func parse(_ plaintext: Data) -> Self? {
-        guard let raw = try? JSONDecoder().decode(RawPayload.self, from: plaintext),
-            raw.v == SpacePushConstants.supportedPayloadVersion,
-            let kind = raw.kind, !kind.isEmpty,
-            let actorSpaceId = raw.actorSpaceId, !actorSpaceId.isEmpty
-        else { return nil }
-        let postSpaceId = raw.postSpaceId.flatMap { $0.isEmpty ? nil : $0 }
-        let postId = raw.postId.flatMap { $0 > 0 ? $0 : nil }
-        return Self(
-            kind: kind,
-            actorSpaceId: actorSpaceId,
-            actorSlug: raw.actorSlug ?? "",
-            postSpaceId: postSpaceId,
-            postId: postId)
-    }
-
-    var isChatForegroundKind: Bool {
-        SpacePushConstants.chatForegroundKinds.contains(kind)
-    }
-
-    var isPostForegroundKind: Bool {
-        SpacePushConstants.postForegroundKinds.contains(kind)
-    }
-
+extension PushEvent {
     func displayActor(names: [String: String]) -> String {
         if let name = names[actorSpaceId], !name.isEmpty { return name }
         if !actorSlug.isEmpty { return "@\(actorSlug)" }
@@ -269,85 +205,78 @@ struct SpacePushEvent: Sendable, Equatable {
 
     func notificationBody(mySpaceId: String, actorName: String) -> String {
         switch kind {
-        case SpacePushConstants.kindPostCreated:
+        case .postCreated:
             "\(actorName) shared a new post"
-        case SpacePushConstants.kindPostLiked:
+        case .postLiked:
             "\(actorName) liked your post"
-        case SpacePushConstants.kindComment:
+        case .comment:
             postSpaceId == mySpaceId
                 ? "\(actorName) commented on your post"
                 : "\(actorName) commented on a post"
-        case SpacePushConstants.kindCommentReply:
+        case .commentReply:
             "\(actorName) replied to your comment"
-        case SpacePushConstants.kindCommentReaction:
+        case .commentReaction:
             "\(actorName) reacted to your comment"
-        case SpacePushConstants.kindMessageSent:
+        case .messageSent:
             "\(actorName) sent you a message"
-        case SpacePushConstants.kindPostReplied:
+        case .postReplied:
             "\(actorName) replied to your post"
-        case SpacePushConstants.kindMessageLiked:
+        case .messageLiked:
             "\(actorName) reacted to your message"
-        case SpacePushConstants.kindPokeSent:
+        case .pokeSent:
             "\(actorName) poked you"
-        case SpacePushConstants.kindFriendRequested:
+        case .friendRequested:
             "\(actorName) wants to be friends"
-        case SpacePushConstants.kindFriendAdded:
+        case .friendAdded:
             "\(actorName) accepted your friend request"
-        default:
+        case .unknown:
             SpacePushConstants.genericBody
         }
     }
 
     func communicationBody(mySpaceId: String) -> String {
         switch kind {
-        case SpacePushConstants.kindPostCreated:
+        case .postCreated:
             "Shared a new post"
-        case SpacePushConstants.kindPostLiked:
+        case .postLiked:
             "Liked your post"
-        case SpacePushConstants.kindComment:
+        case .comment:
             postSpaceId == mySpaceId ? "Commented on your post" : "Commented on a post"
-        case SpacePushConstants.kindCommentReply:
+        case .commentReply:
             "Replied to your comment"
-        case SpacePushConstants.kindCommentReaction:
+        case .commentReaction:
             "Reacted to your comment"
-        case SpacePushConstants.kindMessageSent:
+        case .messageSent:
             "Sent you a message"
-        case SpacePushConstants.kindPostReplied:
+        case .postReplied:
             "Replied to your post"
-        case SpacePushConstants.kindMessageLiked:
+        case .messageLiked:
             "Reacted to your message"
-        case SpacePushConstants.kindPokeSent:
+        case .pokeSent:
             "Poked you"
-        case SpacePushConstants.kindFriendRequested:
+        case .friendRequested:
             "Wants to be friends"
-        case SpacePushConstants.kindFriendAdded:
+        case .friendAdded:
             "Accepted your friend request"
-        default:
+        case .unknown:
             SpacePushConstants.genericBody
         }
     }
 
     func tap(actorName: String) -> SpacePushTap {
-        switch kind {
-        case SpacePushConstants.kindPostCreated,
-            SpacePushConstants.kindPostLiked,
-            SpacePushConstants.kindComment,
-            SpacePushConstants.kindCommentReply,
-            SpacePushConstants.kindCommentReaction:
+        switch target {
+        case .post:
             if let postSpaceId, let postId {
                 return .post(authorID: postSpaceId, postID: postId)
             }
             return .home
-        case SpacePushConstants.kindMessageSent,
-            SpacePushConstants.kindPostReplied,
-            SpacePushConstants.kindMessageLiked,
-            SpacePushConstants.kindFriendAdded:
+        case .chat:
             return .chat(friendID: actorSpaceId)
-        case SpacePushConstants.kindPokeSent:
+        case .poke:
             return .poke(actorID: actorSpaceId, actorName: actorName)
-        case SpacePushConstants.kindFriendRequested:
+        case .friends:
             return .friends
-        default:
+        case .home:
             return .home
         }
     }

@@ -1,6 +1,9 @@
 uniffi::setup_scaffolding!("space");
 accounts::uniffi_reexport_scaffolding!();
 
+mod push;
+pub use push::*;
+
 use std::{path::Path, sync::Arc};
 
 use accounts::RustLoginStore;
@@ -272,9 +275,8 @@ pub fn generate_push_key() -> PushKeyPair {
 pub fn decrypt_space_notification(
     ciphertext: Vec<u8>,
     private_key: Vec<u8>,
-) -> Result<Vec<u8>, SpaceError> {
-    ente_space_native::decrypt_space_notification(&ciphertext, &private_key)
-        .map_err(|_| SpaceError::Invalid)
+) -> Result<PushEvent, SpaceError> {
+    ente_space_push::decrypt(&ciphertext, &private_key).ok_or(SpaceError::Invalid)
 }
 
 #[uniffi::export]
