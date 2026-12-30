@@ -218,6 +218,7 @@ jobs:
     build-ios:
         needs: build-metadata
         if: needs.build-metadata.outputs.should_build == 'true'
+        # TODO: Switch back when macos-latest defaults to iOS SDK 27.1+.
         runs-on: xcode-27
         environment:
             name: production
