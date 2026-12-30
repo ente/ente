@@ -18,6 +18,7 @@ import {
     MenuItem,
     Stack,
     type Theme,
+    Typography,
 } from "@mui/material";
 import { FocusVisibleButton } from "ente-base/components/mui/FocusVisibleButton";
 import { useBaseContext } from "ente-base/context";
@@ -32,15 +33,15 @@ export const islandControlDark = "#161616";
 export const groundLight = "#f4f4f4";
 export const groundDark = "#161616";
 
-interface AuthLayoutProps extends React.PropsWithChildren {
+interface TopBarProps {
+    userEmail?: string;
     searchTerm: string;
     onSearchTermChange: (term: string) => void;
 }
 
-export const AuthLayout: React.FC<AuthLayoutProps> = ({
-    searchTerm,
-    onSearchTermChange,
+export const AuthLayout: React.FC<React.PropsWithChildren<TopBarProps>> = ({
     children,
+    ...topBarProps
 }) => (
     <Stack
         sx={(theme) => ({
@@ -49,7 +50,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             ...theme.applyStyles("dark", { backgroundColor: groundDark }),
         })}
     >
-        <TopBar {...{ searchTerm, onSearchTermChange }} />
+        <TopBar {...topBarProps} />
         <Stack
             component="main"
             sx={(theme) => ({
@@ -72,12 +73,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     </Stack>
 );
 
-interface TopBarProps {
-    searchTerm: string;
-    onSearchTermChange: (term: string) => void;
-}
-
-const TopBar: React.FC<TopBarProps> = ({ searchTerm, onSearchTermChange }) => (
+const TopBar: React.FC<TopBarProps> = ({
+    userEmail,
+    searchTerm,
+    onSearchTermChange,
+}) => (
     <Stack
         component="header"
         direction="row"
@@ -100,7 +100,7 @@ const TopBar: React.FC<TopBarProps> = ({ searchTerm, onSearchTermChange }) => (
             <SearchField value={searchTerm} onChange={onSearchTermChange} />
         </Box>
         {isExtensionPopup() && <ExtensionLock />}
-        <AccountMenu />
+        <AccountMenu email={userEmail} />
     </Stack>
 );
 
@@ -237,7 +237,7 @@ const ExtensionLock = () => {
     );
 };
 
-const AccountMenu: React.FC = () => {
+const AccountMenu = ({ email }: { email?: string }) => {
     const { logout, showMiniDialog } = useBaseContext();
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 
@@ -299,6 +299,7 @@ const AccountMenu: React.FC = () => {
                     list: { sx: { py: 0.5 } },
                 }}
             >
+                {email && <AccountMenuHeader email={email} />}
                 <MenuItem onClick={handleGetApp} sx={menuItemSx}>
                     <HugeiconsIcon
                         icon={SmartPhone01Icon}
@@ -323,6 +324,28 @@ const AccountMenu: React.FC = () => {
         </>
     );
 };
+
+const AccountMenuHeader = ({ email }: { email: string }) => (
+    <>
+        <Stack
+            component="li"
+            role="presentation"
+            sx={{
+                px: 2,
+                py: 1.25,
+                gap: 0.5,
+                maxWidth: 310,
+                overflowWrap: "anywhere",
+            }}
+        >
+            <Typography variant="mini" sx={{ color: "text.muted" }}>
+                {t("auth_signed_in_as")}
+            </Typography>
+            <Typography variant="small">{email}</Typography>
+        </Stack>
+        <Divider sx={{ my: "4px !important" }} />
+    </>
+);
 
 const toolbarButtonSx = (theme: Theme) => ({
     minWidth: 0,

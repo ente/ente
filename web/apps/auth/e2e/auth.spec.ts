@@ -71,9 +71,14 @@ const expectCode = async (page: Page) => {
     ).toBeVisible();
 };
 
-const logout = async (page: Page) => {
+const logout = async (page: Page, email: string) => {
     await page.getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitem", { name: "Logout" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByText(email, { exact: true })).toBeVisible();
+    await expect(
+        menu.getByRole("menuitem", { name: "Get the mobile app" }),
+    ).toBeFocused();
+    await menu.getByRole("menuitem", { name: "Logout" }).click();
     await page
         .getByRole("dialog")
         .getByRole("button", { name: "Logout" })
@@ -82,10 +87,10 @@ const logout = async (page: Page) => {
 
 test("Auth Web signs in, decrypts a code and logs out", async ({ page }) => {
     const account = await createAccountWithCode(page);
-    await logout(page);
+    await logout(page, account.email);
     await signIn(page, account);
     await expectCode(page);
-    await logout(page);
+    await logout(page, account.email);
     await expect(page.getByLabel("Email address")).toBeVisible();
 });
 
@@ -159,7 +164,7 @@ test("the extension reuses sign-in, retries loading, locks and logs out", async 
             .fill(account.password);
         await popup.getByRole("button", { name: "Unlock" }).click();
         await expectCode(popup);
-        await logout(popup);
+        await logout(popup, account.email);
         await expect(
             popup.getByRole("button", { name: "Login" }),
         ).toBeVisible();
