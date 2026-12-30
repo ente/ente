@@ -286,7 +286,6 @@ internal constructor(
 
     fun enterForeground() {
         inForeground = true
-        account?.push?.onForeground()
         loadNow()
     }
 
@@ -378,9 +377,16 @@ internal constructor(
         val current = login ?: return PostCheckResult.Offline
         return try {
             val loaded = ask { current.post(authorID, postID) }
-            PostCheckResult.Found(settled(loaded).also { visited[postID] = it })
+            if (login !== current) return PostCheckResult.Offline
+            val fresh = settled(loaded)
+            visited[postID] = fresh
+            wall.posts = wall.posts.map { if (it.id == postID) fresh else it }
+            own.posts = own.posts.map { if (it.id == postID) fresh else it }
+            PostCheckResult.Found(fresh)
         } catch (_: SpaceException.NotFound) {
+            if (login !== current) return PostCheckResult.Offline
             visited.remove(postID)
+            wall.posts = wall.posts.filterNot { it.id == postID }
             own.posts = own.posts.filterNot { it.id == postID }
             PostCheckResult.Unavailable
         } catch (_: SpaceException.Network) {
@@ -416,7 +422,15 @@ internal constructor(
                         loadPeople(current)
                         loadMessages(event.actorSpaceId)
                     }
-                    "post_liked",
+                    "post_liked" -> {
+                        val authorId = event.postSpaceId
+                        val postId = event.postId
+                        if (authorId != null && postId != null) {
+                            verifyPost(authorId, postId)
+                        } else {
+                            load(current)
+                        }
+                    }
                     "comment",
                     "comment_reply",
                     "comment_reaction" -> event.postId?.let { loadComments(it) }

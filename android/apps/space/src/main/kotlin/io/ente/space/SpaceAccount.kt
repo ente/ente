@@ -208,8 +208,8 @@ internal constructor(
         val previous = login
         stage = Stage.Starting
         scope.coroutineContext.cancelChildren()
+        forgetSpace(close = false)
         app.push.onSignOut(previous)
-        forgetSpace()
         leaveHome()
         model.saveWidget(emptySet())
         clearEmojiPickerState(app)
@@ -329,8 +329,9 @@ internal constructor(
 
     private fun askToSignInAgain() {
         if (saved == null) return
-        app.push.onSignOut(login)
-        forgetSpace()
+        val previous = login
+        forgetSpace(close = false)
+        app.push.onSignOut(previous)
         stage = Stage.SignInAgain
         leaveHome()
     }
@@ -358,8 +359,8 @@ internal constructor(
 
     private fun login() = login ?: throw CancellationException()
 
-    private fun forgetSpace() {
-        login?.let { scope.launch(Dispatchers.IO) { it.close() } }
+    private fun forgetSpace(close: Boolean = true) {
+        if (close) login?.let { scope.launch(Dispatchers.IO) { it.close() } }
         login = null
         space = null
     }

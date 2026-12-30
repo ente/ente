@@ -18,7 +18,8 @@ final class SpacePushController {
     private static let logger = Logger(subsystem: "com.ente.space", category: "push")
     private static let enabledKey = "SpacePushEnabled"
     private static let lastRegisteredAtKey = "SpacePushLastRegisteredAt"
-    private static let lastRegisteredTokenKey = "SpacePushLastRegisteredToken"
+    private static let lastRegisteredTokenDigestKey = "SpacePushLastRegisteredTokenDigest"
+    private static let legacyLastRegisteredTokenKey = "SpacePushLastRegisteredToken"
     private static let lastRegisteredLoginKey = "SpacePushLastRegisteredLoginId"
     private static let pendingTokenDeleteKey = "SpacePushPendingTokenDelete"
     private static let reregisterInterval: TimeInterval = 14 * 24 * 60 * 60
@@ -51,6 +52,7 @@ final class SpacePushController {
     @ObservationIgnored private var foreground = ForegroundState()
     @ObservationIgnored private var onForegroundEvent: ((SpacePushEvent) -> Void)?
     @ObservationIgnored private var epoch: UInt64 = 0
+    @ObservationIgnored private let cacheLock = OSAllocatedUnfairLock(initialState: UInt64(0))
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var firebaseConfigured = false
     @ObservationIgnored private weak var messagingDelegate: MessagingDelegate?
@@ -84,6 +86,12 @@ final class SpacePushController {
         self.avatarFetcher = fetchAvatar
         enqueue { [weak self] in
             guard let self else { return }
+            if !self.userEnabled && self.defaults.bool(forKey: Self.pendingTokenDeleteKey) {
+                let deleted = await self.deleteFCMToken()
+                if deleted && !self.userEnabled {
+                    self.defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
+                }
+            }
             await self.refreshPermissionStatus()
             _ = await self.sync(force: false)
         }
@@ -94,6 +102,7 @@ final class SpacePushController {
     }
 
     func onForeground() {
+        retryPendingTokenDeleteIfNeeded()
         guard session != nil else { return }
         enqueue { [weak self] in
             guard let self else { return }
@@ -136,13 +145,25 @@ final class SpacePushController {
     }
 
     func retryPendingLogoutCleanup() {
-        guard session == nil, defaults.bool(forKey: Self.pendingTokenDeleteKey) else { return }
+        guard session == nil else { return }
+        if userEnabled {
+            _ = bumpEpoch()
+            userEnabled = false
+            clearRegistrationPrefs()
+            clearLocalKeyAndNotifications()
+            clearCachedContacts(includeNames: true)
+        }
+        retryPendingTokenDeleteIfNeeded()
+    }
+
+    private func retryPendingTokenDeleteIfNeeded() {
+        guard !userEnabled, defaults.bool(forKey: Self.pendingTokenDeleteKey) else { return }
         enqueue { [weak self] in
-            guard let self, self.session == nil,
+            guard let self, !self.userEnabled,
                 self.defaults.bool(forKey: Self.pendingTokenDeleteKey)
             else { return }
             let deleted = await self.deleteFCMToken()
-            if deleted {
+            if deleted && !self.userEnabled {
                 self.defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
             }
         }
@@ -151,19 +172,16 @@ final class SpacePushController {
     func syncContacts(loginId: String, contacts: [PushContact]) {
         latestContacts = contacts
         guard let store else { return }
+        guard userEnabled, session?.loginId == loginId else {
+            avatarSyncTask?.cancel()
+            avatarSyncTask = nil
+            return
+        }
         var names: [String: String] = [:]
         for contact in contacts {
             if let name = contact.name, !name.isEmpty {
                 names[contact.id] = name
             }
-        }
-        let existing = store.readContacts(loginId: loginId).avatarIds
-        let canSyncAvatars = userEnabled
-        if !canSyncAvatars {
-            Task.detached(priority: .utility) {
-                store.writeContacts(loginId: loginId, names: names, avatarIds: existing)
-            }
-            return
         }
         scheduleAvatarSync(loginId: loginId, contacts: contacts, names: names)
     }
@@ -174,6 +192,7 @@ final class SpacePushController {
         guard let store, userEnabled, session?.loginId == loginId else { return }
         let startEpoch = epoch
         let fetcher = avatarFetcher
+        let lock = cacheLock
         avatarSyncTask?.cancel()
         avatarSyncTask = Task { @MainActor [weak self] in
             let existingAvatarIds = await Task.detached(priority: .utility) {
@@ -186,10 +205,10 @@ final class SpacePushController {
                 guard let picture = contact.picture, !picture.isEmpty else { continue }
                 let fileName = SpacePushStore.avatarFileName(
                     loginId: loginId, actorSpaceId: contact.id)
-                keepFiles.insert(fileName)
                 if existingAvatarIds[contact.id] == picture,
                     store.readAvatar(loginId: loginId, actorSpaceId: contact.id) != nil
                 {
+                    keepFiles.insert(fileName)
                     nextAvatarIds[contact.id] = picture
                     continue
                 }
@@ -201,8 +220,16 @@ final class SpacePushController {
                 guard !Task.isCancelled, let self, self.epoch == startEpoch, self.userEnabled,
                     self.session?.loginId == loginId
                 else { return }
-                if store.writeAvatar(data, loginId: loginId, actorSpaceId: contact.id) {
-                    nextAvatarIds[contact.id] = picture
+                let contactID = contact.id
+                let wrote = await Task.detached(priority: .utility) {
+                    lock.withLock { currentEpoch in
+                        guard currentEpoch == startEpoch else { return false }
+                        return store.writeAvatar(data, loginId: loginId, actorSpaceId: contactID)
+                    }
+                }.value
+                if wrote {
+                    keepFiles.insert(fileName)
+                    nextAvatarIds[contactID] = picture
                 }
             }
             guard !Task.isCancelled, let self, self.epoch == startEpoch, self.userEnabled,
@@ -211,8 +238,11 @@ final class SpacePushController {
             let finalAvatarIds = nextAvatarIds
             let finalKeep = keepFiles
             await Task.detached(priority: .utility) {
-                store.pruneAvatars(keeping: finalKeep)
-                store.writeContacts(loginId: loginId, names: names, avatarIds: finalAvatarIds)
+                lock.withLock { currentEpoch in
+                    guard currentEpoch == startEpoch else { return }
+                    store.pruneAvatars(keeping: finalKeep)
+                    store.writeContacts(loginId: loginId, names: names, avatarIds: finalAvatarIds)
+                }
             }.value
         }
     }
@@ -278,8 +308,11 @@ final class SpacePushController {
 
     func enable() async -> Bool {
         guard let active = session else { return false }
+        let startEpoch = epoch
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        guard Self.isAuthorized(settings.authorizationStatus) else { return false }
+        guard epoch == startEpoch, session?.login === active.login,
+            Self.isAuthorized(settings.authorizationStatus)
+        else { return false }
         userEnabled = true
         let ok = await enqueueResult { [weak self] in
             guard let self else { return false }
@@ -292,26 +325,24 @@ final class SpacePushController {
     }
 
     func disable() async {
-        epoch &+= 1
-        let targetEpoch = epoch
+        let targetEpoch = bumpEpoch()
         let active = session
         avatarSyncTask?.cancel()
         avatarSyncTask = nil
         userEnabled = false
+        defaults.set(true, forKey: Self.pendingTokenDeleteKey)
+        clearRegistrationPrefs()
         clearLocalKeyAndNotifications()
-        store?.clearAvatars()
+        clearCachedContacts(includeNames: false)
         await enqueueResult { [weak self] in
             guard let self, self.epoch == targetEpoch else { return }
             if let active {
                 try? await active.login.unregisterPushToken()
             }
             let deleted = await self.deleteFCMToken()
-            if deleted {
+            if deleted && self.epoch == targetEpoch {
                 self.defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
-            } else {
-                self.defaults.set(true, forKey: Self.pendingTokenDeleteKey)
             }
-            self.clearRegistrationPrefs()
         }
     }
 
@@ -322,10 +353,9 @@ final class SpacePushController {
         latestContacts = []
         avatarSyncTask?.cancel()
         avatarSyncTask = nil
-        epoch &+= 1
+        _ = bumpEpoch()
         clearLocalKeyAndNotifications()
-        store?.clearAvatars()
-        store?.clearNames()
+        clearCachedContacts(includeNames: true)
         userEnabled = false
         defaults.set(true, forKey: Self.pendingTokenDeleteKey)
         clearRegistrationPrefs()
@@ -335,7 +365,7 @@ final class SpacePushController {
                 try? await previous.unregisterPushToken()
             }
             let deleted = await self.deleteFCMToken()
-            if deleted {
+            if deleted && !self.userEnabled {
                 self.defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
             }
         }
@@ -391,54 +421,79 @@ final class SpacePushController {
         let startEpoch = epoch
         guard userEnabled else { return false }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard epoch == startEpoch, userEnabled, session?.login === active.login else {
+            return false
+        }
         guard Self.isAuthorized(settings.authorizationStatus) else {
             if firebaseConfigured {
                 Messaging.messaging().isAutoInitEnabled = false
             }
             try? await active.login.unregisterPushToken()
-            clearRegistrationPrefs()
+            if epoch == startEpoch {
+                clearRegistrationPrefs()
+            }
             return false
         }
-        guard let key = ensureKey(for: active) else { return false }
+        guard let ensured = ensureKey(for: active, startEpoch: startEpoch) else { return false }
         guard let token = await resolveFCMToken(providedToken: providedToken), !token.isEmpty else {
             return false
         }
-        guard epoch == startEpoch, session?.login === active.login else { return false }
-        guard needsRegistration(loginId: active.loginId, token: token, force: force) else {
+        guard epoch == startEpoch, userEnabled, session?.login === active.login else {
+            return false
+        }
+        let tokenDigest = SpacePushStore.tokenDigest(token)
+        guard
+            needsRegistration(
+                loginId: active.loginId, tokenDigest: tokenDigest,
+                force: force || ensured.created)
+        else {
             return true
         }
         do {
             try await active.login.registerPushToken(
-                fcmToken: token, platform: .ios, publicKey: key.publicKey)
+                fcmToken: token, platform: .ios, publicKey: ensured.key.publicKey)
         } catch {
             Self.logger.error(
                 "Failed to register push token: \(String(describing: error), privacy: .public)")
             return false
         }
-        if epoch == startEpoch {
+        if epoch == startEpoch && userEnabled {
             defaults.set(Date.now.timeIntervalSince1970, forKey: Self.lastRegisteredAtKey)
-            defaults.set(token, forKey: Self.lastRegisteredTokenKey)
+            defaults.set(tokenDigest, forKey: Self.lastRegisteredTokenDigestKey)
+            defaults.removeObject(forKey: Self.legacyLastRegisteredTokenKey)
             defaults.set(active.loginId, forKey: Self.lastRegisteredLoginKey)
             defaults.removeObject(forKey: Self.pendingTokenDeleteKey)
         }
         return true
     }
 
-    private func needsRegistration(loginId: String, token: String, force: Bool) -> Bool {
+    private func needsRegistration(loginId: String, tokenDigest: String, force: Bool) -> Bool {
         if force { return true }
-        let lastToken = defaults.string(forKey: Self.lastRegisteredTokenKey)
+        let lastTokenDigest = defaults.string(forKey: Self.lastRegisteredTokenDigestKey)
         let lastLogin = defaults.string(forKey: Self.lastRegisteredLoginKey)
         let lastAt = defaults.double(forKey: Self.lastRegisteredAtKey)
-        return lastToken != token || lastLogin != loginId
+        return lastTokenDigest != tokenDigest || lastLogin != loginId
             || Date.now.timeIntervalSince1970 - lastAt >= Self.reregisterInterval
     }
 
-    private func ensureKey(for active: Session) -> StoredPushKey? {
-        guard let store else { return nil }
-        if case .found(let existing) = store.readKey(), existing.loginId == active.loginId {
-            return existing
+    private func ensureKey(for active: Session, startEpoch: UInt64) -> (
+        key: StoredPushKey, created: Bool
+    )? {
+        guard let store, epoch == startEpoch, userEnabled, session?.login === active.login else {
+            return nil
+        }
+        switch store.readKey() {
+        case .locked:
+            return nil
+        case .found(let existing) where existing.loginId == active.loginId:
+            return (existing, false)
+        case .found, .absent:
+            break
         }
         let pair = generatePushKey()
+        guard epoch == startEpoch, userEnabled, session?.login === active.login else {
+            return nil
+        }
         let key = StoredPushKey(
             loginId: active.loginId,
             mySpaceId: active.mySpaceId,
@@ -446,7 +501,8 @@ final class SpacePushController {
             publicKey: pair.publicKey)
         do {
             try store.writeKey(key)
-            return key
+            clearRegistrationPrefs()
+            return (key, true)
         } catch {
             Self.logger.error(
                 "Failed to store push key: \(String(describing: error), privacy: .public)")
@@ -503,7 +559,6 @@ final class SpacePushController {
     }
 
     private func deleteFCMToken() async -> Bool {
-        guard firebaseConfigured || FirebaseApp.app() != nil else { return true }
         ensureFirebaseConfigured(autoInit: false)
         do {
             try await Messaging.messaging().deleteToken()
@@ -537,6 +592,23 @@ final class SpacePushController {
         }
     }
 
+    private func bumpEpoch() -> UInt64 {
+        epoch &+= 1
+        let next = epoch
+        cacheLock.withLock { $0 = next }
+        return next
+    }
+
+    private func clearCachedContacts(includeNames: Bool) {
+        guard let store else { return }
+        cacheLock.withLock { _ in
+            store.clearAvatars()
+            if includeNames {
+                store.clearNames()
+            }
+        }
+    }
+
     private func clearLocalKeyAndNotifications() {
         store?.clearKey()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
@@ -544,7 +616,8 @@ final class SpacePushController {
 
     private func clearRegistrationPrefs() {
         defaults.removeObject(forKey: Self.lastRegisteredAtKey)
-        defaults.removeObject(forKey: Self.lastRegisteredTokenKey)
+        defaults.removeObject(forKey: Self.lastRegisteredTokenDigestKey)
+        defaults.removeObject(forKey: Self.legacyLastRegisteredTokenKey)
         defaults.removeObject(forKey: Self.lastRegisteredLoginKey)
     }
 
@@ -678,7 +751,16 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             }
             completionHandler(options)
         } else {
-            completionHandler([.banner, .sound])
+            nonisolated(unsafe) let finish = completionHandler
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    let options =
+                        self?.push?.handleForegroundNotification(ciphertextB64: ciphertext) ?? [
+                            .banner, .sound,
+                        ]
+                    finish(options)
+                }
+            }
         }
     }
 
@@ -697,10 +779,13 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             }
             completionHandler()
         } else {
-            Task { @MainActor [weak self] in
-                self?.deliverTap(ciphertext: ciphertext)
+            nonisolated(unsafe) let finish = completionHandler
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.deliverTap(ciphertext: ciphertext)
+                    finish()
+                }
             }
-            completionHandler()
         }
     }
 

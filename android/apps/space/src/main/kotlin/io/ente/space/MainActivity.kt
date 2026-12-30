@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.push.setForeground(true)
+        app.push.onForeground()
         model.enterForeground()
     }
 

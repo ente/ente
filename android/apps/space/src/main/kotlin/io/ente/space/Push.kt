@@ -27,6 +27,8 @@ import io.ente.space.bindings.decryptSpaceNotification
 import io.ente.space.bindings.generatePushKey
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -44,11 +46,6 @@ internal const val PushCiphertextField = "notificationCiphertext"
 private const val PushActionTap = "io.ente.space.PUSH_TAP"
 private const val PushScheme = "entespace"
 private const val PushHost = "push"
-private const val PushExtraKind = "push_kind"
-private const val PushExtraActorId = "push_actor_id"
-private const val PushExtraActorName = "push_actor_name"
-private const val PushExtraPostAuthorId = "push_post_author_id"
-private const val PushExtraPostId = "push_post_id"
 private const val PushExtraCiphertext = "push_ciphertext"
 private const val PushNotificationId = 1
 
@@ -59,7 +56,8 @@ private const val ChannelFriends = "space_friends"
 private const val PrefsName = "push"
 private const val PrefEnabled = "enabled"
 private const val PrefLastRegisteredAt = "lastRegisteredAtMs"
-private const val PrefLastRegisteredToken = "lastRegisteredToken"
+private const val PrefLastRegisteredTokenDigest = "lastRegisteredTokenDigest"
+private const val PrefLegacyLastRegisteredToken = "lastRegisteredToken"
 private const val PrefLastRegisteredLogin = "lastRegisteredLoginId"
 private const val PrefPendingTokenDelete = "pendingTokenDelete"
 private const val ReregisterIntervalMs = 14L * 24L * 60L * 60L * 1000L
@@ -67,6 +65,11 @@ private const val SupportedPayloadVersion = 1
 private const val AvatarsDirName = "push-avatars"
 private const val MaxAvatarBytes = 65_536
 private const val AvatarJpegQuality = 82
+private const val PrivateKeyBytes = 32
+private const val PublicKeyBytes = 1216
+private const val MinCiphertextBytes = 1137
+private const val MaxCiphertextBytes = 4096
+private const val MaxCiphertextBase64Chars = 6000
 
 private const val PushKindPostCreated = "post_created"
 private const val PushKindPostLiked = "post_liked"
@@ -133,6 +136,8 @@ private sealed interface KeyLookup {
 
     data object Absent : KeyLookup
 
+    data object Damaged : KeyLookup
+
     data object Locked : KeyLookup
 }
 
@@ -155,7 +160,7 @@ private data class NotificationSpec(
     val channelId: String,
     val tag: String,
     val body: String,
-    val tap: PushTap,
+    val ciphertext: String,
     val largeIcon: Bitmap? = null,
 )
 
@@ -170,7 +175,9 @@ internal class SpacePushController(
     private val avatarsDir = File(context.noBackupFilesDir, AvatarsDirName)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val stateLock = Any()
     private val epoch = AtomicLong(0L)
+    private val tokenGeneration = AtomicLong(0L)
 
     @Volatile private var session: PushSession? = null
     @Volatile private var foreground = ForegroundState()
@@ -210,17 +217,30 @@ internal class SpacePushController(
         session = PushSession(login, loginId, mySpaceId)
         if (!supported) return
         ensureChannels()
-        scope.launch { sync(force = false) }
+        scope.launch {
+            if (!userEnabled && prefs.getBoolean(PrefPendingTokenDelete, false)) {
+                mutex.withLock { retryPendingTokenDeleteLocked() }
+            } else {
+                sync(force = false)
+            }
+        }
     }
 
     fun onForeground() {
-        if (!supported || session == null) return
-        scope.launch { sync(force = false) }
+        if (!supported) return
+        scope.launch {
+            if (!userEnabled && prefs.getBoolean(PrefPendingTokenDelete, false)) {
+                mutex.withLock { retryPendingTokenDeleteLocked() }
+            } else if (session != null) {
+                sync(force = false)
+            }
+        }
     }
 
     fun onNewToken(token: String) {
         if (!supported || token.isBlank() || !userEnabled || session == null) return
-        scope.launch { sync(force = true, providedToken = token) }
+        val gen = tokenGeneration.incrementAndGet()
+        scope.launch { sync(force = true, providedToken = token, tokenGen = gen) }
     }
 
     fun retryPendingLogoutCleanup() {
@@ -229,12 +249,18 @@ internal class SpacePushController(
         }
         scope.launch {
             mutex.withLock {
-                if (session == null && prefs.getBoolean(PrefPendingTokenDelete, false)) {
-                    transport.setAutoInitEnabled(false)
-                    if (transport.deleteToken()) {
-                        prefs.edit().remove(PrefPendingTokenDelete).apply()
-                    }
+                if (session == null) {
+                    retryPendingTokenDeleteLocked()
                 }
+            }
+        }
+    }
+
+    private suspend fun retryPendingTokenDeleteLocked() {
+        if (!userEnabled && prefs.getBoolean(PrefPendingTokenDelete, false)) {
+            transport.setAutoInitEnabled(false)
+            if (transport.deleteToken() && !userEnabled) {
+                prefs.edit().remove(PrefPendingTokenDelete).apply()
             }
         }
     }
@@ -246,46 +272,54 @@ internal class SpacePushController(
     ) {
         latestContacts = contacts
         avatarFetcher = fetchAvatar
-        if (!supported) return
+        if (!supported || !userEnabled || session?.loginId != loginId) {
+            avatarSyncJob?.cancel()
+            avatarSyncJob = null
+            return
+        }
         val names = buildMap {
             for (contact in contacts) {
                 val display = contact.name?.takeIf(String::isNotBlank) ?: continue
                 put(contact.id, display)
             }
         }
-        val canSyncAvatars = userEnabled
         val startEpoch = epoch.get()
         avatarSyncJob?.cancel()
         avatarSyncJob = scope.launch {
-            val existing = readContacts(loginId).avatarIds
-            if (!canSyncAvatars) {
-                writeContacts(loginId, names, existing)
-                return@launch
-            }
+            val existing = synchronized(stateLock) { readContacts(loginId).avatarIds }
             val nextAvatarIds = mutableMapOf<String, String>()
             val keepFiles = mutableSetOf<String>()
             for (contact in contacts) {
                 val picture = contact.picture?.takeIf(String::isNotBlank) ?: continue
                 val fileName = avatarFileName(loginId, contact.id)
-                keepFiles += fileName
                 val file = File(avatarsDir, fileName)
                 if (existing[contact.id] == picture && file.isFile) {
+                    keepFiles += fileName
                     nextAvatarIds[contact.id] = picture
                     continue
                 }
                 val bitmap = runCatching { fetchAvatar(picture) }.getOrNull() ?: continue
-                if (epoch.get() != startEpoch || !userEnabled || session?.loginId != loginId) {
-                    return@launch
-                }
-                if (writeAvatar(bitmap, file)) {
+                val wrote =
+                    synchronized(stateLock) {
+                        if (
+                            epoch.get() != startEpoch || !userEnabled || session?.loginId != loginId
+                        ) {
+                            return@launch
+                        }
+                        writeAvatar(bitmap, file)
+                    }
+                if (wrote) {
+                    keepFiles += fileName
                     nextAvatarIds[contact.id] = picture
                 }
             }
-            if (epoch.get() != startEpoch || !userEnabled || session?.loginId != loginId) {
-                return@launch
+            synchronized(stateLock) {
+                if (epoch.get() != startEpoch || !userEnabled || session?.loginId != loginId) {
+                    return@launch
+                }
+                pruneAvatars(keepFiles)
+                writeContacts(loginId, names, nextAvatarIds)
             }
-            pruneAvatars(keepFiles)
-            writeContacts(loginId, names, nextAvatarIds)
         }
     }
 
@@ -293,7 +327,17 @@ internal class SpacePushController(
         if (!supported) return false
         val active = session ?: return false
         if (!hasSystemPermission()) return false
-        prefs.edit().putBoolean(PrefEnabled, true).apply()
+        val startEpoch = epoch.get()
+        val enabled =
+            synchronized(stateLock) {
+                if (epoch.get() != startEpoch || session?.login !== active.login) {
+                    false
+                } else {
+                    prefs.edit().putBoolean(PrefEnabled, true).apply()
+                    true
+                }
+            }
+        if (!enabled) return false
         val ok = sync(force = true, expected = active)
         val fetcher = avatarFetcher
         if (ok && fetcher != null && latestContacts.isNotEmpty()) {
@@ -305,23 +349,33 @@ internal class SpacePushController(
     suspend fun disable(): Unit =
         withContext(Dispatchers.IO) {
             if (!supported) return@withContext
-            val targetEpoch = epoch.incrementAndGet()
+            val targetEpoch =
+                synchronized(stateLock) {
+                    val next = epoch.incrementAndGet()
+                    avatarSyncJob?.cancel()
+                    avatarSyncJob = null
+                    prefs
+                        .edit()
+                        .putBoolean(PrefEnabled, false)
+                        .putBoolean(PrefPendingTokenDelete, true)
+                        .apply()
+                    clearRegistrationPrefs()
+                    clearLocalKeyAndNotifications()
+                    clearAvatars()
+                    next
+                }
             val active = session
-            avatarSyncJob?.cancel()
-            avatarSyncJob = null
-            prefs.edit().putBoolean(PrefEnabled, false).apply()
-            clearLocalKeyAndNotifications()
-            clearAvatars()
             mutex.withLock {
                 if (epoch.get() != targetEpoch) return@withLock
                 transport.setAutoInitEnabled(false)
-                active?.let { runCatching { it.login.unregisterPushToken() } }
-                if (!transport.deleteToken()) {
-                    prefs.edit().putBoolean(PrefPendingTokenDelete, true).apply()
-                } else {
+                if (active != null) {
+                    try {
+                        active.login.unregisterPushToken()
+                    } catch (_: SpaceException) {}
+                }
+                if (transport.deleteToken() && epoch.get() == targetEpoch && !userEnabled) {
                     prefs.edit().remove(PrefPendingTokenDelete).apply()
                 }
-                clearRegistrationPrefs()
             }
         }
 
@@ -330,40 +384,73 @@ internal class SpacePushController(
         onForegroundEvent = null
         avatarFetcher = null
         latestContacts = emptyList()
-        avatarSyncJob?.cancel()
-        avatarSyncJob = null
-        if (!supported) return
-        epoch.incrementAndGet()
-        clearLocalKeyAndNotifications()
-        clearAvatars()
-        runCatching { namesItem.remove() }
-        prefs.edit().putBoolean(PrefEnabled, false).putBoolean(PrefPendingTokenDelete, true).apply()
-        clearRegistrationPrefs()
+        if (!supported) {
+            previous?.let { login -> scope.launch { runCatching { login.close() } } }
+            return
+        }
+        synchronized(stateLock) {
+            epoch.incrementAndGet()
+            avatarSyncJob?.cancel()
+            avatarSyncJob = null
+            prefs
+                .edit()
+                .putBoolean(PrefEnabled, false)
+                .putBoolean(PrefPendingTokenDelete, true)
+                .apply()
+            clearRegistrationPrefs()
+            clearLocalKeyAndNotifications()
+            clearAvatars()
+            runCatching { namesItem.remove() }
+        }
         scope.launch {
-            mutex.withLock {
-                transport.setAutoInitEnabled(false)
-                previous?.let { runCatching { it.unregisterPushToken() } }
-                if (transport.deleteToken()) {
-                    prefs.edit().remove(PrefPendingTokenDelete).apply()
+            try {
+                mutex.withLock {
+                    transport.setAutoInitEnabled(false)
+                    if (previous != null) {
+                        try {
+                            previous.unregisterPushToken()
+                        } catch (_: SpaceException) {}
+                    }
+                    if (!userEnabled && transport.deleteToken() && !userEnabled) {
+                        prefs.edit().remove(PrefPendingTokenDelete).apply()
+                    }
                 }
+            } finally {
+                previous?.let { runCatching { it.close() } }
             }
         }
     }
 
     fun onIncomingCiphertext(ciphertext: String) {
-        if (!supported) return
+        if (!supported || ciphertext.length > MaxCiphertextBase64Chars) return
         ensureChannels()
-        when (val lookup = readKey()) {
-            KeyLookup.Absent -> return
-            KeyLookup.Locked -> postLockedFallback(ciphertext)
-            is KeyLookup.Found -> handleDecrypted(lookup.key, ciphertext)
+        val incomingEpoch: Long
+        val lookup: KeyLookup
+        synchronized(stateLock) {
+            if (!userEnabled) return
+            incomingEpoch = epoch.get()
+            lookup = readKey()
+        }
+        when (lookup) {
+            KeyLookup.Absent,
+            KeyLookup.Damaged -> return
+            KeyLookup.Locked -> postLockedFallback(ciphertext, incomingEpoch)
+            is KeyLookup.Found -> handleDecrypted(lookup.key, ciphertext, incomingEpoch)
         }
     }
 
     fun decryptToTap(ciphertext: String): PushTap {
-        val key = (readKey() as? KeyLookup.Found)?.key ?: return PushTap.Home
+        if (!userEnabled || ciphertext.length > MaxCiphertextBase64Chars) return PushTap.Home
+        val lookup = synchronized(stateLock) { readKey() }
+        val key =
+            when (lookup) {
+                is KeyLookup.Found -> lookup.key
+                KeyLookup.Absent,
+                KeyLookup.Damaged,
+                KeyLookup.Locked -> return PushTap.Home
+            }
         val event = decrypt(ciphertext, key) ?: return PushTap.Home
-        val names = readNames(key.loginId)
+        val names = synchronized(stateLock) { readNames(key.loginId) }
         val display = displayActor(event, names)
         return eventToTap(event, display)
     }
@@ -385,28 +472,38 @@ internal class SpacePushController(
         force: Boolean,
         providedToken: String? = null,
         expected: PushSession? = null,
+        tokenGen: Long? = null,
     ): Boolean =
         withContext(Dispatchers.IO) {
             mutex.withLock {
+                if (tokenGen != null && tokenGen != tokenGeneration.get()) return@withLock true
                 val active = session ?: return@withLock false
                 if (expected != null && active.login !== expected.login) return@withLock false
                 val startEpoch = epoch.get()
                 if (!userEnabled) return@withLock false
                 if (!hasSystemPermission()) {
                     transport.setAutoInitEnabled(false)
-                    runCatching { active.login.unregisterPushToken() }
-                    clearRegistrationPrefs()
+                    try {
+                        active.login.unregisterPushToken()
+                    } catch (_: SpaceException) {}
+                    if (epoch.get() == startEpoch) {
+                        clearRegistrationPrefs()
+                    }
                     return@withLock false
                 }
-                val key = ensureKey(active) ?: return@withLock false
+                val (key, created) = ensureKey(active, startEpoch) ?: return@withLock false
                 val token =
                     providedToken?.takeIf(String::isNotBlank)
                         ?: transport.token()
                         ?: return@withLock false
-                if (epoch.get() != startEpoch || session?.login !== active.login) {
+                if (tokenGen != null && tokenGen != tokenGeneration.get()) return@withLock true
+                if (epoch.get() != startEpoch || !userEnabled || session?.login !== active.login) {
                     return@withLock false
                 }
-                if (!needsRegistration(active.loginId, token, force)) return@withLock true
+                val digest = tokenDigest(token)
+                if (!needsRegistration(active.loginId, digest, force || created)) {
+                    return@withLock true
+                }
                 val registered =
                     try {
                         active.login.registerPushToken(token, PushPlatform.ANDROID, key.publicKey)
@@ -414,11 +511,12 @@ internal class SpacePushController(
                     } catch (_: SpaceException) {
                         false
                     }
-                if (registered && epoch.get() == startEpoch) {
+                if (registered && epoch.get() == startEpoch && userEnabled) {
                     prefs
                         .edit()
                         .putLong(PrefLastRegisteredAt, System.currentTimeMillis())
-                        .putString(PrefLastRegisteredToken, token)
+                        .putString(PrefLastRegisteredTokenDigest, digest)
+                        .remove(PrefLegacyLastRegisteredToken)
                         .putString(PrefLastRegisteredLogin, active.loginId)
                         .remove(PrefPendingTokenDelete)
                         .apply()
@@ -427,19 +525,41 @@ internal class SpacePushController(
             }
         }
 
-    private fun needsRegistration(loginId: String, token: String, force: Boolean): Boolean {
+    private fun needsRegistration(loginId: String, tokenDigest: String, force: Boolean): Boolean {
         if (force) return true
-        val lastToken = prefs.getString(PrefLastRegisteredToken, null)
+        val lastTokenDigest = prefs.getString(PrefLastRegisteredTokenDigest, null)
         val lastLogin = prefs.getString(PrefLastRegisteredLogin, null)
         val lastAt = prefs.getLong(PrefLastRegisteredAt, 0L)
-        return lastToken != token ||
+        return lastTokenDigest != tokenDigest ||
             lastLogin != loginId ||
             System.currentTimeMillis() - lastAt >= ReregisterIntervalMs
     }
 
-    private fun ensureKey(active: PushSession): StoredPushKey? {
-        val current = (readKey() as? KeyLookup.Found)?.key
-        if (current != null && current.loginId == active.loginId) return current
+    private fun ensureKey(active: PushSession, startEpoch: Long): Pair<StoredPushKey, Boolean>? {
+        synchronized(stateLock) {
+            if (epoch.get() != startEpoch || !userEnabled || session?.login !== active.login) {
+                return null
+            }
+            when (val lookup = readKey()) {
+                KeyLookup.Locked -> return null
+                is KeyLookup.Found ->
+                    if (lookup.key.loginId == active.loginId) {
+                        return lookup.key to false
+                    }
+                KeyLookup.Damaged -> {
+                    try {
+                        keyItem.remove()
+                    } catch (_: GeneralSecurityException) {
+                        return null
+                    } catch (_: IllegalStateException) {
+                        return null
+                    } catch (_: IOException) {
+                        return null
+                    }
+                }
+                KeyLookup.Absent -> Unit
+            }
+        }
         val pair = generatePushKey()
         val stored =
             StoredPushKey(active.loginId, active.mySpaceId, pair.privateKey, pair.publicKey)
@@ -450,24 +570,36 @@ internal class SpacePushController(
                 put("privateKey", Base64.encodeToString(stored.privateKey, Base64.NO_WRAP))
                 put("publicKey", Base64.encodeToString(stored.publicKey, Base64.NO_WRAP))
             }
-        return try {
-            keyItem.write(encoded.toString().toByteArray(Charsets.UTF_8))
-            stored
-        } catch (_: IllegalStateException) {
-            null
+        return synchronized(stateLock) {
+            if (epoch.get() != startEpoch || !userEnabled || session?.login !== active.login) {
+                return@synchronized null
+            }
+            try {
+                keyItem.write(encoded.toString().toByteArray(Charsets.UTF_8))
+                clearRegistrationPrefs()
+                stored to true
+            } catch (_: GeneralSecurityException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
+            } catch (_: IOException) {
+                null
+            }
         }
     }
 
-    private fun handleDecrypted(key: StoredPushKey, ciphertext: String) {
+    private fun handleDecrypted(key: StoredPushKey, ciphertext: String, incomingEpoch: Long) {
         val event = decrypt(ciphertext, key)
+        if (epoch.get() != incomingEpoch || !userEnabled) return
         if (event == null) {
             postNotification(
                 NotificationSpec(
                     channelId = ChannelMessages,
                     tag = "home",
                     body = Strings.pushGenericBody,
-                    tap = PushTap.Home,
-                )
+                    ciphertext = ciphertext,
+                ),
+                incomingEpoch,
             )
             return
         }
@@ -476,10 +608,13 @@ internal class SpacePushController(
             onForegroundEvent?.invoke(event)
             if (shouldSuppressInForeground(event, state)) return
         }
-        val names = readNames(key.loginId)
-        val largeIcon = readAvatar(key.loginId, event.actorSpaceId)?.let(::circleCrop)
-        val spec = buildSpec(event, key.mySpaceId, displayActor(event, names), largeIcon)
-        postNotification(spec)
+        val names = synchronized(stateLock) { readNames(key.loginId) }
+        val largeIcon =
+            synchronized(stateLock) { readAvatar(key.loginId, event.actorSpaceId) }
+                ?.let(::circleCrop)
+        val spec =
+            buildSpec(event, key.mySpaceId, displayActor(event, names), ciphertext, largeIcon)
+        postNotification(spec, incomingEpoch)
     }
 
     private fun shouldSuppressInForeground(event: PushEvent, state: ForegroundState): Boolean {
@@ -494,20 +629,20 @@ internal class SpacePushController(
         return chatMatch || postMatch
     }
 
-    private fun postLockedFallback(ciphertext: String) {
+    private fun postLockedFallback(ciphertext: String, incomingEpoch: Long) {
         postNotification(
             NotificationSpec(
                 channelId = ChannelMessages,
                 tag = "fallback",
                 body = Strings.pushGenericBody,
-                tap = PushTap.Encrypted(ciphertext),
-            )
+                ciphertext = ciphertext,
+            ),
+            incomingEpoch,
         )
     }
 
-    private fun postNotification(spec: NotificationSpec) {
-        if (!hasSystemPermission()) return
-        val intent = buildTapIntent(context, spec.tag, spec.tap)
+    private fun postNotification(spec: NotificationSpec, expectedEpoch: Long) {
+        val intent = buildTapIntent(context, spec.tag, spec.ciphertext)
         val pending =
             PendingIntent.getActivity(
                 context,
@@ -532,9 +667,12 @@ internal class SpacePushController(
                 .setContentIntent(pending)
                 .apply { spec.largeIcon?.let(::setLargeIcon) }
                 .build()
-        try {
-            manager.notify(spec.tag, PushNotificationId, notification)
-        } catch (_: SecurityException) {}
+        synchronized(stateLock) {
+            if (!userEnabled || epoch.get() != expectedEpoch || !hasSystemPermission()) return
+            try {
+                manager.notify(spec.tag, PushNotificationId, notification)
+            } catch (_: SecurityException) {}
+        }
     }
 
     private fun ensureChannels() {
@@ -567,19 +705,27 @@ internal class SpacePushController(
             val mySpaceId = json.optString("mySpaceId")
             val privateKey = Base64.decode(json.optString("privateKey"), Base64.DEFAULT)
             val publicKey = Base64.decode(json.optString("publicKey"), Base64.DEFAULT)
-            if (loginId.isBlank() || privateKey.isEmpty() || publicKey.isEmpty()) {
-                KeyLookup.Absent
+            if (
+                loginId.isBlank() ||
+                    privateKey.size != PrivateKeyBytes ||
+                    publicKey.size != PublicKeyBytes
+            ) {
+                KeyLookup.Damaged
             } else {
                 KeyLookup.Found(StoredPushKey(loginId, mySpaceId, privateKey, publicKey))
             }
         } catch (_: IllegalStateException) {
             KeyLookup.Locked
+        } catch (_: IOException) {
+            KeyLookup.Locked
         } catch (_: DamagedItemException) {
-            KeyLookup.Absent
+            KeyLookup.Damaged
+        } catch (_: GeneralSecurityException) {
+            KeyLookup.Damaged
         } catch (_: JSONException) {
-            KeyLookup.Absent
+            KeyLookup.Damaged
         } catch (_: IllegalArgumentException) {
-            KeyLookup.Absent
+            KeyLookup.Damaged
         }
 
     private fun readNames(loginId: String): Map<String, String> = readContacts(loginId).names
@@ -608,13 +754,25 @@ internal class SpacePushController(
         names: Map<String, String>,
         avatarIds: Map<String, String>,
     ) {
-        val payload =
-            JSONObject().apply {
-                put("loginId", loginId)
-                put("names", JSONObject(names))
-                put("avatarIds", JSONObject(avatarIds))
-            }
-        runCatching { namesItem.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val bytes =
+            JSONObject()
+                .apply {
+                    put("loginId", loginId)
+                    put("names", JSONObject(names))
+                    put("avatarIds", JSONObject(avatarIds))
+                }
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+        try {
+            namesItem.write(bytes)
+        } catch (_: DamagedItemException) {
+            try {
+                namesItem.remove()
+                namesItem.write(bytes)
+            } catch (_: GeneralSecurityException) {} catch (_: IllegalStateException) {} catch (
+                _: IOException) {}
+        } catch (_: GeneralSecurityException) {} catch (_: IllegalStateException) {} catch (
+            _: IOException) {}
     }
 
     private fun jsonToStringMap(obj: JSONObject?): Map<String, String> {
@@ -676,12 +834,14 @@ internal class SpacePushController(
     }
 
     private fun decrypt(ciphertextB64: String, key: StoredPushKey): PushEvent? {
+        if (ciphertextB64.length > MaxCiphertextBase64Chars) return null
         val ciphertext =
             try {
                 Base64.decode(ciphertextB64, Base64.DEFAULT)
             } catch (_: IllegalArgumentException) {
                 return null
             }
+        if (ciphertext.size !in MinCiphertextBytes..MaxCiphertextBytes) return null
         val plaintext =
             try {
                 decryptSpaceNotification(ciphertext, key.privateKey)
@@ -700,10 +860,16 @@ internal class SpacePushController(
         prefs
             .edit()
             .remove(PrefLastRegisteredAt)
-            .remove(PrefLastRegisteredToken)
+            .remove(PrefLastRegisteredTokenDigest)
+            .remove(PrefLegacyLastRegisteredToken)
             .remove(PrefLastRegisteredLogin)
             .apply()
     }
+}
+
+private fun tokenDigest(token: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+    return buildString(digest.size * 2) { for (byte in digest) append("%02x".format(byte)) }
 }
 
 private val ChatForegroundKinds =
@@ -740,6 +906,7 @@ private fun buildSpec(
     event: PushEvent,
     mySpaceId: String,
     who: String,
+    ciphertext: String,
     largeIcon: Bitmap? = null,
 ): NotificationSpec {
     val tap = eventToTap(event, who)
@@ -779,7 +946,7 @@ private fun buildSpec(
             PushKindFriendAdded -> Strings.pushFriendAdded(who)
             else -> Strings.pushGenericBody
         }
-    return NotificationSpec(channelId, tag, body, tap, largeIcon)
+    return NotificationSpec(channelId, tag, body, ciphertext, largeIcon)
 }
 
 private fun circleCrop(source: Bitmap): Bitmap {
@@ -818,56 +985,18 @@ private fun eventToTap(event: PushEvent, display: String): PushTap =
         else -> PushTap.Home
     }
 
-private fun buildTapIntent(context: Context, tag: String, tap: PushTap): Intent =
+private fun buildTapIntent(context: Context, tag: String, ciphertext: String): Intent =
     Intent(context, MainActivity::class.java).apply {
         action = PushActionTap
         data = Uri.Builder().scheme(PushScheme).authority(PushHost).appendPath(tag).build()
-        when (tap) {
-            is PushTap.Post -> {
-                putExtra(PushExtraKind, "post")
-                putExtra(PushExtraPostAuthorId, tap.authorId)
-                putExtra(PushExtraPostId, tap.postId)
-            }
-            is PushTap.Chat -> {
-                putExtra(PushExtraKind, "chat")
-                putExtra(PushExtraActorId, tap.friendId)
-            }
-            is PushTap.Poke -> {
-                putExtra(PushExtraKind, "poke")
-                putExtra(PushExtraActorId, tap.actorId)
-                putExtra(PushExtraActorName, tap.actorName)
-            }
-            PushTap.Friends -> putExtra(PushExtraKind, "friends")
-            PushTap.Home -> putExtra(PushExtraKind, "home")
-            is PushTap.Encrypted -> {
-                putExtra(PushExtraKind, "encrypted")
-                putExtra(PushExtraCiphertext, tap.ciphertext)
-            }
-        }
+        putExtra(PushExtraCiphertext, ciphertext)
     }
 
 internal fun parsePushTapIntent(intent: Intent): PushTap? {
     if (intent.action != PushActionTap) return null
-    return when (intent.getStringExtra(PushExtraKind)) {
-        "post" -> {
-            val authorId = intent.getStringExtra(PushExtraPostAuthorId) ?: return PushTap.Home
-            val postId = intent.getLongExtra(PushExtraPostId, 0L)
-            if (postId > 0L) PushTap.Post(authorId, postId) else PushTap.Home
-        }
-        "chat" -> intent.getStringExtra(PushExtraActorId)?.let(PushTap::Chat) ?: PushTap.Home
-        "poke" -> {
-            val id = intent.getStringExtra(PushExtraActorId) ?: return PushTap.Home
-            val name =
-                intent.getStringExtra(PushExtraActorName).orEmpty().ifBlank { Strings.pushSomeone }
-            PushTap.Poke(id, name)
-        }
-        "friends" -> PushTap.Friends
-        "encrypted" ->
-            intent
-                .getStringExtra(PushExtraCiphertext)
-                ?.takeIf(String::isNotBlank)
-                ?.let(PushTap::Encrypted) ?: PushTap.Home
-        "home" -> PushTap.Home
-        else -> null
+    val ciphertext = intent.getStringExtra(PushExtraCiphertext)
+    if (ciphertext.isNullOrBlank() || ciphertext.length > MaxCiphertextBase64Chars) {
+        return PushTap.Home
     }
+    return PushTap.Encrypted(ciphertext)
 }

@@ -462,6 +462,7 @@ final class SpaceModel {
             notePictures(of: loaded)
             visits[postID] = loaded
             if let i = own.posts.firstIndex(where: { $0.id == postID }) { own.posts[i] = loaded }
+            if let i = feed.posts.firstIndex(where: { $0.id == postID }) { feed.posts[i] = loaded }
             return .found(loaded)
         } catch SpaceError.NotFound {
             guard self.login === login else { return .offline }
@@ -491,8 +492,13 @@ final class SpaceModel {
                 SpacePushConstants.kindMessageLiked:
                 try? await reload(.people)
                 try? await reload(.messages(event.actorSpaceId))
-            case SpacePushConstants.kindPostLiked,
-                SpacePushConstants.kindComment,
+            case SpacePushConstants.kindPostLiked:
+                if let postID = event.postId, let authorID = event.postSpaceId {
+                    _ = await verifyPost(postID, by: authorID)
+                } else {
+                    try? await refresh()
+                }
+            case SpacePushConstants.kindComment,
                 SpacePushConstants.kindCommentReply,
                 SpacePushConstants.kindCommentReaction:
                 if let postID = event.postId {

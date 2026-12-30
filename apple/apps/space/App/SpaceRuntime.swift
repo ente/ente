@@ -115,6 +115,7 @@ final class SpaceRuntime {
                 return
             }
             guard !saved.paused else {
+                push.retryPendingLogoutCleanup()
                 stage = .signInAgain(saved)
                 return
             }

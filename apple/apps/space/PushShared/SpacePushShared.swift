@@ -136,6 +136,11 @@ struct SpacePushStore: Sendable {
         try? keyItem.remove()
     }
 
+    static func tokenDigest(_ token: String) -> String {
+        let digest = SHA256.hash(data: Data(token.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
     static func avatarFileName(loginId: String, actorSpaceId: String) -> String {
         let digest = SHA256.hash(data: Data("\(loginId):\(actorSpaceId)".utf8))
         return digest.map { String(format: "%02x", $0) }.joined() + ".jpg"
@@ -188,7 +193,7 @@ struct SpacePushStore: Sendable {
                 at: directory, withIntermediateDirectories: true)
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try? directory.setResourceValues(values)
+            try directory.setResourceValues(values)
             let url = directory.appending(
                 path: Self.avatarFileName(loginId: loginId, actorSpaceId: actorSpaceId))
             try data.write(
