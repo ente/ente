@@ -65,10 +65,22 @@ public struct WidgetSnapshots<Content: Codable & Sendable>: Sendable {
         try remove(folder)
     }
 
+    private func readManifest() -> Manifest? {
+        guard let data = try? Data(contentsOf: manifest) else { return nil }
+        return try? JSONDecoder().decode(Manifest.self, from: data)
+    }
+
+    public func contains(_ content: Content, expires: Date) -> Bool where Content: Equatable {
+        guard let saved = readManifest(), saved.expires == expires, saved.content == content else {
+            return false
+        }
+        return saved.files.values.allSatisfy {
+            FileManager.default.isReadableFile(atPath: folder.appending(path: $0).path)
+        }
+    }
+
     public func read(at date: Date) -> Reading {
-        guard let data = try? Data(contentsOf: manifest),
-            let saved = try? JSONDecoder().decode(Manifest.self, from: data)
-        else { return .nothing }
+        guard let saved = readManifest() else { return .nothing }
         guard date < saved.expires else { return .expired }
         guard
             let files = try? saved.files.mapValues({

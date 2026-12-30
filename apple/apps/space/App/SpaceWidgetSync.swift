@@ -14,6 +14,8 @@ struct WidgetSettings: Codable, Equatable {
     struct Record: Codable, Equatable {
         var published: Published
         let at: Date
+
+        var expires: Date { at + 24 * 60 * 60 }
     }
 
     var ids: Set<String>
@@ -40,7 +42,7 @@ struct WidgetSettings: Codable, Equatable {
 final class SpaceWidgetSync {
     private let settingsURL: URL
     private let snapshots: WidgetSnapshots<WidgetContent>
-    private var settings: WidgetSettings { didSet { saveSettings() } }
+    private var settings = WidgetSettings(ids: [])
     private var wanted: WidgetSettings.Record?
     private var kept: Post?
     private var task: Task<Void, Never>?
@@ -55,11 +57,22 @@ final class SpaceWidgetSync {
         else { preconditionFailure("Missing the Space App Group") }
         settingsURL = container.appending(path: "friends.json")
         snapshots = FriendWidget.snapshots
-        let loaded = (try? Data(contentsOf: settingsURL)).flatMap {
-            try? JSONDecoder().decode(WidgetSettings.self, from: $0)
-        }
-        settings = loaded ?? WidgetSettings(ids: [])
-        wanted = settings.record
+    }
+
+    func restore() async {
+        let saved = await Task.detached { [settingsURL, snapshots] in
+            guard let data = try? Data(contentsOf: settingsURL),
+                var saved = try? JSONDecoder().decode(WidgetSettings.self, from: data)
+            else { return WidgetSettings(ids: []) }
+            if let record = saved.record,
+                !snapshots.contains(record.published.content, expires: record.expires)
+            {
+                saved.record = nil
+            }
+            return saved
+        }.value
+        settings = saved
+        wanted = saved.record
     }
 
     func previewPost(_ ids: Set<String>, in posts: [Post], friends: [Friend]) -> Post? {
@@ -72,14 +85,20 @@ final class SpaceWidgetSync {
 
     func prune(to friends: [Friend]) {
         let valid = settings.ids.intersection(friends.map(\.id))
-        if valid != settings.ids { settings.ids = valid }
+        guard valid != settings.ids else { return }
+        settings.ids = valid
+        saveSettings()
     }
 
     func save(_ ids: Set<String>, friends: [Friend]) {
         settings.ids = ids.intersection(friends.map(\.id))
+        saveSettings()
     }
 
-    func forget() { settings = WidgetSettings(ids: []) }
+    func forget() {
+        settings = WidgetSettings(ids: [])
+        saveSettings()
+    }
 
     func finish() async { await task?.value }
 
@@ -89,22 +108,20 @@ final class SpaceWidgetSync {
         kept = nil
         guard settings.record != nil || snapshots.isPublished else { return }
         settings.record = nil
+        saveSettings()
         try? snapshots.revoke()
         WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind)
     }
 
-    func parseLink(_ url: URL, friends: [Friend]) -> (postID: Int64?, authorID: String?, page: Int)?
-    {
-        if url == FriendWidget.settingsLink { return (nil, nil, 0) }
-        guard case .current(let snapshot) = snapshots.read(at: .now),
-            let livePost = snapshot.content.post,
-            let shown = settings.record?.published,
-            let postID = shown.postID,
+    func parseLink(_ url: URL, friends: [Friend]) -> (Int64, String, Int)? {
+        guard let record = settings.record, Date.now < record.expires else { return nil }
+        let shown = record.published
+        guard let post = shown.content.post, let postID = shown.postID,
+            let authorID = shown.authorID,
             isChosen(shown, friends: friends),
-            livePost.tap == shown.content.post?.tap,
-            let page = livePost.videos.indices.first(where: { url == livePost.link(to: $0) })
+            let page = post.videos.indices.first(where: { url == post.link(to: $0) })
         else { return nil }
-        return (postID, shown.authorID, page)
+        return (postID, authorID, page)
     }
 
     func widgetCopy(_ post: Post, friends: [Friend], me: Person) -> WidgetPost {
@@ -216,14 +233,15 @@ final class SpaceWidgetSync {
             next.published.pictures.removeSubrange(photoCount...)
             next.published.content.post?.videos.removeSubrange(photoCount...)
         }
-        let expires = next.at + 24 * 60 * 60
         guard
-            (try? snapshots.publish(next.published.content, files: files, expires: expires)) != nil
+            (try? snapshots.publish(next.published.content, files: files, expires: next.expires))
+                != nil
         else {
             return wanted = settings.record
         }
         wanted = next
         settings.record = next
+        saveSettings()
         WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind)
     }
 

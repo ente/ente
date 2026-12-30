@@ -1044,21 +1044,26 @@ internal constructor(
         persistWidget(widget)
     }
 
-    internal fun openWidget(tap: WidgetTap?) {
+    internal fun openWidget(readTap: Deferred<WidgetTap?>?) {
         openingWidget?.cancel()
-        when {
-            opening != Load.Ready -> widgetTap = { openWidget(tap) }
-            tap == null -> deepLinkSettings = true
-            else -> openingWidget = quietly {
-                    try {
-                        findPost(tap.authorID, tap.postID)
-                        deepLinkPost = tap
-                    } catch (failure: SpaceException.SignedOut) {
-                        throw failure
-                    } catch (_: SpaceException) {
-                        notice = Notice(Strings.commonError)
-                    }
-                }
+        if (opening != Load.Ready) {
+            widgetTap = { openWidget(readTap) }
+            return
+        }
+        if (readTap == null) {
+            deepLinkSettings = true
+            return
+        }
+        openingWidget = quietly {
+            val tap = readTap.await() ?: return@quietly
+            try {
+                findPost(tap.authorID, tap.postID)
+                deepLinkPost = tap
+            } catch (failure: SpaceException.SignedOut) {
+                throw failure
+            } catch (_: SpaceException) {
+                notice = Notice(Strings.commonError)
+            }
         }
     }
 

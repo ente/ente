@@ -104,7 +104,9 @@ final class SpaceRuntime {
 
     private func openSavedLogin() async {
         await attempt { [self] in
+            async let widget: Void = model.restoreWidget()
             saved = try await logins.snapshot().current
+            await widget
             guard let saved else {
                 push.retryPendingLogoutCleanup()
                 stage = .welcome

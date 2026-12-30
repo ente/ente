@@ -1140,6 +1140,7 @@ final class SpaceModel {
         widgetSync.widgetCopy(post, friends: friends, me: me)
     }
 
+    func restoreWidget() async { await widgetSync.restore() }
     func finishWidget() async { await widgetSync.finish() }
     func forgetWidget() { widgetSync.forget() }
 
@@ -1179,14 +1180,15 @@ final class SpaceModel {
     private func followLink() {
         guard phase == .ready, let url = link else { return }
         link = nil
-        guard let parsed = widgetSync.parseLink(url, friends: friends) else { return }
-        guard let postID = parsed.postID else { return deepLinkSettings = true }
-        let tapped = PostLink(postID: postID, page: parsed.page)
-        guard post(tapped.postID) == nil, let authorID = parsed.authorID else {
-            return deepLinkPost = tapped
+        linkFetch?.cancel()
+        if url == FriendWidget.settingsLink { return deepLinkSettings = true }
+        guard let (postID, authorID, page) = widgetSync.parseLink(url, friends: friends) else {
+            return
         }
+        let tapped = PostLink(postID: postID, page: page)
+        if post(postID) != nil { return deepLinkPost = tapped }
         linkFetch = Task {
-            do { try await fetchPost(tapped.postID, by: authorID) } catch {
+            do { try await fetchPost(postID, by: authorID) } catch {
                 if !Task.isCancelled { notice = SpaceRuntime.message(error) }
                 return
             }
