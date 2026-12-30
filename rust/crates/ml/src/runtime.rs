@@ -1,4 +1,8 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
 
 use once_cell::sync::Lazy;
 
@@ -133,6 +137,78 @@ struct MlRuntime {
 
 static GLOBAL_RUNTIME: Lazy<MlRuntime> = Lazy::new(MlRuntime::new);
 
+const IDLE_RELEASE_AFTER: Duration = Duration::from_secs(150);
+
+static IDLE_RELEASE: IdleRelease = IdleRelease::new();
+
+struct IdleRelease(Mutex<IdleState>);
+
+struct IdleState {
+    active: usize,
+    last_used: Option<Instant>,
+    watching: bool,
+}
+
+struct IdleReleaseGuard(&'static IdleRelease);
+
+impl IdleRelease {
+    const fn new() -> Self {
+        Self(Mutex::new(IdleState {
+            active: 0,
+            last_used: None,
+            watching: false,
+        }))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, IdleState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn enter(&'static self, after: Duration, release: fn()) -> IdleReleaseGuard {
+        let mut state = self.lock();
+        state.active += 1;
+        if !state.watching {
+            state.watching = thread::Builder::new()
+                .name("ml-idle-release".to_string())
+                .spawn(move || self.watch(after, release))
+                .is_ok();
+        }
+        IdleReleaseGuard(self)
+    }
+
+    fn watch(&self, after: Duration, release: fn()) {
+        let mut wait = after;
+        loop {
+            thread::sleep(wait);
+            let mut state = self.lock();
+            let idle = match state.last_used {
+                Some(last_used) if state.active == 0 => last_used.elapsed(),
+                _ => Duration::ZERO,
+            };
+            if idle >= after {
+                release();
+                state.watching = false;
+                return;
+            }
+            wait = after - idle;
+        }
+    }
+}
+
+impl Drop for IdleReleaseGuard {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        state.active -= 1;
+        state.last_used = Some(Instant::now());
+    }
+}
+
+fn release_all_models() {
+    for model in Model::ALL {
+        GLOBAL_RUNTIME.model(model).release_residency();
+    }
+}
+
 impl MlRuntime {
     fn new() -> Self {
         Self {
@@ -251,6 +327,7 @@ fn default_execution_mode(model: Model) -> inference::ExecutionMode {
 }
 
 pub(crate) fn prepare_runtime(model_paths: &ModelPaths) {
+    let _in_use = IDLE_RELEASE.enter(IDLE_RELEASE_AFTER, release_all_models);
     GLOBAL_RUNTIME.prepare_indexing_models(model_paths);
     GLOBAL_RUNTIME.preload_litert_models(model_paths);
 }
@@ -259,6 +336,7 @@ pub(crate) fn with_runtime<R>(
     model_paths: &ModelPaths,
     func: impl FnOnce(&MlRuntimeView<'_>) -> MlResult<R>,
 ) -> MlResult<R> {
+    let _in_use = IDLE_RELEASE.enter(IDLE_RELEASE_AFTER, release_all_models);
     GLOBAL_RUNTIME.configure_requested_models(model_paths);
 
     let runtime_view = MlRuntimeView {
@@ -279,7 +357,33 @@ pub(crate) fn release_clip_text() {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
+
+    #[test]
+    fn idle_release_waits_for_active_use_and_runs_once() {
+        static IDLE: IdleRelease = IdleRelease::new();
+        static RELEASES: AtomicUsize = AtomicUsize::new(0);
+        let after = Duration::from_millis(100);
+        let enter = || {
+            IDLE.enter(after, || {
+                RELEASES.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+
+        let in_use = enter();
+        thread::sleep(after * 3);
+        assert_eq!(RELEASES.load(Ordering::SeqCst), 0);
+
+        drop(in_use);
+        thread::sleep(after * 5);
+        assert_eq!(RELEASES.load(Ordering::SeqCst), 1);
+
+        drop(enter());
+        thread::sleep(after * 5);
+        assert_eq!(RELEASES.load(Ordering::SeqCst), 2);
+    }
 
     #[test]
     fn configure_requested_models_preserves_unrequested_models() {
