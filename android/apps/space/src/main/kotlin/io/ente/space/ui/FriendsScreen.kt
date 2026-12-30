@@ -23,13 +23,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +57,15 @@ import io.ente.space.bindings.Friend
 import io.ente.space.bindings.FriendRequest
 import io.ente.space.isShowable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(model: SpaceModel) {
     val nav = LocalSpaceNav.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
     var joined by remember { mutableStateOf(emptySet<String>()) }
     var fresh by remember { mutableStateOf(emptySet<String>()) }
     val friends =
@@ -79,129 +86,141 @@ fun FriendsScreen(model: SpaceModel) {
         }
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                model.pullToRefresh()?.join()
+                refreshing = false
+            }
+        },
         modifier = Modifier.fillMaxSize(),
-        state = nav.friendsList,
-        contentPadding =
-            PaddingValues(top = top + Gap.sm, bottom = bottom + SpaceMetrics.barClearance),
     ) {
-        item(key = "title") {
-            val people = Strings.friendsCount(friends.size)
-            val news = Strings.friendsWaiting(waiting)
-            val summary = if (waiting == 0) people else Strings.friendsSummary(people, news)
-            Row(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = SpaceMetrics.margin, vertical = Gap.md),
-                horizontalArrangement = Arrangement.spacedBy(Gap.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        Strings.friendsTitle,
-                        Modifier.semantics { heading() },
-                        style = SpaceType.hero,
-                    )
-                    if (friends.isNotEmpty()) {
-                        Text(summary, style = SpaceType.label, color = Ink.dust)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = nav.friendsList,
+            contentPadding =
+                PaddingValues(top = top + Gap.sm, bottom = bottom + SpaceMetrics.barClearance),
+        ) {
+            item(key = "title") {
+                val people = Strings.friendsCount(friends.size)
+                val news = Strings.friendsWaiting(waiting)
+                val summary = if (waiting == 0) people else Strings.friendsSummary(people, news)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = SpaceMetrics.margin, vertical = Gap.md),
+                    horizontalArrangement = Arrangement.spacedBy(Gap.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            Strings.friendsTitle,
+                            Modifier.semantics { heading() },
+                            style = SpaceType.hero,
+                        )
+                        if (friends.isNotEmpty()) {
+                            Text(summary, style = SpaceType.label, color = Ink.dust)
+                        }
+                    }
+                    IconAction({ nav.addingFriend = true }, kind = IconActionKind.Circular) {
+                        Icon(
+                            SpaceIcons.AddPerson,
+                            contentDescription = Strings.addFriend,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                 }
-                IconAction({ nav.addingFriend = true }, kind = IconActionKind.Circular) {
-                    Icon(
-                        SpaceIcons.AddPerson,
-                        contentDescription = Strings.addFriend,
-                        modifier = Modifier.size(22.dp),
+            }
+
+            items(model.requests, key = { "request-${it.id}" }) { request ->
+                RequestCard(
+                    request,
+                    onAccept = {
+                        view.success()
+                        joined = joined + request.person.id
+                        fresh = fresh + request.person.id
+                        model.accept(request)
+                    },
+                    onDecline = { model.decline(request) },
+                )
+            }
+
+            if (friends.isEmpty()) {
+                item(key = "empty") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(Gap.xxl),
+                        verticalArrangement = Arrangement.spacedBy(Gap.sm),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(Strings.friendsEmpty, style = SpaceType.title)
+                        ActionButton(
+                            Strings.addFriend,
+                            onClick = { nav.addingFriend = true },
+                            modifier = Modifier.padding(top = Gap.md),
+                        )
+                    }
+                }
+            }
+
+            items(friends, key = { "friend-${it.person.id}" }) { entry ->
+                FriendRow(
+                    model,
+                    entry,
+                    welcomed = entry.person.id in fresh,
+                    onPoke = {
+                        view.success()
+                        model.poke(entry.person.id)
+                        nav.say(
+                            Strings.commonYouPoked(model.plainName(entry.person)),
+                            Ink.violet,
+                            chat = entry.person.id,
+                        )
+                    },
+                )
+            }
+
+            if (model.sent.isNotEmpty()) {
+                item(key = "sent") {
+                    Text(
+                        Strings.friendsSent,
+                        modifier =
+                            Modifier.padding(horizontal = SpaceMetrics.margin)
+                                .padding(top = Gap.xl, bottom = Gap.xs)
+                                .semantics { heading() },
+                        style = SpaceType.label,
+                        color = Ink.dust,
                     )
                 }
             }
-        }
 
-        items(model.requests, key = { "request-${it.id}" }) { request ->
-            RequestCard(
-                request,
-                onAccept = {
-                    view.success()
-                    joined = joined + request.person.id
-                    fresh = fresh + request.person.id
-                    model.accept(request)
-                },
-                onDecline = { model.decline(request) },
-            )
-        }
-
-        if (friends.isEmpty()) {
-            item(key = "empty") {
-                Column(
-                    Modifier.fillMaxWidth().padding(Gap.xxl),
-                    verticalArrangement = Arrangement.spacedBy(Gap.sm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            items(model.sent, key = { "sent-${it.id}" }) { request ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = SpaceMetrics.margin, vertical = Gap.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Gap.md),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(Strings.friendsEmpty, style = SpaceType.title)
+                    PersonFace(request.person, 44.dp)
+                    Text(
+                        "@${request.person.username}",
+                        modifier = Modifier.weight(1f),
+                        style = SpaceType.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     ActionButton(
-                        Strings.addFriend,
-                        onClick = { nav.addingFriend = true },
-                        modifier = Modifier.padding(top = Gap.md),
+                        Strings.friendsCancel,
+                        { model.cancelRequest(request) },
+                        variant = ActionVariant.Secondary,
+                        size = ActionSize.Small,
+                        density = ActionDensity.Compact,
                     )
                 }
             }
-        }
 
-        items(friends, key = { "friend-${it.person.id}" }) { entry ->
-            FriendRow(
-                model,
-                entry,
-                welcomed = entry.person.id in fresh,
-                onPoke = {
-                    view.success()
-                    model.poke(entry.person.id)
-                    nav.say(
-                        Strings.commonYouPoked(model.plainName(entry.person)),
-                        Ink.violet,
-                        chat = entry.person.id,
-                    )
-                },
-            )
+            item(key = "widget") { WidgetCard(model) }
         }
-
-        if (model.sent.isNotEmpty()) {
-            item(key = "sent") {
-                Text(
-                    Strings.friendsSent,
-                    modifier =
-                        Modifier.padding(horizontal = SpaceMetrics.margin)
-                            .padding(top = Gap.xl, bottom = Gap.xs)
-                            .semantics { heading() },
-                    style = SpaceType.label,
-                    color = Ink.dust,
-                )
-            }
-        }
-
-        items(model.sent, key = { "sent-${it.id}" }) { request ->
-            Row(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = SpaceMetrics.margin, vertical = Gap.sm),
-                horizontalArrangement = Arrangement.spacedBy(Gap.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PersonFace(request.person, 44.dp)
-                Text(
-                    "@${request.person.username}",
-                    modifier = Modifier.weight(1f),
-                    style = SpaceType.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                ActionButton(
-                    Strings.friendsCancel,
-                    { model.cancelRequest(request) },
-                    variant = ActionVariant.Secondary,
-                    size = ActionSize.Small,
-                    density = ActionDensity.Compact,
-                )
-            }
-        }
-
-        item(key = "widget") { WidgetCard(model) }
     }
 }
 

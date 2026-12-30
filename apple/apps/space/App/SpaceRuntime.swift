@@ -53,6 +53,7 @@ final class SpaceRuntime {
     private var opening: Task<Void, Never>?
     private var isOpening = false
     private let model: SpaceModel
+    let push: SpacePushController
     private let logins: LoginStore
     private let appGroup: String
     private let server: String?
@@ -68,7 +69,7 @@ final class SpaceRuntime {
         set { UserDefaults.standard.set(newValue, forKey: "SpaceUnconfirmedRecoveryKey") }
     }
 
-    init(model: SpaceModel, server: String?) {
+    init(model: SpaceModel, push: SpacePushController, server: String?) {
         let info = Bundle.main.infoDictionary
         guard let version = info?["CFBundleShortVersionString"] as? String,
             let group = info?["AccountKeychainGroup"] as? String,
@@ -76,6 +77,7 @@ final class SpaceRuntime {
         else { preconditionFailure("Missing Space account configuration") }
         let keychain = Keychain(group: group, access: .afterFirstUnlock)
         self.model = model
+        self.push = push
         self.server = server
         self.appGroup = appGroup
         self.logins = LoginStore(
@@ -104,6 +106,7 @@ final class SpaceRuntime {
         await attempt { [self] in
             saved = try await logins.snapshot().current
             guard let saved else {
+                push.retryPendingLogoutCleanup()
                 stage = .welcome
                 return
             }
@@ -241,9 +244,11 @@ final class SpaceRuntime {
 
     func logOut() async {
         guard saved != nil, stage != .leaving else { return }
+        let previous = login
         login = nil
         space = nil
         stage = .leaving
+        push.onSignOut(previous: previous)
         model.forgetWidget()
         unconfirmedKey = nil
         await attempt { [self] in
@@ -303,12 +308,33 @@ final class SpaceRuntime {
         await model.attach(login, as: space, runtime: self)
         guard self.login === login else { return }
         show(space)
+        if let saved {
+            push.attach(
+                login: login,
+                loginId: saved.id,
+                mySpaceId: space.id,
+                onForegroundEvent: { [weak model] event in
+                    model?.refreshForPush(event)
+                },
+                fetchAvatar: { [weak model] id in
+                    try await model?.pictures.jpeg(id, edge: 128)
+                })
+        }
         stage = .home
         isOpening = true
         opening = Task {
             try? await model.refresh()
             isOpening = false
         }
+    }
+
+    func syncPushContacts(_ friends: [Friend]) {
+        guard let loginId = saved?.id else { return }
+        let contacts = friends.map { friend in
+            PushContact(
+                id: friend.person.id, name: friend.person.name, picture: friend.person.picture)
+        }
+        push.syncContacts(loginId: loginId, contacts: contacts)
     }
 
     private func show(_ space: Person) {
@@ -356,8 +382,10 @@ final class SpaceRuntime {
 
     private func askToSignInAgain() {
         guard let saved else { return }
+        let previous = login
         login = nil
         space = nil
+        push.onSignOut(previous: previous)
         stage = .signInAgain(saved)
     }
 

@@ -15,6 +15,7 @@ struct SpaceToast: Identifiable, Equatable {
     var text: String
     var tint = Ink.paper
     var chatFriendID: String?
+    var openComposer = false
 }
 
 struct AccountRoot: View {
@@ -169,12 +170,68 @@ final class SpaceUI {
             symbol: "hand.wave.fill", tint: Ink.violet, chat: friend.id)
     }
 
-    func say(_ text: String, symbol: String, tint: Color = Ink.paper, chat friendID: String? = nil)
-    {
+    func say(
+        _ text: String, symbol: String, tint: Color = Ink.paper, chat friendID: String? = nil,
+        openComposer: Bool = false
+    ) {
         withAnimation(.lively) {
-            toast = SpaceToast(symbol: symbol, text: text, tint: tint, chatFriendID: friendID)
+            toast = SpaceToast(
+                symbol: symbol, text: text, tint: tint, chatFriendID: friendID,
+                openComposer: openComposer)
         }
         AccessibilityNotification.Announcement(text).post()
+    }
+
+    func handlePushTap(_ tap: SpacePushTap, in model: SpaceModel) async {
+        switch tap {
+        case .post(let authorID, let postID):
+            switch await model.verifyPost(postID, by: authorID) {
+            case .found(let post):
+                jumpToPost(post.id, in: model)
+            case .unavailable:
+                Haptics.warning()
+                say(Strings.postNoLongerAvailable, symbol: "eye.slash.fill", tint: Ink.dust)
+            case .offline:
+                say(Strings.pushPostOffline, symbol: "wifi.slash", tint: Ink.ember)
+            }
+        case .chat(let friendID):
+            if model.friend(friendID) == nil { await model.refreshPeopleNow() }
+            if model.friend(friendID) != nil {
+                adding = false
+                showsYou = false
+                openChat(friendID)
+            } else {
+                adding = false
+                showsYou = false
+                openedPost = nil
+                path = []
+                tab = .friends
+                say(Strings.conversationGone, symbol: "person.slash", tint: Ink.dust)
+            }
+        case .poke(_, let actorName):
+            adding = false
+            showsYou = false
+            openedPost = nil
+            path = []
+            tab = .home
+            say(
+                Strings.pushPokePrompt(actorName), symbol: "hand.wave.fill", tint: Ink.violet,
+                openComposer: true)
+        case .friends:
+            adding = false
+            showsYou = false
+            openedPost = nil
+            path = []
+            tab = .friends
+            await model.refreshPeopleNow()
+        case .home:
+            adding = false
+            showsYou = false
+            openedPost = nil
+            path = []
+            tab = .home
+            try? await model.refresh()
+        }
     }
 }
 
@@ -271,7 +328,40 @@ struct SpaceShell: View {
         }
         .onChange(of: model.deepLinkPost, initial: true) { ui.followLinks(in: model) }
         .onChange(of: model.deepLinkSettings, initial: true) { ui.followLinks(in: model) }
-        .onChange(of: ui.composing) { ui.followLinks(in: model) }
+        .onChange(of: ui.composing) {
+            ui.followLinks(in: model)
+            if !ui.composing, let tap = model.pendingPush {
+                model.pendingPush = nil
+                Task { await ui.handlePushTap(tap, in: model) }
+            }
+        }
+        .onChange(of: model.pendingPush, initial: true) { _, tap in
+            guard let tap, !ui.composing else { return }
+            model.pendingPush = nil
+            Task { await ui.handlePushTap(tap, in: model) }
+        }
+        .onChange(of: ui.path, initial: true) { updateActivePushScreen() }
+        .onChange(of: ui.openedPost, initial: true) { updateActivePushScreen() }
+        .onChange(of: ui.tab, initial: true) {
+            if ui.tab == .friends {
+                runtime.push.clearDelivered(threadIDs: ["friends"])
+                Task { await model.refreshPeopleNow() }
+            }
+        }
+    }
+
+    private func updateActivePushScreen() {
+        let chatID: String? =
+            if case .chat(let friendID) = ui.path.last { friendID } else { nil }
+        let postID = ui.openedPost?.postID
+        runtime.push.setActiveScreen(chatFriendID: chatID, postID: postID)
+        var cleared: Set<String> = []
+        if let chatID {
+            cleared.insert("chat:\(chatID)")
+            cleared.insert("poke:\(chatID)")
+        }
+        if let postID { cleared.insert("post:\(postID)") }
+        runtime.push.clearDelivered(threadIDs: cleared)
     }
 }
 
@@ -281,7 +371,11 @@ struct ToastLayer: View {
     var body: some View {
         if let toast = ui.toast {
             Button {
-                if let friendID = toast.chatFriendID { ui.openChat(friendID) }
+                if toast.openComposer && !ui.composing {
+                    ui.composing = true
+                } else if let friendID = toast.chatFriendID {
+                    ui.openChat(friendID)
+                }
                 withAnimation(.settle) { ui.toast = nil }
             } label: {
                 HStack(spacing: Gap.sm) {
@@ -289,7 +383,7 @@ struct ToastLayer: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(toast.tint)
                     Text(toast.text).font(.spaceLabel).foregroundStyle(Ink.paper).lineLimit(2)
-                    if toast.chatFriendID != nil {
+                    if toast.chatFriendID != nil || toast.openComposer {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Ink.dust)
@@ -359,6 +453,7 @@ private struct YouSheet: View {
     @State private var editing = false
     @State private var leaving = false
     @Environment(SpaceUI.self) private var ui
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let mine = model.ownPosts
@@ -427,6 +522,8 @@ private struct YouSheet: View {
                 }
                 .buttonStyle(.plain)
 
+                NotificationToggleRow(push: runtime.push)
+
                 ActionButton(
                     Strings.logOut, variant: .link, size: .small, density: .compact
                 ) { leaving = true }
@@ -439,6 +536,10 @@ private struct YouSheet: View {
         }
         .task { await runtime.refresh() }
         .task { await model.loadOwnPosts() }
+        .task { await runtime.push.refreshPermissionStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await runtime.push.refreshPermissionStatus() } }
+        }
         .logOutDialog(isPresented: $leaving) {
             ui.leaves = true
             ui.showsYou = false
@@ -449,5 +550,35 @@ private struct YouSheet: View {
         .background(Ink.raised.ignoresSafeArea())
         .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+private struct NotificationToggleRow: View {
+    let push: SpacePushController
+
+    var body: some View {
+        Toggle(
+            isOn: Binding(
+                get: { push.isEnabled },
+                set: { enabled in Task { await push.toggle(enabled: enabled) } })
+        ) {
+            HStack(spacing: Gap.md) {
+                Image(systemName: "bell.fill").foregroundStyle(Ink.paper)
+                VStack(alignment: .leading, spacing: Gap.hair) {
+                    Text(Strings.notifications).font(.spaceName).foregroundStyle(Ink.paper)
+                    if push.needsSettings {
+                        Text(Strings.turnOnInSettings)
+                            .font(.spaceLabel)
+                            .foregroundStyle(Ink.dust)
+                    }
+                }
+            }
+        }
+        .tint(Ink.leaf)
+        .disabled(push.busy)
+        .padding(Gap.lg)
+        .background(
+            Ink.lifted,
+            in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
     }
 }

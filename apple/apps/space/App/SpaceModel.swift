@@ -12,6 +12,12 @@ final class SpaceModel {
         case message(friendID: String)
     }
 
+    enum PostCheckResult {
+        case found(Post)
+        case unavailable
+        case offline
+    }
+
     struct PostLink: Equatable, Identifiable {
         let postID: Int64
         let page: Int
@@ -76,6 +82,7 @@ final class SpaceModel {
     var notice: String?
     var deepLinkPost: PostLink?
     var deepLinkSettings = false
+    var pendingPush: SpacePushTap?
 
     var posts: [Post] { feed.posts }
     private var discussions: [Int64: [Comment]] = [:]
@@ -170,6 +177,7 @@ final class SpaceModel {
         notice = nil
         deepLinkPost = nil
         deepLinkSettings = false
+        pendingPush = nil
         discussions = [:]
         sendingComments = []
         conversations = [:]
@@ -372,6 +380,7 @@ final class SpaceModel {
         feed.posts.removeAll { !allowed.contains($0.author.id) }
         visits = visits.filter { allowed.contains($0.value.author.id) }
         if removedFriends { pictures.evictDecoded() }
+        runtime?.syncPushContacts(people.friends)
         widgetSync.prune(to: friends)
         settle(.people)
     }
@@ -443,6 +452,60 @@ final class SpaceModel {
     }
 
     func visit(_ postID: Int64) { visits[postID] = post(postID) }
+
+    func verifyPost(_ postID: Int64, by authorID: String) async -> PostCheckResult {
+        guard let login else { return .offline }
+        do {
+            let loaded = settled(
+                try await call { try await $0.post(author: authorID, post: postID) })
+            guard self.login === login else { return .offline }
+            notePictures(of: loaded)
+            visits[postID] = loaded
+            if let i = own.posts.firstIndex(where: { $0.id == postID }) { own.posts[i] = loaded }
+            return .found(loaded)
+        } catch SpaceError.NotFound {
+            guard self.login === login else { return .offline }
+            visits[postID] = nil
+            own.posts.removeAll { $0.id == postID }
+            feed.posts.removeAll { $0.id == postID }
+            return .unavailable
+        } catch {
+            return .offline
+        }
+    }
+
+    func refreshPeopleNow() async {
+        try? await reload(.people)
+    }
+
+    func openPush(_ tap: SpacePushTap) {
+        pendingPush = tap
+    }
+
+    func refreshForPush(_ event: SpacePushEvent) {
+        guard login != nil else { return }
+        Task {
+            switch event.kind {
+            case SpacePushConstants.kindMessageSent,
+                SpacePushConstants.kindPostReplied,
+                SpacePushConstants.kindMessageLiked:
+                try? await reload(.people)
+                try? await reload(.messages(event.actorSpaceId))
+            case SpacePushConstants.kindPostLiked,
+                SpacePushConstants.kindComment,
+                SpacePushConstants.kindCommentReply,
+                SpacePushConstants.kindCommentReaction:
+                if let postID = event.postId {
+                    try? await reload(.comments(postID))
+                }
+            case SpacePushConstants.kindFriendRequested,
+                SpacePushConstants.kindFriendAdded:
+                try? await reload(.people)
+            default:
+                try? await refresh()
+            }
+        }
+    }
 
     func fetchPost(_ postID: Int64, by authorID: String) async throws {
         guard let login, post(postID) == nil else { return }

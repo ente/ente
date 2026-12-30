@@ -29,11 +29,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.push.setForeground(true)
         model.enterForeground()
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) model.leaveForeground()
+        if (!isChangingConfigurations) {
+            app.push.setForeground(false)
+            model.leaveForeground()
+        }
         super.onStop()
     }
 
@@ -43,6 +47,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
+        parsePushTapIntent(intent)?.let {
+            model.openPush(it)
+            return
+        }
         val uri = intent.data ?: return
         if (intent.action != Intent.ACTION_VIEW || uri.scheme != "entespace") return
         when (uri.host) {

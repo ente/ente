@@ -69,7 +69,7 @@ jobs:
 
             - name: Build signed Android bundle
               working-directory: android
-              run: ./gradlew -Pabi=arm64-v8a -PversionCode="$((1 + GITHUB_RUN_NUMBER))" :space:bundleRelease
+              run: ./gradlew -Pabi=arm64-v8a -PversionCode="$((1 + GITHUB_RUN_NUMBER))" :space:bundlePlayRelease
 
             # Draft apps on Play Internal Testing require status: draft; switch to completed once the app leaves Draft.
             - name: Upload AAB to Play Store internal testing
@@ -77,7 +77,7 @@ jobs:
               with:
                   serviceAccountJsonPlainText: ${{ secrets.SERVICE_ACCOUNT_JSON }}
                   packageName: com.ente.space
-                  releaseFiles: android/apps/space/build/outputs/bundle/release/space-release.aab
+                  releaseFiles: android/apps/space/build/outputs/bundle/playRelease/space-play-release.aab
                   tracks: internal
                   status: draft
 
