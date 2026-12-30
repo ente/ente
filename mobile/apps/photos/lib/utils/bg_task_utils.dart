@@ -13,6 +13,7 @@ import "package:photos/module/upload/service/file_uploader.dart";
 import "package:photos/services/process_activity.dart";
 import "package:photos/utils/background_tasks.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:worker_pool/worker_pool.dart";
 import "package:workmanager/workmanager.dart" as workmanager;
 
 @pragma('vm:entry-point')
@@ -77,6 +78,7 @@ void callbackDispatcher() {
           await runBackgroundTask(
             taskName,
             tlog,
+            shouldStop: () => timedOut,
             mlSelfStop: accountForStartup ? mlSelfStop - elapsed : mlSelfStop,
             mlLockWait: BgTaskUtils.mlLockWaitFor(taskName),
           ).timeout(
@@ -102,9 +104,13 @@ void callbackDispatcher() {
           }
           failure = e.toString();
         } finally {
-          // A timed-out run may still be draining, so its marker stays set.
-          if (ownsPipeline && !timedOut && isIOSProcessingTask) {
-            await BgTaskUtils.clearProcessingTaskStart(prefs);
+          try {
+            // A timed-out run may still be draining, so its marker stays set.
+            if (ownsPipeline && !timedOut && isIOSProcessingTask) {
+              await BgTaskUtils.clearProcessingTaskStart(prefs);
+            }
+          } finally {
+            await WorkerPool.shared.stop();
           }
         }
       },

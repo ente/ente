@@ -5,6 +5,8 @@ import 'dart:isolate';
 
 import 'package:worker_pool/src/errors.dart';
 
+const String _kParentExitMessage = '__worker_pool_parent_exit__';
+
 enum _PoolState { stopped, starting, running }
 
 class WorkerPool {
@@ -354,6 +356,7 @@ class _IsolateWorker {
   StreamSubscription<dynamic>? _exitSub;
   int? activeTaskId;
   bool disposed = false;
+  bool _hasParentExitListener = false;
 
   _IsolateWorker({
     required this.name,
@@ -416,7 +419,14 @@ class _IsolateWorker {
         onError: _errorPort.sendPort,
         onExit: _exitPort.sendPort,
       );
-      await _handshakeCompleter.future;
+      final sendPort = await _handshakeCompleter.future;
+      if (!disposed) {
+        Isolate.current.addOnExitListener(
+          sendPort,
+          response: _kParentExitMessage,
+        );
+        _hasParentExitListener = true;
+      }
     } catch (_) {
       await stopAndAwaitExit();
       rethrow;
@@ -432,6 +442,11 @@ class _IsolateWorker {
       return;
     }
     disposed = true;
+    final sendPort = _sendPort;
+    if (_hasParentExitListener && sendPort != null) {
+      Isolate.current.removeOnExitListener(sendPort);
+      _hasParentExitListener = false;
+    }
     final isolate = _isolate;
     if (isolate != null) {
       isolate.kill(priority: Isolate.immediate);
@@ -497,44 +512,51 @@ Future<void> _workerMain(SendPort mainPort) async {
   final workerPort = ReceivePort();
   mainPort.send(workerPort.sendPort);
 
-  await for (final dynamic message in workerPort) {
-    if (message is! _WorkRequest) {
-      continue;
-    }
-    try {
-      final result = await message.execute();
-      try {
-        mainPort.send(_WorkSuccess(message.id, result));
-      } catch (sendError, sendStack) {
-        mainPort.send(
-          _WorkFailure(
-            message.id,
-            WorkerException(
-              sendError.toString(),
-              errorType: sendError.runtimeType.toString(),
-              taskName: message.taskName,
-            ),
-            sendStack.toString(),
-          ),
-        );
+  try {
+    await for (final dynamic message in workerPort) {
+      if (message == _kParentExitMessage) {
+        break;
       }
-    } catch (error, stackTrace) {
-      final stackString = stackTrace.toString();
+      if (message is! _WorkRequest) {
+        continue;
+      }
       try {
-        mainPort.send(_WorkFailure(message.id, error, stackString));
-      } catch (_) {
-        mainPort.send(
-          _WorkFailure(
-            message.id,
-            WorkerException(
-              error.toString(),
-              errorType: error.runtimeType.toString(),
-              taskName: message.taskName,
+        final result = await message.execute();
+        try {
+          mainPort.send(_WorkSuccess(message.id, result));
+        } catch (sendError, sendStack) {
+          mainPort.send(
+            _WorkFailure(
+              message.id,
+              WorkerException(
+                sendError.toString(),
+                errorType: sendError.runtimeType.toString(),
+                taskName: message.taskName,
+              ),
+              sendStack.toString(),
             ),
-            stackString,
-          ),
-        );
+          );
+        }
+      } catch (error, stackTrace) {
+        final stackString = stackTrace.toString();
+        try {
+          mainPort.send(_WorkFailure(message.id, error, stackString));
+        } catch (_) {
+          mainPort.send(
+            _WorkFailure(
+              message.id,
+              WorkerException(
+                error.toString(),
+                errorType: error.runtimeType.toString(),
+                taskName: message.taskName,
+              ),
+              stackString,
+            ),
+          );
+        }
       }
     }
+  } finally {
+    workerPort.close();
   }
 }
