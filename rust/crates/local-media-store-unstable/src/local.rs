@@ -1381,17 +1381,19 @@ fn upsert_asset(
     };
 
     if let Some(found) = existing {
-        let content_touched = found.content_touched(asset);
+        let content_changed = found.content_changed(asset);
+        let observation_changed =
+            content_changed || found.generation_modified != asset.generation_modified;
         let timestamps = resolve_timestamps(
             asset.capture_time_us,
             found.capture_time_us.filter(|_| {
-                found.capture_time_source == CaptureTimeSource::ExifDto && !content_touched
+                found.capture_time_source == CaptureTimeSource::ExifDto && !content_changed
             }),
             asset.modified_at_us,
             asset.added_at_us.or(found.added_at_us),
             found.first_seen_us,
         );
-        let changed = content_touched || found.metadata_changed(asset, timestamps);
+        let changed = observation_changed || found.metadata_changed(asset, timestamps);
         let epoch_changed = found.verified_visibility_epoch != ticket.visibility_epoch;
 
         if !changed {
@@ -1431,7 +1433,7 @@ fn upsert_asset(
         }
 
         let change_seq = seq.next();
-        let obs_gen = if content_touched {
+        let obs_gen = if observation_changed {
             found.observation_gen + 1
         } else {
             found.observation_gen
@@ -1723,11 +1725,14 @@ impl ExistingRow {
         })
     }
 
-    fn content_touched(&self, asset: &ScannedAsset) -> bool {
+    fn content_changed(&self, asset: &ScannedAsset) -> bool {
         self.revision_stamp != asset.revision_stamp
-            || self.generation_modified != asset.generation_modified
             || self.modified_at_us != asset.modified_at_us
             || self.has_adjustments != asset.has_adjustments
+            || self
+                .size_bytes
+                .zip(asset.size_bytes)
+                .is_some_and(|(old, new)| old != new)
             || (asset.instance_id.is_some() && self.instance_id != asset.instance_id)
             || (asset.pixel_w.is_some() && self.pixel_w != asset.pixel_w)
             || (asset.pixel_h.is_some() && self.pixel_h != asset.pixel_h)
@@ -1760,7 +1765,7 @@ impl ExistingRow {
             || self.burst_id != asset.burst_id
             || self.represents_burst != asset.represents_burst
             || (asset.display_name.is_some() && self.display_name != asset.display_name)
-            || (asset.size_bytes.is_some() && self.size_bytes != asset.size_bytes)
+            || (asset.size_bytes.is_some() && self.size_bytes.is_none())
             || (asset.cloud_id.is_some() && self.cloud_id != asset.cloud_id)
     }
 }

@@ -1360,26 +1360,47 @@ fn sd_photo() -> ScannedAsset {
 }
 
 #[test]
-fn android_instance_id_change_advances_the_content_revision() -> TestResult {
+fn android_exif_survives_favorites_but_not_file_changes() -> TestResult {
     let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
-    let mut asset = sd_photo();
-    for instance in ["original", "edited"] {
-        asset.instance_id = Some(instance.into());
-        let scan = store.begin_scan(
+    let scan = |asset: &ScannedAsset| {
+        let full = store.begin_scan(
             "sd",
             SourceKind::MediaStore,
-            instance,
+            "scan",
             ScanKind::Full,
             Some("v1"),
             10,
         )?;
-        store.apply_asset_batch(&scan, std::slice::from_ref(&asset))?;
-        store.complete_scan(&scan, &completed(Some("v1")))?;
-    }
-    let changes = store.changes_since(&store.identity().store_id, 0, 10)?;
+        store.apply_asset_batch(&full, std::slice::from_ref(asset))?;
+        store.complete_scan(&full, &completed(Some("v1")))?;
+        store.changes_since(&store.identity().store_id, 0, 10)
+    };
+    let mut asset = sd_photo();
+    asset.capture_time_us = None;
+    asset.instance_id = Some("original".into());
+    asset.size_bytes = None;
+    let source = scan(&asset)?.sources[0].source_id;
+    assert!(store.update_exif_capture_time(source, 5)?);
+
+    asset.is_favorite = true;
+    asset.generation_modified = Some(2);
+    asset.size_bytes = Some(123);
+    let favorite = scan(&asset)?;
+    assert_eq!(favorite.sources[0].observation_gen, 2);
+    assert_eq!(favorite.sources[0].capture_time_us, Some(5));
+
+    asset.instance_id = Some("edited".into());
+    let changes = scan(&asset)?;
     assert_eq!(changes.sources.len(), 1);
     assert_eq!(changes.sources[0].instance_id.as_deref(), Some("edited"));
-    assert_eq!(changes.sources[0].observation_gen, 2);
+    assert_eq!(changes.sources[0].observation_gen, 3);
+    assert_eq!(changes.sources[0].capture_time_us, None);
+
+    assert!(store.update_exif_capture_time(source, 5)?);
+    asset.size_bytes = Some(456);
+    let resized = scan(&asset)?;
+    assert_eq!(resized.sources[0].capture_time_us, None);
+    assert_eq!(resized.sources[0].display_time_us, 10);
     Ok(())
 }
 
@@ -1412,6 +1433,7 @@ fn android_missing_path_detaches_the_photo_without_hiding_it() -> TestResult {
     store.apply_asset_batch(&full, &[photo])?;
     store.complete_scan(&full, &completed(Some("v1")))?;
     assert!(store.list_albums(None)?.is_empty());
+    assert_eq!(store.query_visible_page(None, None, 1)?, page);
     Ok(())
 }
 
