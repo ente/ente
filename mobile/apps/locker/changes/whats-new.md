@@ -1,1 +1,0 @@
-- Updated What's new to highlight sorting by name and Brazilian Portuguese.

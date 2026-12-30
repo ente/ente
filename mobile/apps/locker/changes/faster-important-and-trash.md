@@ -1,1 +1,0 @@
-- Made marking items as Important and emptying Trash faster.
