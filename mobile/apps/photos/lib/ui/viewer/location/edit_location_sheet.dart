@@ -119,10 +119,8 @@ class _EditLocationSheetState extends State<EditLocationSheet> {
                                 focusNode: _focusNode,
                                 submitNotifier: _submitNotifer,
                                 cancelNotifier: _cancelNotifier,
-                                popNavAfterSubmission: false,
-                                shouldUnfocusOnClearOrSubmit: true,
-                                alwaysShowSuccessState: true,
                                 initialValue: locationName,
+                                onSubmit: (_) async => _focusNode.unfocus(),
                                 onCancel: () {
                                   _focusNode.unfocus();
                                   _textEditingController.value =
