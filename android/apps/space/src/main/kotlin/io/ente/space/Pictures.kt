@@ -19,16 +19,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-private class DecodedPicture(val image: ImageBitmap, val box: IntSize, val whole: Boolean) {
+private class Pending<T>(val work: Deferred<T>, var readers: Int = 0)
+
+private class DecodedPicture(val image: ImageBitmap, val whole: Boolean) {
     fun covers(wanted: IntSize) =
-        whole || (box.width >= wanted.width && box.height >= wanted.height)
+        whole || (image.width + 1 >= wanted.width && image.height + 1 >= wanted.height)
 }
 
 class Pictures internal constructor(private val model: SpaceModel) {
     private val scope = MainScope()
-    private val fetches = mutableMapOf<String, Deferred<ByteArray>>()
+    private val loads = Semaphore(24)
+    private val decoder = Dispatchers.Default.limitedParallelism(4)
+    private val decodes = mutableMapOf<Pair<String, IntSize>, Pending<DecodedPicture?>>()
+    private val fetches = mutableMapOf<String, Pending<ByteArray>>()
     private val aspects = mutableStateMapOf<String, Float>()
     private val gone = mutableSetOf<String>()
     private val placeholders = mutableMapOf<String, ImageBitmap?>()
@@ -70,8 +77,12 @@ class Pictures internal constructor(private val model: SpaceModel) {
             gone -= id
             val picture =
                 try {
-                    val bytes = fetch(id)
-                    withContext(Dispatchers.Default) { decode(bytes, box) }
+                    decodes.shared(id to box) {
+                        val bytes =
+                            model.picked(id)
+                                ?: fetches.shared(id) { loads.withPermit { model.picture(id) } }
+                        withContext(decoder) { decode(bytes, box) }
+                    }
                 } catch (_: SpaceException.NotFound) {
                     if (gen == generation) gone += id
                     null
@@ -80,7 +91,11 @@ class Pictures internal constructor(private val model: SpaceModel) {
                 } catch (_: IOException) {
                     null
                 }
-            if (picture != null && gen == generation) {
+            if (
+                picture != null &&
+                    gen == generation &&
+                    picture.image.width > (cache[id]?.image?.width ?: 0)
+            ) {
                 cache.put(id, picture)
                 aspects[id] = picture.image.width.toFloat() / picture.image.height
             }
@@ -91,7 +106,8 @@ class Pictures internal constructor(private val model: SpaceModel) {
     fun evict(id: String) {
         generation += 1
         invalidations += 1
-        fetches.remove(id)?.cancel()
+        decodes.keys.filter { it.first == id }.forEach { decodes.remove(it)?.work?.cancel() }
+        fetches.remove(id)?.work?.cancel()
         cache.remove(id)
         placeholders.remove(id)
     }
@@ -100,6 +116,7 @@ class Pictures internal constructor(private val model: SpaceModel) {
         generation += 1
         invalidations += 1
         scope.coroutineContext.cancelChildren()
+        decodes.clear()
         fetches.clear()
         cache.evictAll()
         placeholders.clear()
@@ -111,18 +128,19 @@ class Pictures internal constructor(private val model: SpaceModel) {
         gone.clear()
     }
 
-    private suspend fun fetch(id: String): ByteArray =
-        fetches
-            .getOrPut(id) {
-                scope.async {
-                    try {
-                        model.picture(id)
-                    } finally {
-                        fetches.remove(id)
-                    }
-                }
+    private suspend fun <K, V> MutableMap<K, Pending<V>>.shared(key: K, work: suspend () -> V): V {
+        val pending = getOrPut(key) { Pending(scope.async { work() }) }
+        pending.readers++
+        try {
+            return pending.work.await()
+        } finally {
+            pending.readers--
+            if (pending.readers == 0 && get(key) === pending) {
+                remove(key)
+                pending.work.cancel()
             }
-            .await()
+        }
+    }
 }
 
 private fun argb(rgba: ByteArray) =
@@ -143,5 +161,5 @@ private fun decode(bytes: ByteArray, box: IntSize): DecodedPicture? {
         options.inTargetDensity = 1000
     }
     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-    return DecodedPicture(bitmap.asImageBitmap(), box, whole = shrink <= 1f)
+    return DecodedPicture(bitmap.asImageBitmap(), whole = shrink <= 1f)
 }

@@ -338,8 +338,9 @@ internal constructor(
 
     internal fun placeholder(id: String): Placeholder? = thumbHashes[id]?.let(::decodePlaceholder)
 
-    internal suspend fun picture(id: String): ByteArray =
-        picks[id]?.bytes ?: ask { activeLogin().picture(id) }
+    internal fun picked(id: String): ByteArray? = picks[id]?.bytes
+
+    internal suspend fun picture(id: String): ByteArray = ask { activeLogin().picture(id) }
 
     internal fun show(person: Person) {
         me = person
