@@ -107,6 +107,42 @@ int _exitIsolateTask(int _) {
   Isolate.exit();
 }
 
+void _registerWorkerExitListener(SendPort exitPort) {
+  Isolate.current.addOnExitListener(exitPort, response: 'worker-exited');
+}
+
+Future<void> _idleParentIsolateMain(SendPort workerExitPort) async {
+  final pool = WorkerPool(defaultWorkers: 1);
+  await pool.start(workers: 1);
+  await pool.run(_registerWorkerExitListener, workerExitPort);
+  Isolate.exit();
+}
+
+Future<void> _hangWithOpenPortTask(SendPort startedPort) async {
+  final extraPort = ReceivePort();
+  try {
+    startedPort.send('started');
+    await Completer<void>().future;
+  } finally {
+    extraPort.close();
+  }
+}
+
+Future<void> _activeParentIsolateMain(SendPort workerExitPort) async {
+  final pool = WorkerPool(defaultWorkers: 1);
+  await pool.start(workers: 1);
+  await pool.run(_registerWorkerExitListener, workerExitPort);
+
+  final startedPort = ReceivePort();
+  try {
+    unawaited(pool.run(_hangWithOpenPortTask, startedPort.sendPort));
+    await startedPort.first;
+  } finally {
+    startedPort.close();
+  }
+  Isolate.exit();
+}
+
 void main() {
   late WorkerPool pool;
 
@@ -376,5 +412,47 @@ void main() {
       ),
     );
     expect(await pool.run(_syncDouble, 11, name: 'respawned'), 22);
+  });
+
+  test(
+    'idle worker exits when parent isolate exits without calling stop()',
+    () async {
+      final workerExitPort = ReceivePort();
+      Isolate? parentIsolate;
+      addTearDown(() {
+        parentIsolate?.kill(priority: Isolate.immediate);
+        workerExitPort.close();
+      });
+
+      parentIsolate = await Isolate.spawn(
+        _idleParentIsolateMain,
+        workerExitPort.sendPort,
+      );
+
+      expect(
+        await workerExitPort.first.timeout(const Duration(seconds: 2)),
+        'worker-exited',
+      );
+    },
+  );
+
+  test('active worker with pending async task and extra open ReceivePort exits '
+      'when parent isolate exits without calling stop()', () async {
+    final workerExitPort = ReceivePort();
+    Isolate? parentIsolate;
+    addTearDown(() {
+      parentIsolate?.kill(priority: Isolate.immediate);
+      workerExitPort.close();
+    });
+
+    parentIsolate = await Isolate.spawn(
+      _activeParentIsolateMain,
+      workerExitPort.sendPort,
+    );
+
+    expect(
+      await workerExitPort.first.timeout(const Duration(seconds: 2)),
+      'worker-exited',
+    );
   });
 }
