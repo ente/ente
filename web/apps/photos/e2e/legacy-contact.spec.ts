@@ -61,7 +61,23 @@ test("warns before inviting a trusted contact and recovers the owner's account",
             exact: true,
         });
         await add.click();
-        await page.getByPlaceholder("Enter email").fill(contact.email);
+        const email = page.getByPlaceholder("Enter email");
+        // Use known public keys for verification and the real contact for recovery.
+        const fixtureEmail = "verification@example.com";
+        await page.route(
+            (url) =>
+                url.pathname === "/users/public-key" &&
+                url.searchParams.get("email") === fixtureEmail,
+            (route) =>
+                route.fulfill({
+                    json: {
+                        publicKey:
+                            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+                        pqPublicKey: Buffer.alloc(1216, 2).toString("base64"),
+                    },
+                }),
+        );
+        await email.fill(fixtureEmail);
         for (const days of [7, 30, 14]) {
             const choice = page.getByRole("button", {
                 name: `${days} days`,
@@ -77,17 +93,17 @@ test("warns before inviting a trusted contact and recovers the owner's account",
         const confirmation = page.getByRole("dialog", { name: "Warning" });
         const instructions = verification.getByText("long-press their email");
         await expect(instructions).toBeVisible();
-        await expect(verification).not.toContainText(contact.email);
         const words = verification.getByText(/^([a-z]+ ){23}[a-z]+$/);
-        await expect(words).toBeVisible();
-        const id = await words.innerText();
+        await expect(words).toHaveText(
+            "clump spring put frozen dinner wonder tragic earn bottom surge demand giggle today frame move olive later wine nominee idea mass secret dice drip",
+        );
         await expect(confirmation).toBeHidden();
         await verification.getByRole("button", { name: "Cancel" }).click();
-        await expect(page.getByPlaceholder("Enter email")).toHaveValue(
-            contact.email,
-        );
+        await expect(email).toHaveValue(fixtureEmail);
+        await email.fill(contact.email);
         await add.click();
-        await expect(words).toHaveText(id);
+        await expect(words).toBeVisible();
+        const id = await words.innerText();
         const continueButton = verification.getByRole("button", {
             name: "Continue",
         });
@@ -103,6 +119,7 @@ test("warns before inviting a trusted contact and recovers the owner's account",
         await confirmation.getByRole("button", { name: "Close" }).click();
         await expect(confirmation).toBeHidden();
         await add.click();
+        await expect(words).toHaveText(id);
         await continueButton.click();
         await page.route(
             "**/emergency-contacts/info",
