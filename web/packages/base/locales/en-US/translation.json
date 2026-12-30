@@ -1089,6 +1089,7 @@
     "auth_download_mobile_app": "Download our mobile app to manage your secrets",
     "auth_search_codes": "Search codes",
     "auth_load_codes_failed": "Couldn’t load your codes",
+    "auth_signed_in_as": "Signed in as",
     "auth_extension_signed_in": "You’re signed in",
     "auth_extension_open_codes": "Open Ente Auth from your browser’s Extensions menu to see your codes.",
     "auth_extension_sign_in_expired": "This sign-in window has expired",

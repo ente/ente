@@ -245,15 +245,15 @@ jobs:
 
             - run: flutter pub get --enforce-lockfile
 
-            - name: Set up Rive iOS binaries
-              run: dart run rive_native:setup --clean --platform ios
-
             - run: cargo codegen frb locker
               working-directory: rust
 
             - name: Install iOS pods
               run: pod install --deployment
               working-directory: mobile/apps/locker/ios
+
+            - name: Configure iOS SwiftPM and build settings
+              run: flutter build ios --release --config-only --no-codesign --no-pub
 
             - name: Import Apple Distribution certificate
               uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
@@ -276,6 +276,7 @@ jobs:
                       -scheme Runner \
                       -configuration Release \
                       -destination 'generic/platform=iOS' \
+                      -disableAutomaticPackageResolution \
                       -archivePath build/ios/archive/Runner.xcarchive \
                       -allowProvisioningUpdates \
                       -authenticationKeyPath "${key_path}" \

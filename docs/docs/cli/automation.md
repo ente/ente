@@ -55,44 +55,41 @@ Each run exits with status 0 when the export is complete, writes the summary to 
 - Plain output is for people to read and its tables can change between releases, so read `--json` in a script.
 - `--json` formats results, not errors. An error is still a line on stderr starting with `Error:`.
 - A failed command can have written part of its result to stdout. Check the exit status before parsing.
-- Lists are JSON arrays; `view` commands and actions are JSON objects.
+- List commands return an array, even for one result, and `[]` for none. Most lists stop at 100 results even with `--json`. Use `--all` to lift that limit.
+- IDs are strings. Storage and file sizes are in bytes. Timestamps are RFC 3339 strings in UTC, except for a photo's [`dateTime`](./photos.md#filter-and-sort-files).
 
-Capture first, then parse:
+The CLI prints JSON on one line. The **--json** tabs in [Accounts and Locker](./accounts.md), [Photos](./photos.md), [Auth](./auth.md) and [Administration](./admin.md) show it indented for readability.
+
+Capture the result first. In a shell, use `&&` to pass it to `jq` only if the command succeeded. For example, read the IDs of all the videos in an album.
 
 ```sh
-result=$(ente photos export "$HOME/Pictures/Ente" --account personal --no-input --json) ||
-    { echo "export failed with status $?" >&2; exit 1; }
-echo "$result" | jq '.changes.exported'
+files=$(ente photos file list --album Holidays --type video --all --json --no-input) &&
+    printf '%s\n' "$files" | jq -r '.[].id'
 ```
 
 ## Export summary
 
-```json
-{
-    "output": "/home/alice/Pictures/Ente",
-    "complete": true,
-    "files": 1180,
-    "copies": { "expected": 1200, "completed": 1200, "pending": 0 },
-    "changes": {
-        "exported": 20,
-        "metadataUpdated": 3,
-        "renamed": 0,
-        "movedToTrash": 1
-    },
-    "failures": { "total": 0, "conflicts": 0 }
-}
+To find out how many album copies this run exported, read `changes.exported` from the summary.
+
+```sh
+result=$(ente photos export "$HOME/Pictures/Ente" --account personal --no-input --json) &&
+    printf '%s\n' "$result" | jq '.changes.exported'
 ```
 
-`files` counts distinct photos and videos; `copies` counts album copies, a photo placed in an album. Both are `null` when the full size of the export could not be determined. `failures.conflicts` counts paths the CLI left alone: files you changed locally, or your own files sitting where the export needs to write. `complete` is `false` whenever `pending` or `failures.total` is above zero, and the exit status is then 1.
+In the [Photos export summary](./photos.md), `files` counts distinct photos and videos. `copies` counts album copies. Both are `null` when the full size of the export could not be determined.
+
+`failures.conflicts` counts paths the CLI left alone because of local edits or files already in the way. If `copies.pending` or `failures.total` is above zero, `complete` is `false` and the exit status is 1.
 
 ## Commands that write raw bytes
 
 These write their payload to stdout unchanged, even with `--json`:
 
 - `ente auth export --output -`
-- `ente auth decrypt FILE` without `--output`
+- `ente auth decrypt FILE` without `--output` or with `--output -`
 - `ente photos api`, `ente auth api`, `ente locker api`
 - `ente completion SHELL`
+
+[`ente photos ml export`](./photos.md#export-machine-learning-data) always writes JSON Lines, one object per file.
 
 ## Back up Auth codes
 
@@ -104,7 +101,7 @@ export ENTE_CLI_PASSWORD="$(cat "$HOME/.config/ente-cli/auth-backup-password")"
 exec "$HOME/.local/opt/ente-cli/bin/ente" auth export "$HOME/Backups/Auth" --account personal --no-input --json
 ```
 
-`ENTE_CLI_PASSWORD` supplies the password for an encrypted backup and is required with `--no-input`; a `--plaintext` export needs none. The result is `{"output": "/home/alice/Backups/Auth/ente-auth-2026-10-22.json", "codes": 12, "failures": {"total": 0}}`. Test a backup by decrypting it: `ente auth decrypt FILE --output -` with the same variable set.
+`ENTE_CLI_PASSWORD` supplies the password for an encrypted backup and is required with `--no-input`; a `--plaintext` export needs none. The [Auth export summary](./auth.md) gives the path to the backup. To test it, run `ente auth decrypt FILE --output -` with the same variable set.
 
 ## Make an API request
 

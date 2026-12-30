@@ -12,9 +12,11 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	gotime "time"
+	"unicode"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/repo"
@@ -60,6 +62,8 @@ const fcmSendScope = "https://www.googleapis.com/auth/firebase.messaging"
 
 const fcmSendTimeout = 30 * gotime.Second
 
+const maxPushTokenLength = 4096
+
 func NewPushController(pushRepo *repo.PushTokenRepository, taskLockRepo *repo.TaskLockRepository, hostName string) *PushController {
 	client, err := newFCMClient()
 	if err != nil {
@@ -102,12 +106,21 @@ func newFCMClient() (*fcmClient, error) {
 }
 
 func (c *PushController) AddToken(userID int64, sessionTokenHash []byte, token ente.PushTokenRequest) error {
+	fcmToken := strings.TrimSpace(token.FCMToken)
+	if fcmToken == "" || len(fcmToken) > maxPushTokenLength || strings.IndexFunc(fcmToken, unicode.IsSpace) >= 0 {
+		return ente.NewBadRequestWithMessage("invalid fcmToken")
+	}
+	token.FCMToken = fcmToken
 	if token.NotificationKey != nil {
 		if _, err := hpke.MLKEM768X25519().NewPublicKey(token.NotificationKey); err != nil {
 			return ente.NewBadRequestWithMessage("invalid notification public key")
 		}
 	}
 	return stacktrace.Propagate(c.PushRepo.AddToken(userID, sessionTokenHash, token), "")
+}
+
+func (c *PushController) RemoveTokenForSession(userID int64, sessionTokenHash []byte) error {
+	return stacktrace.Propagate(c.PushRepo.RemoveTokenForSession(userID, sessionTokenHash), "")
 }
 
 func (c *PushController) NotifyAlbumShare(ctx context.Context, recipients, collectionIDs []int64) {
@@ -193,6 +206,17 @@ func (c *PushController) sendEncryptedPushes(ctx context.Context, tokens []ente.
 		}
 	}
 	c.pruneTokens(unregisteredTokens)
+}
+
+func (c *PushController) HasFCM() bool {
+	return c != nil && c.fcm != nil
+}
+
+func (c *PushController) SendFCMMessage(ctx context.Context, message map[string]any) error {
+	if viper.GetBool("internal.silent") || c == nil || c.fcm == nil {
+		return nil
+	}
+	return c.fcm.sendMessage(ctx, message)
 }
 
 func (c *PushController) RemoveTokensForUser(userID int64) error {
@@ -357,7 +381,7 @@ func (c *fcmClient) sendMessage(ctx context.Context, message map[string]any) err
 	return nil
 }
 
-var errUnregisteredToken = errors.New("fcm: unregistered token")
+var errUnregisteredToken = ente.ErrPushTokenUnregistered
 
 func fcmErrorCode(body []byte) string {
 	var e struct {

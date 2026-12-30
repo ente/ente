@@ -3107,6 +3107,7 @@ name = "ente-space-uniffi"
 version = "0.0.0"
 dependencies = [
  "ente-accounts-uniffi",
+ "ente-core",
  "ente-space",
  "ente-space-native",
  "ente-test-support",

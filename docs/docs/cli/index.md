@@ -36,7 +36,8 @@ Run the same command again whenever you want to pick up new photos. Learn more i
 ## Help and output
 
 - `ente help <command>` prints help for one command, for example `ente help photos export`. `ente help --all` prints help for every command. `ente help migration` lists what changed from the previous CLI.
-- `--json` prints the result as JSON. `--no-input` disables prompts, so a script fails instead of waiting. `--offline` reads data the CLI has already synced.
+- `--json` prints the result as JSON. Switch from **Output** to **--json** in a command example to compare the two. Learn more about [reading results in a script](./automation.md#read-results-safely).
+- `--no-input` disables prompts, so a script fails instead of waiting. `--offline` reads data the CLI has already synced.
 - `--account NAME` after a subcommand picks a saved account: `ente photos album list --account personal`.
 
 The CLI keeps its data in the CLI home, a directory described in [Accounts](./accounts.md#cli-home). `ente help`, `ente --version` and `ente completion` never create it.

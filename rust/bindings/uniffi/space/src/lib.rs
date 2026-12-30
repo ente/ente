@@ -7,9 +7,9 @@ use accounts::RustLoginStore;
 pub use ente_space::UsernameProblem;
 use ente_space_native::SpaceSession;
 pub use ente_space_native::{
-    AvatarChange, Comment, Feed, Friend, FriendRequest, FriendState, LastMessage, Message,
-    Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, Quote,
-    SessionError as SpaceError,
+    AvatarChange, Comment, CommentReaction, Feed, Friend, FriendRequest, FriendState, LastMessage,
+    Message, Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, PushPlatform,
+    Quote, SessionError as SpaceError,
 };
 use uuid::Uuid;
 
@@ -129,12 +129,20 @@ pub enum FriendState {
 }
 
 #[uniffi::remote(Record)]
+pub struct CommentReaction {
+    pub actor: Person,
+    pub emoji: String,
+    pub mine: bool,
+}
+
+#[uniffi::remote(Record)]
 pub struct Comment {
     pub id: String,
     pub author: Person,
     pub text: String,
     pub created_at_ms: i64,
     pub can_delete: bool,
+    pub reactions: Vec<CommentReaction>,
 }
 
 #[uniffi::remote(Record)]
@@ -164,6 +172,27 @@ pub struct Placeholder {
     pub rgba: Vec<u8>,
     pub width: u32,
     pub height: u32,
+}
+
+#[uniffi::remote(Enum)]
+pub enum PushPlatform {
+    Ios,
+    Android,
+}
+
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PushKeyPair {
+    pub private_key: Vec<u8>,
+    pub public_key: Vec<u8>,
+}
+
+impl std::fmt::Debug for PushKeyPair {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PushKeyPair")
+            .field("private_key", &"[REDACTED]")
+            .field("public_key_len", &self.public_key.len())
+            .finish()
+    }
 }
 
 #[uniffi::remote(Error)]
@@ -221,8 +250,31 @@ pub fn space_remove(login_id: String, root: String) -> Result<(), SpaceError> {
 }
 
 #[uniffi::export]
+pub fn is_valid_emoji(emoji: String) -> bool {
+    ente_space::is_valid_emoji(&emoji)
+}
+
+#[uniffi::export]
 pub fn placeholder(thumb_hash: String) -> Option<Placeholder> {
     ente_space_native::placeholder(&thumb_hash)
+}
+
+#[uniffi::export]
+pub fn generate_push_key() -> PushKeyPair {
+    let pair = ente_space_native::generate_push_key();
+    PushKeyPair {
+        private_key: pair.secret_key.as_bytes().to_vec(),
+        public_key: pair.public_key.as_bytes().to_vec(),
+    }
+}
+
+#[uniffi::export]
+pub fn decrypt_space_notification(
+    ciphertext: Vec<u8>,
+    private_key: Vec<u8>,
+) -> Result<Vec<u8>, SpaceError> {
+    ente_space_native::decrypt_space_notification(&ciphertext, &private_key)
+        .map_err(|_| SpaceError::Invalid)
 }
 
 #[uniffi::export]
@@ -369,6 +421,27 @@ impl SpaceLogin {
         self.0.delete_comment(post, &comment).await
     }
 
+    pub async fn react_to_comment(
+        &self,
+        author: String,
+        post: i64,
+        comment: String,
+        emoji: Option<String>,
+    ) -> Result<(), SpaceError> {
+        self.0
+            .react_to_comment(&author, post, &comment, emoji.as_deref())
+            .await
+    }
+
+    pub async fn remove_comment_reaction(
+        &self,
+        post: i64,
+        comment: String,
+        actor: String,
+    ) -> Result<(), SpaceError> {
+        self.0.remove_comment_reaction(post, &comment, &actor).await
+    }
+
     pub async fn messages(
         &self,
         friend: String,
@@ -408,5 +481,20 @@ impl SpaceLogin {
 
     pub async fn save_video(&self, picture: String, path: String) -> Result<(), SpaceError> {
         self.0.save_video(&picture, Path::new(&path)).await
+    }
+
+    pub async fn register_push_token(
+        &self,
+        fcm_token: String,
+        platform: PushPlatform,
+        public_key: Vec<u8>,
+    ) -> Result<(), SpaceError> {
+        self.0
+            .register_push_token(&fcm_token, platform, &public_key)
+            .await
+    }
+
+    pub async fn unregister_push_token(&self) -> Result<(), SpaceError> {
+        self.0.unregister_push_token().await
     }
 }

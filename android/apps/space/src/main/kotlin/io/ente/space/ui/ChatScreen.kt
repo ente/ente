@@ -1,5 +1,7 @@
 package io.ente.space.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,10 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -182,6 +183,12 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
     val newestKey = newest?.let(model::messageKey)
     val earlier = model.earlierLoad(friend.id)
     var arrived by remember(friend.id) { mutableStateOf(newestKey) }
+    var pickingEmojiMessageID by remember(friend.id) { mutableStateOf<String?>(null) }
+    val pickingMessage = pickingEmojiMessageID?.let { id ->
+        messages.firstOrNull { it.id == id && !it.mine }
+    }
+
+    LaunchedEffect(pickingMessage) { if (pickingMessage == null) pickingEmojiMessageID = null }
 
     LaunchedEffect(friend.id, newestKey) {
         if (newestKey == arrived) return@LaunchedEffect
@@ -222,14 +229,20 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
             ChatMessage(
                 message,
                 sender = friend.displayName,
-                onHeart =
+                onDoubleTap =
                     if (message.mine) null
                     else {
                         {
                             model.toggleHeart(friend.id, message.id)
-                            view.tap()
+                            if (message.reaction == null) view.heart() else view.tap()
                         }
                     },
+                onReact =
+                    if (message.mine) null
+                    else {
+                        { emoji -> model.reactToMessage(friend.id, message.id, emoji) }
+                    },
+                onMore = if (message.mine) null else ({ pickingEmojiMessageID = message.id }),
                 modifier = Modifier.padding(top = if (follows) Gap.xs else Gap.lg),
             ) {
                 when {
@@ -268,6 +281,13 @@ private fun Thread(model: SpaceModel, friend: Person, modifier: Modifier = Modif
                 )
             }
         }
+    }
+
+    if (pickingMessage != null) {
+        EmojiPickerSheet(
+            onPick = { emoji -> model.reactToMessage(friend.id, pickingMessage.id, emoji) },
+            onDismiss = { pickingEmojiMessageID = null },
+        )
     }
 }
 
@@ -325,14 +345,25 @@ private fun ChatBar(model: SpaceModel, friend: Person, onPoke: () -> Unit, onRem
 private fun ChatMessage(
     message: Message,
     sender: String,
-    onHeart: (() -> Unit)?,
+    onDoubleTap: (() -> Unit)?,
+    onReact: ((String) -> Unit)?,
+    onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     quote: @Composable () -> Unit,
 ) {
+    val view = LocalView.current
     val reaction = message.reaction
     val reacted = reaction != null
-    val heart by rememberUpdatedState(onHeart)
-    val heartLabel = if (reaction == "❤️") Strings.chatRemoveHeart else Strings.chatHeart
+    val doubleTap by rememberUpdatedState(onDoubleTap)
+    var menuOpen by remember { mutableStateOf(false) }
+    val openMenu by rememberUpdatedState {
+        view.hold()
+        menuOpen = true
+    }
+    val bubbleScale by
+        animateFloatAsState(if (menuOpen) 1.03f else 1f, tween(160), label = "bubble")
+    val quickLabel =
+        if (reaction == null) Strings.chatHeart else Strings.postCommentRemoveOwnReaction(reaction)
     val said =
         if (message.mine) Strings.friendsYouSaid(message.text)
         else Strings.chatSaid(sender, message.text)
@@ -342,7 +373,13 @@ private fun ChatMessage(
         horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
     ) {
         quote()
-        Box(contentAlignment = if (message.mine) Alignment.BottomStart else Alignment.BottomEnd) {
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = bubbleScale
+                scaleY = bubbleScale
+            },
+            contentAlignment = if (message.mine) Alignment.BottomStart else Alignment.BottomEnd,
+        ) {
             Text(
                 message.text,
                 modifier =
@@ -351,45 +388,48 @@ private fun ChatMessage(
                         .clip(SpaceShape.lg)
                         .background(if (message.mine) Ink.violet.edge else Ink.lifted)
                         .then(
-                            if (onHeart == null) Modifier
+                            if (onReact == null) Modifier
                             else
-                                Modifier.pointerInput(Unit) {
-                                        detectTapGestures(onDoubleTap = { heart?.invoke() })
+                                Modifier.pointerInput(message.id) {
+                                        detectTapGestures(
+                                            onDoubleTap = { doubleTap?.invoke() },
+                                            onLongPress = { openMenu() },
+                                        )
                                     }
                                     .semantics {
                                         customActions =
                                             listOf(
-                                                CustomAccessibilityAction(heartLabel) {
-                                                    onHeart()
+                                                CustomAccessibilityAction(quickLabel) {
+                                                    doubleTap?.invoke()
                                                     true
-                                                }
+                                                },
+                                                CustomAccessibilityAction(Strings.chatReact) {
+                                                    menuOpen = true
+                                                    true
+                                                },
                                             )
                                     }
                         )
                         .padding(horizontal = Gap.lg, vertical = Gap.sm),
                 style = SpaceType.prose,
             )
-            if (reaction == "❤️") {
-                Icon(
-                    Icons.Rounded.Favorite,
-                    contentDescription = Strings.chatHearted,
-                    modifier =
-                        Modifier.offset(x = if (message.mine) (-8).dp else 8.dp, y = 9.dp)
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(Ink.canvas)
-                            .padding(Gap.xs),
-                    tint = Ink.ember,
+            if (onReact != null) {
+                ReactionMenu(
+                    open = menuOpen,
+                    ownEmoji = reaction,
+                    placement = ReactionMenuPlacement.Above,
+                    onDismiss = { menuOpen = false },
+                    onReact = onReact,
+                    onMore = { onMore?.invoke() },
                 )
-            } else if (reaction != null) {
-                Text(
-                    reaction,
-                    fontSize = 12.sp,
-                    modifier =
-                        Modifier.offset(x = if (message.mine) (-8).dp else 8.dp, y = 9.dp)
-                            .clip(CircleShape)
-                            .background(Ink.canvas)
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
+            }
+            if (reaction != null) {
+                val badgeOffsetX = if (message.mine) (-8).dp else 16.dp
+                val badgeOffsetY = if (onReact != null) 18.dp else 10.dp
+                ChatReactionBadge(
+                    reaction = reaction,
+                    onTap = if (onReact != null) ({ menuOpen = true }) else null,
+                    modifier = Modifier.offset(x = badgeOffsetX, y = badgeOffsetY),
                 )
             }
         }

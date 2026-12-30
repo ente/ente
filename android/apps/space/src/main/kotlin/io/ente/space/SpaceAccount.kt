@@ -18,6 +18,7 @@ import io.ente.space.bindings.SpaceLogin
 import io.ente.space.bindings.spaceRemove
 import io.ente.space.bindings.spaceRestore
 import io.ente.space.bindings.spaceSignIn
+import io.ente.space.ui.clearEmojiPickerState
 import io.ente.space.ui.videoFolder
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -203,6 +204,7 @@ internal constructor(
         forgetSpace()
         leaveHome()
         model.saveWidget(emptySet())
+        clearEmojiPickerState(app)
         step {
             for (item in accounts.snapshot().logins) {
                 withContext(Dispatchers.IO) { spaceRemove(item.id, root) }

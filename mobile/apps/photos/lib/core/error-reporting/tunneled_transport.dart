@@ -39,20 +39,7 @@ class TunneledTransport implements Transport {
         .then(Response.fromStream);
 
     if (response.statusCode != 200) {
-      // Avoid allocating response.body unless debug logging is enabled.
-      if (_options.debug) {
-        _options.log(
-          SentryLevel.error,
-          'API returned an error, statusCode = ${response.statusCode}, '
-          'body = ${response.body}',
-        );
-      }
       return const SentryId.empty();
-    } else {
-      _options.log(
-        SentryLevel.debug,
-        'Envelope ${envelope.header.eventId ?? "--"} was sent successfully.',
-      );
     }
 
     final eventId = json.decode(response.body)['id'];

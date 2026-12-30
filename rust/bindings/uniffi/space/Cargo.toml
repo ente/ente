@@ -18,6 +18,7 @@ uniffi = { workspace = true, features = ["tokio"] }
 uuid.workspace = true
 
 [dev-dependencies]
+ente-core.workspace = true
 ente-test-support.workspace = true
 image = { workspace = true, features = ["jpeg"] }
 tempfile.workspace = true
