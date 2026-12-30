@@ -1,34 +1,21 @@
 package io.ente.photos.lab.authentication
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
-import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
-import android.view.WindowManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import io.ente.accounts.ui.RecoveryKeyView
+import io.ente.accounts.ui.SecureRecoveryKeyWindow
 import io.ente.photos.lab.Strings
 
 @Composable
 internal fun ProtectedRecoveryKey(words: String) {
     val context = LocalContext.current
-    DisposableEffect(context) {
-        val window =
-            generateSequence(context) { (it as? ContextWrapper)?.baseContext }
-                .filterIsInstance<Activity>()
-                .first()
-                .window
-        val flag = WindowManager.LayoutParams.FLAG_SECURE
-        val added = window.attributes.flags and flag == 0
-        if (added) window.addFlags(flag)
-        onDispose { if (added) window.clearFlags(flag) }
-    }
+    SecureRecoveryKeyWindow()
     RecoveryKeyView(
         words,
         onCopy = {
