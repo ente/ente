@@ -209,12 +209,16 @@ impl LocalGalleryStore {
         };
         let incremental_android =
             ticket.source_kind == SourceKind::MediaStore && ticket.kind == ScanKind::Incremental;
+        let mut reordered_sources = Vec::new();
 
         for asset in assets {
             let outcome = upsert_asset(&tx, &mut seq, ticket, scan_started_at_us, asset)?;
             report.upserted += 1;
             if outcome.revived {
                 report.revived += 1;
+            }
+            if outcome.display_time_changed {
+                reordered_sources.push(outcome.source_id);
             }
             if incremental_android {
                 update_android_album_for_source_tx(
@@ -226,6 +230,7 @@ impl LocalGalleryStore {
                 )?;
             }
         }
+        bump_live_albums_for_sources_tx(&tx, &mut seq, &reordered_sources)?;
         seq.flush(&tx)?;
         tx.commit()?;
         Ok(report)
@@ -279,12 +284,16 @@ impl LocalGalleryStore {
             deleted: 0,
             marked_unavailable: 0,
         };
+        let mut reordered_sources = Vec::new();
 
         for asset in &batch.upserted_assets {
             let outcome = upsert_asset(&tx, &mut seq, ticket, scan_started_at_us, asset)?;
             report.upserted += 1;
             if outcome.revived {
                 report.revived += 1;
+            }
+            if outcome.display_time_changed {
+                reordered_sources.push(outcome.source_id);
             }
         }
 
@@ -371,6 +380,8 @@ impl LocalGalleryStore {
                 params![album_key],
             )?;
         }
+
+        bump_live_albums_for_sources_tx(&tx, &mut seq, &reordered_sources)?;
 
         seq.flush(&tx)?;
         tx.commit()?;
@@ -984,15 +995,17 @@ impl LocalGalleryStore {
     pub fn update_exif_capture_time(&self, source_id: i64, capture_time_us: i64) -> Result<bool> {
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
-        let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM visible_sources WHERE source_id = ?1 \
-             AND capture_time_source != 'os_capture')",
-            params![source_id],
-            |row| row.get(0),
-        )?;
-        if !exists {
+        let old_display_time_us: Option<i64> = tx
+            .query_row(
+                "SELECT display_time_us FROM visible_sources WHERE source_id = ?1 \
+                 AND capture_time_source != 'os_capture'",
+                params![source_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(old_display_time_us) = old_display_time_us else {
             return Ok(false);
-        }
+        };
         let mut seq = SeqAlloc::load(&tx)?;
         let change_seq = seq.next();
         tx.execute(
@@ -1011,6 +1024,9 @@ impl LocalGalleryStore {
                 change_seq,
             ],
         )?;
+        if old_display_time_us != capture_time_us {
+            bump_live_albums_for_sources_tx(&tx, &mut seq, &[source_id])?;
+        }
         seq.flush(&tx)?;
         tx.commit()?;
         Ok(true)
@@ -1058,6 +1074,7 @@ impl SeqAlloc {
 struct UpsertOutcome {
     source_id: i64,
     revived: bool,
+    display_time_changed: bool,
 }
 
 fn is_resettable_sqlite_error(err: &rusqlite::Error) -> bool {
@@ -1364,16 +1381,17 @@ fn upsert_asset(
     };
 
     if let Some(found) = existing {
+        let content_touched = found.content_touched(asset);
         let timestamps = resolve_timestamps(
             asset.capture_time_us,
-            found
-                .capture_time_us
-                .filter(|_| found.capture_time_source == CaptureTimeSource::ExifDto),
+            found.capture_time_us.filter(|_| {
+                found.capture_time_source == CaptureTimeSource::ExifDto && !content_touched
+            }),
             asset.modified_at_us,
             asset.added_at_us.or(found.added_at_us),
             found.first_seen_us,
         );
-        let changed = found.row_changed(asset, timestamps);
+        let changed = content_touched || found.metadata_changed(asset, timestamps);
         let epoch_changed = found.verified_visibility_epoch != ticket.visibility_epoch;
 
         if !changed {
@@ -1381,6 +1399,7 @@ fn upsert_asset(
                 return Ok(UpsertOutcome {
                     source_id: found.source_id,
                     revived: false,
+                    display_time_changed: false,
                 });
             }
             if epoch_changed {
@@ -1407,17 +1426,11 @@ fn upsert_asset(
             return Ok(UpsertOutcome {
                 source_id: found.source_id,
                 revived: false,
+                display_time_changed: false,
             });
         }
 
         let change_seq = seq.next();
-        let content_touched = found.revision_stamp != asset.revision_stamp
-            || found.generation_modified != asset.generation_modified
-            || found.modified_at_us != asset.modified_at_us
-            || found.has_adjustments != asset.has_adjustments
-            || (asset.instance_id.is_some() && found.instance_id != asset.instance_id)
-            || (asset.pixel_w.is_some() && found.pixel_w != asset.pixel_w)
-            || (asset.pixel_h.is_some() && found.pixel_h != asset.pixel_h);
         let obs_gen = if content_touched {
             found.observation_gen + 1
         } else {
@@ -1425,6 +1438,8 @@ fn upsert_asset(
         };
         let revived = found.availability != AssetAvailability::Available
             && asset.availability == AssetAvailability::Available;
+        let display_time_changed = asset.availability == AssetAvailability::Available
+            && found.display_time_us != timestamps.display_time_us;
 
         tx.execute(
             "UPDATE local_sources \
@@ -1450,7 +1465,7 @@ fn upsert_asset(
                  orientation = COALESCE(?21, orientation), \
                  duration_ms = COALESCE(?22, duration_ms), \
                  capture_fps_milli = COALESCE(?23, capture_fps_milli), \
-                 relative_path = COALESCE(?24, relative_path), \
+                 relative_path = ?24, \
                  mime_type = COALESCE(?25, mime_type), \
                  document_id = COALESCE(?26, document_id), \
                  original_document_id = COALESCE(?27, original_document_id), \
@@ -1515,6 +1530,7 @@ fn upsert_asset(
         return Ok(UpsertOutcome {
             source_id: found.source_id,
             revived,
+            display_time_changed,
         });
     }
 
@@ -1600,6 +1616,7 @@ fn upsert_asset(
     Ok(UpsertOutcome {
         source_id,
         revived: false,
+        display_time_changed: false,
     })
 }
 
@@ -1706,7 +1723,17 @@ impl ExistingRow {
         })
     }
 
-    fn row_changed(&self, asset: &ScannedAsset, timestamps: ResolvedTimestamps) -> bool {
+    fn content_touched(&self, asset: &ScannedAsset) -> bool {
+        self.revision_stamp != asset.revision_stamp
+            || self.generation_modified != asset.generation_modified
+            || self.modified_at_us != asset.modified_at_us
+            || self.has_adjustments != asset.has_adjustments
+            || (asset.instance_id.is_some() && self.instance_id != asset.instance_id)
+            || (asset.pixel_w.is_some() && self.pixel_w != asset.pixel_w)
+            || (asset.pixel_h.is_some() && self.pixel_h != asset.pixel_h)
+    }
+
+    fn metadata_changed(&self, asset: &ScannedAsset, timestamps: ResolvedTimestamps) -> bool {
         self.availability != asset.availability
             || self.media_type != asset.media_type
             || self.subtypes_mask != asset.subtypes_mask
@@ -1720,25 +1747,18 @@ impl ExistingRow {
             || self.capture_time_source != timestamps.capture_time_source
             || self.display_time_us != timestamps.display_time_us
             || self.display_time_source != timestamps.display_time_source
-            || self.modified_at_us != asset.modified_at_us
             || (asset.added_at_us.is_some() && self.added_at_us != asset.added_at_us)
-            || (asset.pixel_w.is_some() && self.pixel_w != asset.pixel_w)
-            || (asset.pixel_h.is_some() && self.pixel_h != asset.pixel_h)
             || (asset.orientation.is_some() && self.orientation != asset.orientation)
             || (asset.duration_ms.is_some() && self.duration_ms != asset.duration_ms)
             || (asset.capture_fps_milli.is_some()
                 && self.capture_fps_milli != asset.capture_fps_milli)
-            || (asset.relative_path.is_some() && self.relative_path != asset.relative_path)
+            || self.relative_path != asset.relative_path
             || (asset.mime_type.is_some() && self.mime_type != asset.mime_type)
             || (asset.document_id.is_some() && self.document_id != asset.document_id)
             || (asset.original_document_id.is_some()
                 && self.original_document_id != asset.original_document_id)
-            || (asset.instance_id.is_some() && self.instance_id != asset.instance_id)
-            || self.revision_stamp != asset.revision_stamp
-            || self.generation_modified != asset.generation_modified
             || self.burst_id != asset.burst_id
             || self.represents_burst != asset.represents_burst
-            || self.has_adjustments != asset.has_adjustments
             || (asset.display_name.is_some() && self.display_name != asset.display_name)
             || (asset.size_bytes.is_some() && self.size_bytes != asset.size_bytes)
             || (asset.cloud_id.is_some() && self.cloud_id != asset.cloud_id)
@@ -1966,6 +1986,29 @@ fn bump_live_album_change_seq_tx(
     Ok(())
 }
 
+fn bump_live_albums_for_sources_tx(
+    tx: &Transaction<'_>,
+    seq: &mut SeqAlloc,
+    source_ids: &[i64],
+) -> Result<()> {
+    if source_ids.is_empty() {
+        return Ok(());
+    }
+    let mut memberships =
+        tx.prepare("SELECT album_key FROM device_album_memberships WHERE source_id = ?1")?;
+    let mut album_keys = BTreeSet::new();
+    for &source_id in source_ids {
+        let mut rows = memberships.query([source_id])?;
+        while let Some(row) = rows.next()? {
+            album_keys.insert(row.get::<_, String>(0)?);
+        }
+    }
+    for album_key in album_keys {
+        bump_live_album_change_seq_tx(tx, seq, &album_key)?;
+    }
+    Ok(())
+}
+
 fn prune_stale_album_memberships_tx(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,
@@ -2115,15 +2158,14 @@ fn update_android_album_for_source_tx(
     source_id: i64,
     asset: &ScannedAsset,
 ) -> Result<()> {
-    if asset.availability != AssetAvailability::Available {
-        let removed_albums = delete_memberships_for_source_tx(tx, source_id, None)?;
-        for album_key in removed_albums {
+    let Some(rel_path) = asset
+        .relative_path
+        .as_deref()
+        .filter(|_| asset.availability == AssetAvailability::Available)
+    else {
+        for album_key in delete_memberships_for_source_tx(tx, source_id, None)? {
             bump_live_album_change_seq_tx(tx, seq, &album_key)?;
         }
-        return Ok(());
-    }
-
-    let Some(rel_path) = asset.relative_path.as_deref() else {
         return Ok(());
     };
     let album_key = format!("{}:{rel_path}", ticket.scope_key);

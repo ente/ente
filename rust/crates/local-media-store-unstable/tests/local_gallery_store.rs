@@ -238,7 +238,11 @@ fn ios_restated_album_replaces_its_snapshot_and_covers_follow_display_time() -> 
     assert_eq!(initial[0].visible_count, 1);
     assert_eq!(initial[1].visible_count, 2);
     assert_ne!(initial[0].cover_source_id, initial[1].cover_source_id);
+    let store_id = store.identity().store_id;
+    let before = store.changes_since(&store_id, 0, 100)?.next_change_seq;
     store.apply_asset_batch(&ticket, &[ios_asset("a", 30, "r2")])?;
+    let reorder = store.changes_since(&store_id, before, 100)?;
+    assert_eq!(reorder.albums.len(), 2);
     let updated = store.list_albums(Some("ios:main"))?;
     assert_eq!(updated[1].cover_source_id, initial[0].cover_source_id);
     let complete = store.query_visible_page(None, None, u32::MAX)?;
@@ -248,8 +252,7 @@ fn ios_restated_album_replaces_its_snapshot_and_covers_follow_display_time() -> 
         updated[1].cover_source_id
     );
 
-    let store_id = store.identity().store_id;
-    let mut cursor = store.changes_since(&store_id, 0, 100)?.next_change_seq;
+    let mut cursor = reorder.next_change_seq;
     for (members, changed) in [
         (&["a"][..], true),
         (&["a"], false),
@@ -677,7 +680,15 @@ fn android_offline_version_reset_and_identity_sweep() -> TestResult {
     assert_eq!(old_2019.capture_time_source, CaptureTimeSource::None);
 
     let real_2019_us = 1_550_000_000_000_000;
+    let store_id = store.identity().store_id;
+    let before = store.changes_since(&store_id, 0, 50)?.next_change_seq;
     assert!(store.update_exif_capture_time(old_2019.source_id, real_2019_us)?);
+    let hydrated = store.changes_since(&store_id, before, 50)?;
+    assert_eq!(hydrated.albums.len(), 1);
+    assert_eq!(
+        hydrated.albums[0].album_key,
+        "external_primary:Pictures/Imports/"
+    );
 
     assert!(!store.update_exif_capture_time(pxl_10.source_id, real_2019_us)?);
     assert!(store.update_lazy_metadata(
@@ -1007,7 +1018,7 @@ fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
     undated.is_favorite = true;
     added_only.is_favorite = true;
     pre_epoch.capture_time_us = None;
-    store.apply_asset_batch(&update, &[undated.clone(), added_only, pre_epoch])?;
+    store.apply_asset_batch(&update, &[undated.clone(), added_only.clone(), pre_epoch])?;
     let after_update = store.query_visible_page(None, None, 10)?.items;
     let dropped = after_update
         .iter()
@@ -1038,6 +1049,18 @@ fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
         updated_added.display_time_source,
         DisplayTimeSource::Capture
     );
+
+    added_only.revision_stamp = Some("r2".into());
+    store.apply_asset_batch(&update, &[added_only])?;
+    let edited = store.query_visible_page(None, None, 10)?;
+    let item = edited
+        .items
+        .iter()
+        .find(|a| a.source_id == added_item.source_id)
+        .ok_or("missing edited photo")?;
+    assert_eq!(item.capture_time_us, None);
+    assert_eq!(item.display_time_us, 250);
+    assert_eq!(item.display_time_source, DisplayTimeSource::Added);
 
     store.complete_scan(
         &update,
@@ -1321,10 +1344,8 @@ fn ios_incremental_changes_preserve_hashes_only_for_the_same_revision() -> TestR
     Ok(())
 }
 
-#[test]
-fn android_instance_id_change_advances_the_content_revision() -> TestResult {
-    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
-    let mut asset = android_asset(
+fn sd_photo() -> ScannedAsset {
+    android_asset(
         AndroidIdentity {
             volume_name: "sd".into(),
             media_store_id: 1,
@@ -1335,7 +1356,13 @@ fn android_instance_id_change_advances_the_content_revision() -> TestResult {
         123,
         Some(10),
         10,
-    );
+    )
+}
+
+#[test]
+fn android_instance_id_change_advances_the_content_revision() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    let mut asset = sd_photo();
     for instance in ["original", "edited"] {
         asset.instance_id = Some(instance.into());
         let scan = store.begin_scan(
@@ -1353,6 +1380,38 @@ fn android_instance_id_change_advances_the_content_revision() -> TestResult {
     assert_eq!(changes.sources.len(), 1);
     assert_eq!(changes.sources[0].instance_id.as_deref(), Some("edited"));
     assert_eq!(changes.sources[0].observation_gen, 2);
+    Ok(())
+}
+
+#[test]
+fn android_missing_path_detaches_the_photo_without_hiding_it() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    let begin = |kind| store.begin_scan("sd", SourceKind::MediaStore, "scan", kind, Some("v1"), 10);
+    let mut photo = sd_photo();
+    let full = begin(ScanKind::Full)?;
+    store.apply_asset_batch(&full, std::slice::from_ref(&photo))?;
+    store.complete_scan(&full, &completed(Some("v1")))?;
+    assert_eq!(store.list_albums(None)?.len(), 1);
+
+    photo.relative_path = None;
+    let update = begin(ScanKind::Incremental)?;
+    store.apply_asset_batch(&update, std::slice::from_ref(&photo))?;
+    store.complete_scan(
+        &update,
+        &ScanCompletionOutcome::IncrementalApplied {
+            checkpoint_blob: vec![2],
+            media_store_version: Some("v1".into()),
+            completed_at_us: 20,
+        },
+    )?;
+    let page = store.query_visible_page(None, None, 1)?;
+    assert_eq!(page.items[0].relative_path, None);
+    assert!(store.list_albums(None)?.is_empty());
+
+    let full = begin(ScanKind::Full)?;
+    store.apply_asset_batch(&full, &[photo])?;
+    store.complete_scan(&full, &completed(Some("v1")))?;
+    assert!(store.list_albums(None)?.is_empty());
     Ok(())
 }
 
