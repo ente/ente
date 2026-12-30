@@ -1,0 +1,1 @@
+- Show the verification ID before inviting a trusted contact.

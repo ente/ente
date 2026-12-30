@@ -1,5 +1,5 @@
 import { ensureAuthenticatedSessionWithPqKey as getSession } from "@/services/authenticated-session";
-import { Stack } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { ensureLocalUser } from "ente-accounts/services/user";
 import { RowButtonDivider } from "ente-base/components/RowButton";
 import { useBaseContext } from "ente-base/context";
@@ -96,6 +96,40 @@ export const LegacyAddContactContent = ({
         return keys.get(email);
     };
 
+    const confirmInvite = (key: LegacyPublicKeys) => {
+        showMiniDialog({
+            kind: "info",
+            title: t("warning"),
+            message: t("legacy_invite_warning", {
+                email: normalizedEmail,
+                duration: t("legacy_days", { count: selectedRecoveryDays }),
+            }),
+            cancel: false,
+            buttonDirection: "column",
+            continue: {
+                text: t("proceed"),
+                color: "critical",
+                action: async () => {
+                    try {
+                        await legacy.addContact(
+                            await getSession(),
+                            normalizedEmail,
+                            key,
+                            selectedRecoveryDays,
+                        );
+                    } catch (error) {
+                        if (isNamedError(error, "contact_not_on_ente")) {
+                            setError(t("sharing_user_does_not_exist"));
+                            return;
+                        }
+                        throw error;
+                    }
+                    await onAdded();
+                },
+            },
+        });
+    };
+
     const handleInvite = async () => {
         if (pending) return;
         if (!EMAIL_PATTERN.test(normalizedEmail)) {
@@ -118,35 +152,31 @@ export const LegacyAddContactContent = ({
                 setError(t("sharing_user_does_not_exist"));
                 return;
             }
+            const verificationID = await legacy.verificationID(key);
             showMiniDialog({
-                kind: "info",
-                title: t("warning"),
-                message: t("legacy_invite_warning", {
-                    email: normalizedEmail,
-                    duration: t("legacy_days", { count: selectedRecoveryDays }),
-                }),
-                cancel: false,
-                buttonDirection: "column",
+                title: t("legacy_verification_id"),
+                message: (
+                    <Stack sx={{ gap: 2, overflowWrap: "anywhere" }}>
+                        <Box sx={{ fontSize: "12px", lineHeight: "16px" }}>
+                            {t("legacy_verify_contact")}
+                        </Box>
+                        <Typography
+                            sx={{
+                                p: 2,
+                                borderRadius: 2,
+                                bgcolor: "fill.faint",
+                                color: "text.base",
+                                fontFamily: "monospace",
+                                userSelect: "all",
+                            }}
+                        >
+                            {verificationID}
+                        </Typography>
+                    </Stack>
+                ),
                 continue: {
-                    text: t("proceed"),
-                    color: "critical",
-                    action: async () => {
-                        try {
-                            await legacy.addContact(
-                                await getSession(),
-                                normalizedEmail,
-                                key,
-                                selectedRecoveryDays,
-                            );
-                        } catch (error) {
-                            if (isNamedError(error, "contact_not_on_ente")) {
-                                setError(t("sharing_user_does_not_exist"));
-                                return;
-                            }
-                            throw error;
-                        }
-                        await onAdded();
-                    },
+                    text: t("legacy_continue"),
+                    action: () => confirmInvite(key),
                 },
             });
         } catch (error) {
