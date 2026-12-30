@@ -36,7 +36,7 @@ final class SpaceRuntime {
         static func == (one: Self, other: Self) -> Bool { one.message == other.message }
     }
 
-    static let widgetTask = "io.ente.space.widget-refresh"
+    static let widgetTask = "com.ente.space.widget-refresh"
 
     private(set) var stage = Stage.starting {
         didSet {
@@ -79,7 +79,7 @@ final class SpaceRuntime {
         self.server = server
         self.appGroup = appGroup
         self.logins = LoginStore(
-            package: "io.ente.space", version: version,
+            package: "com.ente.space", version: version,
             passkeyRedirect: "entespace://passkey", keychain: keychain, appGroup: appGroup)
     }
 

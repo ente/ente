@@ -6,7 +6,7 @@ enum FriendWidget {
     static let settingsLink = URL(string: "entespace://widget/settings")
 
     static var snapshots: WidgetSnapshots<WidgetContent> {
-        WidgetSnapshots(group: "group.io.ente.space.widgets", name: "friends")
+        WidgetSnapshots(group: "group.com.ente.space.widgets", name: "friends")
     }
 
 }
