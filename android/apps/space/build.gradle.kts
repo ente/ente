@@ -101,6 +101,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui")
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
+    implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.media3:media3-transformer:1.10.1")
     implementation("net.java.dev.jna:jna:5.18.1@aar")

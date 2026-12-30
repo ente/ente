@@ -3,6 +3,9 @@ import Foundation
 extension Person: Identifiable {}
 extension Post: Identifiable {}
 extension Comment: Identifiable {}
+extension CommentReaction: Identifiable {
+    public var id: String { actor.id }
+}
 extension Message: Identifiable {}
 extension FriendRequest: Identifiable {}
 extension Friend: Identifiable {

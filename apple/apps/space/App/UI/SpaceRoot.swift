@@ -236,7 +236,7 @@ struct SpaceShell: View {
         }
         .overlay(alignment: .top) { if !ui.adding && ui.openedPost == nil { ToastLayer() } }
         .environment(ui)
-        .fullScreenCover(item: $ui.openedPost) { link in
+        .sheet(item: $ui.openedPost) { link in
             PostDetail(model: model, link: link)
                 .environment(ui)
                 .preferredColorScheme(.dark)

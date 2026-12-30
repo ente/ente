@@ -329,6 +329,74 @@ async fn share(museum: &Museum) -> TestResult {
     let comment = a.comments(a_id.clone(), post.id).await?.remove(0);
     assert_eq!(comment.author.id, b_id);
     assert!(comment.can_delete);
+    assert!(comment.reactions.is_empty());
+    a.react_to_comment(a_id.clone(), post.id, comment.id.clone(), Some("❤️".into()))
+        .await?;
+    b.react_to_comment(a_id.clone(), post.id, comment.id.clone(), Some("👍".into()))
+        .await?;
+    let a_reactions = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    let b_reactions = b.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(a_reactions.len(), 2);
+    assert_eq!(b_reactions.len(), 2);
+    let a_own = a_reactions.iter().find(|r| r.actor.id == a_id).unwrap();
+    assert_eq!(a_own.emoji, "❤️");
+    assert!(a_own.mine);
+    let a_friend = a_reactions.iter().find(|r| r.actor.id == b_id).unwrap();
+    assert_eq!(a_friend.emoji, "👍");
+    assert!(!a_friend.mine);
+    assert_eq!(a_friend.actor.name.as_deref(), Some("Blue"));
+    let b_own = b_reactions.iter().find(|r| r.actor.id == b_id).unwrap();
+    assert_eq!(b_own.emoji, "👍");
+    assert!(b_own.mine);
+    let b_friend = b_reactions.iter().find(|r| r.actor.id == a_id).unwrap();
+    assert_eq!(b_friend.emoji, "❤️");
+    assert!(!b_friend.mine);
+    assert_eq!(b_friend.actor.name.as_deref(), Some("River"));
+    a.react_to_comment(a_id.clone(), post.id, comment.id.clone(), Some("😂".into()))
+        .await?;
+    let switched = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(switched.len(), 2);
+    assert_eq!(
+        switched.iter().find(|r| r.actor.id == a_id).unwrap().emoji,
+        "😂"
+    );
+    assert!(
+        b.remove_comment_reaction(post.id, comment.id.clone(), a_id.clone())
+            .await
+            .is_err()
+    );
+    let after_denied = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(after_denied.len(), 2);
+    assert_eq!(
+        after_denied
+            .iter()
+            .find(|r| r.actor.id == a_id)
+            .unwrap()
+            .emoji,
+        "😂"
+    );
+    a.react_to_comment(a_id.clone(), post.id, comment.id.clone(), None)
+        .await?;
+    let cleared = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(cleared.len(), 1);
+    assert_eq!(cleared[0].actor.id, b_id);
+    assert_eq!(cleared[0].emoji, "👍");
+    a.remove_comment_reaction(post.id, comment.id.clone(), b_id.clone())
+        .await?;
+    assert!(
+        a.comments(a_id.clone(), post.id)
+            .await?
+            .remove(0)
+            .reactions
+            .is_empty()
+    );
+    assert!(
+        b.comments(a_id.clone(), post.id)
+            .await?
+            .remove(0)
+            .reactions
+            .is_empty()
+    );
     a.delete_comment(post.id, comment.id).await?;
     assert!(b.comments(a_id.clone(), post.id).await?.is_empty());
     let reply = b

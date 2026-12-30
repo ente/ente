@@ -29,6 +29,7 @@ pub use media::ensure_supported_video;
 use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
 pub use messages::{QuotedPostPhotos, resolve_quoted_object_key};
 pub use profiles::{ProfileAvatarChange, SavedSpaceProfile};
+pub use reactions::is_valid_emoji;
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,

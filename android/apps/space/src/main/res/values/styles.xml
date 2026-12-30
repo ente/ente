@@ -1,0 +1,9 @@
+<resources>
+    <style name="SpaceEmojiPicker" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#4ADA80</item>
+        <item name="android:colorControlNormal">#A79F95</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
+        <item name="android:colorButtonNormal">#262321</item>
+        <item name="android:textColorPrimary">#A79F95</item>
+    </style>
+</resources>
