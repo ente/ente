@@ -161,17 +161,7 @@ impl<'a> Replica<'a> {
             client::diff_with_pending_shares(session, self.collections_cursor()?.unwrap_or(0))
                 .await?;
         self.apply_collections(session, page)?;
-
-        let mut invitations = Vec::with_capacity(pending.invitations.len());
-        for invitation in pending.invitations {
-            if self.album_record(invitation.collection_id)?.is_none() {
-                invitations.push(invitation);
-            }
-        }
-        Ok(PendingShares {
-            invitations,
-            ..pending
-        })
+        pending.excluding_active(|id| Ok(self.album_record(id)?.is_some()))
     }
 
     fn apply_collections(&mut self, session: &Session, page: CollectionPage) -> Result<()> {

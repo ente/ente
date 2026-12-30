@@ -22,6 +22,24 @@ pub struct PendingShares {
     pub unreadable: usize,
 }
 
+impl PendingShares {
+    pub fn excluding_active<E>(
+        self,
+        mut is_active: impl FnMut(i64) -> std::result::Result<bool, E>,
+    ) -> std::result::Result<Self, E> {
+        let mut invitations = Vec::with_capacity(self.invitations.len());
+        for invitation in self.invitations {
+            if !is_active(invitation.collection_id)? {
+                invitations.push(invitation);
+            }
+        }
+        Ok(Self {
+            invitations,
+            ..self
+        })
+    }
+}
+
 pub async fn diff_with_pending_shares(
     session: &Session,
     since: i64,
