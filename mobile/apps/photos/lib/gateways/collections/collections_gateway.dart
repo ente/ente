@@ -121,12 +121,14 @@ class CollectionsGateway {
     required int sinceTime,
     required String source,
     required bool pq,
+    bool includePendingShares = false,
   }) async {
     final response = await _enteDio.get(
       "/collections/v2",
       queryParameters: {
         "sinceTime": sinceTime,
         "source": source,
+        if (includePendingShares) "includePendingShares": true,
         if (pq) "pq": true,
       },
     );

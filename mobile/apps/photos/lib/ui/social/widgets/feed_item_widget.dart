@@ -1,3 +1,5 @@
+import "package:ente_components/ente_components.dart";
+import "package:ente_components/hugeicons.dart";
 import "package:ente_icons/ente_icons.dart";
 import "package:ente_strings/ente_strings.dart";
 import "package:material_ui/material_ui.dart";
@@ -14,6 +16,8 @@ import "package:photos/ui/sharing/user_avatar_widget.dart";
 import "package:photos/ui/social/widgets/resolved_social_user_name.dart";
 import "package:photos/ui/social/widgets/shared_photos_grid.dart";
 import "package:photos/ui/viewer/file/thumbnail_widget.dart";
+
+const _albumNamePlaceholder = "\uFFFC";
 
 class FeedItemWidget extends StatelessWidget {
   final FeedItem feedItem;
@@ -193,6 +197,95 @@ class FeedItemWidget extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class ShareRequestItem extends StatelessWidget {
+  const ShareRequestItem({
+    required this.request,
+    required this.onTap,
+    super.key,
+  });
+
+  final PendingShareRequest request;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.componentColors;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Spacing.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              radius: getAvatarSize(AvatarType.large) / 2,
+              backgroundColor: colors.fillLight,
+              child: HugeIcon(
+                icon: HugeIcons.strokeRoundedUserAdd01,
+                color: colors.textBase,
+                size: IconSizes.small,
+              ),
+            ),
+            const SizedBox(width: Spacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      UserAvatarWidget(request.inviter, type: AvatarType.large),
+                      IconButtonComponent(
+                        icon: const HugeIcon(
+                          icon: HugeIcons.strokeRoundedArrowRight01,
+                          size: IconSizes.small,
+                        ),
+                        variant: .primary,
+                        shouldSurfaceExecutionStates: false,
+                        tooltip: context.strings.review,
+                        onTap: onTap,
+                      ),
+                    ],
+                  ),
+                  ResolvedSocialUserName(
+                    user: request.inviter,
+                    builder: (context, name) => Text(
+                      name,
+                      style: TextStyles.bodyBold.copyWith(
+                        color: colors.textBase,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(height: Spacing.sm),
+                  Text.rich(
+                    _FeedTextContent._buildAlbumNameHighlightedSpan(
+                      fullText: context.strings.shareRequestInvitation(
+                        albumName: _albumNamePlaceholder,
+                      ),
+                      albumName: request.albumName.trim().isEmpty
+                          ? context.strings.untitled
+                          : request.albumName,
+                      baseStyle: TextStyles.mini.copyWith(
+                        color: colors.textLight,
+                      ),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -591,7 +684,7 @@ class _FeedTextContent extends StatelessWidget {
       case FeedItemType.sharedCollection:
         final albumName = feedItem.collectionName ?? l10n.albums;
         return _buildAlbumNameHighlightedSpan(
-          fullText: l10n.sharedAlbumWithYou(albumName: albumName),
+          fullText: l10n.sharedAlbumWithYou(albumName: _albumNamePlaceholder),
           albumName: albumName,
           baseStyle: baseStyle,
         );
@@ -607,8 +700,8 @@ class _FeedTextContent extends StatelessWidget {
     final albumName = feedItem.collectionName ?? l10n.albums;
 
     final fullText = count == 1
-        ? l10n.addedAMemoryTo(albumName: albumName)
-        : l10n.addedNMemoriesTo(count: count, albumName: albumName);
+        ? l10n.addedAMemoryTo(albumName: _albumNamePlaceholder)
+        : l10n.addedNMemoriesTo(count: count, albumName: _albumNamePlaceholder);
     return _buildAlbumNameHighlightedSpan(
       fullText: fullText,
       albumName: albumName,
@@ -616,32 +709,24 @@ class _FeedTextContent extends StatelessWidget {
     );
   }
 
-  InlineSpan _buildAlbumNameHighlightedSpan({
+  static InlineSpan _buildAlbumNameHighlightedSpan({
     required String fullText,
     required String albumName,
     required TextStyle baseStyle,
   }) {
-    if (albumName.isEmpty) {
-      return TextSpan(text: fullText, style: baseStyle);
+    final parts = fullText.split(_albumNamePlaceholder);
+    if (parts.length != 2) {
+      return TextSpan(text: parts.join(albumName), style: baseStyle);
     }
-
-    final startIndex = fullText.indexOf(albumName);
-    if (startIndex < 0) {
-      return TextSpan(text: fullText, style: baseStyle);
-    }
-
-    final beforeText = fullText.substring(0, startIndex);
-    final afterText = fullText.substring(startIndex + albumName.length);
-
     return TextSpan(
       style: baseStyle,
       children: [
-        if (beforeText.isNotEmpty) TextSpan(text: beforeText),
+        TextSpan(text: parts.first),
         TextSpan(
           text: albumName,
           style: baseStyle.copyWith(fontWeight: FontWeight.w700),
         ),
-        if (afterText.isNotEmpty) TextSpan(text: afterText),
+        TextSpan(text: parts.last),
       ],
     );
   }

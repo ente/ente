@@ -265,6 +265,7 @@ class Configuration implements LockScreenHost, AccountSettingsHost {
     _key = null;
     _secretKey = null;
     clearAuthenticatedSession();
+    CollectionsService.instance.clearPendingShareRequests();
 
     await NotificationService.instance.clearAllScheduledNotifications(
       logLines: false,

@@ -12,14 +12,18 @@ import "package:photos/db/files_db.dart";
 import "package:photos/events/tab_changed_event.dart";
 import "package:photos/models/collection/collection_items.dart";
 import "package:photos/models/file/file.dart";
+import "package:photos/models/home_tab.dart";
 import "package:photos/models/social/feed_data_provider.dart";
 import "package:photos/models/social/feed_item.dart";
 import "package:photos/models/social/social_data_provider.dart";
+import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
 import 'package:photos/services/social_notification_coordinator.dart';
+import "package:photos/services/sync/remote_sync_service.dart";
 import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/components/buttons/icon_button_widget.dart";
 import "package:photos/ui/social/comments_screen.dart";
+import "package:photos/ui/social/share_request_sheet.dart";
 import "package:photos/ui/social/social_actor_contact_navigation.dart";
 import "package:photos/ui/social/widgets/feed_empty_state.dart";
 import "package:photos/ui/social/widgets/feed_item_widget.dart";
@@ -94,7 +98,6 @@ class _FeedScreenState extends State<FeedScreen> {
   static const _kFeedLoadMoreStep = 50;
   static const _kMaxFeedLimit = 500;
   static const _kLoadMoreThresholdPx = 200.0;
-  static const _kFeedTabIndex = 2;
 
   List<FeedItem> _feedItems = [];
   bool _isLoading = true;
@@ -120,14 +123,21 @@ class _FeedScreenState extends State<FeedScreen> {
     _currentUserID = Configuration.instance.getUserID() ?? 0;
     _pendingNavigationTarget = widget.initialTarget;
     _scrollController.addListener(_onScroll);
+    CollectionsService.instance.pendingShareRequests.addListener(
+      _onShareRequestsChanged,
+    );
     if (widget.showBackButton) {
       _activateFeed();
     } else {
       _tabChangedEventSubscription = Bus.instance.on<TabChangedEvent>().listen((
         event,
       ) {
-        if (event.selectedIndex == _kFeedTabIndex) {
+        if (event.selectedIndex == feedTabIndex) {
           _activateFeed();
+          if (event.source == TabChangedEventSource.collectionsPage &&
+              _scrollController.hasClients) {
+            _scrollController.jumpTo(0);
+          }
         }
       });
     }
@@ -137,6 +147,9 @@ class _FeedScreenState extends State<FeedScreen> {
   void dispose() {
     _tabChangedEventSubscription?.cancel();
     _scrollController.removeListener(_onScroll);
+    CollectionsService.instance.pendingShareRequests.removeListener(
+      _onShareRequestsChanged,
+    );
     _scrollController.dispose();
     super.dispose();
   }
@@ -152,6 +165,25 @@ class _FeedScreenState extends State<FeedScreen> {
     if (_hasStartedLoading) return;
     _hasStartedLoading = true;
     _loadFeedItems();
+  }
+
+  void _onShareRequestsChanged() {
+    setState(() {});
+  }
+
+  Future<void> _openShareRequest(PendingShareRequest request) {
+    return showShareRequestSheet(
+      context,
+      request: request,
+      onRespond: (accept, autoAcceptFuture) async {
+        await CollectionsService.instance.respondToCollectionShareRequest(
+          request,
+          accept: accept,
+          autoAcceptFuture: autoAcceptFuture,
+        );
+        if (accept) unawaited(_syncAndRefresh(afterApproval: true));
+      },
+    );
   }
 
   void _onScroll() {
@@ -207,13 +239,22 @@ class _FeedScreenState extends State<FeedScreen> {
     return results;
   }
 
-  Future<void> _syncAndRefresh() async {
+  Future<void> _syncAndRefresh({bool afterApproval = false}) async {
     try {
-      final hasNewSocialData = await FeedDataProvider.instance
-          .syncAllSharedCollections();
+      if (afterApproval) {
+        try {
+          await RemoteSyncService.instance.syncAfterShareAcceptance();
+        } catch (e, s) {
+          _logger.warning("Failed to sync after share approval", e, s);
+        }
+      } else {
+        final hasNewSocialData = await FeedDataProvider.instance
+            .syncAllSharedCollections();
+        if (!hasNewSocialData) return;
+      }
+      FeedDataProvider.instance.invalidateCache();
 
       if (!mounted) return;
-      if (!hasNewSocialData) return;
 
       final freshItems = await FeedDataProvider.instance.getFeedItems(
         limit: _currentLimit,
@@ -237,6 +278,16 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   Future<void> _onRefresh() async {
+    if (flagService.shareRequests &&
+        Configuration.instance.hasConfiguredAccount()) {
+      try {
+        await CollectionsService.instance.sync();
+      } catch (e, s) {
+        _logger.warning("Failed to refresh share requests", e, s);
+      }
+      FeedDataProvider.instance.invalidateCache();
+    }
+
     if (mounted) {
       setState(() {
         _isLoading = true;
@@ -463,6 +514,10 @@ class _FeedScreenState extends State<FeedScreen> {
     return _feedItemMatchesNavigationTarget(item, target);
   }
 
+  List<PendingShareRequest> get _shareRequests => flagService.shareRequests
+      ? CollectionsService.instance.pendingShareRequests.value
+      : const <PendingShareRequest>[];
+
   Future<bool> _scrollToFeedItemIndex(int index) async {
     if (!_scrollController.hasClients) {
       return false;
@@ -490,14 +545,17 @@ class _FeedScreenState extends State<FeedScreen> {
 
       final position = _scrollController.position;
       final maxExtent = position.maxScrollExtent;
-      if (maxExtent <= 0 || _feedItems.length <= 1 || index <= 0) {
+      final requestCount = _shareRequests.length;
+      final row = requestCount + index;
+      final rowCount = requestCount + _feedItems.length;
+      if (maxExtent <= 0 || rowCount <= 1 || row == 0) {
         await _scrollController.animateTo(
           0,
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
         );
       } else {
-        final estimatedOffset = (index / (_feedItems.length - 1)) * maxExtent;
+        final estimatedOffset = (row / (rowCount - 1)) * maxExtent;
         final viewport = position.viewportDimension;
         final sweepStep = viewport > 0 ? viewport * 0.75 : maxExtent * 0.2;
         double nextOffset = estimatedOffset;
@@ -536,6 +594,8 @@ class _FeedScreenState extends State<FeedScreen> {
     final colorScheme = getEnteColorScheme(context);
     final textTheme = getEnteTextTheme(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final requests = _shareRequests;
+    final itemCount = requests.length + _feedItems.length;
 
     return Scaffold(
       backgroundColor: isDark ? null : colorScheme.backgroundColour,
@@ -562,14 +622,15 @@ class _FeedScreenState extends State<FeedScreen> {
       ),
       body: _isLoading
           ? const Center(child: EnteLoadingWidget(size: 24))
-          : _feedItems.isEmpty
-          ? FeedEmptyState(
-              reservesBottomNavigationSpace: !widget.showBackButton,
-            )
+          : itemCount == 0
+          ? _buildEmptyState()
           : RefreshIndicator(
               onRefresh: _onRefresh,
               child: ListView.builder(
                 controller: _scrollController,
+                physics: flagService.shareRequests
+                    ? const AlwaysScrollableScrollPhysics()
+                    : null,
                 padding: EdgeInsets.only(
                   left: 15,
                   right: 15,
@@ -577,8 +638,17 @@ class _FeedScreenState extends State<FeedScreen> {
                       MediaQuery.paddingOf(context).bottom +
                       (widget.showBackButton ? 0 : 88),
                 ),
-                itemCount: _feedItems.length + (_isLoadingMore ? 1 : 0),
-                itemBuilder: (context, index) {
+                itemCount: itemCount + (_isLoadingMore ? 1 : 0),
+                itemBuilder: (context, row) {
+                  if (row < requests.length) {
+                    final request = requests[row];
+                    return ShareRequestItem(
+                      key: ValueKey(request.collectionID),
+                      request: request,
+                      onTap: () => _openShareRequest(request),
+                    );
+                  }
+                  final index = row - requests.length;
                   if (index >= _feedItems.length) {
                     return const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
@@ -636,6 +706,22 @@ class _FeedScreenState extends State<FeedScreen> {
                 },
               ),
             ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final emptyState = FeedEmptyState(
+      reservesBottomNavigationSpace: !widget.showBackButton,
+    );
+    if (!flagService.shareRequests) return emptyState;
+    return RefreshIndicator(
+      onRefresh: _onRefresh,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(
+          context,
+        ).copyWith(physics: const AlwaysScrollableScrollPhysics()),
+        child: emptyState,
+      ),
     );
   }
 

@@ -76,6 +76,15 @@
   "wallpaperFailed": "Could not set wallpaper",
   "wallpaperUnavailable": "Wallpaper changes are not allowed on this device",
   "about": "About",
+  "acceptFutureAlbumsFrom": "Auto-accept future albums from {email}",
+  "@acceptFutureAlbumsFrom": {
+    "description": "Checkbox label for automatically accepting future album invitations from this sender.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "acceptTrustInvite": "Accept invite",
   "account": "Account",
   "accountCredentials": "Secret",
@@ -991,6 +1000,7 @@
   "turnOffApproval": "Turn off approval",
   "reviewUploads": "Review uploads",
   "approve": "Approve",
+  "approveRequestQuestion": "Approve request?",
   "reject": "Reject",
   "refreshUploads": "Refresh uploads",
   "noPhotosToReview": "No photos to review",
@@ -4364,6 +4374,37 @@
   "shareCodes": "Share codes",
   "shareCodesDuration": "Select the duration for which you want to share codes.",
   "shareCollection": "Share collection",
+  "shareRequestCount": "{count, plural, one{{count} share request} other{{count} share requests}}",
+  "@shareRequestCount": {
+    "description": "Number of pending album invitations shown in the Received tab.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewInFeed": "Review in Feed",
+  "shareRequestInvitation": "wants to share the album “{albumName}”",
+  "@shareRequestInvitation": {
+    "description": "Sentence fragment that follows the sender's name in Feed, as in 'Alex wants to share the album “Camping”'.",
+    "placeholders": {
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
+  "shareRequestMessage": "{email} wants to share the album “{albumName}”.",
+  "@shareRequestMessage": {
+    "description": "Full invitation shown when reviewing an album share request. The email belongs to the sender.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      },
+      "albumName": {
+        "type": "String"
+      }
+    }
+  },
   "shared": "Shared",
   "sharedAlbumsLabel": "Shared",
   "@sharedAlbumsLabel": {

@@ -11,6 +11,7 @@ import 'package:photos/models/metadata/collection_magic.dart';
 import 'package:photos/models/metadata/common_keys.dart';
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/hidden_service.dart';
+import 'package:photos/src/rust/api/share_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -39,6 +40,43 @@ void main() {
 
   tearDown(() {
     CollectionsService.instance.clearCache();
+  });
+
+  test('pending shares skip active albums and keep re-invitations', () {
+    final service = CollectionsService.instance;
+    final active = _collection(id: 1, ownerId: _otherOwnerId);
+    final removed = _collection(id: 2, ownerId: _otherOwnerId, isDeleted: true);
+    service.collectionIDToCollections[active.id] = active;
+    service.collectionIDToCollections[removed.id] = removed;
+
+    final invitations = service.pendingShareRequestsFromSync([
+      _invitation(active.id),
+      _invitation(removed.id),
+      _invitation(3),
+    ]).toList();
+
+    expect(invitations.map((r) => r.albumName), ['Album 2', 'Album 3']);
+    expect(service.getActiveCollections(), [active]);
+    expect(service.getCollectionByID(removed.id), removed);
+    expect(service.getCollectionByID(3), isNull);
+  });
+
+  test('shared Favorites use the owner name and keep the admin as inviter', () {
+    final request = CollectionsService.instance.pendingShareRequestsFromSync([
+      _invitation(4, isFavorites: true),
+    ]).single;
+
+    expect(request.albumName, "owner's favorites");
+    expect(request.inviter.id, 3);
+    expect(request.inviter.email, 'admin@example.com');
+  });
+
+  test('shared Favorites keep the album name without a usable owner email', () {
+    final requests = CollectionsService.instance.pendingShareRequestsFromSync([
+      _invitation(4, isFavorites: true, ownerEmail: null),
+      _invitation(5, isFavorites: true, ownerEmail: '@example.org'),
+    ]);
+    expect(requests.map((r) => r.albumName), ['Album 4', 'Album 5']);
   });
 
   test(
@@ -171,6 +209,20 @@ void main() {
 
 const _ownerId = 1;
 const _otherOwnerId = 2;
+
+DecryptedPendingShare _invitation(
+  int id, {
+  bool isFavorites = false,
+  String? ownerEmail = 'owner@example.com',
+}) => DecryptedPendingShare(
+  collectionId: id,
+  albumName: 'Album $id',
+  isFavorites: isFavorites,
+  ownerId: _otherOwnerId,
+  ownerEmail: ownerEmail,
+  inviterId: 3,
+  inviterEmail: 'admin@example.com',
+);
 
 Collection _collection({
   required int id,
