@@ -1,6 +1,5 @@
 import "dart:convert";
 import "dart:io";
-import "dart:typed_data";
 
 import "package:ente_strings/ente_strings.dart";
 import "package:flutter/services.dart";
@@ -437,10 +436,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await show(tester, SyncStatusWidget(onNewUpload: () => 1000));
     await fire(tester, preparing(1));
-    final file = EnteFile()
-      ..ownerID = 1
-      ..uploadedFileID = 1;
-    Bus.instance.fire(FileUploadedEvent(file));
+    Bus.instance.fire(FileUploadedEvent(upload(1)));
     await tester.idle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -522,10 +518,7 @@ void main() {
       );
       await show(tester, header());
       await fire(tester, preparing(2));
-      final file = EnteFile()
-        ..ownerID = 1
-        ..uploadedFileID = 1;
-      await fire(tester, FileUploadedEvent(file));
+      await fire(tester, FileUploadedEvent(upload(1)));
       expect(find.text("1,000"), findsOneWidget);
       switch (action) {
         case "pause":
