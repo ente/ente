@@ -17,12 +17,6 @@ class DatabaseDowngradeError extends Error {
   String toString() => message;
 }
 
-/// Closes each connection and its isolate when the isolate that opened the
-/// database exits.
-///
-/// sqlite_async only does so on an explicit close. Destroying a FlutterEngine
-/// just shuts down its root isolate, so otherwise the connections of every
-/// background run last until the process dies.
 class _OwnedSqliteOpenFactory extends DefaultSqliteOpenFactory {
   const _OwnedSqliteOpenFactory({
     required super.path,
@@ -47,13 +41,8 @@ class _OwnedSqliteOpenFactory extends DefaultSqliteOpenFactory {
   }
 }
 
-/// Closes [database] while no other isolate is closing one.
-///
-/// SQLite 3.51.0 and 3.51.1 can deadlock when two connections to the same file
-/// close at the same time. Fixed in 3.51.2:
-/// https://sqlite.org/releaselog/3_51_2.html
 void _closeInTurn(CommonDatabase database) {
-  const staticApp1Mutex = 8; // SQLITE_MUTEX_STATIC_APP1
+  const staticApp1Mutex = 8;
   final sqlite = open.openSqlite();
   final mutex = sqlite
       .lookupFunction<Pointer<Void> Function(Int), Pointer<Void> Function(int)>(

@@ -1,1 +1,0 @@
-- Fixed high memory use on Android when the app runs in the background.
