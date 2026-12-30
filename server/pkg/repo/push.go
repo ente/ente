@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/ente/museum/ente"
 	"github.com/ente/museum/pkg/utils/rollout"
@@ -25,24 +26,36 @@ func (repo *PushTokenRepository) AddToken(userID int64, sessionTokenHash []byte,
 	if token.NotificationKey != nil {
 		publicKey = token.NotificationKey
 	}
-	result, err := repo.DB.Exec(`INSERT INTO push_tokens(user_id, fcm_token, apns_token, session_token_hash, platform, notification_public_key)
-			SELECT user_id, $2, $3, token_hash, $5, $6 FROM tokens
-			WHERE user_id = $1 AND token_hash = $4 AND is_deleted = false FOR SHARE
+	tx, err := repo.DB.Begin()
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	defer tx.Rollback()
+
+	var app ente.App
+	err = tx.QueryRow(`SELECT app FROM tokens WHERE user_id = $1 AND token_hash = $2 AND is_deleted = false FOR SHARE`,
+		userID, sessionTokenHash).Scan(&app)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ente.ErrAuthenticationRequired
+	}
+	if err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if app == ente.Space {
+		if _, err := tx.Exec(`DELETE FROM push_tokens WHERE session_token_hash = $1 AND fcm_token <> $2`,
+			sessionTokenHash, token.FCMToken); err != nil {
+			return stacktrace.Propagate(err, "")
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO push_tokens(user_id, fcm_token, apns_token, session_token_hash, platform, notification_public_key)
+			VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (fcm_token) DO UPDATE
 			SET user_id = EXCLUDED.user_id, apns_token = EXCLUDED.apns_token, session_token_hash = EXCLUDED.session_token_hash,
 				platform = EXCLUDED.platform, notification_public_key = EXCLUDED.notification_public_key`,
-		userID, token.FCMToken, token.APNSToken, sessionTokenHash, token.Platform, publicKey)
-	if err != nil {
+		userID, token.FCMToken, token.APNSToken, sessionTokenHash, token.Platform, publicKey); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	if count == 0 {
-		return ente.ErrAuthenticationRequired
-	}
-	return nil
+	return stacktrace.Propagate(tx.Commit(), "")
 }
 
 func (repo *PushTokenRepository) GetTokensToBeNotified(lastNotificationTime int64, limit int) ([]ente.PushToken, error) {

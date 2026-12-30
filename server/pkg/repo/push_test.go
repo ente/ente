@@ -353,3 +353,42 @@ func TestRemoveTokenForSession(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM push_tokens WHERE fcm_token = 'fcm-u2-s1'`).Scan(&count))
 	require.Equal(t, 1, count)
 }
+
+func TestAddTokenReplacesPreviousTokenForSpaceSession(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	testutil.ResetTables(t, db)
+	t.Cleanup(func() { testutil.ResetTables(t, db) })
+	testutil.InsertUser(t, db, testutil.UserFixture{UserID: 1, Email: "rotate@example.com", CreationTime: 1})
+	authRepo := &UserAuthRepository{DB: db}
+	pushRepo := &PushTokenRepository{DB: db}
+
+	require.NoError(t, authRepo.AddToken(1, ente.Space, "space-s1", "", ""))
+	require.NoError(t, authRepo.AddToken(1, ente.Space, "space-s2", "", ""))
+	require.NoError(t, authRepo.AddToken(1, ente.Photos, "photos-s1", "", ""))
+	s1Hash := sha256.Sum256([]byte("space-s1"))
+	s2Hash := sha256.Sum256([]byte("space-s2"))
+	p1Hash := sha256.Sum256([]byte("photos-s1"))
+	android := "android"
+	ios := "ios"
+
+	require.NoError(t, pushRepo.AddToken(1, s1Hash[:], ente.PushTokenRequest{FCMToken: "space-s1-old", Platform: &android}))
+	require.NoError(t, pushRepo.AddToken(1, s2Hash[:], ente.PushTokenRequest{FCMToken: "space-s2", Platform: &ios}))
+	require.NoError(t, pushRepo.AddToken(1, p1Hash[:], ente.PushTokenRequest{FCMToken: "photos-1", Platform: &android}))
+	require.NoError(t, pushRepo.AddToken(1, p1Hash[:], ente.PushTokenRequest{FCMToken: "photos-2", Platform: &ios}))
+
+	// Rotating the Space session replaces its prior token without touching other sessions or Photos.
+	require.NoError(t, pushRepo.AddToken(1, s1Hash[:], ente.PushTokenRequest{FCMToken: "space-s1-new", Platform: &android}))
+
+	rows, err := db.Query(`SELECT fcm_token FROM push_tokens`)
+	require.NoError(t, err)
+	defer rows.Close()
+	var remaining []string
+	for rows.Next() {
+		var tok string
+		require.NoError(t, rows.Scan(&tok))
+		remaining = append(remaining, tok)
+	}
+	require.NoError(t, rows.Err())
+	require.ElementsMatch(t, []string{"space-s1-new", "space-s2", "photos-1", "photos-2"}, remaining)
+}

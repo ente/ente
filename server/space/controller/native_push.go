@@ -26,6 +26,8 @@ const (
 	spaceNativePushSendRate       = "50-H"
 	spaceNativePushConcurrency    = 10
 	spaceNativePushSendTimeout    = 30 * time.Second
+	spaceNativePushLookupTimeout  = 5 * time.Second
+	spaceNativePushMaxInFlight    = 64
 	spaceNativePushFriendPageSize = 500
 )
 
@@ -38,6 +40,7 @@ type SpaceNativePushSender struct {
 	nativePushRepo *repo.NativePushRepository
 	fcm            SpaceFCMSender
 	sendLimiter    *limiter.Limiter
+	eventSlots     chan struct{}
 	sendSlots      chan struct{}
 }
 
@@ -64,6 +67,7 @@ func NewSpaceNativePushSender(
 		nativePushRepo: nativePushRepo,
 		fcm:            fcm,
 		sendLimiter:    util.NewRateLimiter(spaceNativePushSendRate),
+		eventSlots:     make(chan struct{}, spaceNativePushMaxInFlight),
 		sendSlots:      make(chan struct{}, spaceNativePushConcurrency),
 	}
 }
@@ -80,6 +84,13 @@ func (n *SpaceNativePushSender) Notify(activity SpaceActivity) {
 	if !n.available() {
 		return
 	}
+	select {
+	case n.eventSlots <- struct{}{}:
+		defer func() { <-n.eventSlots }()
+	default:
+		log.WithField("event", activity.Kind).Warn("Space native push queue full; dropping notification")
+		return
+	}
 	if activity.Kind == spaceActivityPostCreated {
 		n.notifyPostCreated(activity)
 		return
@@ -88,13 +99,14 @@ func (n *SpaceNativePushSender) Notify(activity SpaceActivity) {
 	if len(deliveries) == 0 {
 		return
 	}
-	if !n.allowSend(activity.Actor.UserID) {
-		return
-	}
 	n.sendDeliveries(deliveries)
 }
 
 func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
+	rateKey := strconv.FormatInt(activity.Actor.UserID, 10) + ":" + spaceActivityPostCreated
+	if !n.allowSend(activity.Actor.UserID, rateKey) {
+		return
+	}
 	payload := spaceNativePushPayload{
 		Version:      spaceNativePushVersion,
 		Kind:         spaceActivityPostCreated,
@@ -103,15 +115,16 @@ func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
 		PostSpaceID:  activity.Actor.SpaceID,
 		PostID:       activity.PostID,
 	}
-	rateChecked := false
 	afterToken := ""
 	for {
+		lookupCtx, cancel := context.WithTimeout(context.Background(), spaceNativePushLookupTimeout)
 		subscriptions, err := n.nativePushRepo.ListActiveFriendSubscriptionsPage(
-			context.Background(),
+			lookupCtx,
 			activity.Actor.SpaceID,
 			afterToken,
 			spaceNativePushFriendPageSize,
 		)
+		cancel()
 		if err != nil {
 			log.WithField("event", spaceActivityPostCreated).WithError(err).
 				Error("Failed to list Space native push subscriptions")
@@ -119,12 +132,6 @@ func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
 		}
 		if len(subscriptions) == 0 {
 			return
-		}
-		if !rateChecked {
-			rateChecked = true
-			if !n.allowSend(activity.Actor.UserID) {
-				return
-			}
 		}
 		n.sendDeliveries([]spaceNativePushDelivery{{payload: payload, subscriptions: subscriptions}})
 		if len(subscriptions) < spaceNativePushFriendPageSize {
@@ -135,6 +142,7 @@ func (n *SpaceNativePushSender) notifyPostCreated(activity SpaceActivity) {
 }
 
 func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceNativePushDelivery {
+	actorKey := strconv.FormatInt(activity.Actor.UserID, 10)
 	if activity.Kind == spaceActivityComment {
 		if len(activity.CommentRecipients) == 0 {
 			return nil
@@ -149,12 +157,17 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 				continue
 			}
 			seen[recipient.UserID] = struct{}{}
+			if !n.allowSend(activity.Actor.UserID, actorKey+":"+strconv.FormatInt(recipient.UserID, 10)) {
+				continue
+			}
 			userIDs = append(userIDs, recipient.UserID)
 		}
 		if len(userIDs) == 0 {
 			return nil
 		}
-		subscriptions, err := n.nativePushRepo.ListActiveForUsers(context.Background(), userIDs)
+		lookupCtx, cancel := context.WithTimeout(context.Background(), spaceNativePushLookupTimeout)
+		subscriptions, err := n.nativePushRepo.ListActiveForUsers(lookupCtx, userIDs)
+		cancel()
 		if err != nil {
 			log.WithField("event", activity.Kind).WithError(err).
 				Error("Failed to list Space native push subscriptions")
@@ -198,7 +211,12 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 	if activity.RecipientUserID <= 0 || activity.RecipientUserID == activity.Actor.UserID {
 		return nil
 	}
-	subscriptions, err := n.nativePushRepo.ListActiveForUsers(context.Background(), []int64{activity.RecipientUserID})
+	if !n.allowSend(activity.Actor.UserID, actorKey+":"+strconv.FormatInt(activity.RecipientUserID, 10)) {
+		return nil
+	}
+	lookupCtx, cancel := context.WithTimeout(context.Background(), spaceNativePushLookupTimeout)
+	subscriptions, err := n.nativePushRepo.ListActiveForUsers(lookupCtx, []int64{activity.RecipientUserID})
+	cancel()
 	if err != nil {
 		log.WithField("event", activity.Kind).WithError(err).
 			Error("Failed to list Space native push subscriptions")
@@ -220,14 +238,16 @@ func (n *SpaceNativePushSender) buildDeliveries(activity SpaceActivity) []spaceN
 	return []spaceNativePushDelivery{{payload: payload, subscriptions: subscriptions}}
 }
 
-func (n *SpaceNativePushSender) allowSend(actorUserID int64) bool {
+func (n *SpaceNativePushSender) allowSend(actorUserID int64, rateKey string) bool {
 	limitContext, err := n.sendLimiter.Get(
 		context.Background(),
-		strconv.FormatInt(actorUserID, 10),
+		rateKey,
 	)
 	if err != nil {
-		log.WithField("actor_user_id", actorUserID).WithError(err).
-			Error("Failed to check Space native push rate limit")
+		log.WithFields(log.Fields{
+			"actor_user_id": actorUserID,
+			"rate_key":      rateKey,
+		}).WithError(err).Error("Failed to check Space native push rate limit")
 		return false
 	}
 	if limitContext.Reached {
@@ -236,6 +256,7 @@ func (n *SpaceNativePushSender) allowSend(actorUserID int64) bool {
 	if limitContext.Remaining == 0 {
 		log.WithFields(log.Fields{
 			"actor_user_id": actorUserID,
+			"rate_key":      rateKey,
 			"reset_at":      limitContext.Reset,
 		}).Warn("Space native push rate limit reached")
 	}
@@ -356,6 +377,7 @@ func buildNativeFCMMessage(
 			"payload": map[string]any{
 				"aps": map[string]any{
 					"mutable-content": 1,
+					"sound":           "default",
 					"alert": map[string]string{
 						"title": "Ente Space",
 						"body":  "New activity",

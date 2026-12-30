@@ -119,6 +119,7 @@ func TestSpaceNativePushEncodingAndPlatformMessages(t *testing.T) {
 	require.True(t, ok)
 	aps := apns["payload"].(map[string]any)["aps"].(map[string]any)
 	require.Equal(t, 1, aps["mutable-content"])
+	require.Equal(t, "default", aps["sound"])
 	require.Equal(t, map[string]string{"title": "Ente Space", "body": "New activity"}, aps["alert"])
 }
 
@@ -226,14 +227,41 @@ func TestSpaceNativePushDeliveryUnregisteredAndRateLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, subs)
 
-	// Rate limit caps at 50 sends per actor per hour.
+	// Rate limit caps at 50 direct sends per actor-recipient pair per hour, without starving other recipients or post broadcasts.
 	fcm.errByTok = nil
+	require.NoError(t, pushRepo.AddToken(bobID, bobHash, ente.PushTokenRequest{
+		FCMToken:        "fcm-bob-restored",
+		Platform:        &androidPlatform,
+		NotificationKey: bobPub,
+	}))
 	rlSender := NewSpaceNativePushSender(repos.NativePush, fcm)
 	for range 50 {
 		rlSender.Notify(SpaceActivity{Kind: spaceActivityMessageSent, Actor: actor, RecipientUserID: carolID})
 	}
 	require.Len(t, fcm.takeMessages(), 50)
 	rlSender.Notify(SpaceActivity{Kind: spaceActivityMessageSent, Actor: actor, RecipientUserID: carolID})
+	require.Empty(t, fcm.takeMessages())
+
+	rlSender.Notify(SpaceActivity{Kind: spaceActivityMessageSent, Actor: actor, RecipientUserID: bobID})
+	bobMsgs := fcm.takeMessages()
+	require.Len(t, bobMsgs, 1)
+	require.Equal(t, "fcm-bob-restored", bobMsgs[0]["token"])
+
+	rlSender.Notify(SpaceActivity{Kind: spaceActivityPostCreated, Actor: actor, PostOwner: actor, PostID: 100})
+	require.Len(t, fcm.takeMessages(), 2)
+}
+
+func TestSpaceNativePushDropsWhenQueueFull(t *testing.T) {
+	fcm := &fakeSpaceFCMSender{hasFCM: true}
+	sender := NewSpaceNativePushSender(&repo.NativePushRepository{}, fcm)
+	for range spaceNativePushMaxInFlight {
+		sender.eventSlots <- struct{}{}
+	}
+	sender.Notify(SpaceActivity{
+		Kind:            spaceActivityMessageSent,
+		Actor:           SpaceActivityActor{UserID: 1, SpaceID: "space_a", Slug: "alice"},
+		RecipientUserID: 2,
+	})
 	require.Empty(t, fcm.takeMessages())
 }
 

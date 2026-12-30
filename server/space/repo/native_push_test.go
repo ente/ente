@@ -57,6 +57,7 @@ func TestNativePushFilteringReassignmentAndRevocation(t *testing.T) {
 
 	aliceSpaceHash := insertNativePushToken(t, module, aliceID, ente.Space, "alice-space-1")
 	aliceSpace2Hash := insertNativePushToken(t, module, aliceID, ente.Space, "alice-space-2")
+	aliceKeylessHash := insertNativePushToken(t, module, aliceID, ente.Space, "alice-keyless-1")
 	alicePhotosHash := insertNativePushToken(t, module, aliceID, ente.Photos, "alice-photos-1")
 	aliceLockerHash := insertNativePushToken(t, module, aliceID, ente.Locker, "alice-locker-1")
 	aliceDeletedHash := insertNativePushToken(t, module, aliceID, ente.Space, "alice-deleted-1")
@@ -64,9 +65,12 @@ func TestNativePushFilteringReassignmentAndRevocation(t *testing.T) {
 	key1 := testNativePushPublicKey(t)
 	key2 := testNativePushPublicKey(t)
 
+	// Rotating token on a Space session replaces the prior token for that session.
+	registerSharedPushToken(t, module, aliceID, aliceSpaceHash, "tok-old", "ios", key1)
 	registerSharedPushToken(t, module, aliceID, aliceSpaceHash, "tok-shared", "ios", key1)
+	require.Equal(t, int64(0), countSpaceRows(t, module, `SELECT COUNT(*) FROM push_tokens WHERE fcm_token = 'tok-old'`))
 	registerSharedPushToken(t, module, aliceID, aliceSpace2Hash, "tok-space-2", "android", key1)
-	registerSharedPushToken(t, module, aliceID, aliceSpaceHash, "tok-keyless", "ios", nil)
+	registerSharedPushToken(t, module, aliceID, aliceKeylessHash, "tok-keyless", "ios", nil)
 	registerSharedPushToken(t, module, aliceID, alicePhotosHash, "tok-photos", "ios", key1)
 	registerSharedPushToken(t, module, aliceID, aliceLockerHash, "tok-locker", "android", key1)
 	registerSharedPushToken(t, module, aliceID, aliceDeletedHash, "tok-deleted-session", "ios", key1)
