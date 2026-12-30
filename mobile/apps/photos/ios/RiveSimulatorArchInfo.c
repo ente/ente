@@ -3,9 +3,9 @@
 #if TARGET_OS_SIMULATOR
 #include <mach-o/arch.h>
 
-// Rive 0.0.16 dereferences NXGetLocalArchInfo(), which returns NULL for newer
-// Mac CPU subtypes. The Podfile redirects only Rive's simulator lookup here.
-// Remove when Rive no longer relies on that deprecated host-CPU lookup.
+// rive_native dereferences NXGetLocalArchInfo(), which returns NULL for newer
+// Mac CPU subtypes. Runner aliases NXGetLocalArchInfo here on simulator only;
+// remove when Rive drops that deprecated host-CPU lookup.
 const NXArchInfo *EnteRiveSimulatorArchInfo(void) {
 #if defined(__arm64__)
   return NXGetArchInfoFromCpuType(CPU_TYPE_ARM64, CPU_SUBTYPE_MULTIPLE);
