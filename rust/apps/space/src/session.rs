@@ -8,7 +8,9 @@ use std::{
 use chrono::DateTime;
 use ente_accounts::store::LoginStore;
 use ente_core::{crypto::Key, http};
-use ente_space::{AccountSpaceCtx, ProfileAvatarChange, SpaceKeyResponse, SpaceProfile};
+use ente_space::{
+    AccountSpaceCtx, ProfileAvatarChange, PushPlatform, SpaceKeyResponse, SpaceProfile,
+};
 use uuid::Uuid;
 
 use crate::{Person, pictures, store::SpaceStore};
@@ -83,6 +85,7 @@ impl SessionError {
             Error::FriendNotReady => Self::FriendNotReady,
             Error::SelfFriendship => Self::SelfFriend,
             Error::PostLimitReached => Self::PostLimit,
+            Error::InvalidInput(_) => Self::Invalid,
             Error::Http(http::Error::Network(_)) | Error::AssetHost(http::Error::Network(_)) => {
                 Self::Network
             }
@@ -272,6 +275,23 @@ impl SpaceSession {
             }
         }
         self.profile(&saved.space_id).await
+    }
+
+    pub async fn register_push_token(
+        &self,
+        fcm_token: &str,
+        platform: PushPlatform,
+        public_key: &[u8],
+    ) -> SessionResult<()> {
+        self.call(
+            self.ctx()
+                .register_push_token(fcm_token, platform, public_key),
+        )
+        .await
+    }
+
+    pub async fn unregister_push_token(&self) -> SessionResult<()> {
+        self.call(self.ctx().unregister_push_token()).await
     }
 
     #[cfg(test)]

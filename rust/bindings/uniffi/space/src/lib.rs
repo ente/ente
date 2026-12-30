@@ -8,8 +8,8 @@ pub use ente_space::UsernameProblem;
 use ente_space_native::SpaceSession;
 pub use ente_space_native::{
     AvatarChange, Comment, Feed, Friend, FriendRequest, FriendState, LastMessage, Message,
-    Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, Quote,
-    SessionError as SpaceError,
+    Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, PushKeyPair,
+    PushPlatform, Quote, SessionError as SpaceError,
 };
 use uuid::Uuid;
 
@@ -166,6 +166,18 @@ pub struct Placeholder {
     pub height: u32,
 }
 
+#[uniffi::remote(Enum)]
+pub enum PushPlatform {
+    Ios,
+    Android,
+}
+
+#[uniffi::remote(Record)]
+pub struct PushKeyPair {
+    pub private_key: Vec<u8>,
+    pub public_key: Vec<u8>,
+}
+
 #[uniffi::remote(Error)]
 pub enum SpaceError {
     SignedOut,
@@ -223,6 +235,20 @@ pub fn space_remove(login_id: String, root: String) -> Result<(), SpaceError> {
 #[uniffi::export]
 pub fn placeholder(thumb_hash: String) -> Option<Placeholder> {
     ente_space_native::placeholder(&thumb_hash)
+}
+
+#[uniffi::export]
+pub fn generate_push_key() -> PushKeyPair {
+    ente_space_native::generate_push_key()
+}
+
+#[uniffi::export]
+pub fn decrypt_space_notification(
+    ciphertext: Vec<u8>,
+    private_key: Vec<u8>,
+) -> Result<Vec<u8>, SpaceError> {
+    ente_space_native::decrypt_space_notification(&ciphertext, &private_key)
+        .map_err(|_| SpaceError::Invalid)
 }
 
 #[uniffi::export]
@@ -408,5 +434,20 @@ impl SpaceLogin {
 
     pub async fn save_video(&self, picture: String, path: String) -> Result<(), SpaceError> {
         self.0.save_video(&picture, Path::new(&path)).await
+    }
+
+    pub async fn register_push_token(
+        &self,
+        fcm_token: String,
+        platform: PushPlatform,
+        public_key: Vec<u8>,
+    ) -> Result<(), SpaceError> {
+        self.0
+            .register_push_token(&fcm_token, platform, &public_key)
+            .await
+    }
+
+    pub async fn unregister_push_token(&self) -> Result<(), SpaceError> {
+        self.0.unregister_push_token().await
     }
 }

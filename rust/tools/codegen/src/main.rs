@@ -128,6 +128,14 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
             "android/apps/space/generated",
             "io/ente/space/bindings/space.kt",
         )?;
+        let notifications = UniffiCrate {
+            crate_name: "ente_notification_uniffi",
+            crate_dir: rust_root.join("bindings/uniffi/notifications"),
+        };
+        generate_swift(
+            &notifications,
+            "apple/apps/space/NotificationService/Generated",
+        )?;
     }
 
     if matches!(target, NativeTarget::All | NativeTarget::Ensu) {
