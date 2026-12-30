@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:photos/models/backup/backup_item.dart';
 import 'package:photos/models/backup/backup_items_change.dart';
 
-/// Merges the changes made in one go, such as queueing a whole library, into
-/// one change.
 class BackupChangeBatcher {
   BackupChangeBatcher(this._onChange);
 
@@ -15,7 +13,6 @@ class BackupChangeBatcher {
   bool get _isEmpty => _upserts.isEmpty && _removedLocalIDs.isEmpty;
 
   void add(BackupItemsChange change) {
-    // A merged change cannot say whether an item was added or removed last.
     if (change.removedLocalIDs.any(_upserts.containsKey) ||
         change.upserts.keys.any(_removedLocalIDs.contains)) {
       _flush();

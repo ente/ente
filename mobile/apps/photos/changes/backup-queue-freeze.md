@@ -1,1 +1,0 @@
-- Fixed the app freezing for a moment when backing up a large library.
