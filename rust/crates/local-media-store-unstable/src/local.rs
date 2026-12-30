@@ -1284,6 +1284,7 @@ fn verify_active_ticket(tx: &Transaction<'_>, ticket: &ScanTicket) -> Result<i64
 
 #[derive(Clone, Copy)]
 struct ResolvedTimestamps {
+    capture_time_us: Option<i64>,
     capture_time_source: CaptureTimeSource,
     display_time_us: i64,
     display_time_source: DisplayTimeSource,
@@ -1291,14 +1292,17 @@ struct ResolvedTimestamps {
 
 fn resolve_timestamps(
     capture_time_us: Option<i64>,
+    existing_exif_us: Option<i64>,
     modified_at_us: Option<i64>,
     added_at_us: Option<i64>,
     first_seen_us: i64,
 ) -> ResolvedTimestamps {
-    let capture_time_source = if capture_time_us.is_some() {
-        CaptureTimeSource::OsCapture
+    let (capture_time_us, capture_time_source) = if let Some(t) = capture_time_us {
+        (Some(t), CaptureTimeSource::OsCapture)
+    } else if let Some(t) = existing_exif_us {
+        (Some(t), CaptureTimeSource::ExifDto)
     } else {
-        CaptureTimeSource::None
+        (None, CaptureTimeSource::None)
     };
     let (display_time_us, display_time_source) = if let Some(t) = capture_time_us {
         (t, DisplayTimeSource::Capture)
@@ -1310,6 +1314,7 @@ fn resolve_timestamps(
         (first_seen_us, DisplayTimeSource::FirstSeen)
     };
     ResolvedTimestamps {
+        capture_time_us,
         capture_time_source,
         display_time_us,
         display_time_source,
@@ -1361,6 +1366,9 @@ fn upsert_asset(
     if let Some(found) = existing {
         let timestamps = resolve_timestamps(
             asset.capture_time_us,
+            found
+                .capture_time_us
+                .filter(|_| found.capture_time_source == CaptureTimeSource::ExifDto),
             asset.modified_at_us,
             asset.added_at_us.or(found.added_at_us),
             found.first_seen_us,
@@ -1431,10 +1439,10 @@ fn upsert_asset(
                  is_hidden = ?10, \
                  is_favorite = ?11, \
                  is_drm = ?12, \
-                 capture_time_us = COALESCE(?13, capture_time_us), \
-                 capture_time_source = CASE WHEN ?13 IS NOT NULL THEN ?14 ELSE capture_time_source END, \
-                 display_time_us = CASE WHEN ?13 IS NULL AND capture_time_us IS NOT NULL THEN display_time_us ELSE ?15 END, \
-                 display_time_source = CASE WHEN ?13 IS NULL AND capture_time_us IS NOT NULL THEN display_time_source ELSE ?16 END, \
+                 capture_time_us = ?13, \
+                 capture_time_source = ?14, \
+                 display_time_us = ?15, \
+                 display_time_source = ?16, \
                  modified_at_us = ?17, \
                  added_at_us = COALESCE(?18, added_at_us), \
                  pixel_w = COALESCE(?19, pixel_w), \
@@ -1476,7 +1484,7 @@ fn upsert_asset(
                 i64::from(asset.is_hidden),
                 i64::from(asset.is_favorite),
                 i64::from(asset.is_drm),
-                asset.capture_time_us,
+                timestamps.capture_time_us,
                 timestamps.capture_time_source.as_str(),
                 timestamps.display_time_us,
                 timestamps.display_time_source.as_str(),
@@ -1512,6 +1520,7 @@ fn upsert_asset(
 
     let timestamps = resolve_timestamps(
         asset.capture_time_us,
+        None,
         asset.modified_at_us,
         asset.added_at_us,
         scan_started_at_us,
@@ -1698,8 +1707,6 @@ impl ExistingRow {
     }
 
     fn row_changed(&self, asset: &ScannedAsset, timestamps: ResolvedTimestamps) -> bool {
-        let preserves_exif_display =
-            asset.capture_time_us.is_none() && self.capture_time_us.is_some();
         self.availability != asset.availability
             || self.media_type != asset.media_type
             || self.subtypes_mask != asset.subtypes_mask
@@ -1709,12 +1716,10 @@ impl ExistingRow {
             || self.is_hidden != asset.is_hidden
             || self.is_favorite != asset.is_favorite
             || self.is_drm != asset.is_drm
-            || (asset.capture_time_us.is_some()
-                && (self.capture_time_us != asset.capture_time_us
-                    || self.capture_time_source != timestamps.capture_time_source))
-            || (!preserves_exif_display
-                && (self.display_time_us != timestamps.display_time_us
-                    || self.display_time_source != timestamps.display_time_source))
+            || self.capture_time_us != timestamps.capture_time_us
+            || self.capture_time_source != timestamps.capture_time_source
+            || self.display_time_us != timestamps.display_time_us
+            || self.display_time_source != timestamps.display_time_source
             || self.modified_at_us != asset.modified_at_us
             || (asset.added_at_us.is_some() && self.added_at_us != asset.added_at_us)
             || (asset.pixel_w.is_some() && self.pixel_w != asset.pixel_w)

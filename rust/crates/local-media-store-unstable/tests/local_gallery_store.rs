@@ -958,7 +958,8 @@ fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
     added_only.capture_time_us = None;
     added_only.modified_at_us = None;
     added_only.added_at_us = Some(250);
-    let pre_epoch = ios_asset("pre_epoch", -1_000_000, "r1");
+    let mut pre_epoch = ios_asset("pre_epoch", -1_000_000, "r1");
+    pre_epoch.modified_at_us = Some(400);
 
     let full = begin(ScanKind::Full, 500)?;
     store.apply_asset_batch(
@@ -967,7 +968,7 @@ fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
             undated.clone(),
             modified_only,
             added_only.clone(),
-            pre_epoch,
+            pre_epoch.clone(),
         ],
     )?;
     store.complete_scan(&full, &completed(None))?;
@@ -1005,8 +1006,19 @@ fn access_loss_requires_full_restore_with_stable_first_seen() -> TestResult {
     let update = begin(ScanKind::Incremental, 600)?;
     undated.is_favorite = true;
     added_only.is_favorite = true;
-    store.apply_asset_batch(&update, &[undated.clone(), added_only])?;
+    pre_epoch.capture_time_us = None;
+    store.apply_asset_batch(&update, &[undated.clone(), added_only, pre_epoch])?;
     let after_update = store.query_visible_page(None, None, 10)?.items;
+    let dropped = after_update
+        .iter()
+        .find(|item| photokit_id(&item.locator) == Some("pre_epoch"))
+        .ok_or("missing pre_epoch")?;
+    assert_eq!(dropped.capture_time_us, None);
+    assert_eq!(dropped.capture_time_source, CaptureTimeSource::None);
+    assert_eq!(dropped.display_time_us, 400);
+    assert_eq!(dropped.display_time_source, DisplayTimeSource::Modified);
+    assert!(store.update_exif_capture_time(dropped.source_id, 150)?);
+
     let updated_undated = after_update
         .iter()
         .find(|item| item.source_id == first.source_id)

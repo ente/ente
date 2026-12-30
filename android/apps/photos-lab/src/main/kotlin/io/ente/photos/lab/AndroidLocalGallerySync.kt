@@ -32,6 +32,8 @@ import io.ente.localmedia.bindings.UnseenPolicy
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -202,8 +204,24 @@ internal class AndroidLocalGallerySync(
         if (mediaStoreVersion == null) {
             store.notifyPermissionNarrowed(volumeName, SourceKind.MEDIA_STORE, nowEpochMicros())
             invalidateVisibility()
-            return 0
+            throw DeviceMediaException.OsError("MediaStore version unavailable for $volumeName")
         }
+        val count = scanFullVolumeOnce(volumeName, mediaStoreVersion)
+        if (count != null) return count
+
+        currentCoroutineContext().ensureActive()
+        val latest =
+            library.reader.mediaStoreVersion(volumeName)
+                ?: throw DeviceMediaException.OsError(
+                    "MediaStore version unavailable for $volumeName"
+                )
+        return scanFullVolumeOnce(volumeName, latest)
+            ?: throw DeviceMediaException.OsError(
+                "MediaStore version changed again for $volumeName"
+            )
+    }
+
+    private suspend fun scanFullVolumeOnce(volumeName: String, mediaStoreVersion: String): Int? {
         val ticket = beginScan(volumeName, ScanKind.FULL, mediaStoreVersion)
         if (ticket.mediaStoreVersionChanged) invalidateVisibility()
         val outcome =
@@ -237,8 +255,20 @@ internal class AndroidLocalGallerySync(
             is VolumeFullScanOutcome.AccessLost ->
                 invalidateScan(ticket, ScanCompletionOutcome.AccessLost(nowEpochMicros()))
             is VolumeFullScanOutcome.VolumeOffline -> completeOffline(ticket)
-            is VolumeFullScanOutcome.Invalidated ->
+            is VolumeFullScanOutcome.Invalidated -> {
                 invalidateScan(ticket, resetCompletionOutcome(outcome.reason))
+                if (
+                    outcome.reason == VolumeResetReason.MEDIA_STORE_VERSION_CHANGED ||
+                        outcome.reason == VolumeResetReason.MEDIA_STORE_CHANGED_MID_SCAN
+                ) {
+                    return null
+                }
+                if (outcome.reason == VolumeResetReason.MEDIA_STORE_VERSION_UNAVAILABLE) {
+                    throw DeviceMediaException.OsError(
+                        "MediaStore version unavailable for $volumeName"
+                    )
+                }
+            }
         }
         return 0
     }
