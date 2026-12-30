@@ -202,22 +202,27 @@ Future<Uint8List?> getThumbnailFromLocal(
       return data;
     });
   } else {
-    AssetEntity? asset;
-    try {
-      asset = await file.getAsset;
-    } finally {
-      onVideoDuration?.call(asset?.duration ?? 0);
+    final assetFuture = file.getAsset;
+    if (onVideoDuration != null) {
+      unawaited(
+        assetFuture.then(
+          (asset) => onVideoDuration(asset?.duration ?? 0),
+          onError: (Object _) => onVideoDuration(0),
+        ),
+      );
     }
-    // asset.exists may return false for files in the android device trash
-    if (asset == null || !(await asset.exists || file.isDeviceTrash)) {
-      return null;
-    }
-    final data = await asset.thumbnailDataWithSize(
-      ThumbnailSize(size, size),
-      quality: quality,
-    );
-    ThumbnailInMemoryLruCache.put(file, data, size);
-    return data;
+    return assetFuture.then((asset) async {
+      // asset.exists may return false for files in the android device trash
+      if (asset == null || !(await asset.exists || file.isDeviceTrash)) {
+        return null;
+      }
+      return asset
+          .thumbnailDataWithSize(ThumbnailSize(size, size), quality: quality)
+          .then((data) {
+            ThumbnailInMemoryLruCache.put(file, data, size);
+            return data;
+          });
+    });
   }
 }
 

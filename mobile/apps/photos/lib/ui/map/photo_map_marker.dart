@@ -24,6 +24,8 @@ const _focusedGap = 9.0;
 class PhotoMapMarker extends StatelessWidget {
   static const heroTagPrefix = "map_pin_";
   static const _compactSide = 46.0;
+  static const _previewSize = Size(72, 48);
+  static const _maxPreviewScale = 2.0;
   static const markerSize = Size(174, 148 + _focusedGap);
   static const compactBounds = Rect.fromLTRB(
     -_compactSide / 2,
@@ -46,6 +48,19 @@ class PhotoMapMarker extends StatelessWidget {
     this.preview = false,
     this.onTap,
   });
+
+  static Size previewSize(BuildContext context, EnteFile file) {
+    if (file.fileType != FileType.video || file.isTrash) return _previewSize;
+    final hasBottomLabel =
+        file.debugCaption != null ||
+        (file.localID != null && localSettings.showLocalIDOverThumbnails);
+    if (!hasBottomLabel) return _previewSize;
+
+    // Leave room for both the duration and the thumbnail's bottom label.
+    final fontSize = getEnteTextTheme(context).tinyBold.fontSize!;
+    final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+    return _previewSize * scale.clamp(1.0, _maxPreviewScale);
+  }
 
   Size _focusedSize(BuildContext context) {
     final ratio = file.width > 0 && file.height > 0
@@ -80,12 +95,6 @@ class PhotoMapMarker extends StatelessWidget {
     final name = file.mapDisplayName;
     final video = count == 1 && file.fileType == FileType.video;
     final trashPreview = preview && file.isTrash;
-    final hasBottomLabel =
-        preview &&
-        video &&
-        !trashPreview &&
-        (file.debugCaption != null ||
-            (file.localID != null && localSettings.showLocalIDOverThumbnails));
     final time = video && seconds != null && seconds > 0
         ? secondsToDuration(seconds)
         : null;
@@ -137,7 +146,7 @@ class PhotoMapMarker extends StatelessWidget {
       builder: (context, focus, _) {
         const compact = Size.square(_compactSide);
         final size = preview
-            ? const Size(72, 48)
+            ? previewSize(context, file)
             : focus == 0
             ? compact
             : Size.lerp(compact, _focusedSize(context), focus)!;
@@ -182,9 +191,9 @@ class PhotoMapMarker extends StatelessWidget {
               onTap: callback == null ? null : () => callback(context),
               child: CustomPaint(
                 painter: frame,
-                child: hasBottomLabel
+                child: preview && size != _previewSize
                     ? MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: file.debugCaption == null ? 1.25 : 1,
+                        maxScaleFactor: _maxPreviewScale,
                         child: card,
                       )
                     : card,

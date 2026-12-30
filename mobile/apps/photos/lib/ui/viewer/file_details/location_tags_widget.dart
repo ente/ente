@@ -20,6 +20,7 @@ import "package:photos/theme/ente_theme.dart";
 import "package:photos/ui/map/image_marker.dart";
 import "package:photos/ui/map/map_screen.dart";
 import "package:photos/ui/map/map_view.dart";
+import "package:photos/ui/map/photo_map_marker.dart";
 import "package:photos/ui/map/tile/layers.dart";
 import 'package:photos/ui/notification/toast.dart';
 import 'package:photos/ui/viewer/location/add_location_sheet.dart';
@@ -192,13 +193,14 @@ class _InfoMapState extends State<InfoMap> {
 
   @override
   Widget build(BuildContext context) {
+    final pinHeight = PhotoMapMarker.previewSize(context, widget.file).height;
     return Padding(
           padding: const EdgeInsets.only(top: 8),
           child: ClipRRect(
             clipBehavior: Clip.antiAliasWithSaveLayer,
             borderRadius: const BorderRadius.all(Radius.circular(Radii.button)),
             child: SizedBox(
-              height: 124,
+              height: 2 * (pinHeight + 14),
               child: _hasEnabledMap
                   ? Stack(
                       clipBehavior: Clip.none,
@@ -217,7 +219,7 @@ class _InfoMapState extends State<InfoMap> {
                           center: LatLng(_fileLat, _fileLng),
                           initialCameraFit: CameraFit.coordinates(
                             coordinates: [LatLng(_fileLat, _fileLng)],
-                            padding: const EdgeInsets.only(top: 40),
+                            padding: EdgeInsets.only(top: pinHeight - 8),
                           ),
                           minZoom: _enabledMapZoom,
                           maxZoom: _enabledMapZoom,
