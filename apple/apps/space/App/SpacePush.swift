@@ -415,10 +415,15 @@ final class SpacePushController {
         }
     }
 
-    func handleForegroundNotification(ciphertextB64: String?) -> UNNotificationPresentationOptions {
-        guard let ciphertextB64, let event = decryptEvent(ciphertextB64: ciphertextB64) else {
-            return [.banner, .list, .sound]
-        }
+    func handleForegroundNotification(ciphertextB64: String?) async
+        -> UNNotificationPresentationOptions
+    {
+        guard let ciphertextB64, let store else { return [.banner, .list, .sound] }
+        let start = epoch
+        let result = await Task.detached { Self.decryptEvent(ciphertextB64, store: store) }.value
+        guard epoch == start else { return [] }
+        guard let (event, loginID) = result else { return [.banner, .list, .sound] }
+        guard session == nil || session?.loginId == loginID else { return [] }
         onForegroundEvent?(event)
         let chatMatch =
             foreground.activeChatID != nil
@@ -434,25 +439,32 @@ final class SpacePushController {
         return [.banner, .list, .sound]
     }
 
-    func handleNotificationTap(ciphertextB64: String?) -> SpacePushTap? {
-        guard let ciphertextB64 else { return .home }
-        guard let store, case .found(let key) = store.readKey(),
-            let ciphertext = decodePushCiphertext(ciphertextB64),
+    func handleNotificationTap(ciphertextB64: String?) async -> SpacePushTap? {
+        guard let ciphertextB64, let store else { return .home }
+        let start = epoch
+        let result = await Task.detached { () -> (SpacePushTap, String)? in
+            guard let (event, loginID) = Self.decryptEvent(ciphertextB64, store: store) else {
+                return nil
+            }
+            let names = store.readNames(loginId: loginID)
+            return (event.tap(actorName: event.displayActor(names: names)), loginID)
+        }.value
+        guard epoch == start else { return nil }
+        guard let (tap, loginID) = result else { return .home }
+        guard session == nil || session?.loginId == loginID else { return nil }
+        return tap
+    }
+
+    nonisolated private static func decryptEvent(_ text: String, store: SpacePushStore)
+        -> (SpacePushEvent, String)?
+    {
+        guard case .found(let key) = store.readKey(),
+            let ciphertext = decodePushCiphertext(text),
             let plaintext = try? decryptSpaceNotification(
                 ciphertext: ciphertext, privateKey: key.privateKey),
             let event = SpacePushEvent.parse(plaintext)
-        else { return .home }
-        let names = store.readNames(loginId: key.loginId)
-        return event.tap(actorName: event.displayActor(names: names))
-    }
-
-    private func decryptEvent(ciphertextB64: String) -> SpacePushEvent? {
-        guard let store, case .found(let key) = store.readKey(),
-            let ciphertext = decodePushCiphertext(ciphertextB64),
-            let plaintext = try? decryptSpaceNotification(
-                ciphertext: ciphertext, privateKey: key.privateKey)
         else { return nil }
-        return SpacePushEvent.parse(plaintext)
+        return (event, key.loginId)
     }
 
     private func sync(
@@ -715,6 +727,7 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     private var pendingFCMToken: String?
     private var hasPendingTap = false
     private var pendingTapCiphertext: String?
+    private var tapTask: Task<Void, Never>?
 
     func application(
         _ application: UIApplication,
@@ -743,9 +756,7 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
             let ciphertext = pendingTapCiphertext
             hasPendingTap = false
             pendingTapCiphertext = nil
-            if let tap = push.handleNotificationTap(ciphertextB64: ciphertext) {
-                onTap(tap)
-            }
+            deliverTap(ciphertext: ciphertext)
         }
     }
 
@@ -787,63 +798,31 @@ final class SpaceAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     }
 
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler:
-            @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
         let ciphertext =
-            notification.request.content.userInfo[SpacePushConstants.ciphertextField]
-            as? String
-        if Thread.isMainThread {
-            let options = MainActor.assumeIsolated {
-                self.push?.handleForegroundNotification(ciphertextB64: ciphertext) ?? [
-                    .banner, .list, .sound,
-                ]
-            }
-            completionHandler(options)
-        } else {
-            nonisolated(unsafe) let finish = completionHandler
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    let options =
-                        self?.push?.handleForegroundNotification(ciphertextB64: ciphertext) ?? [
-                            .banner, .list, .sound,
-                        ]
-                    finish(options)
-                }
-            }
-        }
+            notification.request.content.userInfo[SpacePushConstants.ciphertextField] as? String
+        return await push?.handleForegroundNotification(ciphertextB64: ciphertext) ?? [
+            .banner, .list, .sound,
+        ]
     }
 
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
         let ciphertext =
-            response.notification.request.content.userInfo[
-                SpacePushConstants.ciphertextField
-            ] as? String
-        if Thread.isMainThread {
-            MainActor.assumeIsolated {
-                self.deliverTap(ciphertext: ciphertext)
-            }
-            completionHandler()
-        } else {
-            nonisolated(unsafe) let finish = completionHandler
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.deliverTap(ciphertext: ciphertext)
-                    finish()
-                }
-            }
-        }
+            response.notification.request.content.userInfo[SpacePushConstants.ciphertextField]
+            as? String
+        await deliverTap(ciphertext: ciphertext)
     }
 
     private func deliverTap(ciphertext: String?) {
         if let push, let onTap {
-            if let tap = push.handleNotificationTap(ciphertextB64: ciphertext) {
+            tapTask?.cancel()
+            tapTask = Task {
+                guard let tap = await push.handleNotificationTap(ciphertextB64: ciphertext),
+                    !Task.isCancelled
+                else { return }
                 onTap(tap)
             }
         } else {

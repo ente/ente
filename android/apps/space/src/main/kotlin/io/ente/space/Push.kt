@@ -446,7 +446,15 @@ internal class SpacePushController(
         }
     }
 
-    fun decryptToTap(ciphertext: String): PushTap {
+    suspend fun decryptToTap(ciphertext: String): PushTap? {
+        val active = session ?: return null
+        val startEpoch = epoch.get()
+        val tap = withContext(Dispatchers.IO) { readTap(ciphertext, active.loginId) }
+        if (session !== active || epoch.get() != startEpoch) return null
+        return tap
+    }
+
+    private fun readTap(ciphertext: String, loginId: String): PushTap? {
         if (!userEnabled || ciphertext.length > MaxCiphertextBase64Chars) return PushTap.Home
         val lookup = synchronized(stateLock) { readKey() }
         val key =
@@ -456,6 +464,7 @@ internal class SpacePushController(
                 KeyLookup.Damaged,
                 KeyLookup.Locked -> return PushTap.Home
             }
+        if (key.loginId != loginId) return null
         val event = decrypt(ciphertext, key) ?: return PushTap.Home
         val names = synchronized(stateLock) { readNames(key.loginId) }
         val display = displayActor(event, names)

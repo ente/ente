@@ -398,16 +398,15 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
         nav.chatFriendId?.let(account.push::clearChat)
         nav.route?.id?.let(account.push::clearPost)
     }
-    LaunchedEffect(nav.tab) {
-        if (nav.tab == SpaceTab.Friends) account.push.clearFriends()
-    }
+    LaunchedEffect(nav.tab) { if (nav.tab == SpaceTab.Friends) account.push.clearFriends() }
     LaunchedEffect(model.pendingPush, nav.composing, model.opening) {
         val raw = model.pendingPush ?: return@LaunchedEffect
         if (model.opening != Load.Ready || nav.composing) return@LaunchedEffect
-        model.pendingPush = null
-        val tap = if (raw is PushTap.Encrypted) account.push.decryptToTap(raw.ciphertext) else raw
         pushTapJob?.cancel()
-        pushTapJob = scope.launch { handlePushTap(tap, model, nav) }
+        val tap = if (raw is PushTap.Encrypted) account.push.decryptToTap(raw.ciphertext) else raw
+        if (model.pendingPush !== raw || nav.composing) return@LaunchedEffect
+        model.pendingPush = null
+        if (tap != null) pushTapJob = scope.launch { handlePushTap(tap, model, nav) }
     }
     LaunchedEffect(model.deepLinkSettings, nav.composing) {
         if (model.deepLinkSettings && !nav.composing) {
