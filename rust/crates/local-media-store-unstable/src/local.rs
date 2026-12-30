@@ -1,9 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Statement, Transaction, params};
 
 use crate::schema::init_or_validate;
 use crate::{
@@ -488,14 +488,10 @@ impl LocalGalleryStore {
                     )?;
                 }
 
-                match ticket.source_kind {
-                    SourceKind::MediaStore => {
-                        rebuild_android_albums_tx(&tx, &mut seq, ticket, android_albums)?;
-                    }
-                    SourceKind::PhotoKit => {
-                        finalize_ios_albums_full_tx(&tx, &mut seq, ticket)?;
-                    }
+                if ticket.source_kind == SourceKind::MediaStore {
+                    rebuild_android_albums_tx(&tx, &mut seq, ticket, android_albums)?;
                 }
+                finalize_albums_full_tx(&tx, &mut seq, ticket)?;
 
                 publish_checkpoint(
                     &tx,
@@ -520,13 +516,16 @@ impl LocalGalleryStore {
                 if ticket.kind == ScanKind::Full {
                     return Err(Error::InvalidArgument("full scan requires full completion"));
                 }
-                let unseen_marked = if ticket.kind == ScanKind::IdentitySweep {
+                let (unseen_marked, swept_albums) = if ticket.kind == ScanKind::IdentitySweep {
                     commit_android_sweep(&tx, &mut seq, ticket)?
                 } else {
-                    0
+                    (0, BTreeSet::new())
                 };
                 if ticket.source_kind == SourceKind::MediaStore {
                     finalize_android_albums_incremental_tx(&tx, &mut seq, ticket)?;
+                    for album_key in swept_albums {
+                        bump_live_album_change_seq_tx(&tx, &mut seq, &album_key)?;
+                    }
                 }
                 publish_checkpoint(
                     &tx,
@@ -1156,7 +1155,7 @@ fn commit_android_sweep(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,
     ticket: &ScanTicket,
-) -> Result<u64> {
+) -> Result<(u64, BTreeSet<String>)> {
     let mut stmt =
         tx.prepare("SELECT source_id FROM local_sources WHERE pending_sweep_seq = ?1")?;
     let ids = stmt
@@ -1166,17 +1165,21 @@ fn commit_android_sweep(
         "UPDATE local_sources SET availability = ?2, change_seq = ?3, pending_sweep_seq = NULL \
          WHERE source_id = ?1",
     )?;
-    let mut remove_member =
-        tx.prepare("DELETE FROM device_album_memberships WHERE source_id = ?1")?;
+    let mut remove_member = tx
+        .prepare("DELETE FROM device_album_memberships WHERE source_id = ?1 RETURNING album_key")?;
+    let mut affected_albums = BTreeSet::new();
     for id in &ids {
         tombstone.execute(params![
             id,
             AssetAvailability::DeletedOrHidden.to_i64(),
             seq.next()
         ])?;
-        remove_member.execute([id])?;
+        let mut rows = remove_member.query([id])?;
+        while let Some(row) = rows.next()? {
+            affected_albums.insert(row.get::<_, String>(0)?);
+        }
     }
-    Ok(ids.len() as u64)
+    Ok((ids.len() as u64, affected_albums))
 }
 
 fn mark_unavailable(
@@ -1795,7 +1798,7 @@ fn upsert_album_if_changed_tx(
     seq: &mut SeqAlloc,
     ticket: &ScanTicket,
     fields: &AlbumUpsertFields<'_>,
-) -> Result<()> {
+) -> Result<bool> {
     type ExistingAlbum = (
         String,
         String,
@@ -1882,7 +1885,7 @@ fn upsert_album_if_changed_tx(
                 params![fields.album_key, ticket.scan_seq],
             )?;
         }
-        return Ok(());
+        return Ok(changed);
     }
 
     let change_seq = seq.next();
@@ -1906,7 +1909,94 @@ fn upsert_album_if_changed_tx(
             change_seq,
         ],
     )?;
+    Ok(true)
+}
+
+struct AlbumMemberships<'a> {
+    touch: Statement<'a>,
+    insert: Statement<'a>,
+}
+
+impl<'a> AlbumMemberships<'a> {
+    fn new(tx: &'a Transaction<'_>) -> Result<Self> {
+        Ok(Self {
+            touch: tx.prepare(
+                "UPDATE device_album_memberships SET last_seen_scan_seq = ?3 \
+                 WHERE album_key = ?1 AND source_id = ?2",
+            )?,
+            insert: tx.prepare(
+                "INSERT INTO device_album_memberships (album_key, source_id, last_seen_scan_seq) \
+                 VALUES (?1, ?2, ?3)",
+            )?,
+        })
+    }
+
+    fn record(&mut self, album: &str, source_id: i64, scan_seq: i64) -> Result<bool> {
+        let params = params![album, source_id, scan_seq];
+        if self.touch.execute(params)? != 0 {
+            return Ok(false);
+        }
+        self.insert.execute(params)?;
+        Ok(true)
+    }
+}
+
+fn bump_live_album_change_seq_tx(
+    tx: &Transaction<'_>,
+    seq: &mut SeqAlloc,
+    album_key: &str,
+) -> Result<()> {
+    let is_live: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM device_albums WHERE album_key = ?1 AND is_deleted = 0)",
+        params![album_key],
+        |row| row.get(0),
+    )?;
+    if is_live {
+        let change_seq = seq.next();
+        tx.execute(
+            "UPDATE device_albums SET change_seq = ?2 WHERE album_key = ?1",
+            params![album_key, change_seq],
+        )?;
+    }
     Ok(())
+}
+
+fn prune_stale_album_memberships_tx(
+    tx: &Transaction<'_>,
+    seq: &mut SeqAlloc,
+    ticket: &ScanTicket,
+) -> Result<()> {
+    let mut stmt = tx.prepare(
+        "DELETE FROM device_album_memberships \
+         WHERE album_key IN (SELECT album_key FROM device_albums WHERE scope_key = ?1) \
+           AND last_seen_scan_seq != ?2 \
+         RETURNING album_key",
+    )?;
+    let affected_albums = stmt
+        .query_map(params![ticket.scope_key, ticket.scan_seq], |row| {
+            row.get::<_, String>(0)
+        })?
+        .collect::<rusqlite::Result<BTreeSet<_>>>()?;
+    for album_key in affected_albums {
+        bump_live_album_change_seq_tx(tx, seq, &album_key)?;
+    }
+    Ok(())
+}
+
+fn delete_memberships_for_source_tx(
+    tx: &Transaction<'_>,
+    source_id: i64,
+    keep_album_key: Option<&str>,
+) -> Result<BTreeSet<String>> {
+    let mut stmt = tx.prepare(
+        "DELETE FROM device_album_memberships \
+         WHERE source_id = ?1 AND (?2 IS NULL OR album_key != ?2) \
+         RETURNING album_key",
+    )?;
+    let removed = stmt
+        .query_map(params![source_id, keep_album_key], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(removed)
 }
 
 fn apply_ios_album_event_tx(
@@ -1951,12 +2041,8 @@ fn apply_ios_album_event_tx(
                 "SELECT source_id FROM local_sources \
                  WHERE scope_key = ?1 AND library_epoch = ?2 AND photokit_local_id = ?3",
             )?;
-            let mut upsert_mem = tx.prepare(
-                "INSERT INTO device_album_memberships (album_key, source_id, last_seen_scan_seq) \
-                 VALUES (?1, ?2, ?3) \
-                 ON CONFLICT(album_key, source_id) DO UPDATE SET \
-                    last_seen_scan_seq = excluded.last_seen_scan_seq",
-            )?;
+            let mut memberships = AlbumMemberships::new(tx)?;
+            let mut inserted_any = false;
             for local_id in ios_local_ids {
                 let source_id: Option<i64> = find_src
                     .query_row(
@@ -1965,25 +2051,31 @@ fn apply_ios_album_event_tx(
                     )
                     .optional()?;
                 if let Some(source_id) = source_id {
-                    upsert_mem.execute(params![album_key, source_id, ticket.scan_seq])?;
+                    inserted_any |= memberships.record(album_key, source_id, ticket.scan_seq)?;
                 }
+            }
+            if inserted_any {
+                bump_live_album_change_seq_tx(tx, seq, album_key)?;
             }
         }
         IosAlbumEvent::AlbumEnd { album_key } => {
             if prune_on_end {
-                tx.execute(
+                let removed = tx.execute(
                     "DELETE FROM device_album_memberships \
                      WHERE album_key = ?1 \
                        AND last_seen_scan_seq != ?2",
                     params![album_key, ticket.scan_seq],
                 )?;
+                if removed > 0 {
+                    bump_live_album_change_seq_tx(tx, seq, album_key)?;
+                }
             }
         }
     }
     Ok(())
 }
 
-fn finalize_ios_albums_full_tx(
+fn finalize_albums_full_tx(
     tx: &Transaction<'_>,
     seq: &mut SeqAlloc,
     ticket: &ScanTicket,
@@ -2008,13 +2100,7 @@ fn finalize_ios_albums_full_tx(
             params![album_key],
         )?;
     }
-    tx.execute(
-        "DELETE FROM device_album_memberships \
-         WHERE album_key IN (SELECT album_key FROM device_albums WHERE scope_key = ?1) \
-           AND last_seen_scan_seq != ?2",
-        params![ticket.scope_key, ticket.scan_seq],
-    )?;
-    Ok(())
+    prune_stale_album_memberships_tx(tx, seq, ticket)
 }
 
 fn update_android_album_for_source_tx(
@@ -2025,10 +2111,10 @@ fn update_android_album_for_source_tx(
     asset: &ScannedAsset,
 ) -> Result<()> {
     if asset.availability != AssetAvailability::Available {
-        tx.execute(
-            "DELETE FROM device_album_memberships WHERE source_id = ?1",
-            params![source_id],
-        )?;
+        let removed_albums = delete_memberships_for_source_tx(tx, source_id, None)?;
+        for album_key in removed_albums {
+            bump_live_album_change_seq_tx(tx, seq, &album_key)?;
+        }
         return Ok(());
     }
 
@@ -2037,7 +2123,7 @@ fn update_android_album_for_source_tx(
     };
     let album_key = format!("{}:{rel_path}", ticket.scope_key);
     let title = derive_folder_title(rel_path);
-    upsert_album_if_changed_tx(
+    let album_changed = upsert_album_if_changed_tx(
         tx,
         seq,
         ticket,
@@ -2051,17 +2137,14 @@ fn update_android_album_for_source_tx(
             is_cloud_shared: false,
         },
     )?;
-    tx.execute(
-        "DELETE FROM device_album_memberships WHERE source_id = ?1 AND album_key != ?2",
-        params![source_id, album_key],
-    )?;
-    tx.execute(
-        "INSERT INTO device_album_memberships (album_key, source_id, last_seen_scan_seq) \
-         VALUES (?1, ?2, ?3) \
-         ON CONFLICT(album_key, source_id) DO UPDATE SET \
-            last_seen_scan_seq = excluded.last_seen_scan_seq",
-        params![album_key, source_id, ticket.scan_seq],
-    )?;
+    let removed_albums = delete_memberships_for_source_tx(tx, source_id, Some(&album_key))?;
+    for old_album_key in removed_albums {
+        bump_live_album_change_seq_tx(tx, seq, &old_album_key)?;
+    }
+    if AlbumMemberships::new(tx)?.record(&album_key, source_id, ticket.scan_seq)? && !album_changed
+    {
+        bump_live_album_change_seq_tx(tx, seq, &album_key)?;
+    }
     Ok(())
 }
 
@@ -2154,20 +2237,14 @@ fn rebuild_android_albums_tx(
             .push(source_id);
     }
 
-    let mut upsert_mem = tx.prepare(
-        "INSERT INTO device_album_memberships (album_key, source_id, last_seen_scan_seq) \
-         VALUES (?1, ?2, ?3) \
-         ON CONFLICT(album_key, source_id) DO UPDATE SET \
-            last_seen_scan_seq = excluded.last_seen_scan_seq",
-    )?;
-
+    let mut memberships = AlbumMemberships::new(tx)?;
     for (album_key, (rel_path, members)) in &grouped {
         let provided = provided_by_key.get(album_key.as_str());
         let title = provided
             .map(|a| a.title.clone())
             .unwrap_or_else(|| derive_folder_title(rel_path));
         let bucket_id = provided.and_then(|a| a.bucket_id.as_deref());
-        upsert_album_if_changed_tx(
+        let album_changed = upsert_album_if_changed_tx(
             tx,
             seq,
             ticket,
@@ -2181,39 +2258,14 @@ fn rebuild_android_albums_tx(
                 is_cloud_shared: false,
             },
         )?;
-        for source_id in members {
-            upsert_mem.execute(params![album_key, source_id, ticket.scan_seq])?;
+        let mut inserted_any = false;
+        for &source_id in members {
+            inserted_any |= memberships.record(album_key, source_id, ticket.scan_seq)?;
+        }
+        if inserted_any && !album_changed {
+            bump_live_album_change_seq_tx(tx, seq, album_key)?;
         }
     }
-    drop(upsert_mem);
-
-    let stale_albums: Vec<String> = {
-        let mut stmt = tx.prepare(
-            "SELECT album_key FROM device_albums \
-             WHERE scope_key = ?1 AND is_deleted = 0 \
-               AND last_seen_scan_seq != ?2",
-        )?;
-        let iter = stmt.query_map(params![ticket.scope_key, ticket.scan_seq], |row| row.get(0))?;
-        iter.collect::<std::result::Result<Vec<_>, _>>()?
-    };
-    for album_key in stale_albums {
-        let change_seq = seq.next();
-        tx.execute(
-            "UPDATE device_albums SET is_deleted = 1, change_seq = ?2 WHERE album_key = ?1",
-            params![album_key, change_seq],
-        )?;
-        tx.execute(
-            "DELETE FROM device_album_memberships WHERE album_key = ?1",
-            params![album_key],
-        )?;
-    }
-    tx.execute(
-        "DELETE FROM device_album_memberships \
-         WHERE album_key IN (SELECT album_key FROM device_albums WHERE scope_key = ?1) \
-           AND last_seen_scan_seq != ?2",
-        params![ticket.scope_key, ticket.scan_seq],
-    )?;
-
     Ok(())
 }
 

@@ -89,10 +89,10 @@ internal fun AccountHome(
         }
     DisposableEffect(activity, gallery) {
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> gallery.start()
-                Lifecycle.Event.ON_PAUSE -> gallery.stop()
-                else -> Unit
+            if (event == Lifecycle.Event.ON_RESUME) {
+                gallery.start()
+            } else if (event == Lifecycle.Event.ON_PAUSE) {
+                gallery.stop()
             }
         }
         activity.lifecycle.addObserver(observer)

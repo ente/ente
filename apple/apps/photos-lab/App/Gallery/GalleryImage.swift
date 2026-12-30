@@ -41,28 +41,33 @@ struct GalleryImage: View {
     }
 
     private func load() async {
-        let cached = loader.bestCachedThumbnail(
-            localIdentifier: photo.id, revisionStamp: photo.revision,
-            candidatePixelSizes: PhotoSize.candidates, contentMode: mode)
-        if let cached { image = cached.image }
-        failed = false
-        cloud = false
-        let loaded = cached?.pixelSize ?? 0
-        guard loaded < pixels else { return }
-        let local = min(pixels, PhotoSize.onDevice)
-        do {
-            if loaded < local {
-                let sharp = try await display(local, .localOnly)
-                if sharp && local == pixels { return }
+        for attempt in 0..<3 {
+            let cached = loader.bestCachedThumbnail(
+                localIdentifier: photo.id, revisionStamp: photo.revision,
+                candidatePixelSizes: PhotoSize.candidates, contentMode: mode)
+            if let cached { image = cached.image }
+            failed = false
+            cloud = false
+            let loaded = cached?.pixelSize ?? 0
+            guard loaded < pixels else { return }
+            let local = min(pixels, PhotoSize.onDevice)
+            do {
+                if loaded < local {
+                    let sharp = try await display(local, .localOnly)
+                    if sharp && local == pixels { return }
+                }
+                guard opened || pixels > PhotoSize.onDevice || image == nil else { return }
+                if !opened { try await Task.sleep(for: .milliseconds(250)) }
+                _ = try await display(pixels, .allowNetwork())
+                return
+            } catch is CancellationError, DeviceMediaError.cancelled {
+                guard !Task.isCancelled, attempt < 2 else { return }
+                continue
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+                return
             }
-            guard opened || pixels > PhotoSize.onDevice || image == nil else { return }
-            if !opened { try await Task.sleep(for: .milliseconds(250)) }
-            _ = try await display(pixels, .allowNetwork())
-        } catch is CancellationError, DeviceMediaError.cancelled {
-            return
-        } catch {
-            guard !Task.isCancelled else { return }
-            failed = true
         }
     }
 

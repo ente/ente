@@ -10,6 +10,7 @@ actor LocalGallerySync {
 
     func reconcile(
         library: DeviceMediaLibrary, revision: UInt64,
+        onAuthorizedIDs: (@Sendable (Set<String>) async throws -> Void)? = nil,
         onBatch: @escaping @Sendable ([DeviceAsset]) async throws -> Void
     ) async throws -> [Photo] {
         // Account screens share one database. A cancelled scan must finish before the next begins.
@@ -19,7 +20,7 @@ actor LocalGallerySync {
             try Task.checkCancellation()
             let scan = GalleryScan(
                 store: try openStore(), library: library, revision: revision)
-            return try await scan.run(onBatch: onBatch)
+            return try await scan.run(onAuthorizedIDs: onAuthorizedIDs, onBatch: onBatch)
         }
         inFlight = task
         defer { if inFlight == task { inFlight = nil } }
@@ -47,44 +48,47 @@ private struct GalleryScan: Sendable {
     private let options = LibraryScanOptions()
 
     func run(
+        onAuthorizedIDs: (@Sendable (Set<String>) async throws -> Void)?,
         onBatch: @escaping @Sendable ([DeviceAsset]) async throws -> Void
     ) async throws -> [Photo] {
-        _ = await library.staging.reclaimPriorRunsOnce()
-        try checkVisibility()
-        let access = library.permissions.currentPermissions().readAccess
+        let access = try checkVisibility()
         let scope = try store.scopeState(scopeKey: scopeKey)
-        let checkpoint = scope?.checkpointBlob.flatMap {
-            try? LibraryScanCheckpoint.decode(from: $0)
-        }
-
-        if let scope, scope.checkpointBlob != nil || scope.activeScanId != nil,
-            !access.canRead || (access == .limited && checkpoint?.readAccess != .limited)
-        {
+        let needsQuarantine =
+            scope.map {
+                $0.visibilityEpoch == 1 || $0.checkpointBlob != nil || $0.activeScanId != nil
+            }
+        if access != .full, needsQuarantine ?? (access == .limited) {
             _ = try store.notifyPermissionNarrowed(
                 scopeKey: scopeKey, sourceKind: .photoKit, nowUs: nowEpochMicros())
         }
+        _ = await library.staging.reclaimPriorRunsOnce()
         guard access.canRead else { return [] }
+        try checkVisibility()
 
         var appliedChanges = false
-        if access == .full, scope?.activeScanId == nil, let checkpoint,
+        if access == .full, scope?.activeScanId == nil, let blob = scope?.checkpointBlob,
+            let checkpoint = try? LibraryScanCheckpoint.decode(from: blob),
             checkpoint.readAccess == .full, checkpoint.matchesOptions(options)
         {
             appliedChanges = try await scanIncremental(since: checkpoint)
         }
         if !appliedChanges {
             try checkVisibility()
-            try await scanFull(onBatch: onBatch)
+            try await scanFull(onAuthorizedIDs: onAuthorizedIDs, onBatch: onBatch)
         }
         try checkVisibility()
         let page = try store.queryVisiblePage(scopeKey: scopeKey, cursor: nil, limit: .max)
         return page.items.compactMap(Photo.init)
     }
 
-    private func checkVisibility() throws {
+    @discardableResult
+    private func checkVisibility() throws -> MediaReadAccess {
         try Task.checkCancellation()
-        guard library.permissions.currentVisibilityRevision() == revision else {
+        let state = library.permissions.currentState()
+        guard state.visibilityRevision == revision else {
             throw CancellationError()
         }
+        return state.permissions.readAccess
     }
 
     private func begin(_ kind: ScanKind) throws -> ScanTicket {
@@ -108,9 +112,10 @@ private struct GalleryScan: Sendable {
             )
             _ = try store.applyIosIncrementalBatch(ticket: ticket, batch: mapped)
         }
-        try checkVisibility()
+        try Task.checkCancellation()
         switch outcome {
         case .applied(let latest, _), .upToDate(let latest):
+            try checkVisibility()
             _ = try store.completeScan(
                 ticket: ticket,
                 outcome: .incrementalApplied(
@@ -118,6 +123,7 @@ private struct GalleryScan: Sendable {
                     completedAtUs: nowEpochMicros()))
             return true
         case .requiresFullRescan:
+            try checkVisibility()
             _ = try store.completeScan(
                 ticket: ticket,
                 outcome: .invalidatedTransient(
@@ -129,10 +135,20 @@ private struct GalleryScan: Sendable {
     }
 
     private func scanFull(
+        onAuthorizedIDs: (@Sendable (Set<String>) async throws -> Void)?,
         onBatch: @escaping @Sendable ([DeviceAsset]) async throws -> Void
     ) async throws {
         let ticket = try begin(.full)
-        let outcome = try await library.scanner.scanFull(options: options) { batch in
+        let onAuthorized: (@Sendable (Set<String>) async throws -> Void)? =
+            onAuthorizedIDs.map { callback in
+                { @Sendable ids in
+                    try checkVisibility()
+                    try await callback(ids)
+                }
+            }
+        let outcome = try await library.scanner.scanFull(
+            options: options, onAuthorizedAssetIdentifiers: onAuthorized
+        ) { batch in
             try checkVisibility()
             switch batch {
             case .assets(_, let items):
@@ -150,10 +166,11 @@ private struct GalleryScan: Sendable {
                 try store.applyIosAlbumEvent(ticket: ticket, event: .albumEnd(albumKey: albumId))
             }
         }
-        try checkVisibility()
+        try Task.checkCancellation()
         guard case .completed(_, let checkpoint, let unseen, _, _) = outcome else {
             try invalidate(ticket)
         }
+        try checkVisibility()
         _ = try store.completeScan(
             ticket: ticket,
             outcome: .fullCompleted(

@@ -201,6 +201,7 @@ public final class LibraryScanner: @unchecked Sendable {
     )
     public func scanFull(
         options: LibraryScanOptions = LibraryScanOptions(),
+        onAuthorizedAssetIdentifiers: (@Sendable (Set<String>) async throws -> Void)? = nil,
         onBatch: @escaping @Sendable (FullScanBatch) async throws -> Void
     ) async throws -> FullScanOutcome {
         let scanId = UUID()
@@ -225,6 +226,23 @@ public final class LibraryScanner: @unchecked Sendable {
         }
 
         let assetCount = assetSnapshot.count
+        if let onAuthorizedAssetIdentifiers {
+            let ids = try await runCancellableOffMain(on: workQueue) { cancel in
+                Set(try assetSnapshot.sliceIdentifiers(range: 0..<assetCount, cancel: cancel))
+            }
+            try Task.checkCancellation()
+            let midState = permissions.currentState()
+            guard midState.permissions.readAccess.canRead else {
+                return .accessLost(scanId: scanId, readAccess: midState.permissions.readAccess)
+            }
+            guard midState.permissions.readAccess == startState.permissions.readAccess else {
+                return .invalidated(scanId: scanId, reason: .permissionChangedMidScan)
+            }
+            if midState.visibilityRevision != startState.visibilityRevision {
+                return .invalidated(scanId: scanId, reason: .visibilityChangedMidScan)
+            }
+            try await onAuthorizedAssetIdentifiers(ids)
+        }
         var scannedAssets = 0
 
         for start in stride(from: 0, to: assetCount, by: options.batchSize) {

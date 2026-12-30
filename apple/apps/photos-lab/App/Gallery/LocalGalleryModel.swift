@@ -39,7 +39,8 @@ final class LocalGalleryModel: ObservableObject {
     private var worker: Task<Void, Never>?
     private var active = false
     private var pending = false
-    @Published private(set) var revision: UInt64
+    private var needsVisibilityBump = false
+    private var revision: UInt64
 
     init() {
         let state = library.permissions.currentState()
@@ -48,36 +49,56 @@ final class LocalGalleryModel: ObservableObject {
     }
 
     func start() {
+        let resuming = !active
         active = true
-        library.refreshOnForegroundResume()
+        if resuming {
+            library.refreshOnForegroundResume()
+        }
         refresh()
     }
 
     func stop() {
         active = false
+        needsVisibilityBump = false
         library.permissions.markVisibilityChanged()
         clear()
     }
 
     func refresh() {
         guard active else { return }
-        let state = library.permissions.currentState()
-        if revision != state.visibilityRevision {
-            revision = state.visibilityRevision
-            access = state.permissions.readAccess
-            clear()
+        if needsVisibilityBump {
+            needsVisibilityBump = false
+            _ = library.permissions.markVisibilityChanged()
         }
-        guard access != .notDetermined else { return }
+        let state = library.permissions.currentState()
+        let previousAccess = access
+        let newAccess = state.permissions.readAccess
+        let revisionChanged = revision != state.visibilityRevision
+        revision = state.visibilityRevision
+        access = newAccess
+
+        let lostAccess = !newAccess.canRead || (previousAccess == .full && newAccess == .limited)
+        if lostAccess {
+            clear()
+        } else if revisionChanged || newAccess == .limited {
+            worker?.cancel()
+            worker = nil
+            pending = false
+        }
+        guard access != .notDetermined else {
+            loading = false
+            return
+        }
         pending = true
         guard worker == nil else { return }
-        loading = true
+        if !loading { loading = true }
         worker = Task {
-            while pending {
+            while pending, !Task.isCancelled {
                 pending = false
                 failed = false
                 await scan()
-                guard !Task.isCancelled else { return }
             }
+            guard !Task.isCancelled else { return }
             worker = nil
             loading = false
         }
@@ -94,23 +115,42 @@ final class LocalGalleryModel: ObservableObject {
     }
 
     private func scan() async {
-        let first = photos.isEmpty
+        let revision = self.revision
+        let stream = photos.isEmpty && access == .full
+        var priorLimitedIDs: Set<String> = []
+        if access == .limited {
+            priorLimitedIDs = Set(photos.map(\.id))
+            if let selection { priorLimitedIDs.insert(selection.id) }
+        }
+        let onAuthorizedIDs: (@Sendable (Set<String>) async throws -> Void)? =
+            priorLimitedIDs.isEmpty
+            ? nil
+            : { @Sendable ids in
+                try await self.reconcileLimited(authorizedIDs: ids, expectedRevision: revision)
+            }
         do {
             let updated = try await LocalGallerySync.shared.reconcile(
-                library: library, revision: revision
+                library: library, revision: revision, onAuthorizedIDs: onAuthorizedIDs
             ) { items in
-                if first { try await self.append(items.map(Photo.init)) }
+                if stream { try await self.append(items.map(Photo.init)) }
             }
             try Task.checkCancellation()
             guard library.permissions.currentVisibilityRevision() == revision else {
                 refresh()
                 return
             }
-            if access == .limited && !photos.isEmpty {
-                let ids = Set(updated.map(\.id))
-                if photos.contains(where: { !ids.contains($0.id) }) {
-                    revision = library.permissions.markVisibilityChanged().visibilityRevision
+            let removed =
+                needsVisibilityBump
+                || (!priorLimitedIDs.isEmpty
+                    && !priorLimitedIDs.isSubset(of: updated.lazy.map(\.id)))
+            if removed {
+                needsVisibilityBump = false
+                let next = library.permissions.markVisibilityChanged()
+                guard next.permissions.readAccess == access else {
+                    refresh()
+                    return
                 }
+                self.revision = next.visibilityRevision
             }
             photos = updated
             if let selection {
@@ -122,10 +162,30 @@ final class LocalGalleryModel: ObservableObject {
                 refresh()
                 return
             }
+            if access == .limited || needsVisibilityBump {
+                needsVisibilityBump = false
+                let next = library.permissions.markVisibilityChanged()
+                self.revision = next.visibilityRevision
+                access = next.permissions.readAccess
+            }
             photos = []
             selection = nil
             failed = true
         }
+    }
+
+    private func reconcileLimited(authorizedIDs: Set<String>, expectedRevision: UInt64) throws {
+        try Task.checkCancellation()
+        guard library.permissions.currentVisibilityRevision() == expectedRevision else {
+            throw CancellationError()
+        }
+        let removedPhotos = photos.contains { !authorizedIDs.contains($0.id) }
+        let removedSelection = selection.map { !authorizedIDs.contains($0.id) } ?? false
+        guard removedPhotos || removedSelection else { return }
+        photos.removeAll { !authorizedIDs.contains($0.id) }
+        if removedSelection { selection = nil }
+        library.clearCaches()
+        needsVisibilityBump = true
     }
 
     private func append(_ page: [Photo]) throws {

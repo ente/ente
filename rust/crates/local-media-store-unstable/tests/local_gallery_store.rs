@@ -247,6 +247,26 @@ fn ios_restated_album_replaces_its_snapshot_and_covers_follow_display_time() -> 
         Some(complete.items[0].source_id),
         updated[1].cover_source_id
     );
+
+    let store_id = store.identity().store_id;
+    let mut cursor = store.changes_since(&store_id, 0, 100)?.next_change_seq;
+    for (members, changed) in [
+        (&["a"][..], true),
+        (&["a"], false),
+        (&["b"], true),
+        (&["a", "b"], true),
+    ] {
+        for event in album_snapshot("B", members) {
+            store.apply_ios_album_event(&ticket, &event)?;
+        }
+        let delta = store.changes_since(&store_id, cursor, 100)?;
+        assert!(delta.sources.is_empty());
+        assert_eq!(delta.albums.len(), usize::from(changed));
+        if changed {
+            assert_eq!(delta.albums[0].album_key, "B");
+        }
+        cursor = delta.next_change_seq;
+    }
     Ok(())
 }
 
@@ -852,6 +872,7 @@ fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> Test
         AssetAvailability::VolumeOffline,
         AssetAvailability::LimitedUnseen,
         AssetAvailability::DeletedOrHidden,
+        AssetAvailability::Available,
     ];
     for (index, availability) in states.into_iter().enumerate() {
         let mut asset = android_asset(
@@ -870,6 +891,8 @@ fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> Test
         store.apply_asset_batch(&full, &[asset])?;
     }
     store.complete_scan(&full, &completed(Some("v1")))?;
+    let store_id = store.identity().store_id;
+    let cursor = store.changes_since(&store_id, 0, 50)?.next_change_seq;
     let sweep = begin(ScanKind::IdentitySweep)?;
     let checkpoint = |version: &str| ScanCompletionOutcome::IncrementalApplied {
         checkpoint_blob: vec![2],
@@ -882,7 +905,7 @@ fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> Test
     );
     assert_eq!(
         store.apply_android_identity_sweep_page(&sweep, 2, None, &[])?,
-        1
+        2
     );
     assert!(matches!(
         store.complete_scan(&sweep, &checkpoint("v2")),
@@ -895,7 +918,7 @@ fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> Test
             .checkpoint_blob,
         Some(vec![1])
     );
-    assert_eq!(store.list_albums(None)?[0].visible_count, 1);
+    assert_eq!(store.list_albums(None)?[0].visible_count, 2);
     store.complete_scan(
         &sweep,
         &ScanCompletionOutcome::InvalidatedTransient {
@@ -906,11 +929,15 @@ fn android_sweep_only_commits_eligible_removals_for_a_valid_checkpoint() -> Test
     let next = begin(ScanKind::IdentitySweep)?;
     assert_eq!(
         store.apply_android_identity_sweep_page(&next, 1, None, &[])?,
-        2
+        3
     );
     let report = store.complete_scan(&next, &checkpoint("v1"))?;
-    assert_eq!(report.unseen_marked, 2);
+    assert_eq!(report.unseen_marked, 3);
     assert_eq!(store.list_albums(None)?[0].visible_count, 1);
+    let delta = store.changes_since(&store_id, cursor, 50)?;
+    assert_eq!(delta.albums.len(), 1);
+    assert_eq!(delta.albums[0].album_key, "sd:DCIM/");
+    assert!(!delta.albums[0].is_deleted);
     Ok(())
 }
 
