@@ -161,6 +161,7 @@ class InfoMap extends StatefulWidget {
 
 class _InfoMapState extends State<InfoMap> {
   final _mapController = MapController();
+  MapController? _placeholderController;
   late bool _hasEnabledMap;
   late double _fileLat;
   late double _fileLng;
@@ -177,13 +178,14 @@ class _InfoMapState extends State<InfoMap> {
     _fileLng = widget.file.location!.longitude!;
 
     Future.delayed(const Duration(milliseconds: 250), () {
-      _past250msAfterInit.value = true;
+      if (mounted) _past250msAfterInit.value = true;
     });
   }
 
   @override
   void dispose() {
     _mapController.dispose();
+    _placeholderController?.dispose();
     _past250msAfterInit.dispose();
     super.dispose();
   }
@@ -213,6 +215,10 @@ class _InfoMapState extends State<InfoMap> {
                           ],
                           controller: _mapController,
                           center: LatLng(_fileLat, _fileLng),
+                          initialCameraFit: CameraFit.coordinates(
+                            coordinates: [LatLng(_fileLat, _fileLng)],
+                            padding: const EdgeInsets.only(top: 40),
+                          ),
                           minZoom: _enabledMapZoom,
                           maxZoom: _enabledMapZoom,
                           initialZoom: _enabledMapZoom,
@@ -224,7 +230,6 @@ class _InfoMapState extends State<InfoMap> {
                             iconSize: 16,
                           ),
                           onTap: enabledMapOnTap,
-                          markerSize: const Size(45, 45),
                         ),
                         IgnorePointer(
                           child: Container(
@@ -249,7 +254,8 @@ class _InfoMapState extends State<InfoMap> {
                                   MapView(
                                     updateViewport: (_) {},
                                     imageMarkers: const [],
-                                    controller: _mapController,
+                                    controller: _placeholderController ??=
+                                        MapController(),
                                     center: const LatLng(13.041599, 77.594566),
                                     minZoom: _disabledMapZoom,
                                     maxZoom: _disabledMapZoom,
