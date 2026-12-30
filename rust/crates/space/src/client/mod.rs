@@ -147,12 +147,14 @@ impl Clone for SpaceIdentity {
     }
 }
 
+type FriendShares = BTreeMap<String, DecryptedFriendShare>;
+
 pub struct AccountSpaceCtx {
     api: Api,
     space_root_key: SecretVec,
     space_identity_cache: Mutex<BTreeMap<String, SpaceIdentity>>,
     owned_spaces_cache: Mutex<Option<Vec<SpaceKeyResponse>>>,
-    friend_shares_cache: Mutex<BTreeMap<String, Vec<DecryptedFriendShare>>>,
+    friend_shares_cache: Mutex<BTreeMap<String, Arc<FriendShares>>>,
     old_space_keys: Mutex<BTreeMap<(String, i32), Vec<u8>>>,
 }
 
@@ -510,14 +512,14 @@ impl AccountSpaceCtx {
         &self,
         space_id: &str,
     ) -> Result<Option<ResolvedSpaceAccess>> {
-        let shares = self.list_all_decrypted_friend_shares().await?;
-        let Some(mut share) = shares.into_iter().find(|value| value.space_id == space_id) else {
-            return Ok(None);
-        };
-        Ok(Some(ResolvedSpaceAccess {
-            space_key: std::mem::take(&mut share.space_key),
-            key_version: share.key_version,
-        }))
+        let mut access = None;
+        for viewer in self.list_owned_spaces().await? {
+            let candidate = self
+                .resolve_shared_space_access_for(&viewer.space_id, space_id)
+                .await?;
+            access = access.or(candidate);
+        }
+        Ok(access)
     }
 
     pub(crate) async fn resolve_space_access(
@@ -538,11 +540,8 @@ impl AccountSpaceCtx {
         let shares = self
             .list_decrypted_friend_shares_cached(viewer_space_id)
             .await?;
-        let Some(mut share) = shares.into_iter().find(|value| value.space_id == space_id) else {
-            return Ok(None);
-        };
-        Ok(Some(ResolvedSpaceAccess {
-            space_key: std::mem::take(&mut share.space_key),
+        Ok(shares.get(space_id).map(|share| ResolvedSpaceAccess {
+            space_key: share.space_key.clone(),
             key_version: share.key_version,
         }))
     }
@@ -636,7 +635,7 @@ impl AccountSpaceCtx {
     pub(crate) async fn list_decrypted_friend_shares_cached(
         &self,
         space_id: &str,
-    ) -> Result<Vec<DecryptedFriendShare>> {
+    ) -> Result<Arc<FriendShares>> {
         let space_id = space_id.trim();
         if space_id.is_empty() {
             return Err(Error::InvalidInput("space id is required".into()));
@@ -648,17 +647,19 @@ impl AccountSpaceCtx {
             return Ok(value);
         }
         let shares = self.list_friend_shares(space_id).await?;
-        let mut value = Vec::with_capacity(shares.len());
+        let mut value = FriendShares::new();
         for share in shares {
-            let friend = share.friend.clone();
             match self.decrypt_friend_share(space_id, &share).await {
-                Ok(share) => value.push(share),
+                Ok(share) => {
+                    value.insert(share.space_id.clone(), share);
+                }
                 Err(error) if error.is_content_error() => {
-                    log::warn!("Space friend share {friend} is unusable: {error}");
+                    log::warn!("Space friend share {} is unusable: {error}", share.friend);
                 }
                 Err(error) => return Err(error),
             }
         }
+        let value = Arc::new(value);
         cache_lock(&self.friend_shares_cache, "friend shares")?
             .insert(space_id.to_owned(), value.clone());
         Ok(value)
@@ -677,30 +678,15 @@ impl AccountSpaceCtx {
             return Ok(());
         }
         let shares = self.list_decrypted_friend_shares_cached(space_id).await?;
-        let covers = |actor: &SpaceActorResponse| {
-            shares.iter().any(|share| {
-                share.space_id == actor.space_id && share.key_version >= actor.key_version
-            })
-        };
-        if !friends.iter().all(|actor| covers(actor)) {
+        if friends.into_iter().any(|actor| {
+            shares
+                .get(&actor.space_id)
+                .is_none_or(|share| share.key_version < actor.key_version)
+        }) {
             self.clear_friend_share_cache()?;
             self.list_decrypted_friend_shares_cached(space_id).await?;
         }
         Ok(())
-    }
-
-    pub(crate) async fn list_all_decrypted_friend_shares(
-        &self,
-    ) -> Result<Vec<DecryptedFriendShare>> {
-        let spaces = self.list_owned_spaces().await?;
-        let mut all = Vec::new();
-        for space in spaces {
-            all.extend(
-                self.list_decrypted_friend_shares_cached(&space.space_id)
-                    .await?,
-            );
-        }
-        Ok(all)
     }
 
     pub fn cached_owned_spaces(&self) -> Result<Option<Vec<SpaceKeyResponse>>> {
