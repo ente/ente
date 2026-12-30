@@ -29,8 +29,17 @@ String formatBytes(int bytes, [int decimals = 2]) {
   if (bytes == 0) return '0 bytes';
   const k = 1024;
   final int dm = decimals < 0 ? 0 : decimals;
-  final int i = (log(bytes) / log(k)).floor();
-  return '${(bytes / pow(k, i)).toStringAsFixed(dm)} ${storageUnits[i]}';
+  // Pick the unit from the value as it will be shown, so 1048575 bytes
+  // (1023.999 KB) reads "1.00 MB" and not "1024.00 KB". TB is the largest
+  // unit, so sizes of a petabyte or more no longer index past the list.
+  int i = 0;
+  num value = bytes;
+  while (i < storageUnits.length - 1 &&
+      double.parse(value.toStringAsFixed(dm)) >= k) {
+    value /= k;
+    i++;
+  }
+  return '${value.toStringAsFixed(dm)} ${storageUnits[i]}';
 }
 
 num roundBytesUsedToGBs(int usedBytes, int freeSpace) {
