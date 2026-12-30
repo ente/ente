@@ -63,7 +63,9 @@ class _ShareRequestSheetState extends State<_ShareRequestSheet> {
       closeTooltip: strings.close,
       message: strings.shareRequestMessage(
         email: email,
-        albumName: widget.request.albumName,
+        albumName: widget.request.albumName.trim().isEmpty
+            ? strings.untitled
+            : widget.request.albumName,
       ),
       isScrollable: true,
       shrinkWrap: true,

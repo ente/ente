@@ -305,10 +305,11 @@ class CollectionsService {
   Iterable<rust.DecryptedPendingShare> decryptPendingShares(
     List<dynamic> shares,
   ) sync* {
+    late final session = shareRequestSession();
     for (final share in shares) {
       try {
         yield rust.decryptPendingShare(
-          session: shareRequestSession(),
+          session: session,
           shareJson: jsonEncode(share),
         );
       } catch (e, s) {

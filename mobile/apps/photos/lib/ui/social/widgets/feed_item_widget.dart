@@ -271,7 +271,9 @@ class ShareRequestItem extends StatelessWidget {
                       fullText: context.strings.shareRequestInvitation(
                         albumName: _albumNamePlaceholder,
                       ),
-                      albumName: request.albumName,
+                      albumName: request.albumName.trim().isEmpty
+                          ? context.strings.untitled
+                          : request.albumName,
                       baseStyle: TextStyles.mini.copyWith(
                         color: colors.textLight,
                       ),
