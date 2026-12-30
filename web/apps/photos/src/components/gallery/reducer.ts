@@ -106,7 +106,7 @@ export type GalleryAction =
           collections: Collection[];
           pendingShares?: PendingCollectionShare[];
       }
-    | { type: "removePendingShare"; collectionID: number }
+    | { type: "removePendingShare"; collectionID: number; inviterID: number }
     | { type: "setCollectionFiles"; collectionFiles: EnteFile[] }
     | { type: "uploadFile"; file: EnteFile }
     | { type: "setTrashItems"; trashItems: TrashItem[] }
@@ -375,7 +375,9 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
             return {
                 ...state,
                 pendingShares: state.pendingShares.filter(
-                    (share) => share.collectionID !== action.collectionID,
+                    (share) =>
+                        share.collectionID !== action.collectionID ||
+                        share.invitedBy.id !== action.inviterID,
                 ),
             };
 

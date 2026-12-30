@@ -214,6 +214,19 @@ test("a removal keeps its invitation while an accepted album drops it", async ()
     expect([...state.collectionNameByID.keys()]).toEqual([10]);
 });
 
+test("answering a stale invitation keeps the new inviter's request", () => {
+    const replacement = { ...pending, invitedBy: album.owner };
+    const state = galleryReducer(
+        { ...initialGalleryState, pendingShares: [replacement] },
+        {
+            type: "removePendingShare",
+            collectionID: album.id,
+            inviterID: invitedBy.id,
+        },
+    );
+    expect(state.pendingShares).toEqual([replacement]);
+});
+
 test("an older pull cannot restore an answered invitation", async () => {
     const maple = pending;
     const cedar = { ...pending, collectionID: 11, albumName: "Cedar" };
@@ -229,7 +242,11 @@ test("an older pull cannot restore an answered invitation", async () => {
             user: { id: 1 } as LocalUser,
             pendingShares: [maple, cedar],
         },
-        { type: "removePendingShare", collectionID: 10 },
+        {
+            type: "removePendingShare",
+            collectionID: maple.collectionID,
+            inviterID: maple.invitedBy.id,
+        },
     );
     expect(state.pendingShares).toEqual([cedar]);
 

@@ -538,6 +538,7 @@
     "search_in_albums": "Search in Albums",
     "clear_search": "Clear search",
     "album": "Album",
+    "untitled": "Untitled",
     "date": "Date",
     "browse_photos_by_date": "Browse photos by date",
     "jump_to_date": "Jump to {{date}}",

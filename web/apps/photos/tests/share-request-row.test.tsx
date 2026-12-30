@@ -66,10 +66,10 @@ beforeEach(() => {
     vi.clearAllMocks();
 });
 
-const renderRow = () =>
+const renderRow = (albumName = share.albumName) =>
     renderToStaticMarkup(
         <ShareRequestRow
-            share={share}
+            share={{ ...share, albumName }}
             onResponded={onResponded}
             onRemoteFilesPull={onRemoteFilesPull}
         />,
@@ -90,6 +90,15 @@ test("Feed shows a contact name and treats the album name as literal text", () =
     expect(html).toContain("Ivy");
     expect(html).toContain(
         "<strong>“2025 &lt;3 Paris&lt;br/&gt;&lt;/strong&gt;”</strong>",
+    );
+});
+
+test.each(["", "   "])("Feed and review show Untitled for %j", (name) => {
+    expect(renderRow(name)).toContain("<strong>“Untitled”</strong>");
+    open();
+    const dialog = showMiniDialog.mock.calls[0]![0];
+    expect(renderToStaticMarkup(dialog.message)).toContain(
+        "ivy@example.org wants to share the album “Untitled”.",
     );
 });
 

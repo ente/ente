@@ -37,7 +37,7 @@ export const ShareRequestRow = ({
         email,
     });
     const name = primaryLabel || email;
-    const album = share.albumName;
+    const album = share.albumName.trim() ? share.albumName : t("untitled");
 
     const review = () => {
         let autoAcceptFuture = false;

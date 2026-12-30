@@ -268,6 +268,7 @@ export const FeedSection = ({
                                         operations.dispatch({
                                             type: "removePendingShare",
                                             collectionID: share.collectionID,
+                                            inviterID: share.invitedBy.id,
                                         })
                                     }
                                 />
