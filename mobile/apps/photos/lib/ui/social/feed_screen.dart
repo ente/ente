@@ -247,12 +247,12 @@ class _FeedScreenState extends State<FeedScreen> {
         } catch (e, s) {
           _logger.warning("Failed to sync after share approval", e, s);
         }
-        FeedDataProvider.instance.invalidateCache();
       } else {
         final hasNewSocialData = await FeedDataProvider.instance
             .syncAllSharedCollections();
         if (!hasNewSocialData) return;
       }
+      FeedDataProvider.instance.invalidateCache();
 
       if (!mounted) return;
 
@@ -281,7 +281,7 @@ class _FeedScreenState extends State<FeedScreen> {
     if (flagService.shareRequests &&
         Configuration.instance.hasConfiguredAccount()) {
       try {
-        await RemoteSyncService.instance.sync(silently: true);
+        await CollectionsService.instance.sync();
       } catch (e, s) {
         _logger.warning("Failed to refresh share requests", e, s);
       }
