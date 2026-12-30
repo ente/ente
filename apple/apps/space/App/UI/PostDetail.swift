@@ -2,13 +2,6 @@ import AVFoundation
 import EnteComponents
 import SwiftUI
 
-private let quickReactionList = ["❤️", "😂", "😮", "😢", "🙏", "👍"]
-
-private func quickReactions(ownEmoji: String?) -> [String] {
-    guard let ownEmoji, !quickReactionList.contains(ownEmoji) else { return quickReactionList }
-    return Array(quickReactionList.dropLast()) + [ownEmoji]
-}
-
 private struct ReactionGroup: Identifiable {
     let emoji: String
     let count: Int
@@ -60,6 +53,7 @@ struct PostDetail: View {
     @State private var heartPop = 0
     @State private var confirmsRemoval = false
     @State private var reactionsCommentID: String?
+    @State private var pickingEmojiCommentID: String?
     @State private var video = PostVideo()
     @FocusState private var writing: Bool
 
@@ -78,6 +72,9 @@ struct PostDetail: View {
             }
         }
         .background((immersed ? Color.black : Ink.canvas).ignoresSafeArea())
+        .presentationBackground(immersed ? Color.black : Ink.canvas)
+        .presentationCornerRadius(Corner.xl)
+        .presentationDragIndicator(.visible)
         .overlay(alignment: .top) { ToastLayer() }
     }
 
@@ -85,6 +82,9 @@ struct PostDetail: View {
         let canReply = !model.isMine(post) && model.friend(post.author.id) != nil
         let reactionsComment = reactionsCommentID.flatMap { id in
             model.comments(post.id).first { $0.id == id && !$0.reactions.isEmpty }
+        }
+        let pickingComment = pickingEmojiCommentID.flatMap { id in
+            model.comments(post.id).first { $0.id == id && !model.isSendingComment(id) }
         }
         return VStack(spacing: 0) {
             topBar(post)
@@ -131,6 +131,24 @@ struct PostDetail: View {
         .onChange(of: reactionsComment == nil) {
             if reactionsComment == nil { reactionsCommentID = nil }
         }
+        .sheet(
+            isPresented: Binding(
+                get: { pickingComment != nil },
+                set: { if !$0 { pickingEmojiCommentID = nil } })
+        ) {
+            if let comment = pickingComment {
+                EmojiPickerSheet(
+                    currentEmoji: comment.reactions.first(where: \.mine)?.emoji
+                ) { emoji in
+                    withAnimation(.pop) {
+                        _ = model.reactToComment(comment.id, on: post.id, emoji: emoji)
+                    }
+                }
+            }
+        }
+        .onChange(of: pickingComment == nil) {
+            if pickingComment == nil { pickingEmojiCommentID = nil }
+        }
         .task { await model.loadComments(post.id) }
         .onChange(of: page) { video.close() }
         .onChange(of: scenePhase) { if scenePhase != .active { video.finish() } }
@@ -174,7 +192,8 @@ struct PostDetail: View {
             }
         }
         .padding(.horizontal, Gap.sm)
-        .padding(.vertical, Gap.xs)
+        .padding(.top, Gap.lg)
+        .padding(.bottom, Gap.xs)
     }
 
     private func mediaCarousel(_ post: Post, fullHeight: Bool) -> some View {
@@ -291,6 +310,7 @@ struct PostDetail: View {
                         onReact: { emoji in
                             _ = model.reactToComment(comment.id, on: post.id, emoji: emoji)
                         },
+                        onMore: { pickingEmojiCommentID = comment.id },
                         onShowReactions: { reactionsCommentID = comment.id },
                         onDelete: {
                             withAnimation(.settle) {
@@ -408,94 +428,93 @@ private struct CommentRow: View {
     let model: SpaceModel
     let isSending: Bool
     let onReact: (String) -> Void
+    let onMore: () -> Void
     let onShowReactions: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
         let ownEmoji = comment.reactions.first(where: \.mine)?.emoji
         let groups = commentReactionGroups(comment.reactions)
-        let row = HStack(alignment: .top, spacing: Gap.md) {
+        let header = HStack(alignment: .top, spacing: Gap.md) {
             Face(person: comment.author, size: 32)
-            VStack(alignment: .leading, spacing: Gap.xs) {
-                VStack(alignment: .leading, spacing: Gap.hair) {
-                    PersonName(person: comment.author, model: model, font: .spaceLabel)
-                    Text(comment.text).font(.spaceProse).foregroundStyle(Ink.paper)
+            VStack(alignment: .leading, spacing: Gap.hair) {
+                PersonName(person: comment.author, model: model, font: .spaceLabel)
+                Text(comment.text).font(.spaceProse).foregroundStyle(Ink.paper)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            if !isSending {
+                Menu {
+                    ReactionMenuContent(ownEmoji: ownEmoji, onReact: onReact, onMore: onMore)
+                } label: {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Ink.faint)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityElement(children: .combine)
-                if !groups.isEmpty {
-                    ReactionFlow(spacing: Gap.xs) {
-                        ForEach(groups) { group in
-                            Button {
-                                Haptics.tap()
-                                withAnimation(.pop) { onReact(group.emoji) }
-                            } label: {
-                                HStack(spacing: Gap.xs) {
-                                    Text(group.emoji).font(.subheadline)
-                                    Text(group.count, format: .number)
-                                        .font(.spaceSmall.monospacedDigit())
-                                        .foregroundStyle(group.mine ? Ink.leaf : Ink.dust)
-                                }
-                                .padding(.horizontal, Gap.sm)
-                                .padding(.vertical, Gap.xs)
-                                .background(group.mine ? Ink.leaf.wash : Ink.lifted, in: Capsule())
-                                .overlay {
-                                    Capsule().strokeBorder(
-                                        group.mine ? Ink.leaf.edge : Ink.line, lineWidth: 1)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isSending)
-                            .accessibilityLabel(
-                                Strings.reactionCount(group.emoji, count: group.count)
-                            )
-                            .accessibilityAddTraits(group.mine ? .isSelected : [])
-                        }
-                    }
-                }
+                .accessibilityLabel(Strings.react)
             }
         }
-        if isSending {
-            row
-        } else {
-            row.contextMenu {
-                let choices = quickReactions(ownEmoji: ownEmoji)
-                ControlGroup {
-                    ForEach(Array(choices.prefix(3)), id: \.self) { emoji in
-                        let isSelected = emoji == ownEmoji
-                        Button {
-                            Haptics.tap()
-                            withAnimation(.pop) { onReact(emoji) }
-                        } label: {
-                            Text(isSelected ? "\(emoji) ✓" : emoji)
+        VStack(alignment: .leading, spacing: Gap.xs) {
+            if isSending {
+                header
+            } else {
+                header
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        ReactionMenuContent(ownEmoji: ownEmoji, onReact: onReact, onMore: onMore)
+                        if comment.canDelete {
+                            Button(
+                                Strings.delete, systemImage: "trash", role: .destructive,
+                                action: onDelete)
                         }
+                    }
+            }
+            if !groups.isEmpty {
+                ReactionFlow(spacing: 6) {
+                    ForEach(groups) { group in
+                        HStack(spacing: 6) {
+                            Text(group.emoji).font(.system(size: 16))
+                            Text(group.count, format: .number)
+                                .font(.spaceSmall.monospacedDigit())
+                                .foregroundStyle(group.mine ? Ink.leaf : Ink.dust)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 30)
+                        .background(group.mine ? Ink.leaf.wash : Ink.lifted, in: Capsule())
+                        .overlay {
+                            Capsule().strokeBorder(
+                                group.mine ? Ink.leaf.edge : Ink.line, lineWidth: 1)
+                        }
+                        .contentShape(Capsule())
+                        .onTapGesture {
+                            guard !isSending else { return }
+                            Haptics.tap()
+                            withAnimation(.pop) { onReact(group.emoji) }
+                        }
+                        .onLongPressGesture {
+                            guard !isSending else { return }
+                            Haptics.thud()
+                            onShowReactions()
+                        }
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel(
-                            isSelected ? Strings.removeReaction(emoji) : Strings.reactWith(emoji)
+                            Strings.reactionCount(group.emoji, count: group.count)
                         )
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityAddTraits(group.mine ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction {
+                            guard !isSending else { return }
+                            Haptics.tap()
+                            withAnimation(.pop) { onReact(group.emoji) }
+                        }
+                        .accessibilityAction(named: Strings.reactions) {
+                            guard !isSending else { return }
+                            onShowReactions()
+                        }
                     }
                 }
-                ControlGroup {
-                    ForEach(Array(choices.dropFirst(3)), id: \.self) { emoji in
-                        let isSelected = emoji == ownEmoji
-                        Button {
-                            Haptics.tap()
-                            withAnimation(.pop) { onReact(emoji) }
-                        } label: {
-                            Text(isSelected ? "\(emoji) ✓" : emoji)
-                        }
-                        .accessibilityLabel(
-                            isSelected ? Strings.removeReaction(emoji) : Strings.reactWith(emoji)
-                        )
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    }
-                }
-                if !comment.reactions.isEmpty {
-                    Button(Strings.reactions, systemImage: "face.smiling", action: onShowReactions)
-                }
-                if comment.canDelete {
-                    Button(
-                        Strings.delete, systemImage: "trash", role: .destructive, action: onDelete)
-                }
+                .padding(.leading, 32 + Gap.md)
             }
         }
     }
@@ -562,7 +581,6 @@ private struct CommentReactionsSheet: View {
                             Face(person: reaction.actor, size: 36)
                             PersonName(person: reaction.actor, model: model, font: .spaceLabel)
                             Spacer(minLength: 0)
-                            Text(reaction.emoji).font(.title3)
                             if reaction.mine || canRemoveAny {
                                 ActionButton(
                                     Strings.remove, variant: .secondary, size: .small,
@@ -574,6 +592,9 @@ private struct CommentReactionsSheet: View {
                                 .accessibilityLabel(
                                     Strings.removeReactionBy(model.spokenName(reaction.actor)))
                             }
+                            Text(reaction.emoji)
+                                .font(.system(size: 22))
+                                .frame(width: 32)
                         }
                     }
                 }

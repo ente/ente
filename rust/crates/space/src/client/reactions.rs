@@ -92,6 +92,10 @@ fn unpack_reaction(message_id: &str, plaintext: &[u8]) -> Result<String> {
     Ok(payload.emoji)
 }
 
+pub fn is_valid_emoji(emoji: &str) -> bool {
+    validate_emoji(emoji).is_ok()
+}
+
 pub(super) fn validate_emoji(emoji: &str) -> Result<()> {
     if emoji.is_empty() || emoji.len() > 64 || !is_emoji_sequence(emoji) {
         return Err(Error::InvalidInput("a single emoji is required".into()));
@@ -253,8 +257,23 @@ mod tests {
 
     #[test]
     fn reaction_rejects_text_multiple_emojis_and_incomplete_sequences() {
-        for emoji in ["", "hello", "😀😀", "👍\u{200d}", "🏽", "🇮", "1", "\n"] {
+        for emoji in ["❤️", "👍🏽", "👨‍👩‍👧‍👦", "❤️‍🔥", "🇮🇳", "1️⃣"]
+        {
+            assert!(is_valid_emoji(emoji), "{emoji:?}");
+        }
+        for emoji in [
+            "",
+            "hello",
+            "😀😀",
+            "👍\u{200d}",
+            "🏽",
+            "🇮",
+            "1",
+            "\n",
+            "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+        ] {
             assert!(validate_emoji(emoji).is_err(), "{emoji:?}");
+            assert!(!is_valid_emoji(emoji), "{emoji:?}");
         }
     }
 }

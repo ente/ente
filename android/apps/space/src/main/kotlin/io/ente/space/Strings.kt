@@ -77,7 +77,9 @@ internal object Strings {
     fun postCommentReactionCount(emoji: String, count: Int) =
         if (count == 1) "$emoji, 1 reaction" else "$emoji, $count reactions"
 
-    const val postCommentReactFailed = "Couldn't save your reaction."
+    const val moreReactions = "More reactions"
+    const val reactionFailed = "Couldn't save your reaction."
+    const val reactionUnsupported = "That emoji isn't supported yet."
     const val postCommentReactionRemoveFailed = "Couldn't remove the reaction."
     const val postCommentReactions = "Reactions"
 
@@ -173,9 +175,11 @@ internal object Strings {
     const val addFriendUnknown = "No one has that username."
     const val chatGone = "This conversation is no longer available."
     const val chatHeart = "Heart"
-    const val chatHeartFailed = "Couldn't save your heart."
     const val chatHearted = "Hearted"
     const val chatLoadFailed = "Couldn't load messages."
+    const val chatReact = "React"
+
+    fun chatReacted(emoji: String) = "Reacted $emoji"
 
     fun chatPoke(name: String) = "Poke $name"
 
@@ -183,8 +187,6 @@ internal object Strings {
     const val chatRemoveBody = "You'll stop seeing each other's photos and this chat."
 
     fun chatRemoveFailed(name: String) = "Couldn't remove $name."
-
-    const val chatRemoveHeart = "Remove heart"
 
     fun chatRemoveTitle(name: String) = "Remove $name?"
 

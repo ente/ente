@@ -21,6 +21,7 @@ import io.ente.space.bindings.Post
 import io.ente.space.bindings.Quote
 import io.ente.space.bindings.SpaceException
 import io.ente.space.bindings.SpaceLogin
+import io.ente.space.bindings.isValidEmoji
 import io.ente.space.bindings.placeholder as decodePlaceholder
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -524,7 +525,7 @@ internal constructor(
         commentReactions[commentID] = WantedReaction(emoji = next, settled = previous)
         var settled = previous
         change(
-            Strings.postCommentReactFailed,
+            Strings.reactionFailed,
             undo = {
                 commentReactions.remove(commentID)
                 showCommentReaction(postID, commentID, settled)
@@ -646,7 +647,9 @@ internal constructor(
         return try {
             chatting.withLock {
                 val page = ask { current.messages(friendID, before = null) }
-                if (friends.none { it.person.id == friendID }) return false
+                if (this.login !== current || friends.none { it.person.id == friendID }) {
+                    return false
+                }
                 val shown = messages(friendID)
                 val loaded =
                     page.messages.map {
@@ -681,8 +684,13 @@ internal constructor(
             chatting.withLock {
                 val before = earlier[friendID] ?: return
                 val page = ask { current.messages(friendID, before) }
-                if (friends.none { it.person.id == friendID }) return
-                conversations[friendID] = page.messages + messages(friendID)
+                if (this.login !== current || friends.none { it.person.id == friendID }) return
+                val loaded =
+                    page.messages.map {
+                        val wanted = reactions[it.id]
+                        if (wanted != null) it.copy(reaction = wanted.emoji) else it
+                    }
+                conversations[friendID] = loaded + messages(friendID)
                 showEarlier(friendID, page.earlier)
             }
         } catch (_: SpaceException) {
@@ -741,25 +749,50 @@ internal constructor(
     fun toggleHeart(friendID: String, messageID: String) {
         val message = messages(friendID).firstOrNull { it.id == messageID } ?: return
         if (message.mine) return
+        reactToMessage(friendID, messageID, message.reaction ?: "❤️")
+    }
+
+    fun reactToMessage(friendID: String, messageID: String, emoji: String) {
+        val message = messages(friendID).firstOrNull { it.id == messageID } ?: return
+        if (message.mine) return
         val person = friends.firstOrNull { it.person.id == friendID }?.person
         val previous = message.reaction
-        val next = if (previous == "❤️") null else "❤️"
+        val next = if (previous == emoji) null else emoji
+        if (next != null && !isValidEmoji(next)) return
         showReaction(friendID, messageID, next)
-        if (reactions.put(messageID, WantedReaction(next)) != null) return
+        val existing = reactions[messageID]
+        if (existing != null) {
+            existing.emoji = next
+            return
+        }
+        reactions[messageID] = WantedReaction(emoji = next, settled = previous)
         var settled = previous
         change(
-            Strings.chatHeartFailed,
+            Strings.reactionFailed,
             friend = person,
             undo = {
                 reactions.remove(messageID)
                 showReaction(friendID, messageID, settled)
+                quietly { _ -> loadMessages(friendID) }
+                quietly(::loadPeople)
             },
         ) { login ->
-            while (reactions[messageID]?.emoji != settled) {
-                val target = reactions.getValue(messageID).emoji
-                chatting.withLock { ask { login.react(friendID, messageID, target) } }
-                settled = target
+            while (true) {
+                val pending = reactions[messageID] ?: break
+                if (pending.emoji == settled) break
+                val sent = chatting.withLock {
+                    val current = reactions[messageID] ?: return@withLock null
+                    if (current.emoji == settled) return@withLock null
+                    val targetEmoji = current.emoji
+                    ask { login.react(friendID, messageID, targetEmoji) }
+                    if (this.login !== login) return@withLock null
+                    WantedReaction(targetEmoji)
+                }
+                if (sent == null) break
+                settled = sent.emoji
+                reactions[messageID]?.settled = settled
             }
+            if (this.login !== login) return@change
             reactions.remove(messageID)
             quietly(::loadPeople)
         }
@@ -1081,8 +1114,10 @@ internal constructor(
     }
 
     private fun showReaction(friendID: String, messageID: String, reaction: String?) {
-        conversations[friendID] =
-            messages(friendID).map { if (it.id == messageID) it.copy(reaction = reaction) else it }
+        val list = conversations[friendID] ?: return
+        conversations[friendID] = list.map {
+            if (it.id == messageID) it.copy(reaction = reaction) else it
+        }
     }
 
     private fun withOwnReaction(
@@ -1215,7 +1250,7 @@ internal constructor(
     private fun forget(friendID: String) {
         posts = posts.filterNot { it.author.id == friendID }
         visited.values.removeAll { it.author.id == friendID }
-        conversations.remove(friendID)
+        conversations.remove(friendID)?.forEach { reactions.remove(it.id) }
         conversationLoads.remove(friendID)
         earlier.remove(friendID)
         earlierLoads.remove(friendID)

@@ -229,6 +229,11 @@ pub fn space_remove(login_id: String, root: String) -> Result<(), SpaceError> {
 }
 
 #[uniffi::export]
+pub fn is_valid_emoji(emoji: String) -> bool {
+    ente_space::is_valid_emoji(&emoji)
+}
+
+#[uniffi::export]
 pub fn placeholder(thumb_hash: String) -> Option<Placeholder> {
     ente_space_native::placeholder(&thumb_hash)
 }

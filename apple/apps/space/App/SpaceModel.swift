@@ -885,35 +885,48 @@ final class SpaceModel {
     func toggleHeart(_ messageID: String, from friendID: String) -> Task<Bool, Never>? {
         guard let message = messages(friendID).first(where: { $0.id == messageID }), !message.mine
         else { return nil }
-        let previousLast = last(friendID)
+        return reactToMessage(messageID, from: friendID, emoji: message.reaction ?? "❤️")
+    }
+
+    @discardableResult
+    func reactToMessage(_ messageID: String, from friendID: String, emoji: String)
+        -> Task<Bool, Never>?
+    {
+        guard let message = messages(friendID).first(where: { $0.id == messageID }), !message.mine
+        else { return nil }
         let previous = message.reaction
-        let next: String? = previous == "❤️" ? nil : "❤️"
+        let next: String? = previous == emoji ? nil : emoji
+        if let next, !isValidEmoji(emoji: next) { return nil }
         setReaction(messageID, from: friendID, next)
-        if let next {
-            let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
-            setLast(
-                friendID,
-                LastMessage(text: message.text, mine: true, reaction: next, createdAtMs: nowMs))
-        } else {
-            setLast(friendID, previousLast)
+        if var pending = wantedReactions[messageID] {
+            pending.emoji = next
+            wantedReactions[messageID] = pending
+            return nil
         }
-        let alreadyPending = wantedReactions[messageID] != nil
-        wantedReactions[messageID] = WantedReaction(emoji: next)
-        guard !alreadyPending, login != nil else { return nil }
+        wantedReactions[messageID] = WantedReaction(emoji: next, settled: previous)
+        guard login != nil else { return nil }
         var settled = previous
         return mutateParts(
             [.messages(friendID), .people], with: friend(friendID),
-            failing: Strings.couldntSaveHeart
+            failing: Strings.couldntSaveReaction
         ) { [self] login in
-            while let target = self.wantedReactions[messageID], target.emoji != settled {
-                try await login.react(friend: friendID, message: messageID, emoji: target.emoji)
-                settled = target.emoji
+            while self.login === login, let target = self.wantedReactions[messageID],
+                target.emoji != settled
+            {
+                let emoji = target.emoji
+                try await login.react(friend: friendID, message: messageID, emoji: emoji)
+                guard self.login === login else { return }
+                settled = emoji
+                if var pending = self.wantedReactions[messageID] {
+                    pending.settled = emoji
+                    self.wantedReactions[messageID] = pending
+                }
             }
+            guard self.login === login else { return }
             self.wantedReactions[messageID] = nil
         } undo: { [self] in
             self.wantedReactions[messageID] = nil
             self.setReaction(messageID, from: friendID, settled)
-            self.setLast(friendID, previousLast)
         }
     }
 
