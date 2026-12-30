@@ -71,7 +71,8 @@ tasks.register("lint") {
     dependsOn(
         allprojects.map { project ->
             project.tasks.matching {
-                it.name in listOf("ktfmtCheck", "detekt", "detektMain", "detektTest", "lintDebug")
+                it.name in listOf("ktfmtCheck", "detekt", "detektMain", "detektTest") ||
+                    it.name in listOf("lintDebug", "lintPlayDebug", "lintFossDebug")
             }
         }
     )

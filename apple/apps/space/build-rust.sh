@@ -1,10 +1,28 @@
 #!/bin/bash
 set -euo pipefail
 
+crate="${1:-space}"
+case "$crate" in
+    space)
+        package=ente-space-uniffi
+        lib=libspace.a
+        out_dir=space-rust
+        ;;
+    notifications)
+        package=ente-notification-uniffi
+        lib=libente_notification_uniffi.a
+        out_dir=space-notification-rust
+        ;;
+    *)
+        echo "Unsupported crate: $crate" >&2
+        exit 1
+        ;;
+esac
+
 repo_root=$(cd "$SRCROOT/../../.." && pwd)
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 target_dir="${CARGO_TARGET_DIR:-$repo_root/rust/target}"
-output="$BUILT_PRODUCTS_DIR/space-rust"
+output="$BUILT_PRODUCTS_DIR/$out_dir"
 mkdir -p "$output"
 
 profile=dev
@@ -23,8 +41,8 @@ for arch in $ARCHS; do
         iphonesimulator:x86_64) target=x86_64-apple-ios ;;
         *) echo "Unsupported iOS target: $PLATFORM_NAME/$arch" >&2; exit 1 ;;
     esac
-    cargo build --locked -p ente-space-uniffi --target "$target" --target-dir "$target_dir" --profile "$profile"
-    cp "$target_dir/$target/$directory/libspace.a" "$output/$arch.a"
+    cargo build --locked -p "$package" --target "$target" --target-dir "$target_dir" --profile "$profile"
+    cp "$target_dir/$target/$directory/$lib" "$output/$arch.a"
     libraries+=("$output/$arch.a")
 done
-lipo -create "${libraries[@]}" -output "$output/libspace.a"
+lipo -create "${libraries[@]}" -output "$output/$lib"

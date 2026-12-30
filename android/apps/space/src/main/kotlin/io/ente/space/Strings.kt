@@ -310,4 +310,39 @@ internal object Strings {
     fun signInAgainNote(email: String) = "Sign in as $email to continue."
 
     const val commonError = "Something went wrong. Please try again."
+    const val pushTitle = "Ente Space"
+    const val pushGenericBody = "New activity"
+    const val pushSomeone = "Someone"
+    const val pushChannelMessages = "Messages and pokes"
+    const val pushChannelPosts = "Posts and comments"
+    const val pushChannelFriends = "Friend requests"
+    const val pushToggleTitle = "Notifications"
+    const val pushToggleDenied = "Turn on in Settings"
+    const val pushPostOffline = "Couldn't open this post while offline."
+
+    fun pushPostCreated(who: String) = "$who shared a new post"
+
+    fun pushPostLiked(who: String) = "$who liked your post"
+
+    fun pushCommentOnYourPost(who: String) = "$who commented on your post"
+
+    fun pushCommentOnPost(who: String) = "$who commented on a post"
+
+    fun pushCommentReply(who: String) = "$who replied to your comment"
+
+    fun pushCommentReaction(who: String) = "$who reacted to your comment"
+
+    fun pushMessageSent(who: String) = "$who sent you a message"
+
+    fun pushPostReplied(who: String) = "$who replied to your post"
+
+    fun pushMessageLiked(who: String) = "$who reacted to your message"
+
+    fun pushPokeSent(who: String) = "$who poked you"
+
+    fun pushPokePrompt(who: String) = "$who poked you. Tap to post"
+
+    fun pushFriendRequested(who: String) = "$who wants to be friends"
+
+    fun pushFriendAdded(who: String) = "$who accepted your friend request"
 }

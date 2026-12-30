@@ -48,6 +48,13 @@ android {
         ndk.abiFilters += abi
     }
 
+    flavorDimensions += "distribution"
+
+    productFlavors {
+        create("play") { dimension = "distribution" }
+        create("foss") { dimension = "distribution" }
+    }
+
     buildTypes {
         release {
             if (hasReleaseKeystore) {
@@ -94,6 +101,7 @@ tasks
 dependencies {
     implementation(project(":accounts"))
     implementation(project(":accounts-runtime"))
+    implementation(project(":keychain"))
     implementation(project(":widgets"))
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.compose.animation:animation")
@@ -105,4 +113,5 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.media3:media3-transformer:1.10.1")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    "playImplementation"("com.google.firebase:firebase-messaging:24.1.1")
 }

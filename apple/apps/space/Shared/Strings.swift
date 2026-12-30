@@ -65,6 +65,10 @@ enum Strings {
     static let newPost = "New post"
     static func yourPostFrom(_ age: String) -> String { "Your post from \(age)" }
     static let friendsOnHomeScreen = "Friends on your Home Screen"
+    static let notifications = "Notifications"
+    static let turnOnInSettings = "Turn on in Settings"
+    static let pushPostOffline = "Couldn't open this post while offline."
+    static func pushPokePrompt(_ name: String) -> String { "\(name) poked you. Tap to post" }
     static let logOutTitle = "Log out of Space?"
     static let logOutBody = "This also logs you out on the web and your other devices."
 

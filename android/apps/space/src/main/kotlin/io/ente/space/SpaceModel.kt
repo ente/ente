@@ -162,6 +162,7 @@ internal constructor(
     var notice by mutableStateOf<Notice?>(null)
     var deepLinkPost by mutableStateOf<WidgetTap?>(null)
     var deepLinkSettings by mutableStateOf(false)
+    var pendingPush by mutableStateOf<PushTap?>(null)
 
     private var widget by mutableStateOf(widget)
     private val discussions = mutableStateMapOf<Long, List<Comment>>()
@@ -230,6 +231,7 @@ internal constructor(
         openingWidget = null
         deepLinkPost = null
         deepLinkSettings = false
+        pendingPush = null
         refreshes = 0
         me = guest
         friends = emptyList()
@@ -370,6 +372,73 @@ internal constructor(
 
     suspend fun findPost(authorID: String, postID: Long): Post? =
         post(postID) ?: fetchPost(authorID, postID)
+
+    internal suspend fun verifyPost(authorID: String, postID: Long): PostCheckResult {
+        val current = login ?: return PostCheckResult.Offline
+        return try {
+            val loaded = ask { current.post(authorID, postID) }
+            if (login !== current) return PostCheckResult.Offline
+            val fresh = settled(loaded)
+            visited[postID] = fresh
+            wall.posts = wall.posts.map { if (it.id == postID) fresh else it }
+            own.posts = own.posts.map { if (it.id == postID) fresh else it }
+            PostCheckResult.Found(fresh)
+        } catch (_: SpaceException.NotFound) {
+            if (login !== current) return PostCheckResult.Offline
+            visited.remove(postID)
+            wall.posts = wall.posts.filterNot { it.id == postID }
+            own.posts = own.posts.filterNot { it.id == postID }
+            PostCheckResult.Unavailable
+        } catch (_: SpaceException) {
+            PostCheckResult.Offline
+        }
+    }
+
+    internal fun refreshPeople() {
+        quietly(::loadPeople)
+    }
+
+    internal suspend fun refreshPeopleNow() {
+        val current = login ?: return
+        try {
+            loadPeople(current)
+        } catch (_: SpaceException) {}
+    }
+
+    internal fun openPush(tap: PushTap) {
+        pendingPush = tap
+    }
+
+    internal fun refreshForPush(event: PushEvent) {
+        val current = login ?: return
+        scope?.launch {
+            try {
+                when (event.kind) {
+                    "message_sent",
+                    "post_replied",
+                    "message_liked" -> {
+                        loadPeople(current)
+                        loadMessages(event.actorSpaceId)
+                    }
+                    "post_liked" -> {
+                        val authorId = event.postSpaceId
+                        val postId = event.postId
+                        if (authorId != null && postId != null) {
+                            verifyPost(authorId, postId)
+                        } else {
+                            load(current)
+                        }
+                    }
+                    "comment",
+                    "comment_reply",
+                    "comment_reaction" -> event.postId?.let { loadComments(it) }
+                    "friend_requested",
+                    "friend_added" -> loadPeople(current)
+                    else -> load(current)
+                }
+            } catch (_: SpaceException) {}
+        }
+    }
 
     internal suspend fun fetchPost(authorID: String, postID: Long): Post? {
         val current = login ?: return null
@@ -1094,6 +1163,7 @@ internal constructor(
         wall.posts = wall.posts.filter { it.author.id in allowed }
         visited.values.removeAll { it.author.id !in allowed }
         if (removedFriends) account?.evictPictures()
+        account?.syncPushContacts(people.friends)
     }
 
     private fun noteThumbs(post: Post) {
