@@ -137,13 +137,10 @@ struct MlRuntime {
 
 static GLOBAL_RUNTIME: Lazy<MlRuntime> = Lazy::new(MlRuntime::new);
 
-/// Longer than the idle timers of the apps, which release models sooner but
-/// are lost when Android destroys the engine of a background job.
 const IDLE_RELEASE_AFTER: Duration = Duration::from_secs(150);
 
 static IDLE_RELEASE: IdleRelease = IdleRelease::new();
 
-/// Runs a release once nothing has used the runtime for a while.
 struct IdleRelease(Mutex<IdleState>);
 
 struct IdleState {
@@ -189,7 +186,6 @@ impl IdleRelease {
                 _ => Duration::ZERO,
             };
             if idle >= after {
-                // Still locked, so a new use waits instead of being released.
                 release();
                 state.watching = false;
                 return;
