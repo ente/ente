@@ -8,8 +8,8 @@ pub use ente_space::UsernameProblem;
 use ente_space_native::SpaceSession;
 pub use ente_space_native::{
     AvatarChange, Comment, CommentReaction, Feed, Friend, FriendRequest, FriendState, LastMessage,
-    Message, Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, Quote,
-    SessionError as SpaceError,
+    Message, Messages, NewPhoto, NewVideo, People, Person, Photo, Placeholder, Post, PushPlatform,
+    Quote, SessionError as SpaceError,
 };
 use uuid::Uuid;
 
@@ -174,6 +174,27 @@ pub struct Placeholder {
     pub height: u32,
 }
 
+#[uniffi::remote(Enum)]
+pub enum PushPlatform {
+    Ios,
+    Android,
+}
+
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PushKeyPair {
+    pub private_key: Vec<u8>,
+    pub public_key: Vec<u8>,
+}
+
+impl std::fmt::Debug for PushKeyPair {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PushKeyPair")
+            .field("private_key", &"[REDACTED]")
+            .field("public_key_len", &self.public_key.len())
+            .finish()
+    }
+}
+
 #[uniffi::remote(Error)]
 pub enum SpaceError {
     SignedOut,
@@ -236,6 +257,24 @@ pub fn is_valid_emoji(emoji: String) -> bool {
 #[uniffi::export]
 pub fn placeholder(thumb_hash: String) -> Option<Placeholder> {
     ente_space_native::placeholder(&thumb_hash)
+}
+
+#[uniffi::export]
+pub fn generate_push_key() -> PushKeyPair {
+    let pair = ente_space_native::generate_push_key();
+    PushKeyPair {
+        private_key: pair.secret_key.as_bytes().to_vec(),
+        public_key: pair.public_key.as_bytes().to_vec(),
+    }
+}
+
+#[uniffi::export]
+pub fn decrypt_space_notification(
+    ciphertext: Vec<u8>,
+    private_key: Vec<u8>,
+) -> Result<Vec<u8>, SpaceError> {
+    ente_space_native::decrypt_space_notification(&ciphertext, &private_key)
+        .map_err(|_| SpaceError::Invalid)
 }
 
 #[uniffi::export]
@@ -442,5 +481,20 @@ impl SpaceLogin {
 
     pub async fn save_video(&self, picture: String, path: String) -> Result<(), SpaceError> {
         self.0.save_video(&picture, Path::new(&path)).await
+    }
+
+    pub async fn register_push_token(
+        &self,
+        fcm_token: String,
+        platform: PushPlatform,
+        public_key: Vec<u8>,
+    ) -> Result<(), SpaceError> {
+        self.0
+            .register_push_token(&fcm_token, platform, &public_key)
+            .await
+    }
+
+    pub async fn unregister_push_token(&self) -> Result<(), SpaceError> {
+        self.0.unregister_push_token().await
     }
 }

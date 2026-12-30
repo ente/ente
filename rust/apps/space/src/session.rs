@@ -8,7 +8,9 @@ use std::{
 use chrono::DateTime;
 use ente_accounts::store::LoginStore;
 use ente_core::{crypto::Key, http};
-use ente_space::{AccountSpaceCtx, ProfileAvatarChange, SpaceKeyResponse, SpaceProfile};
+use ente_space::{
+    AccountSpaceCtx, ProfileAvatarChange, PushPlatform, SpaceKeyResponse, SpaceProfile,
+};
 use uuid::Uuid;
 
 use crate::{Person, pictures, store::SpaceStore};
@@ -274,6 +276,25 @@ impl SpaceSession {
         self.profile(&saved.space_id).await
     }
 
+    pub async fn register_push_token(
+        &self,
+        fcm_token: &str,
+        platform: PushPlatform,
+        public_key: &[u8],
+    ) -> SessionResult<()> {
+        self.ctx()
+            .register_push_token(fcm_token, platform, public_key)
+            .await
+            .map_err(|error| match error {
+                ente_space::Error::InvalidInput(_) => SessionError::Invalid,
+                other => self.login.error(other),
+            })
+    }
+
+    pub async fn unregister_push_token(&self) -> SessionResult<()> {
+        self.call(self.ctx().unregister_push_token()).await
+    }
+
     #[cfg(test)]
     pub(crate) fn for_test(
         ctx: AccountSpaceCtx,
@@ -410,6 +431,10 @@ mod tests {
         assert!(matches!(
             told(Error::SelfFriendship),
             SessionError::SelfFriend
+        ));
+        assert!(matches!(
+            told(Error::InvalidInput("unexpected".into())),
+            SessionError::Failed
         ));
     }
 }
