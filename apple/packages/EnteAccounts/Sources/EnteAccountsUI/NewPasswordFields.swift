@@ -8,7 +8,7 @@ public struct NewPasswordFields: View {
     private let requirement: String?
     private let strength: PasswordStrength?
     private let onSubmit: () -> Void
-    @FocusState private var confirmationFocused: Bool
+    @State private var confirmationFocusRequest = 0
     @State private var showFeedback = false
     @State private var showMatch = false
 
@@ -30,7 +30,7 @@ public struct NewPasswordFields: View {
                     text: $password, placeholder: Strings.password,
                     message: requirement,
                     state: passwordState, contentType: .newPassword, returnKeyType: .next,
-                    onSubmit: { confirmationFocused = true })
+                    onSubmit: { confirmationFocusRequest += 1 })
                 if showFeedback, requirement == nil, let strength {
                     Text(strength.message)
                         .font(EnteTypography.mini)
@@ -43,9 +43,9 @@ public struct NewPasswordFields: View {
                 state: confirmationMessage == nil
                     ? .normal
                     : password.utf8.elementsEqual(confirmation.utf8) ? .success : .error,
-                contentType: .newPassword, onSubmit: onSubmit
+                contentType: .newPassword, focusTrigger: confirmationFocusRequest,
+                onSubmit: onSubmit
             )
-            .focused($confirmationFocused)
         }
         .task(id: password) {
             showFeedback = false
