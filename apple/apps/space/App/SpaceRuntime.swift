@@ -252,7 +252,7 @@ final class SpaceRuntime {
         space = nil
         stage = .leaving
         push.onSignOut(previous: previous)
-        model.forgetWidget()
+        await model.forgetWidget()
         unconfirmedKey = nil
         await attempt { [self] in
             let root = try await Task.detached { [self] in try spaceRoot() }.value

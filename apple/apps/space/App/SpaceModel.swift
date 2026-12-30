@@ -493,7 +493,7 @@ final class SpaceModel {
         do {
             let loaded = settled(
                 try await call { try await $0.post(author: authorID, post: postID) })
-            guard self.login === login else { return }
+            guard self.login === login, !Task.isCancelled else { return }
             notePictures(of: loaded)
             visits[postID] = loaded
             if let i = own.posts.firstIndex(where: { $0.id == postID }) { own.posts[i] = loaded }
@@ -1117,7 +1117,7 @@ final class SpaceModel {
 
     func restoreWidget() async { await widgetSync.restore() }
     func finishWidget() async { await widgetSync.finish() }
-    func forgetWidget() { widgetSync.forget() }
+    func forgetWidget() async { await widgetSync.forget() }
 
     func saveWidget(_ ids: Set<String>) {
         widgetSync.save(ids, friends: friends)
@@ -1167,7 +1167,10 @@ final class SpaceModel {
                 if !Task.isCancelled { notice = SpaceRuntime.message(error) }
                 return
             }
-            if !Task.isCancelled { deepLinkPost = tapped }
+            guard !Task.isCancelled, widgetSync.ids.contains(authorID),
+                friend(authorID) != nil, post(postID)?.author.id == authorID
+            else { return }
+            deepLinkPost = tapped
         }
     }
 }

@@ -50,7 +50,12 @@ public struct WidgetSnapshots<Content: Codable & Sendable>: Sendable {
 
         let paths = Dictionary(uniqueKeysWithValues: files.keys.map { ($0, "\(id)/\($0)") })
         let next = Manifest(content: content, files: paths, expires: expires)
-        try write(JSONEncoder().encode(next), to: manifest)
+        let data = try JSONEncoder().encode(next)
+        if Task.isCancelled {
+            try? remove(fresh)
+            throw CancellationError()
+        }
+        try write(data, to: manifest)
 
         for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
         where name != id && UUID(uuidString: name) != nil {
