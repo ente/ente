@@ -49,8 +49,9 @@ final class SpaceWidgetSync {
 
     init() {
         guard
+            let appGroup = Bundle.main.infoDictionary?["AccountAppGroup"] as? String,
             let container = FileManager.default.containerURL(
-                forSecurityApplicationGroupIdentifier: "group.io.ente.space")
+                forSecurityApplicationGroupIdentifier: appGroup)
         else { preconditionFailure("Missing the Space App Group") }
         settingsURL = container.appending(path: "friends.json")
         snapshots = FriendWidget.snapshots

@@ -18,11 +18,11 @@
     <string>Apple Distribution</string>
     <key>provisioningProfiles</key>
     <dict>
-        <key>io.ente.space</key>
+        <key>com.ente.space</key>
         <string>Space App Store</string>
-        <key>io.ente.space.widget</key>
+        <key>com.ente.space.widget</key>
         <string>Space Widget App Store</string>
-        <key>io.ente.space.NotificationServiceExtension</key>
+        <key>com.ente.space.NotificationServiceExtension</key>
         <string>Space Notification Service Extension App Store</string>
     </dict>
 </dict>

@@ -40,7 +40,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.ente.space"
+        applicationId = "com.ente.space"
         minSdk = 26
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1

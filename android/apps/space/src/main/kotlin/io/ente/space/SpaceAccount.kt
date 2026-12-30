@@ -33,7 +33,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val ClientPackage = "io.ente.space"
+private const val ClientPackage = "com.ente.space"
 private const val PasskeyRedirect = "entespace://passkey"
 private const val UnsavedRecoveryKey = "unsavedRecoveryKey"
 

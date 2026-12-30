@@ -76,7 +76,7 @@ jobs:
               uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
               with:
                   serviceAccountJsonPlainText: ${{ secrets.SERVICE_ACCOUNT_JSON }}
-                  packageName: io.ente.space
+                  packageName: com.ente.space
                   releaseFiles: android/apps/space/build/outputs/bundle/release/space-release.aab
                   tracks: internal
                   status: draft
