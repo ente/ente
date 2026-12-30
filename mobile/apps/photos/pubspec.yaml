@@ -20,13 +20,13 @@ dependencies:
   collection: 1.19.1
   connectivity_plus: 6.1.4
   crypto: 3.0.7
-  cupertino_http: 3.1.1
+  cupertino_http: 3.3.0
   cupertino_icons: 1.0.8
   cupertino_ui: 1.1.8
   defer_pointer: 0.0.2
   device_info_plus: 11.5.0
-  dio: 5.11.1
-  dio_http2_adapter: 2.9.0
+  dio: 5.12.0
+  dio_http2_adapter: 2.9.1
   dotted_border: 3.1.0
   email_validator: 3.0.0
   encrypt: 5.0.3
@@ -146,7 +146,7 @@ dependencies:
       url: https://github.com/ente/move_to_background.git
       ref: 0cdfeed654d79636eff0c57110f3f6ad5801ba2f
   nanoid: 1.0.0
-  native_dio_adapter: 1.7.0
+  native_dio_adapter: 1.8.1
   native_video_editor:
     path: ../../packages/native_video_editor
   native_video_player: 4.0.1
@@ -167,8 +167,8 @@ dependencies:
       ref: 2cea396843cd3ab1b5ec4334be4233864637874e
   rive: 0.14.11
   scrollable_positioned_list: 0.3.8
-  sentry: 9.30.2
-  sentry_flutter: 9.30.2
+  sentry: 10.10.0
+  sentry_flutter: 10.10.0
   share_plus: 12.0.0
   shared_preferences: 2.5.4
   sqlite3_flutter_libs: 0.5.41
@@ -263,12 +263,9 @@ flutter_native_splash:
     image: assets/splash-screen-icon.png
 
 flutter:
-  # Temporary Flutter 3.47 rollout guards: preserve CocoaPods and existing
-  # app lifecycle wiring. Remove after CI and Xcode support SwiftPM and each
-  # app has deliberately migrated to UIScene.
+  # Sentry 10 requires SwiftPM on Apple; pin so global Flutter config cannot disable it.
   config:
-    enable-swift-package-manager: false
-    enable-uiscene-migration: false
+    enable-swift-package-manager: true
 
   assets:
     - assets/

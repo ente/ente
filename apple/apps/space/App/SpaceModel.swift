@@ -12,6 +12,12 @@ final class SpaceModel {
         case message(friendID: String)
     }
 
+    enum PostCheckResult {
+        case found(Post)
+        case unavailable
+        case offline
+    }
+
     struct PostLink: Equatable, Identifiable {
         let postID: Int64
         let page: Int
@@ -76,6 +82,7 @@ final class SpaceModel {
     var notice: String?
     var deepLinkPost: PostLink?
     var deepLinkSettings = false
+    var pendingPush: SpacePushTap?
 
     var posts: [Post] { feed.posts }
     private var discussions: [Int64: [Comment]] = [:]
@@ -99,10 +106,25 @@ final class SpaceModel {
     @ObservationIgnored private var linkFetch: Task<Void, Never>?
     private struct WantedReaction: Equatable {
         var emoji: String?
+        var settled: String? = nil
+    }
+
+    private struct CommentReactionKey: Hashable {
+        let commentID: String
+        let actorID: String
+    }
+
+    private struct DeletingComment {
+        let postID: Int64
+        var comment: Comment
     }
 
     @ObservationIgnored private var wantedLikes: [Int64: Bool] = [:]
     @ObservationIgnored private var wantedReactions: [String: WantedReaction] = [:]
+    @ObservationIgnored private var wantedCommentReactions: [String: WantedReaction] = [:]
+    @ObservationIgnored private var removingCommentReactions:
+        [CommentReactionKey: CommentReaction] = [:]
+    @ObservationIgnored private var deletingComments: [String: DeletingComment] = [:]
 
     var hasMore: Bool { feed.next != nil }
     var feedFailed: Bool { failed.contains(.feed) }
@@ -155,6 +177,7 @@ final class SpaceModel {
         notice = nil
         deepLinkPost = nil
         deepLinkSettings = false
+        pendingPush = nil
         discussions = [:]
         sendingComments = []
         conversations = [:]
@@ -169,6 +192,9 @@ final class SpaceModel {
         pagedThreads = []
         wantedLikes = [:]
         wantedReactions = [:]
+        wantedCommentReactions = [:]
+        removingCommentReactions = [:]
+        deletingComments = [:]
         link = nil
         linkFetch?.cancel()
         phase = .opening
@@ -263,7 +289,8 @@ final class SpaceModel {
             try await read(part) {
                 try await $0.comments(author: post.author.id, post: postID)
             } show: {
-                discussions[postID] = $0
+                discussions[postID] =
+                    $0.filter { deletingComments[$0.id] == nil }.map(settledComment)
             }
         case .messages(let friendID):
             try await read(part) {
@@ -353,6 +380,7 @@ final class SpaceModel {
         feed.posts.removeAll { !allowed.contains($0.author.id) }
         visits = visits.filter { allowed.contains($0.value.author.id) }
         if removedFriends { pictures.evictDecoded() }
+        runtime?.syncPushContacts(people.friends)
         widgetSync.prune(to: friends)
         settle(.people)
     }
@@ -379,10 +407,15 @@ final class SpaceModel {
         }
         for i in own.posts.indices { own.posts[i].author = person }
         discussions = discussions.mapValues { list in
-            list.map {
-                guard $0.author.id == person.id else { return $0 }
-                var copy = $0
-                copy.author = person
+            list.map { comment in
+                var copy = comment
+                if copy.author.id == person.id { copy.author = person }
+                copy.reactions = copy.reactions.map { reaction in
+                    guard reaction.actor.id == person.id else { return reaction }
+                    var updated = reaction
+                    updated.actor = person
+                    return updated
+                }
                 return copy
             }
         }
@@ -419,6 +452,66 @@ final class SpaceModel {
     }
 
     func visit(_ postID: Int64) { visits[postID] = post(postID) }
+
+    func verifyPost(_ postID: Int64, by authorID: String) async -> PostCheckResult {
+        guard let login else { return .offline }
+        do {
+            let loaded = settled(
+                try await call { try await $0.post(author: authorID, post: postID) })
+            guard self.login === login else { return .offline }
+            notePictures(of: loaded)
+            visits[postID] = loaded
+            if let i = own.posts.firstIndex(where: { $0.id == postID }) { own.posts[i] = loaded }
+            if let i = feed.posts.firstIndex(where: { $0.id == postID }) { feed.posts[i] = loaded }
+            return .found(loaded)
+        } catch SpaceError.NotFound {
+            guard self.login === login else { return .offline }
+            visits[postID] = nil
+            own.posts.removeAll { $0.id == postID }
+            feed.posts.removeAll { $0.id == postID }
+            return .unavailable
+        } catch {
+            return .offline
+        }
+    }
+
+    func refreshPeopleNow() async {
+        try? await reload(.people)
+    }
+
+    func openPush(_ tap: SpacePushTap) {
+        pendingPush = tap
+    }
+
+    func refreshForPush(_ event: SpacePushEvent) {
+        guard login != nil else { return }
+        Task {
+            switch event.kind {
+            case SpacePushConstants.kindMessageSent,
+                SpacePushConstants.kindPostReplied,
+                SpacePushConstants.kindMessageLiked:
+                try? await reload(.people)
+                try? await reload(.messages(event.actorSpaceId))
+            case SpacePushConstants.kindPostLiked:
+                if let postID = event.postId, let authorID = event.postSpaceId {
+                    _ = await verifyPost(postID, by: authorID)
+                } else {
+                    try? await refresh()
+                }
+            case SpacePushConstants.kindComment,
+                SpacePushConstants.kindCommentReply,
+                SpacePushConstants.kindCommentReaction:
+                if let postID = event.postId {
+                    try? await reload(.comments(postID))
+                }
+            case SpacePushConstants.kindFriendRequested,
+                SpacePushConstants.kindFriendAdded:
+                try? await reload(.people)
+            default:
+                try? await refresh()
+            }
+        }
+    }
 
     func fetchPost(_ postID: Int64, by authorID: String) async throws {
         guard let login, post(postID) == nil else { return }
@@ -504,12 +597,17 @@ final class SpaceModel {
             var failure: Error?
             do { try await call(send) } catch { failure = error }
             guard self.login === login else { return failure == nil }
-            for part in parts { writes[part, default: 0] -= 1 }
+            for part in parts {
+                reads[part] = nil
+                writes[part, default: 0] -= 1
+            }
             if let failure {
                 undo()
                 if let message { notice = Self.notReady(failure, person) ?? message }
             }
-            for part in parts { Task { try? await reload(part) } }
+            for part in parts where writes[part, default: 0] == 0 {
+                Task { try? await reload(part) }
+            }
             return failure == nil
         }
         for part in parts { changes[part] = sending }
@@ -547,15 +645,26 @@ final class SpaceModel {
         feed.posts.removeAll { $0.id == postID }
         own.posts.removeAll { $0.id == postID }
         let visited = visits.removeValue(forKey: postID)
-        let discussion = discussions.removeValue(forKey: postID)
-        return mutate(.feed, .own, failing: Strings.couldntDeletePost) { [self] login in
+        return mutate(.feed, .own, .comments(postID), failing: Strings.couldntDeletePost) {
+            [self] login in
             try await login.deletePost(post: postID)
+            guard self.login === login else { return }
+            var commentIDs = Set(discussions.removeValue(forKey: postID)?.map(\.id) ?? [])
+            for (id, entry) in deletingComments where entry.postID == postID {
+                commentIDs.insert(id)
+            }
+            for id in commentIDs {
+                wantedCommentReactions[id] = nil
+                removingCommentReactions = removingCommentReactions.filter {
+                    $0.key.commentID != id
+                }
+                deletingComments[id] = nil
+            }
             pictures.evictDecoded()
         } undo: { [self] in
             if isListed { feed.posts = (feed.posts + [post]).newestFirst }
             if isOwn { own.posts = (own.posts + [post]).newestFirst }
             if let visited { visits[postID] = visited }
-            discussions[postID] = discussion
         }
     }
 
@@ -577,13 +686,15 @@ final class SpaceModel {
         let commentID = UUID().uuidString
         let comment = Comment(
             id: commentID, author: me, text: text,
-            createdAtMs: Int64(Date.now.timeIntervalSince1970 * 1000), canDelete: true)
+            createdAtMs: Int64(Date.now.timeIntervalSince1970 * 1000), canDelete: true,
+            reactions: [])
         sendingComments.insert(commentID)
         discussions[postID, default: []].append(comment)
         return mutate(.comments(postID), failing: Strings.couldntPostComment) {
             [self] login in
             try await login.addComment(
                 author: post.author.id, post: postID, id: commentID, text: text)
+            guard self.login === login else { return }
             sendingComments.remove(commentID)
         } undo: { [self] in
             sendingComments.remove(commentID)
@@ -595,14 +706,163 @@ final class SpaceModel {
 
     @discardableResult
     func deleteComment(_ commentID: String, on postID: Int64) -> Task<Bool, Never>? {
-        guard let i = discussions[postID]?.firstIndex(where: { $0.id == commentID }),
+        guard deletingComments[commentID] == nil,
+            let i = discussions[postID]?.firstIndex(where: { $0.id == commentID }),
             let comment = discussions[postID]?.remove(at: i)
         else { return nil }
-        return mutate(.comments(postID), failing: Strings.couldntDeleteComment) {
-            try await $0.deleteComment(post: postID, comment: commentID)
-        } undo: { [self] in
-            discussions[postID, default: []].insert(comment, at: min(i, comments(postID).count))
+        let fallback = confirmedComment(comment)
+        deletingComments[commentID] = DeletingComment(postID: postID, comment: fallback)
+        wantedCommentReactions[commentID] = nil
+        removingCommentReactions = removingCommentReactions.filter {
+            $0.key.commentID != commentID
         }
+        return mutate(.comments(postID), failing: Strings.couldntDeleteComment) {
+            [self] login in
+            try await login.deleteComment(post: postID, comment: commentID)
+            guard self.login === login else { return }
+            self.deletingComments[commentID] = nil
+        } undo: { [self] in
+            guard let restored = deletingComments.removeValue(forKey: commentID)?.comment else {
+                return
+            }
+            discussions[postID, default: []].insert(restored, at: min(i, comments(postID).count))
+        }
+    }
+
+    @discardableResult
+    func reactToComment(_ commentID: String, on postID: Int64, emoji: String) -> Task<Bool, Never>?
+    {
+        guard !sendingComments.contains(commentID), deletingComments[commentID] == nil,
+            let post = post(postID), post.readable,
+            let comment = comments(postID).first(where: { $0.id == commentID })
+        else { return nil }
+        let previous = comment.reactions.first(where: \.mine)?.emoji
+        let next: String? = previous == emoji ? nil : emoji
+        setCommentReaction(commentID, on: postID, next)
+        if var pending = wantedCommentReactions[commentID] {
+            pending.emoji = next
+            wantedCommentReactions[commentID] = pending
+            return nil
+        }
+        wantedCommentReactions[commentID] = WantedReaction(emoji: next, settled: previous)
+        guard login != nil else { return nil }
+        var settled = previous
+        return mutateParts([.comments(postID)], failing: Strings.couldntSaveReaction) {
+            [self] login in
+            while self.login === login, let target = self.wantedCommentReactions[commentID],
+                target.emoji != settled
+            {
+                let emoji = target.emoji
+                try await login.reactToComment(
+                    author: post.author.id, post: postID, comment: commentID, emoji: emoji)
+                guard self.login === login else { return }
+                settled = emoji
+                if var pending = self.wantedCommentReactions[commentID] {
+                    pending.settled = emoji
+                    self.wantedCommentReactions[commentID] = pending
+                }
+                if var deleted = self.deletingComments[commentID] {
+                    deleted.comment.reactions = self.withOwnReaction(
+                        deleted.comment.reactions, emoji)
+                    self.deletingComments[commentID] = deleted
+                }
+            }
+            guard self.login === login else { return }
+            self.wantedCommentReactions[commentID] = nil
+        } undo: { [self] in
+            self.wantedCommentReactions[commentID] = nil
+            self.setCommentReaction(commentID, on: postID, settled)
+        }
+    }
+
+    @discardableResult
+    func removeCommentReaction(by actorID: String, from commentID: String, on postID: Int64)
+        -> Task<Bool, Never>?
+    {
+        guard !sendingComments.contains(commentID), deletingComments[commentID] == nil else {
+            return nil
+        }
+        if actorID == me.id {
+            guard
+                let own = comments(postID).first(where: { $0.id == commentID })?.reactions.first(
+                    where: \.mine)
+            else { return nil }
+            return reactToComment(commentID, on: postID, emoji: own.emoji)
+        }
+        guard let post = post(postID), post.author.id == me.id,
+            var list = discussions[postID],
+            let cIdx = list.firstIndex(where: { $0.id == commentID }),
+            let rIdx = list[cIdx].reactions.firstIndex(where: { $0.actor.id == actorID })
+        else { return nil }
+        let key = CommentReactionKey(commentID: commentID, actorID: actorID)
+        guard removingCommentReactions[key] == nil else { return nil }
+        let removed = list[cIdx].reactions.remove(at: rIdx)
+        removingCommentReactions[key] = removed
+        discussions[postID] = list
+        return mutate(.comments(postID), failing: Strings.couldntRemoveReaction) { [self] login in
+            guard self.login === login, self.removingCommentReactions[key] != nil,
+                self.deletingComments[commentID] == nil
+            else { return }
+            try await login.removeCommentReaction(post: postID, comment: commentID, actor: actorID)
+            guard self.login === login else { return }
+            self.removingCommentReactions[key] = nil
+            if var deleted = self.deletingComments[commentID] {
+                deleted.comment.reactions.removeAll { $0.actor.id == actorID }
+                self.deletingComments[commentID] = deleted
+            }
+        } undo: { [self] in
+            self.removingCommentReactions[key] = nil
+            guard var current = discussions[postID],
+                let idx = current.firstIndex(where: { $0.id == commentID }),
+                !current[idx].reactions.contains(where: { $0.actor.id == actorID })
+            else { return }
+            current[idx].reactions.insert(removed, at: min(rIdx, current[idx].reactions.count))
+            discussions[postID] = current
+        }
+    }
+
+    private func confirmedComment(_ comment: Comment) -> Comment {
+        var copy = comment
+        if let pending = wantedCommentReactions[copy.id] {
+            copy.reactions = withOwnReaction(copy.reactions, pending.settled)
+        }
+        for (key, removed) in removingCommentReactions
+        where key.commentID == copy.id
+            && !copy.reactions.contains(where: { $0.actor.id == key.actorID })
+        {
+            copy.reactions.append(removed)
+        }
+        return copy
+    }
+
+    private func settledComment(_ comment: Comment) -> Comment {
+        var copy = comment
+        let filtered = copy.reactions.filter {
+            removingCommentReactions[
+                CommentReactionKey(commentID: copy.id, actorID: $0.actor.id)] == nil
+        }
+        if let wanted = wantedCommentReactions[copy.id] {
+            copy.reactions = withOwnReaction(filtered, wanted.emoji)
+        } else {
+            copy.reactions = filtered
+        }
+        return copy
+    }
+
+    private func withOwnReaction(_ current: [CommentReaction], _ emoji: String?)
+        -> [CommentReaction]
+    {
+        let others = current.filter { !$0.mine }
+        guard let emoji else { return others }
+        return others + [CommentReaction(actor: me, emoji: emoji, mine: true)]
+    }
+
+    private func setCommentReaction(_ commentID: String, on postID: Int64, _ emoji: String?) {
+        guard let i = discussions[postID]?.firstIndex(where: { $0.id == commentID }),
+            var comment = discussions[postID]?[i]
+        else { return }
+        comment.reactions = withOwnReaction(comment.reactions, emoji)
+        discussions[postID]?[i] = comment
     }
 
     func messages(_ friendID: String) -> [Message] { conversations[friendID] ?? [] }
@@ -694,35 +954,48 @@ final class SpaceModel {
     func toggleHeart(_ messageID: String, from friendID: String) -> Task<Bool, Never>? {
         guard let message = messages(friendID).first(where: { $0.id == messageID }), !message.mine
         else { return nil }
-        let previousLast = last(friendID)
+        return reactToMessage(messageID, from: friendID, emoji: message.reaction ?? "❤️")
+    }
+
+    @discardableResult
+    func reactToMessage(_ messageID: String, from friendID: String, emoji: String)
+        -> Task<Bool, Never>?
+    {
+        guard let message = messages(friendID).first(where: { $0.id == messageID }), !message.mine
+        else { return nil }
         let previous = message.reaction
-        let next: String? = previous == "❤️" ? nil : "❤️"
+        let next: String? = previous == emoji ? nil : emoji
+        if let next, !isValidEmoji(emoji: next) { return nil }
         setReaction(messageID, from: friendID, next)
-        if let next {
-            let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
-            setLast(
-                friendID,
-                LastMessage(text: message.text, mine: true, reaction: next, createdAtMs: nowMs))
-        } else {
-            setLast(friendID, previousLast)
+        if var pending = wantedReactions[messageID] {
+            pending.emoji = next
+            wantedReactions[messageID] = pending
+            return nil
         }
-        let alreadyPending = wantedReactions[messageID] != nil
-        wantedReactions[messageID] = WantedReaction(emoji: next)
-        guard !alreadyPending, login != nil else { return nil }
+        wantedReactions[messageID] = WantedReaction(emoji: next, settled: previous)
+        guard login != nil else { return nil }
         var settled = previous
         return mutateParts(
             [.messages(friendID), .people], with: friend(friendID),
-            failing: Strings.couldntSaveHeart
+            failing: Strings.couldntSaveReaction
         ) { [self] login in
-            while let target = self.wantedReactions[messageID], target.emoji != settled {
-                try await login.react(friend: friendID, message: messageID, emoji: target.emoji)
-                settled = target.emoji
+            while self.login === login, let target = self.wantedReactions[messageID],
+                target.emoji != settled
+            {
+                let emoji = target.emoji
+                try await login.react(friend: friendID, message: messageID, emoji: emoji)
+                guard self.login === login else { return }
+                settled = emoji
+                if var pending = self.wantedReactions[messageID] {
+                    pending.settled = emoji
+                    self.wantedReactions[messageID] = pending
+                }
             }
+            guard self.login === login else { return }
             self.wantedReactions[messageID] = nil
         } undo: { [self] in
             self.wantedReactions[messageID] = nil
             self.setReaction(messageID, from: friendID, settled)
-            self.setLast(friendID, previousLast)
         }
     }
 

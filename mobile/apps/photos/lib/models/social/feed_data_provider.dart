@@ -35,6 +35,8 @@ class FeedDataProvider {
   static const _kSharedCollectionPreviewFileLimit = 30;
   final _cache = FeedItemsCache(ttl: const Duration(seconds: 3));
 
+  void invalidateCache() => _cache.clear();
+
   Future<List<FeedItem>> getFeedItems({
     int limit = 50,
     bool includeSharedPhotos = true,

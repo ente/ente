@@ -65,6 +65,10 @@ enum Strings {
     static let newPost = "New post"
     static func yourPostFrom(_ age: String) -> String { "Your post from \(age)" }
     static let friendsOnHomeScreen = "Friends on your Home Screen"
+    static let notifications = "Notifications"
+    static let turnOnInSettings = "Turn on in Settings"
+    static let pushPostOffline = "Couldn't open this post while offline."
+    static func pushPokePrompt(_ name: String) -> String { "\(name) poked you. Tap to post" }
     static let logOutTitle = "Log out of Space?"
     static let logOutBody = "This also logs you out on the web and your other devices."
 
@@ -77,8 +81,21 @@ enum Strings {
     static let couldntDeletePost = "Couldn't delete the post."
     static let couldntPostComment = "Couldn't post your comment."
     static let couldntDeleteComment = "Couldn't delete the comment."
+    static let couldntSaveReaction = "Couldn't save your reaction."
+    static let couldntRemoveReaction = "Couldn't remove the reaction."
+    static let reactions = "Reactions"
+    static let react = "React"
+    static let moreReactions = "More reactions"
+    static let chooseEmoji = "Choose an emoji"
+    static let pickAnEmoji = "Pick an emoji from the emoji keyboard."
+    static func reactedWith(_ emoji: String) -> String { "Reacted \(emoji)" }
+    static func reactWith(_ emoji: String) -> String { "React with \(emoji)" }
+    static func removeReaction(_ emoji: String) -> String { "Remove \(emoji) reaction" }
+    static func reactionCount(_ emoji: String, count: Int) -> String {
+        count == 1 ? "\(emoji), 1 reaction" : "\(emoji), \(count) reactions"
+    }
+    static func removeReactionBy(_ name: String) -> String { "Remove \(name)'s reaction" }
     static let couldntSendMessage = "Couldn't send your message."
-    static let couldntSaveHeart = "Couldn't save your heart."
     static func couldntPoke(_ name: String) -> String { "Couldn't poke \(name)." }
     static let couldntAcceptRequest = "Couldn't accept the request."
     static let couldntDeclineRequest = "Couldn't decline the request."
@@ -162,7 +179,6 @@ enum Strings {
     static let removeFriendBody = "You'll stop seeing each other's photos and this chat."
     static func messageFriend(_ name: String) -> String { "Message \(name)" }
     static let quotedPhoto = "Quoted photo"
-    static let removeHeart = "Remove heart"
     static let leaveHeart = "Leave a heart"
 
     static let removePostTitle = "Remove this post?"

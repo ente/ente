@@ -30,6 +30,7 @@ linter:
 
 analyzer:
   exclude:
+    - build/**
     - cargokit/**
   errors:
     avoid_empty_else: error

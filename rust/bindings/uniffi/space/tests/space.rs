@@ -7,11 +7,13 @@ use std::{
 };
 
 use accounts::{AccountStorage, RustLoginStore, StorageError};
+use ente_core::{b64, crypto::hpke};
 use ente_test_support::{HARDCODED_OTT, Museum, TestResult};
 use image::{ExtendedColorType, codecs::jpeg::JpegEncoder};
 use space::{
-    AvatarChange, FriendState, NewPhoto, NewVideo, SpaceError, SpaceLogin, placeholder,
-    space_remove, space_restore, space_sign_in,
+    AvatarChange, FriendState, NewPhoto, NewVideo, PushPlatform, SpaceError, SpaceLogin,
+    decrypt_space_notification, generate_push_key, placeholder, space_remove, space_restore,
+    space_sign_in,
 };
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -329,6 +331,74 @@ async fn share(museum: &Museum) -> TestResult {
     let comment = a.comments(a_id.clone(), post.id).await?.remove(0);
     assert_eq!(comment.author.id, b_id);
     assert!(comment.can_delete);
+    assert!(comment.reactions.is_empty());
+    a.react_to_comment(a_id.clone(), post.id, comment.id.clone(), Some("❤️".into()))
+        .await?;
+    b.react_to_comment(a_id.clone(), post.id, comment.id.clone(), Some("👍".into()))
+        .await?;
+    let a_reactions = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    let b_reactions = b.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(a_reactions.len(), 2);
+    assert_eq!(b_reactions.len(), 2);
+    let a_own = a_reactions.iter().find(|r| r.actor.id == a_id).unwrap();
+    assert_eq!(a_own.emoji, "❤️");
+    assert!(a_own.mine);
+    let a_friend = a_reactions.iter().find(|r| r.actor.id == b_id).unwrap();
+    assert_eq!(a_friend.emoji, "👍");
+    assert!(!a_friend.mine);
+    assert_eq!(a_friend.actor.name.as_deref(), Some("Blue"));
+    let b_own = b_reactions.iter().find(|r| r.actor.id == b_id).unwrap();
+    assert_eq!(b_own.emoji, "👍");
+    assert!(b_own.mine);
+    let b_friend = b_reactions.iter().find(|r| r.actor.id == a_id).unwrap();
+    assert_eq!(b_friend.emoji, "❤️");
+    assert!(!b_friend.mine);
+    assert_eq!(b_friend.actor.name.as_deref(), Some("River"));
+    a.react_to_comment(a_id.clone(), post.id, comment.id.clone(), Some("😂".into()))
+        .await?;
+    let switched = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(switched.len(), 2);
+    assert_eq!(
+        switched.iter().find(|r| r.actor.id == a_id).unwrap().emoji,
+        "😂"
+    );
+    assert!(
+        b.remove_comment_reaction(post.id, comment.id.clone(), a_id.clone())
+            .await
+            .is_err()
+    );
+    let after_denied = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(after_denied.len(), 2);
+    assert_eq!(
+        after_denied
+            .iter()
+            .find(|r| r.actor.id == a_id)
+            .unwrap()
+            .emoji,
+        "😂"
+    );
+    a.react_to_comment(a_id.clone(), post.id, comment.id.clone(), None)
+        .await?;
+    let cleared = a.comments(a_id.clone(), post.id).await?.remove(0).reactions;
+    assert_eq!(cleared.len(), 1);
+    assert_eq!(cleared[0].actor.id, b_id);
+    assert_eq!(cleared[0].emoji, "👍");
+    a.remove_comment_reaction(post.id, comment.id.clone(), b_id.clone())
+        .await?;
+    assert!(
+        a.comments(a_id.clone(), post.id)
+            .await?
+            .remove(0)
+            .reactions
+            .is_empty()
+    );
+    assert!(
+        b.comments(a_id.clone(), post.id)
+            .await?
+            .remove(0)
+            .reactions
+            .is_empty()
+    );
     a.delete_comment(post.id, comment.id).await?;
     assert!(b.comments(a_id.clone(), post.id).await?.is_empty());
     let reply = b
@@ -442,4 +512,120 @@ async fn share(museum: &Museum) -> TestResult {
     device.logins.logout(heron)?.unwrap().revoke().await?;
     assert!(matches!(b.space().await, Err(SpaceError::SignedOut)));
     Ok(())
+}
+
+#[test]
+fn space_push_token_lifecycle() -> TestResult {
+    Museum::run(|museum| {
+        tokio::runtime::Runtime::new()?.block_on(async {
+            let server = museum.endpoint().to_owned();
+            let device = Device::new();
+            let user = device.sign_up("push-native@example.org", &server).await;
+            let login = device.open(&user).await?;
+
+            let pair = generate_push_key();
+            assert_eq!(pair.private_key.len(), hpke::SecretKey::BYTES);
+            assert_eq!(pair.public_key.len(), hpke::PublicKey::BYTES);
+            let debug = format!("{pair:?}");
+            assert!(debug.contains("[REDACTED]"));
+            assert!(!debug.contains(&format!("{:?}", pair.private_key)));
+
+            login
+                .register_push_token(
+                    "fcm-e2e-1".into(),
+                    PushPlatform::Android,
+                    pair.public_key.clone(),
+                )
+                .await?;
+
+            let registered = museum.query_sql(
+                "SELECT p.fcm_token, p.platform, t.app, replace(encode(p.notification_public_key, 'base64'), E'\\n', '') \
+                 FROM push_tokens p \
+                 JOIN tokens t ON t.token_hash = p.session_token_hash AND t.user_id = p.user_id \
+                 WHERE t.is_deleted = false",
+            )?;
+            let lines: Vec<&str> = registered.lines().collect();
+            assert_eq!(lines.len(), 1, "expected one active push_tokens row: {registered}");
+            let parts: Vec<&str> = lines[0].split('|').collect();
+            assert_eq!(parts.len(), 4, "unexpected row format: {registered}");
+            assert_eq!(parts[0], "fcm-e2e-1");
+            assert_eq!(parts[1], "android");
+            assert_eq!(parts[2], "space");
+            let stored_public_key = b64::decode(parts[3])?;
+            assert_eq!(stored_public_key, pair.public_key);
+
+            // Decrypting a 512-byte space-padded envelope sealed to the DB-stored public key succeeds.
+            let mut padded =
+                br#"{"v":1,"kind":"message_sent","actorSpaceId":"space_a","actorSlug":"alice"}"#
+                    .to_vec();
+            padded.resize(512, b' ');
+            let public_key = hpke::PublicKey::try_from_slice(&stored_public_key)?;
+            let sealed = hpke::seal(&padded, &public_key, b"ente-space-push-v1", &[])?;
+            assert_eq!(
+                decrypt_space_notification(sealed, pair.private_key.clone())?,
+                padded
+            );
+
+            for bad_token in ["   ", "bad token"] {
+                assert!(matches!(
+                    login
+                        .register_push_token(
+                            bad_token.into(),
+                            PushPlatform::Android,
+                            pair.public_key.clone()
+                        )
+                        .await,
+                    Err(SpaceError::Invalid)
+                ));
+            }
+            assert!(matches!(
+                login
+                    .register_push_token("fcm-bad-key".into(), PushPlatform::Ios, vec![0u8; 16])
+                    .await,
+                Err(SpaceError::Invalid)
+            ));
+            assert_eq!(
+                museum.query_sql(
+                    "SELECT fcm_token, platform FROM push_tokens ORDER BY fcm_token"
+                )?,
+                "fcm-e2e-1|android"
+            );
+
+            // Rotating the FCM token on the same Space session replaces the prior row.
+            login
+                .register_push_token(
+                    "fcm-e2e-2".into(),
+                    PushPlatform::Ios,
+                    pair.public_key.clone(),
+                )
+                .await?;
+            assert_eq!(
+                museum.query_sql(
+                    "SELECT fcm_token, platform FROM push_tokens ORDER BY fcm_token"
+                )?,
+                "fcm-e2e-2|ios"
+            );
+
+            login.unregister_push_token().await?;
+            assert_eq!(museum.query_sql("SELECT count(*) FROM push_tokens")?, "0");
+
+            // Revoking the session causes push endpoints to return SignedOut.
+            device.revoke_at_server(&user).await;
+            assert!(matches!(
+                login
+                    .register_push_token(
+                        "fcm-after-revoke".into(),
+                        PushPlatform::Ios,
+                        pair.public_key
+                    )
+                    .await,
+                Err(SpaceError::SignedOut)
+            ));
+            assert!(matches!(
+                login.unregister_push_token().await,
+                Err(SpaceError::SignedOut)
+            ));
+            Ok(())
+        })
+    })
 }

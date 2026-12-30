@@ -1,11 +1,19 @@
 package io.ente.space.ui
 
+import android.Manifest
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +24,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,8 +47,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -41,6 +59,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.ente.components.ActionButton
 import io.ente.components.ActionDensity
 import io.ente.components.ActionSize
@@ -252,6 +273,10 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
             } else {
                 ProfileForm(model, profile, isSetup, onSaved = { nav?.profile = false })
             }
+            if (!isSetup && profile.push.supported) {
+                HorizontalDivider(color = Ink.line)
+                NotificationsToggleRow(profile)
+            }
             Spacer(Modifier.size(Gap.sm))
             ActionButton(
                 Strings.profileLogOut,
@@ -271,6 +296,160 @@ fun ProfileScreen(model: SpaceModel, profile: SpaceAccount, isSetup: Boolean) {
             { leaving = false },
             variant = ActionVariant.Critical,
             confirm = profile::logOut,
+        )
+    }
+}
+
+@Composable
+private fun NotificationsToggleRow(profile: SpaceAccount) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(profile.push.isActive()) }
+    var needsSettings by remember {
+        mutableStateOf(profile.push.userEnabled && !profile.push.hasSystemPermission())
+    }
+    var busy by remember { mutableStateOf(false) }
+    var openedSettings by remember { mutableStateOf(false) }
+    var requestingPermission by remember { mutableStateOf(false) }
+
+    fun refreshState() {
+        enabled = profile.push.isActive()
+        needsSettings = profile.push.userEnabled && !profile.push.hasSystemPermission()
+    }
+
+    fun openSettings() {
+        openedSettings = true
+        val intent =
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        context.startActivity(intent)
+    }
+
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (openedSettings && profile.push.hasSystemPermission()) {
+                    openedSettings = false
+                    enabled = true
+                    needsSettings = false
+                    scope.launch {
+                        busy = true
+                        profile.push.enable()
+                        busy = false
+                        refreshState()
+                    }
+                } else {
+                    openedSettings = false
+                    if (!busy && !requestingPermission) refreshState()
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    val permissionLauncher =
+        rememberLauncherForActivityResult(RequestPermission()) { granted ->
+            requestingPermission = false
+            if (granted) {
+                enabled = true
+                needsSettings = false
+                scope.launch {
+                    busy = true
+                    profile.push.enable()
+                    busy = false
+                    refreshState()
+                }
+            } else {
+                needsSettings = true
+                enabled = false
+            }
+        }
+
+    fun toggle(checked: Boolean) {
+        if (busy) return
+        view.tap()
+        if (!checked) {
+            enabled = false
+            needsSettings = false
+            scope.launch {
+                busy = true
+                profile.push.disable()
+                busy = false
+                refreshState()
+            }
+            return
+        }
+        if (profile.push.hasSystemPermission()) {
+            enabled = true
+            needsSettings = false
+            scope.launch {
+                busy = true
+                profile.push.enable()
+                busy = false
+                refreshState()
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !needsSettings) {
+            requestingPermission = true
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openSettings()
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(SpaceShape.xl)
+            .background(Ink.raised)
+            .border(1.dp, Ink.line, SpaceShape.xl)
+            .toggleable(
+                value = enabled,
+                enabled = !busy,
+                role = Role.Switch,
+                onValueChange = ::toggle,
+            )
+            .padding(Gap.lg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Gap.md),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(SpaceShape.sm).background(Ink.lifted),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = if (enabled) Ink.leaf else Ink.dust,
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(Strings.pushToggleTitle, style = SpaceType.name, color = Ink.paper)
+            if (needsSettings) {
+                Text(Strings.pushToggleDenied, style = SpaceType.small, color = Ink.dust)
+            }
+        }
+        Switch(
+            checked = enabled,
+            onCheckedChange = null,
+            enabled = !busy,
+            colors =
+                SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = Ink.leaf,
+                    checkedBorderColor = Ink.leaf,
+                    uncheckedThumbColor = Ink.paper,
+                    uncheckedTrackColor = Ink.lifted,
+                    uncheckedBorderColor = Ink.faint,
+                    disabledCheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                    disabledCheckedTrackColor = Ink.leaf.copy(alpha = 0.5f),
+                    disabledCheckedBorderColor = Ink.leaf.copy(alpha = 0.5f),
+                    disabledUncheckedThumbColor = Ink.dust,
+                    disabledUncheckedTrackColor = Ink.lifted,
+                    disabledUncheckedBorderColor = Ink.line,
+                ),
         )
     }
 }

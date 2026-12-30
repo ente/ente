@@ -24,10 +24,109 @@ fn collections_and_files_diff_against_museum() -> TestResult {
             old_folders_and_favorites_get_encrypted_names(museum).await?;
             shares_carry_classical_and_pq_copies(museum).await?;
             new_albums_get_a_kek_copy(museum).await?;
+            collection_share_requests(museum).await?;
             pending_files_review(museum).await?;
             files_diff_equal_timestamp_boundaries(museum).await
         })
     })
+}
+
+async fn collection_share_requests(museum: &Museum) -> TestResult {
+    use client::ShareDecision::{Accept, Decline};
+
+    let endpoint = museum.endpoint();
+    let owner = account_fixture::create_account(endpoint, "share-owner").await?;
+    let sharee = account_fixture::create_account(endpoint, "share-recipient").await?;
+    let sender = owner.session(endpoint, "ente-collections-e2e")?;
+    let recipient = sharee.session(endpoint, "ente-collections-e2e")?;
+    museum.execute_sql(&format!(
+        "INSERT INTO remote_store (user_id, key_name, key_value) VALUES ({}, 'internalUser', 'true')",
+        sharee.user_id
+    ))?;
+
+    let accept_once = Accept {
+        auto_accept_future: false,
+    };
+    let accept_future = Accept {
+        auto_accept_future: true,
+    };
+    let mut cursor = 0;
+    for (name, decision, expected) in [
+        ("Accept once", Some(accept_once), "ACCEPTED"),
+        ("Decline", Some(Decline), "DECLINED"),
+        ("Accept future albums", Some(accept_future), "ACCEPTED"),
+        ("Next album", None, "ACCEPTED"),
+    ] {
+        let (id, key) = photos_fixture::create_album(&sender, name).await?;
+        let album = collection(&sender, id).await?;
+        let sealed = seal_collection_key(&sender, shareable(&album, &key), &recipient.recipient())?;
+        share(&sender, id, &sharee.email, &sealed, "VIEWER").await?;
+
+        let status = || {
+            museum.query_sql(&format!(
+                "SELECT acceptance_status FROM collection_shares WHERE collection_id = {id} AND to_user_id = {}",
+                sharee.user_id
+            ))
+        };
+        if let Some(decision) = decision {
+            assert_eq!(status()?, "PENDING", "{name}");
+            let pending = client::diff(&recipient, cursor).await?;
+            cursor = pending.cursor;
+            assert!(
+                !pending
+                    .collections
+                    .iter()
+                    .any(|c| c.id == id && !c.is_deleted())
+            );
+            let page: Value = recipient
+                .api
+                .get("/collections/v2")
+                .query(&[("includePendingShares", true)])
+                .query(recipient.pq_marker())
+                .send()
+                .await?
+                .error_for_code()
+                .await?
+                .json()
+                .await?;
+            assert_eq!(page["pendingShares"].as_array().map(Vec::len), Some(1));
+            let share = serde_json::from_value(page["pendingShares"][0].clone())?;
+            let invitation = client::decrypt_pending_share(&recipient, share)?;
+            assert_eq!(invitation.collection_id, id);
+            assert_eq!(invitation.album_name, name);
+            assert_eq!(invitation.owner_id, owner.user_id);
+            assert_eq!(
+                invitation.owner_email.as_deref(),
+                Some(owner.email.as_str())
+            );
+            assert_eq!(invitation.inviter_id, owner.user_id);
+            assert_eq!(invitation.inviter_email, owner.email);
+            client::respond_to_collection_share_request(&recipient, owner.user_id, id, decision)
+                .await?;
+        }
+        assert_eq!(status()?, expected, "{name}");
+
+        let page = client::diff(&recipient, cursor).await?;
+        cursor = page.cursor;
+        let shared = page
+            .collections
+            .iter()
+            .find(|c| c.id == id && !c.is_deleted());
+        if decision == Some(Decline) {
+            assert!(shared.is_none());
+            assert!(matches!(
+                client::files_diff(&recipient, id, 0).await,
+                Err(Error::Http(error)) if error.status_code() == Some(404)
+            ));
+        } else {
+            let album = shared.ok_or("accepted album missing from recipient sync")?;
+            let opened_key = album.open_key(&recipient)?;
+            assert_eq!(opened_key, key);
+            assert_eq!(album.open_name_bytes(&opened_key)?, name.as_bytes());
+            client::files_diff(&recipient, id, 0).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn pending_files_review(museum: &Museum) -> TestResult {

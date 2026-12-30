@@ -40,6 +40,37 @@ func newRecordingSpaceActivityNotifier() *recordingSpaceActivityNotifier {
 	return &recordingSpaceActivityNotifier{events: make(chan recordedSpaceActivity, 8)}
 }
 
+func (n *recordingSpaceActivityNotifier) Notify(activity SpaceActivity) {
+	switch activity.Kind {
+	case spaceActivityPostCreated:
+		n.OnSpacePostCreated(activity.Actor, activity.PostID)
+	case spaceActivityPostLiked:
+		n.events <- recordedSpaceActivity{
+			event:        activity.Kind,
+			actorUserID:  activity.Actor.UserID,
+			actorSpaceID: activity.Actor.SpaceID,
+			actorSlug:    activity.Actor.Slug,
+			postID:       activity.PostID,
+			postOwner:    activity.PostOwner,
+			recipientIDs: []int64{activity.RecipientUserID},
+		}
+	case spaceActivityPostReplied:
+		n.events <- recordedSpaceActivity{
+			event:        activity.Kind,
+			actorUserID:  activity.Actor.UserID,
+			actorSpaceID: activity.Actor.SpaceID,
+			actorSlug:    activity.Actor.Slug,
+			postID:       activity.PostID,
+			postOwner:    activity.PostOwner,
+			recipientIDs: []int64{activity.RecipientUserID},
+		}
+	case spaceActivityComment:
+		n.OnSpaceComment(activity.Actor, activity.CommentRecipients, activity.PostOwner, activity.PostID, activity.CommentID)
+	default:
+		n.record(activity.Kind, activity.Actor, activity.RecipientUserID)
+	}
+}
+
 func (n *recordingSpaceActivityNotifier) OnSpacePostCreated(actor SpaceActivityActor, postID int64) {
 	n.events <- recordedSpaceActivity{
 		event:        spaceActivityPostCreated,
@@ -223,6 +254,8 @@ func TestPostLikeSendsActivityOnlyOnLikeTransition(t *testing.T) {
 		actorUserID:  bobID,
 		actorSpaceID: bobSpace.SpaceID,
 		actorSlug:    bobSpace.SpaceSlug,
+		postID:       postID,
+		postOwner:    spaceActivityActor(aliceSpace),
 		recipientIDs: []int64{aliceID},
 	}
 	require.Equal(t, expected, requireSpaceActivity(t, notifier))
@@ -299,6 +332,8 @@ func TestMessageActivitiesAndLikeTransition(t *testing.T) {
 		actorUserID:  bobID,
 		actorSpaceID: bobSpace.SpaceID,
 		actorSlug:    bobSpace.SpaceSlug,
+		postID:       postID,
+		postOwner:    spaceActivityActor(aliceSpace),
 		recipientIDs: []int64{aliceID},
 	}, requireSpaceActivity(t, notifier))
 }

@@ -7,15 +7,15 @@ environment:
   flutter: ">=1.17.0"
 
 dependencies:
-  cronet_http: 1.6.0
-  dio: 5.11.1
+  cronet_http: 1.10.3
+  dio: 5.12.0
   ente_configuration:
     path: ../../packages/configuration
   ente_events:
     path: ../../packages/events
   flutter:
     sdk: flutter
-  native_dio_adapter: 1.7.0
+  native_dio_adapter: 1.8.1
   package_info_plus: 8.3.1
   ua_client_hints: 1.5.0
   uuid: 4.7.0

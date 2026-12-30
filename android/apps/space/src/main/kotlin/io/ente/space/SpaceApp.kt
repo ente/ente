@@ -16,6 +16,7 @@ class SpaceApp : Application() {
     val model by lazy { SpaceModel(savedWidget(), ::saveWidget) }
     val pictures by lazy { Pictures(model) }
     private val widget by lazy { WidgetSync(this, pictures) }
+    internal val push by lazy { SpacePushController(this, createPushTransport()) }
     val account by lazy { SpaceAccount(this, server, model, pictures, widget) }
     private val preferences by lazy { getSharedPreferences("widget", MODE_PRIVATE) }
     internal val hasWidgetFriends

@@ -63,7 +63,7 @@ public struct AuthenticationPage: View {
     private let authentication: Authentication
     @Environment(\.entePalette) private var palette
     @State private var resendInSeconds = 0
-    @FocusState private var passwordFocused: Bool
+    @State private var passwordFocusRequest = 0
     private let onBack: () -> Void
     private let onClose: () -> Void
 
@@ -129,7 +129,7 @@ public struct AuthenticationPage: View {
             .submitLabel(authentication.mode == .login ? .next : .go)
             .onSubmit {
                 if authentication.mode == .login && !authentication.canSubmit {
-                    passwordFocused = true
+                    passwordFocusRequest += 1
                 } else {
                     authentication.submit()
                 }
@@ -142,9 +142,9 @@ public struct AuthenticationPage: View {
                     placeholder: FlowStrings.enterYourPasswordHint,
                     message: state.passwordError,
                     state: state.passwordError == nil ? .normal : .error,
+                    focusTrigger: passwordFocusRequest,
                     onSubmit: authentication.submit
                 )
-                .focused($passwordFocused)
             } else {
                 SignupConsent(
                     agreed: Binding(

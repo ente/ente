@@ -4,6 +4,8 @@ import android.content.Context.MODE_PRIVATE
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.unit.IntSize
 import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.AccountSnapshot
 import io.ente.accounts.bindings.AuthenticationException
@@ -18,6 +20,7 @@ import io.ente.space.bindings.SpaceLogin
 import io.ente.space.bindings.spaceRemove
 import io.ente.space.bindings.spaceRestore
 import io.ente.space.bindings.spaceSignIn
+import io.ente.space.ui.clearEmojiPickerState
 import io.ente.space.ui.videoFolder
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -33,7 +36,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val ClientPackage = "io.ente.space"
+private const val ClientPackage = "com.ente.space"
 private const val PasskeyRedirect = "entespace://passkey"
 private const val UnsavedRecoveryKey = "unsavedRecoveryKey"
 
@@ -70,6 +73,9 @@ internal constructor(
     private val pictures: Pictures,
     private val widget: WidgetSync,
 ) {
+    internal val push: SpacePushController
+        get() = app.push
+
     private val accounts = LoginStore(app, ClientPackage, BuildConfig.VERSION_NAME, PasskeyRedirect)
     private val root = File(app.noBackupFilesDir, "space").path
     private val preferences = app.getSharedPreferences("account", MODE_PRIVATE)
@@ -110,6 +116,7 @@ internal constructor(
             saved = current
             when {
                 current == null -> {
+                    app.push.retryPendingLogoutCleanup()
                     stage = Stage.Welcome
                     leaveHome()
                 }
@@ -198,11 +205,14 @@ internal constructor(
 
     fun logOut() {
         if (saved == null) return
+        val previous = login
         stage = Stage.Starting
         scope.coroutineContext.cancelChildren()
-        forgetSpace()
+        forgetSpace(close = false)
+        app.push.onSignOut(previous)
         leaveHome()
         model.saveWidget(emptySet())
+        clearEmojiPickerState(app)
         step {
             for (item in accounts.snapshot().logins) {
                 withContext(Dispatchers.IO) { spaceRemove(item.id, root) }
@@ -289,19 +299,45 @@ internal constructor(
         val home = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         this.home = home
         model.attach(this, login(), home)
+        val currentLogin = login
+        val currentSaved = saved
+        val currentSpace = space
+        if (currentLogin != null && currentSaved != null && currentSpace != null) {
+            app.push.attach(currentLogin, currentSaved.id, currentSpace.id)
+            app.push.setForegroundHandler { model.refreshForPush(it) }
+        }
         app.videoFolder.deleteRecursively()
         app.clipFolder.deleteRecursively()
         WidgetRefresh.keep(app)
     }
 
+    internal fun syncPushContacts(friends: List<io.ente.space.bindings.Friend>) {
+        val loginId = saved?.id ?: return
+        val contacts = friends.map { friend ->
+            PushContact(
+                id = friend.person.id,
+                name = friend.person.name,
+                picture = friend.person.picture,
+            )
+        }
+        app.push.syncContacts(loginId, contacts) { pictureId ->
+            withContext(Dispatchers.Main) {
+                pictures.load(pictureId, IntSize(128, 128))?.asAndroidBitmap()
+            }
+        }
+    }
+
     private fun askToSignInAgain() {
         if (saved == null) return
-        forgetSpace()
+        val previous = login
+        forgetSpace(close = false)
+        app.push.onSignOut(previous)
         stage = Stage.SignInAgain
         leaveHome()
     }
 
     private fun leaveHome() {
+        app.push.setForegroundHandler(null)
         home?.cancel()
         home = null
         following = null
@@ -323,8 +359,8 @@ internal constructor(
 
     private fun login() = login ?: throw CancellationException()
 
-    private fun forgetSpace() {
-        login?.let { scope.launch(Dispatchers.IO) { it.close() } }
+    private fun forgetSpace(close: Boolean = true) {
+        if (close) login?.let { scope.launch(Dispatchers.IO) { it.close() } }
         login = null
         space = null
     }

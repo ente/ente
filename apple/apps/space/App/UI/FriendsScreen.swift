@@ -62,16 +62,7 @@ struct FriendsScreen: View {
     }
 
     private var header: some View {
-        HStack(spacing: Gap.md) {
-            VStack(alignment: .leading, spacing: Gap.xs) {
-                Text(Strings.friends).font(.spaceHero).foregroundStyle(Ink.paper)
-                if !people.isEmpty {
-                    Text(summary).font(.spaceWhisper).foregroundStyle(Ink.dust)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+        ScreenHeader(title: Strings.friends, whisper: people.isEmpty ? nil : summary) {
             Button {
                 Haptics.tap()
                 ui.adding = true
@@ -81,7 +72,7 @@ struct FriendsScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Strings.addAFriend)
         }
-        .padding(.bottom, Gap.sm)
+        .padding(.bottom, Gap.xs)
     }
 
     private func requestCard(_ request: FriendRequest) -> some View {

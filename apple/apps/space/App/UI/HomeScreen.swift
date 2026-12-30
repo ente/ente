@@ -76,7 +76,7 @@ struct HomeScreen: View {
                 footer
             }
             .padding(.horizontal, SpaceMetrics.margin)
-            .padding(.top, Gap.xs)
+            .padding(.top, Gap.sm)
             .padding(.bottom, SpaceMetrics.barClearance)
         }
         .scrollIndicators(.hidden)
@@ -101,24 +101,12 @@ struct HomeScreen: View {
     }
 
     private var header: some View {
-        HStack(spacing: Gap.md) {
-            VStack(alignment: .leading, spacing: Gap.hair) {
-                Text(verbatim: "Space")
-                    .font(.spaceHero)
-                    .foregroundStyle(Ink.paper)
-                    .accessibilityAddTraits(.isHeader)
-                Text(whisper ?? " ")
-                    .font(.spaceWhisper)
-                    .foregroundStyle(Ink.dust)
-                    .opacity(whisper == nil ? 0 : 1)
-                    .accessibilityHidden(whisper == nil)
-            }
-            Spacer(minLength: 0)
+        ScreenHeader(title: "Space", whisper: whisper) {
             Button {
                 Haptics.tap()
                 ui.showsYou = true
             } label: {
-                Face(person: model.me, size: 42)
+                Face(person: model.me, size: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Strings.you)
@@ -156,7 +144,7 @@ struct HomeScreen: View {
             }
         }
         .padding(.horizontal, -SpaceMetrics.margin)
-        .contentMargins(.horizontal, SpaceMetrics.margin, for: .scrollContent)
+        .contentMargins(.horizontal, SpaceMetrics.margin - Gap.sm, for: .scrollContent)
     }
 
     @ViewBuilder private var footer: some View {

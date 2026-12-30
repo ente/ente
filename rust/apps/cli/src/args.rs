@@ -1885,6 +1885,7 @@ Example:
         about = "Delete an account and schedule its data cleanup",
         after_long_help = "Deletes the account registered to the supplied email when the server processes the request.
 Reports the deleted account's ID and whether the server cancelled the subscription.
+With --json, returns user (id and email), cleanupScheduled and subscriptionCancelled.
 Requires a login less than ten minutes old."
     )]
     Delete {
@@ -1896,12 +1897,14 @@ Requires a login less than ten minutes old."
     #[command(
         about = "Disable authenticator-code two-factor authentication",
         after_long_help = "Does not change passkeys.
+With --json, returns user (id, email and createdAt) and totpEnabled set to false.
 Requires a login less than ten minutes old."
     )]
     DisableTotp(AdminTarget),
     #[command(
         about = "Remove all of a user's passkeys",
         after_long_help = "Does not change authenticator-code two-factor authentication.
+With --json, returns user (id, email and createdAt).
 Requires a login less than ten minutes old."
     )]
     RemovePasskeys(AdminTarget),
@@ -1947,7 +1950,8 @@ pub enum AdminEmailCommand {
     #[command(
         about = "Send a fixed test message through the server",
         after_long_help = "Reports request acceptance, not delivery. An unconfigured server may accept without sending.
-The server's SMTP configuration can override the supplied sender."
+The server's SMTP configuration can override the supplied sender.
+With --json, returns {\"to\": \"...\", \"accepted\": true}."
     )]
     Test {
         #[arg(long, help = "Recipient email")]

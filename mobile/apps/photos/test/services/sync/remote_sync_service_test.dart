@@ -111,6 +111,27 @@ void main() {
     expect(events.last.status, SyncStatus.paused);
   });
 
+  test('share approval pulls again after an in-flight sync', () async {
+    final started = Completer<void>();
+    final pending = Completer<void>();
+    var pulls = 0;
+    collections.onSync = () async {
+      if (++pulls == 1) {
+        started.complete();
+        await pending.future;
+      }
+      throw Exception('remote failure');
+    };
+
+    final first = remote.sync();
+    await started.future;
+    final approval = remote.syncAfterShareAcceptance();
+    pending.complete();
+    await first;
+    await approval;
+    expect(pulls, 2);
+  });
+
   test('a non-fatal remote error still lets both callers continue', () async {
     collections.onSync = () async => throw Exception('remote failure');
     final owner = remote.sync();

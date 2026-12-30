@@ -527,9 +527,12 @@ test("performs every selection action on shuffled batches of photos", async ({
                       : undefined;
             if (destination) {
                 await page.setViewportSize(desktop);
-                await navigation
-                    .getByRole("button", { name: destination, exact: true })
-                    .click();
+                const destinationAlbum = navigation.getByRole("button", {
+                    name: destination,
+                    exact: true,
+                });
+                await expect(destinationAlbum.locator("img")).toBeVisible();
+                await destinationAlbum.click();
                 await expectAlbumSize(page, batchSize);
                 await navigation
                     .getByRole("button", { name: albumName, exact: true })

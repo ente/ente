@@ -19,17 +19,13 @@ class ChangeLogStrings {
     "en": ChangeLogStrings(
       entries: [
         ChangeLogEntryStrings(
-          title: "Copy text from images and PDFs",
-          description: "Press and hold a word to select and copy text.",
-        ),
-        ChangeLogEntryStrings(
-          title: "Find items more easily",
+          title: "Sort items by name",
           description:
-              "Search now looks through your notes, usernames, locations, and contact details.",
+              "Choose A–Z or Z–A. Locker remembers your choice for each collection.",
         ),
         ChangeLogEntryStrings(
-          title: "Now in Catalan",
-          description: "You can now use Locker in Catalan.",
+          title: "Now in Brazilian Portuguese",
+          description: "You can now use Locker in Brazilian Portuguese.",
         ),
       ],
     ),

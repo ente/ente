@@ -40,12 +40,19 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.ente.space"
+        applicationId = "com.ente.space"
         minSdk = 26
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = "0.1.0"
         ndk.abiFilters += abi
+    }
+
+    flavorDimensions += "distribution"
+
+    productFlavors {
+        create("play") { dimension = "distribution" }
+        create("foss") { dimension = "distribution" }
     }
 
     buildTypes {
@@ -94,6 +101,7 @@ tasks
 dependencies {
     implementation(project(":accounts"))
     implementation(project(":accounts-runtime"))
+    implementation(project(":keychain"))
     implementation(project(":widgets"))
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.compose.animation:animation")
@@ -101,7 +109,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui")
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
+    implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.media3:media3-transformer:1.10.1")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    "playImplementation"("com.google.firebase:firebase-messaging:24.1.1")
 }

@@ -31,3 +31,12 @@ func (h *PushHandler) AddToken(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{})
 }
+
+func (h *PushHandler) RemoveToken(c *gin.Context) {
+	sessionHash := auth.HashToken(auth.GetToken(c))
+	if err := h.PushController.RemoveTokenForSession(auth.GetUserID(c.Request.Header), sessionHash[:]); err != nil {
+		handler.Error(c, stacktrace.Propagate(err, ""))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
+}

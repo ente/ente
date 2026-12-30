@@ -145,6 +145,27 @@ struct PersonName: View {
     }
 }
 
+struct ScreenHeader<Trailing: View>: View {
+    let title: String
+    let whisper: String?
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Gap.hair) {
+            HStack(spacing: Gap.md) {
+                Text(title).font(.spaceHero).foregroundStyle(Ink.paper)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                trailing
+            }
+            Text(whisper ?? " ")
+                .font(.spaceWhisper).foregroundStyle(Ink.dust)
+                .opacity(whisper == nil ? 0 : 1)
+                .accessibilityHidden(whisper == nil)
+        }
+    }
+}
+
 struct GlassIcon: View {
     let symbol: String
     var size: CGFloat = 44
@@ -328,7 +349,7 @@ struct LikeMark: View {
                 Text(post.likes, format: .number).foregroundStyle(Ink.dust)
             }
             .font(.spaceLabel)
-            .frame(minHeight: 44)
+            .frame(minHeight: 44, alignment: .top)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Strings.likesCount(Int(post.likes)))
         } else {
@@ -340,7 +361,7 @@ struct LikeMark: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(post.liked ? Ink.ember : Ink.paper)
                     .symbolEffect(.bounce, value: post.liked)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .topTrailing)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

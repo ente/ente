@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:ente_frb/session.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:photos/models/api/collection/user.dart';
+import 'package:photos/services/collections_service.dart';
+import 'package:photos/src/rust/api/share_api.dart';
 import 'package:photos/src/rust/frb_generated.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/accounts.dart';
 import 'package:photos/src/rust/third_party/ente_frb_lib/collections.dart';
@@ -15,10 +18,78 @@ import 'rust_test_helpers.dart';
 void main() {
   final library = Platform.environment['ENTE_PHOTOS_FRB_LIBRARY'] ?? '';
 
+  if (library.isNotEmpty) {
+    setUpAll(
+      () => EntePhotosRust.init(externalLibrary: ExternalLibrary.open(library)),
+    );
+  }
+
+  test(
+    'responds to one album and only sends the preference on approval',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final session = openTestSession(server.port);
+      addTearDown(session.dispose);
+      var status = HttpStatus.ok;
+      late String path;
+      late Object? body;
+      server.listen((request) async {
+        expect(request.method, 'POST');
+        path = request.uri.path;
+        body = jsonDecode(await utf8.decodeStream(request));
+        request.response.statusCode = status;
+        await request.response.close();
+      });
+
+      final service = CollectionsService.instance;
+      final original = service.shareRequestSession;
+      service.shareRequestSession = () => session;
+      addTearDown(() => service.shareRequestSession = original);
+      final invitation = (
+        inviter: User(id: 2, email: 'ivy@example.com'),
+        collectionID: 10,
+        albumName: 'Camping',
+      );
+      const album = {
+        'inviterUserID': 2,
+        'collectionIDs': [10],
+      };
+      for (final future in [false, true]) {
+        await service.respondToCollectionShareRequest(
+          invitation,
+          accept: true,
+          autoAcceptFuture: future,
+        );
+        expect(path, '/collections/share-requests/accept');
+        expect(body, {...album, 'autoAcceptFuture': future});
+      }
+      await service.respondToCollectionShareRequest(
+        invitation,
+        accept: false,
+        autoAcceptFuture: true,
+      );
+      expect(path, '/collections/share-requests/decline');
+      expect(body, album);
+
+      status = HttpStatus.forbidden;
+      await expectLater(
+        service.respondToCollectionShareRequest(
+          invitation,
+          accept: false,
+          autoAcceptFuture: false,
+        ),
+        throwsA(isA<SessionError>()),
+      );
+    },
+    skip: library.isEmpty
+        ? 'Set ENTE_PHOTOS_FRB_LIBRARY to run against Rust'
+        : false,
+  );
+
   test(
     'opens, checks and seals album keys through the generated Dart bindings',
     () async {
-      await EntePhotosRust.init(externalLibrary: ExternalLibrary.open(library));
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       server.listen((request) async {
@@ -87,6 +158,36 @@ void main() {
       );
       expect(sealed.pqEncryptedKey, isNull);
       expect(open(session, 2, sealed), collectionKey);
+      final service = CollectionsService.instance;
+      final original = service.shareRequestSession;
+      var sessionLookups = 0;
+      service.shareRequestSession = () {
+        sessionLookups++;
+        return session;
+      };
+      addTearDown(() => service.shareRequestSession = original);
+      expect(service.decryptPendingShares(const []), isEmpty);
+      final invitation = service.decryptPendingShares([
+        <String, dynamic>{},
+        {
+          'id': 9,
+          'type': 'album',
+          'owner': {'id': 2, 'email': 'owner@example.org'},
+          'invitedBy': {'id': 3, 'email': 'admin@example.org'},
+          'updationTime': 60,
+          'encryptedName': encryptedName,
+          'nameDecryptionNonce': nameDecryptionNonce,
+          'encryptedKey': sealed.encryptedKey,
+        },
+      ]).single;
+      expect(sessionLookups, 1);
+      expect(invitation.albumName, 'Trip');
+      expect(invitation.ownerId, 2);
+      expect(invitation.inviterEmail, 'admin@example.org');
+      expect(
+        () => decryptPendingShare(session: session, shareJson: '{}'),
+        throwsA(isA<SessionError>()),
+      );
       expect(
         open(
           session,

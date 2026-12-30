@@ -6,9 +6,11 @@ Export your library to a directory:
 ente photos export "$HOME/Pictures/Ente"
 ```
 
-Progress goes to the terminal while originals download:
+Progress goes to stderr while originals download. The last line is the summary on stdout. Add `--json` to get the summary as JSON.
 
-```
+::: code-group
+
+```text [Output]
 Refreshing album metadata.
 Refreshing selected albums and Favorites.
 Maintaining 1200 selected copies.
@@ -16,7 +18,25 @@ Completed 480/1200 selected copies.
 /home/alice/Pictures/Ente: 1200/1200 album copies complete, 1200 exported, 0 moved to Trash, 0 failures (0 conflicts).
 ```
 
-An album copy is a photo placed in an album; a photo in two albums is two copies, and the summary counts copies. The command exits with status 0 when every copy is complete and 1 otherwise. Press Ctrl-C to stop; the next run continues where it left off.
+```json [--json]
+{
+    "output": "/home/alice/Pictures/Ente",
+    "complete": true,
+    "files": 1180,
+    "copies": { "expected": 1200, "completed": 1200, "pending": 0 },
+    "changes": {
+        "exported": 1200,
+        "metadataUpdated": 0,
+        "renamed": 0,
+        "movedToTrash": 0
+    },
+    "failures": { "total": 0, "conflicts": 0 }
+}
+```
+
+:::
+
+An album copy is a photo placed in an album; a photo in two albums is two copies, and the summary counts copies. The command exits with status 0 when every copy is complete and 1 otherwise. Press Ctrl-C to stop; the next run continues where it left off. Learn more about the [export summary](./automation.md#export-summary).
 
 ## Choose albums
 
@@ -85,16 +105,101 @@ The flag cannot adopt an arbitrary folder of photos; the folder must contain an 
 
 ```sh
 ente photos album list
-ente photos file list --album Holidays
-ente photos file view IMG_0001.jpg
-ente photos file download 1580559962386999 --output ./IMG_0001.jpg
 ```
 
-Use `file view` to check a photo's date, location, file size and resolution in megapixels without downloading the original.
+::: code-group
 
-A file selector is a file ID or an exact name; when several files share a name, the CLI lists the candidates and you pick an ID. Download prints `Downloaded "IMG_0001.jpg" to ./IMG_0001.jpg.` and refuses to overwrite an existing file. A Live Photo downloads as a ZIP archive. Lists show 100 results and then print `Showing first 100 results; use --limit N or --all to see more.` on the terminal.
+```text [Output]
+ID   NAME      TYPE   VISIBILITY  OWNER             UPDATED
+501  Holidays  album  visible     1580559962386438  2025-06-18T08:15:00.000000Z
+```
+
+```json [--json]
+[
+    {
+        "id": "501",
+        "name": "Holidays",
+        "type": "album",
+        "visibility": "visible",
+        "ownerId": "1580559962386438",
+        "updatedAt": "2025-06-18T08:15:00.000000Z"
+    }
+]
+```
+
+:::
+
+Use an album's ID or exact name to list its files. `ente photos album view Holidays` shows just that album. In JSON, `type` is `album`, `folder`, `favorites`, `uncategorized`, `defaultHidden` or `quicklink`. Visibility can be `visible`, `archived` or `hidden`.
+
+```sh
+ente photos file list --album Holidays
+```
+
+::: code-group
+
+```text [Output]
+ID    NAME          TYPE   DATE                 SIZE     ALBUMS
+1042  IMG_0001.jpg  image  2025-06-14T10:30:00  3145796  501
+```
+
+```json [--json]
+[
+    {
+        "id": "1042",
+        "name": "IMG_0001.jpg",
+        "type": "image",
+        "ownerId": "1580559962386438",
+        "albumIds": ["501"],
+        "createdAt": "2025-06-14T09:30:00.000000Z",
+        "modifiedAt": "2025-06-14T09:30:00.000000Z",
+        "updatedAt": "2025-06-18T08:15:00.000000Z",
+        "location": { "latitude": 38.71, "longitude": -9.14 },
+        "caption": "Lisbon",
+        "hash": null,
+        "dateTime": "2025-06-14T10:30:00",
+        "offsetTime": "+01:00",
+        "durationSeconds": null,
+        "width": 4032,
+        "height": 3024,
+        "sizeBytes": 3145796,
+        "visibility": "visible"
+    }
+]
+```
+
+:::
+
+Lists show 100 results and then print `Showing first 100 results; use --limit N or --all to see more.` on the terminal. With `--json`, `album view` and `file view` each return one object from the corresponding list.
+
+Use `ente photos file view IMG_0001.jpg` to check the photo's date, location, file size and resolution in megapixels without downloading the original. In JSON, `width` and `height` are in pixels. `modifiedAt` and the metadata from `location` through `visibility` in the example can be `null`.
+
+To download the original, pass its ID or exact name. When several files share a name, the CLI lists the candidates so you can pick an ID.
+
+```sh
+ente photos file download 1042 --output ./IMG_0001.jpg
+```
+
+::: code-group
+
+```text [Output]
+Downloaded "IMG_0001.jpg" to ./IMG_0001.jpg.
+```
+
+```json [--json]
+{ "id": "1042", "output": "./IMG_0001.jpg", "bytes": 3145779 }
+```
+
+:::
+
+Download refuses to overwrite an existing file. A Live Photo downloads as a ZIP archive.
 
 ## Filter and sort files
+
+A photo's `dateTime` is the local date and time where it was taken, without a time zone. When available, `offsetTime` gives the UTC offset separately.
+
+For example, a photo taken in Tokyo at 05:30 on June 1 has a `dateTime` of `2024-06-01T05:30:00`. Its `createdAt` is `2024-05-31T20:30:00.000000Z`. Even on a computer set to UTC, `--since 2024-06-01` includes this photo.
+
+The `DATE` column, date filters and `--sort date` use `dateTime` when available. Otherwise they use `createdAt` in your computer's time zone.
 
 ```sh
 ente photos file list --type video --since 2024-01-01 --before 2025-01-01
@@ -106,7 +211,7 @@ ente photos file list --type video --min-size 500MB
 ```
 
 - `--type` takes `image`, `video` or `livephoto`; repeat it to include several types.
-- `--since` and `--before` take a date such as `2024-06-01`, a date and time such as `2024-06-01T10:00`, or an RFC 3339 timestamp with a timezone, which is read in your computer's time zone. They compare it with the file's date, shown in the `DATE` column: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone. `--since` includes the given day or time and `--before` excludes it.
+- `--since` and `--before` take a date such as `2024-06-01`, a date and time such as `2024-06-01T10:00`, or an RFC 3339 timestamp with a timezone, which is read in your computer's time zone. `--since` includes the given day or time and `--before` excludes it.
 - Use any combination of `--year`, `--month` (1 to 12) and `--day` (1 to 31) to filter by the file's date. For example, `--day 15` matches the 15th of every month.
 - `--search` finds files where every word occurs in either the name or the caption, ignoring case.
 - `--no-location` keeps files without a location.
@@ -118,16 +223,72 @@ A file must match every filter you pass. `--sort date` lists the newest files fi
 
 ```sh
 ente photos duplicates list
-ente photos duplicates remove
 ```
 
-`list` shows exact duplicate groups, their files and albums, which copy will be kept, and reclaimable space, largest first. Lists show 100 groups; use `--all` or `--limit N` to see more. `remove` lets you select groups with space and continue with enter, then shows the plan and asks for confirmation.
+::: code-group
 
-Select group IDs from the list, preview cleanup, or select all groups:
+```text [Output]
+Group 1051: 2 copies, 3145796 bytes reclaimable
+ACTION  ID    NAME          ALBUMS
+keep    1051  IMG_0003.jpg  Holidays (501)
+trash   1052  copy.jpg      Travel (502)
+```
+
+```json [--json]
+[
+    {
+        "id": "1051",
+        "sizeBytes": 3145796,
+        "reclaimableBytes": 3145796,
+        "retainedId": "1051",
+        "files": [
+            {
+                "id": "1051",
+                "name": "IMG_0003.jpg",
+                "albums": [{ "id": "501", "name": "Holidays" }]
+            },
+            {
+                "id": "1052",
+                "name": "copy.jpg",
+                "albums": [{ "id": "502", "name": "Travel" }]
+            }
+        ]
+    }
+]
+```
+
+:::
+
+`list` shows the groups that would free the most space first. `sizeBytes` is the stored size of one copy. `reclaimableBytes` is the space the extra copies take up. Lists show 100 groups. Use `--all` or `--limit N` to see more.
+
+Run `ente photos duplicates remove` to select groups with space and continue with enter. The CLI shows the plan and asks for confirmation. To preview several groups, pass their IDs and `--dry-run`.
 
 ```sh
-ente photos duplicates remove 1580559962386999 --dry-run
-ente photos duplicates remove 1580559962386999 --yes --no-input
+ente photos duplicates remove 1051 1055 --dry-run
+```
+
+::: code-group
+
+```text [Output]
+Would move 2 extra copies from 2 duplicate groups to trash.
+```
+
+```json [--json]
+{
+    "dryRun": true,
+    "groupIds": ["1051", "1055"],
+    "retainedIds": ["1051", "1056"],
+    "trashIds": ["1052", "1055"],
+    "reclaimableBytes": 5242948
+}
+```
+
+:::
+
+`trashIds` lists planned removals in a dry run and completed removals otherwise. `reclaimableBytes` covers all selected groups. Previews and progress go to stderr.
+
+```sh
+ente photos duplicates remove 1051 --yes --no-input
 ente photos duplicates remove --all --dry-run --json
 ```
 
@@ -135,23 +296,71 @@ Group IDs are the smallest file ID in each group. Removal refreshes metadata fir
 
 Duplicates are matched by stored hashes among files you own in non-hidden albums you own. Files with any hidden album membership are excluded, even if they also belong to a visible album. The CLI keeps a copy with a caption first, then one with an edited name or date. It preserves album memberships before moving extra copies to Ente's trash. Files are not permanently deleted. If interrupted, list duplicates again before retrying.
 
-With `--json`, `list` returns an array and `remove` returns one object; see [Read as JSON](#read-as-json) for fields. Previews and progress go to stderr.
-
 ## Review uploads waiting for approval
 
 ```sh
 ente photos album pending list Holidays
-ente photos album pending approve Holidays
-ente photos album pending reject Holidays
 ```
 
-When a public link has Require approval on, files that guests add stay out of the album until the owner or an admin reviews them. `list` shows the uploads waiting in an album, newest first. Lists show 100 files; use `--all` or `--limit N` to see more. `approve` and `reject` let you select uploads with space and continue with enter, then ask for confirmation.
+::: code-group
 
-Select file IDs from the list, preview the change, or select every upload:
+```text [Output]
+ID    NAME       TYPE   UPLOADED                     SIZE     ALBUMS
+1060  guest.jpg  image  2025-06-18T15:00:00.000000Z  3145796  501
+```
+
+```json [--json]
+[
+    {
+        "id": "1060",
+        "name": "guest.jpg",
+        "type": "image",
+        "ownerId": "1580559962386438",
+        "albumIds": ["501"],
+        "createdAt": "2025-06-14T09:30:00.000000Z",
+        "modifiedAt": null,
+        "updatedAt": "2025-06-18T15:00:00.000000Z",
+        "location": null,
+        "caption": null,
+        "hash": null,
+        "dateTime": null,
+        "offsetTime": null,
+        "durationSeconds": null,
+        "width": 4032,
+        "height": 3024,
+        "sizeBytes": 3145796,
+        "visibility": "visible",
+        "uploadedAt": "2025-06-18T15:00:00.000000Z"
+    }
+]
+```
+
+:::
+
+When a public link has Require approval on, files that guests add stay out of the album until the owner or an admin reviews them. `list` shows the uploads waiting in an album, newest first. Lists show 100 files; use `--all` or `--limit N` to see more. `uploadedAt` is `null` if the upload time is unknown. `albumIds` contains just the album under review.
+
+Run `ente photos album pending approve Holidays` or `ente photos album pending reject Holidays` to select uploads with space, continue with enter and confirm. To preview a change, pass a file ID and `--dry-run`.
 
 ```sh
-ente photos album pending approve Holidays 1580559962386999 --dry-run
-ente photos album pending approve Holidays 1580559962386999 --yes --no-input
+ente photos album pending approve Holidays 1060 --dry-run
+```
+
+::: code-group
+
+```text [Output]
+Would approve 1 upload in "Holidays".
+```
+
+```json [--json]
+{ "dryRun": true, "action": "approve", "albumId": "501", "fileIds": ["1060"] }
+```
+
+:::
+
+`action` is `approve` or `reject`. `fileIds` lists the selected uploads.
+
+```sh
+ente photos album pending approve Holidays 1060 --yes --no-input
 ente photos album pending reject Holidays --all --yes --json
 ```
 
@@ -159,19 +368,60 @@ The album is an ID or exact name. Each command reads the current uploads from th
 
 Approved files join the album for everyone who can see it. Rejected files stay out of the album and move to the album owner's trash. An upload that cannot be decrypted is reported on stderr with its ID and makes `list` exit with an error after printing the rest; approve or reject it by ID. In an album you cannot review, the list is empty. See [Troubleshooting](./troubleshooting.md#pending-uploads-cannot-be-reviewed).
 
-With `--json`, `list` returns an array and `approve` and `reject` return one object; see [Read as JSON](#read-as-json) for fields.
-
 ## Find files by place
 
 ```sh
 ente photos place list
+```
+
+::: code-group
+
+```text [Output]
+CITY    COUNTRY   FILES
+Lisbon  Portugal  2
+```
+
+```json [--json]
+[
+    {
+        "name": "Lisbon",
+        "country": "Portugal",
+        "countryCode": "PT",
+        "latitude": 38.72509,
+        "longitude": -9.1498,
+        "fileCount": 2
+    }
+]
+```
+
+:::
+
+The coordinates in JSON locate the city. Use `--countries` to group by country instead.
+
+```sh
 ente photos place list --countries --album Holidays
+```
+
+::: code-group
+
+```text [Output]
+COUNTRY   CODE  FILES
+Portugal  PT    2
+```
+
+```json [--json]
+[{ "name": "Portugal", "code": "PT", "fileCount": 2 }]
+```
+
+:::
+
+```sh
 ente photos file list --place lisbon
 ente photos file list --country JP --type video
 ente photos file list --near 48.8566,2.3522 --radius 10
 ```
 
-`place list` shows the cities where your files were taken, with the number of files in each, most first. `--countries` lists countries instead. Places come from each file's location; files without one are not counted. Locations that match no city or country in the dataset are omitted from that list, so city and country totals can differ. Country filters use the groups shown by `place list --countries`, which can differ from a city's country. For example, photos in French Guiana count under France.
+`place list` shows the cities where your files were taken, with the number of files in each, most first. Places come from each file's location; files without one are not counted. Locations that match no city or country in the dataset are omitted from that list, so city and country totals can differ. Country filters use the groups shown by `place list --countries`, which can differ from a city's country. For example, photos in French Guiana count under France.
 
 `--place` keeps files taken in a city whose name contains the given text. When one of the cities `place list` shows for the same `--album` has exactly that name, only cities with that name match, so `--place nice` leaves out Venice. `--country` takes a two-letter code such as `PT`, or a full English country name, which matches only that country, so `--country niger` leaves out Nigeria; other text matches every country whose name contains it. `UK` also works for the United Kingdom, whose code is `GB`, and an unknown two-letter code is an error. Both ignore case and accent marks, and combine with the other filters. Type letters such as ł or ø as `place list` shows them: `--place wrocław` finds Wrocław, but `--place wroclaw` does not.
 
@@ -183,6 +433,22 @@ The first time you use places, the CLI downloads about 7 MB of location data fro
 
 ```sh
 ente photos people list
+```
+
+::: code-group
+
+```text [Output]
+ID        NAME          FILES  HIDDEN
+cgroup_1  Ada Lovelace  42     no
+```
+
+```json [--json]
+[{ "id": "cgroup_1", "name": "Ada Lovelace", "hidden": false, "fileCount": 42 }]
+```
+
+:::
+
+```sh
 ente photos people list --album Holidays
 ente photos file list --person "Ada Lovelace"
 ```
@@ -197,6 +463,26 @@ People need machine learning to be on for your account; turn it on in the Ente P
 
 ```sh
 ente photos discover list
+```
+
+::: code-group
+
+```text [Output]
+CATEGORY     FILES
+Screenshots  28
+Receipts     4
+```
+
+```json [--json]
+[
+    { "name": "Screenshots", "fileCount": 28 },
+    { "name": "Receipts", "fileCount": 4 }
+]
+```
+
+:::
+
+```sh
 ente photos discover list --album Holidays
 ente photos file list --discover screenshots
 ente photos file list --discover "qr codes" --since 2025-01-01
@@ -214,6 +500,50 @@ Each online run downloads the results for the files the CLI has synced. Without 
 
 ```sh
 ente photos similar list
+```
+
+::: code-group
+
+```text [Output]
+Group 1: 2 photos, similar (distance 0.0125), 6245796 bytes
+ID    NAME          DATE                 SIZE     FAVORITE
+1042  IMG_0001.jpg  2025-06-14T10:30:00  3145796  yes
+1043  IMG_0002.jpg  2025-06-14T10:30:02  3100000  no
+```
+
+```json [--json]
+[
+    {
+        "tier": "similar",
+        "distance": 0.0125,
+        "sizeBytes": 6245796,
+        "files": [
+            {
+                "id": "1042",
+                "name": "IMG_0001.jpg",
+                "createdAt": "2025-06-14T09:30:00.000000Z",
+                "dateTime": "2025-06-14T10:30:00",
+                "sizeBytes": 3145796,
+                "favorite": true
+            },
+            {
+                "id": "1043",
+                "name": "IMG_0002.jpg",
+                "createdAt": "2025-06-14T09:30:02.000000Z",
+                "dateTime": "2025-06-14T10:30:02",
+                "sizeBytes": 3100000,
+                "favorite": false
+            }
+        ]
+    }
+]
+```
+
+:::
+
+The group's `sizeBytes` totals the known file sizes. Each photo's `sizeBytes` and `dateTime` can be `null`.
+
+```sh
 ente photos similar list --album Holidays
 ente photos similar list --threshold 0.02 --sort date
 ```
@@ -226,28 +556,119 @@ Similar photos cover photos you own, not videos. As in the app, a photo in any h
 
 ## Summarize a year with Rewind
 
+Get the statistics and photo picks behind Ente Rewind, the yearly recap in Ente Photos. Without `--year`, the CLI covers the current year, or the previous year until January 17. The JSON example shortens the lists of picks, places and people.
+
 ```sh
-ente photos rewind
-ente photos rewind --year 2025 --json
+ente photos rewind --year 2025
 ```
 
-```
+::: code-group
+
+```text [Output]
 Year          2025
 Files         5210 (top 10% of Ente users)
 Color         berryBlue (31% of classified photos)
 Places        Lisbon, Porto, Amsterdam (2140 km)
+Spots         3 spots, 45 files
 Busiest day   2025-06-14 (182 files)
 Favorites     96 files
 Weekly habit  Saturday (24% of photos and videos), mostly at 11:00
 Badge         sunChaser (64)
 Scrapbook     12 picks
 Finale        12 picks
+Tour          3 stops in 3 cities and 2 countries
 People race   Ada (412), Grace (380), Alan (122)
 New faces     2 (Grace, Alan)
 ML coverage   98%
 ```
 
-`rewind` computes the statistics and photo picks behind Ente Rewind, the yearly recap in the Ente Photos app, so that you or an agent can build your own recap from them. It prints one line per chapter; `--json` returns every chapter with the IDs of its picked files, best first. Without `--year`, it covers the current year, or the previous year until January 17. The CLI does not write the story or render images; use `file download` to fetch the picked files.
+```json [--json]
+{
+    "year": 2025,
+    "mlCoveragePercent": 98,
+    "chapters": {
+        "totals": {
+            "files": 5210,
+            "topPercent": 10,
+            "fileIds": ["1042", "1043"]
+        },
+        "color": { "color": "berryBlue", "percent": 31, "fileIds": ["1043"] },
+        "places": {
+            "distanceKm": 2140,
+            "cities": [
+                {
+                    "name": "Lisbon",
+                    "country": "Portugal",
+                    "fileCount": 380,
+                    "fileIds": ["1042"]
+                }
+            ]
+        },
+        "spots": {
+            "spotCount": 3,
+            "fileCount": 45,
+            "fileIds": ["1112", "1199"]
+        },
+        "busiestDay": {
+            "date": "2025-06-14",
+            "fileCount": 182,
+            "fileIds": ["1042"]
+        },
+        "favorites": { "fileCount": 96, "fileIds": ["1042"] },
+        "weeklyHabit": {
+            "weekday": "saturday",
+            "hour": 11,
+            "percent": 24,
+            "hourFileIds": ["1045"],
+            "fileIds": ["1042"]
+        },
+        "badge": { "id": "sunChaser", "value": 64 },
+        "scrapbook": { "fileIds": ["1042", "1054"] },
+        "finale": { "fileIds": ["1042", "1076"] },
+        "tour": {
+            "cityCount": 3,
+            "countryCount": 2,
+            "stops": [
+                {
+                    "city": "Lisbon",
+                    "countryCode": "PT",
+                    "date": "2025-06-14",
+                    "fileCount": 380
+                }
+            ]
+        },
+        "peopleRace": {
+            "people": [
+                {
+                    "personId": "cgroup_1",
+                    "name": "Ada",
+                    "fileCount": 412,
+                    "monthlyCounts": [
+                        31, 56, 80, 112, 148, 213, 250, 279, 301, 350, 373, 412
+                    ],
+                    "faceIds": ["1042_41000_22000_53000_38000"],
+                    "fileIds": ["1042"]
+                }
+            ]
+        },
+        "newFaces": {
+            "count": 2,
+            "faces": [
+                {
+                    "personId": "cgroup_2",
+                    "name": "Grace",
+                    "faceIds": ["1076_41000_22000_53000_38000"],
+                    "fileIds": ["1076"]
+                }
+            ]
+        }
+    }
+}
+```
+
+:::
+
+`rewind` prints one line per chapter. With `--json`, the picks are file IDs, best first. Missing chapters are `null`. To build your own recap, use `file download` to fetch the picks. The CLI does not write the story or render images.
 
 A chapter appears only when the year has enough photos for it, as in the app:
 
@@ -260,37 +681,21 @@ A chapter appears only when the year has enough photos for it, as in the app:
 - `scrapbook` and `finale`: the best photos across the year and the best of your favorites.
 - `peopleRace` and `newFaces`: the three people in the most photos, with running totals by month, and the people you first photographed that year.
 
-Rewind covers files you own, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived. Once Rewind has synced your people, picks also leave out photos of people you hide from memories in Ente Photos.
+Rewind covers files you own, using the same [file date](#filter-and-sort-files) as `file list`. `totals` counts every file, but picks come only from photos and videos that are neither hidden nor archived. Once Rewind has synced your people, picks also leave out photos of people you hide from memories in Ente Photos.
 
 `color`, the people chapters and some badges use the machine learning results the Ente apps saved, downloaded as for Discover. `mlCoveragePercent` is the percentage of the year's photos and videos that have both face and CLIP results; `color`, `peopleRace` and the badges use whatever results exist, so they can change as the Ente apps index more files; `newFaces` also needs results for 90% of your photos and videos from earlier years. `mlCoveragePercent` is `null` when machine learning is off for your account or, offline, when this device has no machine learning data. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. If machine learning is off, Rewind leaves those chapters out, removes the people and machine learning data the CLI synced, and reports the rest. If the people cannot be refreshed, Rewind uses the people synced earlier and reports the result as incomplete. If the details of an album cannot be read, Rewind stops, as `similar list` does, because the album could be hidden. People chapters cover the people you named in Ente Photos; you, the person linked to your account email, are left out of them. Groups of faces you have not named, and likes on shared photos, are not included.
 
-With `--json`, `rewind` returns `year`, `mlCoveragePercent` and `chapters`. Each chapter is `null` when it does not appear:
-
-| Chapter               | Fields                                                                            |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `totals`              | `files`, `topPercent` (nullable), `fileIds`                                       |
-| `color`               | `color` (such as `berryBlue`), `percent`, `fileIds`                               |
-| `places`              | `distanceKm`, `cities` (`name`, `country`, `fileCount`, `fileIds`)                |
-| `spots`               | `spotCount`, `fileCount`, `fileIds`                                               |
-| `busiestDay`          | `date`, `fileCount`, `fileIds`                                                    |
-| `favorites`           | `fileCount`, `fileIds`                                                            |
-| `weeklyHabit`         | `weekday` (such as `monday`), `hour`, `percent`, `hourFileIds`, `fileIds`         |
-| `badge`               | `id` (such as `earlyBird`), `value` (nullable)                                    |
-| `scrapbook`, `finale` | `fileIds`                                                                         |
-| `tour`                | `cityCount`, `countryCount`, `stops` (`city`, `countryCode`, `date`, `fileCount`) |
-| `peopleRace`          | `people` (`personId`, `name`, `fileCount`, `monthlyCounts`, `faceIds`, `fileIds`) |
-| `newFaces`            | `count`, `faces` (`personId`, `name`, `faceIds`, `fileIds`)                       |
-
-Dates are `YYYY-MM-DD`. A `personId` is an `id` from `people list`, and a face ID starts with the ID of the file the face is in. `color.percent` is the share of the year's photos that have CLIP color scores, leaving out videos, hidden files and junk albums, whose main color is `color`.
+Dates are `YYYY-MM-DD`. A `personId` is an `id` from `people list`, and a face ID starts with the ID of the file the face is in. `totals.topPercent` and `badge.value` can be `null`. `color.percent` is the share of classified photos whose main color is `color`. It excludes videos, hidden files and junk albums.
 
 ## See today's memories
 
 ```sh
 ente photos memories list
-ente photos memories list --json
 ```
 
-```
+::: code-group
+
+```text [Output]
 On this day (5 files)
 ID        NAME          DATE
 10234571  IMG_2041.jpg  2023-12-09T18:20:31
@@ -300,15 +705,58 @@ ID        NAME          DATE
 8812301   IMG_0890.jpg  2019-12-09T09:40:13
 ```
 
+```json [--json]
+[
+    {
+        "title": "On this day",
+        "type": "onThisDay",
+        "files": [
+            {
+                "id": "10234571",
+                "name": "IMG_2041.jpg",
+                "createdAt": "2023-12-09T18:20:31.000000Z",
+                "dateTime": "2023-12-09T18:20:31"
+            },
+            {
+                "id": "10234570",
+                "name": "IMG_2040.jpg",
+                "createdAt": "2023-12-09T18:19:02.000000Z",
+                "dateTime": "2023-12-09T18:19:02"
+            },
+            {
+                "id": "8812345",
+                "name": "IMG_0912.jpg",
+                "createdAt": "2019-12-09T10:12:44.000000Z",
+                "dateTime": "2019-12-09T10:12:44"
+            },
+            {
+                "id": "8812344",
+                "name": "IMG_0911.jpg",
+                "createdAt": "2019-12-09T10:11:58.000000Z",
+                "dateTime": "2019-12-09T10:11:58"
+            },
+            {
+                "id": "8812301",
+                "name": "IMG_0890.jpg",
+                "createdAt": "2019-12-09T09:40:13.000000Z",
+                "dateTime": "2019-12-09T09:40:13"
+            }
+        ]
+    }
+]
+```
+
+:::
+
 `memories list` shows the memories the Ente Photos app would pick for the top of its home screen today, including On this day, people, trips, themes such as beaches or sunsets, and earlier weeks, months and years. Each memory lists up to 20 files. Use `file download` to fetch them. Titles are in English, worded as in the app, such as `Ada is 30!` or `Trip to Lisbon`. The list shows up to 100 memories by default. Use `--all` or `--limit N` to change how many memories are listed.
 
 The app remembers which memories it has shown you and moves on to others; the CLI keeps no such history, so its picks change once a day instead. It picks the memories the app would show at noon on the current day, so runs on the same day pick the same memories unless your library changes.
 
-Memories cover your files and the files others share with you, by the file's date as `file list` shows it: `dateTime` when recorded, otherwise `createdAt` in your computer's time zone; set `TZ` to use another zone. As in the app, hidden and archived files, files in hidden or archived albums, and screenshots are left out. On this day also leaves out any file in one of your other junk albums, such as WhatsApp or Downloads, even when the file is also in another album. If the details of an album cannot be read, `memories list` stops, as `similar list` does, because the album could be hidden.
+Memories cover your files and the files others share with you, using the same [file date](#filter-and-sort-files) as `file list`. As in the app, hidden and archived files, files in hidden or archived albums, and screenshots are left out. On this day also leaves out any file in one of your other junk albums, such as WhatsApp or Downloads, even when the file is also in another album. If the details of an album cannot be read, `memories list` stops, as `similar list` does, because the album could be hidden.
 
 People and theme memories use the machine learning results the Ente apps saved for your own files, downloaded as for Discover, and the people saved in Ente Photos; people you hide from memories are left out. If machine learning is off for your account, `memories list` leaves them out and removes the people and machine learning data the CLI synced. If an earlier online run stopped during its first machine learning sync, an offline run stops too; run it online again. An offline run also stops when this device has machine learning data but has not synced people yet, for example after only `discover list`. Once both are synced, results that have not finished downloading do not stop it; if any are for files that memories can include, the list is reported as incomplete. If the people cannot be refreshed, it uses the people synced earlier and reports the list as incomplete. Trips use the location data the CLI downloads on first use, as for `place list`, to tell homes, countries and cities apart; if it cannot be loaded, trips are approximate and named by year, and the list is reported as incomplete. Memories of faces you have not named and the app's newer memory formats, such as Then & now, are not included.
 
-With `--json`, `memories list` returns an array of memories, each with `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time` or `yearsAgo`) and `files` (`id`, `name`, `createdAt`; nullable `dateTime`).
+In JSON, a memory's `type` is `onThisDay`, `people`, `trip`, `theme`, `time` or `yearsAgo`. A file's `dateTime` can be `null`.
 
 ## Export machine learning data
 
@@ -357,17 +805,39 @@ Like Discover, `ml export` uses the machine learning results the Ente apps saved
 ente photos usage
 ```
 
-```
+::: code-group
+
+```text [Output]
 Email   alice@example.com
 Total   20 GB
-Used    3.61 GB
-Free    16.39 GB
+Used    3 GB
+Free    17 GB
 Plan    10 GB
 Status  active
 Bonus   10 GB
 Files   339
 Family  none
 ```
+
+```json [--json]
+{
+    "email": "alice@example.com",
+    "storageLimit": 21474836480,
+    "userStorage": 3221225472,
+    "userAvailableStorage": 18253611008,
+    "planStorage": 10737418240,
+    "planActive": true,
+    "planExpiresAt": "2027-08-10T07:35:44.746699Z",
+    "bonusStorage": 10737418240,
+    "userFileCount": 339,
+    "family": null,
+    "usedStorage": 3221225472,
+    "remainingStorage": 18253611008,
+    "userStorageLimit": null
+}
+```
+
+:::
 
 `Total` is the plan plus bonuses such as referrals, `Used` and `Files` are what Photos holds, and `Status` says whether the plan is active or expired. In a family the plan and total are the family admin's, and `Family` lists its members, followed by the shared totals and your own limit when the admin has set one.
 
@@ -378,30 +848,6 @@ With `--json`, storage values are in bytes. `usedStorage`, `storageLimit` and `r
 `userAvailableStorage` is how much you can still use. For example, if the family has 40 GB left and you've used 3 GB of your 5 GB limit, `remainingStorage` is 40 GB and `userAvailableStorage` is 2 GB.
 
 `userStorageLimit` is null without a cap, `userFileCount` is null when unknown and `family` is null outside a family. `family.members` has the same fields as `members` in [`account family view`](./accounts.md#share-your-plan-with-a-family).
-
-## Read as JSON
-
-Lists return arrays and `view` returns one object. IDs are strings; timestamps are RFC 3339 strings in UTC. `dateTime` is the exception: it is on the photo's own clock and has no timezone.
-
-| Command                                         | Fields                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `album list`, `album view`                      | `id`, `name`, `type` (`album`, `folder`, `favorites`, `uncategorized`, `defaultHidden`, `quicklink`), `visibility` (`visible`, `archived`, `hidden`), `ownerId`, `updatedAt`                                                                                                                              |
-| `file list`, `file view`                        | `id`, `name`, `type` (`image`, `video`, `livephoto`), `ownerId`, `albumIds`, `createdAt`, `updatedAt`; nullable `modifiedAt`, `location` (`latitude`, `longitude`), `caption`, `hash`, `dateTime`, `offsetTime`, `visibility`, `durationSeconds`, `width`, `height` (pixels), `sizeBytes`                 |
-| `file download`                                 | `id`, `output`, `bytes`                                                                                                                                                                                                                                                                                   |
-| `duplicates list`                               | `id`, `sizeBytes`, `reclaimableBytes`, `retainedId`, `files` (`id`, `name`, `albums`: `id`, `name`). `sizeBytes` is the stored encrypted size of one copy; `reclaimableBytes` is the total for the extra copies in that group.                                                                            |
-| `duplicates remove`                             | `dryRun`, `groupIds`, `retainedIds`, `trashIds`, `reclaimableBytes` (total across selected groups). IDs are strings and byte counts are integers; `trashIds` contains planned removals in a dry run and completed removals otherwise.                                                                     |
-| `album pending list`                            | The fields of `file list` and nullable `uploadedAt`; `albumIds` contains the album being reviewed.                                                                                                                                                                                                        |
-| `album pending approve`, `album pending reject` | `dryRun`, `action` (`approve` or `reject`), `albumId`, `fileIds`. `fileIds` contains the selected uploads.                                                                                                                                                                                                |
-| `place list`                                    | `name`, `country`, `countryCode`, `latitude` and `longitude` (the city's position), `fileCount`                                                                                                                                                                                                           |
-| `place list --countries`                        | `name`, `code`, `fileCount`                                                                                                                                                                                                                                                                               |
-| `people list`                                   | `id`, `name`, `hidden` (boolean), `fileCount`                                                                                                                                                                                                                                                             |
-| `discover list`                                 | `name`, `fileCount`                                                                                                                                                                                                                                                                                       |
-| `similar list`                                  | `tier` (`close`, `similar`, `related`), `distance`, `sizeBytes`, `files` (`id`, `name`, `createdAt`, `favorite`; nullable `dateTime`, `sizeBytes`). `distance` is the largest distance between the photo the group was formed around and the others; `sizeBytes` is the total for the files in the group. |
-| `rewind`                                        | `year`, `mlCoveragePercent` (nullable), `chapters`; see [Summarize a year with Rewind](#summarize-a-year-with-rewind)                                                                                                                                                                                     |
-| `memories list`                                 | `title`, `type` (`onThisDay`, `people`, `trip`, `theme`, `time`, `yearsAgo`), `files` (`id`, `name`, `createdAt`; nullable `dateTime`)                                                                                                                                                                    |
-| `ml export`                                     | JSON Lines on stdout; see [Export machine learning data](#export-machine-learning-data)                                                                                                                                                                                                                   |
-| `usage`                                         | `email`, `planExpiresAt`, `planActive`, `planStorage`, `bonusStorage`, `usedStorage`, `storageLimit`, `remainingStorage`, `userStorage`, `userAvailableStorage`, nullable `userStorageLimit`, `userFileCount` and `family` (see [Check storage and file count](#check-storage-and-file-count))            |
-| `export`                                        | See [Automation](./automation.md#export-summary)                                                                                                                                                                                                                                                          |
 
 ## Read offline
 

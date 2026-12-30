@@ -15,6 +15,7 @@ public struct PasswordField: View {
     private let contentType: UITextContentType
     private let returnKeyType: UIReturnKeyType
     private let autofocus: Bool
+    private let focusTrigger: Int
     private let onSubmit: () -> Void
 
     public init(
@@ -27,6 +28,7 @@ public struct PasswordField: View {
         contentType: UITextContentType = .password,
         returnKeyType: UIReturnKeyType = .done,
         autofocus: Bool = false,
+        focusTrigger: Int = 0,
         onSubmit: @escaping () -> Void = {}
     ) {
         self.label = label
@@ -38,6 +40,7 @@ public struct PasswordField: View {
         self.contentType = contentType
         self.returnKeyType = returnKeyType
         self.autofocus = autofocus
+        self.focusTrigger = focusTrigger
         self.onSubmit = onSubmit
     }
 
@@ -65,6 +68,9 @@ public struct PasswordField: View {
         }
         .task(id: enabled) {
             if !enabled { focus = .idle } else if autofocus { focus = .requested }
+        }
+        .task(id: focusTrigger) {
+            if focusTrigger > 0 && enabled && focus == .idle { focus = .requested }
         }
     }
 }
@@ -137,6 +143,7 @@ private struct PasswordEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: PasswordEditor
         init(_ parent: PasswordEditor) { self.parent = parent }
@@ -145,11 +152,25 @@ private struct PasswordEditor: UIViewRepresentable {
             let value = field.text ?? ""
             if parent.text != value { parent.text = value }
         }
-        func textFieldDidBeginEditing(_ field: UITextField) { parent.focus = .editing }
-        func textFieldDidEndEditing(_ field: UITextField) { parent.focus = .idle }
+        func textFieldDidBeginEditing(_ field: UITextField) {
+            syncFocus(of: field)
+        }
+        func textFieldDidEndEditing(_ field: UITextField) {
+            changed(field)
+            syncFocus(of: field)
+        }
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            changed(field)
             parent.onSubmit()
             return true
+        }
+
+        private func syncFocus(of field: UITextField) {
+            Task { @MainActor [weak self, weak field] in
+                guard let self, let field else { return }
+                let actual: PasswordFocus = field.isFirstResponder ? .editing : .idle
+                if self.parent.focus != actual { self.parent.focus = actual }
+            }
         }
     }
 }

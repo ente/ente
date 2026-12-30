@@ -1,7 +1,11 @@
+import "dart:ffi";
+import "dart:isolate";
+
 import "package:flutter/foundation.dart";
 import "package:path/path.dart";
 import "package:path_provider/path_provider.dart";
 import "package:sqlite_async/sqlite3_common.dart";
+import "package:sqlite_async/sqlite3_open.dart";
 import "package:sqlite_async/sqlite_async.dart";
 
 class DatabaseDowngradeError extends Error {
@@ -11,6 +15,65 @@ class DatabaseDowngradeError extends Error {
 
   @override
   String toString() => message;
+}
+
+class _OwnedSqliteOpenFactory extends DefaultSqliteOpenFactory {
+  const _OwnedSqliteOpenFactory({
+    required super.path,
+    required this.ownerControlPort,
+  });
+
+  final SendPort ownerControlPort;
+
+  @override
+  CommonDatabase openDB(SqliteOpenOptions options) {
+    final database = super.openDB(options);
+    final ownerExit = ReceivePort();
+    ownerExit.listen((_) {
+      try {
+        _closeInTurn(database);
+      } finally {
+        Isolate.exit();
+      }
+    });
+    Isolate(ownerControlPort).addOnExitListener(ownerExit.sendPort);
+    return database;
+  }
+}
+
+void _closeInTurn(CommonDatabase database) {
+  const staticApp1Mutex = 8;
+  final sqlite = open.openSqlite();
+  final mutex = sqlite
+      .lookupFunction<Pointer<Void> Function(Int), Pointer<Void> Function(int)>(
+        "sqlite3_mutex_alloc",
+      )(staticApp1Mutex);
+  final enter = sqlite
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >("sqlite3_mutex_enter");
+  final leave = sqlite
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >("sqlite3_mutex_leave");
+  enter(mutex);
+  try {
+    database.dispose();
+  } finally {
+    leave(mutex);
+  }
+}
+
+SqliteDatabase openOwnedDatabase(String path, {required int maxReaders}) {
+  return SqliteDatabase.withFactory(
+    _OwnedSqliteOpenFactory(
+      path: path,
+      ownerControlPort: Isolate.current.controlPort,
+    ),
+    maxReaders: maxReaders,
+  );
 }
 
 mixin SqlDbBase {
@@ -53,7 +116,7 @@ mixin SqlDbBase {
     final documentsDirectory = await getApplicationDocumentsDirectory();
     final String path = join(documentsDirectory.path, dbName);
     logPath?.call(path);
-    final database = SqliteDatabase(path: path, maxReaders: maxReaders);
+    final database = openOwnedDatabase(path, maxReaders: maxReaders);
     try {
       await migrate(database, migrationScripts);
       return database;

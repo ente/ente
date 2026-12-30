@@ -159,12 +159,17 @@ impl AccountSpaceCtx {
         key: &[u8],
         page: CommentPageResponse,
     ) -> Result<CommentPage> {
-        let authors: Vec<_> = page
+        let actors: Vec<_> = page
             .items
             .iter()
-            .filter_map(|comment| comment.author.as_ref())
+            .flat_map(|comment| {
+                comment
+                    .author
+                    .iter()
+                    .chain(comment.reactions.iter().map(|reaction| &reaction.actor))
+            })
             .collect();
-        self.reload_friend_shares_missing(viewer, &authors).await?;
+        self.reload_friend_shares_missing(viewer, &actors).await?;
         let mut items = Vec::new();
         for comment in page.items {
             let deleted = comment.cipher.is_empty() || comment.author.is_none();
@@ -743,6 +748,18 @@ mod tests {
             )
             .unwrap()
         };
+        let reaction_cipher = encrypt_contribution(
+            &post_key,
+            &DiscussionPayload {
+                kind: "reaction".into(),
+                post_id: 42,
+                comment_id: "c1".into(),
+                author_space_id: "space_owner_main".into(),
+                reply_to_id: String::new(),
+                text: "❤️".into(),
+            },
+        )
+        .unwrap();
         let page1 = server
             .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
             .match_query(Matcher::AnyOf(vec![Matcher::AllOf(vec![])]))
@@ -757,7 +774,11 @@ mod tests {
                         "cipher": comment_cipher("c1", "first"),
                         "createdAt": "2026-08-01T00:00:00Z",
                         "canDelete": true,
-                        "reactions": []
+                        "reactions": [{
+                            "actor": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                            "cipher": reaction_cipher,
+                            "isOwn": true
+                        }]
                     }],
                     "nextCursor": "page-2"
                 })
@@ -794,11 +815,189 @@ mod tests {
             .unwrap();
         assert_eq!(comments.len(), 2);
         assert_eq!(comments[0].text.as_deref(), Some("first"));
+        assert_eq!(comments[0].reactions.len(), 1);
+        assert_eq!(comments[0].reactions[0].emoji, "❤️");
+        assert_eq!(comments[0].reactions[0].actor.space_id, "space_owner_main");
+        assert!(comments[0].reactions[0].is_own);
         assert_eq!(comments[1].text.as_deref(), Some("second"));
         owned.assert_async().await;
         post_fetch.assert_async().await;
         page1.assert_async().await;
         page2.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn list_all_comments_reloads_missing_friend_share_for_reaction_actor() {
+        use crate::client::test_support::{
+            owned_space_response, test_account_ctx_with_space_root_key, test_public_key,
+        };
+        use crate::crypto::seal_with_public_key;
+        use serde_json::json;
+
+        let mut server = mockito::Server::new_async().await;
+        let root_key = generate_key();
+        let space_key = generate_key();
+        let friend_space_key = generate_key();
+        let post_key = generate_key();
+        let ctx = test_account_ctx_with_space_root_key(&server.url(), root_key.clone());
+        let empty_shares = server
+            .mock("GET", "/spaces/space_owner_main/friends/shares")
+            .expect(1)
+            .with_status(200)
+            .with_body("[]")
+            .create_async()
+            .await;
+        assert!(
+            ctx.list_decrypted_friend_shares_cached("space_owner_main")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        empty_shares.assert_async().await;
+        drop(empty_shares);
+
+        let sealed_friend_key =
+            b64::encode(&seal_with_public_key(&friend_space_key, &test_public_key(&ctx)).unwrap());
+        let reloaded_shares = server
+            .mock("GET", "/spaces/space_owner_main/friends/shares")
+            .expect(1)
+            .with_status(200)
+            .with_body(
+                json!([{
+                    "friend": "blue_heron",
+                    "spaceId": "space_friend",
+                    "spaceSlug": "blue_heron",
+                    "friendSealedSpaceKey": sealed_friend_key,
+                    "keyVersion": 1
+                }])
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let owned = server
+            .mock("GET", "/account/space")
+            .with_status(200)
+            .with_body(owned_space_response(
+                &root_key,
+                &space_key,
+                "space_owner_main",
+                "owner",
+                1,
+            ))
+            .create_async()
+            .await;
+        let post_fetch = server
+            .mock("GET", "/spaces/space_owner_main/posts/42")
+            .match_query(Matcher::UrlEncoded(
+                "viewerSpaceId".into(),
+                "space_owner_main".into(),
+            ))
+            .expect(1)
+            .with_status(200)
+            .with_body(
+                json!({
+                    "postId": 42,
+                    "spaceId": "space_owner_main",
+                    "spaceSlug": "owner",
+                    "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                    "encryptedPostKey": b64::encode(
+                        &encrypt_secretbox_payload(&space_key, &post_key).unwrap()
+                    ),
+                    "keyVersion": 1,
+                    "objects": [],
+                    "createdAt": "2026-08-01T00:00:00Z",
+                    "viewerLiked": false
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+        let comment_cipher = encrypt_contribution(
+            &post_key,
+            &DiscussionPayload {
+                kind: "comment".into(),
+                post_id: 42,
+                comment_id: "c1".into(),
+                author_space_id: "space_owner_main".into(),
+                reply_to_id: String::new(),
+                text: "hello".into(),
+            },
+        )
+        .unwrap();
+        let reaction_cipher = encrypt_contribution(
+            &post_key,
+            &DiscussionPayload {
+                kind: "reaction".into(),
+                post_id: 42,
+                comment_id: "c1".into(),
+                author_space_id: "space_friend".into(),
+                reply_to_id: String::new(),
+                text: "👍".into(),
+            },
+        )
+        .unwrap();
+        let friend_profile = b64::encode(
+            &encrypt_secretbox_payload(
+                &friend_space_key,
+                &crate::models::SpaceProfile::payload("Blue", "blue_heron"),
+            )
+            .unwrap(),
+        );
+        let page = server
+            .mock("GET", "/spaces/space_owner_main/discussions/42/comments")
+            .with_status(200)
+            .with_body(
+                json!({
+                    "items": [{
+                        "commentId": "c1",
+                        "author": { "spaceId": "space_owner_main", "spaceSlug": "owner" },
+                        "parentId": "",
+                        "replyToId": "",
+                        "cipher": comment_cipher,
+                        "createdAt": "2026-08-01T00:00:00Z",
+                        "canDelete": true,
+                        "reactions": [{
+                            "actor": {
+                                "spaceId": "space_friend",
+                                "spaceSlug": "blue_heron",
+                                "encryptedProfile": friend_profile,
+                                "keyVersion": 1
+                            },
+                            "cipher": reaction_cipher,
+                            "isOwn": false
+                        }]
+                    }],
+                    "nextCursor": ""
+                })
+                .to_string(),
+            )
+            .create_async()
+            .await;
+
+        let comments = ctx
+            .list_all_comments("space_owner_main", "space_owner_main", 42)
+            .await
+            .unwrap();
+        assert_eq!(comments.len(), 1);
+        assert_eq!(comments[0].reactions.len(), 1);
+        let reaction = &comments[0].reactions[0];
+        assert_eq!(reaction.emoji, "👍");
+        assert!(!reaction.is_own);
+        assert_eq!(
+            reaction
+                .actor
+                .profile
+                .as_ref()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .preferred_name(),
+            Some("Blue")
+        );
+        reloaded_shares.assert_async().await;
+        owned.assert_async().await;
+        post_fetch.assert_async().await;
+        page.assert_async().await;
     }
 
     #[tokio::test]

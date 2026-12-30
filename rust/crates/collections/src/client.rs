@@ -211,6 +211,144 @@ pub async fn review_pending_files_with_progress(
     Ok(())
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingShare {
+    id: i64,
+    owner: ShareUser,
+    invited_by: ShareUser,
+    #[serde(rename = "type")]
+    kind: String,
+    name: Option<String>,
+    encrypted_name: Option<String>,
+    name_decryption_nonce: Option<String>,
+    encrypted_key: Option<String>,
+    pq_encrypted_key: Option<String>,
+    pq_wrapped_encrypted_key: Option<String>,
+    #[serde(default)]
+    is_deleted: bool,
+}
+
+#[derive(Deserialize)]
+struct ShareUser {
+    id: i64,
+    email: Option<String>,
+}
+
+impl std::str::FromStr for PendingShare {
+    type Err = serde_json::Error;
+
+    fn from_str(json: &str) -> std::result::Result<Self, Self::Err> {
+        serde_json::from_str(json)
+    }
+}
+
+pub struct DecryptedPendingShare {
+    pub collection_id: i64,
+    pub album_name: String,
+    pub is_favorites: bool,
+    pub owner_id: i64,
+    pub owner_email: Option<String>,
+    pub inviter_id: i64,
+    pub inviter_email: String,
+}
+
+pub fn decrypt_pending_share(
+    session: &Session,
+    share: PendingShare,
+) -> Result<DecryptedPendingShare> {
+    let invalid = |reason| Error::InvalidCollection {
+        id: share.id,
+        reason,
+    };
+    if share.is_deleted
+        || share.id <= 0
+        || share.owner.id <= 0
+        || share.invited_by.id <= 0
+        || share.owner.id == session.user_id
+        || share.invited_by.id == session.user_id
+    {
+        return Err(invalid("invalid invitation"));
+    }
+    let inviter_email = share
+        .invited_by
+        .email
+        .filter(|email| !email.trim().is_empty())
+        .ok_or_else(|| invalid("missing inviter email"))?;
+
+    let key = open_collection_key(
+        session,
+        StoredCollectionKey {
+            collection_id: share.id,
+            owner_id: share.owner.id,
+            encrypted_key: share.encrypted_key.as_deref(),
+            pq_encrypted_key: share.pq_encrypted_key.as_deref(),
+            pq_wrapped_encrypted_key: share.pq_wrapped_encrypted_key.as_deref(),
+            ..Default::default()
+        },
+    )?;
+    let album_name = String::from_utf8(open_name_bytes(
+        share.id,
+        share.name.as_deref(),
+        share.encrypted_name.as_deref(),
+        share.name_decryption_nonce.as_deref(),
+        &key,
+    )?)
+    .map_err(|_| invalid("invalid album name"))?;
+    Ok(DecryptedPendingShare {
+        collection_id: share.id,
+        album_name,
+        is_favorites: share.kind == "favorites",
+        owner_id: share.owner.id,
+        owner_email: share.owner.email,
+        inviter_id: share.invited_by.id,
+        inviter_email,
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareDecision {
+    Accept { auto_accept_future: bool },
+    Decline,
+}
+
+pub async fn respond_to_collection_share_request(
+    session: &Session,
+    inviter_user_id: i64,
+    collection_id: i64,
+    decision: ShareDecision,
+) -> Result<()> {
+    #[derive(Serialize)]
+    struct Request {
+        #[serde(rename = "inviterUserID")]
+        inviter_user_id: i64,
+        #[serde(rename = "collectionIDs")]
+        collection_ids: [i64; 1],
+        #[serde(rename = "autoAcceptFuture", skip_serializing_if = "Option::is_none")]
+        auto_accept_future: Option<bool>,
+    }
+    let (path, auto_accept_future) = match decision {
+        ShareDecision::Accept { auto_accept_future } => (
+            "/collections/share-requests/accept",
+            Some(auto_accept_future),
+        ),
+        ShareDecision::Decline => ("/collections/share-requests/decline", None),
+    };
+    session
+        .api
+        .post(path)
+        .json(&Request {
+            inviter_user_id,
+            collection_ids: [collection_id],
+            auto_accept_future,
+        })
+        .send()
+        .await?
+        .error_for_code()
+        .await?;
+    Ok(())
+}
+
 pub struct TrashPage {
     pub entries: Vec<TrashEntry>,
     pub cursor: i64,
@@ -307,29 +445,39 @@ impl Collection {
     }
 
     pub fn open_name_bytes(&self, key: &Key) -> Result<Vec<u8>> {
-        if let Some(name) = self.name.as_ref().filter(|name| !name.is_empty()) {
-            return Ok(name.as_bytes().to_vec());
-        }
-        let encrypted = self
-            .encrypted_name
-            .as_deref()
-            .ok_or(Error::InvalidCollection {
-                id: self.id,
-                reason: "missing name",
-            })?;
-        let nonce = self
-            .name_decryption_nonce
-            .as_deref()
-            .ok_or(Error::InvalidCollection {
-                id: self.id,
-                reason: "missing name nonce",
-            })?;
-        Ok(secretbox::decrypt(
-            &b64::decode(encrypted)?,
-            &Nonce::try_from_slice(&b64::decode(nonce)?)?,
+        open_name_bytes(
+            self.id,
+            self.name.as_deref(),
+            self.encrypted_name.as_deref(),
+            self.name_decryption_nonce.as_deref(),
             key,
-        )?)
+        )
     }
+}
+
+fn open_name_bytes(
+    id: i64,
+    name: Option<&str>,
+    encrypted_name: Option<&str>,
+    nonce: Option<&str>,
+    key: &Key,
+) -> Result<Vec<u8>> {
+    if let Some(name) = name.filter(|name| !name.is_empty()) {
+        return Ok(name.as_bytes().to_vec());
+    }
+    let encrypted = encrypted_name.ok_or(Error::InvalidCollection {
+        id,
+        reason: "missing name",
+    })?;
+    let nonce = nonce.ok_or(Error::InvalidCollection {
+        id,
+        reason: "missing name nonce",
+    })?;
+    Ok(secretbox::decrypt(
+        &b64::decode(encrypted)?,
+        &Nonce::try_from_slice(&b64::decode(nonce)?)?,
+        key,
+    )?)
 }
 
 #[derive(Clone, Serialize, Deserialize)]

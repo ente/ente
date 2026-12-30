@@ -62,7 +62,7 @@ public struct ActionButton: View {
                 .padding(.vertical, inlineLink ? 4 : density == .regular ? 16 : 12)
         }
         .buttonStyle(
-            ActionStyle(variant: variant, enabled: enabled)
+            ActionStyle(variant: variant, enabled: enabled, loading: loading)
         )
         .disabled(loading)
         .accessibilityLabel(title)
@@ -73,6 +73,7 @@ private struct ActionStyle: ButtonStyle {
     @Environment(\.entePalette) private var palette
     let variant: ActionVariant
     let enabled: Bool
+    let loading: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -80,7 +81,8 @@ private struct ActionStyle: ButtonStyle {
             .modifier(
                 ActionSurface(
                     color: enabled || background == nil ? background : palette.fill,
-                    glass: enabled, tinted: variant != .secondary)
+                    glass: enabled, interactive: enabled && !loading,
+                    tinted: variant != .secondary)
             )
             .opacity(configuration.isPressed ? 0.8 : 1)
             .animation(.easeOut(duration: EnteMotion.quick), value: configuration.isPressed)
@@ -111,15 +113,22 @@ private struct ActionStyle: ButtonStyle {
 private struct ActionSurface: ViewModifier {
     let color: Color?
     let glass: Bool
+    let interactive: Bool
     let tinted: Bool
 
     func body(content: Content) -> some View {
         if let color {
             if #available(iOS 26, tvOS 26, *), glass {
-                content.glassEffect(
-                    .regular.tint(tinted ? color : nil).interactive(), in: .capsule)
+                content
+                    .glassEffect(
+                        .regular.tint(tinted ? color : nil).interactive(interactive),
+                        in: .capsule
+                    )
+                    .contentShape(Capsule())
             } else {
-                content.background(color, in: Capsule())
+                content
+                    .background(color, in: Capsule())
+                    .contentShape(Capsule())
             }
         } else {
             content.contentShape(Rectangle())

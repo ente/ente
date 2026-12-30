@@ -12,6 +12,7 @@ struct ChatScreen: View {
     @State private var leaving = false
     @State private var atTop = false
     @State private var synced = false
+    @State private var pickingEmojiMessageID: String?
     @FocusState private var focused: Bool
     @Environment(SpaceUI.self) private var ui
     @Environment(\.scenePhase) private var scenePhase
@@ -38,6 +39,9 @@ struct ChatScreen: View {
 
     private func thread(_ friend: Person) -> some View {
         let messages = model.messages(friendID)
+        let pickingMessage = pickingEmojiMessageID.flatMap { id in
+            messages.first { $0.id == id && !$0.mine }
+        }
         let readMarker = ReadMarker(
             latestIncomingID: messages.last(where: { !$0.mine })?.id,
             reactedOutgoing: messages.compactMap { message in
@@ -84,14 +88,26 @@ struct ChatScreen: View {
                         ChatBubble(
                             message: message, friendID: friendID,
                             friendName: model.spokenName(friend), model: model,
-                            love: message.mine
+                            onDoubleTap: message.mine
                                 ? nil
                                 : {
-                                    Haptics.tap()
+                                    if message.reaction == nil {
+                                        Haptics.heart()
+                                    } else {
+                                        Haptics.tap()
+                                    }
                                     withAnimation(.pop) {
                                         _ = model.toggleHeart(message.id, from: friendID)
                                     }
-                                }
+                                },
+                            onReact: message.mine
+                                ? nil
+                                : { emoji in
+                                    _ = model.reactToMessage(
+                                        message.id, from: friendID, emoji: emoji)
+                                },
+                            onMore: message.mine
+                                ? nil : { pickingEmojiMessageID = message.id }
                         )
                         .padding(.top, follows ? 0 : Gap.md)
                         .id(message.id)
@@ -168,6 +184,22 @@ struct ChatScreen: View {
             }
         }
         .keeping(.message(friendID: friendID), in: model, $draft)
+        .sheet(
+            isPresented: Binding(
+                get: { pickingMessage != nil },
+                set: { if !$0 { pickingEmojiMessageID = nil } })
+        ) {
+            if let message = pickingMessage {
+                EmojiPickerSheet(currentEmoji: message.reaction) { emoji in
+                    withAnimation(.pop) {
+                        _ = model.reactToMessage(message.id, from: friendID, emoji: emoji)
+                    }
+                }
+            }
+        }
+        .onChange(of: pickingMessage == nil) {
+            if pickingMessage == nil { pickingEmojiMessageID = nil }
+        }
     }
 
     private func composer(_ friend: Person) -> some View {
@@ -191,7 +223,9 @@ private struct ChatBubble: View {
     let friendID: String
     let friendName: String
     let model: SpaceModel
-    let love: (() -> Void)?
+    let onDoubleTap: (() -> Void)?
+    let onReact: ((String) -> Void)?
+    let onMore: (() -> Void)?
     @Environment(SpaceUI.self) private var ui
     @State private var opening = false
 
@@ -233,7 +267,7 @@ private struct ChatBubble: View {
                 }
             }
 
-            Text(message.text)
+            let bubble = Text(message.text)
                 .font(.spaceProse)
                 .foregroundStyle(Ink.paper)
                 .padding(.horizontal, Gap.lg)
@@ -242,35 +276,38 @@ private struct ChatBubble: View {
                     mine ? Ink.violet.edge : Ink.lifted,
                     in: RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
                 )
+                .contentShape(
+                    .contextMenuPreview,
+                    RoundedRectangle(cornerRadius: Corner.lg, style: .continuous)
+                )
                 .overlay(alignment: mine ? .bottomLeading : .bottomTrailing) {
                     if let reaction = message.reaction {
-                        Group {
-                            if reaction == "❤️" {
-                                Image(systemName: "heart.fill")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(Ink.ember)
-                                    .padding(Gap.xs)
-                            } else {
-                                Text(reaction)
-                                    .font(.caption)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                            }
-                        }
-                        .background(Ink.raised, in: Circle())
-                        .offset(x: mine ? -8 : 8, y: 8)
+                        ChatReactionBadge(reaction: reaction)
+                            .offset(x: mine ? -8 : 8, y: 10)
                     }
                 }
-                .onTapGesture(count: 2) { love?() }
+                .onTapGesture(count: 2) { onDoubleTap?() }
                 .accessibilityActions {
-                    if let love {
+                    if let onDoubleTap {
                         Button(
-                            message.reaction == "❤️" ? Strings.removeHeart : Strings.leaveHeart,
-                            action: love)
+                            message.reaction.map(Strings.removeReaction) ?? Strings.leaveHeart,
+                            action: onDoubleTap)
+                    }
+                    if let onMore {
+                        Button(Strings.moreReactions, action: onMore)
                     }
                 }
+            if let onReact, let onMore {
+                bubble.contextMenu {
+                    ReactionMenuContent(
+                        ownEmoji: message.reaction, onReact: onReact, onMore: onMore)
+                }
+            } else {
+                bubble
+            }
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .padding(.bottom, message.reaction == nil ? 0 : Gap.md)
         .padding(mine ? .leading : .trailing, 48)
     }
 }

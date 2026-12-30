@@ -8,7 +8,7 @@ environment:
 
 dependencies:
   cupertino_ui: 1.1.8
-  dio: 5.11.1
+  dio: 5.12.0
   ente_base:
     path: ../../packages/base
   ente_components:

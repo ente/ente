@@ -2,7 +2,7 @@ name: Space
 options:
   preGenCommand: |
     accounts=../../packages/EnteAccounts
-    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ] || [ ! -f "App/Generated/spaceFFI.h" ] || [ ! -f "App/Generated/space.swift" ]; then
+    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ] || [ ! -f "App/Generated/spaceFFI.h" ] || [ ! -f "App/Generated/space.swift" ] || [ ! -f "NotificationService/Generated/ente_notification_uniffiFFI.h" ] || [ ! -f "NotificationService/Generated/ente_notification_uniffi.swift" ]; then
       echo "error: Missing Space bindings. Run 'cargo codegen native space' from rust/." >&2
       exit 1
     fi
@@ -23,6 +23,9 @@ packages:
     path: ../../packages/EnteKeychain
   EnteWidgets:
     path: ../../packages/EnteWidgets
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    exactVersion: 12.19.0
 targetTemplates:
   Shared:
     platform: iOS
@@ -41,6 +44,7 @@ targets:
     type: application
     sources:
       - App
+      - PushShared
     dependencies:
       - target: SpaceWidget
         embed: true
@@ -52,6 +56,8 @@ targets:
         product: EnteAccountsFlow
       - package: EnteComponents
       - package: EnteKeychain
+      - package: Firebase
+        product: FirebaseMessaging
     preBuildScripts:
       - name: Build Space Rust library
         script: /bin/bash "$SRCROOT/build-rust.sh"
@@ -59,8 +65,10 @@ targets:
     entitlements:
       path: Generated/Space.entitlements
       properties:
-        com.apple.security.application-groups: [group.io.ente.space, group.io.ente.space.widgets]
-        keychain-access-groups: ["$(AppIdentifierPrefix)io.ente.space"]
+        aps-environment: development
+        com.apple.developer.usernotifications.communication: true
+        com.apple.security.application-groups: [group.com.ente.space.shared, group.com.ente.space.widgets]
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.ente.space", "$(AppIdentifierPrefix)com.ente.space.push"]
     info:
       path: Generated/Info.plist
       properties:
@@ -68,23 +76,28 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        AccountKeychainGroup: $(AppIdentifierPrefix)io.ente.space
-        AccountAppGroup: group.io.ente.space
+        AccountKeychainGroup: $(AppIdentifierPrefix)com.ente.space
+        PushKeychainGroup: $(AppIdentifierPrefix)com.ente.space.push
+        AccountAppGroup: group.com.ente.space.shared
+        NSUserActivityTypes: [INSendMessageIntent]
+        FirebaseAppDelegateProxyEnabled: false
+        FirebaseMessagingAutoInitEnabled: false
+        FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED: true
         CFBundleURLTypes:
           - CFBundleURLSchemes: [entespace]
-        BGTaskSchedulerPermittedIdentifiers: [io.ente.space.widget-refresh]
+        BGTaskSchedulerPermittedIdentifiers: [com.ente.space.widget-refresh]
         UIBackgroundModes: [fetch]
         UILaunchScreen:
           UIColorName: Canvas
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space
+        PRODUCT_BUNDLE_IDENTIFIER: com.ente.space
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/spaceFFI.modulemap'
         LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/space-rust'
-        OTHER_LDFLAGS: '$(inherited) -lspace -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
+        OTHER_LDFLAGS: '$(inherited) -lspace -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++ -ObjC'
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: $(APP_STORE_PROFILE_SPECIFIER)
@@ -95,7 +108,7 @@ targets:
     entitlements:
       path: Generated/SpaceWidget.entitlements
       properties:
-        com.apple.security.application-groups: [group.io.ente.space.widgets]
+        com.apple.security.application-groups: [group.com.ente.space.widgets]
         com.apple.developer.default-data-protection: NSFileProtectionComplete
     info:
       path: Generated/WidgetInfo.plist
@@ -107,7 +120,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.widget
+        PRODUCT_BUNDLE_IDENTIFIER: com.ente.space.widget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
       configs:
@@ -116,27 +129,41 @@ targets:
   SpaceNotificationService:
     type: app-extension
     platform: iOS
-    sources: [NotificationService]
+    sources:
+      - NotificationService
+      - PushShared
+    dependencies:
+      - package: EnteKeychain
+    preBuildScripts:
+      - name: Build Space notification Rust library
+        script: /bin/bash "$SRCROOT/build-rust.sh" notifications
+        basedOnDependencyAnalysis: false
     entitlements:
       path: Generated/SpaceNotificationService.entitlements
       properties:
-        com.apple.security.application-groups: [group.io.ente.space]
-        keychain-access-groups: ["$(AppIdentifierPrefix)io.ente.space"]
+        com.apple.security.application-groups: [group.com.ente.space.shared]
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.ente.space.push"]
     info:
       path: Generated/NotificationServiceInfo.plist
       properties:
         CFBundleDisplayName: Space Notification Service
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AccountAppGroup: group.com.ente.space.shared
+        PushKeychainGroup: $(AppIdentifierPrefix)com.ente.space.push
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.ente.space.NotificationServiceExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.ente.space.NotificationServiceExtension
         TARGETED_DEVICE_FAMILY: 1
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/NotificationService/Generated/ente_notification_uniffiFFI.modulemap'
+        LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/space-notification-rust'
+        OTHER_LDFLAGS: '$(inherited) -lente_notification_uniffi -framework Security'
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: $(NOTIFICATION_SERVICE_APP_STORE_PROFILE_SPECIFIER)

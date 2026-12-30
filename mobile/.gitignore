@@ -27,6 +27,7 @@ coverage/
 # Xcode
 DerivedData/
 xcuserdata/
+**/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Flutter iOS
 **/ios/Pods/

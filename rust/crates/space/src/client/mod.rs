@@ -10,6 +10,7 @@ mod pokes;
 mod posts;
 mod pq;
 mod profiles;
+mod push;
 mod reactions;
 mod upgrade;
 
@@ -29,6 +30,11 @@ pub use media::ensure_supported_video;
 use media::{ensure_supported_photo_bytes, ensure_supported_photo_media_type};
 pub use messages::{QuotedPostPhotos, resolve_quoted_object_key};
 pub use profiles::{ProfileAvatarChange, SavedSpaceProfile};
+pub use push::{
+    MAX_PUSH_CIPHERTEXT_BYTES, MAX_PUSH_TOKEN_BYTES, PushKeyPair, PushPlatform,
+    SPACE_NATIVE_PUSH_INFO, decrypt_space_notification, generate_push_key,
+};
+pub use reactions::is_valid_emoji;
 
 use crate::crypto::{
     ASSET_PAYLOAD_OVERHEAD_BYTES, SECRETBOX_PAYLOAD_OVERHEAD_BYTES, decrypt_secretbox_payload,

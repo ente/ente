@@ -67,9 +67,26 @@ internal object Strings {
     fun postAgo(age: String) = "$age ago"
 
     const val postComment = "Comment"
+    const val postCommentActions = "Comment actions"
     const val postCommentDelete = "Delete"
     const val postCommentDeleteFailed = "Couldn't delete the comment."
     const val postCommentFailed = "Couldn't post your comment."
+
+    fun postCommentReact(emoji: String) = "React with $emoji"
+
+    fun postCommentReactionCount(emoji: String, count: Int) =
+        if (count == 1) "$emoji, 1 reaction" else "$emoji, $count reactions"
+
+    const val moreReactions = "More reactions"
+    const val reactionFailed = "Couldn't save your reaction."
+    const val reactionUnsupported = "That emoji isn't supported yet."
+    const val postCommentReactionRemoveFailed = "Couldn't remove the reaction."
+    const val postCommentReactions = "Reactions"
+
+    fun postCommentRemoveOwnReaction(emoji: String) = "Remove $emoji reaction"
+
+    fun postCommentRemoveReaction(name: String) = "Remove $name's reaction"
+
     const val postCommentsFailed = "Couldn't load comments."
     const val postJustNow = "Just now"
     const val postMore = "More"
@@ -158,9 +175,11 @@ internal object Strings {
     const val addFriendUnknown = "No one has that username."
     const val chatGone = "This conversation is no longer available."
     const val chatHeart = "Heart"
-    const val chatHeartFailed = "Couldn't save your heart."
     const val chatHearted = "Hearted"
     const val chatLoadFailed = "Couldn't load messages."
+    const val chatReact = "React"
+
+    fun chatReacted(emoji: String) = "Reacted $emoji"
 
     fun chatPoke(name: String) = "Poke $name"
 
@@ -168,8 +187,6 @@ internal object Strings {
     const val chatRemoveBody = "You'll stop seeing each other's photos and this chat."
 
     fun chatRemoveFailed(name: String) = "Couldn't remove $name."
-
-    const val chatRemoveHeart = "Remove heart"
 
     fun chatRemoveTitle(name: String) = "Remove $name?"
 
@@ -293,4 +310,39 @@ internal object Strings {
     fun signInAgainNote(email: String) = "Sign in as $email to continue."
 
     const val commonError = "Something went wrong. Please try again."
+    const val pushTitle = "Ente Space"
+    const val pushGenericBody = "New activity"
+    const val pushSomeone = "Someone"
+    const val pushChannelMessages = "Messages and pokes"
+    const val pushChannelPosts = "Posts and comments"
+    const val pushChannelFriends = "Friend requests"
+    const val pushToggleTitle = "Notifications"
+    const val pushToggleDenied = "Turn on in Settings"
+    const val pushPostOffline = "Couldn't open this post while offline."
+
+    fun pushPostCreated(who: String) = "$who shared a new post"
+
+    fun pushPostLiked(who: String) = "$who liked your post"
+
+    fun pushCommentOnYourPost(who: String) = "$who commented on your post"
+
+    fun pushCommentOnPost(who: String) = "$who commented on a post"
+
+    fun pushCommentReply(who: String) = "$who replied to your comment"
+
+    fun pushCommentReaction(who: String) = "$who reacted to your comment"
+
+    fun pushMessageSent(who: String) = "$who sent you a message"
+
+    fun pushPostReplied(who: String) = "$who replied to your post"
+
+    fun pushMessageLiked(who: String) = "$who reacted to your message"
+
+    fun pushPokeSent(who: String) = "$who poked you"
+
+    fun pushPokePrompt(who: String) = "$who poked you. Tap to post"
+
+    fun pushFriendRequested(who: String) = "$who wants to be friends"
+
+    fun pushFriendAdded(who: String) = "$who accepted your friend request"
 }

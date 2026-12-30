@@ -21,6 +21,7 @@ import "package:photos/events/local_photos_updated_event.dart";
 import "package:photos/events/tab_changed_event.dart";
 import "package:photos/events/user_logged_out_event.dart";
 import "package:photos/models/collection/collection.dart";
+import "package:photos/models/home_tab.dart";
 import "package:photos/models/selected_albums.dart";
 import "package:photos/service_locator.dart";
 import "package:photos/services/collections_service.dart";
@@ -31,6 +32,7 @@ import "package:photos/ui/collections/collection_list_page.dart";
 import "package:photos/ui/collections/device/device_folders_vertical_grid_view.dart";
 import "package:photos/ui/collections/flex_grid_view.dart";
 import "package:photos/ui/components/empty_state_component.dart";
+import "package:photos/ui/sharing/share_components.dart";
 import "package:photos/ui/tabs/albums/albums_manage_sheet.dart";
 import "package:photos/ui/tabs/albums/empty_states/on_ente_empty_state.dart";
 import "package:photos/ui/tabs/albums/empty_states/received_empty_state.dart";
@@ -644,6 +646,38 @@ class _AlbumsTabState extends State<AlbumsTab>
     );
   }
 
+  Widget _buildShareRequestsMenuItem(StringsLocalizations strings) {
+    return ValueListenableBuilder(
+      valueListenable: CollectionsService.instance.pendingShareRequests,
+      builder: (context, requests, _) {
+        if (!flagService.shareRequests || requests.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Spacing.lg,
+            vertical: Spacing.sm,
+          ),
+          child: ShareMenuItem(
+            title: strings.shareRequestCount(count: requests.length),
+            subtitle: strings.reviewInFeed,
+            icon: HugeIcons.strokeRoundedUserAdd01,
+            showChevron: true,
+            onTap: () {
+              widget.selectedAlbums?.clearAll();
+              Bus.instance.fire(
+                TabChangedEvent(
+                  feedTabIndex,
+                  TabChangedEventSource.collectionsPage,
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildContentSliver(StringsLocalizations strings) {
     if (_hasSearchQuery) {
       return _buildGlobalSearchResultsSliver(strings);
@@ -1121,7 +1155,14 @@ class _AlbumsTabState extends State<AlbumsTab>
                         child: CustomScrollView(
                           controller: _scrollController,
                           physics: const BouncingScrollPhysics(),
-                          slivers: [_buildContentSliver(strings)],
+                          slivers: [
+                            if (_effectiveFilter == _AlbumsFilter.received &&
+                                !_isSearchActive)
+                              SliverToBoxAdapter(
+                                child: _buildShareRequestsMenuItem(strings),
+                              ),
+                            _buildContentSliver(strings),
+                          ],
                         ),
                       ),
                     );

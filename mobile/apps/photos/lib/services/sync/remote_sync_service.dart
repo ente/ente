@@ -128,6 +128,14 @@ class RemoteSyncService {
     return true;
   }
 
+  Future<void> syncAfterShareAcceptance() async {
+    final runningSync = _existingSync?.future;
+    if (runningSync != null) {
+      await runningSync;
+    }
+    await sync(silently: true);
+  }
+
   Future<bool> sync({bool silently = false}) async {
     if (!_canSync()) return true;
     final existing = _existingSync;
@@ -744,12 +752,12 @@ class RemoteSyncService {
     final int toBeUploaded = filesToBeUploaded.length + updatedFileIDs.length;
 
     if (toBeUploaded > 0) {
-      Bus.instance.fire(
-        SyncStatusUpdate(SyncStatus.preparingForUpload, total: toBeUploaded),
-      );
       await _uploader.verifyMediaLocationAccess();
       await _uploader.checkNetworkForUpload();
       await _uploader.validateUploadEligibility();
+      Bus.instance.fire(
+        SyncStatusUpdate(SyncStatus.preparingForUpload, total: toBeUploaded),
+      );
     }
     final List<Future> futures = [];
 

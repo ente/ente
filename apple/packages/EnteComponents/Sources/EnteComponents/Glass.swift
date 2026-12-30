@@ -4,8 +4,10 @@ public extension View {
     @ViewBuilder func glassCircle() -> some View {
         if #available(iOS 26, tvOS 26, *) {
             glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
         } else {
             background(.regularMaterial, in: Circle())
+                .contentShape(Circle())
         }
     }
 }
