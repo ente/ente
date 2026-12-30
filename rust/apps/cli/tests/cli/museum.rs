@@ -928,21 +928,7 @@ async fn exercise(origin: String) -> TestResult {
     )
     .await;
     let (bob_album, _) = create_album(&origin, &bob, "Bob's album", "album").await;
-    let bob_keys = &bob.key_attributes;
-    let pq_public_key = bob_keys
-        .pq_key_attributes
-        .as_ref()
-        .map(|k| k.public_key.as_str());
-    let shared_key = pq::seal(
-        key.as_bytes(),
-        &pq::Recipient::new(&bob_keys.public_key, pq_public_key)?,
-        pq::COLLECTION_KEY,
-        &pq::aad(album),
-    )?;
-    reqwest::Client::new().post(format!("{origin}/collections/share"))
-        .header("x-auth-token", b64::encode_url_safe(&alice.secrets.token)).header("x-client-package", "io.ente.photos")
-        .json(&json!({"collectionID": album, "email": bob_email, "pqEncryptedKey": shared_key.pq, "role": "VIEWER"}))
-        .send().await.unwrap().error_for_status().unwrap();
+    share_album(&origin, &alice, &bob, &bob_email, album, &key).await?;
     set_album_metadata(
         &origin,
         &bob,
@@ -1518,6 +1504,38 @@ async fn create_album(
     (response["collection"]["id"].as_i64().unwrap(), key)
 }
 
+async fn share_album(
+    origin: &str,
+    owner: &AuthenticatedAccount,
+    recipient: &AuthenticatedAccount,
+    email: &str,
+    album: i64,
+    key: &Key,
+) -> TestResult {
+    let keys = &recipient.key_attributes;
+    let pq_public_key = keys
+        .pq_key_attributes
+        .as_ref()
+        .map(|k| k.public_key.as_str());
+    let shared_key = pq::seal(
+        key.as_bytes(),
+        &pq::Recipient::new(&keys.public_key, pq_public_key)?,
+        pq::COLLECTION_KEY,
+        &pq::aad(album),
+    )?;
+    reqwest::Client::new()
+        .post(format!("{origin}/collections/share"))
+        .header("x-auth-token", b64::encode_url_safe(&owner.secrets.token))
+        .header("x-client-package", "io.ente.photos")
+        .json(&json!({
+            "collectionID": album, "email": email, "pqEncryptedKey": shared_key.pq, "role": "VIEWER"
+        }))
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(())
+}
+
 async fn upload_file(
     origin: &str,
     owner: &AuthenticatedAccount,
@@ -1659,6 +1677,9 @@ mod duplicates;
 
 #[path = "pending_museum.rs"]
 mod pending;
+
+#[path = "invitations_museum.rs"]
+mod invitations;
 
 #[path = "people_museum.rs"]
 mod people;

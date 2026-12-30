@@ -78,20 +78,10 @@ async fn collection_share_requests(museum: &Museum) -> TestResult {
                     .iter()
                     .any(|c| c.id == id && !c.is_deleted())
             );
-            let page: Value = recipient
-                .api
-                .get("/collections/v2")
-                .query(&[("includePendingShares", true)])
-                .query(recipient.pq_marker())
-                .send()
-                .await?
-                .error_for_code()
-                .await?
-                .json()
-                .await?;
-            assert_eq!(page["pendingShares"].as_array().map(Vec::len), Some(1));
-            let share = serde_json::from_value(page["pendingShares"][0].clone())?;
-            let invitation = client::decrypt_pending_share(&recipient, share)?;
+            let (_, shares) = client::diff_with_pending_shares(&recipient, cursor).await?;
+            assert_eq!(shares.unreadable, 0);
+            assert_eq!(shares.invitations.len(), 1);
+            let invitation = &shares.invitations[0];
             assert_eq!(invitation.collection_id, id);
             assert_eq!(invitation.album_name, name);
             assert_eq!(invitation.owner_id, owner.user_id);

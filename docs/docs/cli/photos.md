@@ -137,6 +137,29 @@ Duplicates are matched by stored hashes among files you own in non-hidden albums
 
 With `--json`, `list` returns an array and `remove` returns one object; see [Read as JSON](#read-as-json) for fields. Previews and progress go to stderr.
 
+## Review album invitations
+
+```sh
+ente photos album invitations list
+ente photos album invitations approve 1580559962386999
+ente photos album invitations reject 1580559962387000
+```
+
+During the internal Photos trial, only internal recipients receive invitations. `list` shows each pending album's ID, name and the email address of the person who invited you. This can be an album admin. Use `--limit N` or `--all` to change the default of 100 results.
+
+Use an ID from the list to approve or reject one invitation. Pending albums stay out of your library and exports. Approval refreshes your album list. Rejecting an invitation still lets the same person invite you again.
+
+To automatically accept future albums from that person, add `--auto-accept-future` when approving an invitation. Other invitations already waiting for your decision stay pending.
+
+```sh
+ente photos album invitations approve 1580559962386999 --auto-accept-future --dry-run
+ente photos album invitations approve 1580559962386999 --auto-accept-future --yes --no-input --json
+```
+
+Each command reads the current invitations from the server. If an invitation is gone, the command stops. Use `--dry-run` to preview a decision. To skip the confirmation prompt, pass `--yes`. With `--no-input`, supply `--yes` unless previewing.
+
+If an invitation cannot be read, `list` prints the others, reports the incomplete list on stderr and exits with an error. The unreadable invitation stays pending so you can review it on another device. See [Read as JSON](#read-as-json) for the JSON fields.
+
 ## Review uploads waiting for approval
 
 ```sh
@@ -390,6 +413,9 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 | `file download`                                 | `id`, `output`, `bytes`                                                                                                                                                                                                                                                                                   |
 | `duplicates list`                               | `id`, `sizeBytes`, `reclaimableBytes`, `retainedId`, `files` (`id`, `name`, `albums`: `id`, `name`). `sizeBytes` is the stored encrypted size of one copy; `reclaimableBytes` is the total for the extra copies in that group.                                                                            |
 | `duplicates remove`                             | `dryRun`, `groupIds`, `retainedIds`, `trashIds`, `reclaimableBytes` (total across selected groups). IDs are strings and byte counts are integers; `trashIds` contains planned removals in a dry run and completed removals otherwise.                                                                     |
+| `album invitations list`                        | `albumId`, `albumName`, `inviterId`, `inviterEmail`.                                                                                                                                                                                                                                                      |
+| `album invitations approve`                     | `dryRun`, `action` (`approve`), `albumId`, `inviterId`, `autoAcceptFuture`.                                                                                                                                                                                                                               |
+| `album invitations reject`                      | `dryRun`, `action` (`reject`), `albumId`, `inviterId`, `autoAcceptFuture` (always false).                                                                                                                                                                                                                 |
 | `album pending list`                            | The fields of `file list` and nullable `uploadedAt`; `albumIds` contains the album being reviewed.                                                                                                                                                                                                        |
 | `album pending approve`, `album pending reject` | `dryRun`, `action` (`approve` or `reject`), `albumId`, `fileIds`. `fileIds` contains the selected uploads.                                                                                                                                                                                                |
 | `place list`                                    | `name`, `country`, `countryCode`, `latitude` and `longitude` (the city's position), `fileCount`                                                                                                                                                                                                           |
@@ -405,7 +431,7 @@ Lists return arrays and `view` returns one object. IDs are strings; timestamps a
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicates list`, `place list`, `people list`, `discover list`, `similar list`, `ml export`, `rewind` and `memories list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicates list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `people list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `people list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `people list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memories list` needs the same data, synced by an earlier online `memories list` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, pending uploads and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicates list`, `place list`, `people list`, `discover list`, `similar list`, `ml export`, `rewind` and `memories list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicates list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `people list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `people list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `people list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memories list` needs the same data, synced by an earlier online `memories list` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, album invitations, pending uploads and usage need the network.
 
 ## Limits
 

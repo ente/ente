@@ -9,6 +9,7 @@ use ente_accounts::{
     family::{Family, Member, MemberStatus},
     sessions::ActiveSession,
 };
+use ente_collections::client::DecryptedPendingShare;
 use ente_location::{CityMatch, CountryGroup};
 use ente_photos::{
     collections::{Collection, Visibility},
@@ -541,6 +542,44 @@ pub fn files(
                     .map(|bytes| bytes.to_string())
                     .unwrap_or_default(),
                 file.album_ids.join(","),
+            ]
+        },
+    )
+}
+
+pub fn invitations(
+    invitations: Vec<DecryptedPendingShare>,
+    args: &ListArgs,
+    as_json: bool,
+) -> Result<()> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct InvitationView {
+        album_id: String,
+        album_name: String,
+        inviter_id: String,
+        inviter_email: String,
+    }
+
+    let views = invitations.into_iter().map(|share| {
+        Ok(InvitationView {
+            album_id: share.collection_id.to_string(),
+            album_name: share.album_name,
+            inviter_id: share.inviter_id.to_string(),
+            inviter_email: share.inviter_email,
+        })
+    });
+    list(
+        views,
+        args,
+        as_json,
+        ["ALBUM ID", "ALBUM", "INVITED BY"],
+        "No pending album invitations.",
+        |invitation| {
+            [
+                invitation.album_id,
+                escape_controls(&invitation.album_name),
+                escape_controls(&invitation.inviter_email),
             ]
         },
     )

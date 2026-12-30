@@ -1208,6 +1208,8 @@ mod files;
 
 mod duplicates;
 
+mod invitations;
+
 mod memories;
 
 mod ml_export;
