@@ -6,7 +6,7 @@ import XCTest
 @testable import PhotosLab
 
 final class BindingTests: XCTestCase {
-    func testExternalLoginStoreAndLocalGalleryStoreRoundTrip() throws {
+    func testAccountAndLocalGalleryBindings() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appending(
                 path: "photos-lab-binding-test-\(UUID().uuidString)",
@@ -88,8 +88,7 @@ final class BindingTests: XCTestCase {
             passkeyRedirect: "ente-cli://passkey",
             storage: EmptyAccountStorage()
         )
-        let selected = try selectedLoginId(store: rustStore)
-        XCTAssertNil(selected)
+        XCTAssertNil(try rustStore.snapshot().selected)
     }
 
     private final class EmptyAccountStorage: AccountStorage {

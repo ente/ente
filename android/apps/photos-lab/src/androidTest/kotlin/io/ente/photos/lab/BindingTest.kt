@@ -21,11 +21,11 @@ import org.junit.Test
 
 class BindingTest {
     @Test
-    fun testExternalLoginStoreAndLocalGalleryStoreRoundTrip() {
+    fun testAccountAndLocalGalleryBindings() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = context.applicationContext as PhotosLab
 
-        LocalGalleryRoots.selectedLoginId(app.accounts)
+        app.accounts.rustStore.snapshot()
 
         val tempDir = File(context.noBackupFilesDir, "binding-test-${UUID.randomUUID()}")
         try {

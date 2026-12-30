@@ -38,7 +38,6 @@ enum LocalGalleryRoots {
     }
 
     static func openLocalGalleryStore(baseURL: URL? = nil) throws -> RustLocalGalleryStore {
-        installAbortPanicHook()
         let dir = try ensureLocalDirectory(baseURL: baseURL)
         let dbURL = dir.appending(path: "local_gallery.db")
         return try RustLocalGalleryStore.openOrReset(path: dbURL.path)

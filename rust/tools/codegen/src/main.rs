@@ -16,20 +16,16 @@ use uniffi_bindgen::bindings::{self, GenerateOptions, TargetLanguage};
 type DynError = Box<dyn Error>;
 
 struct UniffiCrate<'a> {
-    library_name: &'a str,
     crate_name: &'a str,
     swift_module: &'a str,
-    swift_imports: &'a [&'a str],
     library_dir: PathBuf,
 }
 
 impl<'a> UniffiCrate<'a> {
     fn single(crate_name: &'a str, library_dir: PathBuf) -> Self {
         Self {
-            library_name: crate_name,
             crate_name,
             swift_module: crate_name,
-            swift_imports: &[],
             library_dir,
         }
     }
@@ -118,10 +114,8 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
         build_host_library(&library_dir)?;
 
         let accounts = UniffiCrate {
-            library_name: "accounts",
             crate_name: "accounts",
             swift_module: "EnteAccounts",
-            swift_imports: &[],
             library_dir,
         };
         let package = "apple/packages/EnteAccounts";
@@ -150,10 +144,8 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
         build_host_library(&library_dir)?;
 
         let local_media = UniffiCrate {
-            library_name: "local_media_unstable",
             crate_name: "local_media_unstable",
             swift_module: "EnteLocalMediaUnstable",
-            swift_imports: &[],
             library_dir,
         };
         let package = "apple/packages/EnteLocalMediaUnstable";
@@ -175,16 +167,11 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
     }
 
     if matches!(target, NativeTarget::All | NativeTarget::PhotosLab) {
-        let library_dir = rust_root.join("bindings/uniffi/photos-lab-unstable");
-        build_host_library(&library_dir)?;
-
-        let photos_lab = UniffiCrate {
-            library_name: "photos_lab_unstable",
-            crate_name: "photos_lab_unstable",
-            swift_module: "photos_lab_unstable",
-            swift_imports: &["EnteAccounts"],
-            library_dir,
-        };
+        let photos_lab = UniffiCrate::single(
+            "photos_lab_unstable",
+            rust_root.join("bindings/uniffi/photos-lab-unstable"),
+        );
+        build_host_library(&photos_lab.library_dir)?;
         generate_swift_prebuild(&photos_lab, "apple/apps/photos-lab/App/Generated")?;
         generate_kotlin_prebuild(
             &photos_lab,
@@ -194,10 +181,7 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
     }
 
     if matches!(target, NativeTarget::All | NativeTarget::Space) {
-        let space = UniffiCrate {
-            swift_imports: &["EnteAccounts"],
-            ..UniffiCrate::single("space", rust_root.join("bindings/uniffi/space"))
-        };
+        let space = UniffiCrate::single("space", rust_root.join("bindings/uniffi/space"));
         build_host_library(&space.library_dir)?;
         generate_swift_prebuild(&space, "apple/apps/space/App/Generated")?;
         generate_kotlin_prebuild(
@@ -261,7 +245,6 @@ fn generate_swift_prebuild(
     sanitize_generated_swift_bindings(
         &generated_dir.join(format!("{}.swift", uniffi_crate.swift_module)),
         uniffi_crate.crate_name,
-        uniffi_crate.swift_imports,
     )?;
 
     Ok(())
@@ -643,7 +626,7 @@ fn generate_bindings(
     let source = target_dir()?.join("debug").join(format!(
         "{}{}{}",
         env::consts::DLL_PREFIX,
-        uniffi_crate.library_name,
+        uniffi_crate.crate_name,
         env::consts::DLL_SUFFIX
     ));
     let source = utf8_path(&source)?;
@@ -685,17 +668,12 @@ fn generate_bindings(
     Ok(())
 }
 
-fn sanitize_generated_swift_bindings(
-    swift_file: &Path,
-    crate_name: &str,
-    swift_imports: &[&str],
-) -> Result<(), DynError> {
+fn sanitize_generated_swift_bindings(swift_file: &Path, crate_name: &str) -> Result<(), DynError> {
     let original = fs::read_to_string(swift_file)
         .map_err(|error| format!("failed to read {}: {error}", swift_file.display()))?;
     let free_call_prefix = format!("try! rustCall {{ uniffi_{crate_name}_fn_free_");
 
     let mut rewritten = String::from("// swift-format-ignore-file\n");
-    let mut inserted_imports = swift_imports.is_empty();
 
     for segment in original.split_inclusive('\n') {
         let line = segment.strip_suffix('\n').unwrap_or(segment);
@@ -712,11 +690,8 @@ fn sanitize_generated_swift_bindings(
             }
         } else {
             rewritten.push_str(segment);
-            if !inserted_imports && trimmed == "import Foundation" {
-                for module in swift_imports {
-                    rewritten.push_str(&format!("import {module}\n"));
-                }
-                inserted_imports = true;
+            if crate_name == "space" && line == "import Foundation" {
+                rewritten.push_str("import EnteAccounts\n");
             }
         }
     }

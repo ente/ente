@@ -3063,7 +3063,6 @@ version = "0.0.0"
 dependencies = [
  "ente-accounts-uniffi",
  "ente-local-media-uniffi-unstable",
- "thiserror 2.0.21",
  "uniffi",
 ]
 

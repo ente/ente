@@ -77,6 +77,8 @@ tasks.named("preBuild") {
 
 val buildRust by
     tasks.registering(Exec::class) {
+        outputs.dir(jniLibs)
+        outputs.upToDateWhen { false }
         commandLine("bash", "build-rust.sh", abi, jniLibs.get().asFile)
         doFirst { environment("ANDROID_NDK_HOME", android.ndkDirectory) }
     }
