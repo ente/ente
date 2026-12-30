@@ -164,7 +164,6 @@ Future<({int width, int height})?> getImageDimensions({
         ? await ui.ImmutableBuffer.fromFilePath(imagePath)
         : await ui.ImmutableBuffer.fromUint8List(imageBytes!);
     try {
-      // Read the header only. Decoding a 200 MP photo can take gigabytes.
       final descriptor = await ui.ImageDescriptor.encoded(buffer);
       final (width, height) = (descriptor.width, descriptor.height);
       descriptor.dispose();
