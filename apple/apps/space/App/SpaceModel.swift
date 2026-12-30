@@ -406,19 +406,7 @@ final class SpaceModel {
             feed.posts[i].author = person
         }
         for i in own.posts.indices { own.posts[i].author = person }
-        discussions = discussions.mapValues { list in
-            list.map { comment in
-                var copy = comment
-                if copy.author.id == person.id { copy.author = person }
-                copy.reactions = copy.reactions.map { reaction in
-                    guard reaction.actor.id == person.id else { return reaction }
-                    var updated = reaction
-                    updated.actor = person
-                    return updated
-                }
-                return copy
-            }
-        }
+        for id in discussions.keys { discussions[id]?.update(person) }
     }
 
     func post(_ id: Int64) -> Post? {
@@ -670,7 +658,9 @@ final class SpaceModel {
 
     func comments(_ postID: Int64) -> [Comment] { discussions[postID] ?? [] }
     func isSendingComment(_ id: String) -> Bool { sendingComments.contains(id) }
-    func commentCount(_ post: Post) -> Int { discussions[post.id]?.count ?? Int(post.comments) }
+    func commentCount(_ post: Post) -> Int {
+        discussions[post.id]?.count ?? Int(post.comments)
+    }
 
     func commentsFailed(_ postID: Int64) -> Bool {
         discussions[postID] == nil && failed.contains(.comments(postID))
@@ -682,7 +672,7 @@ final class SpaceModel {
     func addComment(_ postID: Int64, _ text: String) -> Task<Bool, Never>? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let post = post(postID), post.readable else { return nil }
-        let before = discussions[postID]
+        let wasLoaded = discussions[postID] != nil
         let commentID = UUID().uuidString
         let comment = Comment(
             id: commentID, author: me, text: text,
@@ -699,7 +689,7 @@ final class SpaceModel {
         } undo: { [self] in
             sendingComments.remove(commentID)
             discussions[postID]?.removeAll { $0.id == commentID }
-            if before == nil, comments(postID).isEmpty { discussions[postID] = nil }
+            if !wasLoaded, comments(postID).isEmpty { discussions[postID] = nil }
             giveBack(text, to: .comment(postID: postID))
         }
     }
@@ -725,7 +715,8 @@ final class SpaceModel {
             guard let restored = deletingComments.removeValue(forKey: commentID)?.comment else {
                 return
             }
-            discussions[postID, default: []].insert(restored, at: min(i, comments(postID).count))
+            discussions[postID, default: []].insert(
+                restored, at: min(i, comments(postID).count))
         }
     }
 
@@ -789,16 +780,13 @@ final class SpaceModel {
             else { return nil }
             return reactToComment(commentID, on: postID, emoji: own.emoji)
         }
-        guard let post = post(postID), post.author.id == me.id,
-            var list = discussions[postID],
-            let cIdx = list.firstIndex(where: { $0.id == commentID }),
-            let rIdx = list[cIdx].reactions.firstIndex(where: { $0.actor.id == actorID })
-        else { return nil }
         let key = CommentReactionKey(commentID: commentID, actorID: actorID)
-        guard removingCommentReactions[key] == nil else { return nil }
-        let removed = list[cIdx].reactions.remove(at: rIdx)
+        guard let post = post(postID), post.author.id == me.id,
+            removingCommentReactions[key] == nil,
+            let (removed, position) = discussions[postID]?.removeReaction(
+                by: actorID, from: commentID)
+        else { return nil }
         removingCommentReactions[key] = removed
-        discussions[postID] = list
         return mutate(.comments(postID), failing: Strings.couldntRemoveReaction) { [self] login in
             guard self.login === login, self.removingCommentReactions[key] != nil,
                 self.deletingComments[commentID] == nil
@@ -812,12 +800,7 @@ final class SpaceModel {
             }
         } undo: { [self] in
             self.removingCommentReactions[key] = nil
-            guard var current = discussions[postID],
-                let idx = current.firstIndex(where: { $0.id == commentID }),
-                !current[idx].reactions.contains(where: { $0.actor.id == actorID })
-            else { return }
-            current[idx].reactions.insert(removed, at: min(rIdx, current[idx].reactions.count))
-            discussions[postID] = current
+            discussions[postID]?.restore(removed, at: position, on: commentID)
         }
     }
 

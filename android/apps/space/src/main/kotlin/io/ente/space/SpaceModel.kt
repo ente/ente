@@ -165,8 +165,7 @@ internal constructor(
     var pendingPush by mutableStateOf<PushTap?>(null)
 
     private var widget by mutableStateOf(widget)
-    private val discussions = mutableStateMapOf<Long, List<Comment>>()
-    private val discussionLoads = mutableStateMapOf<Long, Load>()
+    private val discussions = mutableStateMapOf<Long, Discussion>()
     private val conversations = mutableStateMapOf<String, List<Message>>()
     private val conversationLoads = mutableStateMapOf<String, Load>()
     private val earlier = mutableStateMapOf<String, String>()
@@ -194,7 +193,6 @@ internal constructor(
     private val deletingComments = mutableMapOf<String, DeletingComment>()
     private val removed = mutableSetOf<Long>()
     private val justPosted = mutableSetOf<Long>()
-    private val discussing = Mutex()
     private val chatting = Mutex()
 
     val hasMore
@@ -244,7 +242,6 @@ internal constructor(
         opening = Load.Loading
         notice = null
         discussions.clear()
-        discussionLoads.clear()
         conversations.clear()
         conversationLoads.clear()
         earlier.clear()
@@ -348,20 +345,7 @@ internal constructor(
             pages.posts =
                 pages.posts.map { if (it.author.id == person.id) it.copy(author = person) else it }
         }
-        for ((postID, list) in discussions.toMap()) {
-            discussions[postID] = list.map { comment ->
-                val updatedReactions =
-                    comment.reactions.map { reaction ->
-                        if (reaction.actor.id == person.id) reaction.copy(actor = person)
-                        else reaction
-                    }
-                if (comment.author.id == person.id) {
-                    comment.copy(author = person, reactions = updatedReactions)
-                } else {
-                    comment.copy(reactions = updatedReactions)
-                }
-            }
-        }
+        discussions.values.forEach { it.update(person) }
     }
 
     fun post(id: Long): Post? =
@@ -500,15 +484,18 @@ internal constructor(
         }
     }
 
-    fun comments(postID: Long): List<Comment> = discussions[postID].orEmpty()
+    private fun discussion(postID: Long) = discussions.getOrPut(postID) { Discussion() }
+
+    fun comments(postID: Long): List<Comment> = discussions[postID]?.comments.orEmpty()
 
     fun isSendingComment(id: String): Boolean = id in sendingComments
 
-    fun commentsLoad(postID: Long): Load = discussionLoads[postID] ?: Load.Loading
+    fun commentsLoad(postID: Long): Load = discussions[postID]?.load ?: Load.Loading
 
     fun loadComments(postID: Long) {
         val target = post(postID) ?: return
-        quietly { login -> discussing.withLock { loadComments(login, target) } }
+        val thread = discussion(postID)
+        quietly { login -> thread.edits.withLock { thread.loadComments(login, target) } }
     }
 
     fun addComment(postID: Long, text: String, onFailed: () -> Unit = {}) {
@@ -525,23 +512,24 @@ internal constructor(
                 canDelete = false,
                 reactions = emptyList(),
             )
+        val thread = discussion(postID)
         sendingComments += id
-        discussions[postID] = comments(postID) + placeholder
+        thread.comments += placeholder
         quietly { login ->
-            discussing.withLock {
+            thread.edits.withLock {
                 if (this.login !== login) return@withLock
-                if (postID !in discussions) {
+                if (discussions[postID] !== thread) {
                     sendingComments -= id
                     return@withLock
                 }
                 val added = addComment(login, target, placeholder)
                 if (this.login !== login) return@withLock
                 sendingComments -= id
-                if (postID !in discussions) return@withLock
+                if (discussions[postID] !== thread) return@withLock
                 if (added != null) {
-                    discussions[postID] = comments(postID).map { if (it.id == id) added else it }
+                    thread.comments = thread.comments.map { if (it.id == id) added else it }
                 } else {
-                    discussions[postID] = comments(postID).filterNot { it.id == id }
+                    thread.comments = thread.comments.filterNot { it.id == id }
                     giveBack(PostDraft.Comment(postID), trimmed)
                     notice = Notice(Strings.postCommentFailed)
                     onFailed()
@@ -551,28 +539,29 @@ internal constructor(
     }
 
     fun deleteComment(postID: Long, comment: Comment) {
+        val thread = discussions[postID] ?: return
         if (comment.id in deletingComments) return
-        val at = comments(postID).indexOfFirst { it.id == comment.id }
+        val at = thread.comments.indexOfFirst { it.id == comment.id }
         if (at < 0) return
-        val fallback = confirmedComment(comments(postID)[at])
+        val fallback = confirmedComment(thread.comments[at])
         deletingComments[comment.id] = DeletingComment(postID, fallback)
         commentReactions.remove(comment.id)
         removingCommentReactions.keys.removeAll { it.first == comment.id }
-        discussions[postID] = comments(postID).filterNot { it.id == comment.id }
+        thread.comments = thread.comments.filterNot { it.id == comment.id }
         change(
             Strings.postCommentDeleteFailed,
             undo = {
                 val restored = deletingComments.remove(comment.id)?.comment ?: return@change
-                discussions[postID] = comments(postID).with(restored, at) { it.id }
+                thread.comments = thread.comments.with(restored, at) { it.id }
                 reconcileComments(postID, comment.id)
             },
         ) { login ->
-            discussing.withLock {
+            thread.edits.withLock {
                 ask { login.deleteComment(postID, comment.id) }
                 if (this.login !== login) return@withLock
                 deletingComments.remove(comment.id)
                 try {
-                    post(postID)?.let { loadComments(login, it) }
+                    post(postID)?.let { thread.loadComments(login, it) }
                 } catch (failure: SpaceException.SignedOut) {
                     throw failure
                 } catch (_: SpaceException) {}
@@ -581,9 +570,10 @@ internal constructor(
     }
 
     fun reactToComment(postID: Long, commentID: String, emoji: String) {
+        val thread = discussions[postID] ?: return
         if (commentID in sendingComments || commentID in deletingComments) return
         val target = post(postID)?.takeIf { it.readable } ?: return
-        val comment = comments(postID).firstOrNull { it.id == commentID } ?: return
+        val comment = thread.comments.firstOrNull { it.id == commentID } ?: return
         val previous = comment.reactions.firstOrNull { it.mine }?.emoji
         val next = if (previous == emoji) null else emoji
         showCommentReaction(postID, commentID, next)
@@ -605,14 +595,17 @@ internal constructor(
             while (true) {
                 val pending = commentReactions[commentID] ?: break
                 if (pending.emoji == settled) break
-                val sent = discussing.withLock {
-                    val current = commentReactions[commentID] ?: return@withLock null
-                    if (current.emoji == settled) return@withLock null
-                    val targetEmoji = current.emoji
-                    ask { login.reactToComment(target.author.id, postID, commentID, targetEmoji) }
-                    if (this.login !== login) return@withLock null
-                    WantedReaction(targetEmoji)
-                }
+                val sent =
+                    thread.edits.withLock {
+                        val current = commentReactions[commentID] ?: return@withLock null
+                        if (current.emoji == settled) return@withLock null
+                        val targetEmoji = current.emoji
+                        ask {
+                            login.reactToComment(target.author.id, postID, commentID, targetEmoji)
+                        }
+                        if (this.login !== login) return@withLock null
+                        WantedReaction(targetEmoji)
+                    }
                 if (sent == null) break
                 settled = sent.emoji
                 commentReactions[commentID]?.settled = settled
@@ -626,10 +619,10 @@ internal constructor(
             if (this.login !== login) return@change
             commentReactions.remove(commentID)
             if (commentID !in deletingComments) {
-                discussing.withLock {
+                thread.edits.withLock {
                     if (this.login !== login) return@withLock
                     try {
-                        post(postID)?.let { loadComments(login, it) }
+                        post(postID)?.let { thread.loadComments(login, it) }
                     } catch (failure: SpaceException.SignedOut) {
                         throw failure
                     } catch (_: SpaceException) {}
@@ -639,10 +632,11 @@ internal constructor(
     }
 
     fun removeCommentReaction(postID: Long, commentID: String, actorID: String) {
+        val thread = discussions[postID] ?: return
         if (commentID in sendingComments || commentID in deletingComments) return
         if (actorID == me.id) {
             val own =
-                comments(postID)
+                thread.comments
                     .firstOrNull { it.id == commentID }
                     ?.reactions
                     ?.firstOrNull { it.mine } ?: return
@@ -650,14 +644,14 @@ internal constructor(
             return
         }
         val target = post(postID)?.takeIf { it.author.id == me.id } ?: return
-        val comment = comments(postID).firstOrNull { it.id == commentID } ?: return
+        val comment = thread.comments.firstOrNull { it.id == commentID } ?: return
         val index = comment.reactions.indexOfFirst { it.actor.id == actorID }
         if (index < 0) return
         val removedReaction = comment.reactions[index]
         val key = commentID to actorID
         if (removingCommentReactions.putIfAbsent(key, removedReaction) != null) return
-        discussions[postID] =
-            comments(postID).map { item ->
+        thread.comments =
+            thread.comments.map { item ->
                 if (item.id == commentID) {
                     item.copy(reactions = item.reactions.filterNot { it.actor.id == actorID })
                 } else item
@@ -666,8 +660,8 @@ internal constructor(
             Strings.postCommentReactionRemoveFailed,
             undo = {
                 removingCommentReactions.remove(key)
-                discussions[postID] =
-                    comments(postID).map { item ->
+                thread.comments =
+                    thread.comments.map { item ->
                         if (
                             item.id == commentID && item.reactions.none { it.actor.id == actorID }
                         ) {
@@ -679,7 +673,7 @@ internal constructor(
                 reconcileComments(postID, commentID)
             },
         ) { login ->
-            discussing.withLock {
+            thread.edits.withLock {
                 if (key !in removingCommentReactions || commentID in deletingComments) {
                     return@withLock
                 }
@@ -695,7 +689,7 @@ internal constructor(
                 }
                 if (commentID !in deletingComments) {
                     try {
-                        post(postID)?.let { loadComments(login, it) }
+                        post(postID)?.let { thread.loadComments(login, it) }
                     } catch (failure: SpaceException.SignedOut) {
                         throw failure
                     } catch (_: SpaceException) {}
@@ -1011,25 +1005,28 @@ internal constructor(
                 if (postID in discussions) reconcileComments(postID)
             },
         ) { login ->
-            discussing.withLock {
+            val thread = discussions[postID]
+            if (thread == null) {
                 ask { login.deletePost(postID) }
-                if (this.login !== login) return@withLock
-                val commentIDs = buildSet {
-                    discussions.remove(postID)?.forEach { add(it.id) }
-                    deletingComments.entries
-                        .filter { it.value.postID == postID }
-                        .forEach { add(it.key) }
+            } else
+                thread.edits.withLock {
+                    ask { login.deletePost(postID) }
+                    if (this.login !== login) return@withLock
+                    val commentIDs = buildSet {
+                        discussions.remove(postID)?.comments?.forEach { add(it.id) }
+                        deletingComments.entries
+                            .filter { it.value.postID == postID }
+                            .forEach { add(it.key) }
+                    }
+                    for (id in commentIDs) {
+                        commentReactions.remove(id)
+                        removingCommentReactions.keys.removeAll { it.first == id }
+                        deletingComments.remove(id)
+                    }
                 }
-                for (id in commentIDs) {
-                    commentReactions.remove(id)
-                    removingCommentReactions.keys.removeAll { it.first == id }
-                    deletingComments.remove(id)
-                }
-                discussionLoads.remove(postID)
-                unsent.remove(PostDraft.Comment(postID))
-                unsent.remove(PostDraft.Reply(postID))
-            }
             if (this.login !== login) return@change
+            unsent.remove(PostDraft.Comment(postID))
+            unsent.remove(PostDraft.Reply(postID))
             target.photos.forEach { account?.evictPicture(it.picture) }
             reloadPosts()
         }
@@ -1205,8 +1202,9 @@ internal constructor(
     }
 
     private fun showCommentReaction(postID: Long, commentID: String, emoji: String?) {
-        discussions[postID] =
-            comments(postID).map { comment ->
+        val thread = discussions[postID] ?: return
+        thread.comments =
+            thread.comments.map { comment ->
                 if (comment.id == commentID) {
                     comment.copy(reactions = withOwnReaction(comment.reactions, emoji))
                 } else comment
@@ -1244,9 +1242,10 @@ internal constructor(
     }
 
     private fun reconcileComments(postID: Long, commentID: String? = null) {
+        val thread = discussions[postID] ?: return
         if (commentID != null && commentID in deletingComments) return
         quietly { current ->
-            discussing.withLock {
+            thread.edits.withLock {
                 if (
                     this.login !== current ||
                         postID in removed ||
@@ -1256,7 +1255,7 @@ internal constructor(
                 }
                 val target = post(postID) ?: return@withLock
                 try {
-                    loadComments(current, target)
+                    thread.loadComments(current, target)
                 } catch (failure: SpaceException.SignedOut) {
                     throw failure
                 } catch (_: SpaceException) {}
@@ -1264,20 +1263,16 @@ internal constructor(
         }
     }
 
-    private suspend fun loadComments(current: SpaceLogin, target: Post): List<Comment> {
-        if (commentsLoad(target.id) == Load.Failed) discussionLoads[target.id] = Load.Loading
+    private suspend fun Discussion.loadComments(current: SpaceLogin, target: Post): List<Comment> {
+        if (load == Load.Failed) load = Load.Loading
         try {
             val fetched = ask { current.comments(target.author.id, target.id) }
-            if (this.login !== current || target.id in removed) return emptyList()
+            if (login !== current || target.id in removed) return emptyList()
             val loaded = fetched.filterNot { it.id in deletingComments }.map(::settledComment)
-            val loadedIDs = loaded.mapTo(HashSet()) { it.id }
-            discussions[target.id] =
-                loaded +
-                    comments(target.id).filter { it.id in sendingComments && it.id !in loadedIDs }
-            discussionLoads[target.id] = Load.Ready
+            show(loaded, sendingComments)
             return loaded
         } catch (failure: SpaceException) {
-            if (commentsLoad(target.id) == Load.Loading) discussionLoads[target.id] = Load.Failed
+            if (load == Load.Loading) load = Load.Failed
             throw failure
         }
     }
