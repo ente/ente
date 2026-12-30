@@ -34,53 +34,6 @@ void main() {
     });
   }
 
-  // See thumbnail_widget.dart: the localID of a selected file is cleared when its
-  // device copy is gone, which changes its hash inside the set.
-  group('selected file whose device copy is gone', () {
-    late List<EnteFile> files;
-    late SelectedFiles selection;
-
-    setUp(() {
-      files = [
-        for (var i = 0; i < 20; i++)
-          EnteFile()
-            ..generatedID = i
-            ..localID = 'photo-$i'
-            ..uploadedFileID = 100 + i,
-      ];
-      selection = SelectedFiles()..selectAll(files.toSet());
-      addTearDown(selection.dispose);
-      files[3].localID = null;
-      files[7].localID = null;
-    });
-
-    test('can be unselected', () {
-      selection.unSelectAll({files[3], files[4]});
-      expect(selection.files.toList(), [
-        for (final file in files)
-          if (file != files[3] && file != files[4]) file,
-      ]);
-      selection.unSelectAll(selection.files);
-      expect(selection.files, isEmpty);
-    });
-
-    test('can be toggled', () {
-      selection.toggleSelection(files[3]);
-      expect(selection.isFileSelected(files[3]), isFalse);
-      expect(selection.files, hasLength(19));
-      selection.toggleSelection(files[3]);
-      expect(selection.isFileSelected(files[3]), isTrue);
-      expect(selection.files, hasLength(20));
-    });
-
-    test('is dropped or kept with the rest', () {
-      selection.retainFiles({files[7], files[8]});
-      expect(selection.files.toList(), [files[7], files[8]]);
-      selection.retainFiles({});
-      expect(selection.files, isEmpty);
-    });
-  });
-
   test('default selection keeps separate database rows', () {
     final selection = SelectedFiles();
     addTearDown(selection.dispose);

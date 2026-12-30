@@ -112,9 +112,6 @@ class SelectedFiles extends ChangeNotifier {
     return false;
   }
 
-  // A thumbnail clears the localID of a selected file when the device copy is
-  // gone. The set still has that file under its old hash, so remove misses it
-  // and Set.removeWhere never returns. Rebuild the set in that case.
   void _removeWhere(bool Function(EnteFile) test) {
     final toRemove = files.where(test).toList();
     var isMissed = false;
