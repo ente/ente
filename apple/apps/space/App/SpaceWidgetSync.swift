@@ -14,6 +14,8 @@ struct WidgetSettings: Codable, Equatable {
     struct Record: Codable, Equatable {
         var published: Published
         let at: Date
+
+        var expires: Date { at + 24 * 60 * 60 }
     }
 
     var ids: Set<String>
@@ -34,16 +36,28 @@ struct WidgetSettings: Codable, Equatable {
         let selected = ids.intersection(friends.map(\.id))
         return posts.first { selected.contains($0.author.id) && $0.isShowable }
     }
+
+    func save(to url: URL) {
+        try? JSONEncoder().encode(self).write(to: url, options: .atomic)
+    }
 }
 
 @MainActor
 final class SpaceWidgetSync {
+    private struct DeferredRefresh {
+        let checksKept: Bool
+        let run: () -> Void
+    }
+
     private let settingsURL: URL
     private let snapshots: WidgetSnapshots<WidgetContent>
-    private var settings: WidgetSettings { didSet { saveSettings() } }
+    private var settings = WidgetSettings(ids: [])
     private var wanted: WidgetSettings.Record?
     private var kept: Post?
     private var task: Task<Void, Never>?
+    private var writing: Task<Void, Never>?
+    private var publishing:
+        (record: WidgetSettings.Record, worker: Task<Bool, Never>, refresh: DeferredRefresh?)?
 
     var ids: Set<String> { settings.ids }
 
@@ -55,11 +69,25 @@ final class SpaceWidgetSync {
         else { preconditionFailure("Missing the Space App Group") }
         settingsURL = container.appending(path: "friends.json")
         snapshots = FriendWidget.snapshots
-        let loaded = (try? Data(contentsOf: settingsURL)).flatMap {
-            try? JSONDecoder().decode(WidgetSettings.self, from: $0)
-        }
-        settings = loaded ?? WidgetSettings(ids: [])
-        wanted = settings.record
+    }
+
+    func restore() async {
+        let pending = writing
+        let saved = await Task.detached { [settingsURL, snapshots] in
+            await pending?.value
+            guard let data = try? Data(contentsOf: settingsURL),
+                var saved = try? JSONDecoder().decode(WidgetSettings.self, from: data)
+            else { return WidgetSettings(ids: []) }
+            if let record = saved.record,
+                !snapshots.contains(record.published.content, expires: record.expires)
+            {
+                saved.record = nil
+            }
+            return saved
+        }.value
+        guard writing == pending else { return }
+        settings = saved
+        wanted = saved.record
     }
 
     func previewPost(_ ids: Set<String>, in posts: [Post], friends: [Friend]) -> Post? {
@@ -71,40 +99,87 @@ final class SpaceWidgetSync {
     }
 
     func prune(to friends: [Friend]) {
-        let valid = settings.ids.intersection(friends.map(\.id))
-        if valid != settings.ids { settings.ids = valid }
+        save(settings.ids, friends: friends)
     }
 
     func save(_ ids: Set<String>, friends: [Friend]) {
-        settings.ids = ids.intersection(friends.map(\.id))
+        let valid = ids.intersection(friends.map(\.id))
+        guard valid != settings.ids else { return }
+        settings.ids = valid
+        if valid.isEmpty || invalidateRemovedFriends(friends) {
+            revoke(savingSelection: true)
+        } else {
+            enqueue { [self] in await saveSettings() }
+        }
     }
 
-    func forget() { settings = WidgetSettings(ids: []) }
+    func forget() async {
+        settings.ids = []
+        revoke(savingSelection: true)
+        await writing?.value
+    }
 
-    func finish() async { await task?.value }
+    func finish() async {
+        while true {
+            let preparing = task
+            await preparing?.value
+            let pending = writing
+            await pending?.value
+            if task == preparing && writing == pending { return }
+        }
+    }
 
-    func revoke() {
+    private func enqueue(_ write: @escaping @MainActor () async -> Void) {
+        writing = Task { [writing] in
+            await writing?.value
+            await write()
+        }
+    }
+
+    func revoke(savingSelection: Bool = false) {
         task?.cancel()
+        task = nil
+        publishing?.worker.cancel()
+        publishing?.refresh = nil
         wanted = nil
         kept = nil
-        guard settings.record != nil || snapshots.isPublished else { return }
+        let hadRecord = settings.record != nil
         settings.record = nil
-        try? snapshots.revoke()
-        WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind)
+        enqueue { [self] in
+            let changed = await Task.detached { [settings, settingsURL, snapshots] in
+                let changed = hadRecord || snapshots.isPublished
+                if changed { try? snapshots.revoke() }
+                if changed || savingSelection { settings.save(to: settingsURL) }
+                return changed
+            }.value
+            if changed { WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind) }
+        }
     }
 
-    func parseLink(_ url: URL, friends: [Friend]) -> (postID: Int64?, authorID: String?, page: Int)?
-    {
-        if url == FriendWidget.settingsLink { return (nil, nil, 0) }
-        guard case .current(let snapshot) = snapshots.read(at: .now),
-            let livePost = snapshot.content.post,
-            let shown = settings.record?.published,
-            let postID = shown.postID,
+    private func invalidateRemovedFriends(_ friends: [Friend]) -> Bool {
+        func invalid(_ record: WidgetSettings.Record?) -> Bool {
+            guard let shown = record?.published, shown.authorID != nil else { return false }
+            return !isChosen(shown, friends: friends)
+        }
+        if invalid(settings.record) { return true }
+        if invalid(publishing?.record) { publishing?.worker.cancel() }
+        if invalid(wanted) {
+            task?.cancel()
+            task = nil
+            wanted = settings.record
+        }
+        return false
+    }
+
+    func parseLink(_ url: URL, friends: [Friend]) -> (Int64, String, Int)? {
+        guard let record = settings.record, Date.now < record.expires else { return nil }
+        let shown = record.published
+        guard let post = shown.content.post, let postID = shown.postID,
+            let authorID = shown.authorID,
             isChosen(shown, friends: friends),
-            livePost.tap == shown.content.post?.tap,
-            let page = livePost.videos.indices.first(where: { url == livePost.link(to: $0) })
+            let page = post.videos.indices.first(where: { url == post.link(to: $0) })
         else { return nil }
-        return (postID, shown.authorID, page)
+        return (postID, authorID, page)
     }
 
     func widgetCopy(_ post: Post, friends: [Friend], me: Person) -> WidgetPost {
@@ -129,10 +204,15 @@ final class SpaceWidgetSync {
         onKept: @escaping @MainActor (Int64, Post?) -> Void
     ) {
         guard !settings.ids.isEmpty else { return revoke() }
-        if let shown = settings.record?.published, shown.authorID != nil,
-            !isChosen(shown, friends: friends)
-        {
-            revoke()
+        if invalidateRemovedFriends(friends) { revoke() }
+        if let publishing {
+            let verify = checksKept || publishing.refresh?.checksKept == true
+            self.publishing?.refresh = DeferredRefresh(checksKept: verify) { [weak self] in
+                self?.update(
+                    newest: newest, friends: friends, me: me, hasReadFeed: hasReadFeed,
+                    checksKept: verify, fetchPost: fetchPost, jpeg: jpeg, onKept: onKept)
+            }
+            return
         }
         if !hasReadFeed, let shown = settings.record?.published, isChosen(shown, friends: friends) {
             return
@@ -147,6 +227,7 @@ final class SpaceWidgetSync {
         }
         guard checksKept else { return }
         task?.cancel()
+        wanted = settings.record
         task = Task {
             var post: Post?
             do {
@@ -159,6 +240,7 @@ final class SpaceWidgetSync {
             kept = post
             let next = record(of: post, friends: friends, me: me)
             if isDue(next, after: wanted) {
+                wanted = next
                 await publish(next, with: post, friends: friends, jpeg: jpeg)
             }
         }
@@ -186,6 +268,7 @@ final class SpaceWidgetSync {
         if let post {
             let row = post.photos.prefix(WidgetPost.limit)
             for photo in row {
+                guard !Task.isCancelled else { return }
                 guard let data = try? await jpeg(photo.picture, 1100) else { break }
                 files[WidgetPost.photo(photoCount)] = data
                 photoCount += 1
@@ -216,15 +299,31 @@ final class SpaceWidgetSync {
             next.published.pictures.removeSubrange(photoCount...)
             next.published.content.post?.videos.removeSubrange(photoCount...)
         }
-        let expires = next.at + 24 * 60 * 60
-        guard
-            (try? snapshots.publish(next.published.content, files: files, expires: expires)) != nil
-        else {
-            return wanted = settings.record
+        enqueue { [self, request = task, next, files] in
+            guard request == task else { return }
+            let worker = Task.detached { [snapshots] in
+                guard !Task.isCancelled else { return false }
+                return
+                    (try? snapshots.publish(
+                        next.published.content, files: files, expires: next.expires)) != nil
+            }
+            publishing = (next, worker, nil)
+            defer {
+                let refresh = publishing?.refresh
+                publishing = nil
+                wanted = settings.record
+                refresh?.run()
+            }
+            guard await worker.value else { return }
+            if worker.isCancelled {
+                settings.record = nil
+                await Task.detached { [snapshots] in try? snapshots.revoke() }.value
+            } else {
+                settings.record = next
+            }
+            await saveSettings()
+            WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind)
         }
-        wanted = next
-        settings.record = next
-        WidgetCenter.shared.reloadTimelines(ofKind: FriendWidget.kind)
     }
 
     private func isDue(_ next: WidgetSettings.Record, after last: WidgetSettings.Record?) -> Bool {
@@ -249,7 +348,7 @@ final class SpaceWidgetSync {
             at: .now)
     }
 
-    private func saveSettings() {
-        try? JSONEncoder().encode(settings).write(to: settingsURL, options: .atomic)
+    private func saveSettings() async {
+        await Task.detached { [settings, settingsURL] in settings.save(to: settingsURL) }.value
     }
 }

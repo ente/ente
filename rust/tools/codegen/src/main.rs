@@ -129,13 +129,15 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
             "io/ente/space/bindings/space.kt",
         )?;
         let notifications = UniffiCrate {
-            crate_name: "ente_notification_uniffi",
-            crate_dir: rust_root.join("bindings/uniffi/notifications"),
+            crate_name: "space_notifications",
+            crate_dir: rust_root.join("bindings/uniffi/space/notifications"),
         };
-        generate_swift(
-            &notifications,
-            "apple/apps/space/NotificationService/Generated",
-        )?;
+        let generated = "apple/apps/space/NotificationService/Generated";
+        remove_paths(&swift_generated_paths(
+            &repo_root()?.join(generated),
+            "ente_notification_uniffi",
+        ))?;
+        generate_swift(&notifications, generated)?;
     }
 
     if matches!(target, NativeTarget::All | NativeTarget::Ensu) {

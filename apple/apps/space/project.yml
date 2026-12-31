@@ -2,7 +2,7 @@ name: Space
 options:
   preGenCommand: |
     accounts=../../packages/EnteAccounts
-    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ] || [ ! -f "App/Generated/spaceFFI.h" ] || [ ! -f "App/Generated/space.swift" ] || [ ! -f "NotificationService/Generated/ente_notification_uniffiFFI.h" ] || [ ! -f "NotificationService/Generated/ente_notification_uniffi.swift" ]; then
+    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ] || [ ! -f "App/Generated/spaceFFI.h" ] || [ ! -f "App/Generated/space.swift" ] || [ ! -f "NotificationService/Generated/space_notificationsFFI.h" ] || [ ! -f "NotificationService/Generated/space_notifications.swift" ]; then
       echo "error: Missing Space bindings. Run 'cargo codegen native space' from rust/." >&2
       exit 1
     fi
@@ -161,9 +161,9 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/NotificationService/Generated/ente_notification_uniffiFFI.modulemap'
+        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/NotificationService/Generated/space_notificationsFFI.modulemap'
         LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/space-notification-rust'
-        OTHER_LDFLAGS: '$(inherited) -lente_notification_uniffi -framework Security'
+        OTHER_LDFLAGS: '$(inherited) -lspace_notifications -framework Security'
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: $(NOTIFICATION_SERVICE_APP_STORE_PROFILE_SPECIFIER)

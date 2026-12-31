@@ -104,7 +104,9 @@ final class SpaceRuntime {
 
     private func openSavedLogin() async {
         await attempt { [self] in
+            async let widget: Void = model.restoreWidget()
             saved = try await logins.snapshot().current
+            await widget
             guard let saved else {
                 push.retryPendingLogoutCleanup()
                 stage = .welcome
@@ -119,14 +121,14 @@ final class SpaceRuntime {
                 stage = .signInAgain(saved)
                 return
             }
-            guard
-                let login = try spaceRestore(
-                    logins: logins.rustStore, loginId: saved.id, root: spaceRoot())
-            else {
-                return try await setUp(saved)
-            }
+            let restored = try await Task.detached { [self] in
+                try spaceRestore(
+                    logins: logins.rustStore, loginId: saved.id, root: spaceRoot()
+                ).map { ($0, $0.cachedSpace()) }
+            }.value
+            guard let (login, cached) = restored else { return try await setUp(saved) }
             self.login = login
-            if let cached = login.cachedSpace() {
+            if let cached {
                 await goHome(login, as: cached)
                 await refresh()
             } else {
@@ -250,12 +252,12 @@ final class SpaceRuntime {
         space = nil
         stage = .leaving
         push.onSignOut(previous: previous)
-        model.forgetWidget()
+        await model.forgetWidget()
         unconfirmedKey = nil
         await attempt { [self] in
-            let root = try spaceRoot()
+            let root = try await Task.detached { [self] in try spaceRoot() }.value
             for login in try await logins.snapshot().logins {
-                try spaceRemove(loginId: login.id, root: root)
+                try await Task.detached { try spaceRemove(loginId: login.id, root: root) }.value
                 _ = try await logins.logout(login.id)
             }
             saved = nil
@@ -290,8 +292,9 @@ final class SpaceRuntime {
 
     private func setUp(_ saved: SavedLogin) async throws {
         stage = .settingUp
+        let root = try await Task.detached { [self] in try spaceRoot() }.value
         let login = try await spaceSignIn(
-            logins: logins.rustStore, loginId: saved.id, root: spaceRoot())
+            logins: logins.rustStore, loginId: saved.id, root: root)
         self.login = login
         await attempt { [self] in try await enter(login) }
     }
@@ -343,7 +346,7 @@ final class SpaceRuntime {
         model.show(space)
     }
 
-    private func spaceRoot() throws -> String {
+    nonisolated private func spaceRoot() throws -> String {
         guard
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: appGroup)

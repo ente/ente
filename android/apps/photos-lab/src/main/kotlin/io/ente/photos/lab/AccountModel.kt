@@ -10,6 +10,7 @@ import io.ente.accounts.bindings.AccountSnapshot
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.DeviceSession
 import io.ente.accounts.bindings.SavedLogin
+import io.ente.accounts.ui.storageMessage as accountStorageMessage
 import io.ente.photos.lab.authentication.Authentication
 import kotlinx.coroutines.launch
 
@@ -166,23 +167,8 @@ class AccountModel(private val store: LoginStore, private val server: String?) :
 }
 
 internal val AuthenticationException.storageMessage: String
-    get() =
-        when (this) {
-            is AuthenticationException.Locked -> Strings.unlockDevice
-            is AuthenticationException.DamagedLogin -> Strings.damagedLogin
-            is AuthenticationException.Corrupt -> Strings.savedAccountsDamaged
-            is AuthenticationException.RestartRequired -> Strings.sessionExpired
-            is AuthenticationException.IncorrectPassword,
-            is AuthenticationException.IncorrectCode,
-            is AuthenticationException.CodeExpired,
-            is AuthenticationException.RateLimited,
-            is AuthenticationException.AccountExists,
-            is AuthenticationException.NotRegistered,
-            is AuthenticationException.SignupIncomplete,
-            is AuthenticationException.InvalidState,
-            is AuthenticationException.IdentityMismatch,
-            is AuthenticationException.Storage,
-            is AuthenticationException.Cancelled,
-            is AuthenticationException.Offline,
-            is AuthenticationException.Unavailable -> Strings.savedAccountsUnavailable
-        }
+    get() {
+        if (this is AuthenticationException.Corrupt) return Strings.savedAccountsDamaged
+        if (this is AuthenticationException.RestartRequired) return Strings.sessionExpired
+        return accountStorageMessage
+    }

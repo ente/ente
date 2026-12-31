@@ -20,7 +20,11 @@ import android.util.Base64
 import io.ente.keychain.DamagedItemException
 import io.ente.keychain.KeychainItem
 import io.ente.space.bindings.Post
+import io.ente.space.bindings.PushEvent
+import io.ente.space.bindings.PushKind
 import io.ente.space.bindings.PushPlatform
+import io.ente.space.bindings.PushRefresh
+import io.ente.space.bindings.PushTarget
 import io.ente.space.bindings.SpaceException
 import io.ente.space.bindings.SpaceLogin
 import io.ente.space.bindings.decryptSpaceNotification
@@ -62,7 +66,6 @@ private const val PrefLegacyLastRegisteredToken = "lastRegisteredToken"
 private const val PrefLastRegisteredLogin = "lastRegisteredLoginId"
 private const val PrefPendingTokenDelete = "pendingTokenDelete"
 private const val ReregisterIntervalMs = 14L * 24L * 60L * 60L * 1000L
-private const val SupportedPayloadVersion = 1
 private const val AvatarsDirName = "push-avatars"
 private const val MaxAvatarBytes = 65_536
 private const val AvatarJpegQuality = 82
@@ -71,18 +74,6 @@ private const val PublicKeyBytes = 1216
 private const val MinCiphertextBytes = 1137
 private const val MaxCiphertextBytes = 4096
 private const val MaxCiphertextBase64Chars = 6000
-
-private const val PushKindPostCreated = "post_created"
-private const val PushKindPostLiked = "post_liked"
-private const val PushKindComment = "comment"
-private const val PushKindCommentReply = "comment_reply"
-private const val PushKindCommentReaction = "comment_reaction"
-private const val PushKindMessageSent = "message_sent"
-private const val PushKindPostReplied = "post_replied"
-private const val PushKindMessageLiked = "message_liked"
-private const val PushKindPokeSent = "poke_sent"
-private const val PushKindFriendRequested = "friend_requested"
-private const val PushKindFriendAdded = "friend_added"
 
 internal interface PushTransport {
     val supported: Boolean
@@ -93,14 +84,6 @@ internal interface PushTransport {
 
     fun setAutoInitEnabled(enabled: Boolean)
 }
-
-data class PushEvent(
-    val kind: String,
-    val actorSpaceId: String,
-    val actorSlug: String,
-    val postSpaceId: String?,
-    val postId: Long?,
-)
 
 sealed interface PushTap {
     data class Post(val authorId: String, val postId: Long) : PushTap
@@ -446,7 +429,15 @@ internal class SpacePushController(
         }
     }
 
-    fun decryptToTap(ciphertext: String): PushTap {
+    suspend fun decryptToTap(ciphertext: String): PushTap? {
+        val active = session ?: return null
+        val startEpoch = epoch.get()
+        val tap = withContext(Dispatchers.IO) { readTap(ciphertext, active.loginId) }
+        if (session !== active || epoch.get() != startEpoch) return null
+        return tap
+    }
+
+    private fun readTap(ciphertext: String, loginId: String): PushTap? {
         if (!userEnabled || ciphertext.length > MaxCiphertextBase64Chars) return PushTap.Home
         val lookup = synchronized(stateLock) { readKey() }
         val key =
@@ -456,10 +447,12 @@ internal class SpacePushController(
                 KeyLookup.Damaged,
                 KeyLookup.Locked -> return PushTap.Home
             }
+        if (key.loginId != loginId) return null
         val event = decrypt(ciphertext, key) ?: return PushTap.Home
-        val names = synchronized(stateLock) { readNames(key.loginId) }
-        val display = displayActor(event, names)
-        return eventToTap(event, display)
+        return eventToTap(event) {
+            val names = synchronized(stateLock) { readNames(key.loginId) }
+            displayActor(event, names)
+        }
     }
 
     fun clearChat(friendId: String) {
@@ -635,15 +628,13 @@ internal class SpacePushController(
     }
 
     private fun shouldSuppressInForeground(event: PushEvent, state: ForegroundState): Boolean {
-        val chatMatch =
-            state.activeChatId != null &&
-                state.activeChatId == event.actorSpaceId &&
-                event.kind in ChatForegroundKinds
-        val postMatch =
-            state.activePostId != null &&
-                state.activePostId == event.postId &&
-                event.kind in PostForegroundKinds
-        return chatMatch || postMatch
+        return when (event.refresh) {
+            PushRefresh.MESSAGES -> state.activeChatId == event.actorSpaceId
+            PushRefresh.POST,
+            PushRefresh.COMMENTS -> state.activePostId != null && state.activePostId == event.postId
+            PushRefresh.FEED,
+            PushRefresh.PEOPLE -> false
+        }
     }
 
     private fun postLockedFallback(ciphertext: String, incomingEpoch: Long) {
@@ -864,13 +855,11 @@ internal class SpacePushController(
                 return null
             }
         if (ciphertext.size !in MinCiphertextBytes..MaxCiphertextBytes) return null
-        val plaintext =
-            try {
-                decryptSpaceNotification(ciphertext, key.privateKey)
-            } catch (_: SpaceException) {
-                return null
-            }
-        return parsePushEvent(plaintext)
+        return try {
+            decryptSpaceNotification(ciphertext, key.privateKey)
+        } catch (_: SpaceException) {
+            null
+        }
     }
 
     private fun clearLocalKeyAndNotifications() {
@@ -905,30 +894,6 @@ private fun tokenDigest(token: String): String {
     return digest.toHex()
 }
 
-private val ChatForegroundKinds =
-    setOf(PushKindMessageSent, PushKindPostReplied, PushKindMessageLiked)
-
-private val PostForegroundKinds =
-    setOf(PushKindPostLiked, PushKindComment, PushKindCommentReply, PushKindCommentReaction)
-
-private fun parsePushEvent(plaintext: ByteArray): PushEvent? =
-    try {
-        val json = JSONObject(String(plaintext, Charsets.UTF_8))
-        if (json.optInt("v", -1) != SupportedPayloadVersion) return null
-        val kind = json.optString("kind")
-        val actorSpaceId = json.optString("actorSpaceId")
-        if (kind.isBlank() || actorSpaceId.isBlank()) return null
-        PushEvent(
-            kind = kind,
-            actorSpaceId = actorSpaceId,
-            actorSlug = json.optString("actorSlug"),
-            postSpaceId = json.optString("postSpaceId").takeIf(String::isNotBlank),
-            postId = if (json.has("postId")) json.optLong("postId").takeIf { it > 0L } else null,
-        )
-    } catch (_: JSONException) {
-        null
-    }
-
 private fun displayActor(event: PushEvent, names: Map<String, String>): String =
     names[event.actorSpaceId]?.takeIf(String::isNotBlank)
         ?: event.actorSlug.takeIf(String::isNotBlank)?.let { "@$it" }
@@ -941,16 +906,21 @@ private fun buildSpec(
     ciphertext: String,
     largeIcon: Bitmap? = null,
 ): NotificationSpec {
-    val tap = eventToTap(event, who)
+    val tap = eventToTap(event) { who }
     val channelId =
         when (event.kind) {
-            PushKindMessageSent,
-            PushKindPostReplied,
-            PushKindMessageLiked,
-            PushKindPokeSent -> ChannelMessages
-            PushKindFriendRequested,
-            PushKindFriendAdded -> ChannelFriends
-            else -> ChannelPosts
+            PushKind.MESSAGE_SENT,
+            PushKind.POST_REPLIED,
+            PushKind.MESSAGE_LIKED,
+            PushKind.POKE_SENT -> ChannelMessages
+            PushKind.FRIEND_REQUESTED,
+            PushKind.FRIEND_ADDED -> ChannelFriends
+            PushKind.POST_CREATED,
+            PushKind.POST_LIKED,
+            PushKind.COMMENT,
+            PushKind.COMMENT_REPLY,
+            PushKind.COMMENT_REACTION,
+            PushKind.UNKNOWN -> ChannelPosts
         }
     val tag =
         when (tap) {
@@ -963,20 +933,20 @@ private fun buildSpec(
         }
     val body =
         when (event.kind) {
-            PushKindPostCreated -> Strings.pushPostCreated(who)
-            PushKindPostLiked -> Strings.pushPostLiked(who)
-            PushKindComment ->
+            PushKind.POST_CREATED -> Strings.pushPostCreated(who)
+            PushKind.POST_LIKED -> Strings.pushPostLiked(who)
+            PushKind.COMMENT ->
                 if (event.postSpaceId == mySpaceId) Strings.pushCommentOnYourPost(who)
                 else Strings.pushCommentOnPost(who)
-            PushKindCommentReply -> Strings.pushCommentReply(who)
-            PushKindCommentReaction -> Strings.pushCommentReaction(who)
-            PushKindMessageSent -> Strings.pushMessageSent(who)
-            PushKindPostReplied -> Strings.pushPostReplied(who)
-            PushKindMessageLiked -> Strings.pushMessageLiked(who)
-            PushKindPokeSent -> Strings.pushPokeSent(who)
-            PushKindFriendRequested -> Strings.pushFriendRequested(who)
-            PushKindFriendAdded -> Strings.pushFriendAdded(who)
-            else -> Strings.pushGenericBody
+            PushKind.COMMENT_REPLY -> Strings.pushCommentReply(who)
+            PushKind.COMMENT_REACTION -> Strings.pushCommentReaction(who)
+            PushKind.MESSAGE_SENT -> Strings.pushMessageSent(who)
+            PushKind.POST_REPLIED -> Strings.pushPostReplied(who)
+            PushKind.MESSAGE_LIKED -> Strings.pushMessageLiked(who)
+            PushKind.POKE_SENT -> Strings.pushPokeSent(who)
+            PushKind.FRIEND_REQUESTED -> Strings.pushFriendRequested(who)
+            PushKind.FRIEND_ADDED -> Strings.pushFriendAdded(who)
+            PushKind.UNKNOWN -> Strings.pushGenericBody
         }
     return NotificationSpec(channelId, tag, body, ciphertext, largeIcon)
 }
@@ -997,24 +967,17 @@ private fun circleCrop(source: Bitmap): Bitmap {
     return output
 }
 
-private fun eventToTap(event: PushEvent, display: String): PushTap =
-    when (event.kind) {
-        PushKindPostCreated,
-        PushKindPostLiked,
-        PushKindComment,
-        PushKindCommentReply,
-        PushKindCommentReaction -> {
+private inline fun eventToTap(event: PushEvent, pokeName: () -> String): PushTap =
+    when (event.target) {
+        PushTarget.POST -> {
             val authorId = event.postSpaceId
             val postId = event.postId
             if (authorId != null && postId != null) PushTap.Post(authorId, postId) else PushTap.Home
         }
-        PushKindMessageSent,
-        PushKindPostReplied,
-        PushKindMessageLiked,
-        PushKindFriendAdded -> PushTap.Chat(event.actorSpaceId)
-        PushKindPokeSent -> PushTap.Poke(event.actorSpaceId, display)
-        PushKindFriendRequested -> PushTap.Friends
-        else -> PushTap.Home
+        PushTarget.CHAT -> PushTap.Chat(event.actorSpaceId)
+        PushTarget.POKE -> PushTap.Poke(event.actorSpaceId, pokeName())
+        PushTarget.FRIENDS -> PushTap.Friends
+        PushTarget.HOME -> PushTap.Home
     }
 
 private fun buildTapIntent(context: Context, tag: String, ciphertext: String): Intent =

@@ -38,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.DeviceSession
 import io.ente.accounts.bindings.SavedLogin
+import io.ente.accounts.ui.accountError
 import io.ente.components.ActionButton
 import io.ente.components.ActionVariant
 import io.ente.components.Avatar
@@ -57,7 +58,6 @@ import io.ente.components.RowIcon
 import io.ente.components.ThemeMode
 import io.ente.components.settings.SettingsPage
 import io.ente.photos.lab.authentication.ProtectedRecoveryKey
-import io.ente.photos.lab.authentication.accountError
 import java.text.DateFormat
 import java.util.Date
 

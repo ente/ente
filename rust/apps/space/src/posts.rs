@@ -118,7 +118,7 @@ impl SpaceSession {
         let own = self.own_id().await?;
         let first = cursor.is_none();
         let (edits, photos_rev) = {
-            let revs = self.cache_edits();
+            let revs = self.cache_revisions();
             (revs.feed, revs.photos)
         };
         let page = self.call(self.ctx().list_feed(&own, cursor, None)).await?;
@@ -151,7 +151,7 @@ impl SpaceSession {
         let own = self.own_id().await?;
         let first = cursor.is_none();
         let (edits, photos_rev) = {
-            let revs = self.cache_edits();
+            let revs = self.cache_revisions();
             (revs.own_posts, revs.photos)
         };
         let page = self
@@ -184,7 +184,7 @@ impl SpaceSession {
 
     pub async fn post(&self, author: &str, post: i64) -> SessionResult<Post> {
         let own = self.own_id().await?;
-        let photos_rev = self.cache_edits().photos;
+        let photos_rev = self.cache_revisions().photos;
         match self
             .call(self.ctx().get_post_checked(author, post, Some(&own)))
             .await?

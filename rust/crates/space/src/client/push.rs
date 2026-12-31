@@ -1,17 +1,12 @@
 use serde_json::json;
 
-use ente_core::{
-    b64,
-    crypto::hpke,
-    push::{self, PushApp},
-};
+use ente_core::{b64, crypto::hpke, push};
 
 use super::AccountSpaceCtx;
 use crate::error::{Error, Result};
 
-pub use ente_core::push::{MAX_CIPHERTEXT_BYTES as MAX_PUSH_CIPHERTEXT_BYTES, PushKeyPair};
+pub use ente_core::push::PushKeyPair;
 
-pub const SPACE_NATIVE_PUSH_INFO: &[u8] = PushApp::Space.info();
 pub const MAX_PUSH_TOKEN_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,11 +26,6 @@ impl PushPlatform {
 
 pub fn generate_push_key() -> PushKeyPair {
     push::generate_key()
-}
-
-pub fn decrypt_space_notification(ciphertext: &[u8], private_key: &[u8]) -> Result<Vec<u8>> {
-    push::open(ciphertext, private_key, PushApp::Space)
-        .map_err(|_| Error::InvalidInput("invalid notification payload".into()))
 }
 
 impl AccountSpaceCtx {
@@ -84,33 +74,6 @@ mod tests {
     use super::*;
     use crate::client::test_support::test_account_ctx;
     use mockito::Matcher;
-
-    #[test]
-    fn key_generation_and_round_trip() {
-        let pair = generate_push_key();
-        let private_key = pair.secret_key.as_bytes();
-        let public_key = pair.public_key.as_bytes();
-        assert_eq!(private_key.len(), hpke::SecretKey::BYTES);
-        assert_eq!(public_key.len(), hpke::PublicKey::BYTES);
-
-        let plaintext = b"{\"v\":1,\"kind\":\"poke_sent\",\"actorSpaceId\":\"space_a\"}";
-        let sealed = hpke::seal(plaintext, &pair.public_key, b"ente-space-push-v1", &[]).unwrap();
-
-        let opened = decrypt_space_notification(&sealed, private_key).unwrap();
-        assert_eq!(opened, plaintext);
-
-        let wrong_info = hpke::seal(plaintext, &pair.public_key, b"ente-push", &[]).unwrap();
-        assert!(decrypt_space_notification(&wrong_info, private_key).is_err());
-
-        let other = generate_push_key();
-        assert!(decrypt_space_notification(&sealed, other.secret_key.as_bytes()).is_err());
-        assert!(decrypt_space_notification(&sealed, &[0u8; 31]).is_err());
-        assert!(decrypt_space_notification(&sealed[..hpke::OVERHEAD], private_key).is_err());
-        assert!(
-            decrypt_space_notification(&vec![0u8; MAX_PUSH_CIPHERTEXT_BYTES + 1], private_key)
-                .is_err()
-        );
-    }
 
     #[tokio::test]
     async fn register_and_unregister_push_token() {

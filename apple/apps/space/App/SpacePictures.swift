@@ -19,6 +19,12 @@ final class SpacePictures {
         }
     }
 
+    private struct Request: Hashable {
+        let id: String
+        let pixels: CGSize
+    }
+
+    @ObservationIgnored private var decodes: [Request: Task<Decoded?, Never>] = [:]
     private var aspects: [String: CGFloat] = [:]
     @ObservationIgnored private var thumbHashes: [String: String] = [:]
     @ObservationIgnored private var blurs: [String: UIImage] = [:]
@@ -28,9 +34,8 @@ final class SpacePictures {
     @ObservationIgnored private var living: [String: NSHashTable<UIImage>] = [:]
     @ObservationIgnored private var loading: [String: Task<Data, any Error>] = [:]
     @ObservationIgnored private var held: [String: Data] = [:]
-    @ObservationIgnored private var loads = 0
-    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
-    private static let mostLoads = 6
+    private let reads = Slots(6)
+    private let rendering = Slots(4)
     private(set) var attempt = 0
     private(set) var gone: Set<String> = []
 
@@ -50,6 +55,8 @@ final class SpacePictures {
 
     func evictDecoded() {
         token = UUID()
+        decodes.values.forEach { $0.cancel() }
+        decodes = [:]
         cache = Self.newCache()
         living = [:]
         blurs = [:]
@@ -91,14 +98,35 @@ final class SpacePictures {
     }
 
     func image(_ id: String, filling pixels: CGSize) async -> UIImage? {
-        let cache = cache
-        if let decoded = cache.object(forKey: id as NSString), decoded.fills(pixels) {
-            return decoded.image
+        if let cached = cache.object(forKey: id as NSString), cached.fills(pixels) {
+            return cached.image
         }
-        guard let data = try? await data(id), !Task.isCancelled,
-            let decoded = await Self.decode(data, filling: pixels), self.cache === cache
-        else { return nil }
+        let current = token
+        let request = Request(id: id, pixels: pixels)
+        let result: Decoded?
+        if let running = decodes[request] {
+            result = await running.value
+        } else {
+            guard let bytes = try? await data(id), token == current, !Task.isCancelled else {
+                return nil
+            }
+            await rendering.acquire()
+            defer { rendering.release() }
+            guard token == current, !Task.isCancelled else { return nil }
+            if let cached = cache.object(forKey: id as NSString), cached.fills(pixels) {
+                return cached.image
+            }
+            let task = decodes[request] ?? Task { await Self.decode(bytes, filling: pixels) }
+            decodes[request] = task
+            result = await task.value
+            if decodes[request] == task { decodes[request] = nil }
+        }
+        guard let decoded = result, token == current, !Task.isCancelled else { return nil }
         let size = decoded.image.size
+        if let cached = cache.object(forKey: id as NSString), cached.image.size.width >= size.width
+        {
+            return cached.image
+        }
         cache.setObject(decoded, forKey: id as NSString, cost: Int(size.width * size.height) * 4)
         let images = living[id] ?? NSHashTable(options: [.weakMemory, .objectPointerPersonality])
         images.add(decoded.image)
@@ -108,7 +136,13 @@ final class SpacePictures {
     }
 
     func jpeg(_ id: String, edge: CGFloat) async throws -> Data? {
-        await Self.jpeg(try await data(id), edge: edge)?.bytes
+        let current = token
+        let bytes = try await data(id)
+        await rendering.acquire()
+        defer { rendering.release() }
+        try Task.checkCancellation()
+        guard current == token else { throw CancellationError() }
+        return await Self.jpeg(bytes, edge: edge)?.bytes
     }
 
     private func data(_ id: String) async throws -> Data {
@@ -116,8 +150,8 @@ final class SpacePictures {
         if let running = loading[id] { return try await running.value }
         guard let fetcher else { throw CancellationError() }
         let current = token
-        await waitForTurn()
-        defer { endTurn() }
+        await reads.acquire()
+        defer { reads.release() }
         try Task.checkCancellation()
         guard token == current else { throw CancellationError() }
         if let running = loading[id] { return try await running.value }
@@ -130,16 +164,24 @@ final class SpacePictures {
         }
     }
 
-    private func waitForTurn() async {
-        if loads < Self.mostLoads {
-            loads += 1
-        } else {
-            await withCheckedContinuation { waiting.append($0) }
-        }
-    }
+    @MainActor
+    private final class Slots {
+        private var available: Int
+        private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    private func endTurn() {
-        if let next = waiting.popLast() { next.resume() } else { loads -= 1 }
+        init(_ available: Int) { self.available = available }
+
+        func acquire() async {
+            if available > 0 {
+                available -= 1
+            } else {
+                await withCheckedContinuation { waiting.append($0) }
+            }
+        }
+
+        func release() {
+            if let next = waiting.popLast() { next.resume() } else { available += 1 }
+        }
     }
 
     nonisolated static func jpeg(_ data: Data, edge: CGFloat) async -> NewPhoto? {

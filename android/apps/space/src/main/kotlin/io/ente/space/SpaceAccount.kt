@@ -183,6 +183,10 @@ internal constructor(
     suspend fun save(name: String, username: String, picture: AvatarChange) =
         scope.async { write(name, username, picture) }.await()
 
+    internal fun openWidget(tapID: String, position: String) {
+        model.openWidget(scope.async(Dispatchers.IO) { widgetTap(app, tapID, position) })
+    }
+
     fun followWidget() {
         if (following?.isActive != true) following = home?.launch { widget.follow(model) }
     }

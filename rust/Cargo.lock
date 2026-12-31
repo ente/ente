@@ -3064,6 +3064,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-push"
+version = "0.0.0"
+dependencies = [
+ "ente-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ente-space"
 version = "0.0.1"
 dependencies = [
@@ -3103,11 +3112,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-space-notifications-uniffi"
+version = "0.0.0"
+dependencies = [
+ "ente-push",
+ "uniffi",
+]
+
+[[package]]
 name = "ente-space-uniffi"
 version = "0.0.0"
 dependencies = [
  "ente-accounts-uniffi",
  "ente-core",
+ "ente-push",
  "ente-space",
  "ente-space-native",
  "ente-test-support",

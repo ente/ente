@@ -197,6 +197,7 @@ struct SegmentedPill<Value: Hashable>: View {
     let options: [Option]
     var expand = true
     var container: Color = Ink.lifted
+    var onReselect: (() -> Void)?
     @Namespace private var pill
 
     var body: some View {
@@ -204,7 +205,10 @@ struct SegmentedPill<Value: Hashable>: View {
             ForEach(options) { option in
                 let selected = selection == option.value
                 Button {
-                    guard !selected else { return }
+                    if selected {
+                        onReselect?()
+                        return
+                    }
                     Haptics.tick()
                     withAnimation(.lively) { selection = option.value }
                 } label: {

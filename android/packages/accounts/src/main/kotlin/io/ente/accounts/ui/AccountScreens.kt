@@ -375,6 +375,24 @@ public fun AuthenticationPage(
 }
 
 @Composable
+public fun SecureRecoveryKeyWindow() {
+    val context = LocalContext.current
+    val window =
+        remember(context) {
+            generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>()
+                .firstOrNull()
+                ?.window
+        } ?: return
+    DisposableEffect(window) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val added = window.attributes.flags and flag == 0
+        if (added) window.addFlags(flag)
+        onDispose { if (added) window.clearFlags(flag) }
+    }
+}
+
+@Composable
 public fun RecoveryKeyPage(
     loadWords: suspend () -> String,
     onConfirmed: () -> Unit,
@@ -385,15 +403,7 @@ public fun RecoveryKeyPage(
     var failure by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf(false) }
 
-    DisposableEffect(context) {
-        val window =
-            generateSequence(context) { (it as? ContextWrapper)?.baseContext }
-                .filterIsInstance<Activity>()
-                .firstOrNull()
-                ?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
+    SecureRecoveryKeyWindow()
 
     LaunchedEffect(failure == null) {
         if (failure != null) return@LaunchedEffect

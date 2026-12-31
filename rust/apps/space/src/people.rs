@@ -102,7 +102,7 @@ impl SpaceSession {
 
     pub async fn people(&self) -> SessionResult<People> {
         let own = self.own_id().await?;
-        let edits = self.cache_edits().people;
+        let edits = self.cache_revisions().people;
         let fetched = self.call(self.ctx().list_people(&own)).await?;
         let mut friends = Vec::with_capacity(fetched.friends.len());
         for entry in fetched.friends {

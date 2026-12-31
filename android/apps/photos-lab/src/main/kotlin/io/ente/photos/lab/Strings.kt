@@ -94,22 +94,5 @@ internal object Strings {
     const val retrySaving = "Retry saving"
     const val retrySavingDescription = "We couldn't finish saving your account. Please try again."
 
-    const val identityMismatch = "This account does not match the saved login."
-    const val emailAlreadyRegistered = "An account with this email already exists. Please log in."
-    const val emailNotRegistered = "No account found for this email. Please sign up."
-    const val signupIncomplete = "Finish creating this account before logging in."
-    const val incorrectPasswordTitle = "Incorrect password"
-    const val incorrectCode = "Incorrect code"
-    const val codeExpired = "This code has expired. Request a new code."
-    const val verificationExpired = "Verification has expired. Please start again."
-    const val rateLimited = "Too many attempts. Please try again later."
-    const val verificationPending = "Verification is still pending"
-    const val offline = "Can't reach Ente. Check your connection and try again."
-    const val somethingWentWrongPleaseTryAgain = "Something went wrong, please try again"
-
-    const val unlockDevice = "Unlock your device and try again."
-    const val saveAccountFailed = "Unable to save your account on this device. Please try again."
-    const val damagedLogin = "This saved login is damaged."
     const val savedAccountsDamaged = "Couldn’t open saved accounts on this device."
-    const val savedAccountsUnavailable = "Unable to access the saved accounts. Please try again."
 }
