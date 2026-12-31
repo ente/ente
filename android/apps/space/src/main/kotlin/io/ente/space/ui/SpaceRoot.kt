@@ -132,6 +132,14 @@ class SpaceNav internal constructor(private val newDraft: () -> DraftPost) {
     val wallGrid = LazyStaggeredGridState()
     val friendsList = LazyListState()
 
+    suspend fun scrollToTop() {
+        when (tab) {
+            SpaceTab.Wall -> if (wallGrid.canScrollBackward) wallGrid.animateScrollToItem(0)
+            SpaceTab.Friends ->
+                if (friendsList.canScrollBackward) friendsList.animateScrollToItem(0)
+        }
+    }
+
     val canGoBack: Boolean
         get() =
             addingFriend ||
@@ -422,6 +430,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
 @Composable
 private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
     val nav = LocalSpaceNav.current
+    val scope = rememberCoroutineScope()
     val view = LocalView.current
     val waiting = model.unreadCount + model.requests.size
     Row(
@@ -449,6 +458,7 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
                 nav.tab = tab
                 if (tab == SpaceTab.Friends) model.refreshPeople()
             },
+            onReselect = { scope.launch { nav.scrollToTop() } },
             modifier = Modifier.widthIn(max = 260.dp).shadow(16.dp, CircleShape),
         )
         Box(

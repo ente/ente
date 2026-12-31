@@ -49,6 +49,7 @@ struct FriendsScreen: View {
             .padding(.horizontal, SpaceMetrics.margin)
             .padding(.top, Gap.sm)
             .padding(.bottom, SpaceMetrics.barClearance + Gap.md)
+            .id(SpaceTab.friends)
         }
         .scrollIndicators(.hidden)
         .refreshable { await model.pullToRefresh() }

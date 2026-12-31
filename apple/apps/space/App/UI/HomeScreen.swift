@@ -78,6 +78,7 @@ struct HomeScreen: View {
             .padding(.horizontal, SpaceMetrics.margin)
             .padding(.top, Gap.sm)
             .padding(.bottom, SpaceMetrics.barClearance)
+            .id(SpaceTab.home)
         }
         .scrollIndicators(.hidden)
         .refreshable { await model.pullToRefresh() }

@@ -240,6 +240,7 @@ struct SpaceShell: View {
     let runtime: SpaceRuntime
     @State private var ui = SpaceUI()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -271,17 +272,21 @@ struct SpaceShell: View {
     private var screens: some View {
         @Bindable var ui = ui
         return NavigationStack(path: $ui.path) {
-            ZStack(alignment: .bottom) {
-                Ink.canvas.ignoresSafeArea()
-                Group {
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottom) {
+                    Ink.canvas.ignoresSafeArea()
                     if ui.tab == .home {
                         HomeScreen(model: model)
                     } else {
                         FriendsScreen(model: model)
                     }
-                }
-                SpaceBar(model: model)
+                    SpaceBar(model: model) {
+                        withAnimation(reduceMotion ? nil : .settle) {
+                            proxy.scrollTo(ui.tab, anchor: .top)
+                        }
+                    }
                     .padding(.bottom, Gap.sm)
+                }
             }
             .overlay(alignment: .top) { if !ui.adding && ui.openedPost == nil { ToastLayer() } }
             .toolbar(.hidden, for: .navigationBar)
@@ -417,6 +422,7 @@ struct ToastLayer: View {
 
 private struct SpaceBar: View {
     let model: SpaceModel
+    let onReselect: () -> Void
     @Environment(SpaceUI.self) private var ui
 
     var body: some View {
@@ -440,7 +446,8 @@ private struct SpaceBar: View {
                         badge: model.unreadCount + model.requests.count),
                 ],
                 expand: false,
-                container: .clear)
+                container: .clear,
+                onReselect: onReselect)
 
             Button {
                 Haptics.tap()
