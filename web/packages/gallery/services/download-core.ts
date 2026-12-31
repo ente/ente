@@ -373,10 +373,18 @@ class DownloadManagerCore {
         const body = res.body;
         if (!body) throw new Error("Missing final encrypted chunk");
         const reader = body.getReader();
+        const failDecryption = (error: unknown): never => {
+            void reader.cancel(error).catch(() => undefined);
+            log.error(
+                `Failed to decrypt file ${file.id} after reading ${loaded} bytes`,
+                error,
+            );
+            throw error;
+        };
         const { pullState, decryptionChunkSize } = await initChunkDecryption(
             file.file.decryptionHeader,
             file.key,
-        );
+        ).catch(failDecryption);
         let leftoverBytes: Uint8Array = new Uint8Array();
         let cancelled = false;
         const isCancelled = () => cancelled;
@@ -412,7 +420,7 @@ class DownloadManagerCore {
                             data.slice(0, decryptionChunkSize),
                             pullState,
                             false,
-                        );
+                        ).catch(failDecryption);
                         if (isCancelled()) return;
                         controller.enqueue(decryptedData);
                         didEnqueue = true;
@@ -427,7 +435,7 @@ class DownloadManagerCore {
                             data,
                             pullState,
                             true,
-                        );
+                        ).catch(failDecryption);
                         if (isCancelled()) return;
                         controller.enqueue(decryptedData);
                         didEnqueue = true;

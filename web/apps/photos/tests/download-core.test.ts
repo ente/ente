@@ -430,6 +430,44 @@ describe("download consumer compatibility", () => {
         },
     );
 
+    test.each(["header", "chunk"])(
+        "cancels the unfinished response when video %s decryption fails",
+        async (stage) => {
+            const error = new Error("invalid ciphertext");
+            const cancel = vi
+                .fn()
+                .mockRejectedValue(new Error("cancel failed"));
+            const manager = managerFor(
+                new Response(
+                    new ReadableStream({
+                        start(controller) {
+                            controller.enqueue(new Uint8Array([1, 2, 3, 4, 5]));
+                        },
+                        cancel,
+                    }),
+                ),
+            );
+            if (stage === "header") {
+                vi.mocked(initChunkDecryption).mockRejectedValueOnce(error);
+            } else {
+                vi.mocked(decryptStreamChunk)
+                    .mockResolvedValueOnce(new Uint8Array([1, 2]))
+                    .mockRejectedValueOnce(error);
+            }
+            const download = manager.fileStream(
+                {
+                    ...file,
+                    metadata: { ...file.metadata, fileType: FileType.video },
+                },
+                { background: true },
+            );
+            await expect(
+                download.then((stream) => new Response(stream).arrayBuffer()),
+            ).rejects.toBe(error);
+            expect(cancel).toHaveBeenCalledExactlyOnceWith(error);
+        },
+    );
+
     test("preserves initialization errors", async () => {
         const error = new Error("invalid header");
         vi.mocked(initChunkDecryption).mockRejectedValueOnce(error);
