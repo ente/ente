@@ -8,6 +8,10 @@ crate-type = ["cdylib"]
 [dependencies]
 ente-photobook = { workspace = true, features = ["pdf"] }
 ente-wasm-lib.workspace = true
+js-sys.workspace = true
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
+tsify.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

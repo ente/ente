@@ -1,4 +1,7 @@
 use ente_photobook::{Error as E, PageSize};
+use js_sys::Uint8Array;
+use serde::Deserialize;
+use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
 pub struct Error(E);
@@ -23,30 +26,35 @@ impl From<Error> for JsValue {
     }
 }
 
-#[wasm_bindgen]
-pub struct BlackInkShape(ente_photobook::BlackInkShape);
+#[derive(Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct BlackInkShape {
+    #[serde(with = "serde_wasm_bindgen::preserve")]
+    #[tsify(type = "Uint8Array<ArrayBuffer>")]
+    coverage: Uint8Array,
+    width: u16,
+    height: u16,
+    left_mm: f64,
+    top_mm: f64,
+    pixels_per_mm: f64,
+}
 
-#[wasm_bindgen]
-impl BlackInkShape {
-    #[wasm_bindgen(constructor)]
-    pub fn new(
-        coverage: Vec<u8>,
-        width: u16,
-        height: u16,
-        left_mm: f64,
-        top_mm: f64,
-        pixels_per_mm: f64,
-    ) -> Self {
-        Self(ente_photobook::BlackInkShape {
-            coverage,
-            width,
-            height,
-            left_mm,
-            top_mm,
-            pixels_per_mm,
-        })
+impl From<BlackInkShape> for ente_photobook::BlackInkShape {
+    fn from(shape: BlackInkShape) -> Self {
+        Self {
+            coverage: shape.coverage.to_vec(),
+            width: shape.width,
+            height: shape.height,
+            left_mm: shape.left_mm,
+            top_mm: shape.top_mm,
+            pixels_per_mm: shape.pixels_per_mm,
+        }
     }
 }
+
+#[derive(Deserialize, Tsify)]
+#[serde(transparent)]
+pub struct BlackInkShapes(Vec<BlackInkShape>);
 
 #[wasm_bindgen]
 pub struct PdfX4Writer(ente_photobook::PdfX4Writer);
@@ -78,13 +86,17 @@ impl PdfX4Writer {
         srgb_rgba: Vec<u8>,
         width: u16,
         height: u16,
-        black_ink: Vec<BlackInkShape>,
-    ) -> Result<Vec<u8>, Error> {
-        let black_ink = black_ink
+        black_ink: <BlackInkShapes as Tsify>::JsType,
+    ) -> Result<Vec<u8>, JsValue> {
+        let black_ink = BlackInkShapes::from_js(black_ink)?
+            .0
             .into_iter()
-            .map(|BlackInkShape(shape)| shape)
+            .map(Into::into)
             .collect::<Vec<_>>();
-        Ok(self.0.add_page(srgb_rgba, width, height, &black_ink)?)
+        Ok(self
+            .0
+            .add_page(srgb_rgba, width, height, &black_ink)
+            .map_err(Error)?)
     }
 
     pub fn finish(self) -> Result<Vec<u8>, Error> {

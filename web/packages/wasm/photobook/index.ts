@@ -1,8 +1,9 @@
 import { transfer, wrap, type Remote } from "comlink";
 import { workerReady } from "ente-utils/worker";
-import type { BlackInkShape, PhotobookWorker } from "./worker";
+import type { BlackInkShape } from "./pkg/ente_photobook_wasm";
+import type { PhotobookWorker } from "./worker";
 
-export type { BlackInkShape };
+export type { BlackInkShape } from "./pkg/ente_photobook_wasm";
 
 export class PhotobookPdf {
     private constructor(
