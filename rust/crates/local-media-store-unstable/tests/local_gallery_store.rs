@@ -1360,6 +1360,34 @@ fn sd_photo() -> ScannedAsset {
 }
 
 #[test]
+fn android_visible_dimensions_follow_display_rotation() -> TestResult {
+    let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
+    for (orientation, width, height) in [
+        (90, 3000, 4000),
+        (180, 4000, 3000),
+        (270, 3000, 4000),
+        (0, 4000, 3000),
+    ] {
+        let mut asset = sd_photo();
+        asset.orientation = Some(orientation);
+        let ticket = store.begin_scan(
+            "sd",
+            SourceKind::MediaStore,
+            "scan",
+            ScanKind::Full,
+            Some("v1"),
+            10,
+        )?;
+        store.apply_asset_batch(&ticket, &[asset])?;
+        store.complete_scan(&ticket, &completed(Some("v1")))?;
+        let page = store.query_visible_page(None, None, 1)?;
+        let photo = &page.items[0];
+        assert_eq!((photo.pixel_w, photo.pixel_h), (Some(width), Some(height)));
+    }
+    Ok(())
+}
+
+#[test]
 fn android_exif_survives_favorites_but_not_file_changes() -> TestResult {
     let store = LocalGalleryStore::from_connection(rusqlite::Connection::open_in_memory()?)?;
     let scan = |asset: &ScannedAsset| {

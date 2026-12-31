@@ -53,8 +53,12 @@ internal class AndroidLocalGallerySync(
     private val onVisibilityInvalidated: suspend () -> Unit = {},
 ) {
     private val syncLock = Mutex()
+    @Volatile
+    var storeVersion = 0L
+        private set
 
     private suspend fun invalidateVisibility() {
+        storeVersion++
         library.clearCaches()
         onVisibilityInvalidated()
     }
@@ -213,6 +217,7 @@ internal class AndroidLocalGallerySync(
             library.scanner.scanVolumeIncremental(checkpoint = checkpoint, filter = filter) { batch
                 ->
                 store.applyAssetBatch(ticket, batch.assets.map { it.toLocalScannedAsset() })
+                storeVersion++
             }
         return when (outcome) {
             is VolumeIncrementalOutcome.Applied -> {
@@ -225,6 +230,7 @@ internal class AndroidLocalGallerySync(
                         completedAtUs = nowEpochMicros(),
                     ),
                 )
+                if (outcome.changedAssetCount > 0) storeVersion++
                 val deleted = if (sweep) runIdentitySweep(volumeName, next) ?: return null else 0L
                 IncrementalResult(outcome.changedAssetCount, deleted)
             }
@@ -278,6 +284,7 @@ internal class AndroidLocalGallerySync(
                 expectedMediaStoreVersion = mediaStoreVersion,
             ) { batch ->
                 store.applyAssetBatch(ticket, batch.assets.map { it.toLocalScannedAsset() })
+                storeVersion++
                 onBatch(batch.assets.size)
             }
         when (outcome) {
@@ -299,6 +306,7 @@ internal class AndroidLocalGallerySync(
                             completedAtUs = nowEpochMicros(),
                         ),
                     )
+                if (outcome.scannedAssetCount > 0 || report.unseenMarked > 0uL) storeVersion++
                 return FullVolumeResult(outcome.scannedAssetCount, report.unseenMarked.toLong())
             }
             is VolumeFullScanOutcome.AccessLost ->
@@ -351,6 +359,7 @@ internal class AndroidLocalGallerySync(
                             completedAtUs = nowEpochMicros(),
                         ),
                     )
+                if (report.unseenMarked > 0uL) storeVersion++
                 return report.unseenMarked.toLong()
             }
             is IdentitySweepOutcome.RequiresFullRescan -> {
@@ -452,7 +461,7 @@ private fun DeviceAsset.toLocalScannedAsset(): ScannedAsset {
         documentId = documentId,
         originalDocumentId = originalDocumentId,
         instanceId = instanceId,
-        revisionStamp = generationModified.toString(),
+        revisionStamp = null,
         generationModified = generationModified,
         burstId = null,
         representsBurst = false,

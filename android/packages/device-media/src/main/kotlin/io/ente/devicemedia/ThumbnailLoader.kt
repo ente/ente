@@ -97,7 +97,10 @@ public class ThumbnailLoader(
                 }
                 val bitmap = decodeWithCancellation(identity, mediaType, targetSize)
                 recycleOnFailure(bitmap) {
-                    if (readableRevision(mediaType) == revision) cacheIfSmall(key, bitmap)
+                    if (readableRevision(mediaType) != revision) {
+                        throw DeviceMediaException.AssetModifiedDuringRead(identity)
+                    }
+                    cacheIfSmall(key, bitmap)
                 }
             }
         }

@@ -279,7 +279,6 @@ internal fun Viewer(gallery: LocalGalleryModel, timeline: Timeline?, grid: Photo
                 ViewerControls(
                     gallery = gallery,
                     photo = photo,
-                    pictureSize = pictureSize,
                     onTrashConfirmed = { deletedId ->
                         val (next, outcome) = state.finishTrash(deletedId)
                         state = next
@@ -610,7 +609,6 @@ private fun DrawScope.drawFitted(image: ImageBitmap) {
 private fun ViewerControls(
     gallery: LocalGalleryModel,
     photo: Photo,
-    pictureSize: PixelSize?,
     onTrashConfirmed: (Long) -> Unit,
     close: () -> Unit,
 ) {
@@ -686,7 +684,7 @@ private fun ViewerControls(
             }
         }
     }
-    if (details) Details(photo, pictureSize) { details = false }
+    if (details) Details(photo) { details = false }
     failure?.let { MessageDialog(null, it) { failure = null } }
 }
 
@@ -720,14 +718,12 @@ private fun Context.share(photo: Photo) {
 }
 
 @Composable
-private fun Details(photo: Photo, thumbnail: PixelSize?, dismissed: () -> Unit) {
+private fun Details(photo: Photo, dismissed: () -> Unit) {
     val context = LocalContext.current
     ModalSheet(Strings.details, dismissed) {
         MenuGroup {
             Column {
-                photo.details(timeLabel(photo, context), thumbnail).forEachIndexed {
-                    index,
-                    (label, value) ->
+                photo.details(timeLabel(photo, context)).forEachIndexed { index, (label, value) ->
                     if (index > 0) EnteDivider()
                     PropertyRow(label, value)
                 }
@@ -736,18 +732,12 @@ private fun Details(photo: Photo, thumbnail: PixelSize?, dismissed: () -> Unit) 
     }
 }
 
-private fun Photo.details(time: String, thumbnail: PixelSize?) = buildList {
+private fun Photo.details(time: String) = buildList {
     add(Strings.date to takenAt().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)))
     add(Strings.time to time)
     name?.let { add(Strings.name to it) }
     if (width != null && height != null) {
-        // MediaStore reports the stored pixels, before the photo's rotation is applied.
-        val isRotated =
-            thumbnail != null && (thumbnail.width > thumbnail.height) != (width > height)
-        add(
-            Strings.dimensions to
-                if (isRotated) Strings.pixels(height, width) else Strings.pixels(width, height)
-        )
+        add(Strings.dimensions to Strings.pixels(width, height))
     }
     durationMs?.let { add(Strings.duration to durationLabel(it)) }
     folder?.let { add(Strings.folder to it.trimEnd('/').ifEmpty { Strings.phoneStorage }) }

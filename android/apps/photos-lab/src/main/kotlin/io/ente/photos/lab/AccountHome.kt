@@ -67,12 +67,14 @@ internal fun AccountHome(
     var accounts by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     val position = rememberGalleryPosition()
-    DisposableEffect(login.id) { onDispose { gallery.closeAlbum() } }
+    val activity = LocalContext.current as ComponentActivity
+    DisposableEffect(activity, login.id) {
+        onDispose { if (!activity.isChangingConfigurations) gallery.closeAlbum() }
+    }
     if (settings) {
         AccountSettings(model, login, theme, selectTheme) { settings = false }
         return
     }
-    val activity = LocalContext.current as ComponentActivity
     DisposableEffect(activity, gallery, access) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {

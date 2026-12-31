@@ -112,7 +112,7 @@ internal class LocalGalleryModel(
     private var lastAccess: AccessStateSnapshot? = null
     @Volatile private var loggedOut = false
     @Volatile private var pendingQuarantine = false
-    private var snapshotComplete = false
+    private var snapshotVersion: Long? = null
     private var pendingSweep = false
     private var syncPending = false
     private var retriedStaleScan = false
@@ -227,7 +227,7 @@ internal class LocalGalleryModel(
             pendingQuarantine = true
             clearDisplayedState(cancelSync = true, clearAlbum = !permissions.hasAnyReadAccess)
         } else if (active && permissions.hasAnyReadAccess) {
-            if (starting || forceReload || (!snapshotComplete && loadJob?.isActive != true)) {
+            if (starting || forceReload || (snapshotVersion == null && loadJob?.isActive != true)) {
                 reload(activeGeneration, allowEmpty = false)
             } else {
                 val pendingAlbum = openAlbum
@@ -277,13 +277,16 @@ internal class LocalGalleryModel(
                 return@withContext
             }
             val state = library.permissions.currentState()
+            val accessChanged = state.visibilityRevision != lastAccess?.visibilityRevision
             permissions = state.permissions
-            lastAccess = state
             if (!permissions.hasAnyReadAccess) {
                 observerJob?.cancel()
                 observerJob = null
             }
-            clearDisplayedState(cancelSync = false, clearAlbum = !permissions.hasAnyReadAccess)
+            clearDisplayedState(
+                cancelSync = accessChanged,
+                clearAlbum = !permissions.hasAnyReadAccess,
+            )
         }
     }
 
@@ -296,7 +299,7 @@ internal class LocalGalleryModel(
         openJob = null
         tiles.clearMemory()
         timeline = null
-        snapshotComplete = false
+        snapshotVersion = null
         openTimeline = null
         albums = emptyList()
         kinds = emptyList()
@@ -321,7 +324,10 @@ internal class LocalGalleryModel(
             if (pendingQuarantine) {
                 syncEngine.notifyPermissionNarrowedOrRevoked()
                 if (activeGeneration != generation) return@coroutineScope
-                if (lastAccess?.visibilityRevision == revision) {
+                if (
+                    lastAccess?.visibilityRevision == revision &&
+                        library.permissions.currentVisibilityRevision() == revision
+                ) {
                     pendingQuarantine = false
                 } else {
                     return@coroutineScope
@@ -380,7 +386,9 @@ internal class LocalGalleryModel(
             }
             loadJob?.join()
             if (
-                activeGeneration == generation && permissions.hasAnyReadAccess && !snapshotComplete
+                activeGeneration == generation &&
+                    permissions.hasAnyReadAccess &&
+                    snapshotVersion != syncEngine.storeVersion
             ) {
                 reload(generation, allowEmpty = true)
                 loadJob?.join()
@@ -433,11 +441,12 @@ internal class LocalGalleryModel(
     )
 
     private fun reload(generation: Long, allowEmpty: Boolean) {
-        snapshotComplete = false
+        snapshotVersion = null
         loadJob?.cancel()
         openJob?.cancel()
         val token = fence.beginTimelineLoad()
         val revision = lastAccess?.visibilityRevision
+        val version = syncEngine.storeVersion
         loadJob = viewModelScope.launch {
             fun canPublish(): Boolean =
                 !loggedOut &&
@@ -457,6 +466,7 @@ internal class LocalGalleryModel(
                 val built = buildSnapshot(loaded, summaries, target)
                 if (!canPublish()) return@launch
                 publishSnapshot(built, target)
+                snapshotVersion = version
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: LocalStoreException) {
@@ -502,7 +512,6 @@ internal class LocalGalleryModel(
 
     private fun publishSnapshot(snapshot: LibrarySnapshot, target: Album?) {
         timeline = snapshot.timeline
-        snapshotComplete = true
         albums = snapshot.albums
         kinds = snapshot.kinds
         val currentOpen = openAlbum
@@ -657,6 +666,8 @@ internal class LocalGalleryModel(
                 )
             } catch (_: DeviceMediaException.NotVisible) {
                 syncNow(sweep = true)
+                return MediaLoad.Unavailable
+            } catch (_: DeviceMediaException.AssetModifiedDuringRead) {
                 return MediaLoad.Unavailable
             } catch (_: DeviceMediaException.PermissionDenied) {
                 return MediaLoad.Unavailable

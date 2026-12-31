@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -42,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -222,12 +222,10 @@ internal class ActiveMorph(
 }
 
 @Stable
-internal class PhotoGridState(
-    viewing: MutableState<Long?>,
-    savedAnchorPhoto: MutableState<Long?>,
-    savedAnchorOffset: MutableState<Float>,
-) {
-    var viewing by viewing
+internal class PhotoGridState {
+    private data class Anchor(val photoId: Long, val offset: Float)
+
+    var viewing by mutableStateOf<Long?>(null)
 
     var tileSide = 0
 
@@ -268,8 +266,7 @@ internal class PhotoGridState(
     internal var settlingJob: Job? = null
     internal var settlingToCommit = false
 
-    private var savedAnchorPhoto by savedAnchorPhoto
-    private var savedAnchorOffset by savedAnchorOffset
+    private var pendingAnchor: Anchor? = null
     private var lastWidthPx = 0f
     private var lastGrouping: TimelineGrouping? = null
     private var lastStyle: GridStyle? = null
@@ -306,7 +303,6 @@ internal class PhotoGridState(
         buffer: Float,
         onCommitStyle: (GridStyle) -> Unit,
     ) {
-        val oldArrangement = arrangement
         val oldTimeline = currentTimeline
         val widthChanged = lastWidthPx > 0f && abs(lastWidthPx - newArrangement.widthPx) > 0.5f
         val groupingChanged = lastGrouping != null && lastGrouping != grouping
@@ -320,16 +316,14 @@ internal class PhotoGridState(
         }
 
         if (
-            savedAnchorPhoto == null &&
-                oldArrangement != null &&
-                oldTimeline != null &&
+            pendingAnchor == null &&
                 (oldTimeline !== timeline ||
                     widthChanged ||
                     groupingChanged ||
                     (styleChanged && !isMorphing)) &&
                 scrollOffset > 1f
         ) {
-            captureTopAnchor(oldTimeline, oldArrangement)
+            captureAnchorForChange()
         }
 
         padStartPx = padStart
@@ -346,21 +340,13 @@ internal class PhotoGridState(
         tileSide = newArrangement.tileRequestSide
         maxScroll = (padTop + newArrangement.height + padBottom - viewportHeight).coerceAtLeast(0f)
 
-        val anchorId = savedAnchorPhoto
-        if (anchorId != null) {
-            val idx = timeline.indexOf(anchorId)
-            if (idx >= 0) {
-                val rect = newArrangement.tileRect(idx)
-                scrollOffset = (rect.top - savedAnchorOffset).coerceIn(0f, maxScroll)
-                savedAnchorPhoto = null
-                savedAnchorOffset = 0f
-            } else {
-                savedAnchorPhoto = null
-                scrollOffset = scrollOffset.coerceIn(0f, maxScroll)
-            }
-        } else {
-            scrollOffset = scrollOffset.coerceIn(0f, maxScroll)
-        }
+        val anchor = pendingAnchor
+        pendingAnchor = null
+        val index = anchor?.let { timeline.indexOf(it.photoId) } ?: -1
+        val offset =
+            if (anchor != null && index >= 0) newArrangement.tileRect(index).top - anchor.offset
+            else scrollOffset
+        scrollOffset = offset.coerceIn(0f, maxScroll)
         if (oldTimeline !== timeline) viewing?.let(::reveal)
     }
 
@@ -396,31 +382,25 @@ internal class PhotoGridState(
     }
 
     fun canRestore(timeline: Timeline): Boolean =
-        savedAnchorPhoto?.let { timeline.indexOf(it) >= 0 } != false
+        pendingAnchor?.let { timeline.indexOf(it.photoId) >= 0 } != false
 
     fun captureAnchorForChange() {
-        val timeline = currentTimeline ?: return
-        val arr = arrangement ?: return
-        if (scrollOffset <= 1f) {
-            savedAnchorPhoto = null
-            savedAnchorOffset = 0f
-            return
-        }
-        captureTopAnchor(timeline, arr)
+        pendingAnchor = topAnchor()
     }
 
-    private fun captureTopAnchor(timeline: Timeline, arr: GalleryArrangement) {
+    private fun topAnchor(): Anchor? {
+        if (scrollOffset <= 1f) return null
+        val timeline = currentTimeline ?: return null
+        val arr = arrangement ?: return null
         val visible = ArrayList<Int>(32)
         val viewTop = scrollOffset
         val viewBottom = scrollOffset + (viewportHeightPx - padTopPx).coerceAtLeast(1f)
         arr.collectVisiblePhotos(viewTop, viewBottom, visible)
         val topIndex =
-            visible.firstOrNull { arr.tileRect(it).bottom > viewTop + 1f } ?: visible.firstOrNull()
-        if (topIndex != null && topIndex in timeline.photos.indices) {
-            val rect = arr.tileRect(topIndex)
-            savedAnchorPhoto = timeline.photos[topIndex].id
-            savedAnchorOffset = rect.top - scrollOffset
-        }
+            visible.firstOrNull { arr.tileRect(it).bottom > viewTop + 1f }
+                ?: visible.firstOrNull()
+                ?: return null
+        return Anchor(timeline.photos[topIndex].id, arr.tileRect(topIndex).top - scrollOffset)
     }
 
     fun detach(onCommitStyle: (GridStyle) -> Unit = {}) {
@@ -566,15 +546,28 @@ internal class PhotoGridState(
             finishMorph(commit, onCommitStyle)
         }
     }
+
+    companion object {
+        val Saver =
+            listSaver<PhotoGridState, Any?>(
+                save = { state ->
+                    val anchor = state.pendingAnchor ?: state.topAnchor()
+                    listOf(state.viewing, anchor?.photoId, anchor?.offset)
+                },
+                restore = { (viewing, photoId, offset) ->
+                    PhotoGridState().apply {
+                        this.viewing = viewing as? Long
+                        if (photoId != null)
+                            pendingAnchor = Anchor(photoId as Long, offset as Float)
+                    }
+                },
+            )
+    }
 }
 
 @Composable
-internal fun rememberPhotoGridState(): PhotoGridState {
-    val viewing = rememberSaveable { mutableStateOf<Long?>(null) }
-    val savedAnchorPhoto = rememberSaveable { mutableStateOf<Long?>(null) }
-    val savedAnchorOffset = rememberSaveable { mutableFloatStateOf(0f) }
-    return remember { PhotoGridState(viewing, savedAnchorPhoto, savedAnchorOffset) }
-}
+internal fun rememberPhotoGridState(): PhotoGridState =
+    rememberSaveable(saver = PhotoGridState.Saver) { PhotoGridState() }
 
 private fun buildArrangement(
     timeline: Timeline,
