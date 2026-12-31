@@ -336,6 +336,8 @@ Open `Settings > Backup > Backup status` to see:
 
 The list can include files that have finished uploading. Check their status to tell completed uploads from files still pending.
 
+The bar at the top of the Ente Photos home screen on iPhone and Android also shows backup progress and the latest backed-up photo.
+
 **On desktop:**
 
 - Check the sync status indicator in the bottom right corner

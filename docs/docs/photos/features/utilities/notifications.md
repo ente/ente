@@ -96,6 +96,8 @@ You can selectively disable:
 
 Or disable all notifications while keeping the permission granted for future use.
 
+On Ente Photos mobile, archived albums are treated like hidden albums: you won't receive notifications about likes, comments, replies or new photos in them.
+
 ## Platform availability
 
 | Platform    | Notifications    |
