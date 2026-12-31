@@ -2,6 +2,7 @@ struct Conversation {
     var messages: [Message] = []
     private(set) var earlier: String?
     private var paged = false
+    private(set) var pageVersion = 0
     private(set) var hasQuotes = false
 
     func needsReload(_ summary: ChatSummary?) -> Bool {
@@ -12,6 +13,7 @@ struct Conversation {
     }
 
     mutating func show(_ incoming: [Message], before: String?) {
+        pageVersion += 1
         hasQuotes = incoming.contains { $0.quote != nil }
         if paged, let first = incoming.first,
             let start = messages.firstIndex(where: { $0.id == first.id })

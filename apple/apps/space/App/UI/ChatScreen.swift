@@ -11,7 +11,7 @@ struct ChatScreen: View {
     @State private var draft = ""
     @State private var leaving = false
     @State private var atTop = false
-    @State private var synced = false
+    @State private var openingPage: Int?
     @State private var pickingEmojiMessageID: String?
     @FocusState private var focused: Bool
     @Environment(SpaceUI.self) private var ui
@@ -37,11 +37,17 @@ struct ChatScreen: View {
         .toolbarBackground(.visible, for: .navigationBar)
     }
 
+    private func stopReading() {
+        openingPage = nil
+        model.cancelReceiptCheck(friendID)
+    }
+
     private func thread(_ friend: Person) -> some View {
         let messages = model.messages(friendID)
         let pickingMessage = pickingEmojiMessageID.flatMap { id in
             messages.first { $0.id == id && !$0.mine }
         }
+        let synced = openingPage.map { model.messagePageVersion(friendID) > $0 } ?? false
         let readMarker = ReadMarker(
             latestIncomingID: messages.last(where: { !$0.mine })?.id,
             reactedOutgoing: messages.compactMap { message in
@@ -118,7 +124,9 @@ struct ChatScreen: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: readMarker) { if isActive && synced { model.markRead(friendID) } }
+            .onChange(of: synced ? readMarker : nil) {
+                if isActive && synced { model.markRead(friendID) }
+            }
             .onChange(of: messages.last?.id) { before, now in
                 guard before != nil, let now else { return }
                 withAnimation(.lively) { proxy.scrollTo(now, anchor: .bottom) }
@@ -173,17 +181,17 @@ struct ChatScreen: View {
             }
         }
         .task(id: isActive) {
-            synced = false
-            guard isActive else { return }
-            defer { model.cancelReceiptCheck(friendID) }
+            guard isActive else {
+                stopReading()
+                return
+            }
+            openingPage = model.messagePageVersion(friendID)
             while !Task.isCancelled {
-                if await model.loadMessages(friendID), !Task.isCancelled, isActive, !synced {
-                    synced = true
-                    model.markRead(friendID)
-                }
+                await model.loadMessages(friendID)
                 try? await Task.sleep(for: .seconds(10))
             }
         }
+        .onDisappear(perform: stopReading)
         .keeping(.message(friendID: friendID), in: model, $draft)
         .sheet(
             isPresented: Binding(

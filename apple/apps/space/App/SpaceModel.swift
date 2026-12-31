@@ -302,7 +302,16 @@ final class SpaceModel {
                     $0.filter { deletingComments[$0.id] == nil }.map(settledComment)
             }
         case .messages(let friendID):
-            _ = try await fetchMessages(friendID)
+            if threadState[friendID] == .current { threadState[friendID] = nil }
+            try await read(part) {
+                try await $0.messages(friend: friendID, before: nil)
+            } show: {
+                guard friend(friendID) != nil else { return }
+                failed.remove(part)
+                showThread($0, with: friendID)
+            } onFailure: {
+                failed.insert(part)
+            }
         case .earlier, .readReceipt: break
         }
     }
@@ -356,19 +365,6 @@ final class SpaceModel {
     private func showOwn(_ page: Feed) {
         page.posts.forEach(notePictures)
         own.lay(page)
-    }
-
-    private func fetchMessages(_ friendID: String) async throws -> Bool {
-        if threadState[friendID] == .current { threadState[friendID] = nil }
-        var applied = false
-        try await read(.messages(friendID)) {
-            try await $0.messages(friend: friendID, before: nil)
-        } show: {
-            guard friend(friendID) != nil else { return }
-            showThread($0, with: friendID)
-            applied = true
-        }
-        return applied
     }
 
     private func showThread(_ thread: Messages, with friendID: String) {
@@ -926,17 +922,9 @@ final class SpaceModel {
         conversations[friendID] == nil && !messagesFailed(friendID)
     }
 
-    @discardableResult
-    func loadMessages(_ friendID: String) async -> Bool {
-        do {
-            let applied = try await fetchMessages(friendID)
-            if applied { failed.remove(.messages(friendID)) }
-            return applied
-        } catch {
-            failed.insert(.messages(friendID))
-            return false
-        }
-    }
+    func messagePageVersion(_ friendID: String) -> Int { conversations[friendID]?.pageVersion ?? 0 }
+    func loadMessages(_ friendID: String) async { try? await reload(.messages(friendID)) }
+
     func hasEarlier(_ friendID: String) -> Bool { conversations[friendID]?.earlier != nil }
     func earlierCursor(_ friendID: String) -> String? { conversations[friendID]?.earlier }
 
