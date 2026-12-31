@@ -1,7 +1,7 @@
 name: locker
 description: "Ente Locker – Safe space for your important documents"
 publish_to: "none"
-version: 1.0.16+355
+version: 1.0.16+356
 
 resolution: workspace
 environment:
