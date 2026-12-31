@@ -23,7 +23,7 @@ class SelectedFiles extends ChangeNotifier {
       (element) => _isMatch(fileToToggle, element),
     );
     if (alreadySelected != null) {
-      files.remove(alreadySelected);
+      _removeWhere((file) => identical(file, alreadySelected));
     } else {
       files.add(fileToToggle);
     }
@@ -61,7 +61,7 @@ class SelectedFiles extends ChangeNotifier {
     final identities = dedupeByUploadID
         ? (_IndexedSelectionFiles()..addAll(filesToUnselect))
         : null;
-    files.removeWhere(
+    _removeWhere(
       (file) => identities != null
           ? identities.matches(file)
           : filesToUnselect.contains(file),
@@ -112,6 +112,20 @@ class SelectedFiles extends ChangeNotifier {
     return false;
   }
 
+  void _removeWhere(bool Function(EnteFile) test) {
+    final toRemove = files.where(test).toList();
+    var isMissed = false;
+    for (final file in toRemove) {
+      if (!files.remove(file)) isMissed = true;
+    }
+    if (!isMissed) return;
+    final removed = Set<EnteFile>.identity()..addAll(toRemove);
+    final kept = files.where((file) => !removed.contains(file)).toList();
+    files
+      ..clear()
+      ..addAll(kept);
+  }
+
   void clearAll({bool fireEvent = true}) {
     if (fireEvent) {
       Bus.instance.fire(ClearSelectionsEvent());
@@ -134,9 +148,9 @@ class SelectedFiles extends ChangeNotifier {
   void retainFiles(Set<EnteFile> filesToRetain) {
     if (dedupeByUploadID) {
       final identities = _IndexedSelectionFiles()..addAll(filesToRetain);
-      files.removeWhere((file) => !identities.matches(file));
+      _removeWhere((file) => !identities.matches(file));
     } else {
-      files.retainAll(filesToRetain);
+      _removeWhere((file) => !filesToRetain.contains(file));
     }
     notifyListeners();
   }
