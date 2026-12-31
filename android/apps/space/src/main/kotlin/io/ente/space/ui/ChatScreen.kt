@@ -118,9 +118,14 @@ private fun ColumnScope.Conversation(model: SpaceModel, friend: Person) {
     LaunchedEffect(friend.id) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             synced = false
-            while (true) {
-                if (model.loadMessages(friend.id)) synced = true
-                delay(RefreshEvery)
+            try {
+                while (true) {
+                    if (model.loadMessages(friend.id)) synced = true
+                    delay(RefreshEvery)
+                }
+            } finally {
+                synced = false
+                model.cancelReceiptCheck(friend.id)
             }
         }
     }

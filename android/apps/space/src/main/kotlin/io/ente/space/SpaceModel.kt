@@ -182,6 +182,8 @@ internal constructor(
     private var widgetTap: (() -> Unit)? = null
     private var openingWidget: Job? = null
     private var peopleLoads = 0
+    private var pendingReceipt: ReadReceipt? = null
+    private val sentDuringRead = mutableMapOf<String, LastMessage>()
     private val likes = mutableMapOf<Long, Boolean>()
     private val reactions = mutableMapOf<String, WantedReaction>()
     private val commentReactions = mutableMapOf<String, WantedReaction>()
@@ -238,6 +240,8 @@ internal constructor(
         notice = null
         discussions.clear()
         conversations.clear()
+        pendingReceipt = null
+        sentDuringRead.clear()
         messageKeys.clear()
         sendingComments.clear()
         visited.clear()
@@ -392,8 +396,10 @@ internal constructor(
             try {
                 when (event.refresh) {
                     PushRefresh.MESSAGES -> {
+                        if (pendingReceipt?.confirmed == true)
+                            cancelReceiptCheck(event.actorSpaceId)
                         loadPeople(current)
-                        loadMessages(event.actorSpaceId)
+                        if (login === current) loadMessages(event.actorSpaceId)
                     }
                     PushRefresh.POST -> {
                         val authorId = event.postSpaceId
@@ -765,19 +771,12 @@ internal constructor(
                 if (conversations[friendID] !== thread) return@withLock
                 messageKeys[sent.id] = localID
                 thread.messages = thread.messages.map { if (it.id == localID) sent else it }
-                friends = friends.map {
-                    if (it.person.id == friendID) {
-                        it.copy(
-                            last =
-                                LastMessage(
-                                    trimmed,
-                                    mine = true,
-                                    reaction = null,
-                                    sent.createdAtMs,
-                                )
-                        )
-                    } else it
-                }
+                val last = LastMessage(trimmed, mine = true, reaction = null, sent.createdAtMs)
+                sentDuringRead[friendID] = last
+                val receipt = pendingReceipt
+                if (receipt?.friendID == friendID && !receipt.confirmed)
+                    receipt.overlappedSend = true
+                friends = friends.map { if (it.person.id == friendID) it.copy(last = last) else it }
             }
         }
     }
@@ -843,14 +842,26 @@ internal constructor(
         }
     }
 
+    private class ReadReceipt(val friendID: String) {
+        var confirmed = false
+        var overlappedSend = false
+    }
+
+    fun cancelReceiptCheck(friendID: String) {
+        if (pendingReceipt?.friendID == friendID) pendingReceipt = null
+    }
+
     fun markRead(friendID: String) {
         val wasUnread = friends.any { it.person.id == friendID && it.unread }
         val version = ++peopleLoads
+        val receipt = ReadReceipt(friendID)
+        pendingReceipt = receipt
         friends = friends.map { if (it.person.id == friendID) it.copy(unread = false) else it }
         quietly { current ->
             try {
                 ask { current.markRead(friendID) }
             } catch (failure: SpaceException) {
+                if (pendingReceipt === receipt) pendingReceipt = null
                 if (wasUnread && peopleLoads == version) {
                     friends = friends.map {
                         if (it.person.id == friendID) it.copy(unread = true) else it
@@ -858,6 +869,8 @@ internal constructor(
                 }
                 throw failure
             }
+            if (login !== current) return@quietly
+            receipt.confirmed = true
             loadPeople(current)
         }
     }
@@ -1095,8 +1108,19 @@ internal constructor(
 
     private suspend fun loadPeople(current: SpaceLogin) {
         val load = ++peopleLoads
+        val receipt = pendingReceipt?.takeIf { it.confirmed }
+        val thread = receipt?.let { conversations[it.friendID] }
+        val before = thread?.latestId
+        sentDuringRead.clear()
         val people = ask { current.people() }
-        if (load == peopleLoads) show(people)
+        if (login !== current || load != peopleLoads) return
+        show(people)
+        if (receipt == null || receipt !== pendingReceipt || thread == null) return
+        pendingReceipt = null
+        val friend = people.friends.firstOrNull { it.person.id == receipt.friendID } ?: return
+        if (receipt.overlappedSend || thread.needsReload(friend.chat, before)) {
+            loadMessages(receipt.friendID)
+        }
     }
 
     private suspend fun loadFeed(current: SpaceLogin) {
@@ -1137,7 +1161,15 @@ internal constructor(
         val removedFriends = friends.any { old ->
             people.friends.none { it.person.id == old.person.id }
         }
-        arrange(people.friends, people.requests, people.sent)
+        val incoming =
+            if (sentDuringRead.isEmpty()) people.friends
+            else
+                people.friends.map { friend ->
+                    val sent = sentDuringRead[friend.person.id] ?: return@map friend
+                    if ((friend.last?.createdAtMs ?: 0) < sent.createdAtMs) friend.copy(last = sent)
+                    else friend
+                }
+        arrange(incoming, people.requests, people.sent)
         val allowed = people.friends.mapTo(HashSet()) { it.person.id }.apply { add(me.id) }
         wall.posts = wall.posts.filter { it.author.id in allowed }
         visited.values.removeAll { it.author.id !in allowed }

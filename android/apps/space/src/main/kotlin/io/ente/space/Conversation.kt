@@ -3,7 +3,9 @@ package io.ente.space
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.ente.space.bindings.ChatSummary
 import io.ente.space.bindings.Message
+import io.ente.space.bindings.chatNeedsReload
 import kotlinx.coroutines.sync.Mutex
 
 internal class Conversation {
@@ -22,6 +24,19 @@ internal class Conversation {
                 earlierFailed -> Load.Failed
                 else -> Load.Loading
             }
+
+    val latestId: String?
+        get() = messages.lastOrNull { !it.id.startsWith(LocalID) }?.id
+
+    fun needsReload(summary: ChatSummary?, before: String?): Boolean {
+        val target = summary?.messageId?.let { id -> messages.lastOrNull { it.id == id } }
+        return chatNeedsReload(
+            summary,
+            if (summary?.messageId == before) before else latestId,
+            target?.reaction,
+            targetOutsidePage = target == null && earlier != null,
+        )
+    }
 
     fun show(incoming: List<Message>, before: String?) {
         val start = messages.indexOfFirst { it.id == incoming.firstOrNull()?.id }
