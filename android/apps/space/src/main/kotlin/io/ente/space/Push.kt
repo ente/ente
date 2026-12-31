@@ -632,7 +632,8 @@ internal class SpacePushController(
             PushRefresh.MESSAGES -> state.activeChatId == event.actorSpaceId
             PushRefresh.POST,
             PushRefresh.COMMENTS -> state.activePostId != null && state.activePostId == event.postId
-            else -> false
+            PushRefresh.FEED,
+            PushRefresh.PEOPLE -> false
         }
     }
 
@@ -914,7 +915,12 @@ private fun buildSpec(
             PushKind.POKE_SENT -> ChannelMessages
             PushKind.FRIEND_REQUESTED,
             PushKind.FRIEND_ADDED -> ChannelFriends
-            else -> ChannelPosts
+            PushKind.POST_CREATED,
+            PushKind.POST_LIKED,
+            PushKind.COMMENT,
+            PushKind.COMMENT_REPLY,
+            PushKind.COMMENT_REACTION,
+            PushKind.UNKNOWN -> ChannelPosts
         }
     val tag =
         when (tap) {
