@@ -707,9 +707,9 @@ pub enum AlbumCommand {
         album: String,
     },
     #[command(about = "Review invitations to shared albums")]
-    Invitations {
+    Invitation {
         #[command(subcommand)]
-        command: InvitationsCommand,
+        command: InvitationCommand,
     },
     #[command(about = "Review uploads waiting for approval in an album")]
     Pending {
@@ -804,7 +804,7 @@ pub enum DuplicatesCommand {
     },
 }
 
-const INVITATIONS_HELP: &str = "During the Photos trial, only internal users receive invitations.
+const INVITATION_HELP: &str = "During the Photos trial, only internal users receive invitations.
 Each command reads your current invitations and requires network access.
 Use the album ID from the list to approve or reject one invitation.
 Approval refreshes your albums. Add --auto-accept-future to automatically accept future albums from this inviter.
@@ -813,26 +813,27 @@ Without --dry-run, approve and reject ask for confirmation. Use --yes to confirm
 
 With --json, list returns an array with albumId, albumName, inviterId and inviterEmail.
 Approve and reject return one object with dryRun, action (approve or reject), albumId, inviterId and autoAcceptFuture.
+autoAcceptFuture shows whether you passed --auto-accept-future.
 All IDs are strings.
 
 Examples:
-  ente photos album invitations list
-  ente photos album invitations approve 1580559962386999 --dry-run
-  ente photos album invitations approve 1580559962386999 --auto-accept-future
-  ente photos album invitations reject 1580559962386999 --yes --no-input --json";
+  ente photos album invitation list
+  ente photos album invitation approve 1580559962386999 --dry-run
+  ente photos album invitation approve 1580559962386999 --auto-accept-future
+  ente photos album invitation reject 1580559962386999 --yes --no-input --json";
 
 #[derive(Subcommand)]
-pub enum InvitationsCommand {
-    #[command(about = "List pending album invitations", after_long_help = INVITATIONS_HELP)]
+pub enum InvitationCommand {
+    #[command(about = "List pending album invitations", after_long_help = INVITATION_HELP)]
     List(ListArgs),
-    #[command(about = "Accept an album invitation", after_long_help = INVITATIONS_HELP)]
+    #[command(about = "Approve an album invitation", after_long_help = INVITATION_HELP)]
     Approve {
         #[command(flatten)]
         invitation: InvitationArgs,
         #[arg(long, help = "Automatically accept future albums from this inviter")]
         auto_accept_future: bool,
     },
-    #[command(about = "Decline an album invitation", after_long_help = INVITATIONS_HELP)]
+    #[command(about = "Reject an album invitation", after_long_help = INVITATION_HELP)]
     Reject(InvitationArgs),
 }
 
@@ -841,7 +842,7 @@ pub struct InvitationArgs {
     #[arg(
         value_name = "ALBUM_ID",
         value_parser = clap::value_parser!(i64).range(1..),
-        help = "Album ID from photos album invitations list"
+        help = "Album ID from photos album invitation list"
     )]
     pub album_id: i64,
     #[arg(long, help = "Preview the decision without sending it")]

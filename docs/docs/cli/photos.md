@@ -299,7 +299,7 @@ Duplicates are matched by stored hashes among files you own in non-hidden albums
 ## Review album invitations
 
 ```sh
-ente photos album invitations list --all
+ente photos album invitation list --all
 ```
 
 ::: code-group
@@ -336,7 +336,7 @@ Pending albums stay out of your library and exports. If the CLI can't read an in
 Use an album ID from the list to approve or reject one invitation. Add `--dry-run` to preview the decision.
 
 ```sh
-ente photos album invitations approve 42 --dry-run
+ente photos album invitation approve 42 --dry-run
 ```
 
 ::: code-group
@@ -360,13 +360,13 @@ Would approve the invitation to "Trip" from admin@example.org.
 Approval refreshes your album list. To automatically accept future albums from the same person, add `--auto-accept-future` when approving. Other invitations from that person stay pending.
 
 ```sh
-ente photos album invitations approve 42 --auto-accept-future
+ente photos album invitation approve 42 --auto-accept-future
 ```
 
 To reject an invitation without a confirmation prompt, pass `--yes`. The same person can invite you again.
 
 ```sh
-ente photos album invitations reject 43 --yes
+ente photos album invitation reject 43 --yes
 ```
 
 ::: code-group
@@ -386,6 +386,8 @@ Sent a rejection for the invitation to "Weekend" from admin@example.org.
 ```
 
 :::
+
+In JSON output, `autoAcceptFuture` shows whether you passed `--auto-accept-future` on this command. Omitting the flag leaves your preference for that person unchanged.
 
 Each command checks the current invitations on the server. If the invitation is no longer pending, the command stops. Both `approve` and `reject` ask for confirmation unless you pass `--yes` or `--dry-run`. With `--no-input`, include one of these flags.
 

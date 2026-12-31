@@ -4,16 +4,16 @@ use ente_core::Session;
 use serde_json::json;
 
 use crate::{
-    args::{InvitationsCommand, Options},
+    args::{InvitationCommand, Options},
     family::confirm,
     output::{self, escape_controls},
 };
 
 use super::replica::Replica;
 
-pub fn validate(command: &InvitationsCommand, options: &Options) -> Result<()> {
+pub fn validate(command: &InvitationCommand, options: &Options) -> Result<()> {
     ensure!(!options.offline, "album invitations require network access");
-    if let InvitationsCommand::Approve { invitation, .. } | InvitationsCommand::Reject(invitation) =
+    if let InvitationCommand::Approve { invitation, .. } | InvitationCommand::Reject(invitation) =
         command
     {
         ensure!(
@@ -25,7 +25,7 @@ pub fn validate(command: &InvitationsCommand, options: &Options) -> Result<()> {
 }
 
 pub async fn run(
-    command: InvitationsCommand,
+    command: InvitationCommand,
     session: &Session,
     replica: &mut Replica<'_>,
     options: &Options,
@@ -37,7 +37,7 @@ pub async fn run(
         count => eprintln!("{count} album invitations could not be read and remain pending."),
     }
     let (args, decision) = match command {
-        InvitationsCommand::List(list) => {
+        InvitationCommand::List(list) => {
             output::invitations(pending.invitations, &list, options.json)?;
             ensure!(
                 pending.unreadable == 0,
@@ -45,11 +45,11 @@ pub async fn run(
             );
             return Ok(());
         }
-        InvitationsCommand::Approve {
+        InvitationCommand::Approve {
             invitation,
             auto_accept_future,
         } => (invitation, ShareDecision::Accept { auto_accept_future }),
-        InvitationsCommand::Reject(invitation) => (invitation, ShareDecision::Decline),
+        InvitationCommand::Reject(invitation) => (invitation, ShareDecision::Decline),
     };
     let id = args.album_id;
     let invitation = pending
@@ -57,7 +57,7 @@ pub async fn run(
         .into_iter()
         .find(|share| share.collection_id == id)
         .with_context(|| {
-            format!("no pending invitation matches {id}. Run photos album invitations list again")
+            format!("no pending invitation matches {id}. Run photos album invitation list again")
         })?;
     let mut target = format!(
         "the invitation to {:?} from {}",
@@ -90,7 +90,7 @@ pub async fn run(
             )?;
             ensure!(
                 replica.album_record(id)?.is_some(),
-                "album {id} is unavailable after approval. Run photos album invitations list again"
+                "album {id} is unavailable after approval. Run photos album invitation list again"
             );
         }
         format!("{done} {target}.")

@@ -46,7 +46,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Usage => return usage::photos(selected, options).await,
         PhotosCommand::Duplicates { ref command } => duplicates::validate(command, options)?,
         PhotosCommand::Album {
-            command: AlbumCommand::Invitations { ref command },
+            command: AlbumCommand::Invitation { ref command },
         } => invitations::validate(command, options)?,
         PhotosCommand::Album {
             command: AlbumCommand::Pending { ref command },
@@ -130,7 +130,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
     };
     let mut replica = Replica::new(&mut db, session.user_id);
     if let PhotosCommand::Album {
-        command: AlbumCommand::Invitations { command },
+        command: AlbumCommand::Invitation { command },
     } = command
     {
         return invitations::run(command, &session, &mut replica, options).await;
@@ -291,7 +291,7 @@ async fn album(
     options: &Options,
 ) -> Result<()> {
     match command {
-        AlbumCommand::Invitations { .. } => unreachable!(),
+        AlbumCommand::Invitation { .. } => unreachable!(),
         AlbumCommand::Pending { command } => pending::run(command, session, replica, options).await,
         AlbumCommand::List(args) => replica.collections(None, None, |rows| {
             let mut incomplete = false;

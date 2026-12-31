@@ -20,7 +20,7 @@ fn album_invitations_list_approve_and_reject_against_museum() -> TestResult {
             };
             let home = TestHome::new();
             login(&home, "photos", &email, &["--host", origin, "--no-input"]);
-            let list = ["photos", "album", "invitations", "list"];
+            let list = ["photos", "album", "invitation", "list"];
             let trip = invite("Trip").await?;
             let work = invite("Work").await?;
             let pending = home.json(&list);
@@ -39,12 +39,12 @@ fn album_invitations_list_approve_and_reject_against_museum() -> TestResult {
             assert!(!destination.path().join("Trip").exists());
 
             let preview = home.json(&[
-                "photos", "album", "invitations", "approve", &trip, "--dry-run", "--no-input",
+                "photos", "album", "invitation", "approve", &trip, "--dry-run", "--no-input",
             ]);
             assert_eq!(preview["dryRun"], true);
             assert_eq!(home.json(&list).as_array().unwrap().len(), 2);
             let approved = home.json(&[
-                "photos", "album", "invitations", "approve", &trip, "--yes", "--no-input",
+                "photos", "album", "invitation", "approve", &trip, "--yes", "--no-input",
             ]);
             assert_eq!(approved, json!({
                 "dryRun": false, "action": "approve", "albumId": trip,
@@ -58,7 +58,7 @@ fn album_invitations_list_approve_and_reject_against_museum() -> TestResult {
             assert_eq!(pending[0]["albumId"], work);
 
             let rejected = home.json(&[
-                "photos", "album", "invitations", "reject", &work, "--yes", "--no-input",
+                "photos", "album", "invitation", "reject", &work, "--yes", "--no-input",
             ]);
             assert_eq!(rejected["action"], "reject");
             assert_eq!(home.json(&list), json!([]));
@@ -67,14 +67,14 @@ fn album_invitations_list_approve_and_reject_against_museum() -> TestResult {
             assert!(destination.path().join("Trip/metadata.json").is_file());
             assert!(!destination.path().join("Work").exists());
             let error = failure(&home.run(&[
-                "photos", "album", "invitations", "approve", &work, "--yes",
+                "photos", "album", "invitation", "approve", &work, "--yes",
             ]));
             assert!(error.contains("no pending invitation matches"), "{error}");
 
             let family = invite("Family").await?;
             assert_eq!(home.json(&list)[0]["albumId"], family);
             let approved = home.json(&[
-                "photos", "album", "invitations", "approve", &family, "--auto-accept-future", "--yes",
+                "photos", "album", "invitation", "approve", &family, "--auto-accept-future", "--yes",
             ]);
             assert_eq!(approved["autoAcceptFuture"], true);
             let next = invite("Next").await?;

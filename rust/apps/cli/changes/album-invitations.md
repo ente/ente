@@ -1,1 +1,1 @@
-- Added `ente photos album invitations` to list, approve and reject invitations to shared albums during the internal Photos trial.
+- Added `ente photos album invitation` to list, approve and reject invitations to shared albums during the internal Photos trial.

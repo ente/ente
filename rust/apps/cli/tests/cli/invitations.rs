@@ -17,7 +17,7 @@ fn invitations_require_network_and_explicit_confirmation_before_login() {
         (vec!["approve", "42", "43"], "unexpected argument"),
         (vec!["approve", "0"], "invalid value"),
     ] {
-        let mut command = vec!["photos", "album", "invitations"];
+        let mut command = vec!["photos", "album", "invitation"];
         command.extend(args);
         let error = failure(&home.run(&command));
         assert!(error.contains(expected), "{command:?}: {error}");
@@ -30,7 +30,7 @@ fn invitations_refresh_even_when_no_albums_change() {
     let mut server = mockito::Server::new();
     let home = TestHome::new();
     home.seed(&server.url());
-    let list = ["photos", "album", "invitations", "list"];
+    let list = ["photos", "album", "invitation", "list"];
     let album = files::collection(7, "Existing", &Key::generate());
     let first = server
         .mock("GET", "/collections/v2")
@@ -77,7 +77,7 @@ fn invitations_skip_albums_already_in_the_library() {
         .expect(3)
         .create();
 
-    let pending = home.json(&["photos", "album", "invitations", "list"]);
+    let pending = home.json(&["photos", "album", "invitation", "list"]);
     assert_eq!(pending.as_array().unwrap().len(), 1);
     assert_eq!(pending[0]["albumId"], "43");
     assert_eq!(
@@ -86,7 +86,7 @@ fn invitations_skip_albums_already_in_the_library() {
     );
 
     for action in ["approve", "reject"] {
-        let error = failure(&home.run(&["photos", "album", "invitations", action, "42", "--yes"]));
+        let error = failure(&home.run(&["photos", "album", "invitation", action, "42", "--yes"]));
         assert!(
             error.contains("no pending invitation matches 42"),
             "{error}"
@@ -121,7 +121,7 @@ fn unreadable_invitations_do_not_hide_other_invitations_or_albums() {
         )
         .expect(5)
         .create();
-    let list = ["photos", "album", "invitations", "list"];
+    let list = ["photos", "album", "invitation", "list"];
     let output = home.run(&[&list[..], &["--all", "--json"]].concat());
     let error = failure(&output);
     assert!(
@@ -153,7 +153,7 @@ fn unreadable_invitations_do_not_hide_other_invitations_or_albums() {
         .expect(0)
         .create();
     for (action, id) in [("approve", "41"), ("reject", "41"), ("approve", "44")] {
-        let error = failure(&home.run(&["photos", "album", "invitations", action, id, "--yes"]));
+        let error = failure(&home.run(&["photos", "album", "invitation", action, id, "--yes"]));
         assert!(
             error.contains(&format!("no pending invitation matches {id}")),
             "{error}"
@@ -196,7 +196,7 @@ fn invitation_decisions_use_the_inviting_admin_and_detect_a_withdrawn_album() {
     let command = [
         "photos",
         "album",
-        "invitations",
+        "invitation",
         "approve",
         "42",
         "--auto-accept-future",
@@ -207,14 +207,14 @@ fn invitation_decisions_use_the_inviting_admin_and_detect_a_withdrawn_album() {
         preview.contains("admin@example.org") && preview.contains("future albums"),
         "{preview}"
     );
-    let rejected = home.json(&["photos", "album", "invitations", "reject", "42", "--yes"]);
+    let rejected = home.json(&["photos", "album", "invitation", "reject", "42", "--yes"]);
     assert_eq!(
         rejected,
         json!({
             "dryRun": false, "action": "reject", "albumId": "42", "inviterId": "3", "autoAcceptFuture": false
         })
     );
-    let sent = success(home.run(&["photos", "album", "invitations", "reject", "42", "--yes"]));
+    let sent = success(home.run(&["photos", "album", "invitation", "reject", "42", "--yes"]));
     assert!(String::from_utf8_lossy(&sent.stdout).contains("Sent a rejection for"));
     let refresh = server
         .mock("GET", "/collections/v2")
