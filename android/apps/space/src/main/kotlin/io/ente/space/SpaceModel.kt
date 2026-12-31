@@ -873,7 +873,9 @@ internal constructor(
         val at = requests.indexOf(request)
         if (at < 0) return
         ++peopleLoads
-        arrange(friends = friends + Friend(request.person, unread = false, last = null))
+        arrange(
+            friends = friends + Friend(request.person, unread = false, last = null, chat = null)
+        )
         change(
             Strings.friendsAcceptFailed,
             friend = request.person,

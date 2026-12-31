@@ -309,6 +309,34 @@ pub struct ConversationChatSummary {
     pub unread_activities: Vec<MessageActivity>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatSummary {
+    pub message_id: Option<String>,
+    pub reaction: Option<String>,
+    pub has_unread_activity: bool,
+}
+
+impl ChatSummary {
+    pub fn needs_reload(
+        summary: Option<&Self>,
+        latest_id: Option<&str>,
+        reaction: Option<&str>,
+        target_outside_page: bool,
+    ) -> bool {
+        let Some(summary) = summary else {
+            return latest_id.is_some();
+        };
+        if summary.has_unread_activity {
+            return true;
+        }
+        match (summary.message_id.as_deref(), summary.reaction.as_deref()) {
+            (None, _) => false,
+            (_, Some(emoji)) => !target_outside_page && reaction != Some(emoji),
+            (Some(id), None) => latest_id != Some(id) || reaction.is_some(),
+        }
+    }
+}
+
 impl ConversationChatSummary {
     pub fn has_unread(&self) -> bool {
         self.unread_activities.iter().any(|activity| {

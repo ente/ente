@@ -7,7 +7,7 @@ pub use push::*;
 use std::{path::Path, sync::Arc};
 
 use accounts::RustLoginStore;
-pub use ente_space::UsernameProblem;
+pub use ente_space::{UsernameProblem, models::ChatSummary};
 use ente_space_native::SpaceSession;
 pub use ente_space_native::{
     AvatarChange, Comment, CommentReaction, Feed, Friend, FriendRequest, FriendState, LastMessage,
@@ -102,6 +102,29 @@ pub struct Friend {
     pub person: Person,
     pub unread: bool,
     pub last: Option<LastMessage>,
+    pub chat: Option<ChatSummary>,
+}
+
+#[uniffi::remote(Record)]
+pub struct ChatSummary {
+    pub message_id: Option<String>,
+    pub reaction: Option<String>,
+    pub has_unread_activity: bool,
+}
+
+#[uniffi::export]
+pub fn chat_needs_reload(
+    summary: Option<ChatSummary>,
+    latest_id: Option<String>,
+    reaction: Option<String>,
+    target_outside_page: bool,
+) -> bool {
+    ChatSummary::needs_reload(
+        summary.as_ref(),
+        latest_id.as_deref(),
+        reaction.as_deref(),
+        target_outside_page,
+    )
 }
 
 #[uniffi::remote(Record)]

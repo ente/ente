@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use ente_space::{MessageActivity, SpaceActor, SpaceProfile};
+use ente_space::{MessageActivity, SpaceActor, SpaceProfile, models::ChatSummary};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -21,6 +21,8 @@ pub struct Friend {
     pub person: Person,
     pub unread: bool,
     pub last: Option<LastMessage>,
+    #[serde(skip)]
+    pub chat: Option<ChatSummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,14 +108,28 @@ impl SpaceSession {
         let fetched = self.call(self.ctx().list_people(&own)).await?;
         let mut friends = Vec::with_capacity(fetched.friends.len());
         for entry in fetched.friends {
-            let (unread, last) = match entry.chat {
-                Some(chat) => (chat.has_unread(), last_message(chat.latest_activity)?),
-                None => (false, None),
+            let (unread, last, chat) = match entry.chat {
+                Some(mut chat) => {
+                    let unread = chat.has_unread();
+                    let id = chat.latest_activity.message_id.take();
+                    let last = last_message(chat.latest_activity)?;
+                    let visible = last
+                        .as_ref()
+                        .filter(|m| m.text.is_some() || m.reaction.is_some());
+                    let summary = ChatSummary {
+                        message_id: visible.and(id),
+                        reaction: visible.and_then(|m| m.reaction.clone()),
+                        has_unread_activity: !chat.unread_activities.is_empty(),
+                    };
+                    (unread, last, Some(summary))
+                }
+                None => (false, None, None),
             };
             friends.push(Friend {
                 person: entry.friend.friend.into(),
                 unread,
                 last,
+                chat,
             });
         }
         let requests = fetched
@@ -189,6 +205,7 @@ impl SpaceSession {
                     person: accepted.person,
                     unread: false,
                     last: None,
+                    chat: None,
                 });
             }
             self.store().put(PEOPLE, &people);

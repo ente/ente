@@ -1105,7 +1105,7 @@ final class SpaceModel {
     func accept(_ requestID: Int64) -> Task<Bool, Never>? {
         guard let i = requests.firstIndex(where: { $0.id == requestID }) else { return nil }
         let request = requests.remove(at: i)
-        friends.insert(Friend(person: request.person, unread: false, last: nil), at: 0)
+        friends.insert(Friend(person: request.person, unread: false, last: nil, chat: nil), at: 0)
         return mutateParts(
             [.people, .feed], orderedBy: [.people, .feed, .messages(request.person.id)],
             with: request.person,
