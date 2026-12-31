@@ -358,3 +358,44 @@ func insertTrashTestFileLink(t *testing.T, db *sql.DB, id string, token string, 
 		t.Fatalf("failed to insert public file link %q: %v", id, err)
 	}
 }
+
+func TestGetFileIdsForDroppingMetadataExactLimit(t *testing.T) {
+	trashRepo, db := setupTrashTest(t)
+	userID := testutil.InsertUser(t, db, testutil.UserFixture{Email: "dropmeta@example.com", CreationTime: 1})
+	collectionID := insertObjectTestCollection(t, db, userID)
+	oldTime := time.Now().Add(-60 * 24 * time.Hour).UnixMicro()
+
+	_, err := db.Exec(`
+		WITH ins_files AS (
+			INSERT INTO files (owner_id, file_decryption_header, thumbnail_decryption_header, metadata_decryption_header, encrypted_metadata, updation_time)
+			SELECT $1, 'fh', 'th', 'mh', 'meta', $3 FROM generate_series(1, $4)
+			RETURNING file_id
+		), ins_cf AS (
+			INSERT INTO collection_files (file_id, collection_id, encrypted_key, key_decryption_nonce, updation_time, c_owner_id, f_owner_id)
+			SELECT file_id, $2, 'k', 'n', $3, $1, $1 FROM ins_files
+			RETURNING file_id
+		)
+		INSERT INTO trash (file_id, user_id, collection_id, is_deleted, is_restored, created_at, updated_at, delete_by)
+		SELECT file_id, $1, $2, true, false, $3, $3, $3 FROM ins_cf`,
+		userID, collectionID, oldTime, TrashDiffLimit,
+	)
+	require.NoError(t, err)
+
+	// Exact TrashDiffLimit rows all sharing oldTime: no +1 row exists, so none may be trimmed.
+	got, err := trashRepo.GetFileIdsForDroppingMetadata(0)
+	require.NoError(t, err)
+	require.Len(t, got, TrashDiffLimit)
+
+	// Add 1 earlier row so total becomes TrashDiffLimit+1: trailing oldTime tie group must be trimmed.
+	earlierFileID := insertObjectTestFile(t, db, userID)
+	earlierTime := oldTime - 1
+	_, err = db.Exec(`INSERT INTO collection_files (file_id, collection_id, encrypted_key, key_decryption_nonce, updation_time, c_owner_id, f_owner_id) VALUES ($1, $2, 'k', 'n', $3, $4, $4)`, earlierFileID, collectionID, earlierTime, userID)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO trash (file_id, user_id, collection_id, is_deleted, is_restored, created_at, updated_at, delete_by) VALUES ($1, $2, $3, true, false, $4, $4, $4)`, earlierFileID, userID, collectionID, earlierTime)
+	require.NoError(t, err)
+
+	got, err = trashRepo.GetFileIdsForDroppingMetadata(0)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, earlierFileID, got[0].FileID)
+}

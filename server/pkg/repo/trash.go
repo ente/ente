@@ -476,7 +476,7 @@ order by updated_at ASC limit $2
 	if len(fileWithUpdatedAt) == 0 {
 		return []FileWithUpdatedAt{}, nil
 	}
-	if len(fileWithUpdatedAt) < TrashDiffLimit {
+	if len(fileWithUpdatedAt) <= TrashDiffLimit {
 		return fileWithUpdatedAt, nil
 	}
 
