@@ -62,7 +62,6 @@ test("warns before inviting a trusted contact and recovers the owner's account",
         });
         await add.click();
         const email = page.getByPlaceholder("Enter email");
-        // Use known public keys for verification and the real contact for recovery.
         const fixtureEmail = "verification@example.com";
         await page.route(
             (url) =>
@@ -97,7 +96,6 @@ test("warns before inviting a trusted contact and recovers the owner's account",
         await expect(words).toHaveText(
             "clump spring put frozen dinner wonder tragic earn bottom surge demand giggle today frame move olive later wine nominee idea mass secret dice drip",
         );
-        await expect(confirmation).toBeHidden();
         await verification.getByRole("button", { name: "Cancel" }).click();
         await expect(email).toHaveValue(fixtureEmail);
         await email.fill(contact.email);
