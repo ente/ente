@@ -1,1 +1,0 @@
-- Legacy now refreshes after failed recovery actions.
