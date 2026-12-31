@@ -175,6 +175,7 @@ struct ChatScreen: View {
         .task(id: isActive) {
             synced = false
             guard isActive else { return }
+            defer { model.cancelReceiptCheck(friendID) }
             while !Task.isCancelled {
                 if await model.loadMessages(friendID), !Task.isCancelled, isActive, !synced {
                     synced = true

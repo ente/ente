@@ -302,15 +302,7 @@ final class SpaceModel {
                     $0.filter { deletingComments[$0.id] == nil }.map(settledComment)
             }
         case .messages(let friendID):
-            let state = threadState[friendID]
-            if state == .current || state == .awaitingReceiptSummary {
-                threadState[friendID] = nil
-            }
-            try await read(part) {
-                try await $0.messages(friend: friendID, before: nil)
-            } show: {
-                if friend(friendID) != nil { showThread($0, with: friendID) }
-            }
+            _ = try await fetchMessages(friendID)
         case .earlier, .readReceipt: break
         }
     }
@@ -366,6 +358,19 @@ final class SpaceModel {
         own.lay(page)
     }
 
+    private func fetchMessages(_ friendID: String) async throws -> Bool {
+        if threadState[friendID] == .current { threadState[friendID] = nil }
+        var applied = false
+        try await read(.messages(friendID)) {
+            try await $0.messages(friend: friendID, before: nil)
+        } show: {
+            guard friend(friendID) != nil else { return }
+            showThread($0, with: friendID)
+            applied = true
+        }
+        return applied
+    }
+
     private func showThread(_ thread: Messages, with friendID: String) {
         let incoming = thread.messages.map { message -> Message in
             guard let wanted = wantedReactions[message.id] else {
@@ -376,7 +381,8 @@ final class SpaceModel {
             return copy
         }
         conversations[friendID, default: Conversation()].show(incoming, before: thread.earlier)
-        threadState[friendID] = incoming.contains(where: { $0.quote != nil }) ? nil : .current
+        let state = threadState[friendID]
+        if state == nil || state == .awaitingSendSummary { threadState[friendID] = .current }
     }
 
     private func changed(_ part: Part) -> Bool {
@@ -388,14 +394,29 @@ final class SpaceModel {
             if changed(.messages(id)) || changed(.readReceipt(id)) { continue }
             threadState[id] = nil
             if let people {
-                guard let friend = people.friends.first(where: { $0.id == id }) else { continue }
-                if state != .requiresReload, !friend.unread, friend.last == latestMessage(id) {
+                guard let friend = people.friends.first(where: { $0.id == id }),
+                    let thread = conversations[id]
+                else { continue }
+                if state != .requiresReload, !thread.needsReload(friend.chat) {
                     threadState[id] = .current
                     continue
                 }
+            } else if state == .awaitingReceiptSummary {
+                continue
             }
-            if state != .awaitingReceiptSummary { Task { try? await reload(.messages(id)) } }
+            scheduleReload(.messages(id))
         }
+    }
+
+    private func scheduleReload(_ part: Part) {
+        Task { [login] in
+            guard self.login === login else { return }
+            try? await reload(part)
+        }
+    }
+
+    func cancelReceiptCheck(_ id: String) {
+        if threadState[id] == .awaitingReceiptSummary { threadState[id] = nil }
     }
 
     private func showPeople(_ people: People) {
@@ -510,12 +531,16 @@ final class SpaceModel {
     }
 
     func refreshForPush(_ event: PushEvent) {
-        guard login != nil else { return }
+        guard let login else { return }
         Task {
+            guard self.login === login else { return }
             switch event.refresh {
             case .messages:
-                threadState[event.actorSpaceId] = nil
+                if writes[.readReceipt(event.actorSpaceId), default: 0] == 0 {
+                    threadState[event.actorSpaceId] = nil
+                }
                 try? await reload(.people)
+                guard self.login === login else { return }
                 try? await reload(.messages(event.actorSpaceId))
             case .post:
                 if let postID = event.postId, let authorID = event.postSpaceId {
@@ -637,7 +662,7 @@ final class SpaceModel {
                     continue
                 }
                 if part == .chatSummaries, writes[.people, default: 0] > 0 { continue }
-                Task { try? await reload(part) }
+                scheduleReload(part)
             }
             return failure == nil
         }
@@ -904,9 +929,9 @@ final class SpaceModel {
     @discardableResult
     func loadMessages(_ friendID: String) async -> Bool {
         do {
-            try await reload(.messages(friendID))
-            failed.remove(.messages(friendID))
-            return true
+            let applied = try await fetchMessages(friendID)
+            if applied { failed.remove(.messages(friendID)) }
+            return applied
         } catch {
             failed.insert(.messages(friendID))
             return false
@@ -950,7 +975,9 @@ final class SpaceModel {
         let message = Message(
             id: localID, mine: true, text: text, quote: quote, reaction: nil, createdAtMs: nowMs)
         let wasLoaded = conversations[friendID] != nil
-        if quote != nil || threadState[friendID] != .current { threadState[friendID] = nil }
+        let canVerify =
+            threadState[friendID] == .current && conversations[friendID]?.hasQuotes == false
+        if quote != nil || !canVerify { threadState[friendID] = nil }
         conversations[friendID, default: Conversation()].messages.append(message)
         reconcileLast(friendID)
         return mutateParts(
@@ -1065,7 +1092,6 @@ final class SpaceModel {
             threadState[friendID] = nil
         } else if threadState[friendID] == .awaitingSendSummary {
             threadState[friendID] = .requiresReload
-            Task { try? await reload(thread) }
         } else if threadState[friendID] == .current {
             threadState[friendID] = .awaitingReceiptSummary
         }
@@ -1081,6 +1107,7 @@ final class SpaceModel {
         ) {
             try await $0.markRead(friend: friendID)
         } undo: { [self] in
+            cancelReceiptCheck(friendID)
             guard wasUnread, let i = friends.firstIndex(where: { $0.id == friendID }) else {
                 return
             }
