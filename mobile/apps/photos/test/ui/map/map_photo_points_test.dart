@@ -95,8 +95,9 @@ void main() {
       pin(4, 200, -1),
       pin(5, 200, 850),
       pin(6, 200, 860),
+      pin(7, 200, -5),
     ];
-    expect(photoMapAnchors(camera, pins), [1, 2, 5]);
+    expect(photoMapAnchors(camera, pins), [1, 2, 4, 5]);
     expect(photoMapAnchors(camera, null), isEmpty);
   });
   test("points keep map file indexes and skip invalid locations", () {

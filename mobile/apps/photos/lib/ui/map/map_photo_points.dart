@@ -64,15 +64,14 @@ MapViewport photoMapViewport(MapCamera camera) {
 }
 
 Uint32List photoMapAnchors(MapCamera camera, List<MapMarkerGroup>? pins) {
-  const pin = PhotoMapMarker.compactSize;
+  const pin = PhotoMapMarker.compactBounds;
   final view = Offset.zero & camera.nonRotatedSize;
   return Uint32List.fromList([
     for (final group in pins ?? const <MapMarkerGroup>[])
       if (view.overlaps(
-        camera
-                .latLngToScreenOffset(LatLng(group.latitude, group.longitude))
-                .translate(-pin.width / 2, -pin.height) &
-            pin,
+        pin.shift(
+          camera.latLngToScreenOffset(LatLng(group.latitude, group.longitude)),
+        ),
       ))
         group.imageIndex,
   ]);

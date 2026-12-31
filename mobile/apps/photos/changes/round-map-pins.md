@@ -1,0 +1,1 @@
+- Updated photo pins on the map and in file details. Video pins now show the duration.

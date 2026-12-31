@@ -63,13 +63,12 @@ class MapView extends StatefulWidget {
   final void Function(BuildContext context, ImageMarker marker)? onMarkerTap;
   final EnteFile? returnedPhoto;
   final VoidCallback? onMapGesture;
-  final Size markerSize;
+  final CameraFit? initialCameraFit;
   final MapAttributionOptions mapAttributionOptions;
   static const Epsg3857 exploreCrs = _ExploreMapCrs();
   static final worldConstraint = CameraConstraint.contain(
     bounds: LatLngBounds(const LatLng(-90, -180), const LatLng(90, 180)),
   );
-  static const defaultMarkerSize = Size(75, 75);
 
   const MapView({
     super.key,
@@ -81,7 +80,7 @@ class MapView extends StatefulWidget {
     required this.maxZoom,
     required this.initialZoom,
     this.mapAttributionOptions = const MapAttributionOptions(),
-    this.markerSize = MapView.defaultMarkerSize,
+    this.initialCameraFit,
     this.onTap,
     this.onMarkerTap,
     this.returnedPhoto,
@@ -114,7 +113,6 @@ class _MapViewState extends State<MapView> {
   void didUpdateWidget(MapView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.imageMarkers, widget.imageMarkers) ||
-        oldWidget.markerSize != widget.markerSize ||
         oldWidget.showControls != widget.showControls ||
         oldWidget.returnedPhoto != widget.returnedPhoto ||
         (oldWidget.onMarkerTap == null) != (widget.onMarkerTap == null)) {
@@ -165,7 +163,7 @@ class _MapViewState extends State<MapView> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = widget.showControls && EnteTheme.isDark(context);
+    final dark = EnteTheme.isDark(context);
     final safe = MediaQuery.paddingOf(context);
     final map = FlutterMap(
       mapController: widget.controller,
@@ -173,6 +171,7 @@ class _MapViewState extends State<MapView> {
         crs: widget.showControls ? MapView.exploreCrs : const Epsg3857(),
         onTap: widget.onTap == null ? null : _onTap,
         initialCenter: widget.center,
+        initialCameraFit: widget.initialCameraFit,
         backgroundColor: dark
             ? context.componentColors.backgroundBase
             : const Color.fromARGB(255, 246, 246, 246),
@@ -183,7 +182,9 @@ class _MapViewState extends State<MapView> {
           enableMultiFingerGestureRace: true,
         ),
         initialZoom: widget.initialZoom,
-        cameraConstraint: MapView.worldConstraint,
+        cameraConstraint: widget.showControls
+            ? MapView.worldConstraint
+            : const CameraConstraint.unconstrained(),
         onMapReady: _onMapReady,
         onPositionChanged: _onMove,
         onMapEvent: widget.showControls ? _onMapEvent : null,
@@ -195,7 +196,7 @@ class _MapViewState extends State<MapView> {
           builder: (_, _, _) => MarkerLayer(markers: _markers),
         ),
         if (!widget.showControls)
-          OSMTileAttributes(options: widget.mapAttributionOptions),
+          OSMTileAttributes(options: widget.mapAttributionOptions, dark: dark),
       ],
     );
     final view = Stack(
@@ -322,8 +323,7 @@ class _MapViewState extends State<MapView> {
     return mapMarker(
       marker,
       ValueKey(marker.imageFile.tag),
-      markerSize: widget.markerSize,
-      useRoundedMarker: widget.showControls,
+      preview: !widget.showControls,
       focused: focused,
       onTap: widget.showControls && widget.onMarkerTap != null
           ? (context) => widget.onMarkerTap!(context, marker)
