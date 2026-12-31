@@ -1,4 +1,6 @@
+import log from "ente-base/log";
 import { tryParseTakeoutMetadataJSON } from "ente-gallery/services/upload/metadata-json";
+import { writeStream } from "ente-gallery/utils/native-stream";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { FileType } from "ente-media/file-type";
@@ -14,7 +16,11 @@ const { writeFile } = vi.hoisted(() => ({
 vi.mock("@/utils/native-fs", () => import("../src/utils/native-fs"));
 vi.mock("ente-base/electron", () => ({
     ensureElectron: () => ({
-        fs: { exists: vi.fn().mockResolvedValue(false), writeFile },
+        fs: {
+            mkdirIfNeeded: vi.fn(),
+            exists: vi.fn().mockResolvedValue(false),
+            writeFile,
+        },
     }),
 }));
 vi.mock("ente-gallery/services/download", () => ({
@@ -28,6 +34,7 @@ vi.mock("ente-new/photos/services/photos-fdb", () => ({}));
 
 const file = {
     id: 1,
+    updationTime: 123,
     collectionID: 2,
     metadata: {
         title: "photo.jpg",
@@ -39,8 +46,11 @@ const file = {
     },
 } as EnteFile;
 
+const recordExport = vi.fn<typeof exportService.addFileExportedRecord>();
 beforeEach(() => {
-    vi.spyOn(exportService, "addFileExportedRecord").mockResolvedValue();
+    vi.spyOn(exportService, "addFileExportedRecord").mockImplementation(
+        recordExport,
+    );
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -105,5 +115,47 @@ test.each([
     } as unknown as Parameters<typeof getRenamedExportedCollections>[1];
     expect(getRenamedExportedCollections([collection], exportRecord)).toEqual(
         renamed ? [collection] : [],
+    );
+});
+
+test("logs a failed video, leaves it pending and exports the next file", async () => {
+    vi.spyOn(log, "error").mockImplementation(() => undefined);
+    vi.spyOn(exportService, "exportFolderExists").mockResolvedValue(true);
+    const video = {
+        ...file,
+        id: 42,
+        metadata: {
+            ...file.metadata,
+            title: "broken.mp4",
+            fileType: FileType.video,
+        },
+    };
+    const error = new Error(
+        "Failed to write stream to stream://write: HTTP 500",
+    );
+    vi.mocked(writeStream).mockRejectedValueOnce(error);
+    const success = vi.fn();
+    const failed = vi.fn();
+
+    await exportService.fileExporter(
+        [video, file],
+        new Map([[2, "Album"]]),
+        new Map([[2, "Album"]]),
+        "/export",
+        success,
+        failed,
+        { status: false },
+    );
+
+    expect(log.error).toHaveBeenCalledWith(
+        expect.stringContaining("Skipping file broken.mp4 (42)"),
+        error,
+    );
+    expect(failed).toHaveBeenCalledOnce();
+    expect(success).toHaveBeenCalledOnce();
+    expect(recordExport).toHaveBeenCalledExactlyOnceWith(
+        "/export",
+        "1_2_123",
+        "photo.jpg",
     );
 });

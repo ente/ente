@@ -697,10 +697,11 @@ class ExportService {
                     );
                 } catch (e) {
                     incrementFailed();
-                    log.error(`export failed for a ${fileLogID(file)}`, e);
-                    if (isFatalExportError(e)) {
-                        throw e;
-                    }
+                    if (isFatalExportError(e)) throw e;
+                    log.error(
+                        `Skipping ${fileLogID(file)} and continuing export`,
+                        e,
+                    );
                 }
             }
         } catch (e) {

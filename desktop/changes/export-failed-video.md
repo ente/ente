@@ -1,0 +1,1 @@
+- Fixed export stalls after failed video downloads.
