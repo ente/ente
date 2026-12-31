@@ -36,20 +36,18 @@ final class NotificationService: UNNotificationServiceExtension {
         if let store = SpacePushStore.fromBundle(),
             case .found(let key) = store.readKey(),
             let ciphertext = decodePushCiphertext(ciphertextB64),
-            let plaintext = try? decryptSpaceNotification(
-                ciphertext: ciphertext, privateKey: key.privateKey),
-            let event = SpacePushEvent.parse(plaintext)
+            let event = decryptSpaceNotification(
+                ciphertext: ciphertext, privateKey: key.privateKey)
         {
             let names = store.readNames(loginId: key.loginId)
             let actor = event.displayActor(names: names)
-            let fullBody = event.notificationBody(mySpaceId: key.mySpaceId, actorName: actor)
+            let (fullBody, shortBody) = event.bodies(mySpaceId: key.mySpaceId, actorName: actor)
             content.body = fullBody
             content.threadIdentifier = event.threadIdentifier
 
             if let avatarData = store.readAvatar(
                 loginId: key.loginId, actorSpaceId: event.actorSpaceId)
             {
-                let shortBody = event.communicationBody(mySpaceId: key.mySpaceId)
                 let handle = INPersonHandle(value: event.actorSpaceId, type: .unknown)
                 let sender = INPerson(
                     personHandle: handle,

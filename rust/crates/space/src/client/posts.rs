@@ -1,6 +1,6 @@
 use super::{
-    AccountSpaceCtx, DecryptedFriendShare, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput,
-    PublishPhoto, cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported,
+    AccountSpaceCtx, MESSAGE_KIND_POKE, MESSAGE_KIND_REGULAR, PostPhotoInput, PublishPhoto,
+    cache_lock, decrypt_post_object_metadata, ensure_post_objects_supported,
     ensure_supported_video, retain_content_error,
 };
 use crate::crypto::{decrypt_secretbox_payload, encrypt_secretbox_payload, generate_key};
@@ -417,12 +417,13 @@ impl AccountSpaceCtx {
 
     fn forget_outdated_friend_shares(&self, posts: &[PostResponse]) -> Result<()> {
         let mut shares = cache_lock(&self.friend_shares_cache, "friend shares")?;
-        let is_outdated = |share: &DecryptedFriendShare| {
-            posts
-                .iter()
-                .any(|post| post.space_id == share.space_id && post.key_version > share.key_version)
-        };
-        if shares.values().flatten().any(is_outdated) {
+        if shares.values().any(|viewer| {
+            posts.iter().any(|post| {
+                viewer
+                    .get(&post.space_id)
+                    .is_some_and(|share| post.key_version > share.key_version)
+            })
+        }) {
             shares.clear();
         }
         Ok(())
@@ -675,8 +676,7 @@ impl AccountSpaceCtx {
         }
         let shares = self.list_decrypted_friend_shares_cached(space_id).await?;
         if actors.iter().any(|actor| {
-            !actor.encrypted_profile.is_empty()
-                && !shares.iter().any(|share| share.space_id == actor.space_id)
+            !actor.encrypted_profile.is_empty() && !shares.contains_key(&actor.space_id)
         }) {
             self.clear_friend_share_cache()?;
             self.list_decrypted_friend_shares_cached(space_id).await?;

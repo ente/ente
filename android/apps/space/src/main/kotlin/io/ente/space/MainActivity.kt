@@ -61,8 +61,7 @@ class MainActivity : ComponentActivity() {
                 val path = uri.pathSegments
                 when {
                     path == listOf("settings") -> model.openWidget(null)
-                    path.size == 3 && path[0] == "post" ->
-                        widgetTap(this, path[1], path[2])?.let(model::openWidget)
+                    path.size == 3 && path[0] == "post" -> app.account.openWidget(path[1], path[2])
                 }
             }
         }

@@ -20,6 +20,7 @@ members = [
     "bindings/uniffi/notifications",
     "bindings/uniffi/photos-lab-unstable",
     "bindings/uniffi/space",
+    "bindings/uniffi/space/notifications",
     "bindings/wasm/auth",
     "bindings/wasm/cast",
     "bindings/wasm/ensu",
@@ -54,6 +55,7 @@ members = [
     "crates/photobook",
     "crates/photos",
     "crates/photos-export",
+    "crates/push",
     "crates/space",
     "crates/test-support",
     "crates/vecdb",
@@ -98,6 +100,7 @@ ente-paste = { path = "crates/paste" }
 ente-photobook = { path = "crates/photobook", default-features = false }
 ente-photos = { path = "crates/photos" }
 ente-photos-export = { path = "crates/photos-export" }
+ente-push = { path = "crates/push" }
 ente-space = { path = "crates/space" }
 ente-space-native = { path = "apps/space" }
 ente-test-support = { path = "crates/test-support" }

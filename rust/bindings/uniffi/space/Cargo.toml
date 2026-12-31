@@ -12,6 +12,7 @@ museum = []
 
 [dependencies]
 ente-accounts-uniffi.workspace = true
+ente-push.workspace = true
 ente-space.workspace = true
 ente-space-native.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }

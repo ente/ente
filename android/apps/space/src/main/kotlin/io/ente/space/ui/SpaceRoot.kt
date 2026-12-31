@@ -132,6 +132,14 @@ class SpaceNav internal constructor(private val newDraft: () -> DraftPost) {
     val wallGrid = LazyStaggeredGridState()
     val friendsList = LazyListState()
 
+    suspend fun scrollToTop() {
+        when (tab) {
+            SpaceTab.Wall -> if (wallGrid.canScrollBackward) wallGrid.animateScrollToItem(0)
+            SpaceTab.Friends ->
+                if (friendsList.canScrollBackward) friendsList.animateScrollToItem(0)
+        }
+    }
+
     val canGoBack: Boolean
         get() =
             addingFriend ||
@@ -398,19 +406,15 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
         nav.chatFriendId?.let(account.push::clearChat)
         nav.route?.id?.let(account.push::clearPost)
     }
-    LaunchedEffect(nav.tab) {
-        if (nav.tab == SpaceTab.Friends) {
-            account.push.clearFriends()
-            model.refreshPeople()
-        }
-    }
+    LaunchedEffect(nav.tab) { if (nav.tab == SpaceTab.Friends) account.push.clearFriends() }
     LaunchedEffect(model.pendingPush, nav.composing, model.opening) {
         val raw = model.pendingPush ?: return@LaunchedEffect
         if (model.opening != Load.Ready || nav.composing) return@LaunchedEffect
-        model.pendingPush = null
-        val tap = if (raw is PushTap.Encrypted) account.push.decryptToTap(raw.ciphertext) else raw
         pushTapJob?.cancel()
-        pushTapJob = scope.launch { handlePushTap(tap, model, nav) }
+        val tap = if (raw is PushTap.Encrypted) account.push.decryptToTap(raw.ciphertext) else raw
+        if (model.pendingPush !== raw || nav.composing) return@LaunchedEffect
+        model.pendingPush = null
+        if (tap != null) pushTapJob = scope.launch { handlePushTap(tap, model, nav) }
     }
     LaunchedEffect(model.deepLinkSettings, nav.composing) {
         if (model.deepLinkSettings && !nav.composing) {
@@ -426,6 +430,7 @@ private fun SpaceShell(model: SpaceModel, account: SpaceAccount) {
 @Composable
 private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
     val nav = LocalSpaceNav.current
+    val scope = rememberCoroutineScope()
     val view = LocalView.current
     val waiting = model.unreadCount + model.requests.size
     Row(
@@ -449,7 +454,11 @@ private fun SpaceBar(model: SpaceModel, modifier: Modifier = Modifier) {
                         badge = waiting,
                     ),
                 ),
-            onSelect = { nav.tab = it },
+            onSelect = { tab ->
+                nav.tab = tab
+                if (tab == SpaceTab.Friends) model.refreshPeople()
+            },
+            onReselect = { scope.launch { nav.scrollToTop() } },
             modifier = Modifier.widthIn(max = 260.dp).shadow(16.dp, CircleShape),
         )
         Box(

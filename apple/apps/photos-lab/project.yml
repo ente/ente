@@ -43,6 +43,8 @@ targets:
         product: EnteAccounts
       - package: EnteAccounts
         product: EnteAccountsUI
+      - package: EnteAccounts
+        product: EnteAccountsFlow
       - package: EnteComponents
       - package: EnteDeviceMedia
       - package: EnteKeychain

@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -53,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -302,22 +299,14 @@ private fun PeopleRail(model: SpaceModel, people: List<Person>) {
 @Composable
 private fun HeroCard(model: SpaceModel, post: Post) {
     val nav = LocalSpaceNav.current
-    val view = LocalView.current
     val mine = model.isMine(post)
     val pager = rememberPagerState { post.photos.size }
-    val onOpen by rememberUpdatedState { nav.openPost(post.id, model, pager.currentPage) }
-    val onLove by rememberUpdatedState {
-        if (!mine && !post.liked) model.toggleLike(post.id)
-        if (!mine) view.heart()
-    }
     Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier.fillMaxWidth()
                 .aspectRatio(printAspect(photoAspect(post.photos.first().picture, post.aspect)))
                 .clip(SpaceShape.xl)
-                .pointerInput(post.id) {
-                    detectTapGestures(onTap = { onOpen() }, onDoubleTap = { onLove() })
-                }
+                .clickable(role = Role.Button) { nav.openPost(post.id, model, pager.currentPage) }
         ) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                 SpacePhoto(post.photos[index].picture, Modifier.fillMaxSize())
@@ -380,21 +369,13 @@ private fun HeroCard(model: SpaceModel, post: Post) {
 @Composable
 private fun WallTile(model: SpaceModel, post: Post) {
     val nav = LocalSpaceNav.current
-    val view = LocalView.current
     val mine = model.isMine(post)
     val first = post.photos.first()
-    val onOpen by rememberUpdatedState { nav.openPost(post.id, model) }
-    val onLove by rememberUpdatedState {
-        if (!mine && !post.liked) model.toggleLike(post.id)
-        if (!mine) view.heart()
-    }
     Box(
         Modifier.fillMaxWidth()
             .aspectRatio(printAspect(photoAspect(first.picture, post.aspect)))
             .clip(SpaceShape.lg)
-            .pointerInput(post.id) {
-                detectTapGestures(onTap = { onOpen() }, onDoubleTap = { onLove() })
-            }
+            .clickable(role = Role.Button) { nav.openPost(post.id, model) }
     ) {
         SpacePhoto(first.picture, Modifier.fillMaxSize())
         Row(

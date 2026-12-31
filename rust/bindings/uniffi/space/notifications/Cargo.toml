@@ -1,0 +1,15 @@
+[package]
+name = "ente-space-notifications-uniffi"
+publish = false
+edition.workspace = true
+
+[lib]
+name = "space_notifications"
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+ente-push.workspace = true
+uniffi.workspace = true
+
+[lints]
+workspace = true

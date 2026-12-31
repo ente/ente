@@ -78,6 +78,7 @@ struct HomeScreen: View {
             .padding(.horizontal, SpaceMetrics.margin)
             .padding(.top, Gap.sm)
             .padding(.bottom, SpaceMetrics.barClearance)
+            .id(SpaceTab.home)
         }
         .scrollIndicators(.hidden)
         .refreshable { await model.pullToRefresh() }
@@ -213,51 +214,45 @@ private struct FreshCard: View {
     let model: SpaceModel
     @Environment(SpaceUI.self) private var ui
     @State private var page = 0
-    @State private var heartPop = 0
 
     var body: some View {
         let aspect = model.pictures.printAspect(post.photos[0].picture)
         VStack(alignment: .leading, spacing: Gap.sm) {
-            ZStack {
-                TabView(selection: $page) {
-                    ForEach(Array(post.photos.enumerated()), id: \.offset) { index, photo in
-                        Picture(id: photo.picture)
-                            .tag(index)
-                    }
+            TabView(selection: $page) {
+                ForEach(Array(post.photos.enumerated()), id: \.offset) { index, photo in
+                    Picture(id: photo.picture)
+                        .tag(index)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .aspectRatio(aspect, contentMode: .fit)
-                .overlay(alignment: .bottom) {
-                    LinearGradient(
-                        colors: [.clear, Ink.shade], startPoint: .center, endPoint: .bottom
-                    )
-                    .allowsHitTesting(false)
-                }
-                .overlay(alignment: .topTrailing) {
-                    HStack(spacing: Gap.xs) {
-                        if post.photo(at: page).video { VideoBadge() }
-                        if post.photos.count > 1 {
-                            CarouselDots(count: post.photos.count, index: page)
-                        }
-                    }
-                    .padding(Gap.md)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    HStack(spacing: Gap.sm) {
-                        Face(person: post.author, size: 32)
-                        PersonName(person: post.author, model: model)
-                        Spacer(minLength: 0)
-                        Text(post.age).font(.spaceLabel).foregroundStyle(Ink.onPhoto)
-                    }
-                    .padding(Gap.md)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Corner.xl, style: .continuous))
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { love() }
-                .onTapGesture { ui.openPost(post.id, in: model, imageIndex: page) }
-
-                HeartPop(trigger: heartPop)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .aspectRatio(aspect, contentMode: .fit)
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    colors: [.clear, Ink.shade], startPoint: .center, endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: Gap.xs) {
+                    if post.photo(at: page).video { VideoBadge() }
+                    if post.photos.count > 1 {
+                        CarouselDots(count: post.photos.count, index: page)
+                    }
+                }
+                .padding(Gap.md)
+            }
+            .overlay(alignment: .bottomLeading) {
+                HStack(spacing: Gap.sm) {
+                    Face(person: post.author, size: 32)
+                    PersonName(person: post.author, model: model)
+                    Spacer(minLength: 0)
+                    Text(post.age).font(.spaceLabel).foregroundStyle(Ink.onPhoto)
+                }
+                .padding(Gap.md)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Corner.xl, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture { ui.openPost(post.id, in: model, imageIndex: page) }
 
             HStack(alignment: .top, spacing: Gap.md) {
                 VStack(alignment: .leading, spacing: Gap.xs) {
@@ -285,20 +280,12 @@ private struct FreshCard: View {
         }
         .accessibilityElement(children: .contain)
     }
-
-    private func love() {
-        guard !model.isMine(post) else { return }
-        if !post.liked { model.toggleLike(post.id) }
-        Haptics.heart()
-        heartPop += 1
-    }
 }
 
 private struct WallTile: View {
     let post: Post
     let model: SpaceModel
     @Environment(SpaceUI.self) private var ui
-    @State private var heartPop = 0
 
     var body: some View {
         if !post.isShowable {
@@ -315,67 +302,55 @@ private struct WallTile: View {
             .accessibilityElement(children: .combine)
         } else {
             let first = post.photos[0]
-            ZStack {
-                Picture(id: first.picture)
-                    .aspectRatio(4 / 5, contentMode: .fill)
-                    .frame(minHeight: 160)
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(
-                            colors: [.clear, Ink.scrim], startPoint: .center, endPoint: .bottom
-                        )
-                        .allowsHitTesting(false)
-                    }
-                    .overlay(alignment: .bottomLeading) {
-                        HStack(spacing: Gap.xs) {
-                            Face(person: post.author, size: 22)
-                            Text(model.isMine(post) ? Strings.you : model.plainName(post.author))
-                                .font(.spaceSmall)
-                                .foregroundStyle(Ink.onPhoto)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            if post.liked {
-                                Image(systemName: "heart.fill")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(Ink.ember)
-                            }
-                        }
-                        .padding(Gap.sm)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if first.video {
-                            VideoBadge().padding(Gap.sm)
-                        } else if post.photos.count > 1 {
-                            Image(systemName: "square.on.square.fill")
+            Picture(id: first.picture)
+                .aspectRatio(4 / 5, contentMode: .fill)
+                .frame(minHeight: 160)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [.clear, Ink.scrim], startPoint: .center, endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    HStack(spacing: Gap.xs) {
+                        Face(person: post.author, size: 22)
+                        Text(model.isMine(post) ? Strings.you : model.plainName(post.author))
+                            .font(.spaceSmall)
+                            .foregroundStyle(Ink.onPhoto)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if post.liked {
+                            Image(systemName: "heart.fill")
                                 .font(.caption.bold())
-                                .foregroundStyle(Ink.onPhoto)
-                                .shadow(radius: 3)
-                                .padding(Gap.sm)
+                                .foregroundStyle(Ink.ember)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { love() }
-                    .onTapGesture { ui.openPost(post.id, in: model) }
-                    .contextMenu {
-                        if !model.isMine(post) {
-                            Button(
-                                post.liked ? Strings.unlike : Strings.like,
-                                systemImage: post.liked ? "heart.slash" : "heart"
-                            ) {
-                                model.toggleLike(post.id)
-                            }
+                    .padding(Gap.sm)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if first.video {
+                        VideoBadge().padding(Gap.sm)
+                    } else if post.photos.count > 1 {
+                        Image(systemName: "square.on.square.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(Ink.onPhoto)
+                            .shadow(radius: 3)
+                            .padding(Gap.sm)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Corner.lg, style: .continuous))
+                .contentShape(Rectangle())
+                .onTapGesture { ui.openPost(post.id, in: model) }
+                .contextMenu {
+                    if !model.isMine(post) {
+                        Button(
+                            post.liked ? Strings.unlike : Strings.like,
+                            systemImage: post.liked ? "heart.slash" : "heart"
+                        ) {
+                            model.toggleLike(post.id)
                         }
                     }
-
-                HeartPop(trigger: heartPop)
-            }
+                }
         }
-    }
-
-    private func love() {
-        guard !model.isMine(post) else { return }
-        if !post.liked { model.toggleLike(post.id) }
-        Haptics.heart()
-        heartPop += 1
     }
 }

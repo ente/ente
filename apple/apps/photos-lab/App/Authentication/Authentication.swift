@@ -1,5 +1,6 @@
 import Combine
 import EnteAccounts
+import EnteAccountsFlow
 import Foundation
 
 @MainActor
@@ -217,26 +218,6 @@ final class Authentication: ObservableObject {
                 if next.error == .incorrectCode { next.code = "" }
                 state = next
             }
-        }
-    }
-}
-
-extension AuthenticationError {
-    var accountError: AccountError {
-        switch self {
-        case .IdentityMismatch: .identityMismatch
-        case .IncorrectPassword: .incorrectPassword
-        case .IncorrectCode: .incorrectCode
-        case .CodeExpired: .codeExpired
-        case .Cancelled, .RestartRequired: .restartRequired
-        case .RateLimited: .rateLimited
-        case .Storage: .saveFailed
-        case .Locked: .storageLocked
-        case .AccountExists: .accountExists
-        case .NotRegistered: .notRegistered
-        case .SignupIncomplete: .signupIncomplete
-        case .Offline: .offline
-        case .Corrupt, .DamagedLogin, .InvalidState, .Unavailable: .unavailable
         }
     }
 }

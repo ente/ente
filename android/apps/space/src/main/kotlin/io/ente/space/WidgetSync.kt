@@ -93,9 +93,12 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
 
     private suspend fun write(model: SpaceModel, wanted: Wanted) {
         val gen = generation.incrementAndGet()
-        val pinned = context.pinnedWidgets(SpaceWidget::class.java).isNotEmpty()
+        val pinned =
+            withContext(Dispatchers.IO) {
+                context.pinnedWidgets(SpaceWidget::class.java).isNotEmpty()
+            }
         try {
-            var snapshot = publishing.withLock { store.read() }
+            var snapshot = publishing.withLock { withContext(Dispatchers.IO) { store.read() } }
             val shown =
                 (snapshot as? WidgetSnapshot.Current)?.let {
                     decodeWidget(it.content) as? WidgetContent.Post
@@ -130,7 +133,7 @@ internal class WidgetSync(private val context: Context, private val pictures: Pi
                                     Instant.now() + GoodFor,
                                 )
                             }
-                            store.read()
+                            withContext(Dispatchers.IO) { store.read() }
                         }
                     snapshot = next
                 }

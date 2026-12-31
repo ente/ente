@@ -162,7 +162,7 @@ impl PostContent {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct PostPhoto {
     pub video: Option<PostVideo>,
     pub asset: PostAsset,
@@ -170,7 +170,7 @@ pub struct PostPhoto {
     pub metadata: Option<PostObjectMetadata>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct PostAsset {
     pub space_id: String,
     pub post_id: i64,
@@ -180,7 +180,7 @@ pub struct PostAsset {
     pub size: Option<i64>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct PostVideo {
     pub asset: PostAsset,
     pub duration_ms: u32,

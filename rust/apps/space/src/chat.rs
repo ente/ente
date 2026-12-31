@@ -116,7 +116,7 @@ impl SpaceSession {
         own: &str,
         messages: &[ente_space::Message],
     ) -> SessionResult<QuotedPhotos> {
-        let photos_rev = self.cache_edits().photos;
+        let photos_rev = self.cache_revisions().photos;
         let outcomes = self
             .call(self.ctx().resolve_quoted_post_photos(own, messages))
             .await?;

@@ -103,22 +103,5 @@ enum Strings {
     static let retrySavingDescription =
         "We couldn't finish saving your account. Please try again."
 
-    static let identityMismatch = "This account does not match the saved login."
-    static let emailAlreadyRegistered = "An account with this email already exists. Please log in."
-    static let emailNotRegistered = "No account found for this email. Please sign up."
-    static let signupIncomplete = "Finish creating this account before logging in."
-    static let incorrectPasswordTitle = "Incorrect password"
-    static let incorrectCode = "Incorrect code"
-    static let codeExpired = "This code has expired. Request a new code."
-    static let verificationExpired = "Verification has expired. Please start again."
-    static let rateLimited = "Too many attempts. Please try again later."
-    static let verificationPending = "Verification is still pending"
-    static let offline = "Can't reach Ente. Check your connection and try again."
-    static let somethingWentWrongPleaseTryAgain = "Something went wrong, please try again"
-
-    static let unlockDevice = "Unlock your device and try again."
-    static let saveAccountFailed = "Unable to save your account on this device. Please try again."
-    static let damagedLogin = "This saved login is damaged."
     static let savedAccountsDamaged = "Couldn’t open saved accounts on this device."
-    static let savedAccountsUnavailable = "Unable to access the saved accounts. Please try again."
 }

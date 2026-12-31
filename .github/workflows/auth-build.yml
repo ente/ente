@@ -663,13 +663,6 @@ jobs:
                   keychain initialize
                   keychain add-certificates --certificate "$CERTIFICATE_PATH" --certificate-password "$P12_PASSWORD"
                   xcode-project use-profiles --project=macos/**/*.xcodeproj
-
-                  signing_settings="$RUNNER_TEMP/auth-macos-ci-signing.xcconfig"
-                  printf '%s\n' \
-                      'CODE_SIGN_IDENTITY = Developer ID Application' \
-                      'CODE_SIGN_STYLE = Manual' \
-                      > "$signing_settings"
-                  echo "XCODE_XCCONFIG_FILE=$signing_settings" >> "$GITHUB_ENV"
               env:
                   BUILD_CERTIFICATE_BASE64: ${{ secrets.MAC_OS_CERTIFICATE }}
                   P12_PASSWORD: ${{ secrets.MAC_OS_CERTIFICATE_PASSWORD }}

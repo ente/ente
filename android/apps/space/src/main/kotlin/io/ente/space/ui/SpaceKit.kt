@@ -278,6 +278,7 @@ fun <T> SegmentedPill(
     options: List<SegmentOption<T>>,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    onReselect: () -> Unit = {},
 ) {
     val view = LocalView.current
     Row(
@@ -299,7 +300,9 @@ fun <T> SegmentedPill(
                     .clip(CircleShape)
                     .background(fill)
                     .selectable(selected = isSelected, role = Role.RadioButton) {
-                        if (!isSelected) {
+                        if (isSelected) {
+                            onReselect()
+                        } else {
                             view.tick()
                             onSelect(option.value)
                         }

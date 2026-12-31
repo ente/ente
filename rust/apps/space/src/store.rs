@@ -52,13 +52,17 @@ impl SpaceStore {
         }
     }
 
+    pub(crate) fn is_unsaved(&self, name: &str) -> bool {
+        self.unsaved().contains_key(name)
+    }
+
     pub(crate) fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         let sealed = self
             .unsaved()
             .get(name)
             .cloned()
             .or_else(|| fs::read(self.row_path(name)).ok())?;
-        let text = self.unseal(&row_context(name), &sealed)?;
+        let text = self.unseal(&row_context(name), sealed)?;
         serde_json::from_slice(&text).ok()
     }
 
@@ -74,7 +78,7 @@ impl SpaceStore {
 
     pub(crate) fn picture(&self, id: &str) -> Option<Vec<u8>> {
         let sealed = fs::read(self.picture_path(id)).ok()?;
-        let mut bytes = self.unseal(&picture_context(id), &sealed)?;
+        let mut bytes = self.unseal(&picture_context(id), sealed)?;
         Some(std::mem::take(&mut *bytes))
     }
 
@@ -95,19 +99,20 @@ impl SpaceStore {
         Ok([nonce.as_bytes().as_slice(), &tag, text.as_slice()].concat())
     }
 
-    fn unseal(&self, context: &str, sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
-        let (nonce, rest) = sealed.split_first_chunk::<{ Nonce::BYTES }>()?;
-        let (tag, text) = rest.split_first_chunk::<{ aead::TAG_BYTES }>()?;
-        let mut text = Zeroizing::new(text.to_vec());
+    fn unseal(&self, context: &str, sealed: Vec<u8>) -> Option<Zeroizing<Vec<u8>>> {
+        let mut bytes = Zeroizing::new(sealed);
+        let (nonce, rest) = bytes.split_first_chunk_mut::<{ Nonce::BYTES }>()?;
+        let (tag, text) = rest.split_first_chunk_mut::<{ aead::TAG_BYTES }>()?;
         aead::decrypt_detached(
-            &mut text,
+            text,
             context.as_bytes(),
             tag,
             &Nonce::from_bytes(*nonce),
             &self.key,
         )
         .ok()?;
-        Some(text)
+        bytes.drain(..Nonce::BYTES + aead::TAG_BYTES);
+        Some(bytes)
     }
 
     fn unsaved(&self) -> MutexGuard<'_, HashMap<String, Vec<u8>>> {

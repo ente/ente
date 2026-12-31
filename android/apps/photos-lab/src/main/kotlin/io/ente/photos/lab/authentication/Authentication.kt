@@ -4,6 +4,8 @@ import androidx.annotation.MainThread
 import io.ente.accounts.LoginStore
 import io.ente.accounts.bindings.AuthenticationException
 import io.ente.accounts.bindings.AuthenticationStep
+import io.ente.accounts.ui.AccountError
+import io.ente.accounts.ui.accountError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -275,25 +277,3 @@ class Authentication(
         mutableState.value = current.copy(busy = false, error = error, code = code)
     }
 }
-
-internal val AuthenticationException.accountError: AccountError
-    get() =
-        when (this) {
-            is AuthenticationException.IdentityMismatch -> AccountError.IdentityMismatch
-            is AuthenticationException.IncorrectPassword -> AccountError.IncorrectPassword
-            is AuthenticationException.IncorrectCode -> AccountError.IncorrectCode
-            is AuthenticationException.CodeExpired -> AccountError.CodeExpired
-            is AuthenticationException.Cancelled,
-            is AuthenticationException.RestartRequired -> AccountError.RestartRequired
-            is AuthenticationException.RateLimited -> AccountError.RateLimited
-            is AuthenticationException.AccountExists -> AccountError.AccountExists
-            is AuthenticationException.NotRegistered -> AccountError.NotRegistered
-            is AuthenticationException.SignupIncomplete -> AccountError.SignupIncomplete
-            is AuthenticationException.Storage -> AccountError.SaveFailed
-            is AuthenticationException.Locked -> AccountError.StorageLocked
-            is AuthenticationException.Offline -> AccountError.Offline
-            is AuthenticationException.Corrupt,
-            is AuthenticationException.DamagedLogin,
-            is AuthenticationException.InvalidState,
-            is AuthenticationException.Unavailable -> AccountError.Unavailable
-        }

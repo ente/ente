@@ -34,8 +34,7 @@ impl AccountSpaceCtx {
                 .iter()
                 .flat_map(|item| &item.actors)
                 .any(|actor| {
-                    !actor.encrypted_profile.is_empty()
-                        && !shares.iter().any(|share| share.space_id == actor.space_id)
+                    !actor.encrypted_profile.is_empty() && !shares.contains_key(&actor.space_id)
                 })
             {
                 self.clear_friend_share_cache()?;

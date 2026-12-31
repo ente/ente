@@ -562,8 +562,8 @@ fn space_push_token_lifecycle() -> TestResult {
             let public_key = hpke::PublicKey::try_from_slice(&stored_public_key)?;
             let sealed = hpke::seal(&padded, &public_key, b"ente-space-push-v1", &[])?;
             assert_eq!(
-                decrypt_space_notification(sealed, pair.private_key.clone())?,
-                padded
+                decrypt_space_notification(sealed, pair.private_key.clone())?.kind,
+                space::PushKind::MessageSent
             );
 
             for bad_token in ["   ", "bad token"] {
