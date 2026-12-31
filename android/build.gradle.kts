@@ -27,19 +27,16 @@ allprojects {
         ignoredBuildTypes.set(listOf("release"))
     }
 
-    tasks.withType<KtfmtBaseTask>().configureEach {
-        exclude(
-            "**/io/ente/ensu/bindings/ensu.kt",
-            "**/io/ente/space/bindings/space.kt",
-        )
-    }
-    tasks.withType<Detekt>().configureEach {
-        exclude(
+    val generatedBindings =
+        listOf(
             "**/io/ente/ensu/bindings/ensu.kt",
             "**/io/ente/accounts/bindings/accounts.kt",
+            "**/io/ente/localmedia/bindings/local_media_unstable.kt",
+            "**/io/ente/photos/lab/bindings/photos_lab_unstable.kt",
             "**/io/ente/space/bindings/space.kt",
         )
-    }
+    tasks.withType<KtfmtBaseTask>().configureEach { exclude(generatedBindings) }
+    tasks.withType<Detekt>().configureEach { exclude(generatedBindings) }
 
     listOf("com.android.application", "com.android.library").forEach { id ->
         pluginManager.withPlugin(id) {

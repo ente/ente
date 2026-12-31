@@ -39,11 +39,11 @@ jobs:
                   echo "y" | sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
                   echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}" >> "$GITHUB_ENV"
 
-            - name: Install Android Rust target and generate Accounts bindings
+            - name: Install Android Rust target and generate Photos Lab bindings
               working-directory: rust
               run: |
                   rustup target add aarch64-linux-android
-                  cargo codegen native accounts
+                  cargo codegen native photos-lab
 
             - name: Setup signing keys
               working-directory: android/apps/photos-lab
@@ -92,11 +92,11 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Install iOS Rust target and generate Accounts bindings
+            - name: Install iOS Rust target and generate Photos Lab bindings
               working-directory: rust
               run: |
                   rustup target add aarch64-apple-ios
-                  cargo codegen native accounts
+                  cargo codegen native photos-lab
 
             - name: Generate Xcode project
               working-directory: apple/apps/photos-lab

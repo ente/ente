@@ -1,0 +1,16 @@
+[package]
+name = "ente-local-media-uniffi-unstable"
+publish = false
+edition.workspace = true
+
+[lib]
+name = "local_media_unstable"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ente-local-media-store-unstable.workspace = true
+thiserror.workspace = true
+uniffi.workspace = true
+
+[lints]
+workspace = true

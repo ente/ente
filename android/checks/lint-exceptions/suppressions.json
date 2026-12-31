@@ -1,5 +1,4 @@
 {
-    "android/apps/photos-lab/src/main/kotlin/io/ente/photos/lab/AccountSettings.kt": ["DEPRECATION"],
     "android/apps/ensu/app/src/main/AndroidManifest.xml": ["UnusedAttribute"],
     "android/apps/ensu/app/src/main/java/io/ente/ensu/AppViewModel.kt": [
         "DEPRECATION"

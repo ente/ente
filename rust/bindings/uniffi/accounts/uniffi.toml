@@ -1,4 +1,6 @@
 [bindings.swift]
+module_name = "EnteAccounts"
+ffi_module_name = "accountsFFI"
 link_frameworks = ["Foundation"]
 
 [bindings.kotlin]

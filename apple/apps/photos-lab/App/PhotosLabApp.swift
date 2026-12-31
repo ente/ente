@@ -10,6 +10,7 @@ struct PhotosLabApp: App {
     @AppStorage("appearance") private var theme = ThemeMode.system
 
     init() {
+        installAbortPanicHook()
         let title = UIFont.preferredFont(forTextStyle: .largeTitle)
         let heavy = title.fontDescriptor
             .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.heavy]])

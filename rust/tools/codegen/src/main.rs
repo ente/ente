@@ -17,13 +17,26 @@ type DynError = Box<dyn Error>;
 
 struct UniffiCrate<'a> {
     crate_name: &'a str,
-    crate_dir: PathBuf,
+    swift_module: &'a str,
+    library_dir: PathBuf,
+}
+
+impl<'a> UniffiCrate<'a> {
+    fn single(crate_name: &'a str, library_dir: PathBuf) -> Self {
+        Self {
+            crate_name,
+            swift_module: crate_name,
+            library_dir,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 enum NativeTarget {
     All,
     Accounts,
+    LocalMedia,
+    PhotosLab,
     Space,
     Ensu,
     Cast,
@@ -51,6 +64,8 @@ fn run() -> Result<(), DynError> {
             let target = match args.next().as_deref() {
                 None => NativeTarget::All,
                 Some("accounts") => NativeTarget::Accounts,
+                Some("local-media") => NativeTarget::LocalMedia,
+                Some("photos-lab") => NativeTarget::PhotosLab,
                 Some("space") => NativeTarget::Space,
                 Some("ensu") => NativeTarget::Ensu,
                 Some("cast") => NativeTarget::Cast,
@@ -85,7 +100,7 @@ fn run() -> Result<(), DynError> {
 }
 
 fn usage_error() -> DynError {
-    "usage: cargo codegen <native [accounts|space|ensu|cast]|frb [auth|photos|locker]|napi>".into()
+    "usage: cargo codegen <native [accounts|local-media|photos-lab|space|ensu|cast]|frb [auth|photos|locker]|napi>".into()
 }
 
 fn generate_native(target: NativeTarget) -> Result<(), DynError> {
@@ -93,58 +108,103 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
 
     if matches!(
         target,
-        NativeTarget::All | NativeTarget::Accounts | NativeTarget::Space
+        NativeTarget::All | NativeTarget::Accounts | NativeTarget::PhotosLab | NativeTarget::Space
     ) {
+        let library_dir = rust_root.join("bindings/uniffi/accounts");
+        build_host_library(&library_dir)?;
+
         let accounts = UniffiCrate {
             crate_name: "accounts",
-            crate_dir: rust_root.join("bindings/uniffi/accounts"),
+            swift_module: "EnteAccounts",
+            library_dir,
         };
         let package = "apple/packages/EnteAccounts";
         let ffi = format!("{package}/Bindings/Generated");
-        generate_swift(&accounts, &ffi)?;
+        generate_swift_prebuild(&accounts, &ffi)?;
         let swift = repo_root()?
             .join(package)
             .join("Sources/EnteAccounts/Generated");
         write_generated_gitignore(&swift)?;
         fs::rename(
-            repo_root()?.join(ffi).join("accounts.swift"),
+            repo_root()?.join(&ffi).join("EnteAccounts.swift"),
             swift.join("accounts.swift"),
         )?;
-        generate_kotlin(
+        generate_kotlin_prebuild(
             &accounts,
             "android/packages/accounts-runtime/generated",
             "io/ente/accounts/bindings/accounts.kt",
         )?;
     }
 
-    if matches!(target, NativeTarget::All | NativeTarget::Space) {
-        let space = UniffiCrate {
-            crate_name: "space",
-            crate_dir: rust_root.join("bindings/uniffi/space"),
+    if matches!(
+        target,
+        NativeTarget::All | NativeTarget::LocalMedia | NativeTarget::PhotosLab
+    ) {
+        let library_dir = rust_root.join("bindings/uniffi/local-media-unstable");
+        build_host_library(&library_dir)?;
+
+        let local_media = UniffiCrate {
+            crate_name: "local_media_unstable",
+            swift_module: "EnteLocalMediaUnstable",
+            library_dir,
         };
-        generate_swift(&space, "apple/apps/space/App/Generated")?;
-        generate_kotlin(
+        let package = "apple/packages/EnteLocalMediaUnstable";
+        let ffi = format!("{package}/Bindings/Generated");
+        generate_swift_prebuild(&local_media, &ffi)?;
+        let swift = repo_root()?
+            .join(package)
+            .join("Sources/EnteLocalMediaUnstable/Generated");
+        write_generated_gitignore(&swift)?;
+        fs::rename(
+            repo_root()?.join(&ffi).join("EnteLocalMediaUnstable.swift"),
+            swift.join("local_media_unstable.swift"),
+        )?;
+        generate_kotlin_prebuild(
+            &local_media,
+            "android/packages/local-media-unstable/generated",
+            "io/ente/localmedia/bindings/local_media_unstable.kt",
+        )?;
+    }
+
+    if matches!(target, NativeTarget::All | NativeTarget::PhotosLab) {
+        let photos_lab = UniffiCrate::single(
+            "photos_lab_unstable",
+            rust_root.join("bindings/uniffi/photos-lab-unstable"),
+        );
+        build_host_library(&photos_lab.library_dir)?;
+        generate_swift_prebuild(&photos_lab, "apple/apps/photos-lab/App/Generated")?;
+        generate_kotlin_prebuild(
+            &photos_lab,
+            "android/apps/photos-lab/generated",
+            "io/ente/photos/lab/bindings/photos_lab_unstable.kt",
+        )?;
+    }
+
+    if matches!(target, NativeTarget::All | NativeTarget::Space) {
+        let space = UniffiCrate::single("space", rust_root.join("bindings/uniffi/space"));
+        build_host_library(&space.library_dir)?;
+        generate_swift_prebuild(&space, "apple/apps/space/App/Generated")?;
+        generate_kotlin_prebuild(
             &space,
             "android/apps/space/generated",
             "io/ente/space/bindings/space.kt",
         )?;
-        let notifications = UniffiCrate {
-            crate_name: "space_notifications",
-            crate_dir: rust_root.join("bindings/uniffi/space/notifications"),
-        };
+        let notifications = UniffiCrate::single(
+            "space_notifications",
+            rust_root.join("bindings/uniffi/space/notifications"),
+        );
         let generated = "apple/apps/space/NotificationService/Generated";
+        let legacy_module = "ente_notification_uniffi";
         remove_paths(&swift_generated_paths(
             &repo_root()?.join(generated),
-            "ente_notification_uniffi",
+            legacy_module,
+            legacy_module,
         ))?;
         generate_swift(&notifications, generated)?;
     }
 
     if matches!(target, NativeTarget::All | NativeTarget::Ensu) {
-        let ensu = UniffiCrate {
-            crate_name: "ensu",
-            crate_dir: rust_root.join("bindings/uniffi/ensu"),
-        };
+        let ensu = UniffiCrate::single("ensu", rust_root.join("bindings/uniffi/ensu"));
         generate_swift(&ensu, "apple/apps/ensu/Ensu/Generated")?;
         generate_kotlin(
             &ensu,
@@ -154,10 +214,7 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
     }
 
     if matches!(target, NativeTarget::All | NativeTarget::Cast) {
-        let cast = UniffiCrate {
-            crate_name: "cast",
-            crate_dir: rust_root.join("bindings/uniffi/cast"),
-        };
+        let cast = UniffiCrate::single("cast", rust_root.join("bindings/uniffi/cast"));
         generate_swift(&cast, "apple/apps/cast/Cast/Generated")?;
         // TODO: Android cast bindings scaffold
         // generate_kotlin(
@@ -171,18 +228,26 @@ fn generate_native(target: NativeTarget) -> Result<(), DynError> {
 }
 
 fn generate_swift(uniffi_crate: &UniffiCrate<'_>, generated_rel: &str) -> Result<(), DynError> {
+    build_host_library(&uniffi_crate.library_dir)?;
+    generate_swift_prebuild(uniffi_crate, generated_rel)
+}
+
+fn generate_swift_prebuild(
+    uniffi_crate: &UniffiCrate<'_>,
+    generated_rel: &str,
+) -> Result<(), DynError> {
     let generated_dir = repo_root()?.join(generated_rel);
     write_generated_gitignore(&generated_dir)?;
 
-    build_host_library(&uniffi_crate.crate_dir)?;
     remove_paths(&swift_generated_paths(
         &generated_dir,
+        uniffi_crate.swift_module,
         uniffi_crate.crate_name,
     ))?;
     generate_bindings(TargetLanguage::Swift, &generated_dir, uniffi_crate)?;
 
     sanitize_generated_swift_bindings(
-        &generated_dir.join(format!("{}.swift", uniffi_crate.crate_name)),
+        &generated_dir.join(format!("{}.swift", uniffi_crate.swift_module)),
         uniffi_crate.crate_name,
     )?;
 
@@ -194,13 +259,21 @@ fn generate_kotlin(
     out_rel: &str,
     generated_rel: &str,
 ) -> Result<(), DynError> {
+    build_host_library(&uniffi_crate.library_dir)?;
+    generate_kotlin_prebuild(uniffi_crate, out_rel, generated_rel)
+}
+
+fn generate_kotlin_prebuild(
+    uniffi_crate: &UniffiCrate<'_>,
+    out_rel: &str,
+    generated_rel: &str,
+) -> Result<(), DynError> {
     let rust_out_dir = repo_root()?.join(out_rel);
     let generated_path = rust_out_dir.join(generated_rel);
     if let Some(bindings_dir) = generated_path.parent() {
         write_generated_gitignore(bindings_dir)?;
     }
 
-    build_host_library(&uniffi_crate.crate_dir)?;
     remove_path(&generated_path)?;
     generate_bindings(TargetLanguage::Kotlin, &rust_out_dir, uniffi_crate)?;
 
@@ -294,27 +367,27 @@ fn generate_frb(target: FrbTarget) -> Result<(), DynError> {
         }
     }
     if apps.contains(&"auth") {
-        let watch = UniffiCrate {
-            crate_name: "ente_auth_watch",
-            crate_dir: rust_root.join("bindings/uniffi/auth-watch"),
-        };
+        let watch = UniffiCrate::single(
+            "ente_auth_watch",
+            rust_root.join("bindings/uniffi/auth-watch"),
+        );
         generate_swift(&watch, "mobile/apps/auth/ios/AuthWatchRust/Generated")?;
         generate_kotlin(
             &watch,
             "mobile/apps/auth/wear/app/src/main/kotlin",
             "io/ente/auth/watch/bindings/ente_auth_watch.kt",
         )?;
-        let autofill = UniffiCrate {
-            crate_name: "ente_auth_autofill_uniffi",
-            crate_dir: rust_root.join("bindings/uniffi/auth-autofill"),
-        };
+        let autofill = UniffiCrate::single(
+            "ente_auth_autofill_uniffi",
+            rust_root.join("bindings/uniffi/auth-autofill"),
+        );
         generate_swift(&autofill, "mobile/apps/auth/ios/AutoFillRust/Generated")?;
     }
     if apps.contains(&"photos") {
-        let notifications = UniffiCrate {
-            crate_name: "ente_notification_uniffi",
-            crate_dir: rust_root.join("bindings/uniffi/notifications"),
-        };
+        let notifications = UniffiCrate::single(
+            "ente_notification_uniffi",
+            rust_root.join("bindings/uniffi/notifications"),
+        );
         generate_swift(
             &notifications,
             "mobile/apps/photos/ios/NotificationServiceExtension/Generated",
@@ -517,9 +590,13 @@ fn build_host_library(crate_dir: &Path) -> Result<(), DynError> {
     )
 }
 
-fn swift_generated_paths(generated_dir: &Path, crate_name: &str) -> [PathBuf; 3] {
+fn swift_generated_paths(
+    generated_dir: &Path,
+    swift_module: &str,
+    crate_name: &str,
+) -> [PathBuf; 3] {
     [
-        generated_dir.join(format!("{crate_name}.swift")),
+        generated_dir.join(format!("{swift_module}.swift")),
         generated_dir.join(format!("{crate_name}FFI.h")),
         generated_dir.join(format!("{crate_name}FFI.modulemap")),
     ]
@@ -565,10 +642,10 @@ fn generate_bindings(
         )
     })?;
 
-    env::set_current_dir(&uniffi_crate.crate_dir).map_err(|error| {
+    env::set_current_dir(&uniffi_crate.library_dir).map_err(|error| {
         format!(
             "failed to enter {} before generating bindings: {error}",
-            uniffi_crate.crate_dir.display()
+            uniffi_crate.library_dir.display()
         )
     })?;
 

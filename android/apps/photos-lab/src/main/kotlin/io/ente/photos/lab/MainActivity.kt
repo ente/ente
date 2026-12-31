@@ -30,10 +30,12 @@ class MainActivity : ComponentActivity() {
         val app = application as PhotosLab
         val factory = viewModelFactory {
             initializer { AccountModel(app.accounts, app.testServer) }
+            initializer { LocalGalleryModel(app.deviceMedia, app.localGallery) }
         }
         val preferences = getPreferences(MODE_PRIVATE)
         setContent {
             val model = viewModel<AccountModel>(factory = factory)
+            val gallery = viewModel<LocalGalleryModel>(factory = factory)
             var theme by remember {
                 val saved = preferences.getString(AppearanceKey, null)
                 mutableStateOf(ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System)
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
                     onDispose {}
                 }
                 Surface(Modifier.fillMaxSize(), color = palette.background) {
-                    AccountRoot(model, theme) {
+                    AccountRoot(model, gallery, theme) {
                         preferences.edit().putString(AppearanceKey, it.name).apply()
                         theme = it
                     }

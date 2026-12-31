@@ -21,7 +21,12 @@ import io.ente.components.ThemeMode
 import io.ente.photos.lab.authentication.AuthenticationPage
 
 @Composable
-internal fun AccountRoot(model: AccountModel, theme: ThemeMode, selectTheme: (ThemeMode) -> Unit) {
+internal fun AccountRoot(
+    model: AccountModel,
+    gallery: LocalGalleryModel,
+    theme: ThemeMode,
+    selectTheme: (ThemeMode) -> Unit,
+) {
     val login = model.activeLogin
     val authentication = model.authentication
     val error = model.error
@@ -36,7 +41,7 @@ internal fun AccountRoot(model: AccountModel, theme: ThemeMode, selectTheme: (Th
                 )
             }
         login != null && model.showsNewRecoveryKey -> key(login.id) { NewRecoveryKey(model, login) }
-        login != null -> key(login.id) { AccountHome(model, login, theme, selectTheme) }
+        login != null -> key(login.id) { AccountHome(model, gallery, login, theme, selectTheme) }
         model.hasAccounts -> AccountChooser(model)
         error != null ->
             Column(

@@ -15,8 +15,10 @@ members = [
     "bindings/uniffi/auth-watch",
     "bindings/uniffi/cast",
     "bindings/uniffi/ensu",
+    "bindings/uniffi/local-media-unstable",
     "bindings/uniffi/log",
     "bindings/uniffi/notifications",
+    "bindings/uniffi/photos-lab-unstable",
     "bindings/uniffi/space",
     "bindings/uniffi/space/notifications",
     "bindings/wasm/auth",
@@ -44,6 +46,7 @@ members = [
     "crates/image",
     "crates/legacy",
     "crates/live-photo",
+    "crates/local-media-store-unstable",
     "crates/location",
     "crates/lock",
     "crates/locker",
@@ -87,6 +90,8 @@ ente-frb-log = { path = "bindings/frb/log" }
 ente-image = { path = "crates/image" }
 ente-legacy = { path = "crates/legacy" }
 ente-live-photo = { path = "crates/live-photo" }
+ente-local-media-store-unstable = { path = "crates/local-media-store-unstable" }
+ente-local-media-uniffi-unstable = { path = "bindings/uniffi/local-media-unstable" }
 ente-location = { path = "crates/location" }
 ente-lock = { path = "crates/lock" }
 ente-locker = { path = "crates/locker" }

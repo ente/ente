@@ -1,0 +1,11 @@
+[bindings.swift]
+module_name = "EnteLocalMediaUnstable"
+ffi_module_name = "local_media_unstableFFI"
+link_frameworks = ["Foundation"]
+
+[bindings.kotlin]
+package_name = "io.ente.localmedia.bindings"
+cdylib_name = "local_media_unstable"
+android = true
+generate_immutable_records = true
+kotlin_target_version = "2.0.0"

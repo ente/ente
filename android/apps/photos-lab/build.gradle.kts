@@ -39,7 +39,7 @@ android {
     }
     defaultConfig {
         applicationId = "io.ente.photos.lab"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = "0.1.0"
@@ -57,6 +57,7 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets["main"].java.srcDir("generated")
     sourceSets["main"].jniLibs.srcDir(jniLibs)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -64,8 +65,20 @@ android {
     }
 }
 
+val bindings = file("generated/io/ente/photos/lab/bindings/photos_lab_unstable.kt")
+
+tasks.named("preBuild") {
+    doFirst {
+        check(bindings.isFile) {
+            "Missing Photos Lab bindings. Run 'cargo codegen native photos-lab' from rust/."
+        }
+    }
+}
+
 val buildRust by
     tasks.registering(Exec::class) {
+        outputs.dir(jniLibs)
+        outputs.upToDateWhen { false }
         commandLine("bash", "build-rust.sh", abi, jniLibs.get().asFile)
         doFirst { environment("ANDROID_NDK_HOME", android.ndkDirectory) }
     }
@@ -77,8 +90,11 @@ tasks
 dependencies {
     implementation(project(":accounts"))
     implementation(project(":accounts-runtime"))
+    implementation(project(":device-media"))
+    implementation(project(":local-media-unstable"))
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }

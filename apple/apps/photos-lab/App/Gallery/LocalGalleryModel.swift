@@ -1,4 +1,5 @@
 import EnteDeviceMedia
+import EnteLocalMediaUnstable
 import Foundation
 
 struct Photo: Identifiable, Sendable, Hashable {
@@ -15,6 +16,16 @@ struct Photo: Identifiable, Sendable, Hashable {
         isFavorite = asset.isFavorite
         videoDuration = asset.mediaType == .video ? .seconds(asset.durationSeconds) : nil
     }
+
+    init?(_ asset: VisibleAsset) {
+        guard case .photoKit(let localId) = asset.locator, let stamp = asset.revisionStamp
+        else { return nil }
+        id = localId
+        revision = stamp
+        date = asset.captureTimeUs.map { Date(timeIntervalSince1970: Double($0) / 1_000_000.0) }
+        isFavorite = asset.isFavorite
+        videoDuration = asset.mediaType == .video ? .milliseconds(asset.durationMs ?? 0) : nil
+    }
 }
 
 @MainActor
@@ -28,8 +39,8 @@ final class LocalGalleryModel: ObservableObject {
     private var worker: Task<Void, Never>?
     private var active = false
     private var pending = false
-    @Published private(set) var revision: UInt64
-    private var incoming: [Photo] = []
+    private var needsVisibilityBump = false
+    private var revision: UInt64
 
     init() {
         let state = library.permissions.currentState()
@@ -38,36 +49,56 @@ final class LocalGalleryModel: ObservableObject {
     }
 
     func start() {
+        let resuming = !active
         active = true
-        library.refreshOnForegroundResume()
+        if resuming {
+            library.refreshOnForegroundResume()
+        }
         refresh()
     }
 
     func stop() {
         active = false
+        needsVisibilityBump = false
         library.permissions.markVisibilityChanged()
         clear()
     }
 
     func refresh() {
         guard active else { return }
-        let state = library.permissions.currentState()
-        if revision != state.visibilityRevision {
-            revision = state.visibilityRevision
-            access = state.permissions.readAccess
-            clear()
+        if needsVisibilityBump {
+            needsVisibilityBump = false
+            _ = library.permissions.markVisibilityChanged()
         }
-        guard access.canRead else { return }
+        let state = library.permissions.currentState()
+        let previousAccess = access
+        let newAccess = state.permissions.readAccess
+        let revisionChanged = revision != state.visibilityRevision
+        revision = state.visibilityRevision
+        access = newAccess
+
+        let lostAccess = !newAccess.canRead || (previousAccess == .full && newAccess == .limited)
+        if lostAccess {
+            clear()
+        } else if revisionChanged || newAccess == .limited {
+            worker?.cancel()
+            worker = nil
+            pending = false
+        }
+        guard access != .notDetermined else {
+            loading = false
+            return
+        }
         pending = true
         guard worker == nil else { return }
-        loading = true
+        if !loading { loading = true }
         worker = Task {
-            while pending {
+            while pending, !Task.isCancelled {
                 pending = false
                 failed = false
                 await scan()
-                guard !Task.isCancelled else { return }
             }
+            guard !Task.isCancelled else { return }
             worker = nil
             loading = false
         }
@@ -81,37 +112,47 @@ final class LocalGalleryModel: ObservableObject {
         failed = false
         selection = nil
         photos = []
-        incoming = []
     }
 
     private func scan() async {
-        incoming = []
-        let first = photos.isEmpty
+        let revision = self.revision
+        let stream = photos.isEmpty && access == .full
+        var priorLimitedIDs: Set<String> = []
+        if access == .limited {
+            priorLimitedIDs = Set(photos.map(\.id))
+            if let selection { priorLimitedIDs.insert(selection.id) }
+        }
+        let onAuthorizedIDs: (@Sendable (Set<String>) async throws -> Void)? =
+            priorLimitedIDs.isEmpty
+            ? nil
+            : { @Sendable ids in
+                try await self.reconcileLimited(authorizedIDs: ids, expectedRevision: revision)
+            }
         do {
-            let result = try await library.scanner.scanFull(
-                options: LibraryScanOptions(includeAlbums: false)
-            ) { batch in
-                guard case .assets(_, let assets) = batch else { return }
-                let page = assets.map(Photo.init)
-                try await self.append(page, first: first)
+            let updated = try await LocalGallerySync.shared.reconcile(
+                library: library, revision: revision, onAuthorizedIDs: onAuthorizedIDs
+            ) { items in
+                if stream { try await self.append(items.map(Photo.init)) }
             }
             try Task.checkCancellation()
-            guard case .completed = result,
-                library.permissions.currentVisibilityRevision() == revision
-            else {
+            guard library.permissions.currentVisibilityRevision() == revision else {
                 refresh()
                 return
             }
-            if !first {
-                if access == .limited {
-                    let ids = Set(incoming.map(\.id))
-                    if photos.contains(where: { !ids.contains($0.id) }) {
-                        revision = library.permissions.markVisibilityChanged().visibilityRevision
-                    }
+            let removed =
+                needsVisibilityBump
+                || (!priorLimitedIDs.isEmpty
+                    && !priorLimitedIDs.isSubset(of: updated.lazy.map(\.id)))
+            if removed {
+                needsVisibilityBump = false
+                let next = library.permissions.markVisibilityChanged()
+                guard next.permissions.readAccess == access else {
+                    refresh()
+                    return
                 }
-                photos = incoming
-                incoming = []
+                self.revision = next.visibilityRevision
             }
+            photos = updated
             if let selection {
                 self.selection = photos.first { $0.id == selection.id }
             }
@@ -121,22 +162,37 @@ final class LocalGalleryModel: ObservableObject {
                 refresh()
                 return
             }
+            if access == .limited || needsVisibilityBump {
+                needsVisibilityBump = false
+                let next = library.permissions.markVisibilityChanged()
+                self.revision = next.visibilityRevision
+                access = next.permissions.readAccess
+            }
             photos = []
-            incoming = []
             selection = nil
             failed = true
         }
     }
 
-    private func append(_ page: [Photo], first: Bool) throws {
+    private func reconcileLimited(authorizedIDs: Set<String>, expectedRevision: UInt64) throws {
+        try Task.checkCancellation()
+        guard library.permissions.currentVisibilityRevision() == expectedRevision else {
+            throw CancellationError()
+        }
+        let removedPhotos = photos.contains { !authorizedIDs.contains($0.id) }
+        let removedSelection = selection.map { !authorizedIDs.contains($0.id) } ?? false
+        guard removedPhotos || removedSelection else { return }
+        photos.removeAll { !authorizedIDs.contains($0.id) }
+        if removedSelection { selection = nil }
+        library.clearCaches()
+        needsVisibilityBump = true
+    }
+
+    private func append(_ page: [Photo]) throws {
         try Task.checkCancellation()
         guard library.permissions.currentVisibilityRevision() == revision else {
             throw CancellationError()
         }
-        if first {
-            photos.append(contentsOf: page)
-        } else {
-            incoming.append(contentsOf: page)
-        }
+        photos.append(contentsOf: page)
     }
 }

@@ -1,0 +1,16 @@
+[package]
+name = "ente-photos-lab-uniffi-unstable"
+publish = false
+edition.workspace = true
+
+[lib]
+name = "photos_lab_unstable"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+ente-accounts-uniffi.workspace = true
+ente-local-media-uniffi-unstable.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
+
+[lints]
+workspace = true

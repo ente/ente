@@ -1,0 +1,11 @@
+[bindings.swift]
+link_frameworks = ["Foundation"]
+ffi_module_name = "photos_lab_unstableFFI"
+
+[bindings.kotlin]
+package_name = "io.ente.photos.lab.bindings"
+cdylib_name = "photos_lab_unstable"
+android = true
+generate_immutable_records = true
+kotlin_target_version = "2.0.0"
+java_8_compatible = true

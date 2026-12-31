@@ -2,10 +2,19 @@ name: PhotosLab
 options:
   preGenCommand: |
     accounts=../../packages/EnteAccounts
-    if [ ! -f "$accounts/Bindings/Generated/accountsFFI.h" ] || [ ! -f "$accounts/Sources/EnteAccounts/Generated/accounts.swift" ]; then
-      echo "error: Missing Accounts bindings. Run 'cargo codegen native accounts' from rust/." >&2
-      exit 1
-    fi
+    local_media=../../packages/EnteLocalMediaUnstable
+    for file in \
+      "$accounts/Bindings/Generated/accountsFFI.h" \
+      "$accounts/Sources/EnteAccounts/Generated/accounts.swift" \
+      "$local_media/Bindings/Generated/local_media_unstableFFI.h" \
+      "$local_media/Sources/EnteLocalMediaUnstable/Generated/local_media_unstable.swift" \
+      App/Generated/photos_lab_unstableFFI.h \
+      App/Generated/photos_lab_unstable.swift; do
+      if [ ! -f "$file" ]; then
+        echo "error: Missing $file. Run 'cargo codegen native photos-lab' from rust/." >&2
+        exit 1
+      fi
+    done
   deploymentTarget:
     iOS: '16.0'
 settings:
@@ -15,12 +24,14 @@ settings:
 packages:
   EnteAccounts:
     path: ../../packages/EnteAccounts
+  EnteComponents:
+    path: ../../packages/EnteComponents
   EnteDeviceMedia:
     path: ../../packages/EnteDeviceMedia
   EnteKeychain:
     path: ../../packages/EnteKeychain
-  EnteComponents:
-    path: ../../packages/EnteComponents
+  EnteLocalMediaUnstable:
+    path: ../../packages/EnteLocalMediaUnstable
 targets:
   PhotosLab:
     type: application
@@ -37,8 +48,9 @@ targets:
       - package: EnteComponents
       - package: EnteDeviceMedia
       - package: EnteKeychain
+      - package: EnteLocalMediaUnstable
     preBuildScripts:
-      - name: Build Accounts Rust library
+      - name: Build Photos Lab Rust library
         script: /bin/bash "$SRCROOT/build-rust.sh"
         basedOnDependencyAnalysis: false
     entitlements:
@@ -71,11 +83,22 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: Photos Lab
-        LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/accounts-rust'
-        OTHER_LDFLAGS: '$(inherited) -laccounts -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
+        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/photos_lab_unstableFFI.modulemap'
+        LIBRARY_SEARCH_PATHS: '$(BUILT_PRODUCTS_DIR)/photos-lab-rust'
+        OTHER_LDFLAGS: '$(inherited) -lphotos_lab_unstable -framework Security -framework SystemConfiguration -framework CoreFoundation -liconv -lc++'
       configs:
         Release:
           PROVISIONING_PROFILE_SPECIFIER: $(APP_STORE_PROFILE_SPECIFIER)
+  BindingTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [UnitTests]
+    dependencies:
+      - target: PhotosLab
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.ente.photos.lab.binding.tests
+        OTHER_SWIFT_FLAGS: '$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/App/Generated/photos_lab_unstableFFI.modulemap'
   LoginTests:
     type: bundle.ui-testing
     platform: iOS
@@ -97,3 +120,10 @@ schemes:
         ENTE_TEST_RACE_ORIGIN: $(ENTE_TEST_RACE_ORIGIN)
         ENTE_TEST_RACE_CONTROL: $(ENTE_TEST_RACE_CONTROL)
       targets: [LoginTests]
+  BindingTests:
+    build:
+      targets:
+        PhotosLab: all
+        BindingTests: [test]
+    test:
+      targets: [BindingTests]

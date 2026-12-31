@@ -1,16 +1,11 @@
 package io.ente.photos.lab
 
-import android.app.Activity
-import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
 import android.os.CancellationSignal
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -218,10 +213,6 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
     var unlocked by remember { mutableStateOf(false) }
     var words by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    val prompt =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == Activity.RESULT_OK) unlocked = true else back()
-        }
     BackHandler(onBack = back)
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
@@ -233,37 +224,30 @@ private fun RecoveryKey(model: AccountModel, login: SavedLogin, back: () -> Unit
         }
         activity.lifecycle.addObserver(observer)
         val cancellation = CancellationSignal()
-        if (Build.VERSION.SDK_INT >= 30) {
-            BiometricPrompt.Builder(activity)
-                .setTitle(Strings.showRecoveryKey)
-                .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
-                .build()
-                .authenticate(
-                    cancellation,
-                    activity.mainExecutor,
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(
-                            result: BiometricPrompt.AuthenticationResult
-                        ) {
-                            unlocked = true
-                        }
+        BiometricPrompt.Builder(activity)
+            .setTitle(Strings.showRecoveryKey)
+            .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+            .build()
+            .authenticate(
+                cancellation,
+                activity.mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        result: BiometricPrompt.AuthenticationResult
+                    ) {
+                        unlocked = true
+                    }
 
-                        override fun onAuthenticationError(code: Int, message: CharSequence) {
-                            if (
-                                code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
-                                    code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
-                            )
-                                back()
-                            else failure = message.toString()
-                        }
-                    },
-                )
-        } else {
-            val lock = activity.getSystemService(KeyguardManager::class.java)
-            @Suppress("DEPRECATION")
-            val intent = lock.createConfirmDeviceCredentialIntent(Strings.showRecoveryKey, null)
-            if (intent == null) failure = Strings.devicePasscodeRequired else prompt.launch(intent)
-        }
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        if (
+                            code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                                code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                        )
+                            back()
+                        else failure = message.toString()
+                    }
+                },
+            )
         onDispose {
             activity.lifecycle.removeObserver(observer)
             cancellation.cancel()

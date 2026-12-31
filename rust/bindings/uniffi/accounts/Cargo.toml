@@ -4,7 +4,7 @@ edition.workspace = true
 
 [lib]
 name = "accounts"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 [features]
 museum = []

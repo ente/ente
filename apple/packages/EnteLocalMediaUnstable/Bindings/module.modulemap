@@ -1,0 +1,4 @@
+module local_media_unstableFFI {
+    header "Generated/local_media_unstableFFI.h"
+    export *
+}

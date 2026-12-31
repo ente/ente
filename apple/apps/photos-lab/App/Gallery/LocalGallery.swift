@@ -23,7 +23,7 @@ struct LocalGallery: View {
                         .padding(.horizontal, EnteSpacing.lg)
                         .frame(minHeight: 44)
                     }
-                    grid.id(gallery.revision)
+                    grid
                 }
                 .toolbar {
                     PlainToolbarItem(placement: .navigationBarTrailing) {
