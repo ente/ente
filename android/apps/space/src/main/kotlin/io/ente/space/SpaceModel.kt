@@ -182,6 +182,7 @@ internal constructor(
     private var widgetTap: (() -> Unit)? = null
     private var openingWidget: Job? = null
     private var peopleLoads = 0
+    private val pendingChatPushes = mutableSetOf<String>()
     private var pendingReceipt: ReadReceipt? = null
     private val sentDuringRead = mutableMapOf<String, LastMessage>()
     private val likes = mutableMapOf<Long, Boolean>()
@@ -240,6 +241,7 @@ internal constructor(
         notice = null
         discussions.clear()
         conversations.clear()
+        pendingChatPushes.clear()
         pendingReceipt = null
         sentDuringRead.clear()
         messageKeys.clear()
@@ -396,10 +398,12 @@ internal constructor(
             try {
                 when (event.refresh) {
                     PushRefresh.MESSAGES -> {
-                        if (pendingReceipt?.confirmed == true)
-                            cancelReceiptCheck(event.actorSpaceId)
-                        loadPeople(current)
-                        if (login === current) loadMessages(event.actorSpaceId)
+                        val id = event.actorSpaceId
+                        pendingChatPushes.add(id)
+                        refreshPeopleNow()
+                        if (login !== current || !pendingChatPushes.remove(id)) return@launch
+                        if (pendingReceipt?.confirmed == true) cancelReceiptCheck(id)
+                        loadMessages(id)
                     }
                     PushRefresh.POST -> {
                         val authorId = event.postSpaceId
@@ -1119,6 +1123,7 @@ internal constructor(
         pendingReceipt = null
         val friend = people.friends.firstOrNull { it.person.id == receipt.friendID } ?: return
         if (receipt.overlappedSend || thread.needsReload(friend.chat, before)) {
+            pendingChatPushes.remove(receipt.friendID)
             loadMessages(receipt.friendID)
         }
     }

@@ -105,6 +105,7 @@ final class SpaceModel {
     @ObservationIgnored private var changes: [Part: Task<Bool, Never>] = [:]
     @ObservationIgnored private var clock = 0
     @ObservationIgnored private var known: Set<Part> = []
+    @ObservationIgnored private var pendingChatPushes: Set<String> = []
     @ObservationIgnored private var threadState: [String: ThreadState] = [:]
     @ObservationIgnored private var paging: Set<Part> = []
     @ObservationIgnored private var link: URL?
@@ -193,6 +194,7 @@ final class SpaceModel {
         settledDuringRead = []
         changes = [:]
         known = []
+        pendingChatPushes = []
         threadState = [:]
         paging = []
         wantedLikes = [:]
@@ -400,6 +402,7 @@ final class SpaceModel {
             } else if state == .awaitingReceiptSummary {
                 continue
             }
+            pendingChatPushes.remove(id)
             scheduleReload(.messages(id))
         }
     }
@@ -532,12 +535,12 @@ final class SpaceModel {
             guard self.login === login else { return }
             switch event.refresh {
             case .messages:
-                if writes[.readReceipt(event.actorSpaceId), default: 0] == 0 {
-                    threadState[event.actorSpaceId] = nil
-                }
+                let id = event.actorSpaceId
+                pendingChatPushes.insert(id)
                 try? await reload(.people)
-                guard self.login === login else { return }
-                try? await reload(.messages(event.actorSpaceId))
+                guard self.login === login, pendingChatPushes.remove(id) != nil else { return }
+                if writes[.readReceipt(id), default: 0] == 0 { threadState[id] = nil }
+                try? await reload(.messages(id))
             case .post:
                 if let postID = event.postId, let authorID = event.postSpaceId {
                     _ = await verifyPost(postID, by: authorID)
