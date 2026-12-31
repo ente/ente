@@ -1,6 +1,6 @@
 # Migration
 
-Ente's original CLI was written in Go. The new CLI, written in Rust, was introduced in October 2026 starting with version 0.4.0. The previous CLI (the `cli-v0.3.x` releases) keeps working and stays supported during the transition, but new development happens only in the new CLI. We recommend switching to it.
+Ente's original CLI was written in Go. The new CLI, written in Rust, was introduced in October 2026 starting with version 0.4.0. The previous CLI (the `cli-v0.3.x` releases) still works for now, but it is no longer maintained and gets no further fixes or releases. Please switch to the new CLI.
 
 > [!NOTE]
 >
