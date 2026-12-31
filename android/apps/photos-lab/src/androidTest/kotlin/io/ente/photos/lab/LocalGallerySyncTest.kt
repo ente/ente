@@ -13,6 +13,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalGallerySyncTest {
@@ -75,7 +76,8 @@ class LocalGallerySyncTest {
                 assertEquals(1, resolver.delete(removed, null, null))
                 added.remove(removed)
                 val resumed = AndroidLocalGallerySync(store, library)
-                resumed.syncAllVolumes()
+                val metrics = resumed.syncAllVolumes()
+                assertTrue(metrics.hardDeleted >= 1)
                 assertEquals(listOf("$tag-kept.jpg"), visibleNames())
 
                 resumed.notifyPermissionNarrowedOrRevoked()
