@@ -263,7 +263,7 @@ extension PushEvent {
         }
     }
 
-    func tap(actorName: String) -> SpacePushTap {
+    func tap(pokeName: () -> String) -> SpacePushTap {
         switch target {
         case .post:
             if let postSpaceId, let postId {
@@ -273,7 +273,7 @@ extension PushEvent {
         case .chat:
             return .chat(friendID: actorSpaceId)
         case .poke:
-            return .poke(actorID: actorSpaceId, actorName: actorName)
+            return .poke(actorID: actorSpaceId, actorName: pokeName())
         case .friends:
             return .friends
         case .home:
@@ -282,7 +282,7 @@ extension PushEvent {
     }
 
     var threadIdentifier: String {
-        switch tap(actorName: SpacePushConstants.someone) {
+        switch tap(pokeName: { SpacePushConstants.someone }) {
         case .post(_, let postID): "post:\(postID)"
         case .chat(let friendID): "chat:\(friendID)"
         case .poke(let actorID, _): "poke:\(actorID)"

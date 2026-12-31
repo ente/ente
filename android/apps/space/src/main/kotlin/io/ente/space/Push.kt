@@ -449,9 +449,10 @@ internal class SpacePushController(
             }
         if (key.loginId != loginId) return null
         val event = decrypt(ciphertext, key) ?: return PushTap.Home
-        val names = synchronized(stateLock) { readNames(key.loginId) }
-        val display = displayActor(event, names)
-        return eventToTap(event, display)
+        return eventToTap(event) {
+            val names = synchronized(stateLock) { readNames(key.loginId) }
+            displayActor(event, names)
+        }
     }
 
     fun clearChat(friendId: String) {
@@ -904,7 +905,7 @@ private fun buildSpec(
     ciphertext: String,
     largeIcon: Bitmap? = null,
 ): NotificationSpec {
-    val tap = eventToTap(event, who)
+    val tap = eventToTap(event) { who }
     val channelId =
         when (event.kind) {
             PushKind.MESSAGE_SENT,
@@ -960,7 +961,7 @@ private fun circleCrop(source: Bitmap): Bitmap {
     return output
 }
 
-private fun eventToTap(event: PushEvent, display: String): PushTap =
+private inline fun eventToTap(event: PushEvent, pokeName: () -> String): PushTap =
     when (event.target) {
         PushTarget.POST -> {
             val authorId = event.postSpaceId
@@ -968,7 +969,7 @@ private fun eventToTap(event: PushEvent, display: String): PushTap =
             if (authorId != null && postId != null) PushTap.Post(authorId, postId) else PushTap.Home
         }
         PushTarget.CHAT -> PushTap.Chat(event.actorSpaceId)
-        PushTarget.POKE -> PushTap.Poke(event.actorSpaceId, display)
+        PushTarget.POKE -> PushTap.Poke(event.actorSpaceId, pokeName())
         PushTarget.FRIENDS -> PushTap.Friends
         PushTarget.HOME -> PushTap.Home
     }

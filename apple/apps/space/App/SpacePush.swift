@@ -443,8 +443,8 @@ final class SpacePushController {
             guard let (event, loginID) = Self.decryptEvent(ciphertextB64, store: store) else {
                 return nil
             }
-            let names = store.readNames(loginId: loginID)
-            return (event.tap(actorName: event.displayActor(names: names)), loginID)
+            let tap = event.tap { event.displayActor(names: store.readNames(loginId: loginID)) }
+            return (tap, loginID)
         }.value
         guard epoch == start else { return nil }
         guard let (tap, loginID) = result else { return .home }
