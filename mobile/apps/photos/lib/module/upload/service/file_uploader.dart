@@ -28,6 +28,7 @@ import "package:photos/models/user_details.dart";
 import "package:photos/module/download/file.dart";
 import "package:photos/module/metadata/exif.dart";
 import 'package:photos/module/upload/model/media_upload_data.dart';
+import 'package:photos/module/upload/service/backup_change_batcher.dart';
 import "package:photos/module/upload/service/existing_upload_resolver.dart";
 import "package:photos/module/upload/service/multipart.dart";
 import 'package:photos/module/upload/service/upload_artifact_lifecycle.dart';
@@ -64,7 +65,9 @@ class FileUploader {
   late final Dio _dio = NetworkClient.instance.getDio();
   FileUploadGateway get _gateway => fileUploadGateway;
   final _queue = UploadQueue(
-    (change) => Bus.instance.fire(BackupUpdatedEvent(change)),
+    BackupChangeBatcher(
+      (change) => Bus.instance.fire(BackupUpdatedEvent(change)),
+    ).add,
   );
   final UploadLocksDB _uploadLocks;
   final Future<MediaUploadData> Function(EnteFile) _getUploadData;
