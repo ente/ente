@@ -12,6 +12,12 @@ export const getInfo = async (session: Session) =>
 export const publicKeys = async (session: Session, email: string) =>
     (await wasm()).legacyPublicKeys(session, email);
 
+export const verificationID = async ({
+    publicKey,
+    pqPublicKey,
+}: LegacyPublicKeys) =>
+    (await wasm()).legacyVerificationID(publicKey, pqPublicKey);
+
 export const addContact = async (
     session: Session,
     email: string,
