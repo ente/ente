@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result};
+use ente_collections::client::{self, CollectionPage, PendingShares};
 use ente_core::{Session, b64, crypto::Key};
 use ente_photos::{
     collections::{self, Collection, RemoteCollection},
@@ -151,8 +152,19 @@ impl<'a> Replica<'a> {
     }
 
     pub async fn sync_collections(&mut self, session: &Session) -> Result<()> {
-        let page = ente_collections::client::diff(session, self.collections_cursor()?.unwrap_or(0))
-            .await?;
+        let page = client::diff(session, self.collections_cursor()?.unwrap_or(0)).await?;
+        self.apply_collections(session, page)
+    }
+
+    pub async fn sync_invitations(&mut self, session: &Session) -> Result<PendingShares> {
+        let (page, pending) =
+            client::diff_with_pending_shares(session, self.collections_cursor()?.unwrap_or(0))
+                .await?;
+        self.apply_collections(session, page)?;
+        pending.excluding_active(|id| Ok(self.album_record(id)?.is_some()))
+    }
+
+    fn apply_collections(&mut self, session: &Session, page: CollectionPage) -> Result<()> {
         let mut changes = Vec::with_capacity(page.collections.len());
         for remote in page.collections {
             let id = remote.id;

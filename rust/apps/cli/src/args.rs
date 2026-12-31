@@ -706,6 +706,11 @@ pub enum AlbumCommand {
         #[arg(help = "Album ID or exact name")]
         album: String,
     },
+    #[command(about = "Review invitations to shared albums")]
+    Invitation {
+        #[command(subcommand)]
+        command: InvitationCommand,
+    },
     #[command(about = "Review uploads waiting for approval in an album")]
     Pending {
         #[command(subcommand)]
@@ -797,6 +802,53 @@ pub enum DuplicatesCommand {
         #[arg(long, help = "Approve this change without prompting")]
         yes: bool,
     },
+}
+
+const INVITATION_HELP: &str = "During the Photos trial, only internal users receive invitations.
+Each command reads your current invitations and requires network access.
+Use the album ID from the list to approve or reject one invitation.
+Approval refreshes your albums. Add --auto-accept-future to automatically accept future albums from this inviter.
+Other invitations stay pending.
+Without --dry-run, approve and reject ask for confirmation. Use --yes to confirm and --no-input to disable prompts.
+
+With --json, list returns an array with albumId, albumName, inviterId and inviterEmail.
+Approve and reject return one object with dryRun, action (approve or reject), albumId, inviterId and autoAcceptFuture.
+autoAcceptFuture shows whether you passed --auto-accept-future.
+All IDs are strings.
+
+Examples:
+  ente photos album invitation list
+  ente photos album invitation approve 1580559962386999 --dry-run
+  ente photos album invitation approve 1580559962386999 --auto-accept-future
+  ente photos album invitation reject 1580559962386999 --yes --no-input --json";
+
+#[derive(Subcommand)]
+pub enum InvitationCommand {
+    #[command(about = "List pending album invitations", after_long_help = INVITATION_HELP)]
+    List(ListArgs),
+    #[command(about = "Approve an album invitation", after_long_help = INVITATION_HELP)]
+    Approve {
+        #[command(flatten)]
+        invitation: InvitationArgs,
+        #[arg(long, help = "Automatically accept future albums from this inviter")]
+        auto_accept_future: bool,
+    },
+    #[command(about = "Reject an album invitation", after_long_help = INVITATION_HELP)]
+    Reject(InvitationArgs),
+}
+
+#[derive(Args)]
+pub struct InvitationArgs {
+    #[arg(
+        value_name = "ALBUM_ID",
+        value_parser = clap::value_parser!(i64).range(1..),
+        help = "Album ID from photos album invitation list"
+    )]
+    pub album_id: i64,
+    #[arg(long, help = "Preview the decision without sending it")]
+    pub dry_run: bool,
+    #[arg(long, help = "Approve this change without prompting")]
+    pub yes: bool,
 }
 
 const PENDING_HELP: &str = "Reviews the files that guests added through a public link with Require approval on, as Review uploads in the Ente Photos app does.

@@ -296,6 +296,101 @@ Group IDs are the smallest file ID in each group. Removal refreshes metadata fir
 
 Duplicates are matched by stored hashes among files you own in non-hidden albums you own. Files with any hidden album membership are excluded, even if they also belong to a visible album. The CLI keeps a copy with a caption first, then one with an edited name or date. It preserves album memberships before moving extra copies to Ente's trash. Files are not permanently deleted. If interrupted, list duplicates again before retrying.
 
+## Review album invitations
+
+```sh
+ente photos album invitation list --all
+```
+
+::: code-group
+
+```text [Output]
+ALBUM ID  ALBUM    INVITED BY
+42        Trip     admin@example.org
+43        Weekend  admin@example.org
+```
+
+```json [--json]
+[
+    {
+        "albumId": "42",
+        "albumName": "Trip",
+        "inviterId": "3",
+        "inviterEmail": "admin@example.org"
+    },
+    {
+        "albumId": "43",
+        "albumName": "Weekend",
+        "inviterId": "3",
+        "inviterEmail": "admin@example.org"
+    }
+]
+```
+
+:::
+
+During the Photos trial, only internal users receive album invitations. `list` shows up to 100 pending invitations by default. Use `--all` to see every invitation or `--limit N` to set a limit. The person who invited you can be the album owner or an admin.
+
+Pending albums stay out of your library and exports. If the CLI can't read an invitation, `list` shows the others, reports the incomplete list on stderr and exits with an error. The unreadable invitation stays pending.
+
+Use an album ID from the list to approve or reject one invitation. Add `--dry-run` to preview the decision.
+
+```sh
+ente photos album invitation approve 42 --dry-run
+```
+
+::: code-group
+
+```text [Output]
+Would approve the invitation to "Trip" from admin@example.org.
+```
+
+```json [--json]
+{
+    "action": "approve",
+    "albumId": "42",
+    "autoAcceptFuture": false,
+    "dryRun": true,
+    "inviterId": "3"
+}
+```
+
+:::
+
+Approval refreshes your album list. To automatically accept future albums from the same person, add `--auto-accept-future` when approving. Other invitations from that person stay pending.
+
+```sh
+ente photos album invitation approve 42 --auto-accept-future
+```
+
+To reject an invitation without a confirmation prompt, pass `--yes`. The same person can invite you again.
+
+```sh
+ente photos album invitation reject 43 --yes
+```
+
+::: code-group
+
+```text [Output]
+Sent a rejection for the invitation to "Weekend" from admin@example.org.
+```
+
+```json [--json]
+{
+    "action": "reject",
+    "albumId": "43",
+    "autoAcceptFuture": false,
+    "dryRun": false,
+    "inviterId": "3"
+}
+```
+
+:::
+
+In JSON output, `autoAcceptFuture` shows whether you passed `--auto-accept-future` on this command. Omitting the flag leaves your preference for that person unchanged.
+
+Each command checks the current invitations on the server. If the invitation is no longer pending, the command stops. Both `approve` and `reject` ask for confirmation unless you pass `--yes` or `--dry-run`. With `--no-input`, include one of these flags.
+
 ## Review uploads waiting for approval
 
 ```sh
@@ -851,7 +946,7 @@ With `--json`, storage values are in bytes. `usedStorage`, `storageLimit` and `r
 
 ## Read offline
 
-`album list`, `album view`, `file list`, `file view`, `duplicates list`, `place list`, `people list`, `discover list`, `similar list`, `ml export`, `rewind` and `memories list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicates list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `people list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `people list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `people list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memories list` needs the same data, synced by an earlier online `memories list` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, pending uploads and usage need the network.
+`album list`, `album view`, `file list`, `file view`, `duplicates list`, `place list`, `people list`, `discover list`, `similar list`, `ml export`, `rewind` and `memories list` work with `--offline` using the metadata an earlier online run synced. An online `album list` syncs albums only; run `file list` online for each album whose files you want to read offline, or `duplicates list` to sync albums needed for duplicate detection, including hidden memberships. Places also need the location data that an earlier online `place list`, `--place` or `--country` downloaded. People need an earlier online `people list` or `--person`, Discover an earlier online `discover list` or `--discover`, and similar photos the people and machine learning data that an online `similar list` syncs, or that `people list` and `discover list` sync together. `ml export` needs the people and machine learning data that an earlier online `ml export` synced, or that `people list` and `discover list` sync together. Rewind needs the location data and the people and machine learning data that an earlier online `rewind` synced; if that run had machine learning off, Rewind leaves out the chapters that need it. `memories list` needs the same data, synced by an earlier online `memories list` or `rewind`; without machine learning data, it leaves out memories of people and themes. Export, download, duplicate removal, album invitations, pending uploads and usage need the network.
 
 ## Limits
 

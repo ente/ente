@@ -1,6 +1,7 @@
 mod discover;
 mod duplicates;
 mod export;
+mod invitations;
 mod memories;
 pub mod ml;
 mod ml_export;
@@ -44,6 +45,9 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         PhotosCommand::Export(args) => return export::run(args, selected, options).await,
         PhotosCommand::Usage => return usage::photos(selected, options).await,
         PhotosCommand::Duplicates { ref command } => duplicates::validate(command, options)?,
+        PhotosCommand::Album {
+            command: AlbumCommand::Invitation { ref command },
+        } => invitations::validate(command, options)?,
         PhotosCommand::Album {
             command: AlbumCommand::Pending { ref command },
         } => pending::validate(command, options)?,
@@ -125,6 +129,12 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
         None
     };
     let mut replica = Replica::new(&mut db, session.user_id);
+    if let PhotosCommand::Album {
+        command: AlbumCommand::Invitation { command },
+    } = command
+    {
+        return invitations::run(command, &session, &mut replica, options).await;
+    }
     if !options.offline {
         replica.sync_collections(&session).await?;
         replica.retry_failed_albums(&session)?;
@@ -281,6 +291,7 @@ async fn album(
     options: &Options,
 ) -> Result<()> {
     match command {
+        AlbumCommand::Invitation { .. } => unreachable!(),
         AlbumCommand::Pending { command } => pending::run(command, session, replica, options).await,
         AlbumCommand::List(args) => replica.collections(None, None, |rows| {
             let mut incomplete = false;

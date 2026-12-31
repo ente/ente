@@ -4,6 +4,7 @@ use ente_core::{
     http,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 
 use crate::{CollectionFileRef, Error, Result, StoredCollectionKey, open_collection_key};
 
@@ -13,22 +14,72 @@ pub struct CollectionPage {
 }
 
 pub async fn diff(session: &Session, since: i64) -> Result<CollectionPage> {
+    Ok(collections_diff(session, since, false).await?.0)
+}
+
+pub struct PendingShares {
+    pub invitations: Vec<DecryptedPendingShare>,
+    pub unreadable: usize,
+}
+
+impl PendingShares {
+    pub fn excluding_active<E>(
+        self,
+        mut is_active: impl FnMut(i64) -> std::result::Result<bool, E>,
+    ) -> std::result::Result<Self, E> {
+        let mut invitations = Vec::with_capacity(self.invitations.len());
+        for invitation in self.invitations {
+            if !is_active(invitation.collection_id)? {
+                invitations.push(invitation);
+            }
+        }
+        Ok(Self {
+            invitations,
+            ..self
+        })
+    }
+}
+
+pub async fn diff_with_pending_shares(
+    session: &Session,
+    since: i64,
+) -> Result<(CollectionPage, PendingShares)> {
+    let (page, shares) = collections_diff(session, since, true).await?;
+    let invitations: Vec<_> = shares
+        .iter()
+        .filter_map(|json| json.get().parse().ok())
+        .filter_map(|share| decrypt_pending_share(session, share).ok())
+        .collect();
+    let pending = PendingShares {
+        unreadable: shares.len() - invitations.len(),
+        invitations,
+    };
+    Ok((page, pending))
+}
+
+async fn collections_diff(
+    session: &Session,
+    since: i64,
+    include_pending_shares: bool,
+) -> Result<(CollectionPage, Vec<Box<RawValue>>)> {
     #[derive(Deserialize)]
     struct Response {
         collections: Vec<Collection>,
+        #[serde(default, rename = "pendingShares")]
+        pending_shares: Vec<Box<RawValue>>,
     }
     let response: Response = http::retry(|| async {
-        session
+        let request = session
             .api
             .get("/collections/v2")
             .query(&[("sinceTime", since)])
-            .query(session.pq_marker())
-            .send()
-            .await?
-            .error_for_code()
-            .await?
-            .json()
-            .await
+            .query(session.pq_marker());
+        let request = if include_pending_shares {
+            request.query(&[("includePendingShares", true)])
+        } else {
+            request
+        };
+        request.send().await?.error_for_code().await?.json().await
     })
     .await?;
     if response
@@ -46,10 +97,11 @@ pub async fn diff(session: &Session, since: i64) -> Result<CollectionPage> {
         .map(|c| c.updation_time)
         .max()
         .unwrap_or(since);
-    Ok(CollectionPage {
+    let page = CollectionPage {
         collections: response.collections,
         cursor,
-    })
+    };
+    Ok((page, response.pending_shares))
 }
 
 pub struct FilePage {
