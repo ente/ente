@@ -384,13 +384,15 @@ No, home widgets are only available on mobile apps (iOS and Android). Desktop ap
 
 ### Which keyboard shortcuts can I use in Ente Photos on web and desktop? {#keyboard-shortcuts}
 
-| Shortcut | Action |
-| --- | --- |
-| `Ctrl/Cmd + K` | Focus search |
-| `Ctrl/Cmd + click` | Add photos to a selection |
-| `Shift + click` | Select a range of photos |
-| `Ctrl/Cmd + A` | Select all photos in the current view |
-| `Delete` | Move selected photos to Trash |
+| Shortcut           | Action                                                                |
+| ------------------ | --------------------------------------------------------------------- |
+| `Ctrl/Cmd + K`     | Focus search                                                          |
+| `Ctrl/Cmd + click` | Add photos to a selection                                             |
+| `Shift + click`    | Select a range of photos                                              |
+| `Ctrl/Cmd + A`     | Select all photos in the current view                                 |
+| `Delete`           | Move selected photos to Trash                                         |
+| `L`                | Add the open photo or video to Favorites, or remove it from Favorites |
+| `Up / Down arrow`  | Raise or lower the volume of the open video by 5%                     |
 
 On Mac, use `Cmd`. On Windows and Linux, use `Ctrl`. Review your selection before pressing `Delete`.
 

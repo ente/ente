@@ -48,6 +48,20 @@ Enter the two-factor setup key provided by the service you are securing. It is n
 
 Keep the setup key private.
 
+See also [What do Issuer, Secret, Account, Notes and Tags mean when adding a code to Ente Auth?](#manual-entry-fields)
+
+### What do Issuer, Secret, Account, Notes and Tags mean when adding a code to Ente Auth? {#manual-entry-fields}
+
+Use these fields when a website or app offers two-factor authentication and you want to add its code to Ente Auth. They are not used to sign up for Ente.
+
+- **Issuer**: the name of the service, for example Google.
+- **Secret**: the two-factor setup key that the service shows. Look for **Show setup key** or **Can't scan?** on its setup page. Do not enter your Ente recovery key here.
+- **Account**: the username or email address you use for that service.
+- **Notes**: an optional note for yourself.
+- **Tags**: optional labels for grouping your codes.
+
+You can also scan the QR code the service shows instead of typing these details. See [How do I add a code to Ente Auth?](#add-code)
+
 ### Why does Ente Auth say "Please verify the details and try again", "Secret can not be empty", or "Digits must be between 1 and 10"? {#manual-entry-errors}
 
 Ente Auth checks the details when you save a code you added with **Enter details manually**. If something is wrong, it shows an **Incorrect details** message and doesn't save the code.

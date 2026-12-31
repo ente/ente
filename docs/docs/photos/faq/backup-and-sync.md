@@ -195,6 +195,8 @@ Yes. You can temporarily turn off automatic video backup while your photos uploa
 3. Keep Ente open and check `Settings > Backup > Backup status` for pending photos or errors.
 4. Once your photos have finished uploading, turn **Backup videos** back on and let the remaining videos upload.
 
+If a video has already started uploading, it finishes uploading even after you turn off **Backup videos**. Turning off the setting skips videos that have not started uploading. If videos keep starting while the setting is off, email [support@ente.com](mailto:support@ente.com).
+
 You can also upload a video manually while automatic video backup is off. Open the video, check its size in the info panel, then tap the upward-facing arrow in the top-right corner (**Upload to Ente**).
 
 Make sure your Ente account has enough space for the remaining uploads. Your phone also needs [temporary space to prepare them](#backup-device-storage).
@@ -333,6 +335,8 @@ Open `Settings > Backup > Backup status` to see:
 - Any errors or issues
 
 The list can include files that have finished uploading. Check their status to tell completed uploads from files still pending.
+
+The bar at the top of the Ente Photos home screen on iPhone and Android also shows backup progress and the latest backed-up photo.
 
 **On desktop:**
 

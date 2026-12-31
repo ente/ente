@@ -39,6 +39,8 @@ On GrapheneOS, Locker may fail to open unless exploit protection compatibility m
 3. Turn it on.
 4. Force-close and reopen Locker.
 
+Locker is built with Flutter, which marks some memory as executable while the app runs. GrapheneOS can block this when dynamic code loading is restricted. Exploit protection compatibility mode allows it for Locker, so Locker can open.
+
 ### Why isn't my item appearing in search? {#locker-search-missing}
 
 Items may not appear in search because:
