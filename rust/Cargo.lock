@@ -2922,6 +2922,7 @@ name = "ente-notification-uniffi"
 version = "0.0.0"
 dependencies = [
  "ente-core",
+ "ente-push",
  "thiserror 2.0.21",
  "uniffi",
 ]
@@ -3050,6 +3051,7 @@ dependencies = [
  "ente-ml",
  "ente-photobook",
  "ente-photos",
+ "ente-push",
  "ente-vecdb",
  "flutter_rust_bridge",
  "log",
@@ -3108,6 +3110,7 @@ version = "0.0.1"
 dependencies = [
  "ente-accounts",
  "ente-core",
+ "ente-push",
  "ente-test-support",
  "futures-util",
  "image",

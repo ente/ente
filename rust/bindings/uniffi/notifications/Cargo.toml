@@ -6,9 +6,12 @@ edition.workspace = true
 crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
-ente-core = { workspace = true, default-features = false }
+ente-push.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true
+
+[dev-dependencies]
+ente-core = { workspace = true, default-features = false }
 
 [lints]
 workspace = true

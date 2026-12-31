@@ -10,6 +10,7 @@ thumbhash = ["dep:thumbhash", "dep:image"]
 
 [dependencies]
 ente-core.workspace = true
+ente-push.workspace = true
 futures-util.workspace = true
 image = { workspace = true, features = ["jpeg"], optional = true }
 log.workspace = true

@@ -1,6 +1,6 @@
 uniffi::setup_scaffolding!("ente_notification_uniffi");
 
-use ente_core::push::{self, PushApp};
+use ente_push::PushApp;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum NotificationError {
@@ -13,7 +13,7 @@ pub fn decrypt_notification(
     ciphertext: Vec<u8>,
     private_key: Vec<u8>,
 ) -> Result<Vec<u8>, NotificationError> {
-    push::open(&ciphertext, &private_key, PushApp::Photos)
+    ente_push::open(&ciphertext, &private_key, PushApp::Photos)
         .map_err(|_| NotificationError::InvalidPayload)
 }
 
@@ -22,7 +22,7 @@ pub fn decrypt_space_notification(
     ciphertext: Vec<u8>,
     private_key: Vec<u8>,
 ) -> Result<Vec<u8>, NotificationError> {
-    push::open(&ciphertext, &private_key, PushApp::Space)
+    ente_push::open(&ciphertext, &private_key, PushApp::Space)
         .map_err(|_| NotificationError::InvalidPayload)
 }
 
@@ -34,7 +34,7 @@ mod tests {
 
     #[test]
     fn isolates_photos_and_space_contexts() {
-        let pair = push::generate_key();
+        let pair = ente_push::generate_key();
         let private_key = pair.secret_key.as_bytes().to_vec();
         let photos_ct = hpke::seal(b"photos", &pair.public_key, b"ente-push", &[]).unwrap();
         let space_ct = hpke::seal(b"space", &pair.public_key, b"ente-space-push-v1", &[]).unwrap();
@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn maps_errors_to_invalid_payload() {
-        let pair = push::generate_key();
+        let pair = ente_push::generate_key();
         assert!(matches!(
             decrypt_space_notification(
                 vec![0u8; hpke::OVERHEAD],
