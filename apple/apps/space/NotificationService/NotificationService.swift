@@ -41,14 +41,13 @@ final class NotificationService: UNNotificationServiceExtension {
         {
             let names = store.readNames(loginId: key.loginId)
             let actor = event.displayActor(names: names)
-            let fullBody = event.notificationBody(mySpaceId: key.mySpaceId, actorName: actor)
+            let (fullBody, shortBody) = event.bodies(mySpaceId: key.mySpaceId, actorName: actor)
             content.body = fullBody
             content.threadIdentifier = event.threadIdentifier
 
             if let avatarData = store.readAvatar(
                 loginId: key.loginId, actorSpaceId: event.actorSpaceId)
             {
-                let shortBody = event.communicationBody(mySpaceId: key.mySpaceId)
                 let handle = INPersonHandle(value: event.actorSpaceId, type: .unknown)
                 let sender = INPerson(
                     personHandle: handle,

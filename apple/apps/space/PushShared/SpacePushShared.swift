@@ -203,63 +203,23 @@ extension PushEvent {
         return SpacePushConstants.someone
     }
 
-    func notificationBody(mySpaceId: String, actorName: String) -> String {
+    func bodies(mySpaceId: String, actorName: String) -> (full: String, short: String) {
         switch kind {
-        case .postCreated:
-            "\(actorName) shared a new post"
-        case .postLiked:
-            "\(actorName) liked your post"
-        case .comment:
-            postSpaceId == mySpaceId
-                ? "\(actorName) commented on your post"
-                : "\(actorName) commented on a post"
-        case .commentReply:
-            "\(actorName) replied to your comment"
-        case .commentReaction:
-            "\(actorName) reacted to your comment"
-        case .messageSent:
-            "\(actorName) sent you a message"
-        case .postReplied:
-            "\(actorName) replied to your post"
-        case .messageLiked:
-            "\(actorName) reacted to your message"
-        case .pokeSent:
-            "\(actorName) poked you"
-        case .friendRequested:
-            "\(actorName) wants to be friends"
+        case .postCreated: ("\(actorName) shared a new post", "Shared a new post")
+        case .postLiked: ("\(actorName) liked your post", "Liked your post")
+        case .comment where postSpaceId == mySpaceId:
+            ("\(actorName) commented on your post", "Commented on your post")
+        case .comment: ("\(actorName) commented on a post", "Commented on a post")
+        case .commentReply: ("\(actorName) replied to your comment", "Replied to your comment")
+        case .commentReaction: ("\(actorName) reacted to your comment", "Reacted to your comment")
+        case .messageSent: ("\(actorName) sent you a message", "Sent you a message")
+        case .postReplied: ("\(actorName) replied to your post", "Replied to your post")
+        case .messageLiked: ("\(actorName) reacted to your message", "Reacted to your message")
+        case .pokeSent: ("\(actorName) poked you", "Poked you")
+        case .friendRequested: ("\(actorName) wants to be friends", "Wants to be friends")
         case .friendAdded:
-            "\(actorName) accepted your friend request"
-        case .unknown:
-            SpacePushConstants.genericBody
-        }
-    }
-
-    func communicationBody(mySpaceId: String) -> String {
-        switch kind {
-        case .postCreated:
-            "Shared a new post"
-        case .postLiked:
-            "Liked your post"
-        case .comment:
-            postSpaceId == mySpaceId ? "Commented on your post" : "Commented on a post"
-        case .commentReply:
-            "Replied to your comment"
-        case .commentReaction:
-            "Reacted to your comment"
-        case .messageSent:
-            "Sent you a message"
-        case .postReplied:
-            "Replied to your post"
-        case .messageLiked:
-            "Reacted to your message"
-        case .pokeSent:
-            "Poked you"
-        case .friendRequested:
-            "Wants to be friends"
-        case .friendAdded:
-            "Accepted your friend request"
-        case .unknown:
-            SpacePushConstants.genericBody
+            ("\(actorName) accepted your friend request", "Accepted your friend request")
+        case .unknown: (SpacePushConstants.genericBody, SpacePushConstants.genericBody)
         }
     }
 
