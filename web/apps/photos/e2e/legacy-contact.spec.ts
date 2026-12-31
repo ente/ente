@@ -161,7 +161,6 @@ test("warns before inviting a trusted contact and recovers the owner's account",
         await startRecovery();
         await cancelRecovery();
 
-        // A recovery starts while the owner is editing the waiting period.
         await page.reload();
         await openLegacy(page, owner.password);
         await page.getByRole("button", { name: contact.email }).click();
@@ -183,7 +182,6 @@ test("warns before inviting a trusted contact and recovers the owner's account",
             .click();
         await expect(warning).toBeHidden();
 
-        // The contact still sees Cancel until the server rejects the stale action.
         const stopped = contactPage.waitForResponse(
             "**/emergency-contacts/stop-recovery",
         );

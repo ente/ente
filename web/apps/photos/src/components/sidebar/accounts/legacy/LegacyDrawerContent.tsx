@@ -268,7 +268,6 @@ export const LegacyDrawerContent = ({
                         try {
                             await action();
                         } catch (error) {
-                            // The other party may have already changed this request.
                             setActiveSheet(undefined);
                             onGenericError(error);
                         }
