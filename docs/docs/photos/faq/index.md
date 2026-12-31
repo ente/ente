@@ -298,6 +298,7 @@ Jump to a category:
 - [How are location tags different from map view?](/photos/faq/search-and-discovery#location-tags-vs-map)
 - [How do I create location tags?](/photos/faq/search-and-discovery#create-location-tags)
 - [Are my location tags encrypted?](/photos/faq/search-and-discovery#location-tags-encryption)
+- [Why does my photo show the wrong place name, and can I change it?](/photos/faq/search-and-discovery#change-place-name)
 
 ### Machine Learning and Face Recognition
 
@@ -333,6 +334,7 @@ Jump to a category:
 
 - [How do I mute the music in Memories?](/photos/faq/search-and-discovery#mute-memories-music)
 - [How do I keep screenshots or chat images out of Memories?](/photos/faq/search-and-discovery#exclude-from-memories)
+- [How do I hide the row of Memories at the top of the Ente Photos home screen?](/photos/faq/search-and-discovery#hide-memories-home)
 
 ### General Search
 

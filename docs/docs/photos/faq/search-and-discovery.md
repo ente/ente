@@ -114,6 +114,12 @@ Yes! Location tags are stored end-to-end encrypted, just like your photos. When 
 
 Ente's servers cannot see your location tags or where your photos were taken.
 
+### Why does my photo show the wrong place name, and can I change it? {#change-place-name}
+
+Ente Photos chooses the place name automatically from the photo's GPS coordinates, using the nearest place in its location data. You cannot change this automatic name.
+
+To group photos under a name of your choice, [create a location tag](#create-location-tags). On mobile, open a photo taken there, tap the overflow menu (⋮), select **Info**, then **Add Location**. Enter a name and set a radius. Photos within that radius, including new ones, are grouped under that location tag.
+
 ## Machine Learning and Face Recognition
 
 ### What happens if I enable Machine Learning but turn off local processing? {#ml-local-processing-off}
@@ -307,6 +313,8 @@ To undo this action, go to a **photo containing the person**. Open the **file in
 **On desktop:**
 
 Similarly, on desktop, you use the "Ignore" option from the top right menu to ignore a particular face group (If you already give them a name, "Reset person" first). And to undo this action, open that person (via the file info of a photo containing that person), and select "Show person".
+
+In **People** on desktop, you can also right-click a person and select **Ignore**. To ignore several people at once, see [Ignoring certain persons](/photos/features/search-and-discovery/face-recognition#ignoring-certain-persons).
 
 ### How well does the app handle photos of babies? {#baby-photos}
 
@@ -524,6 +532,10 @@ Memories also skip anything you've archived or hidden. You can't choose which al
 - To keep individual photos out, select them and archive them.
 
 Archived photos are also removed from your home timeline, but they still appear in their albums and in search. See [Archive](/photos/features/albums-and-organization/archive) and [Hide vs Archive](/photos/faq/albums-and-organization#hide-vs-archive).
+
+### How do I hide the row of Memories at the top of the Ente Photos home screen? {#hide-memories-home}
+
+In Ente Photos on iPhone or Android, open `Settings > Memories` and turn off **Show memories**. This hides the row of Memories and Rewind cards at the top of the home screen.
 
 ## General Search
 

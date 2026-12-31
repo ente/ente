@@ -217,6 +217,8 @@ You can tell the app not to show certain face groupings.
 
 - Select **Ignore** from the overflow menu (three dots) at the top right
 - To undo, open that person via file info and select **Show person**
+- In **People**, right-click a person and select **Ignore**, then confirm.
+- To ignore several people at once in **People**, hold `Cmd` (Mac) or `Ctrl` (Windows and Linux) and click each person. To select a range, hold `Shift` and click another person. Then click the **Ignore** button at the top, or right-click a selected person and choose **Ignore**, and confirm.
 
 ![Ignore highlighted in the person overflow menu on Ente Photos desktop](https://docs-assets.ente.com/screenshots/desktop-face-ignore-callout.png){width=720px}
 

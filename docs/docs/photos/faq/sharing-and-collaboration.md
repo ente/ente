@@ -483,7 +483,7 @@ Yes. If you own the album, enable **Require approval** for your [Collect Link](#
 2. Tap **Link settings**.
 3. Enable **Allow adding photos**, then **Require approval**.
 
-**On web:**
+**On web and desktop:**
 
 1. Open the album and click the **Share** icon.
 2. Click **Manage link**.
