@@ -265,13 +265,18 @@ export const LegacyDrawerContent = ({
                     text: continueText,
                     color: continueColor,
                     action: async () => {
-                        await action();
+                        try {
+                            await action();
+                        } catch (error) {
+                            setActiveSheet(undefined);
+                            onGenericError(error);
+                        }
                         await refresh();
                     },
                 },
             });
         },
-        [refresh, showMiniDialog],
+        [onGenericError, refresh, showMiniDialog],
     );
 
     const confirmRejectRecovery = (session: LegacyRecoverySession) => {
@@ -307,6 +312,8 @@ export const LegacyDrawerContent = ({
             await refresh();
         } catch (error) {
             if (isNamedError(error, "active_recovery_session")) {
+                setActiveSheet(undefined);
+                await refresh();
                 showMiniDialog({
                     title: t("legacy_in_progress"),
                     message: t("legacy_period_locked"),
