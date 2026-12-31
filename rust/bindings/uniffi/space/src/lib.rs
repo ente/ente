@@ -276,7 +276,7 @@ pub fn decrypt_space_notification(
     ciphertext: Vec<u8>,
     private_key: Vec<u8>,
 ) -> Result<PushEvent, SpaceError> {
-    ente_space_push::decrypt(&ciphertext, &private_key).ok_or(SpaceError::Invalid)
+    ente_push::space::decrypt(&ciphertext, &private_key).ok_or(SpaceError::Invalid)
 }
 
 #[uniffi::export]

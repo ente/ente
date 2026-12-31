@@ -52,8 +52,8 @@ members = [
     "crates/photobook",
     "crates/photos",
     "crates/photos-export",
+    "crates/push",
     "crates/space",
-    "crates/space-push",
     "crates/test-support",
     "crates/vecdb",
     "tools/codegen",
@@ -95,9 +95,9 @@ ente-paste = { path = "crates/paste" }
 ente-photobook = { path = "crates/photobook", default-features = false }
 ente-photos = { path = "crates/photos" }
 ente-photos-export = { path = "crates/photos-export" }
+ente-push = { path = "crates/push" }
 ente-space = { path = "crates/space" }
 ente-space-native = { path = "apps/space" }
-ente-space-push = { path = "crates/space-push" }
 ente-test-support = { path = "crates/test-support" }
 ente-uniffi-log = { path = "bindings/uniffi/log" }
 ente-vecdb = { path = "crates/vecdb" }

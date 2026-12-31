@@ -8,7 +8,7 @@ name = "space_notifications"
 crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
-ente-space-push.workspace = true
+ente-push.workspace = true
 uniffi.workspace = true
 
 [lints]

@@ -1,5 +1,5 @@
 [package]
-name = "ente-space-push"
+name = "ente-push"
 edition.workspace = true
 
 [dependencies]

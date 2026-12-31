@@ -1,4 +1,4 @@
-pub use ente_space_push::{PushEvent, PushKind, PushRefresh, PushTarget};
+pub use ente_push::space::{PushEvent, PushKind, PushRefresh, PushTarget};
 
 #[uniffi::remote(Enum)]
 pub enum PushKind {
