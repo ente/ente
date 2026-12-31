@@ -67,6 +67,10 @@ final class SpaceModel {
         case earlier(String)
     }
 
+    private enum ThreadState {
+        case current, awaitingReceiptSummary, awaitingSendSummary, requiresReload
+    }
+
     private static let guest = Person(id: "", username: "", name: nil, picture: nil)
 
     private(set) var me = guest
@@ -101,6 +105,7 @@ final class SpaceModel {
     @ObservationIgnored private var changes: [Part: Task<Bool, Never>] = [:]
     @ObservationIgnored private var clock = 0
     @ObservationIgnored private var known: Set<Part> = []
+    @ObservationIgnored private var threadState: [String: ThreadState] = [:]
     @ObservationIgnored private var paging: Set<Part> = []
     @ObservationIgnored private var link: URL?
     @ObservationIgnored private var linkFetch: Task<Void, Never>?
@@ -188,6 +193,7 @@ final class SpaceModel {
         settledDuringRead = []
         changes = [:]
         known = []
+        threadState = [:]
         paging = []
         wantedLikes = [:]
         wantedReactions = [:]
@@ -282,7 +288,10 @@ final class SpaceModel {
             try await read(.people) {
                 try await $0.people()
             } show: {
+                reconcileThreads(with: $0)
                 showPeople($0)
+            } onFailure: {
+                reconcileThreads(with: nil)
             }
         case .comments(let postID):
             guard let post = post(postID) else { return }
@@ -293,6 +302,10 @@ final class SpaceModel {
                     $0.filter { deletingComments[$0.id] == nil }.map(settledComment)
             }
         case .messages(let friendID):
+            let state = threadState[friendID]
+            if state == .current || state == .awaitingReceiptSummary {
+                threadState[friendID] = nil
+            }
             try await read(part) {
                 try await $0.messages(friend: friendID, before: nil)
             } show: {
@@ -304,16 +317,21 @@ final class SpaceModel {
 
     private func read<Content>(
         _ part: Part, _ fetch: @MainActor (SpaceLogin) async throws -> Content,
-        show: (Content) -> Void
+        show: (Content) -> Void, onFailure: () -> Void = {}
     ) async throws {
         guard let login else { return }
         clock += 1
         let turn = clock
         reads[part] = turn
-        let content = try await call(fetch)
-        if self.login === login && reads[part] == turn && writes[part, default: 0] == 0 {
-            show(content)
+        func current() -> Bool {
+            self.login === login && reads[part] == turn && writes[part, default: 0] == 0
         }
+        let content: Content
+        do { content = try await call(fetch) } catch {
+            if current() { onFailure() }
+            throw error
+        }
+        if current() { show(content) }
     }
 
     private static func notReady(_ error: Error, _ person: Person?) -> String? {
@@ -358,15 +376,33 @@ final class SpaceModel {
             return copy
         }
         conversations[friendID, default: Conversation()].show(incoming, before: thread.earlier)
+        threadState[friendID] = incoming.contains(where: { $0.quote != nil }) ? nil : .current
+    }
+
+    private func changed(_ part: Part) -> Bool {
+        writes[part, default: 0] > 0 || settledDuringRead.contains(part)
+    }
+
+    private func reconcileThreads(with people: People?) {
+        for (id, state) in threadState where state != .current {
+            if changed(.messages(id)) || changed(.readReceipt(id)) { continue }
+            threadState[id] = nil
+            if let people {
+                guard let friend = people.friends.first(where: { $0.id == id }) else { continue }
+                if state != .requiresReload, !friend.unread, friend.last == latestMessage(id) {
+                    threadState[id] = .current
+                    continue
+                }
+            }
+            if state != .awaitingReceiptSummary { Task { try? await reload(.messages(id)) } }
+        }
     }
 
     private func showPeople(_ people: People) {
         let allowed = Set(people.friends.map(\.id)).union([me.id])
-        let removedFriends = friends.contains { !allowed.contains($0.id) }
+        let removedFriends = friends.filter { !allowed.contains($0.id) }
+        for friend in removedFriends { threadState[friend.id] = nil }
         var incoming = people.friends
-        func changed(_ part: Part) -> Bool {
-            writes[part, default: 0] > 0 || settledDuringRead.contains(part)
-        }
         if changed(.chatSummaries) {
             for i in incoming.indices {
                 let id = incoming[i].id
@@ -381,7 +417,7 @@ final class SpaceModel {
         sent = people.sent
         feed.posts.removeAll { !allowed.contains($0.author.id) }
         visits = visits.filter { allowed.contains($0.value.author.id) }
-        if removedFriends { pictures.evictDecoded() }
+        if !removedFriends.isEmpty { pictures.evictDecoded() }
         runtime?.syncPushContacts(people.friends)
         widgetSync.prune(to: friends)
         settle(.people)
@@ -478,6 +514,7 @@ final class SpaceModel {
         Task {
             switch event.refresh {
             case .messages:
+                threadState[event.actorSpaceId] = nil
                 try? await reload(.people)
                 try? await reload(.messages(event.actorSpaceId))
             case .post:
@@ -595,6 +632,10 @@ final class SpaceModel {
             }
             for part in parts where writes[part, default: 0] == 0 {
                 if case .readReceipt = part { continue }
+                if case .messages(let id) = part, threadState[id] == .current {
+                    threadState[id] = .awaitingSendSummary
+                    continue
+                }
                 if part == .chatSummaries, writes[.people, default: 0] > 0 { continue }
                 Task { try? await reload(part) }
             }
@@ -909,6 +950,7 @@ final class SpaceModel {
         let message = Message(
             id: localID, mine: true, text: text, quote: quote, reaction: nil, createdAtMs: nowMs)
         let wasLoaded = conversations[friendID] != nil
+        if quote != nil || threadState[friendID] != .current { threadState[friendID] = nil }
         conversations[friendID, default: Conversation()].messages.append(message)
         reconcileLast(friendID)
         return mutateParts(
@@ -924,8 +966,10 @@ final class SpaceModel {
             }
             if let i = conversations[friendID]?.messages.firstIndex(where: { $0.id == localID }) {
                 conversations[friendID]?.messages[i] = sent
+                reconcileLast(friendID)
             }
         } undo: { [self] in
+            threadState[friendID] = nil
             conversations[friendID]?.messages.removeAll { $0.id == localID }
             if !wasLoaded, messages(friendID).isEmpty { conversations[friendID] = nil }
             reconcileLast(friendID)
@@ -958,6 +1002,7 @@ final class SpaceModel {
         }
         wantedReactions[messageID] = WantedReaction(emoji: next, settled: previous)
         guard login != nil else { return nil }
+        threadState[friendID] = nil
         var settled = previous
         return mutateParts(
             [.messages(friendID), .chatSummaries], orderedBy: [.messages(friendID)],
@@ -994,13 +1039,15 @@ final class SpaceModel {
         if let i = friends.firstIndex(where: { $0.id == friendID }) { friends[i].last = last }
     }
 
+    private func latestMessage(_ friendID: String) -> LastMessage? {
+        guard let latest = conversations[friendID]?.messages.last else { return nil }
+        return LastMessage(
+            text: latest.text, mine: latest.mine, reaction: latest.reaction,
+            createdAtMs: latest.createdAtMs)
+    }
+
     private func reconcileLast(_ friendID: String) {
-        guard let latest = conversations[friendID]?.messages.last else { return }
-        setLast(
-            friendID,
-            LastMessage(
-                text: latest.text, mine: latest.mine, reaction: latest.reaction,
-                createdAtMs: latest.createdAtMs))
+        if let latest = latestMessage(friendID) { setLast(friendID, latest) }
     }
 
     @discardableResult
@@ -1013,6 +1060,15 @@ final class SpaceModel {
 
     @discardableResult
     func markRead(_ friendID: String) -> Task<Bool, Never>? {
+        let thread = Part.messages(friendID)
+        if writes[thread, default: 0] > 0 {
+            threadState[friendID] = nil
+        } else if threadState[friendID] == .awaitingSendSummary {
+            threadState[friendID] = .requiresReload
+            Task { try? await reload(thread) }
+        } else if threadState[friendID] == .current {
+            threadState[friendID] = .awaitingReceiptSummary
+        }
         let wasUnread: Bool
         if let i = friends.firstIndex(where: { $0.id == friendID }) {
             wasUnread = friends[i].unread
@@ -1021,7 +1077,7 @@ final class SpaceModel {
             wasUnread = false
         }
         return mutateParts(
-            [.readReceipt(friendID), .chatSummaries], orderedBy: [.messages(friendID)]
+            [.readReceipt(friendID), .chatSummaries], orderedBy: [thread]
         ) {
             try await $0.markRead(friend: friendID)
         } undo: { [self] in
@@ -1104,6 +1160,7 @@ final class SpaceModel {
         let removed = feed.posts.filter { $0.author.id == friendID }
         let removedVisits = visits.filter { $0.value.author.id == friendID }
         let conversation = conversations.removeValue(forKey: friendID)
+        threadState[friendID] = nil
         feed.posts.removeAll { $0.author.id == friendID }
         visits = visits.filter { $0.value.author.id != friendID }
         pictures.evictDecoded()
