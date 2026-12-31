@@ -1,11 +1,11 @@
 use serde_json::json;
 
-use ente_core::{b64, crypto::hpke, push};
+use ente_core::{b64, crypto::hpke};
 
 use super::AccountSpaceCtx;
 use crate::error::{Error, Result};
 
-pub use ente_core::push::PushKeyPair;
+pub use ente_push::{PushKeyPair, generate_key as generate_push_key};
 
 pub const MAX_PUSH_TOKEN_BYTES: usize = 4096;
 
@@ -22,10 +22,6 @@ impl PushPlatform {
             Self::Android => "android",
         }
     }
-}
-
-pub fn generate_push_key() -> PushKeyPair {
-    push::generate_key()
 }
 
 impl AccountSpaceCtx {

@@ -142,6 +142,7 @@
         "rust/crates/ml/**",
         "rust/crates/photobook/**",
         "rust/crates/photos/**",
+        "rust/crates/push/**",
         "rust/crates/vecdb/**",
         "rust/tools/codegen/**"
     ],
@@ -226,6 +227,7 @@
         "rust/crates/locker/**",
         "rust/crates/photobook/**",
         "rust/crates/photos/**",
+        "rust/crates/push/**",
         "rust/crates/space/**",
         "rust/crates/test-support/**",
         "rust/crates/vecdb/**",
@@ -254,6 +256,7 @@
         "rust/crates/paste/**",
         "rust/crates/photobook/**",
         "rust/crates/photos/**",
+        "rust/crates/push/**",
         "rust/crates/space/**",
         "rust/crates/vecdb/**",
         "web/**"

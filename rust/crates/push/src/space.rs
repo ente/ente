@@ -1,5 +1,6 @@
-use ente_core::push::{self, PushApp};
 use serde::Deserialize;
+
+use crate::PushApp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PushKind {
@@ -62,7 +63,7 @@ pub fn decrypt(ciphertext: &[u8], private_key: &[u8]) -> Option<PushEvent> {
     use PushRefresh::{Comments, Feed, Messages, People};
     use PushTarget::{Chat, Friends, Home, Poke, Post};
 
-    let plaintext = push::open(ciphertext, private_key, PushApp::Space).ok()?;
+    let plaintext = crate::open(ciphertext, private_key, PushApp::Space).ok()?;
     let payload: Payload = serde_json::from_slice(&plaintext).ok()?;
     if payload.v != 1 || payload.actor_space_id.trim().is_empty() {
         return None;
@@ -103,7 +104,7 @@ mod tests {
 
     #[test]
     fn key_generation_and_round_trip() {
-        let pair = push::generate_key();
+        let pair = crate::generate_key();
         let private_key = pair.secret_key.as_bytes();
         let public_key = pair.public_key.as_bytes();
         assert_eq!(private_key.len(), hpke::SecretKey::BYTES);
@@ -119,10 +120,10 @@ mod tests {
         let wrong_info = hpke::seal(plaintext, &pair.public_key, b"ente-push", &[]).unwrap();
         assert!(decrypt(&wrong_info, private_key).is_none());
 
-        let other = push::generate_key();
+        let other = crate::generate_key();
         assert!(decrypt(&sealed, other.secret_key.as_bytes()).is_none());
         assert!(decrypt(&sealed, &[0u8; 31]).is_none());
         assert!(decrypt(&sealed[..hpke::OVERHEAD], private_key).is_none());
-        assert!(decrypt(&vec![0u8; push::MAX_CIPHERTEXT_BYTES + 1], private_key).is_none());
+        assert!(decrypt(&vec![0u8; crate::MAX_CIPHERTEXT_BYTES + 1], private_key).is_none());
     }
 }
