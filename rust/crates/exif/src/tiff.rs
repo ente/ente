@@ -32,8 +32,16 @@ pub(crate) fn read<R: Read + Seek>(
 pub(crate) fn read_image<R: Read + Seek>(
     reader: &mut Reader<'_, R>,
     state: &mut State,
+    header: &[u8],
 ) -> Result<(), Error> {
-    read_tiff(reader, state, 0, reader.len, true)
+    read_tiff(reader, state, 0, reader.len, true)?;
+    // CR2 uses IFD0 for its JPEG preview.
+    if header.get(8..12) == Some(b"CR\x02\0")
+        && let Some(dimensions) = state.metadata.tiff_dimensions(Ifd::Exif(0))
+    {
+        state.metadata.dimensions = Some(dimensions);
+    }
+    Ok(())
 }
 
 fn read_tiff<R: Read + Seek>(
@@ -59,6 +67,7 @@ fn read_tiff<R: Read + Seek>(
         len,
         endian,
         standalone,
+        dng: false,
         pending: vec![Directory {
             offset: endian.u32(&header[4..]).into(),
             ifd: Ifd::Image(0),
@@ -91,23 +100,15 @@ fn read_tiff<R: Read + Seek>(
         tiff.seen.push(offset);
         let result = tiff.read_ifd(reader, state, directory);
         state.recover(base, result)?;
-        if raw_candidate
-            && is_primary_raw(&state.metadata, ifd)
+        if (raw_candidate || (tiff.dng && ifd == Ifd::Image(0)))
+            && is_primary_raw(&state.metadata, ifd, tiff.dng)
             && let Some(dimensions) = state.metadata.tiff_dimensions(ifd)
         {
             raw_images.push((ifd, dimensions));
         }
     }
-    if standalone {
-        let root = Ifd::Image(0);
-        if let [(ifd, dimensions)] = raw_images.as_slice() {
-            set_raw_dimensions(state, *ifd, *dimensions)?;
-        } else if is_dng(&state.metadata)
-            && is_primary_raw(&state.metadata, root)
-            && let Some(dimensions) = state.metadata.tiff_dimensions(root)
-        {
-            set_raw_dimensions(state, root, dimensions)?;
-        }
+    if let [(ifd, dimensions)] = raw_images.as_slice() {
+        set_raw_dimensions(state, *ifd, *dimensions, tiff.dng)?;
     }
     Ok(())
 }
@@ -117,6 +118,7 @@ struct Tiff {
     len: u64,
     endian: Endian,
     standalone: bool,
+    dng: bool,
     pending: Vec<Directory>,
     seen: Vec<u64>,
     image_index: u16,
@@ -162,13 +164,16 @@ impl Tiff {
                     && self.endian.u32(&entry[4..]) == 1
                     && matches!(self.endian.u32(&entry[8..]), 1 | 0x10001)
             });
-        let dng_root = standalone_root
-            && entry_for(0xc612).is_some_and(|entry| {
+        if standalone_root {
+            self.dng = entry_for(0xc612).is_some_and(|entry| {
                 self.endian.u16(&entry[2..]) == 1 && self.endian.u32(&entry[4..]) == 4
             });
+        }
+        let dng_root = standalone_root && self.dng;
         for entry in entries {
             let id = self.endian.u16(entry);
-            if state.mode == Mode::Summary && raw_candidate && !raw_dimension_tag(id) {
+            let raw_tag = (dng_root || raw_candidate) && raw_dimension_tag(id);
+            if state.mode == Mode::Summary && raw_candidate && !raw_tag {
                 continue;
             }
             let field_type = self.endian.u16(&entry[2..]);
@@ -193,7 +198,7 @@ impl Tiff {
                 && !pointer
                 && !embedded
                 && !tags::selected(ifd, id)
-                && !((dng_root || raw_candidate) && raw_dimension_tag(id))
+                && !raw_tag
             {
                 continue;
             }
@@ -315,13 +320,7 @@ fn raw_dimension_tag(id: u16) -> bool {
     )
 }
 
-fn is_dng(metadata: &Metadata) -> bool {
-    metadata
-        .tag(Ifd::Image(0), 0xc612)
-        .is_some_and(|tag| tag.field_type == 1 && tag.count == 4)
-}
-
-fn is_primary_raw(metadata: &Metadata, ifd: Ifd) -> bool {
+fn is_primary_raw(metadata: &Metadata, ifd: Ifd, dng: bool) -> bool {
     if metadata
         .tag(ifd, 0xfe)
         .is_some_and(|tag| tag.field_type != 4 || tag.value.unsigned() != Some(0))
@@ -333,14 +332,19 @@ fn is_primary_raw(metadata: &Metadata, ifd: Ifd) -> bool {
         .and_then(|tag| tag.value.unsigned())
     {
         Some(32803 | 34892) => true,
-        Some(1) => is_dng(metadata),
+        Some(1) => dng,
         _ => false,
     }
 }
 
-fn set_raw_dimensions(state: &mut State, ifd: Ifd, stored: Dimensions) -> Result<(), Error> {
+fn set_raw_dimensions(
+    state: &mut State,
+    ifd: Ifd,
+    stored: Dimensions,
+    dng: bool,
+) -> Result<(), Error> {
     let metadata = &state.metadata;
-    let transform = if is_dng(metadata) {
+    let transform = if dng {
         dng_render_size(metadata, ifd, stored)
             .filter(|size| *size != stored)
             .map(Transform::RenderSize)

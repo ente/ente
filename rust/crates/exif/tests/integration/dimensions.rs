@@ -55,13 +55,33 @@ fn a_reduced_tiff_root_uses_only_the_primary_raw_subifd() {
                 assert_eq!(metadata.display_dimensions(), Some(size(20, 30)));
             }
         }
-        let bytes = tiff_images(&root, &[&mask, &preview, &rgb], &page, big);
-        for mode in [Mode::Summary, Mode::Details] {
-            assert_eq!(
-                read(&bytes, mode).display_dimensions(),
-                Some(size(120, 180))
-            );
+        let raw = image_ifd(Some(0), 32803, size(3900, 2600), big);
+        for bytes in [
+            tiff_images(&root, &[&mask, &preview, &rgb], &page, big),
+            tiff_images(&root, &[&raw, &page], &[], big),
+        ] {
+            for mode in [Mode::Summary, Mode::Details] {
+                assert_eq!(
+                    read(&bytes, mode).display_dimensions(),
+                    Some(size(120, 180))
+                );
+            }
         }
+    }
+}
+
+#[test]
+fn a_grayscale_subifd_needs_a_dng_root_to_qualify_as_raw() {
+    let preview = size(180, 120);
+    let stored = size(3900, 2600);
+    let mut root = image_ifd(Some(1), 2, preview, false);
+    let gray = image_ifd(Some(0), 1, stored, false);
+    let tiff = tiff_images(&root, &[&gray], &[], false);
+    root.push((0xc612, 1, 4, vec![1, 4, 0, 0]));
+    let dng = tiff_images(&root, &[&gray], &[], false);
+    for mode in [Mode::Summary, Mode::Details] {
+        assert_eq!(read(&tiff, mode).display_dimensions(), Some(preview));
+        assert_eq!(read(&dng, mode).display_dimensions(), Some(stored));
     }
 }
 

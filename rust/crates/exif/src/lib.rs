@@ -61,13 +61,7 @@ fn read_with_structure<R: Read + Seek>(
         jpeg::read(&mut reader, &mut state)?;
         Format::Jpeg
     } else if header.starts_with(b"II") || header.starts_with(b"MM") {
-        tiff::read_image(&mut reader, &mut state)?;
-        // CR2 uses IFD0 for its JPEG preview.
-        if header.get(8..12) == Some(b"CR\x02\0")
-            && let Some(dimensions) = state.metadata.tiff_dimensions(Ifd::Exif(0))
-        {
-            state.metadata.dimensions = Some(dimensions);
-        }
+        tiff::read_image(&mut reader, &mut state, &header)?;
         Format::Tiff
     } else if header.starts_with(b"\x89PNG\r\n\x1a\n") {
         png::read(&mut reader, &mut state)?;
