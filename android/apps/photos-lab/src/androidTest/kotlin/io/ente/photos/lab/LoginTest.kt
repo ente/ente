@@ -167,7 +167,7 @@ class LoginTest {
     }
 
     private fun waitForAccount(address: String) {
-        waitFor { it.text?.toString() == "Signed in as $address" }
+        waitFor { it.stateDescription?.toString() == "Signed in as $address" }
     }
 
     private fun waitForLogin() {

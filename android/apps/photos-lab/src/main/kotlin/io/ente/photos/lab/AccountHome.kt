@@ -1,18 +1,10 @@
 package io.ente.photos.lab
 
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
@@ -29,15 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -52,7 +41,6 @@ import io.ente.components.ConfirmDialog
 import io.ente.components.EnteDivider
 import io.ente.components.EnteSpacing
 import io.ente.components.IconAction
-import io.ente.components.IllustratedPage
 import io.ente.components.LocalEntePalette
 import io.ente.components.MenuGroup
 import io.ente.components.MenuItem
@@ -62,34 +50,35 @@ import io.ente.components.PopupMenu
 import io.ente.components.RowIcon
 import io.ente.components.ThemeMode
 import io.ente.photos.lab.authentication.AccountPage
+import io.ente.photos.lab.gallery.GalleryHome
+import io.ente.photos.lab.gallery.LocalGalleryModel
+import io.ente.photos.lab.gallery.PhotoAccess
+import io.ente.photos.lab.gallery.rememberGalleryPosition
 
 @Composable
 internal fun AccountHome(
     model: AccountModel,
     gallery: LocalGalleryModel,
+    access: PhotoAccess,
     login: SavedLogin,
     theme: ThemeMode,
     selectTheme: (ThemeMode) -> Unit,
 ) {
     var accounts by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    val position = rememberGalleryPosition()
+    val activity = LocalContext.current as ComponentActivity
+    DisposableEffect(activity, login.id) {
+        onDispose { if (!activity.isChangingConfigurations) gallery.closeAlbum() }
+    }
     if (settings) {
         AccountSettings(model, login, theme, selectTheme) { settings = false }
         return
     }
-    val activity = LocalContext.current as ComponentActivity
-    val permissions = gallery.library.permissions
-    val permissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            val canShowRationale =
-                permissions
-                    .requiredReadPermissions()
-                    .any(activity::shouldShowRequestPermissionRationale)
-            gallery.onPermissionResult(it, canShowRationale)
-        }
-    DisposableEffect(activity, gallery) {
+    DisposableEffect(activity, gallery, access) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                access.refresh()
                 gallery.start()
             } else if (event == Lifecycle.Event.ON_PAUSE) {
                 gallery.stop()
@@ -101,64 +90,16 @@ internal fun AccountHome(
             gallery.stop()
         }
     }
-    Column(Modifier.safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(start = EnteSpacing.xl, end = EnteSpacing.md),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    GalleryHome(gallery, access, position) {
+        IconAction(
+            { accounts = true },
+            Modifier.semantics {
+                contentDescription = Strings.accounts
+                stateDescription = Strings.signedInAs(login.email)
+            },
+            size = 48.dp,
         ) {
-            Wordmark()
-            IconAction(
-                { accounts = true },
-                Modifier.semantics { contentDescription = Strings.accounts },
-                size = 48.dp,
-            ) {
-                Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Large)
-            }
-        }
-        if (gallery.active && gallery.permissions.hasAnyReadAccess && gallery.items.isNotEmpty()) {
-            LocalGalleryGrid(gallery, login.email, Modifier.weight(1f).fillMaxWidth())
-        } else {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                EmptyGrid(Modifier.matchParentSize().clipToBounds())
-                if (gallery.active) {
-                    val canRead = gallery.permissions.hasAnyReadAccess
-                    val error = gallery.errorMessage.takeIf { canRead }
-                    IllustratedPage(
-                        error ?: Strings.emptyLibrary,
-                        Strings.signedInAs(login.email),
-                        illustration = { Image(painterResource(R.drawable.ducky), null) },
-                        actions = {
-                            when {
-                                canRead ->
-                                    ActionButton(
-                                        if (error == null) Strings.syncPhotos else Strings.retry,
-                                        { gallery.syncNow() },
-                                        variant = ActionVariant.Secondary,
-                                    )
-                                gallery.permissionPermanentlyDenied ->
-                                    ActionButton(
-                                        Strings.openSettings,
-                                        { activity.startActivity(permissions.appSettingsIntent()) },
-                                        variant = ActionVariant.Secondary,
-                                    )
-                                else ->
-                                    ActionButton(
-                                        Strings.connectPhotos,
-                                        {
-                                            permissionLauncher.launch(
-                                                permissions.requiredReadPermissions().toTypedArray()
-                                            )
-                                        },
-                                        variant = ActionVariant.Secondary,
-                                    )
-                            }
-                        },
-                    )
-                }
-            }
+            Avatar(login.email, Modifier.clearAndSetSemantics {}, size = AvatarSize.Large)
         }
     }
     if (accounts) {
@@ -174,26 +115,6 @@ internal fun AccountHome(
                         RowIcon(rememberVectorPainter(Icons.Outlined.Settings))
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyGrid(modifier: Modifier) {
-    val tile = LocalEntePalette.current.fill
-    Canvas(modifier) {
-        val gap = 2.dp.toPx()
-        val side = (size.width - 3 * gap) / 4
-        val rows = 5
-        repeat(rows) { row ->
-            repeat(4) { column ->
-                drawRect(
-                    tile,
-                    Offset(column * (side + gap), row * (side + gap)),
-                    Size(side, side),
-                    alpha = 1f - row / rows.toFloat(),
-                )
             }
         }
     }

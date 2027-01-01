@@ -1,5 +1,8 @@
 package io.ente.photos.lab
 
+import io.ente.photos.lab.gallery.MediaKind
+import java.text.NumberFormat
+
 internal object Strings {
     const val ente = "Ente"
 
@@ -17,8 +20,6 @@ internal object Strings {
     const val chooseAccount = "Choose an account"
 
     fun moreOptions(email: String) = "More options for $email"
-
-    const val emptyLibrary = "Your library is empty"
 
     fun signedInAs(email: String) = "Signed in as $email"
 
@@ -95,8 +96,92 @@ internal object Strings {
 
     const val savedAccountsDamaged = "Couldn’t open saved accounts on this device."
 
-    const val connectPhotos = "Connect device photos"
-    const val syncPhotos = "Sync"
-    const val openSettings = "Open Settings"
-    const val somethingWentWrongPleaseTryAgain = "Something went wrong, please try again"
+    const val askTitle = "See the photos on this phone"
+    const val askMessage = "They stay on this device."
+    const val accessOffTitle = "Photo access is off"
+    const val accessOffMessage = "Turn it on in Settings to see the photos on this phone."
+    const val openSettings = "Open settings"
+    const val nothingSelectedTitle = "No photos selected"
+    const val nothingSelectedMessage = "Choose which photos to show here."
+    const val selectPhotos = "Select photos"
+    const val noPhotosTitle = "No photos yet"
+    const val noPhotosMessage = "Photos you take or save on this phone show up here."
+    const val showingSelected = "Showing selected photos"
+    const val manage = "Manage"
+    const val selectMore = "Select more photos"
+    const val allowAll = "Allow all photos"
+    const val galleryFailed = "Couldn't refresh your photos"
+    const val finding = "Finding your photos"
+
+    fun indexing(count: Int) = "Indexing ${number(count)}"
+
+    const val photosTab = "Photos"
+    const val albumsTab = "Albums"
+    const val mediaTypes = "Media types"
+    const val phoneStorage = "Phone storage"
+    const val today = "Today"
+    const val yesterday = "Yesterday"
+    const val thisWeek = "This week"
+    const val lastWeek = "Last week"
+
+    const val viewOptions = "View options"
+    const val layout = "Layout"
+    const val originalShapes = "Original shapes"
+    const val squares = "Squares"
+    const val groupBy = "Group by"
+    const val groupDay = "Day"
+    const val groupWeek = "Week"
+    const val groupMonth = "Month"
+    const val groupYear = "Year"
+    const val zoom = "Zoom"
+    const val zoomIn = "Zoom in"
+    const val zoomOut = "Zoom out"
+
+    fun columnsCount(count: Int) = "$count columns"
+
+    fun items(count: Int) = if (count == 1) "1 item" else "${number(count)} items"
+
+    fun mediaKind(kind: MediaKind) =
+        when (kind) {
+            MediaKind.FAVORITE -> "Favorites"
+            MediaKind.VIDEO -> "Videos"
+            MediaKind.SLOW_MOTION -> "Slow motion"
+            MediaKind.SCREENSHOT -> "Screenshots"
+            MediaKind.ANIMATED -> "Animated"
+            MediaKind.RAW -> "RAW"
+        }
+
+    const val photo = "Photo"
+    const val video = "Video"
+    const val slowMotionVideo = "Slow motion video"
+    const val gif = "GIF"
+    const val raw = "RAW"
+    const val rawPhoto = "RAW photo"
+    const val favorite = "Favorite"
+
+    const val viewer = "Photo viewer"
+    const val share = "Share"
+    const val addToFavorites = "Add to favorites"
+    const val removeFromFavorites = "Remove from favorites"
+    const val moveToTrash = "Move to trash"
+    const val couldNotChange = "Couldn't change this photo. Please try again."
+    const val couldNotOpen = "Couldn't open this photo"
+    const val couldNotPlay = "Couldn't play this video"
+    const val audioUnavailable = "Audio is in use by another app"
+    const val play = "Play"
+    const val pause = "Pause"
+    const val position = "Position"
+
+    const val details = "Details"
+    const val date = "Date"
+    const val time = "Time"
+    const val name = "Name"
+    const val dimensions = "Dimensions"
+    const val duration = "Duration"
+    const val folder = "Folder"
+    const val type = "Type"
+
+    fun pixels(width: Int, height: Int) = "$width × $height"
+
+    private fun number(count: Int): String = NumberFormat.getIntegerInstance().format(count)
 }

@@ -1632,7 +1632,7 @@ const VISIBLE_ASSET_COLUMNS: &str = "\
     ls.display_name, ls.relative_path, ls.mime_type, \
     COALESCE(ls.revision_stamp, CAST(ls.generation_modified AS TEXT)), \
     ls.burst_id, ls.represents_burst, ls.has_adjustments, \
-    ls.original_document_id";
+    ls.original_document_id, ls.orientation";
 
 const EXISTING_ROW_COLUMNS: &str = "source_id, first_seen_us, verified_visibility_epoch, availability, \
     observation_gen, media_type, subtypes_mask, playback_style, source_type, is_icloud_shared, \
@@ -2343,6 +2343,13 @@ fn map_visible_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<VisibleAsset> 
     )?;
     let cap_src: String = row.get(15)?;
     let disp_src: String = row.get(17)?;
+    let mut pixel_w = row.get(18)?;
+    let mut pixel_h = row.get(19)?;
+    if source_kind == SourceKind::MediaStore
+        && matches!(row.get::<_, Option<i32>>(30)?, Some(90 | 270))
+    {
+        std::mem::swap(&mut pixel_w, &mut pixel_h);
+    }
     Ok(VisibleAsset {
         source_id: row.get(0)?,
         scope_key: row.get(1)?,
@@ -2358,8 +2365,8 @@ fn map_visible_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<VisibleAsset> 
         capture_time_source: CaptureTimeSource::parse(&cap_src)?,
         display_time_us: row.get(16)?,
         display_time_source: DisplayTimeSource::parse(&disp_src)?,
-        pixel_w: row.get(18)?,
-        pixel_h: row.get(19)?,
+        pixel_w,
+        pixel_h,
         duration_ms: row.get(20)?,
         capture_fps_milli: row.get(21)?,
         display_name: row.get(22)?,

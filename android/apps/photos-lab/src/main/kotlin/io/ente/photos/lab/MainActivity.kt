@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -20,6 +21,8 @@ import io.ente.components.EnteApp
 import io.ente.components.EnteTheme
 import io.ente.components.LocalEntePalette
 import io.ente.components.ThemeMode
+import io.ente.photos.lab.gallery.LocalGalleryModel
+import io.ente.photos.lab.gallery.PhotoAccess
 
 private const val AppearanceKey = "appearance"
 
@@ -28,14 +31,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as PhotosLab
+        val preferences = getPreferences(MODE_PRIVATE)
         val factory = viewModelFactory {
             initializer { AccountModel(app.accounts, app.testServer) }
-            initializer { LocalGalleryModel(app.deviceMedia, app.localGallery) }
+            initializer { LocalGalleryModel(app, app.deviceMedia, app.localGallery) }
         }
-        val preferences = getPreferences(MODE_PRIVATE)
+        val gallery = ViewModelProvider(this, factory)[LocalGalleryModel::class.java]
+        val access =
+            PhotoAccess(this, preferences, app.deviceMedia.permissions, gallery::onPermissionResult)
         setContent {
             val model = viewModel<AccountModel>(factory = factory)
-            val gallery = viewModel<LocalGalleryModel>(factory = factory)
             var theme by remember {
                 val saved = preferences.getString(AppearanceKey, null)
                 mutableStateOf(ThemeMode.entries.find { it.name == saved } ?: ThemeMode.System)
@@ -49,7 +54,7 @@ class MainActivity : ComponentActivity() {
                     onDispose {}
                 }
                 Surface(Modifier.fillMaxSize(), color = palette.background) {
-                    AccountRoot(model, gallery, theme) {
+                    AccountRoot(model, gallery, access, theme) {
                         preferences.edit().putString(AppearanceKey, it.name).apply()
                         theme = it
                     }

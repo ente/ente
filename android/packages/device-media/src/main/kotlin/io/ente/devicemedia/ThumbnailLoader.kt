@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.util.LruCache
@@ -79,16 +80,38 @@ public class ThumbnailLoader(
         return cache.get(cacheKey(asset, state.visibilityRevision, targetSize))
     }
 
+    // Trusts the caller's snapshot of the asset, so a scrolling grid never queries MediaStore.
+    public suspend fun loadThumbnail(
+        identity: DeviceAssetIdentity,
+        mediaType: DeviceMediaType,
+        generationModified: Long,
+        targetSize: Size,
+    ): Bitmap {
+        requirePositive(targetSize)
+        return interactiveGate.withPermit {
+            withContext(ioDispatcher) {
+                val revision = readableRevision(mediaType)
+                val key = cacheKey(identity, generationModified, null, revision, targetSize)
+                cache.get(key)?.let {
+                    return@withContext it
+                }
+                val bitmap = decodeWithCancellation(identity, mediaType, targetSize)
+                recycleOnFailure(bitmap) {
+                    if (readableRevision(mediaType) != revision) {
+                        throw DeviceMediaException.AssetModifiedDuringRead(identity)
+                    }
+                    cacheIfSmall(key, bitmap)
+                }
+            }
+        }
+    }
+
     public suspend fun loadThumbnail(
         asset: DeviceAsset,
         targetSize: Size,
         workload: MediaWorkload = MediaWorkload.INTERACTIVE,
     ): Bitmap {
-        if (targetSize.width <= 0 || targetSize.height <= 0) {
-            throw DeviceMediaException.InvalidInput(
-                "Thumbnail targetSize must be positive: ${targetSize.width}x${targetSize.height}"
-            )
-        }
+        requirePositive(targetSize)
         val strict = workload != MediaWorkload.INTERACTIVE
         if (!strict) {
             // Grid cache hits trust the caller's snapshot.
@@ -123,9 +146,8 @@ public class ThumbnailLoader(
                     }
                 }
 
-                val bitmap = decodeWithCancellation(asset, targetSize)
-                var delivered = false
-                try {
+                val bitmap = decodeWithCancellation(asset.identity, asset.mediaType, targetSize)
+                recycleOnFailure(bitmap) {
                     val endState = permissions.currentReadState()
                     if (!endState.permissions.canRead(asset.mediaType)) {
                         throw DeviceMediaException.PermissionDenied(endState.permissions)
@@ -159,22 +181,46 @@ public class ThumbnailLoader(
 
                     if (
                         matchesAsset &&
-                            postVerifyState.visibilityRevision == endState.visibilityRevision &&
-                            bitmap.allocationByteCount <= maxCachedBitmapBytes
+                            postVerifyState.visibilityRevision == endState.visibilityRevision
                     ) {
-                        cache.put(
+                        cacheIfSmall(
                             cacheKey(asset, postVerifyState.visibilityRevision, targetSize),
                             bitmap,
                         )
                     }
-                    delivered = true
-                    bitmap
-                } finally {
-                    if (!delivered) {
-                        bitmap.recycle()
-                    }
                 }
             }
+        }
+    }
+
+    private fun requirePositive(targetSize: Size) {
+        if (targetSize.width <= 0 || targetSize.height <= 0) {
+            throw DeviceMediaException.InvalidInput(
+                "Thumbnail targetSize must be positive: ${targetSize.width}x${targetSize.height}"
+            )
+        }
+    }
+
+    private fun readableRevision(mediaType: DeviceMediaType): Long {
+        val state = permissions.currentReadState()
+        if (!state.permissions.canRead(mediaType)) {
+            throw DeviceMediaException.PermissionDenied(state.permissions)
+        }
+        return state.visibilityRevision
+    }
+
+    private fun cacheIfSmall(key: ThumbnailCacheKey, bitmap: Bitmap) {
+        if (bitmap.allocationByteCount <= maxCachedBitmapBytes) cache.put(key, bitmap)
+    }
+
+    private inline fun recycleOnFailure(bitmap: Bitmap, verify: () -> Unit): Bitmap {
+        var delivered = false
+        try {
+            verify()
+            delivered = true
+            return bitmap
+        } finally {
+            if (!delivered) bitmap.recycle()
         }
     }
 
@@ -205,32 +251,37 @@ public class ThumbnailLoader(
         }
     }
 
-    private suspend fun decodeWithCancellation(asset: DeviceAsset, targetSize: Size): Bitmap =
-        withCancellationWatcher { signal, finishWatching ->
-            try {
-                val bitmap = decodeThumbnailSync(asset, targetSize, signal)
-                finishWatching()
-                if (signal.isCanceled) {
-                    bitmap.recycle()
-                    throw CancellationException("Thumbnail decode cancelled")
-                }
-                bitmap
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                finishWatching()
-                throw classifyDecodeFailure(asset, error)
+    private suspend fun decodeWithCancellation(
+        identity: DeviceAssetIdentity,
+        mediaType: DeviceMediaType,
+        targetSize: Size,
+    ): Bitmap = withCancellationWatcher { signal, finishWatching ->
+        try {
+            val bitmap = decodeThumbnailSync(identity, mediaType, targetSize, signal)
+            finishWatching()
+            if (signal.isCanceled) {
+                bitmap.recycle()
+                throw CancellationException("Thumbnail decode cancelled")
             }
+            bitmap
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            finishWatching()
+            throw classifyDecodeFailure(identity, mediaType, error)
         }
+    }
 
     private fun decodeThumbnailSync(
-        asset: DeviceAsset,
+        identity: DeviceAssetIdentity,
+        mediaType: DeviceMediaType,
         targetSize: Size,
         signal: CancellationSignal,
     ): Bitmap {
+        val uri = identity.contentUri(mediaType)
         val primaryAttempt =
             try {
-                contentResolver.loadThumbnail(asset.contentUri, targetSize, signal)
+                contentResolver.loadThumbnail(uri, targetSize, signal)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: OperationCanceledException) {
@@ -252,19 +303,19 @@ public class ThumbnailLoader(
         }
 
         val fallback =
-            when (asset.mediaType) {
-                DeviceMediaType.IMAGE -> decodeImageFallback(asset, targetSize, signal)
-                DeviceMediaType.VIDEO -> decodeVideoFallback(asset, targetSize, signal)
+            when (mediaType) {
+                DeviceMediaType.IMAGE -> decodeImageFallback(uri, targetSize, signal)
+                DeviceMediaType.VIDEO -> decodeVideoFallback(uri, targetSize, signal)
             }
         return capDecodedBitmap(fallback, targetSize)
     }
 
     private fun decodeImageFallback(
-        asset: DeviceAsset,
+        uri: Uri,
         targetSize: Size,
         signal: CancellationSignal,
     ): Bitmap {
-        val source = ImageDecoder.createSource(contentResolver, asset.contentUri)
+        val source = ImageDecoder.createSource(contentResolver, uri)
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             signal.throwIfCanceled()
             val srcWidth = info.size.width.coerceAtLeast(1)
@@ -283,7 +334,7 @@ public class ThumbnailLoader(
     }
 
     private fun decodeVideoFallback(
-        asset: DeviceAsset,
+        uri: Uri,
         targetSize: Size,
         signal: CancellationSignal,
     ): Bitmap {
@@ -291,7 +342,7 @@ public class ThumbnailLoader(
             throw CancellationException("Thumbnail decode cancelled")
         }
         MediaMetadataRetriever().use { retriever ->
-            retriever.setDataSource(appContext, asset.contentUri)
+            retriever.setDataSource(appContext, uri)
             if (signal.isCanceled) {
                 throw CancellationException("Thumbnail decode cancelled")
             }
@@ -303,7 +354,7 @@ public class ThumbnailLoader(
                     targetSize.height.coerceAtLeast(1),
                 )
                     ?: throw DeviceMediaException.OsError(
-                        "Could not extract video thumbnail for ${asset.identity.stableKey}"
+                        "Could not extract video thumbnail for $uri"
                     )
             return frame
         }
@@ -337,7 +388,8 @@ public class ThumbnailLoader(
     }
 
     private suspend fun classifyDecodeFailure(
-        asset: DeviceAsset,
+        identity: DeviceAssetIdentity,
+        mediaType: DeviceMediaType,
         error: Exception,
     ): Throwable {
         if (error is DeviceMediaException) return error
@@ -345,16 +397,16 @@ public class ThumbnailLoader(
             return CancellationException("Thumbnail decode cancelled", error)
         }
         val livePermissions = permissions.currentReadState().permissions
-        if (error is SecurityException || !livePermissions.canRead(asset.mediaType)) {
+        if (error is SecurityException || !livePermissions.canRead(mediaType)) {
             return DeviceMediaException.PermissionDenied(livePermissions, error)
         }
-        if (reader.isPhysicalVolumeConfirmedOffline(asset.identity.volumeName)) {
-            return DeviceMediaException.VolumeOffline(asset.identity.volumeName)
+        if (reader.isPhysicalVolumeConfirmedOffline(identity.volumeName)) {
+            return DeviceMediaException.VolumeOffline(identity.volumeName)
         }
         val live =
             try {
                 reader.fetchAssetCancellable(
-                    identity = asset.identity,
+                    identity = identity,
                     includeTrashed = true,
                     includePending = true,
                 )
@@ -363,15 +415,15 @@ public class ThumbnailLoader(
             } catch (fetchError: DeviceMediaException) {
                 return fetchError
             } catch (_: Exception) {
-                return mapDecodeError(asset, error)
+                return mapDecodeError(identity, error)
             }
         if (live == null) {
-            return DeviceMediaException.NotVisible(asset.identity)
+            return DeviceMediaException.NotVisible(identity)
         }
-        return mapDecodeError(asset, error)
+        return mapDecodeError(identity, error)
     }
 
-    private fun mapDecodeError(asset: DeviceAsset, error: Exception): Throwable {
+    private fun mapDecodeError(identity: DeviceAssetIdentity, error: Exception): Throwable {
         if (error is DeviceMediaException) return error
         if (error is OperationCanceledException) {
             return CancellationException("Thumbnail decode cancelled", error)
@@ -383,7 +435,7 @@ public class ThumbnailLoader(
             )
         }
         return DeviceMediaException.OsError(
-            "Failed to decode thumbnail for ${asset.identity.stableKey}: ${error.message}",
+            "Failed to decode thumbnail for ${identity.stableKey}: ${error.message}",
             error,
         )
     }
@@ -393,10 +445,25 @@ public class ThumbnailLoader(
         visibilityRevision: Long,
         targetSize: Size,
     ): ThumbnailCacheKey =
-        ThumbnailCacheKey(
+        cacheKey(
             identity = asset.identity,
             generationModified = asset.generationModified,
             relativePath = asset.relativePath,
+            visibilityRevision = visibilityRevision,
+            targetSize = targetSize,
+        )
+
+    private fun cacheKey(
+        identity: DeviceAssetIdentity,
+        generationModified: Long,
+        relativePath: String?,
+        visibilityRevision: Long,
+        targetSize: Size,
+    ): ThumbnailCacheKey =
+        ThumbnailCacheKey(
+            identity = identity,
+            generationModified = generationModified,
+            relativePath = relativePath,
             visibilityRevision = visibilityRevision,
             targetWidth = targetSize.width,
             targetHeight = targetSize.height,

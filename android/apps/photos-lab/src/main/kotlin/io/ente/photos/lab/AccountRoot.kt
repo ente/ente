@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,17 +20,24 @@ import io.ente.components.EnteSpacing
 import io.ente.components.MessageDialog
 import io.ente.components.ThemeMode
 import io.ente.photos.lab.authentication.AuthenticationPage
+import io.ente.photos.lab.gallery.LocalGalleryModel
+import io.ente.photos.lab.gallery.PhotoAccess
 
 @Composable
 internal fun AccountRoot(
     model: AccountModel,
     gallery: LocalGalleryModel,
+    access: PhotoAccess,
     theme: ThemeMode,
     selectTheme: (ThemeMode) -> Unit,
 ) {
     val login = model.activeLogin
     val authentication = model.authentication
     val error = model.error
+    DisposableEffect(login == null) {
+        if (login == null) gallery.onLoggedOut()
+        onDispose {}
+    }
     when {
         authentication != null ->
             key(authentication) {
@@ -41,7 +49,8 @@ internal fun AccountRoot(
                 )
             }
         login != null && model.showsNewRecoveryKey -> key(login.id) { NewRecoveryKey(model, login) }
-        login != null -> key(login.id) { AccountHome(model, gallery, login, theme, selectTheme) }
+        login != null ->
+            key(login.id) { AccountHome(model, gallery, access, login, theme, selectTheme) }
         model.hasAccounts -> AccountChooser(model)
         error != null ->
             Column(

@@ -95,6 +95,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation("com.github.bumptech.glide:glide:5.0.7")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    annotationProcessor("com.github.bumptech.glide:compiler:5.0.7")
+    annotationProcessor("com.google.guava:guava:33.8.0-jre")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }
