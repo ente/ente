@@ -316,11 +316,11 @@ On some Linux systems, hardware video decoding fails and videos, including strea
 
 Quit Ente completely, then start it from a terminal with hardware video decoding turned off:
 
-- **AppImage:** `./ente.AppImage --disable-accelerated-video-decode`
+- **AppImage:** `./ente-<version>-<arch>.AppImage --disable-accelerated-video-decode` (use the name of the file you downloaded)
 - **DEB, RPM or pacman package:** `ente --disable-accelerated-video-decode`
 - **Flatpak:** `flatpak run io.ente.photos --disable-accelerated-video-decode`
 
-The flag applies only to this start. To keep it, add it to the `Exec=` line of the app's `.desktop` file. Videos are then decoded on the CPU, so playback uses more processing power.
+The flag applies only to this start. To keep it, add it to the `Exec=` line of the app's `.desktop` file. A downloaded AppImage has no such file until you set up [desktop integration](#appimage-integration). Videos are then decoded on the CPU, so playback uses more processing power.
 
 ### Why are my photo thumbnails missing or incorrect? {#thumbnails}
 
