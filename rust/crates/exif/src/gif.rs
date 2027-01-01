@@ -1,4 +1,4 @@
-use crate::read::{Error, Issue, Reader, State, range};
+use crate::read::{Error, Reader, State, range};
 use crate::{Dimensions, xmp};
 use std::io::{Read, Seek};
 
@@ -14,12 +14,7 @@ pub(crate) fn read<R: Read + Seek>(
     let mut offset = 13 + color_table_size(data[4]);
     match scan_blocks(reader, state, &mut offset) {
         Err(Error::Limit("entries")) if state.metadata.dimensions.is_some() => {
-            if state.retain(std::mem::size_of::<Issue>()).is_ok() {
-                state.metadata.issues.push(Issue {
-                    offset,
-                    message: "GIF entry limit exceeded",
-                });
-            }
+            let _ = state.issue(offset, "GIF entry limit exceeded");
             Ok(())
         }
         result => result,

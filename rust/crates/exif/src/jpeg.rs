@@ -34,10 +34,7 @@ pub(crate) fn read<R: Read + Seek>(
             if marker < 0xc0 {
                 return Err(Error::Malformed("JPEG marker"));
             }
-            state.recover(
-                start,
-                Err(Error::Malformed("extra bytes after JPEG APP segment")),
-            )?;
+            state.issue(start, "extra bytes after JPEG APP segment")?;
         }
         after_app = matches!(marker, 0xe0..=0xef);
         if matches!(marker, 0xda | 0xd9) {

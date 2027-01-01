@@ -186,10 +186,7 @@ fn metadata<R: Read + Seek>(
             continue;
         };
         if candidates.next().is_some() {
-            state.recover(
-                b.start,
-                Err(Error::Unsupported("ambiguous primary metadata")),
-            )?;
+            state.issue(b.start, "ambiguous primary metadata")?;
             continue;
         }
         let result = read_item(reader, state, item, meta.idat.as_ref(), is_exif);

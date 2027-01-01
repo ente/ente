@@ -201,13 +201,17 @@ impl State<'_> {
         self.limits.read_bytes - self.expanded
     }
 
+    pub fn issue(&mut self, offset: u64, message: &'static str) -> Result<(), Error> {
+        self.retain(std::mem::size_of::<Issue>())?;
+        self.metadata.issues.push(Issue { offset, message });
+        Ok(())
+    }
+
     pub fn recover(&mut self, offset: u64, result: Result<(), Error>) -> Result<(), Error> {
         match result {
             Ok(()) => Ok(()),
             Err(Error::Malformed(message) | Error::Unsupported(message)) => {
-                self.retain(std::mem::size_of::<Issue>())?;
-                self.metadata.issues.push(Issue { offset, message });
-                Ok(())
+                self.issue(offset, message)
             }
             Err(e) => Err(e),
         }

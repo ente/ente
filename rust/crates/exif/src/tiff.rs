@@ -184,10 +184,7 @@ impl Tiff {
                 4 | 9 | 11 | 13 => 4,
                 5 | 10 | 12 => 8,
                 _ => {
-                    state.recover(
-                        self.base + offset,
-                        Err(Error::Unsupported("TIFF field type")),
-                    )?;
+                    state.issue(self.base + offset, "TIFF field type")?;
                     continue;
                 }
             };
@@ -253,10 +250,7 @@ impl Tiff {
             }
             if pointer {
                 if !matches!(field_type, 4 | 13) {
-                    state.recover(
-                        self.base + offset,
-                        Err(Error::Malformed("IFD pointer type")),
-                    )?;
+                    state.issue(self.base + offset, "IFD pointer type")?;
                     continue;
                 }
                 for bytes in data.as_chunks::<4>().0 {
