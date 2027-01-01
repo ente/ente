@@ -160,6 +160,9 @@ pub(crate) fn read(bytes: &[u8], state: &mut State) -> Result<(), Error> {
                         continue;
                     }
                     if attribute.value.len() > state.limits.value_bytes {
+                        if is_image_data(ans, aname) {
+                            continue;
+                        }
                         return Err(Error::Limit("XML attribute"));
                     }
                     let value = attribute
@@ -291,6 +294,14 @@ pub(crate) fn store(
     Ok(())
 }
 
+fn is_image_data(ns: &str, name: &str) -> bool {
+    name == "Data"
+        && matches!(
+            ns,
+            "http://ns.google.com/photos/1.0/image/" | "http://ns.google.com/photos/1.0/depthmap/"
+        )
+}
+
 fn wanted(mode: Mode, ns: &str, name: &str) -> bool {
     if ns == namespace::CAMERA && name == "HdrPlusMakernote" {
         return false;
@@ -379,10 +390,14 @@ fn path(
 
 fn append(stack: &mut [Frame], text: &str, state: &State) -> Result<(), Error> {
     if let Some(frame) = stack.last_mut() {
-        if frame.key.is_none() {
+        let Some((ns, name)) = &frame.key else {
             return Ok(());
-        }
+        };
         if text.len() > state.limits.value_bytes.saturating_sub(frame.text.len()) {
+            if is_image_data(ns, name) {
+                frame.key = None;
+                return Ok(());
+            }
             return Err(Error::Limit("XML text"));
         }
         frame.text.push_str(text);

@@ -144,6 +144,42 @@ fn skipped_xmp_values_do_not_consume_retention_budgets() {
 }
 
 #[test]
+fn oversized_xmp_image_and_depth_data_leave_other_properties_readable() {
+    let limits = Limits {
+        value_bytes: 64,
+        ..Limits::default()
+    };
+    let packet = xmp(&format!(
+        r#"<r:Description xmlns:i="http://ns.google.com/photos/1.0/image/"
+            xmlns:g="http://ns.google.com/photos/1.0/depthmap/"
+            i:Data="{data}" g:Mime="image/png">
+            <g:Data>AAAA<![CDATA[{data}]]></g:Data>
+            <g:Format>RangeInverse</g:Format>
+            <d:description>Kept</d:description>
+        </r:Description>"#,
+        data = "AAAA".repeat(17)
+    ));
+    let structured = ente_exif::read_structured(&mut Cursor::new(&packet), limits).unwrap();
+    let metadata = &structured.metadata;
+    assert_eq!(metadata.xmp_description(None), Some("Kept"));
+    assert_eq!(
+        metadata.property("http://ns.google.com/photos/1.0/depthmap/", "Format"),
+        Some("RangeInverse")
+    );
+    assert!(metadata.xmp.iter().all(|p| p.name != "Data"));
+    assert_eq!(structured.xmp.parents.len(), metadata.xmp.len());
+    assert_eq!(
+        metadata,
+        &ente_exif::read(&mut Cursor::new(&packet), Mode::Details, limits).unwrap()
+    );
+    let ordinary = xmp(&format!(r#"<r:Description d:Data="{}"/>"#, "a".repeat(65)));
+    assert!(matches!(
+        ente_exif::read(&mut Cursor::new(ordinary), Mode::Details, limits),
+        Err(Error::Limit("XML attribute"))
+    ));
+}
+
+#[test]
 fn structured_read_preserves_region_owners_and_nested_list_identity() {
     let source = xmp(
         r#"<m:Regions xmlns:m="urn:regions" xmlns:a="urn:area"><m:RegionList><r:Bag>
