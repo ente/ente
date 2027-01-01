@@ -13,6 +13,7 @@ import 'package:photos/events/force_reload_home_gallery_event.dart';
 import 'package:photos/events/local_photos_updated_event.dart';
 import "package:photos/gateways/collections/models/metadata.dart";
 import "package:photos/gateways/files/file_magic_gateway.dart";
+import "package:photos/models/file/extensions/file_props.dart";
 import 'package:photos/models/file/file.dart';
 import "package:photos/models/metadata/common_keys.dart";
 import "package:photos/models/metadata/file_magic.dart";
@@ -180,7 +181,9 @@ class FileMagicService {
         for (final update in updates) {
           apply(update);
         }
-        await _filesDB.insertMultiple(batch);
+        await _filesDB.insertMultiple(
+          batch.where((file) => !file.isTrash).toList(),
+        );
       }
     } on DioException catch (e) {
       conflict = e.response?.statusCode == 409;
