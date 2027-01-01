@@ -499,15 +499,62 @@ fn png_summary_skips_text_within_a_small_read_budget() {
 fn gif_xmp_after_image_subblocks() {
     let mut bytes = b"GIF89a\x02\0\x03\0\0\0\0".to_vec();
     bytes.extend([0x2c, 0, 0, 0, 0, 2, 0, 3, 0, 0, 2, 3, 0, 1, 2, 0]);
-    bytes.extend(b"\x21\xff\x0bXMP DataXMP");
-    bytes.extend(xmp("<p:ProjectionType>equirectangular</p:ProjectionType>").as_bytes());
-    bytes.push(1);
-    bytes.extend((0..=255).rev());
-    bytes.extend([0, 0x3b]);
+    append_gif_xmp(
+        &mut bytes,
+        "<p:ProjectionType>equirectangular</p:ProjectionType>",
+    );
+    bytes.push(0x3b);
     let metadata = read(&bytes, Mode::Summary);
     assert_eq!(metadata.dimensions.unwrap().height, 3);
     assert!(metadata.is_panorama());
     assert!(metadata.issues.is_empty());
+}
+
+#[test]
+fn gif_entry_limit_keeps_dimensions_and_metadata_read_before_it() {
+    let mut bytes = b"GIF89a\x02\0\x03\0\x80\0\0\0\0\0\xff\xff\xff".to_vec();
+    append_gif_xmp(
+        &mut bytes,
+        "<e:DateTimeOriginal>2026-01-02T03:04:05Z</e:DateTimeOriginal>",
+    );
+    let frames_start = bytes.len() as u64;
+    let frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+    bytes.extend(frame.repeat(64));
+    let frames_end = bytes.len() as u64;
+    append_gif_xmp(
+        &mut bytes,
+        "<p:ProjectionType>equirectangular</p:ProjectionType>",
+    );
+    bytes.push(0x3b);
+
+    for mode in [Mode::Summary, Mode::Details] {
+        let complete = read(&bytes, mode);
+        assert!(complete.is_panorama());
+        let captured = complete.capture_date_time().unwrap();
+        let partial = ente_exif::read(
+            &mut std::io::Cursor::new(&bytes),
+            mode,
+            ente_exif::Limits {
+                entries: 64,
+                ..ente_exif::Limits::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(partial.dimensions, complete.dimensions);
+        assert_eq!(partial.capture_date_time(), Some(captured));
+        assert!(!partial.is_panorama());
+        assert_eq!(partial.issues.len(), 1);
+        assert_eq!(partial.issues[0].message, "GIF entry limit exceeded");
+        assert!((frames_start..frames_end).contains(&partial.issues[0].offset));
+    }
+}
+
+fn append_gif_xmp(bytes: &mut Vec<u8>, body: &str) {
+    bytes.extend(b"\x21\xff\x0bXMP DataXMP");
+    bytes.extend(xmp(body).as_bytes());
+    bytes.push(1);
+    bytes.extend((0..=255).rev());
+    bytes.push(0);
 }
 
 #[test]
