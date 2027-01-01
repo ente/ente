@@ -115,7 +115,9 @@ class TrashSyncService {
     if (trashedUploadIDs.isEmpty) {
       return;
     }
-    final staleFiles = await FilesDB.instance.getFilesFromIDs(trashedUploadIDs);
+    final staleFiles = await FilesDB.instance.getAllRowsForUploadedFileIDs(
+      trashedUploadIDs,
+    );
     if (staleFiles.isEmpty) {
       return;
     }

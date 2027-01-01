@@ -98,7 +98,6 @@ export const pullTrash = async (
         const trashItems = [...trashItemsByID.values()];
         onSetTrashedItems?.(trashItems);
         await saveTrashItems(trashItems);
-        await saveTrashLastUpdatedAt(sinceTime);
         if (activeTrashedFileIDs.size) {
             // Self-heal stale active rows if a collection delete tombstone was missed.
             const savedFiles = await savedCollectionFiles();
@@ -111,6 +110,7 @@ export const pullTrash = async (
                 didPruneCollectionFiles = true;
             }
         }
+        await saveTrashLastUpdatedAt(sinceTime);
         if (deletedFileIDs.size) await onPruneDeletedFileIDs(deletedFileIDs);
         if (!hasMore) break;
     }

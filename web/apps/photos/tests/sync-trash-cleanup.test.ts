@@ -35,7 +35,13 @@ vi.mock("ente-base/http", () => ({
     },
 }));
 vi.mock("ente-base/origins", () => ({
-    apiURL: (path: string) => Promise.resolve(path),
+    apiURL: (path: string, params?: Record<string, string | number>) => {
+        if (!params) return Promise.resolve(path);
+        const query = new URLSearchParams(
+            Object.entries(params).map(([k, v]) => [k, String(v)]),
+        );
+        return Promise.resolve(`${path}?${query.toString()}`);
+    },
 }));
 vi.mock("ente-media/file", async () => {
     const actual =
@@ -144,14 +150,52 @@ describe("sync cursor monotonicity and trash self-healing", () => {
     });
 
     test("pullCollectionFiles skips collections whose local sync cursor is already ahead", async () => {
-        savedCollectionFiles.mockResolvedValue([makeFile(1)]);
-        savedCollectionLastSyncTime.mockResolvedValue(250);
+        let storedFiles = [makeFile(1)];
+        let storedSyncTime = 250;
+        savedCollectionFiles.mockImplementation(() =>
+            Promise.resolve(storedFiles),
+        );
+        saveCollectionFiles.mockImplementation((files: typeof storedFiles) => {
+            storedFiles = files;
+            return Promise.resolve();
+        });
+        savedCollectionLastSyncTime.mockImplementation(() =>
+            Promise.resolve(storedSyncTime),
+        );
+        saveCollectionLastSyncTime.mockImplementation(
+            (_collection: typeof collection, time: number) => {
+                storedSyncTime = time;
+                return Promise.resolve();
+            },
+        );
 
-        const updated = await pullCollectionFiles([collection], undefined);
+        const firstUpdated = await pullCollectionFiles([collection], undefined);
 
-        expect(updated).toBe(false);
+        expect(firstUpdated).toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(saveCollectionLastSyncTime).not.toHaveBeenCalled();
+        expect(storedSyncTime).toBe(250);
+        expect(storedFiles.map((f) => f.id)).toEqual([1]);
+
+        fetchMock.mockResolvedValue(
+            new Response(
+                JSON.stringify({ diff: [remoteFile(2, 300)], hasMore: false }),
+                { status: 200 },
+            ),
+        );
+
+        const secondUpdated = await pullCollectionFiles(
+            [{ ...collection, updationTime: 300 }],
+            undefined,
+        );
+
+        expect(secondUpdated).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledWith(
+            expect.stringContaining("sinceTime=250"),
+            expect.anything(),
+        );
+        expect(storedFiles.map((f) => f.id)).toEqual([1, 2]);
+        expect(storedSyncTime).toBe(300);
     });
 
     test("pullTrash prunes active files that are newly trashed", async () => {
@@ -186,5 +230,36 @@ describe("sync cursor monotonicity and trash self-healing", () => {
         expect(pruned).toBe(true);
         expect(saveCollectionFiles).toHaveBeenCalledWith([activeFiles[1]]);
         expect(onSetCollectionFiles).toHaveBeenCalledWith([activeFiles[1]]);
+    });
+
+    test("pullTrash does not advance trash cursor when pruning active files fails", async () => {
+        savedCollectionFiles.mockResolvedValue([makeFile(1), makeFile(2)]);
+        saveCollectionFiles.mockRejectedValueOnce(new Error("storage failed"));
+        fetchMock.mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    diff: [
+                        {
+                            file: remoteFile(1, 250),
+                            isDeleted: false,
+                            isRestored: false,
+                            updatedAt: 250,
+                            deleteBy: 999,
+                        },
+                    ],
+                    hasMore: false,
+                }),
+                { status: 200 },
+            ),
+        );
+
+        await expect(
+            pullTrash(
+                [collection],
+                vi.fn(),
+                vi.fn(() => Promise.resolve()),
+            ),
+        ).rejects.toThrow("storage failed");
+        expect(saveTrashLastUpdatedAt).not.toHaveBeenCalled();
     });
 });
