@@ -139,50 +139,18 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 		}).Error("found cross-app or invalid app memberships while trashing files")
 	}
 	updationTime := time.Microseconds()
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT collection_id FROM 
+	cIDs, err := queryInt64s(ctx, tx, `SELECT DISTINCT collection_id FROM 
 			collection_files WHERE file_id = ANY($1) AND is_deleted = $2`, pq.Array(fileIDs), false)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	cIDs := make([]int64, 0)
-	for rows.Next() {
-		var cID int64
-		if err := rows.Scan(&cID); err != nil {
-			_ = rows.Close()
-			return stacktrace.Propagate(err, "")
-		}
-		cIDs = append(cIDs, cID)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return stacktrace.Propagate(err, "")
-	}
-	if err := rows.Close(); err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	updateRows, err := tx.QueryContext(ctx, `UPDATE collection_files 
+	updatedFiles, err := queryCollectionFileKeys(ctx, tx, `UPDATE collection_files 
 			SET is_deleted = $1, updation_time = $2,
 				moderation_status = CASE WHEN moderation_status = $4 THEN $5::collection_file_moderation ELSE moderation_status END
 			WHERE file_id = ANY($3)
 			RETURNING collection_id, file_id`,
 		true, updationTime, pq.Array(fileIDs), ente.ModerationPending, pendingStatus)
 	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
-	updatedFiles := make([]collectionFileKey, 0)
-	for updateRows.Next() {
-		var cID, fID int64
-		if err := updateRows.Scan(&cID, &fID); err != nil {
-			_ = updateRows.Close()
-			return stacktrace.Propagate(err, "")
-		}
-		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: cID, fileID: fID})
-	}
-	if err := updateRows.Err(); err != nil {
-		_ = updateRows.Close()
-		return stacktrace.Propagate(err, "")
-	}
-	if err := updateRows.Close(); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, updatedFiles, updationTime); err != nil {
@@ -244,7 +212,6 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	cIDs := make([]int64, 0)
 	updatedFiles := make([]collectionFileKey, 0)
 	removedOwnedMembership := false
 	for rows.Next() {
@@ -254,7 +221,6 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 			_ = rows.Close()
 			return stacktrace.Propagate(err, "")
 		}
-		cIDs = append(cIDs, cID)
 		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: cID, fileID: fID})
 		removedOwnedMembership = removedOwnedMembership || owned
 	}
@@ -265,7 +231,7 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err := rows.Close(); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, updatedFiles, updationTime); err != nil {
+	if _, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if photosFileDelta != 0 || lockerFileDelta != 0 {

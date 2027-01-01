@@ -52,27 +52,12 @@ func (r *CollectionActionsRepository) RemoveFiles(ctx context.Context, collectio
 	now := time.Microseconds()
 	var ownerUpdated []int64
 	if len(ownerFiles) > 0 {
-		rows, err := tx.QueryContext(ctx, `UPDATE collection_files
+		ownerUpdated, err = queryInt64s(ctx, tx, `UPDATE collection_files
             SET action_user = $1, action = $2, updation_time = $3
             WHERE collection_id = $4 AND file_id = ANY($5)
             RETURNING file_id`, actorUserID, ente.ActionRemove, now, collection.ID, pq.Array(ownerFiles))
 		if err != nil {
 			return stacktrace.Propagate(err, "failed to set remove action for owner's files")
-		}
-		for rows.Next() {
-			var fID int64
-			if err := rows.Scan(&fID); err != nil {
-				_ = rows.Close()
-				return stacktrace.Propagate(err, "failed to scan updated owner file id")
-			}
-			ownerUpdated = append(ownerUpdated, fID)
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return stacktrace.Propagate(err, "failed to iterate updated owner file ids")
-		}
-		if err := rows.Close(); err != nil {
-			return stacktrace.Propagate(err, "failed to close updated owner file rows")
 		}
 		if err := createCollectionActions(ctx, tx, ownerID, actorUserID, collection.ID, app, ownerFiles, ente.ActionRemove); err != nil {
 			return stacktrace.Propagate(err, "failed to create collection action REMOVE")
