@@ -95,36 +95,15 @@ internal object GlideBudget {
     }
 }
 
-internal object LookAhead {
-    private const val ScreensAhead = 3
+private const val ScreensAhead = 3
 
-    fun direction(
-        previousIndex: Int,
-        previousOffset: Int,
-        currentIndex: Int,
-        currentOffset: Int,
-    ): Int =
-        when {
-            currentIndex > previousIndex -> 1
-            currentIndex < previousIndex -> -1
-            currentOffset > previousOffset -> 1
-            currentOffset < previousOffset -> -1
-            else -> 0
-        }
-
-    fun plan(visibleFirst: Int, visibleLast: Int, total: Int, direction: Int): List<Int> {
-        if (visibleFirst >= total) return emptyList()
-        val last = minOf(visibleLast, total - 1)
-        val count = (last - visibleFirst + 1) * ScreensAhead
-        if (direction < 0) {
-            val start = visibleFirst - 1
-            if (start < 0) return emptyList()
-            val end = maxOf(0, visibleFirst - count)
-            return (start downTo end).toList()
-        }
-        val start = last + 1
-        if (start >= total) return emptyList()
-        val end = minOf(total - 1, last + count)
-        return (start..end).toList()
+internal fun Timeline.preloadWindow(first: Int, last: Int, direction: Int): List<Photo> {
+    if (first >= photos.size) return emptyList()
+    val end = minOf(last + 1, photos.size)
+    val count = (end - first) * ScreensAhead
+    return if (direction < 0) {
+        photos.subList(maxOf(0, first - count), first).asReversed()
+    } else {
+        photos.subList(end, minOf(photos.size, end + count))
     }
 }

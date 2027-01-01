@@ -54,10 +54,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,6 +92,7 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -168,47 +172,30 @@ internal class ActiveMorph(
     val from: GalleryArrangement,
     val target: GalleryArrangement,
     val shift: Float,
-    val fromCenterX: Float,
-    val fromCenterY: Float,
-    val toCenterX: Float,
-    val toCenterY: Float,
+    private val fromCenter: Offset,
+    private val toCenter: Offset,
     val goal: Float,
-    val widthPx: Float,
     val ghostTiles: List<GhostTile>,
     val ghostTop: Float,
     val ghostHeight: Float,
-    val ghostRadiusPx: Float,
-    initialProgress: Float = 0f,
 ) {
     val oldAboveCells: Boolean = goal <= 1f
 
-    var progress by mutableFloatStateOf(initialProgress)
+    var progress by mutableFloatStateOf(0f)
 
     fun blend(): ZoomMorph.Blend = ZoomMorph.blend(goal, progress)
 
-    fun leavingTransform(): MorphTransform =
-        ZoomMorph.leavingTransform(
-            fromX = fromCenterX,
-            fromY = fromCenterY,
-            toX = toCenterX,
-            toY = toCenterY,
-            shift = shift,
-            goal = goal,
-            width = widthPx,
-            progress = progress,
-        )
+    fun leavingTransform() = transform(fromCenter, goal.pow(progress))
 
-    fun arrivingTransform(): MorphTransform =
-        ZoomMorph.arrivingTransform(
-            fromX = fromCenterX,
-            fromY = fromCenterY,
-            toX = toCenterX,
-            toY = toCenterY,
-            shift = shift,
-            goal = goal,
-            width = widthPx,
-            progress = progress,
-        )
+    fun arrivingTransform() = transform(toCenter, goal.pow(progress - 1f))
+
+    private fun transform(origin: Offset, scale: Float): MorphTransform {
+        val middleX = fromCenter.x + (toCenter.x - fromCenter.x) * progress
+        val middleY = fromCenter.y + (toCenter.y - shift - fromCenter.y) * progress
+        val spare = from.widthPx * (1f - scale)
+        val x = (middleX - origin.x * scale).coerceIn(min(spare, 0f), max(spare, 0f))
+        return MorphTransform(scale, x, middleY - origin.y * scale)
+    }
 
     fun titleMiddle(section: Int): Float {
         val early = progress < 0.5f
@@ -470,17 +457,12 @@ internal class PhotoGridState {
                 from = from,
                 target = target,
                 shift = shift,
-                fromCenterX = fromRect.center.x,
-                fromCenterY = fromRect.center.y,
-                toCenterX = toRect.center.x,
-                toCenterY = toRect.center.y,
+                fromCenter = fromRect.center,
+                toCenter = toRect.center,
                 goal = goal,
-                widthPx = from.widthPx,
                 ghostTiles = ghosts,
                 ghostTop = ghostTop,
                 ghostHeight = ghostHeight,
-                ghostRadiusPx = from.radiusPx,
-                initialProgress = 0f,
             )
         strain = 1f
         return true
@@ -791,14 +773,7 @@ internal fun PhotoGrid(
                         lastFirstPhoto = first
                         lastLastPhoto = last
                         lastPlannedDirection = lastDirection
-                        val indices =
-                            LookAhead.plan(
-                                visibleFirst = first,
-                                visibleLast = last,
-                                total = timeline.photos.size,
-                                direction = lastDirection,
-                            )
-                        gallery.preload(indices.map { timeline.photos[it] })
+                        gallery.preload(timeline.preloadWindow(first, last, lastDirection))
                     }
                 }
         }
@@ -1052,7 +1027,7 @@ private fun MorphGhostLayer(
             }
             .drawBehind {
                 drawRect(color = background)
-                val radius = morph.ghostRadiusPx
+                val radius = morph.from.radiusPx
                 val corner = CornerRadius(radius, radius)
                 for (tile in morph.ghostTiles) {
                     if (state.viewing == tile.photo.id) continue
@@ -1069,45 +1044,27 @@ private fun MorphGhostLayer(
                                 cornerRadius = corner,
                             )
                         )
-                        clipPath(clipPath) {
-                            if (bmp == null) {
-                                drawRect(
-                                    color = placeholder,
-                                    topLeft = Offset(tile.left, tile.relTop),
-                                    size = Size(tile.width, tile.height),
-                                )
-                            } else {
-                                drawCropped(
-                                    image = bmp,
-                                    alpha = 1f,
-                                    dstOffset =
-                                        IntOffset(tile.left.roundToInt(), tile.relTop.roundToInt()),
-                                    dstWidth = tile.width,
-                                    dstHeight = tile.height,
-                                )
-                            }
-                        }
+                        clipPath(clipPath) { drawGhost(tile, bmp, placeholder) }
                     } else {
-                        if (bmp == null) {
-                            drawRect(
-                                color = placeholder,
-                                topLeft = Offset(tile.left, tile.relTop),
-                                size = Size(tile.width, tile.height),
-                            )
-                        } else {
-                            drawCropped(
-                                image = bmp,
-                                alpha = 1f,
-                                dstOffset =
-                                    IntOffset(tile.left.roundToInt(), tile.relTop.roundToInt()),
-                                dstWidth = tile.width,
-                                dstHeight = tile.height,
-                            )
-                        }
+                        drawGhost(tile, bmp, placeholder)
                     }
                 }
             }
     )
+}
+
+private fun DrawScope.drawGhost(tile: GhostTile, image: ImageBitmap?, placeholder: Color) {
+    if (image == null) {
+        drawRect(placeholder, Offset(tile.left, tile.relTop), Size(tile.width, tile.height))
+    } else {
+        drawCropped(
+            image = image,
+            alpha = 1f,
+            dstOffset = IntOffset(tile.left.roundToInt(), tile.relTop.roundToInt()),
+            dstWidth = tile.width,
+            dstHeight = tile.height,
+        )
+    }
 }
 
 @Composable

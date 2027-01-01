@@ -246,7 +246,7 @@ internal fun Viewer(gallery: LocalGalleryModel, timeline: Timeline?, grid: Photo
         color = Color.Transparent,
         contentColor = Color.White,
     ) {
-        if (active.isCleared || photo == null) return@Surface
+        if (photo == null) return@Surface
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screenSize = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
             val screenLongEdge = maxOf(constraints.maxWidth, constraints.maxHeight)

@@ -17,13 +17,10 @@ internal fun hasContentChanged(old: Photo, new: Photo): Boolean {
 
 internal data class ViewerState(
     val items: List<Photo>,
-    val index: Int,
-    val isCleared: Boolean,
-    val contentVersion: Int,
-    private val anchor: Photo?,
-    private val anchorId: Long?,
     private val anchorIndex: Int,
+    val contentVersion: Int = 0,
     private val pendingTrashedIds: Set<Long> = emptySet(),
+    private val restoreId: Long? = null,
 ) {
     sealed interface RefreshOutcome {
         data object None : RefreshOutcome
@@ -44,22 +41,15 @@ internal data class ViewerState(
     }
 
     val current: Photo?
-        get() = if (isCleared) null else items.getOrNull(index)
+        get() = items.getOrNull(anchorIndex)
+
+    val index: Int
+        get() = if (items.isEmpty()) -1 else anchorIndex
 
     fun turn(newIndex: Int): Pair<ViewerState, Long?> {
-        if (isCleared || newIndex == index || newIndex !in items.indices) {
-            return this to null
-        }
-        val nextItem = items[newIndex]
-        val next =
-            copy(
-                index = newIndex,
-                contentVersion = contentVersion + 1,
-                anchor = nextItem,
-                anchorId = nextItem.id,
-                anchorIndex = newIndex,
-            )
-        return next to nextItem.id
+        if (newIndex == index || newIndex !in items.indices) return this to null
+        val next = copy(anchorIndex = newIndex, contentVersion = contentVersion + 1)
+        return next to items[newIndex].id
     }
 
     fun refresh(newItems: List<Photo>?, isRefreshing: Boolean): Pair<ViewerState, RefreshOutcome> {
@@ -75,117 +65,58 @@ internal data class ViewerState(
             } else {
                 newItems.filter { it.id !in remainingTrashed }
             }
+        val previous = current
+        val anchorId = previous?.id ?: restoreId
         if (visibleItems.isNullOrEmpty()) {
             val cleared =
                 copy(
                     items = emptyList(),
-                    index = -1,
-                    isCleared = true,
                     contentVersion = contentVersion + 1,
                     pendingTrashedIds = remainingTrashed,
+                    restoreId = anchorId,
                 )
             val outcome = if (isRefreshing) RefreshOutcome.None else RefreshOutcome.Leave
             return cleared to outcome
         }
         val place = anchorId?.let { id -> visibleItems.indexOfFirst { it.id == id } } ?: -1
         if (place >= 0) {
-            val newCurrent = visibleItems[place]
-            val changed = isCleared || anchor == null || hasContentChanged(anchor, newCurrent)
-            val indexChanged = isCleared || place != index
-            val nextVersion = if (changed) contentVersion + 1 else contentVersion
-            val next =
-                ViewerState(
-                    items = visibleItems,
-                    index = place,
-                    isCleared = false,
-                    contentVersion = nextVersion,
-                    anchor = newCurrent,
-                    anchorId = newCurrent.id,
-                    anchorIndex = place,
-                    pendingTrashedIds = remainingTrashed,
-                )
-            return next to RefreshOutcome.Stay(indexChanged = indexChanged)
+            val changed = previous == null || hasContentChanged(previous, visibleItems[place])
+            val version = if (changed) contentVersion + 1 else contentVersion
+            val next = ViewerState(visibleItems, place, version, remainingTrashed)
+            return next to RefreshOutcome.Stay(indexChanged = place != index)
         }
-        if (isRefreshing && isCleared) {
+        if (isRefreshing && previous == null) {
             return copy(pendingTrashedIds = remainingTrashed) to RefreshOutcome.None
         }
-        val nextIndex = anchorIndex.coerceIn(0, visibleItems.lastIndex)
-        val nextItem = visibleItems[nextIndex]
-        val next =
-            ViewerState(
-                items = visibleItems,
-                index = nextIndex,
-                isCleared = false,
-                contentVersion = contentVersion + 1,
-                anchor = nextItem,
-                anchorId = nextItem.id,
-                anchorIndex = nextIndex,
-                pendingTrashedIds = remainingTrashed,
-            )
-        return next to RefreshOutcome.MoveOn(nextId = nextItem.id)
+        val next = afterRemoval(visibleItems, remainingTrashed)
+        return next to RefreshOutcome.MoveOn(visibleItems[next.index].id)
     }
 
     fun finishTrash(deletedId: Long): Pair<ViewerState, TrashOutcome> {
-        if (isCleared) return this to TrashOutcome.Ignore
-        val shown = current ?: return this to TrashOutcome.Ignore
-        if (shown.id != deletedId) return this to TrashOutcome.Ignore
-        val updatedTrashed = pendingTrashedIds + deletedId
+        if (current?.id != deletedId) return this to TrashOutcome.Ignore
+        val trashed = pendingTrashedIds + deletedId
         val remaining = items.filter { it.id != deletedId }
         if (remaining.isEmpty()) {
-            val empty =
-                ViewerState(
-                    items = emptyList(),
-                    index = -1,
-                    isCleared = true,
-                    contentVersion = contentVersion + 1,
-                    anchor = null,
-                    anchorId = null,
-                    anchorIndex = 0,
-                    pendingTrashedIds = updatedTrashed,
-                )
+            val empty = ViewerState(emptyList(), 0, contentVersion + 1, trashed)
             return empty to TrashOutcome.Leave
         }
-        val nextIndex = index.coerceIn(0, remaining.lastIndex)
-        val nextItem = remaining[nextIndex]
-        val next =
-            ViewerState(
-                items = remaining,
-                index = nextIndex,
-                isCleared = false,
-                contentVersion = contentVersion + 1,
-                anchor = nextItem,
-                anchorId = nextItem.id,
-                anchorIndex = nextIndex,
-                pendingTrashedIds = updatedTrashed,
-            )
-        return next to TrashOutcome.MoveOn(nextId = nextItem.id)
+        val next = afterRemoval(remaining, trashed)
+        return next to TrashOutcome.MoveOn(remaining[next.index].id)
     }
+
+    private fun afterRemoval(remaining: List<Photo>, trashed: Set<Long>): ViewerState =
+        ViewerState(
+            items = remaining,
+            anchorIndex = anchorIndex.coerceAtMost(remaining.lastIndex),
+            contentVersion = contentVersion + 1,
+            pendingTrashedIds = trashed,
+        )
 
     companion object {
         fun open(initialItems: List<Photo>, startId: Long): ViewerState {
-            if (initialItems.isEmpty()) {
-                return ViewerState(
-                    items = emptyList(),
-                    index = -1,
-                    isCleared = true,
-                    contentVersion = 0,
-                    anchor = null,
-                    anchorId = startId,
-                    anchorIndex = 0,
-                )
-            }
-            val found = initialItems.indexOfFirst { it.id == startId }
-            val place = if (found >= 0) found else 0
-            val item = initialItems[place]
-            return ViewerState(
-                items = initialItems,
-                index = place,
-                isCleared = false,
-                contentVersion = 0,
-                anchor = item,
-                anchorId = item.id,
-                anchorIndex = place,
-            )
+            if (initialItems.isEmpty()) return ViewerState(emptyList(), 0, restoreId = startId)
+            val index = initialItems.indexOfFirst { it.id == startId }.coerceAtLeast(0)
+            return ViewerState(initialItems, index)
         }
     }
 }

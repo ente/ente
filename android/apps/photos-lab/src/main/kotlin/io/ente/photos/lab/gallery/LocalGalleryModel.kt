@@ -570,14 +570,12 @@ internal class LocalGalleryModel(
         summaries: List<DeviceAlbumSummary>,
     ): Pair<List<Album>, List<Album>> {
         val summaryByKey = summaries.associateBy { it.albumKey }
-        val photoById = HashMap<Long, Photo>(photos.size)
         val albumCounts = LinkedHashMap<String, Int>()
         val albumFirst = LinkedHashMap<String, Photo>()
         val kindCounts = IntArray(MediaKind.entries.size)
         val kindCovers = arrayOfNulls<Photo>(MediaKind.entries.size)
 
         for (photo in photos) {
-            photoById[photo.id] = photo
             val key = photo.albumKey
             if (key != null) {
                 albumCounts[key] = (albumCounts[key] ?: 0) + 1
@@ -608,9 +606,8 @@ internal class LocalGalleryModel(
                     val title =
                         if (rawTitle == MediaStore.VOLUME_EXTERNAL_PRIMARY) Strings.phoneStorage
                         else rawTitle
-                    val cover = summary?.coverSourceId?.let(photoById::get) ?: first
                     (relativePath == CameraFolder) to
-                        Album(TimelineFilter.Album(key), title, count, cover)
+                        Album(TimelineFilter.Album(key), title, count, first)
                 }
                 .sortedWith(
                     compareByDescending<Pair<Boolean, Album>> { it.first }

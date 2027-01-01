@@ -3,8 +3,6 @@ package io.ente.photos.lab.gallery
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 internal data class GridStyle(val columns: Int, val original: Boolean) {
@@ -46,7 +44,7 @@ internal data class GridStyle(val columns: Int, val original: Boolean) {
 internal data class MorphTransform(val scale: Float, val tx: Float, val ty: Float)
 
 internal object ZoomMorph {
-    data class Blend(val cellAlpha: Float, val ghostAlpha: Float, val oldAboveCells: Boolean)
+    data class Blend(val cellAlpha: Float, val ghostAlpha: Float)
 
     fun blend(goal: Float, progress: Float): Blend {
         val clamped = progress.coerceIn(0f, 1f)
@@ -55,10 +53,9 @@ internal object ZoomMorph {
             return Blend(
                 cellAlpha = smoothstep(clamped),
                 ghostAlpha = 1f - smoothstep(tail),
-                oldAboveCells = false,
             )
         }
-        return Blend(cellAlpha = 1f, ghostAlpha = 1f - smoothstep(clamped), oldAboveCells = true)
+        return Blend(cellAlpha = 1f, ghostAlpha = 1f - smoothstep(clamped))
     }
 
     fun progress(scale: Float, goal: Float): Float {
@@ -76,51 +73,6 @@ internal object ZoomMorph {
     }
 
     fun shouldCommit(progress: Float, velocity: Float): Boolean = progress + velocity * 0.15f > 0.5f
-
-    fun leavingTransform(
-        fromX: Float,
-        fromY: Float,
-        toX: Float,
-        toY: Float,
-        shift: Float,
-        goal: Float,
-        width: Float,
-        progress: Float,
-    ): MorphTransform {
-        val middleX = fromX + (toX - fromX) * progress
-        val middleY = fromY + (toY - shift - fromY) * progress
-        val scale = goal.pow(progress)
-        return zoom(scale, fromX, fromY, middleX, middleY, width)
-    }
-
-    fun arrivingTransform(
-        fromX: Float,
-        fromY: Float,
-        toX: Float,
-        toY: Float,
-        shift: Float,
-        goal: Float,
-        width: Float,
-        progress: Float,
-    ): MorphTransform {
-        val middleX = fromX + (toX - fromX) * progress
-        val middleY = fromY + (toY - shift - fromY) * progress
-        val scale = goal.pow(progress - 1f)
-        return zoom(scale, toX, toY, middleX, middleY, width)
-    }
-
-    private fun zoom(
-        scale: Float,
-        pointX: Float,
-        pointY: Float,
-        middleX: Float,
-        middleY: Float,
-        width: Float,
-    ): MorphTransform {
-        val spare = width * (1f - scale)
-        val x = max(min(spare, 0f), min(middleX - pointX * scale, max(spare, 0f)))
-        return MorphTransform(scale = scale, tx = x, ty = middleY - pointY * scale)
-    }
 
     private fun smoothstep(value: Float): Float = value * value * (3f - 2f * value)
 }
