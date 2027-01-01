@@ -285,20 +285,32 @@ func (repo *FileRepository) Update(file ente.File, fileSize int64, thumbnailSize
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	defer updatedRows.Close()
 	updatedCIDs := make([]int64, 0)
 	for updatedRows.Next() {
 		var cID int64
 		err := updatedRows.Scan(&cID)
 		if err != nil {
+			_ = updatedRows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		updatedCIDs = append(updatedCIDs, cID)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-			WHERE collection_id = ANY($2)`, file.UpdationTime, pq.Array(updatedCIDs))
+	if err := updatedRows.Err(); err != nil {
+		_ = updatedRows.Close()
+		return stacktrace.Propagate(err, "")
+	}
+	if err := updatedRows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	maxCommitted, err := advanceCollectionsUpdationTime(ctx, tx, updatedCIDs, []int64{file.ID}, file.UpdationTime)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
+	}
+	if maxCommitted != file.UpdationTime {
+		if _, err := tx.ExecContext(ctx, `UPDATE files SET updation_time = $1 WHERE file_id = $2`,
+			maxCommitted, file.ID); err != nil {
+			return stacktrace.Propagate(err, "")
+		}
 	}
 	_, err = tx.ExecContext(ctx, `DELETE FROM object_copies WHERE object_key = ANY($1)`,
 		pq.Array(oldObjects))
@@ -430,19 +442,24 @@ func (repo *FileRepository) UpdateMagicAttributes(
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	defer updatedRows.Close()
 	updatedCIDs := make([]int64, 0)
 	for updatedRows.Next() {
 		var cID int64
 		err := updatedRows.Scan(&cID)
 		if err != nil {
+			_ = updatedRows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		updatedCIDs = append(updatedCIDs, cID)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-			WHERE collection_id = ANY($2)`, updationTime, pq.Array(updatedCIDs))
-	if err != nil {
+	if err := updatedRows.Err(); err != nil {
+		_ = updatedRows.Close()
+		return stacktrace.Propagate(err, "")
+	}
+	if err := updatedRows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, updatedCIDs, fileIDs, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	return tx.Commit()
@@ -469,19 +486,24 @@ func (repo *FileRepository) UpdateThumbnail(ctx context.Context, fileID int64, u
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	defer updatedRows.Close()
 	updatedCIDs := make([]int64, 0)
 	for updatedRows.Next() {
 		var cID int64
 		err := updatedRows.Scan(&cID)
 		if err != nil {
+			_ = updatedRows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		updatedCIDs = append(updatedCIDs, cID)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-			WHERE collection_id = ANY($2)`, updationTime, pq.Array(updatedCIDs))
-	if err != nil {
+	if err := updatedRows.Err(); err != nil {
+		_ = updatedRows.Close()
+		return stacktrace.Propagate(err, "")
+	}
+	if err := updatedRows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, updatedCIDs, []int64{fileID}, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if oldThumbnailObject != nil {

@@ -144,14 +144,21 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	defer rows.Close()
 	cIDs := make([]int64, 0)
 	for rows.Next() {
 		var cID int64
 		if err := rows.Scan(&cID); err != nil {
+			_ = rows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		cIDs = append(cIDs, cID)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return stacktrace.Propagate(err, "")
+	}
+	if err := rows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE collection_files 
 			SET is_deleted = $1, updation_time = $2,
@@ -161,9 +168,7 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-			WHERE collection_id = ANY ($2)`, updationTime, pq.Array(cIDs))
-	if err != nil {
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, fileIDs, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	err = t.InsertItems(ctx, tx, userID, trash.TrashItems)
@@ -222,24 +227,26 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	defer rows.Close()
 	cIDs := make([]int64, 0)
 	removedOwnedMembership := false
 	for rows.Next() {
 		var cID int64
 		var owned bool
 		if err := rows.Scan(&cID, &owned); err != nil {
+			_ = rows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		cIDs = append(cIDs, cID)
 		removedOwnedMembership = removedOwnedMembership || owned
 	}
 	if err := rows.Err(); err != nil {
+		_ = rows.Close()
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-		WHERE collection_id = ANY ($2)`, updationTime, pq.Array(cIDs))
-	if err != nil {
+	if err := rows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, fileIDs, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if photosFileDelta != 0 || lockerFileDelta != 0 {

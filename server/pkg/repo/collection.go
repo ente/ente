@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ente/museum/pkg/repo/public"
+	"slices"
 	"strconv"
 	t "time"
 
@@ -1128,6 +1129,72 @@ func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collect
 	return stacktrace.Propagate(tx.Commit(), "")
 }
 
+func advanceCollectionsUpdationTime(
+	ctx context.Context,
+	tx *sql.Tx,
+	collectionIDs []int64,
+	fileIDs []int64,
+	candidateTime int64,
+) (int64, error) {
+	if len(collectionIDs) == 0 {
+		return candidateTime, nil
+	}
+	uniqueIDs := slices.Clone(collectionIDs)
+	slices.Sort(uniqueIDs)
+	uniqueIDs = slices.Compact(uniqueIDs)
+	// Lock collections in ascending ID order so concurrent writers cannot deadlock
+	// or backdate collections.updation_time.
+	rows, err := tx.QueryContext(ctx, `WITH locked AS (
+			SELECT collection_id
+			FROM collections
+			WHERE collection_id = ANY($1)
+			ORDER BY collection_id
+			FOR UPDATE
+		)
+		UPDATE collections c
+		SET updation_time = GREATEST(c.updation_time + 1, $2)
+		FROM locked
+		WHERE c.collection_id = locked.collection_id
+		RETURNING c.collection_id, c.updation_time`, pq.Array(uniqueIDs), candidateTime)
+	if err != nil {
+		return 0, stacktrace.Propagate(err, "failed to advance collections updation_time")
+	}
+	maxCommitted := candidateTime
+	var bumpedCIDs []int64
+	var bumpedTimes []int64
+	for rows.Next() {
+		var cID, committedTime int64
+		if err := rows.Scan(&cID, &committedTime); err != nil {
+			_ = rows.Close()
+			return 0, stacktrace.Propagate(err, "failed to scan collection updation_time")
+		}
+		if committedTime > maxCommitted {
+			maxCommitted = committedTime
+		}
+		if committedTime != candidateTime {
+			bumpedCIDs = append(bumpedCIDs, cID)
+			bumpedTimes = append(bumpedTimes, committedTime)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, stacktrace.Propagate(err, "failed to iterate collection updation_time rows")
+	}
+	if err := rows.Close(); err != nil {
+		return 0, stacktrace.Propagate(err, "failed to close collection updation_time rows")
+	}
+	if len(fileIDs) > 0 && len(bumpedCIDs) > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE collection_files cf
+			SET updation_time = input.updation_time
+			FROM unnest($1::bigint[], $2::bigint[]) AS input(collection_id, updation_time)
+			WHERE cf.collection_id = input.collection_id AND cf.file_id = ANY($3)`,
+			pq.Array(bumpedCIDs), pq.Array(bumpedTimes), pq.Array(fileIDs)); err != nil {
+			return 0, stacktrace.Propagate(err, "failed to reconcile collection_files updation_time")
+		}
+	}
+	return maxCommitted, nil
+}
+
 func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, updationTime int64) error {
 	if len(fileIDs) > 0 {
 		_, err := tx.ExecContext(ctx, `UPDATE collection_files
@@ -1137,7 +1204,7 @@ func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, 
 			return stacktrace.Propagate(err, "")
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, updationTime, collectionID)
+	_, err := advanceCollectionsUpdationTime(ctx, tx, []int64{collectionID}, fileIDs, updationTime)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -1193,9 +1260,7 @@ func (repo *CollectionRepository) MoveFiles(ctx context.Context,
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-		 WHERE (collection_id = $2 or collection_id = $3 )`, updationTime, toCollectionID, fromCollectionID)
-	if err != nil {
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, []int64{toCollectionID, fromCollectionID}, fileIDs, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if filesBecomingActive != 0 {
