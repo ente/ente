@@ -1,5 +1,6 @@
 import 'dart:async';
 import "dart:convert";
+import 'dart:io';
 import "dart:math";
 
 import "package:ente_crypto/ente_crypto.dart";
@@ -129,14 +130,16 @@ class TrashSyncService {
     );
     final ignoredFromStale = <IgnoredFile>[];
     for (final file in staleFiles) {
-      if ((file.localID?.isNotEmpty ?? false) &&
+      final hasLocalID = file.localID?.isNotEmpty ?? false;
+      final hasAndroidKey =
           (file.title?.isNotEmpty ?? false) &&
-          (file.deviceFolder?.isNotEmpty ?? false)) {
+          (file.deviceFolder?.isNotEmpty ?? false);
+      if (hasLocalID && (!Platform.isAndroid || hasAndroidKey)) {
         ignoredFromStale.add(
           IgnoredFile(
             file.localID,
-            file.title,
-            file.deviceFolder,
+            file.title ?? '',
+            file.deviceFolder ?? '',
             kIgnoreReasonTrash,
           ),
         );
