@@ -144,39 +144,48 @@ fn skipped_xmp_values_do_not_consume_retention_budgets() {
 }
 
 #[test]
-fn oversized_xmp_image_and_depth_data_leave_other_properties_readable() {
+fn only_oversized_xmp_image_and_depth_data_are_skipped() {
     let limits = Limits {
         value_bytes: 64,
         ..Limits::default()
     };
+    let image = "http://ns.google.com/photos/1.0/image/";
+    let depth = "http://ns.google.com/photos/1.0/depthmap/";
+    let chunk = "A".repeat(limits.value_bytes);
+    let data = format!("AAAA{chunk}");
     let packet = xmp(&format!(
-        r#"<r:Description xmlns:i="http://ns.google.com/photos/1.0/image/"
-            xmlns:g="http://ns.google.com/photos/1.0/depthmap/"
-            i:Data="{data}" g:Mime="image/png">
-            <g:Data>AAAA<![CDATA[{data}]]></g:Data>
+        r#"<r:Description xmlns:i="{image}" xmlns:g="{depth}" i:Data="{data}" g:Mime="image/png">
+            <g:Data>AAAA<![CDATA[{chunk}]]></g:Data>
             <g:Format>RangeInverse</g:Format>
             <d:description>Kept</d:description>
-        </r:Description>"#,
-        data = "AAAA".repeat(17)
+        </r:Description>"#
     ));
+    let complete = read(packet.as_bytes(), Mode::Details);
+    for namespace in [image, depth] {
+        assert_eq!(complete.property(namespace, "Data"), Some(data.as_str()));
+    }
     let structured = ente_exif::read_structured(&mut Cursor::new(&packet), limits).unwrap();
     let metadata = &structured.metadata;
     assert_eq!(metadata.xmp_description(None), Some("Kept"));
-    assert_eq!(
-        metadata.property("http://ns.google.com/photos/1.0/depthmap/", "Format"),
-        Some("RangeInverse")
-    );
+    assert_eq!(metadata.property(depth, "Format"), Some("RangeInverse"));
     assert!(metadata.xmp.iter().all(|p| p.name != "Data"));
     assert_eq!(structured.xmp.parents.len(), metadata.xmp.len());
     assert_eq!(
         metadata,
         &ente_exif::read(&mut Cursor::new(&packet), Mode::Details, limits).unwrap()
     );
-    let ordinary = xmp(&format!(r#"<r:Description d:Data="{}"/>"#, "a".repeat(65)));
-    assert!(matches!(
-        ente_exif::read(&mut Cursor::new(ordinary), Mode::Details, limits),
-        Err(Error::Limit("XML attribute"))
-    ));
+    for (body, limit) in [
+        (
+            format!(r#"<r:Description d:Data="{data}"/>"#),
+            "XML attribute",
+        ),
+        (format!("<d:Data>{data}</d:Data>"), "XML text"),
+    ] {
+        assert!(matches!(
+            ente_exif::read(&mut Cursor::new(xmp(&body)), Mode::Details, limits),
+            Err(Error::Limit(actual)) if actual == limit
+        ));
+    }
 }
 
 #[test]
