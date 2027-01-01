@@ -851,15 +851,17 @@ func (repo *CollectionRepository) UnShareContext(
 		return "", stacktrace.Propagate(err, "")
 	}
 
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files
+	removedIDs, err := queryInt64s(ctx, tx, `UPDATE collection_files
 		SET is_deleted = TRUE, updation_time = $1
-		WHERE collection_id = $2 AND f_owner_id = $3 AND is_deleted = FALSE`,
+		WHERE collection_id = $2 AND f_owner_id = $3 AND is_deleted = FALSE
+		RETURNING file_id`,
 		updationTime, collectionID, toUserID)
 	if err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-		WHERE collection_id = $2`, updationTime, collectionID); err != nil {
+	if _, err := advanceCollectionsUpdationTime(
+		ctx, tx, []int64{collectionID}, collectionFileKeys(collectionID, removedIDs), updationTime,
+	); err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
 	if err := tx.Commit(); err != nil {
