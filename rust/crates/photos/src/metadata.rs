@@ -1,8 +1,8 @@
 use std::{fs::File, path::Path};
 
 use ente_exif::{
-    CaptureDateTime, DateTimeKind, DateTimePrecision, DateTimeSource, Dimensions, Error, Limits,
-    Location, Metadata, Mode, VideoRange,
+    CaptureDateTime, DateTimePrecision, Dimensions, Error, Limits, Location, Metadata, Mode,
+    VideoRange, photo,
 };
 
 #[derive(Debug)]
@@ -40,24 +40,26 @@ pub fn read_photo_metadata(path: impl AsRef<Path>) -> Result<PhotoMetadata, Erro
 
 fn capture_time(metadata: &Metadata) -> Option<CaptureDateTime> {
     let mut minute = None;
-    let precise = metadata.capture_date_time_with(|date| {
-        if date.timestamp_micros == Some(0)
-            || (date.offset_time.is_none() && date.date_time == "1970-01-01T00:00:00")
-            || date.date_time == "4501-01-01T00:00:00"
-        {
-            return false;
+    for date in photo::creation_times(metadata) {
+        if is_placeholder(&date) {
+            continue;
         }
-        let is_edit = matches!(
-            date.source,
-            DateTimeSource::Exif(DateTimeKind::Modified)
-                | DateTimeSource::Xmp(_, "MetadataDate" | "DateTime" | "ModifyDate")
-        );
-        if !is_edit && date.precision == DateTimePrecision::Minute && minute.is_none() {
-            minute = Some(date.clone());
+        match date.precision {
+            DateTimePrecision::Second => return Some(date),
+            DateTimePrecision::Minute if minute.is_none() => minute = Some(date),
+            _ => {}
         }
-        date.precision == DateTimePrecision::Second && (!is_edit || minute.is_none())
-    });
-    precise.or(minute)
+    }
+    minute.or_else(|| {
+        photo::edit_times(metadata)
+            .find(|date| date.precision == DateTimePrecision::Second && !is_placeholder(date))
+    })
+}
+
+fn is_placeholder(date: &CaptureDateTime) -> bool {
+    date.timestamp_micros == Some(0)
+        || (date.offset_time.is_none() && date.date_time == "1970-01-01T00:00:00")
+        || date.date_time == "4501-01-01T00:00:00"
 }
 
 #[cfg(not(target_arch = "wasm32"))]

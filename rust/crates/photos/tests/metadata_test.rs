@@ -138,6 +138,17 @@ fn minute_precision_capture_times_take_precedence_over_edits() -> TestResult {
 }
 
 #[test]
+fn edit_times_require_seconds_as_a_capture_fallback() -> TestResult {
+    for field in ["xmp:MetadataDate", "tiff:DateTime", "xmp:ModifyDate"] {
+        let minute = read(&format!(r#"{field}="2024-06-15T12:30Z""#))?;
+        assert!(minute.capture_date_time.is_none(), "{field}");
+        let second = read(&format!(r#"{field}="2024-06-15T12:30:01Z""#))?;
+        assert!(second.capture_date_time.is_some(), "{field}");
+    }
+    Ok(())
+}
+
+#[test]
 fn reads_panorama_and_motion_video() -> TestResult {
     let plain = read("")?;
     assert!(!plain.is_panorama);
