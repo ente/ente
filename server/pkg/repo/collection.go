@@ -1123,17 +1123,22 @@ func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collect
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
-	if err := removeCollectionFiles(context, tx, collectionID, fileIDs, time.Microseconds()); err != nil {
+	if err := removeCollectionFiles(context, tx, collectionID, fileIDs, nil, time.Microseconds()); err != nil {
 		return err
 	}
 	return stacktrace.Propagate(tx.Commit(), "")
+}
+
+type collectionFileKey struct {
+	collectionID int64
+	fileID       int64
 }
 
 func advanceCollectionsUpdationTime(
 	ctx context.Context,
 	tx *sql.Tx,
 	collectionIDs []int64,
-	fileIDs []int64,
+	updatedFiles []collectionFileKey,
 	candidateTime int64,
 ) (int64, error) {
 	if len(collectionIDs) == 0 {
@@ -1143,13 +1148,14 @@ func advanceCollectionsUpdationTime(
 	slices.Sort(uniqueIDs)
 	uniqueIDs = slices.Compact(uniqueIDs)
 	// Lock collections in ascending ID order so concurrent writers cannot deadlock
-	// or backdate collections.updation_time.
+	// or backdate collections.updation_time. FOR NO KEY UPDATE avoids conflicting
+	// with foreign-key KEY SHARE locks held by concurrent collection_files inserts.
 	rows, err := tx.QueryContext(ctx, `WITH locked AS (
 			SELECT collection_id
 			FROM collections
 			WHERE collection_id = ANY($1)
 			ORDER BY collection_id
-			FOR UPDATE
+			FOR NO KEY UPDATE
 		)
 		UPDATE collections c
 		SET updation_time = GREATEST(c.updation_time + 1, $2)
@@ -1160,8 +1166,7 @@ func advanceCollectionsUpdationTime(
 		return 0, stacktrace.Propagate(err, "failed to advance collections updation_time")
 	}
 	maxCommitted := candidateTime
-	var bumpedCIDs []int64
-	var bumpedTimes []int64
+	bumpedTimes := make(map[int64]int64)
 	for rows.Next() {
 		var cID, committedTime int64
 		if err := rows.Scan(&cID, &committedTime); err != nil {
@@ -1172,8 +1177,7 @@ func advanceCollectionsUpdationTime(
 			maxCommitted = committedTime
 		}
 		if committedTime != candidateTime {
-			bumpedCIDs = append(bumpedCIDs, cID)
-			bumpedTimes = append(bumpedTimes, committedTime)
+			bumpedTimes[cID] = committedTime
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -1183,28 +1187,65 @@ func advanceCollectionsUpdationTime(
 	if err := rows.Close(); err != nil {
 		return 0, stacktrace.Propagate(err, "failed to close collection updation_time rows")
 	}
-	if len(fileIDs) > 0 && len(bumpedCIDs) > 0 {
-		if _, err := tx.ExecContext(ctx, `UPDATE collection_files cf
-			SET updation_time = input.updation_time
-			FROM unnest($1::bigint[], $2::bigint[]) AS input(collection_id, updation_time)
-			WHERE cf.collection_id = input.collection_id AND cf.file_id = ANY($3)`,
-			pq.Array(bumpedCIDs), pq.Array(bumpedTimes), pq.Array(fileIDs)); err != nil {
-			return 0, stacktrace.Propagate(err, "failed to reconcile collection_files updation_time")
+	if len(updatedFiles) > 0 && len(bumpedTimes) > 0 {
+		seen := make(map[collectionFileKey]struct{}, len(updatedFiles))
+		var pairCIDs, pairFIDs, pairTimes []int64
+		for _, pair := range updatedFiles {
+			committedTime, ok := bumpedTimes[pair.collectionID]
+			if !ok {
+				continue
+			}
+			if _, dup := seen[pair]; dup {
+				continue
+			}
+			seen[pair] = struct{}{}
+			pairCIDs = append(pairCIDs, pair.collectionID)
+			pairFIDs = append(pairFIDs, pair.fileID)
+			pairTimes = append(pairTimes, committedTime)
+		}
+		if len(pairCIDs) > 0 {
+			if _, err := tx.ExecContext(ctx, `UPDATE collection_files cf
+				SET updation_time = input.updation_time
+				FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS input(collection_id, file_id, updation_time)
+				WHERE cf.collection_id = input.collection_id AND cf.file_id = input.file_id`,
+				pq.Array(pairCIDs), pq.Array(pairFIDs), pq.Array(pairTimes)); err != nil {
+				return 0, stacktrace.Propagate(err, "failed to reconcile collection_files updation_time")
+			}
 		}
 	}
 	return maxCommitted, nil
 }
 
-func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, updationTime int64) error {
+func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, extraUpdatedFileIDs []int64, updationTime int64) error {
+	updatedFiles := make([]collectionFileKey, 0, len(fileIDs)+len(extraUpdatedFileIDs))
+	for _, fID := range extraUpdatedFileIDs {
+		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: collectionID, fileID: fID})
+	}
 	if len(fileIDs) > 0 {
-		_, err := tx.ExecContext(ctx, `UPDATE collection_files
-            SET is_deleted = true, updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)`,
+		rows, err := tx.QueryContext(ctx, `UPDATE collection_files
+            SET is_deleted = true, updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)
+            RETURNING file_id`,
 			updationTime, collectionID, pq.Array(fileIDs))
 		if err != nil {
 			return stacktrace.Propagate(err, "")
 		}
+		for rows.Next() {
+			var fID int64
+			if err := rows.Scan(&fID); err != nil {
+				_ = rows.Close()
+				return stacktrace.Propagate(err, "")
+			}
+			updatedFiles = append(updatedFiles, collectionFileKey{collectionID: collectionID, fileID: fID})
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return stacktrace.Propagate(err, "")
+		}
+		if err := rows.Close(); err != nil {
+			return stacktrace.Propagate(err, "")
+		}
 	}
-	_, err := advanceCollectionsUpdationTime(ctx, tx, []int64{collectionID}, fileIDs, updationTime)
+	_, err := advanceCollectionsUpdationTime(ctx, tx, []int64{collectionID}, updatedFiles, updationTime)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -1254,13 +1295,33 @@ func (repo *CollectionRepository) MoveFiles(ctx context.Context,
 	if err := upsertCollectionFiles(ctx, tx, toCollectionID, collectionOwner, fileItems, fileOwner, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files 
-		SET is_deleted = $1, updation_time = $2 WHERE collection_id = $3 AND file_id = ANY($4)`,
+	updatedFiles := make([]collectionFileKey, 0, len(fileIDs)*2)
+	for _, fID := range fileIDs {
+		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: toCollectionID, fileID: fID})
+	}
+	rows, err := tx.QueryContext(ctx, `UPDATE collection_files 
+		SET is_deleted = $1, updation_time = $2 WHERE collection_id = $3 AND file_id = ANY($4)
+		RETURNING file_id`,
 		true, updationTime, fromCollectionID, pq.Array(fileIDs))
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if _, err := advanceCollectionsUpdationTime(ctx, tx, []int64{toCollectionID, fromCollectionID}, fileIDs, updationTime); err != nil {
+	for rows.Next() {
+		var fID int64
+		if err := rows.Scan(&fID); err != nil {
+			_ = rows.Close()
+			return stacktrace.Propagate(err, "")
+		}
+		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: fromCollectionID, fileID: fID})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return stacktrace.Propagate(err, "")
+	}
+	if err := rows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, []int64{toCollectionID, fromCollectionID}, updatedFiles, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if filesBecomingActive != 0 {

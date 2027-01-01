@@ -80,7 +80,8 @@ func TestUpdateFileReplicaLocations(t *testing.T) {
 				thumbnailLocations = fileLocations
 			}
 
-			require.NoError(t, repository.Update(file, file.Info.FileSize, file.Info.ThumbnailSize, usageDiff, oldObjects, stagedObjects, ente.Photos, FileObjectBuckets{File: "b2-eu-cen", Thumbnail: "b2-eu-cen"}))
+			committedAt, err := repository.Update(file, file.Info.FileSize, file.Info.ThumbnailSize, usageDiff, oldObjects, stagedObjects, ente.Photos, FileObjectBuckets{File: "b2-eu-cen", Thumbnail: "b2-eu-cen"})
+			require.NoError(t, err)
 			for _, object := range []struct {
 				kind      ente.ObjectType
 				key       string
@@ -111,7 +112,8 @@ func TestUpdateFileReplicaLocations(t *testing.T) {
 			require.Equal(t, file.Info, storedFile.Info)
 			var updatedAt int64
 			require.NoError(t, db.QueryRow(`SELECT updation_time FROM collection_files WHERE collection_id = $1 AND file_id = $2`, collectionID, fileID).Scan(&updatedAt))
-			require.Equal(t, file.UpdationTime, updatedAt)
+			require.Equal(t, file.UpdationTime, committedAt)
+			require.Equal(t, committedAt, updatedAt)
 		})
 	}
 }

@@ -160,15 +160,32 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 	if err := rows.Close(); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files 
+	updateRows, err := tx.QueryContext(ctx, `UPDATE collection_files 
 			SET is_deleted = $1, updation_time = $2,
 				moderation_status = CASE WHEN moderation_status = $4 THEN $5::collection_file_moderation ELSE moderation_status END
-			WHERE file_id = ANY($3)`,
+			WHERE file_id = ANY($3)
+			RETURNING collection_id, file_id`,
 		true, updationTime, pq.Array(fileIDs), ente.ModerationPending, pendingStatus)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, fileIDs, updationTime); err != nil {
+	updatedFiles := make([]collectionFileKey, 0)
+	for updateRows.Next() {
+		var cID, fID int64
+		if err := updateRows.Scan(&cID, &fID); err != nil {
+			_ = updateRows.Close()
+			return stacktrace.Propagate(err, "")
+		}
+		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: cID, fileID: fID})
+	}
+	if err := updateRows.Err(); err != nil {
+		_ = updateRows.Close()
+		return stacktrace.Propagate(err, "")
+	}
+	if err := updateRows.Close(); err != nil {
+		return stacktrace.Propagate(err, "")
+	}
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, updatedFiles, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	err = t.InsertItems(ctx, tx, userID, trash.TrashItems)
@@ -223,20 +240,22 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 		FROM collections AS c
 		WHERE cf.file_id = ANY($1) AND cf.is_deleted = FALSE
 			AND c.collection_id = cf.collection_id
-		RETURNING cf.collection_id, c.owner_id = $3`, pq.Array(fileIDs), updationTime, userID, ente.ModerationPending, ente.ModerationRejected)
+		RETURNING cf.collection_id, cf.file_id, c.owner_id = $3`, pq.Array(fileIDs), updationTime, userID, ente.ModerationPending, ente.ModerationRejected)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	cIDs := make([]int64, 0)
+	updatedFiles := make([]collectionFileKey, 0)
 	removedOwnedMembership := false
 	for rows.Next() {
-		var cID int64
+		var cID, fID int64
 		var owned bool
-		if err := rows.Scan(&cID, &owned); err != nil {
+		if err := rows.Scan(&cID, &fID, &owned); err != nil {
 			_ = rows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		cIDs = append(cIDs, cID)
+		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: cID, fileID: fID})
 		removedOwnedMembership = removedOwnedMembership || owned
 	}
 	if err := rows.Err(); err != nil {
@@ -246,7 +265,7 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err := rows.Close(); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, fileIDs, updationTime); err != nil {
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, updatedFiles, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if photosFileDelta != 0 || lockerFileDelta != 0 {

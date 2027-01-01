@@ -364,7 +364,7 @@ func (c *FileController) Update(ctx context.Context, userID int64, file ente.Fil
 			ThumbnailSize: thumbnailSize,
 		}
 	}
-	err = c.FileRepo.Update(file, fileSize, thumbnailSize, diff, oldObjects, stagedObjects, app,
+	updationTime, err := c.FileRepo.Update(file, fileSize, thumbnailSize, diff, oldObjects, stagedObjects, app,
 		repo.FileObjectBuckets{File: fileObject.bucket, Thumbnail: thumbnailObject.bucket})
 	if err != nil {
 		return response, stacktrace.Propagate(err, "")
@@ -376,7 +376,7 @@ func (c *FileController) Update(ctx context.Context, userID int64, file ente.Fil
 		c.S3Config.RecordUploadProgress(thumbnailObject.bucket)
 	}
 	response.ID = file.ID
-	response.UpdationTime = file.UpdationTime
+	response.UpdationTime = updationTime
 	return response, nil
 }
 
