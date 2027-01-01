@@ -319,7 +319,10 @@ class RemoteSyncService {
       );
       // Collection metadata can advance remote time without a file diff.
       final remoteUpdateTime = idsToRemoteUpdationTimeMap[cid];
-      await _collectionsService.setCollectionSyncTime(cid, remoteUpdateTime);
+      final currentSyncTime = _collectionsService.getCollectionSyncTime(cid);
+      if (remoteUpdateTime != null && remoteUpdateTime > currentSyncTime) {
+        await _collectionsService.setCollectionSyncTime(cid, remoteUpdateTime);
+      }
     }
     _logger.info("All updated collections synced");
     Bus.instance.fire(DiffSyncCompleteEvent());
@@ -381,7 +384,8 @@ class RemoteSyncService {
       );
     }
 
-    if (diff.latestUpdatedAtTime > 0) {
+    if (diff.latestUpdatedAtTime >
+        _collectionsService.getCollectionSyncTime(collectionID)) {
       await _collectionsService.setCollectionSyncTime(
         collectionID,
         diff.latestUpdatedAtTime,

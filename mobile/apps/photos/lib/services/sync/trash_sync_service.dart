@@ -10,7 +10,9 @@ import 'package:photos/core/event_bus.dart';
 import "package:photos/db/files_db.dart";
 import 'package:photos/db/trash_db.dart';
 import 'package:photos/events/collection_updated_event.dart';
+import 'package:photos/events/files_updated_event.dart';
 import 'package:photos/events/force_reload_trash_page_event.dart';
+import 'package:photos/events/local_photos_updated_event.dart';
 import 'package:photos/events/trash_updated_event.dart';
 import 'package:photos/gateways/trash/models/trash_item_request.dart';
 import "package:photos/gateways/trash/trash_gateway.dart";
@@ -63,8 +65,9 @@ class TrashSyncService {
     }
 
     await _updateIgnoredFiles(diff);
+    await _removeTrashedFilesFromActiveDB(diff);
 
-    if (diff.lastSyncedTimeStamp != 0) {
+    if (diff.lastSyncedTimeStamp > lastSyncTime) {
       await _setSyncTime(diff.lastSyncedTimeStamp);
     }
     if (isLocalTrashUpdated) {
@@ -95,6 +98,59 @@ class TrashSyncService {
       _logger.info('updating ${ignoredFiles.length} ignored files ');
       await IgnoredFilesService.instance.cacheAndInsert(ignoredFiles);
     }
+  }
+
+  // Self-heal stale active rows if a collection delete tombstone was missed.
+  Future<void> _removeTrashedFilesFromActiveDB(TrashDiff diff) async {
+    final restoredIDs = diff.restoredFiles
+        .map((e) => e.uploadedFileID)
+        .nonNulls
+        .toSet();
+    final trashedUploadIDs = diff.trashedFiles
+        .map((f) => f.uploadedFileID)
+        .nonNulls
+        .where((id) => !restoredIDs.contains(id))
+        .toSet()
+        .toList();
+    if (trashedUploadIDs.isEmpty) {
+      return;
+    }
+    final staleFiles = await FilesDB.instance.getFilesFromIDs(trashedUploadIDs);
+    if (staleFiles.isEmpty) {
+      return;
+    }
+    final staleUploadIDs = staleFiles
+        .map((f) => f.uploadedFileID!)
+        .toSet()
+        .toList();
+    _logger.warning(
+      "Pruning ${staleUploadIDs.length} trashed files still present in active DB",
+    );
+    await FilesDB.instance.deleteMultipleUploadedFiles(staleUploadIDs);
+    final staleByCollection = <int, List<EnteFile>>{};
+    for (final file in staleFiles) {
+      final collectionID = file.collectionID;
+      if (collectionID != null) {
+        staleByCollection.putIfAbsent(collectionID, () => []).add(file);
+      }
+    }
+    for (final entry in staleByCollection.entries) {
+      Bus.instance.fire(
+        CollectionUpdatedEvent(
+          entry.key,
+          entry.value,
+          "syncTrashCleanup",
+          type: EventType.deletedFromRemote,
+        ),
+      );
+    }
+    Bus.instance.fire(
+      LocalPhotosUpdatedEvent(
+        staleFiles,
+        type: EventType.deletedFromRemote,
+        source: "syncTrashCleanup",
+      ),
+    );
   }
 
   Future<bool> _setSyncTime(int time) async {

@@ -43,15 +43,17 @@ export const pullFiles = async (opts?: PullFilesOpts) => {
     });
     const collections = await pullCollections();
     opts?.onSetCollections(collections);
-    const didUpdateFiles = await pullCollectionFiles(
+    const didUpdateCollectionFiles = await pullCollectionFiles(
         collections,
         opts?.onSetCollectionFiles,
     );
-    await pullTrash(
+    const didPruneTrashedFiles = await pullTrash(
         collections,
         opts?.onSetTrashedItems,
         videoPrunePermanentlyDeletedFileIDsIfNeeded,
+        opts?.onSetCollectionFiles,
     );
+    const didUpdateFiles = didUpdateCollectionFiles || didPruneTrashedFiles;
     // Older self-hosted servers may not expose pending removal actions.
     try {
         await movePendingRemovalActionsToUncategorized(collections);

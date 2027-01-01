@@ -312,7 +312,7 @@ export const pullCollectionFiles = async (
 
     for (const collection of collections) {
         let sinceTime = (await savedCollectionLastSyncTime(collection)) ?? 0;
-        if (sinceTime == collection.updationTime) {
+        if (sinceTime >= collection.updationTime) {
             continue;
         }
 
@@ -362,7 +362,12 @@ export const pullCollectionFiles = async (
         }
 
         // Collection metadata can advance without producing a file diff.
-        await saveCollectionLastSyncTime(collection, collection.updationTime);
+        if (collection.updationTime > sinceTime) {
+            await saveCollectionLastSyncTime(
+                collection,
+                collection.updationTime,
+            );
+        }
     }
 
     return didUpdateFiles;
