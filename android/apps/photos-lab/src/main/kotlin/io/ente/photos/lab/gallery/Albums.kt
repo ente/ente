@@ -58,6 +58,7 @@ import io.ente.components.ThumbnailTile
 import io.ente.photos.lab.R
 import io.ente.photos.lab.Strings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 
 @Composable
@@ -174,12 +175,14 @@ internal fun AlbumContent(
     // The title is a folder's name, which may not be shown once access narrows.
     val title = album.title.takeUnless { gallery.openTimeline?.photos.isNullOrEmpty() }
     PredictiveBackHandler(enabled = grid.viewing == null) { events ->
-        try {
-            events.collect { back.snapTo(it.progress) }
-            onClose()
-        } catch (_: CancellationException) {
-            scope.launch { back.animateTo(0f, spring()) }
-        }
+        events
+            .onCompletion { cause ->
+                if (cause is CancellationException) {
+                    scope.launch { back.animateTo(0f, spring()) }
+                }
+            }
+            .collect { back.snapTo(it.progress) }
+        onClose()
     }
     val top = with(LocalDensity.current) { padding.calculateTopPadding().toPx() }
     Box(

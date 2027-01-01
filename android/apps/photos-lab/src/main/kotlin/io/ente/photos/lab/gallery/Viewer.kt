@@ -112,6 +112,7 @@ import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 
 private const val SharpPauseMs = 150L
@@ -223,12 +224,14 @@ internal fun Viewer(gallery: LocalGalleryModel, timeline: Timeline?, grid: Photo
         }
     }
     PredictiveBackHandler { events ->
-        try {
-            events.collect { motion.back = it.progress }
-            close()
-        } catch (_: CancellationException) {
-            scope.launch { animate(motion.back, 0f) { value, _ -> motion.back = value } }
-        }
+        events
+            .onCompletion { cause ->
+                if (cause is CancellationException) {
+                    scope.launch { animate(motion.back, 0f) { value, _ -> motion.back = value } }
+                }
+            }
+            .collect { motion.back = it.progress }
+        close()
     }
     Surface(
         Modifier.fillMaxSize()
@@ -458,14 +461,14 @@ private fun PicturePage(
     var failed by remember(photo.id, photo.visibilityEpoch) { mutableStateOf(false) }
 
     val latestOnReady by rememberUpdatedState(onScreenReady)
+    val previous = loadedFor
+    val stale =
+        previous != null &&
+            (previous.revision != photo.revision || hasContentChanged(previous, photo))
     LaunchedEffect(photo, screenLongEdge, isCurrent, canLoadNeighbour) {
-        val previous = loadedFor
-        val stale = previous != null && hasContentChanged(previous, photo)
         if (stale) {
             sharpPicture = null
             failed = false
-        } else if (previous != null) {
-            loadedFor = photo
         }
         val hasScreen = !stale && screenPicture != null
         val hasFailed = !stale && failed
@@ -503,8 +506,7 @@ private fun PicturePage(
         if (isCurrent) latestOnReady()
     }
 
-    val latestPhoto by rememberUpdatedState(photo)
-    val currentLoaded = loadedFor?.let { !hasContentChanged(it, photo) } == true
+    val currentLoaded = previous != null && !stale
     val shouldSharpen =
         isCurrent &&
             currentLoaded &&
@@ -512,14 +514,7 @@ private fun PicturePage(
             sharpPicture == null &&
             (isSettled || isZoomed)
     val sharpPauseMs = if (shouldSharpen && !isZoomed) SharpPauseMs else 0L
-    LaunchedEffect(
-        photo.id,
-        photo.visibilityEpoch,
-        isCurrent,
-        shouldSharpen,
-        sharpPauseMs,
-        screenPicture,
-    ) {
+    LaunchedEffect(photo, isCurrent, shouldSharpen, sharpPauseMs, screenPicture) {
         if (!isCurrent) {
             sharpPicture = null
         } else if (shouldSharpen) {
@@ -527,7 +522,7 @@ private fun PicturePage(
             when (
                 val result =
                     gallery.picture(
-                        photo = latestPhoto,
+                        photo = photo,
                         screenLongEdge = screenLongEdge,
                         sharpest = true,
                         priority = true,

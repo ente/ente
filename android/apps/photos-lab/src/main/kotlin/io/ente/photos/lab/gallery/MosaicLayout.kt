@@ -139,7 +139,7 @@ internal object MosaicLayout {
         private val columns: Int,
         width: Float,
         private val gap: Float,
-        private val capacity: Int,
+        capacity: Int,
     ) {
         private val unit = (width - gap * (columns - 1)) / columns
         private val frameX = FloatArray(capacity)

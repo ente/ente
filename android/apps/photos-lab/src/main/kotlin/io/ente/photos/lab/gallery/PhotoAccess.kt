@@ -14,7 +14,7 @@ internal class PhotoAccess(
     private val activity: ComponentActivity,
     private val preferences: SharedPreferences,
     private val manager: MediaPermissionManager,
-    private val onResult: () -> Unit,
+    onResult: () -> Unit,
 ) {
     var blocked by mutableStateOf(false)
         private set
@@ -25,25 +25,21 @@ internal class PhotoAccess(
         get() = required.any(activity::shouldShowRequestPermissionRationale)
 
     private val launcher =
-        activity.registerForActivityResult(RequestMultiplePermissions()) { answers ->
-            // Closing the dialog also reports a denial, but only a real one makes Android ask for
-            // an explanation next time.
-            if (answers.containsValue(true)) {
-                preferences.edit().remove(DeniedKey).apply()
-            } else if (canExplain) {
-                preferences.edit().putBoolean(DeniedKey, true).apply()
-            }
+        activity.registerForActivityResult(RequestMultiplePermissions()) {
             refresh()
             onResult()
         }
 
     fun refresh() {
-        if (manager.currentPermissions().hasAnyReadAccess) {
+        val hasAccess = manager.currentPermissions().hasAnyReadAccess
+        val wasDenied = preferences.getBoolean(DeniedKey, false)
+        val canRetry = !hasAccess && canExplain
+        if (hasAccess && wasDenied) {
             preferences.edit().remove(DeniedKey).apply()
-            blocked = false
-        } else {
-            blocked = preferences.getBoolean(DeniedKey, false) && !canExplain
+        } else if (canRetry && !wasDenied) {
+            preferences.edit().putBoolean(DeniedKey, true).apply()
         }
+        blocked = !hasAccess && wasDenied && !canRetry
     }
 
     fun request() = launcher.launch(required.toTypedArray())

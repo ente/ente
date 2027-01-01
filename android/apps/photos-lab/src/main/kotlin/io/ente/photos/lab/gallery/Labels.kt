@@ -52,8 +52,10 @@ internal fun sectionLabel(date: LocalDate, grouping: TimelineGrouping, today: Lo
 
 internal fun scrubberLabel(date: LocalDate, grouping: TimelineGrouping): String =
     when (grouping) {
+        TimelineGrouping.Day,
+        TimelineGrouping.Week,
+        TimelineGrouping.Month -> monthLabel(date)
         TimelineGrouping.Year -> date.year.toString()
-        else -> monthLabel(date)
     }
 
 private fun localized(skeleton: String): DateTimeFormatter {
