@@ -3,6 +3,31 @@ use ente_exif::{CleanAperture, Dimensions, Limits, Metadata, Mode, Rational, Tra
 use std::io::Cursor;
 
 #[test]
+fn cr2_uses_exif_image_size_instead_of_the_ifd0_preview() {
+    let root = [
+        longs(0x100, &[1600], false),
+        longs(0x101, &[1200], false),
+        longs(0x112, &[6], false),
+        longs(0x8769, &[70], false),
+    ];
+    let exif = [longs(0xa002, &[4000], false), longs(0xa003, &[3000], false)];
+    for (signature, exif_entries, expected) in [
+        (b"CR\x02\0", exif.as_slice(), size(3000, 4000)),
+        (b"CR\x02\0", &exif[..1], size(1200, 1600)),
+        (b"\0\0\0\0", exif.as_slice(), size(1200, 1600)),
+    ] {
+        let mut bytes = b"II*\0\x10\0\0\0".to_vec();
+        bytes.extend(signature);
+        bytes.extend([0; 4]);
+        bytes.extend(tiff_directory(&root, false, 16));
+        bytes.extend(tiff_directory(exif_entries, false, bytes.len()));
+        for mode in [Mode::Summary, Mode::Details] {
+            assert_eq!(read(&bytes, mode).display_dimensions(), Some(expected));
+        }
+    }
+}
+
+#[test]
 fn a_reduced_tiff_root_uses_only_the_primary_raw_subifd() {
     for big in [false, true] {
         let mut root = image_ifd(Some(1), 2, size(180, 120), big);
