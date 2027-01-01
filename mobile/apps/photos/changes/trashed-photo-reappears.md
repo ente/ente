@@ -1,0 +1,1 @@
+- Fixed some deleted photos reappearing among your photos after you viewed them in Trash.
