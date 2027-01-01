@@ -116,7 +116,6 @@ import kotlinx.coroutines.launch
 
 private const val SharpPauseMs = 150L
 
-/** Where the open photo is between its tile in the grid (0) and the whole screen (1). */
 @Stable
 private class ViewerMotion(opened: Boolean) {
     val progress = Animatable(if (opened) 1f else 0f, visibilityThreshold = .001f)

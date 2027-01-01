@@ -66,9 +66,6 @@ internal class LocalGalleryModel(
     var permissions by mutableStateOf(library.permissions.currentPermissions())
         private set
 
-    /**
-     * Null while nothing may be shown: before the first load and after access narrows or logout.
-     */
     var timeline by mutableStateOf<Timeline?>(null)
         private set
 
@@ -558,7 +555,6 @@ internal class LocalGalleryModel(
         openTimeline = null
     }
 
-    /** The notice that offers to retry is on the home page, so nothing may cover it. */
     private fun fail(what: String, error: Exception) {
         Log.w("LocalGallery", what, error)
         failed = true
