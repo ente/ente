@@ -53,7 +53,7 @@ Uri _moreFromEnteUri({
   required ComponentApp destinationApp,
 }) {
   final path = switch (destinationApp) {
-    ComponentApp.photos => '/',
+    ComponentApp.photos => '/photos/',
     ComponentApp.locker => '/locker',
     ComponentApp.auth => '/auth',
   };
