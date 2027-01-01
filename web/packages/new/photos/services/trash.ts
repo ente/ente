@@ -101,7 +101,6 @@ export const pullTrash = async (
 
         const trashItems = [...trashItemsByID.values()];
         await saveTrashItems(trashItems);
-        let updatedCollectionFiles: EnteFile[] | undefined;
         if (staleActiveFileIDs.size) {
             // Self-heal stale active rows if a collection delete tombstone was missed.
             const savedFiles = await savedCollectionFiles();
@@ -110,16 +109,13 @@ export const pullTrash = async (
             );
             if (remaining.length !== savedFiles.length) {
                 await saveCollectionFiles(remaining);
-                updatedCollectionFiles = remaining;
+                onSetCollectionFiles?.(remaining);
                 didPruneCollectionFiles = true;
             }
         }
+        onSetTrashedItems?.(trashItems);
         if (deletedFileIDs.size) await onPruneDeletedFileIDs(deletedFileIDs);
         await saveTrashLastUpdatedAt(sinceTime);
-        onSetTrashedItems?.(trashItems);
-        if (updatedCollectionFiles) {
-            onSetCollectionFiles?.(updatedCollectionFiles);
-        }
         if (!hasMore || sinceTime <= prevSinceTime) break;
     }
 

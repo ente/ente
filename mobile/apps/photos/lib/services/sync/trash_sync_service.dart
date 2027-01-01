@@ -106,15 +106,16 @@ class TrashSyncService {
         .map((e) => e.uploadedFileID)
         .nonNulls
         .toSet();
-    final trashedUploadIDs = [
+    final trashedUploadIDs = <int>{
       ...diff.trashedFiles.map((f) => f.uploadedFileID).nonNulls,
       ...diff.deletedUploadIDs,
-    ].where((id) => !restoredIDs.contains(id)).toSet().toList();
+    };
+    trashedUploadIDs.removeAll(restoredIDs);
     if (trashedUploadIDs.isEmpty) {
       return;
     }
     final staleFiles = await FilesDB.instance.getAllRowsForUploadedFileIDs(
-      trashedUploadIDs,
+      trashedUploadIDs.toList(),
     );
     if (staleFiles.isEmpty) {
       return;
@@ -126,6 +127,24 @@ class TrashSyncService {
     _logger.warning(
       "Pruning ${staleUploadIDs.length} trashed files still present in active DB",
     );
+    final ignoredFromStale = <IgnoredFile>[];
+    for (final file in staleFiles) {
+      if ((file.localID?.isNotEmpty ?? false) &&
+          (file.title?.isNotEmpty ?? false) &&
+          (file.deviceFolder?.isNotEmpty ?? false)) {
+        ignoredFromStale.add(
+          IgnoredFile(
+            file.localID,
+            file.title,
+            file.deviceFolder,
+            kIgnoreReasonTrash,
+          ),
+        );
+      }
+    }
+    if (ignoredFromStale.isNotEmpty) {
+      await IgnoredFilesService.instance.cacheAndInsert(ignoredFromStale);
+    }
     await FilesDB.instance.deleteMultipleUploadedFiles(staleUploadIDs);
     final staleByCollection = <int, List<EnteFile>>{};
     for (final file in staleFiles) {

@@ -392,10 +392,7 @@ class RemoteSyncService {
       );
     }
     if (diff.hasMore && diff.latestUpdatedAtTime > sinceTime) {
-      return await _syncCollectionDiff(
-        collectionID,
-        diff.latestUpdatedAtTime,
-      );
+      return await _syncCollectionDiff(collectionID, diff.latestUpdatedAtTime);
     }
     _logger.info("[Collection-$collectionID] synced");
   }

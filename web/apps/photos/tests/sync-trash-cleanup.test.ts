@@ -315,4 +315,77 @@ describe("sync cursor monotonicity and trash self-healing", () => {
         expect(storedTrashUpdatedAt).toBe(250);
         expect(onSetTrashedItems).toHaveBeenCalledTimes(1);
     });
+
+    test("pullTrash notifies gallery immediately after saving pruned files even if cursor save fails", async () => {
+        let storedFiles = [makeFile(1), makeFile(2)];
+        let storedTrashItems: unknown[] = [];
+        let storedTrashUpdatedAt = 0;
+
+        savedCollectionFiles.mockImplementation(() =>
+            Promise.resolve(storedFiles),
+        );
+        saveCollectionFiles.mockImplementation((files: typeof storedFiles) => {
+            storedFiles = files;
+            return Promise.resolve();
+        });
+        savedTrashItems.mockImplementation(() =>
+            Promise.resolve(storedTrashItems),
+        );
+        saveTrashItems.mockImplementation((items: unknown[]) => {
+            storedTrashItems = items;
+            return Promise.resolve();
+        });
+        savedTrashLastUpdatedAt.mockImplementation(() =>
+            Promise.resolve(storedTrashUpdatedAt),
+        );
+        saveTrashLastUpdatedAt.mockRejectedValueOnce(
+            new Error("cursor save failed"),
+        );
+        saveTrashLastUpdatedAt.mockImplementation((time: number) => {
+            storedTrashUpdatedAt = time;
+            return Promise.resolve();
+        });
+        fetchMock.mockImplementation(() =>
+            Promise.resolve(
+                new Response(
+                    JSON.stringify({
+                        diff: [
+                            {
+                                file: remoteFile(1, 250),
+                                isDeleted: false,
+                                isRestored: false,
+                                updatedAt: 250,
+                                deleteBy: 999,
+                            },
+                        ],
+                        hasMore: false,
+                    }),
+                    { status: 200 },
+                ),
+            ),
+        );
+        const onSetCollectionFiles = vi.fn();
+
+        await expect(
+            pullTrash(
+                [collection],
+                vi.fn(),
+                vi.fn(() => Promise.resolve()),
+                onSetCollectionFiles,
+            ),
+        ).rejects.toThrow("cursor save failed");
+        expect(storedFiles.map((f) => f.id)).toEqual([2]);
+        expect(onSetCollectionFiles).toHaveBeenCalledWith([
+            expect.objectContaining({ id: 2 }),
+        ]);
+        expect(storedTrashUpdatedAt).toBe(0);
+
+        await pullTrash(
+            [collection],
+            vi.fn(),
+            vi.fn(() => Promise.resolve()),
+            onSetCollectionFiles,
+        );
+        expect(storedTrashUpdatedAt).toBe(250);
+    });
 });
