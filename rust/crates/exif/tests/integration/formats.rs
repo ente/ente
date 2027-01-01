@@ -295,17 +295,23 @@ fn heif_protected_metadata_preserves_image_dimensions() {
 
 #[test]
 fn heif_metadata_prefers_primary_references() {
-    for mime in [
-        None,
-        Some("application/rdf+xml"),
-        Some("application/xml"),
-        Some("text/xml"),
+    let rdf = Some("application/rdf+xml");
+    let xml = Some("application/xml");
+    let text = Some("text/xml");
+    for (mimes, preferred) in [
+        ([None; 2], None),
+        ([rdf; 2], None),
+        ([xml; 2], None),
+        ([text; 2], None),
+        ([xml, text], None),
+        ([rdf, xml], Some(6)),
+        ([text, rdf], Some(3)),
     ] {
         for (targets, expected, ambiguous) in [
             ([Some(1u16), None], Some(6), false),
             ([None, Some(1)], Some(3), false),
-            ([Some(1), Some(1)], None, true),
-            ([None, None], None, true),
+            ([Some(1), Some(1)], preferred, preferred.is_none()),
+            ([None, None], preferred, preferred.is_none()),
             ([Some(4), Some(1)], Some(3), false),
             ([Some(1), Some(4)], Some(6), false),
             ([None, Some(4)], Some(6), false),
@@ -316,7 +322,7 @@ fn heif_metadata_prefers_primary_references() {
             let mut locations = vec![1, 0, 0, 0, 0x44, 0, 0, 2];
             let mut references = vec![0; 4];
             let mut data = Vec::new();
-            for (index, target) in targets.into_iter().enumerate() {
+            for (index, (target, mime)) in targets.into_iter().zip(mimes).enumerate() {
                 let id = index as u16 + 2;
                 let orientation = if index == 0 { 6 } else { 3 };
                 let value = if mime.is_some() {
@@ -361,14 +367,14 @@ fn heif_metadata_prefers_primary_references() {
             .concat();
             for mode in [Mode::Summary, Mode::Details] {
                 let metadata = read(&bytes, mode);
-                let orientation = if mime.is_some() {
+                let orientation = if mimes[0].is_some() {
                     metadata
                         .property(namespace::TIFF, "Orientation")
                         .map(|value| value.parse::<u32>().unwrap())
                 } else {
                     metadata.orientation()
                 };
-                assert_eq!(orientation, expected, "{mime:?} {targets:?} {mode:?}");
+                assert_eq!(orientation, expected, "{mimes:?} {targets:?} {mode:?}");
                 assert_eq!(metadata.issues.len(), usize::from(ambiguous));
                 if ambiguous {
                     assert_eq!(metadata.issues[0].message, "ambiguous primary metadata");

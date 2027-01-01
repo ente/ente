@@ -4,6 +4,8 @@ use crate::{CleanAperture, Dimensions, Rational, Transform, tiff, xmp};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 
+const XMP_MIME: &str = "application/rdf+xml";
+
 pub(crate) fn read<R: Read + Seek>(
     reader: &mut Reader<'_, R>,
     state: &mut State,
@@ -164,20 +166,22 @@ fn metadata<R: Read + Seek>(
                 &item.kind == b"mime"
                     && matches!(
                         item.mime.as_str(),
-                        "application/rdf+xml" | "application/xml" | "text/xml"
+                        XMP_MIME | "application/xml" | "text/xml"
                     )
             }
         });
         let has_primary = candidates
             .clone()
             .any(|item| item.describes.contains(&primary));
-        let mut candidates = candidates.filter(|item| {
+        let candidates = candidates.filter(|item| {
             if has_primary {
                 item.describes.contains(&primary)
             } else {
                 item.describes.is_empty()
             }
         });
+        let has_xmp = !is_exif && candidates.clone().any(|item| item.mime == XMP_MIME);
+        let mut candidates = candidates.filter(|item| !has_xmp || item.mime == XMP_MIME);
         let Some(item) = candidates.next() else {
             continue;
         };
