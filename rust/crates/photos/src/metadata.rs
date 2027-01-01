@@ -1,7 +1,8 @@
 use std::{fs::File, path::Path};
 
 use ente_exif::{
-    CaptureDateTime, DateTimePrecision, Dimensions, Error, Limits, Location, Mode, VideoRange,
+    CaptureDateTime, DateTimeKind, DateTimePrecision, DateTimeSource, Dimensions, Error, Limits,
+    Location, Metadata, Mode, VideoRange,
 };
 
 #[derive(Debug)]
@@ -29,17 +30,34 @@ pub fn read_photo_metadata(path: impl AsRef<Path>) -> Result<PhotoMetadata, Erro
         dimensions: metadata.display_dimensions(),
         motion_video: metadata.motion_video,
         is_panorama: metadata.is_panorama(),
-        capture_date_time: metadata.capture_date_time_with(|date| {
-            date.precision == DateTimePrecision::Second
-                && date.timestamp_micros != Some(0)
-                && !(date.offset_time.is_none() && date.date_time == "1970-01-01T00:00:00")
-                && date.date_time != "4501-01-01T00:00:00"
-        }),
+        capture_date_time: capture_time(&metadata),
         location: metadata
             .exif_location()
             .filter(|location| location.latitude != 0.0 || location.longitude != 0.0)
             .or_else(|| metadata.xmp_location()),
     })
+}
+
+fn capture_time(metadata: &Metadata) -> Option<CaptureDateTime> {
+    let mut minute = None;
+    let precise = metadata.capture_date_time_with(|date| {
+        if date.timestamp_micros == Some(0)
+            || (date.offset_time.is_none() && date.date_time == "1970-01-01T00:00:00")
+            || date.date_time == "4501-01-01T00:00:00"
+        {
+            return false;
+        }
+        let is_edit = matches!(
+            date.source,
+            DateTimeSource::Exif(DateTimeKind::Modified)
+                | DateTimeSource::Xmp(_, "MetadataDate" | "DateTime" | "ModifyDate")
+        );
+        if !is_edit && date.precision == DateTimePrecision::Minute && minute.is_none() {
+            minute = Some(date.clone());
+        }
+        date.precision == DateTimePrecision::Second && (!is_edit || minute.is_none())
+    });
+    precise.or(minute)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
