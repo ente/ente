@@ -73,6 +73,42 @@ fn jpeg_dimensions_override_stale_exif_and_pixels_are_skipped() {
 }
 
 #[test]
+fn jpeg_recovers_short_gaps_after_app_segments() {
+    let exif = tiff(&[(0x112, 3, 1, vec![6, 0])], false);
+    let header = segment(0xe1, &[b"Exif\0\0".as_slice(), &exif].concat());
+    let frame = jpeg(&[], "");
+    for (extra, gap) in [(vec![], 2), (segment(0xe2, b"profile"), 16)] {
+        let mut data = vec![0xff, 0xd8];
+        data.extend(&header);
+        data.extend(extra);
+        let start = data.len();
+        data.resize(start + gap, 0x20);
+        data.extend(&frame[2..]);
+        for mode in [Mode::Summary, Mode::Details] {
+            let metadata = read(&data, mode);
+            assert_eq!(metadata.orientation(), Some(6));
+            let size = metadata.display_dimensions().unwrap();
+            assert_eq!((size.width, size.height), (20, 30));
+            assert_eq!(metadata.issues.len(), 1);
+            assert_eq!(metadata.issues[0].offset, start as u64);
+        }
+        assert!(ente_exif::verify_clean(&mut Cursor::new(data)).is_err());
+    }
+
+    for (prefix, gap) in [
+        (&header[..], &[0x20; 17][..]),
+        (&[], &[0x20]),
+        (&header, &[0x20, 0xff, 0]),
+    ] {
+        let data = [&[0xff, 0xd8], prefix, gap, &frame[2..]].concat();
+        assert!(matches!(
+            ente_exif::read(&mut Cursor::new(data), Mode::Summary, Limits::default()),
+            Err(Error::Malformed("JPEG marker"))
+        ));
+    }
+}
+
+#[test]
 fn xmp_namespaces_elements_attributes_arrays_and_entities() {
     let source = xmp(
         r#"<p:ProjectionType>equirectangular</p:ProjectionType><e:DateTimeOriginal>2025-01-30T08:59:50.123456+05:30</e:DateTimeOriginal><d:description><r:Alt><r:li xml:lang="x-default">Sun &amp; snow &#x2603;</r:li><r:li xml:lang="fr">Neige</r:li></r:Alt></d:description>"#,
