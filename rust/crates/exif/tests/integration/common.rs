@@ -42,6 +42,16 @@ pub fn child_ifd(pointer: u16, mut child: Vec<u8>) -> Vec<u8> {
 }
 
 pub fn tiff(entries: &[(u16, u16, u32, Vec<u8>)], big: bool) -> Vec<u8> {
+    let mut result = if big {
+        b"MM\0*\0\0\0\x08".to_vec()
+    } else {
+        b"II*\0\x08\0\0\0".to_vec()
+    };
+    result.extend(tiff_directory(entries, big, 8));
+    result
+}
+
+pub fn tiff_directory(entries: &[(u16, u16, u32, Vec<u8>)], big: bool, offset: usize) -> Vec<u8> {
     let u16 = |v: u16| {
         if big {
             v.to_be_bytes()
@@ -56,14 +66,10 @@ pub fn tiff(entries: &[(u16, u16, u32, Vec<u8>)], big: bool) -> Vec<u8> {
             v.to_le_bytes()
         }
     };
-    let mut result = if big {
-        b"MM\0*\0\0\0\x08".to_vec()
-    } else {
-        b"II*\0\x08\0\0\0".to_vec()
-    };
+    let mut result = Vec::new();
     result.extend(u16(entries.len() as u16));
     let mut values: Vec<u8> = Vec::new();
-    let start = 8 + 2 + entries.len() * 12 + 4;
+    let start = offset + 2 + entries.len() * 12 + 4;
     for (id, kind, count, value) in entries {
         result.extend(u16(*id));
         result.extend(u16(*kind));

@@ -191,14 +191,16 @@ impl Metadata {
             .map(|p| p.value.as_str())
     }
 
-    pub(crate) fn tiff_dimensions(&self) -> Option<Dimensions> {
-        let pair = |ifd, width, height| {
-            Dimensions::new(
-                self.tag(ifd, width)?.value.unsigned()?,
-                self.tag(ifd, height)?.value.unsigned()?,
-            )
+    pub(crate) fn tiff_dimensions(&self, ifd: Ifd) -> Option<Dimensions> {
+        let (width, height) = match ifd {
+            Ifd::Image(_) => (0x100, 0x101),
+            Ifd::Exif(_) => (0xa002, 0xa003),
+            _ => return None,
         };
-        pair(Ifd::Image(0), 0x100, 0x101).or_else(|| pair(Ifd::Exif(0), 0xa002, 0xa003))
+        Dimensions::new(
+            self.tag(ifd, width)?.value.unsigned()?,
+            self.tag(ifd, height)?.value.unsigned()?,
+        )
     }
 
     pub(crate) fn text(&self, ifd: Ifd, id: u16) -> Option<&str> {

@@ -88,6 +88,7 @@ pub fn display_dimensions(metadata: &Metadata) -> Option<Dimensions> {
             }
             Transform::Mirror(0..=1) => oriented = true,
             Transform::Crop(crop) => dimensions = crop.cropped_dimensions(dimensions)?,
+            Transform::RenderSize(size) => dimensions = size,
             _ => return None,
         }
     }

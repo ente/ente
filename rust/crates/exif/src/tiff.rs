@@ -1,6 +1,6 @@
-use crate::Mode;
 use crate::read::{Error, Reader, State, be32, range};
 use crate::tags::{self, Ifd, Rational, Tag, Value};
+use crate::{Dimensions, Metadata, Mode, Transform};
 use std::io::{Read, Seek};
 
 pub(crate) fn read_bytes(bytes: &[u8], state: &mut State) -> Result<(), Error> {
@@ -26,6 +26,23 @@ pub(crate) fn read<R: Read + Seek>(
     base: u64,
     len: u64,
 ) -> Result<(), Error> {
+    read_tiff(reader, state, base, len, false)
+}
+
+pub(crate) fn read_image<R: Read + Seek>(
+    reader: &mut Reader<'_, R>,
+    state: &mut State,
+) -> Result<(), Error> {
+    read_tiff(reader, state, 0, reader.len, true)
+}
+
+fn read_tiff<R: Read + Seek>(
+    reader: &mut Reader<'_, R>,
+    state: &mut State,
+    base: u64,
+    len: u64,
+    standalone: bool,
+) -> Result<(), Error> {
     let header = reader.array::<8>(range(base, len, 0, 8)?)?;
     let endian = match &header[..2] {
         b"II" => Endian::Little,
@@ -41,11 +58,24 @@ pub(crate) fn read<R: Read + Seek>(
         base,
         len,
         endian,
-        pending: vec![(u64::from(endian.u32(&header[4..])), Ifd::Image(0), 0)],
+        standalone,
+        pending: vec![Directory {
+            offset: endian.u32(&header[4..]).into(),
+            ifd: Ifd::Image(0),
+            depth: 0,
+            raw_candidate: false,
+        }],
         seen: Vec::new(),
         image_index: 0,
     };
-    while let Some((offset, ifd, depth)) = tiff.pending.pop() {
+    let mut raw_images = Vec::new();
+    while let Some(directory) = tiff.pending.pop() {
+        let Directory {
+            offset,
+            ifd,
+            depth,
+            raw_candidate,
+        } = directory;
         if offset == 0 {
             continue;
         }
@@ -59,8 +89,25 @@ pub(crate) fn read<R: Read + Seek>(
             return Err(Error::Limit("IFD depth"));
         }
         tiff.seen.push(offset);
-        let result = tiff.read_ifd(reader, state, offset, ifd, depth);
+        let result = tiff.read_ifd(reader, state, directory);
         state.recover(base, result)?;
+        if raw_candidate
+            && is_primary_raw(&state.metadata, ifd)
+            && let Some(dimensions) = state.metadata.tiff_dimensions(ifd)
+        {
+            raw_images.push((ifd, dimensions));
+        }
+    }
+    if standalone {
+        let root = Ifd::Image(0);
+        if let [(ifd, dimensions)] = raw_images.as_slice() {
+            set_raw_dimensions(state, *ifd, *dimensions)?;
+        } else if is_dng(&state.metadata)
+            && is_primary_raw(&state.metadata, root)
+            && let Some(dimensions) = state.metadata.tiff_dimensions(root)
+        {
+            set_raw_dimensions(state, root, dimensions)?;
+        }
     }
     Ok(())
 }
@@ -69,9 +116,18 @@ struct Tiff {
     base: u64,
     len: u64,
     endian: Endian,
-    pending: Vec<(u64, Ifd, usize)>,
+    standalone: bool,
+    pending: Vec<Directory>,
     seen: Vec<u64>,
     image_index: u16,
+}
+
+#[derive(Clone, Copy)]
+struct Directory {
+    offset: u64,
+    ifd: Ifd,
+    depth: usize,
+    raw_candidate: bool,
 }
 
 impl Tiff {
@@ -79,10 +135,14 @@ impl Tiff {
         &mut self,
         reader: &mut Reader<'_, R>,
         state: &mut State,
-        offset: u64,
-        ifd: Ifd,
-        depth: usize,
+        directory: Directory,
     ) -> Result<(), Error> {
+        let Directory {
+            offset,
+            ifd,
+            depth,
+            raw_candidate,
+        } = directory;
         let count = usize::from(
             self.endian
                 .u16(&reader.array::<2>(range(self.base, self.len, offset, 2)?)?),
@@ -93,8 +153,24 @@ impl Tiff {
             range(self.base, self.len, offset + 2, table_size as u64)?,
             table_size,
         )?;
-        for entry in table[..count * 12].as_chunks::<12>().0 {
+        let entries = table[..count * 12].as_chunks::<12>().0;
+        let standalone_root = self.standalone && ifd == Ifd::Image(0);
+        let entry_for = |id| entries.iter().find(|entry| self.endian.u16(*entry) == id);
+        let reduced_root = standalone_root
+            && entry_for(0xfe).is_some_and(|entry| {
+                self.endian.u16(&entry[2..]) == 4
+                    && self.endian.u32(&entry[4..]) == 1
+                    && matches!(self.endian.u32(&entry[8..]), 1 | 0x10001)
+            });
+        let dng_root = standalone_root
+            && entry_for(0xc612).is_some_and(|entry| {
+                self.endian.u16(&entry[2..]) == 1 && self.endian.u32(&entry[4..]) == 4
+            });
+        for entry in entries {
             let id = self.endian.u16(entry);
+            if state.mode == Mode::Summary && raw_candidate && !raw_dimension_tag(id) {
+                continue;
+            }
             let field_type = self.endian.u16(&entry[2..]);
             let count = self.endian.u32(&entry[4..]);
             let width = match field_type {
@@ -113,7 +189,12 @@ impl Tiff {
             let bytes = u64::from(count) * width;
             let pointer = matches!(id, 0x8769 | 0x8825 | 0xa005 | 0x14a);
             let embedded = matches!(id, 0x2bc | 0x83bb | 0x8649);
-            if !pointer && !embedded && state.mode == Mode::Summary && !tags::selected(ifd, id) {
+            if state.mode == Mode::Summary
+                && !pointer
+                && !embedded
+                && !tags::selected(ifd, id)
+                && !((dng_root || raw_candidate) && raw_dimension_tag(id))
+            {
                 continue;
             }
             let omitted = !pointer
@@ -189,9 +270,14 @@ impl Tiff {
                             Ifd::Image(self.image_index)
                         }
                     };
-                    if state.mode == Mode::Details || child.image() == 0 {
-                        self.pending
-                            .push((u64::from(self.endian.u32(bytes)), child, depth + 1));
+                    let raw_candidate = reduced_root && id == 0x14a;
+                    if state.mode == Mode::Details || child.image() == 0 || raw_candidate {
+                        self.pending.push(Directory {
+                            offset: self.endian.u32(bytes).into(),
+                            ifd: child,
+                            depth: depth + 1,
+                            raw_candidate,
+                        });
                     }
                 }
                 continue;
@@ -211,11 +297,92 @@ impl Tiff {
                 .image_index
                 .checked_add(1)
                 .ok_or(Error::Limit("image indices"))?;
-            self.pending
-                .push((u64::from(next), Ifd::Image(self.image_index), depth + 1));
+            self.pending.push(Directory {
+                offset: next.into(),
+                ifd: Ifd::Image(self.image_index),
+                depth: depth + 1,
+                raw_candidate: false,
+            });
         }
         Ok(())
     }
+}
+
+fn raw_dimension_tag(id: u16) -> bool {
+    matches!(
+        id,
+        0xfe | 0x100 | 0x101 | 0x106 | 0x112 | 0xc612 | 0xc61e | 0xc620
+    )
+}
+
+fn is_dng(metadata: &Metadata) -> bool {
+    metadata
+        .tag(Ifd::Image(0), 0xc612)
+        .is_some_and(|tag| tag.field_type == 1 && tag.count == 4)
+}
+
+fn is_primary_raw(metadata: &Metadata, ifd: Ifd) -> bool {
+    if metadata
+        .tag(ifd, 0xfe)
+        .is_some_and(|tag| tag.field_type != 4 || tag.value.unsigned() != Some(0))
+    {
+        return false;
+    }
+    match metadata
+        .tag(ifd, 0x106)
+        .and_then(|tag| tag.value.unsigned())
+    {
+        Some(32803 | 34892) => true,
+        Some(1) => is_dng(metadata),
+        _ => false,
+    }
+}
+
+fn set_raw_dimensions(state: &mut State, ifd: Ifd, stored: Dimensions) -> Result<(), Error> {
+    let metadata = &state.metadata;
+    let transform = if is_dng(metadata) {
+        dng_render_size(metadata, ifd, stored)
+            .filter(|size| *size != stored)
+            .map(Transform::RenderSize)
+    } else {
+        metadata
+            .tag(ifd, 0x112)
+            .and_then(|tag| tag.value.unsigned())
+            .filter(|value| (1..=8).contains(value))
+            .map(|value| Transform::Orientation(value as u8))
+    };
+    if let Some(transform) = transform {
+        state.retain(std::mem::size_of::<Transform>())?;
+        state.metadata.transforms.push(transform);
+    }
+    state.metadata.dimensions = Some(stored);
+    Ok(())
+}
+
+fn dng_render_size(metadata: &Metadata, ifd: Ifd, stored: Dimensions) -> Option<Dimensions> {
+    let pair = |tag: &Tag| {
+        (tag.count == 2).then_some(())?;
+        Some((tag.value.number(0)?, tag.value.number(1)?))
+    };
+    let (width, height) = match metadata.tag(ifd, 0xc620) {
+        Some(tag) if matches!(tag.field_type, 3..=5) => pair(tag)?,
+        Some(_) => return None,
+        None => (f64::from(stored.width), f64::from(stored.height)),
+    };
+    let (scale_x, scale_y) = match metadata.tag(ifd, 0xc61e) {
+        Some(tag) if tag.field_type == 5 => pair(tag)?,
+        Some(_) => return None,
+        None => (1.0, 1.0),
+    };
+    let axis = |crop, scale, stored| {
+        let size = f64::round(crop * scale);
+        (crop > 0.0 && crop <= f64::from(stored) && (1.0..=f64::from(u32::MAX)).contains(&size))
+            .then_some(size as u32)
+    };
+    Dimensions::new(
+        axis(width, scale_x, stored.width)?,
+        axis(height, scale_y, stored.height)?,
+    )
 }
 
 fn decode(endian: Endian, field_type: u16, data: Vec<u8>) -> Value {
