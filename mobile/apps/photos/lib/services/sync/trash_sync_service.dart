@@ -76,7 +76,7 @@ class TrashSyncService {
       );
       Bus.instance.fire(TrashUpdatedEvent());
     }
-    if (diff.hasMore) {
+    if (diff.hasMore && diff.lastSyncedTimeStamp > lastSyncTime) {
       return await syncTrash();
     } else if (diff.trashedFiles.isNotEmpty ||
         diff.deletedUploadIDs.isNotEmpty) {
@@ -106,12 +106,10 @@ class TrashSyncService {
         .map((e) => e.uploadedFileID)
         .nonNulls
         .toSet();
-    final trashedUploadIDs = diff.trashedFiles
-        .map((f) => f.uploadedFileID)
-        .nonNulls
-        .where((id) => !restoredIDs.contains(id))
-        .toSet()
-        .toList();
+    final trashedUploadIDs = [
+      ...diff.trashedFiles.map((f) => f.uploadedFileID).nonNulls,
+      ...diff.deletedUploadIDs,
+    ].where((id) => !restoredIDs.contains(id)).toSet().toList();
     if (trashedUploadIDs.isEmpty) {
       return;
     }

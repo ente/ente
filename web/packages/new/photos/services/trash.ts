@@ -61,14 +61,18 @@ export const pullTrash = async (
         if (!diff.length) break;
 
         const deletedFileIDs = new Set<number>();
-        const activeTrashedFileIDs = new Set<number>();
+        const staleActiveFileIDs = new Set<number>();
+        const prevSinceTime = sinceTime;
         for (const change of diff) {
             sinceTime = Math.max(sinceTime, change.updatedAt);
             const fileID = change.file.id;
-            if (change.isDeleted) deletedFileIDs.add(fileID);
-            if (change.isDeleted || change.isRestored) {
+            if (change.isDeleted) {
+                deletedFileIDs.add(fileID);
                 trashItemsByID.delete(fileID);
-                activeTrashedFileIDs.delete(fileID);
+                staleActiveFileIDs.add(fileID);
+            } else if (change.isRestored) {
+                trashItemsByID.delete(fileID);
+                staleActiveFileIDs.delete(fileID);
             } else {
                 const collectionID = change.file.collectionID;
                 let collectionKey = collectionKeyByID.get(collectionID);
@@ -91,28 +95,32 @@ export const pullTrash = async (
                         throw collectionDecryptionError(collectionID, e);
                     }),
                 });
-                activeTrashedFileIDs.add(fileID);
+                staleActiveFileIDs.add(fileID);
             }
         }
 
         const trashItems = [...trashItemsByID.values()];
-        onSetTrashedItems?.(trashItems);
         await saveTrashItems(trashItems);
-        if (activeTrashedFileIDs.size) {
+        let updatedCollectionFiles: EnteFile[] | undefined;
+        if (staleActiveFileIDs.size) {
             // Self-heal stale active rows if a collection delete tombstone was missed.
             const savedFiles = await savedCollectionFiles();
             const remaining = savedFiles.filter(
-                (f) => !activeTrashedFileIDs.has(f.id),
+                (f) => !staleActiveFileIDs.has(f.id),
             );
             if (remaining.length !== savedFiles.length) {
                 await saveCollectionFiles(remaining);
-                onSetCollectionFiles?.(remaining);
+                updatedCollectionFiles = remaining;
                 didPruneCollectionFiles = true;
             }
         }
-        await saveTrashLastUpdatedAt(sinceTime);
         if (deletedFileIDs.size) await onPruneDeletedFileIDs(deletedFileIDs);
-        if (!hasMore) break;
+        await saveTrashLastUpdatedAt(sinceTime);
+        onSetTrashedItems?.(trashItems);
+        if (updatedCollectionFiles) {
+            onSetCollectionFiles?.(updatedCollectionFiles);
+        }
+        if (!hasMore || sinceTime <= prevSinceTime) break;
     }
 
     const trashCollectionIDs = new Set(

@@ -332,6 +332,7 @@ export const pullCollectionFiles = async (
             );
             if (!diff.length) break;
 
+            const prevSinceTime = sinceTime;
             for (const change of diff) {
                 sinceTime = Math.max(sinceTime, change.updationTime);
                 if (change.isDeleted) {
@@ -358,7 +359,7 @@ export const pullCollectionFiles = async (
             onSetCollectionFiles?.(files);
             didUpdateFiles = true;
 
-            if (!hasMore) break;
+            if (!hasMore || sinceTime <= prevSinceTime) break;
         }
 
         // Collection metadata can advance without producing a file diff.
