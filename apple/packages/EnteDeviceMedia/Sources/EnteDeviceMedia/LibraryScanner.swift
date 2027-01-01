@@ -102,6 +102,47 @@ public final class LibraryScanner: @unchecked Sendable {
         }
     }
 
+    public func fetchAlbumAssetIdentifiers(
+        albumIdentifier: String,
+        options: AlbumQueryOptions = AlbumQueryOptions()
+    ) async throws -> Set<String> {
+        let revision = try permissions.requireReadAccess()
+        return try await runCancellableOffMain(on: workQueue) { cancel in
+            try cancel.throwIfCancelled()
+            guard
+                let collection = PHAssetCollection.fetchAssetCollections(
+                    withLocalIdentifiers: [albumIdentifier],
+                    options: nil
+                ).firstObject,
+                self.matchesAlbumFilter(collection, options: options)
+            else {
+                try self.permissions.requireReadAccess(revision: revision)
+                return []
+            }
+            let fetchOptions = self.makeAssetFetchOptions(
+                includeAllBurstAssets: options.includeAllBurstAssets,
+                includeHiddenAssets: options.includeHiddenSmartAlbum,
+                includeCloudSharedAssets: options.includeCloudSharedAlbums,
+                ascending: false
+            )
+            let assets = PHAsset.fetchAssets(in: collection, options: fetchOptions)
+            let count = assets.count
+            var ids: Set<String> = []
+            ids.reserveCapacity(count)
+            for start in stride(from: 0, to: count, by: 256) {
+                try autoreleasepool {
+                    try cancel.throwIfCancelled()
+                    let end = min(start + 256, count)
+                    for index in start..<end {
+                        ids.insert(assets.object(at: index).localIdentifier)
+                    }
+                }
+            }
+            try self.permissions.requireReadAccess(revision: revision)
+            return ids
+        }
+    }
+
     public func fetchAsset(
         localIdentifier: String,
         options: AssetQueryOptions = AssetQueryOptions()
