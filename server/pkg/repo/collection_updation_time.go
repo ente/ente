@@ -16,13 +16,7 @@ type collectionFileKey struct {
 	fileID       int64
 }
 
-func advanceCreatedFileCollectionUpdationTime(
-	ctx context.Context,
-	tx *sql.Tx,
-	collectionID int64,
-	fileID int64,
-	candidateTime int64,
-) (int64, error) {
+func advanceCreatedFileCollectionUpdationTime(ctx context.Context, tx *sql.Tx, collectionID, fileID, candidateTime int64) (int64, error) {
 	var committedTime int64
 	err := tx.QueryRowContext(ctx, `UPDATE collections
 		SET updation_time = GREATEST(updation_time + 1, $1)
@@ -47,14 +41,7 @@ func advanceCreatedFileCollectionUpdationTime(
 	return committedTime, nil
 }
 
-func advanceCollectionsUpdationTime(
-	ctx context.Context,
-	tx *sql.Tx,
-	collectionIDs []int64,
-	updatedFiles []collectionFileKey,
-	candidateTime int64,
-	reconcileFiles bool,
-) (int64, error) {
+func advanceCollectionsUpdationTime(ctx context.Context, tx *sql.Tx, collectionIDs []int64, updatedFiles []collectionFileKey, candidateTime int64, reconcileFiles bool) (int64, error) {
 	if len(collectionIDs) == 0 {
 		return candidateTime, nil
 	}
@@ -102,73 +89,61 @@ func advanceCollectionsUpdationTime(
 	if err := rows.Close(); err != nil {
 		return 0, stacktrace.Propagate(err, "failed to close collection updation_time rows")
 	}
-	if len(updatedFiles) > 0 && len(bumpedTimes) > 0 {
-		seen := make(map[collectionFileKey]struct{}, len(updatedFiles))
-		var pairCIDs, pairFIDs, pairTimes []int64
-		var bumpedFileTimes map[int64]int64
-		if reconcileFiles {
-			bumpedFileTimes = make(map[int64]int64)
+	if len(updatedFiles) == 0 || len(bumpedTimes) == 0 {
+		return maxCommitted, nil
+	}
+	seen := make(map[collectionFileKey]struct{}, len(updatedFiles))
+	var pairCIDs, pairFIDs, pairTimes []int64
+	bumpedFileTimes := make(map[int64]int64)
+	for _, pair := range updatedFiles {
+		committedTime, ok := bumpedTimes[pair.collectionID]
+		if !ok {
+			continue
 		}
-		for _, pair := range updatedFiles {
-			committedTime, ok := bumpedTimes[pair.collectionID]
-			if !ok {
-				continue
-			}
-			if _, dup := seen[pair]; dup {
-				continue
-			}
-			seen[pair] = struct{}{}
-			pairCIDs = append(pairCIDs, pair.collectionID)
-			pairFIDs = append(pairFIDs, pair.fileID)
-			pairTimes = append(pairTimes, committedTime)
-			if reconcileFiles && committedTime > bumpedFileTimes[pair.fileID] {
-				bumpedFileTimes[pair.fileID] = committedTime
-			}
+		if _, dup := seen[pair]; dup {
+			continue
 		}
-		if len(pairCIDs) > 0 {
-			if reconcileFiles && len(bumpedFileTimes) > 0 {
-				fileIDs := make([]int64, 0, len(bumpedFileTimes))
-				for fID := range bumpedFileTimes {
-					fileIDs = append(fileIDs, fID)
-				}
-				slices.Sort(fileIDs)
-				fileTimes := make([]int64, len(fileIDs))
-				for i, fID := range fileIDs {
-					fileTimes[i] = bumpedFileTimes[fID]
-				}
-				if _, err := tx.ExecContext(ctx, `WITH _ AS (
-						UPDATE files f
-						SET updation_time = input.updation_time
-						FROM unnest($4::bigint[], $5::bigint[]) AS input(file_id, updation_time)
-						WHERE f.file_id = input.file_id
-					)
-					UPDATE collection_files cf
-					SET updation_time = input.updation_time
-					FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS input(collection_id, file_id, updation_time)
-					WHERE cf.collection_id = input.collection_id AND cf.file_id = input.file_id`,
-					pq.Array(pairCIDs), pq.Array(pairFIDs), pq.Array(pairTimes),
-					pq.Array(fileIDs), pq.Array(fileTimes)); err != nil {
-					return 0, stacktrace.Propagate(err, "failed to reconcile files and collection_files updation_time")
-				}
-			} else if _, err := tx.ExecContext(ctx, `UPDATE collection_files cf
-				SET updation_time = input.updation_time
-				FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS input(collection_id, file_id, updation_time)
-				WHERE cf.collection_id = input.collection_id AND cf.file_id = input.file_id`,
-				pq.Array(pairCIDs), pq.Array(pairFIDs), pq.Array(pairTimes)); err != nil {
-				return 0, stacktrace.Propagate(err, "failed to reconcile collection_files updation_time")
-			}
+		seen[pair] = struct{}{}
+		pairCIDs = append(pairCIDs, pair.collectionID)
+		pairFIDs = append(pairFIDs, pair.fileID)
+		pairTimes = append(pairTimes, committedTime)
+		if reconcileFiles && committedTime > bumpedFileTimes[pair.fileID] {
+			bumpedFileTimes[pair.fileID] = committedTime
 		}
+	}
+	if len(pairCIDs) == 0 {
+		return maxCommitted, nil
+	}
+	var fileIDs, fileTimes []int64
+	if len(bumpedFileTimes) > 0 {
+		fileIDs = make([]int64, 0, len(bumpedFileTimes))
+		for fID := range bumpedFileTimes {
+			fileIDs = append(fileIDs, fID)
+		}
+		slices.Sort(fileIDs)
+		fileTimes = make([]int64, len(fileIDs))
+		for i, fID := range fileIDs {
+			fileTimes[i] = bumpedFileTimes[fID]
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `WITH _ AS (
+			UPDATE files f
+			SET updation_time = input.updation_time
+			FROM unnest($4::bigint[], $5::bigint[]) AS input(file_id, updation_time)
+			WHERE f.file_id = input.file_id
+		)
+		UPDATE collection_files cf
+		SET updation_time = input.updation_time
+		FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS input(collection_id, file_id, updation_time)
+		WHERE cf.collection_id = input.collection_id AND cf.file_id = input.file_id`,
+		pq.Array(pairCIDs), pq.Array(pairFIDs), pq.Array(pairTimes),
+		pq.Array(fileIDs), pq.Array(fileTimes)); err != nil {
+		return 0, stacktrace.Propagate(err, "failed to reconcile updation_time")
 	}
 	return maxCommitted, nil
 }
 
-func advanceUpdatedCollectionFiles(
-	ctx context.Context,
-	tx *sql.Tx,
-	updatedFiles []collectionFileKey,
-	candidateTime int64,
-	reconcileFiles bool,
-) (int64, error) {
+func advanceUpdatedCollectionFiles(ctx context.Context, tx *sql.Tx, updatedFiles []collectionFileKey, candidateTime int64, reconcileFiles bool) (int64, error) {
 	if len(updatedFiles) == 0 {
 		return candidateTime, nil
 	}
