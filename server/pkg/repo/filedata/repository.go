@@ -267,8 +267,8 @@ func (r *Repository) GetPendingSyncDataAndExtendLock(ctx context.Context, newSyn
 }
 
 func (r *Repository) MarkReplicationAsDone(ctx context.Context, row filedata.Row) error {
-	query := `UPDATE file_data SET pending_sync = false WHERE is_deleted=false and file_id = $1 AND data_type = $2 AND user_id = $3`
-	_, err := r.DB.ExecContext(ctx, query, row.FileID, string(row.Type), row.UserID)
+	query := `UPDATE file_data SET pending_sync = false WHERE is_deleted=false and file_id = $1 AND data_type = $2 AND user_id = $3 AND updated_at = $4`
+	_, err := r.DB.ExecContext(ctx, query, row.FileID, string(row.Type), row.UserID, row.UpdatedAt)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
@@ -285,10 +285,11 @@ func (r *Repository) RegisterReplicationAttempt(ctx context.Context, row filedat
 	return nil
 }
 
-// Reset only after replication finishes and only if the lock has not changed.
+// Reset after replication finishes, or release if the row version changed so a
+// concurrent update does not stay locked, only if the lock has not changed.
 func (r *Repository) ResetSyncLock(ctx context.Context, row filedata.Row, syncLockedTill int64) error {
-	query := `UPDATE file_data SET sync_locked_till = now_utc_micro_seconds() WHERE pending_sync = false and file_id = $1 AND data_type = $2 AND user_id = $3 AND sync_locked_till = $4`
-	_, err := r.DB.ExecContext(ctx, query, row.FileID, string(row.Type), row.UserID, syncLockedTill)
+	query := `UPDATE file_data SET sync_locked_till = now_utc_micro_seconds() WHERE file_id = $1 AND data_type = $2 AND user_id = $3 AND sync_locked_till = $4 AND (pending_sync = false OR updated_at != $5)`
+	_, err := r.DB.ExecContext(ctx, query, row.FileID, string(row.Type), row.UserID, syncLockedTill, row.UpdatedAt)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}

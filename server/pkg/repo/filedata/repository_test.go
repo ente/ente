@@ -2,6 +2,7 @@ package filedata
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ente/museum/ente"
 	enteFileData "github.com/ente/museum/ente/filedata"
@@ -201,4 +202,61 @@ func TestGetFDForUserKeepsTimestampTiesTogether(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, afterTied, 1)
 	require.Equal(t, int64(5), afterTied[0].FileID)
+}
+
+func TestMarkReplicationAsDoneChecksUpdatedAt(t *testing.T) {
+	testutil.WithServerRoot(t)
+	db := testutil.RequireTestDB(t)
+	reset := func() { _, err := db.Exec(`DELETE FROM file_data`); require.NoError(t, err) }
+	reset()
+	t.Cleanup(reset)
+
+	const lockTime = int64(9_999_999_999_999_999)
+	_, err := db.Exec(`INSERT INTO file_data (file_id, user_id, data_type, size, latest_bucket, pending_sync, updated_at, sync_locked_till)
+		VALUES (1, 10, $1, 1, 'b2-eu-cen', true, 200, $2)`, string(ente.MlData), lockTime)
+	require.NoError(t, err)
+
+	readState := func() (bool, int64, int64) {
+		t.Helper()
+		var pending bool
+		var lockedTill, dbNow int64
+		require.NoError(t, db.QueryRow(`SELECT pending_sync, sync_locked_till, now_utc_micro_seconds() FROM file_data WHERE file_id = 1 AND data_type = $1`, string(ente.MlData)).Scan(&pending, &lockedTill, &dbNow))
+		return pending, lockedTill, dbNow
+	}
+
+	repo := &Repository{DB: db}
+
+	// Same version still pending: lock must stay held.
+	same := enteFileData.Row{FileID: 1, UserID: 10, Type: ente.MlData, UpdatedAt: 200}
+	require.NoError(t, repo.ResetSyncLock(t.Context(), same, lockTime))
+	pending, lockedTill, _ := readState()
+	require.True(t, pending)
+	require.Equal(t, lockTime, lockedTill)
+
+	// Stale version with a different lock owner: lock must stay held.
+	stale := enteFileData.Row{FileID: 1, UserID: 10, Type: ente.MlData, UpdatedAt: 100}
+	require.NoError(t, repo.ResetSyncLock(t.Context(), stale, lockTime+1))
+	pending, lockedTill, _ = readState()
+	require.True(t, pending)
+	require.Equal(t, lockTime, lockedTill)
+
+	// Stale version: keep pending_sync true, release the lock, and verify immediate retry.
+	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), stale))
+	require.NoError(t, repo.ResetSyncLock(t.Context(), stale, lockTime))
+	pending, lockedTill, dbNow := readState()
+	require.True(t, pending)
+	require.LessOrEqual(t, lockedTill, dbNow)
+	nextLock := time.Now().Add(10 * time.Minute).UnixMicro()
+	reacquired, err := repo.GetPendingSyncDataAndExtendLock(t.Context(), nextLock, false)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), reacquired.FileID)
+	require.Equal(t, int64(200), reacquired.UpdatedAt)
+	require.True(t, reacquired.PendingSync)
+
+	// Matching version: clear pending_sync and release the lock.
+	require.NoError(t, repo.MarkReplicationAsDone(t.Context(), same))
+	require.NoError(t, repo.ResetSyncLock(t.Context(), same, nextLock))
+	pending, lockedTill, dbNow = readState()
+	require.False(t, pending)
+	require.LessOrEqual(t, lockedTill, dbNow)
 }
