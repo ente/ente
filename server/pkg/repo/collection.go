@@ -842,23 +842,28 @@ func (repo *CollectionRepository) UnShareContext(
 	if !isDeleted {
 		status = ente.CollectionUnshared
 	}
+	removedIDs, err := queryInt64s(ctx, tx, `UPDATE collection_files
+		SET is_deleted = TRUE, updation_time = $1
+		WHERE collection_id = $2 AND f_owner_id = $3 AND is_deleted = FALSE
+		RETURNING file_id`,
+		updationTime, collectionID, toUserID)
+	if err != nil {
+		return "", stacktrace.Propagate(err, "")
+	}
+	committedTime, err := advanceCollectionsUpdationTime(
+		ctx, tx, []int64{collectionID}, collectionFileKeys(collectionID, removedIDs), updationTime, false,
+	)
+	if err != nil {
+		return "", stacktrace.Propagate(err, "")
+	}
+	// Advance the share tombstone past both the prior share and collection times
+	// because GetCollectionsSharedWithUser filters deleted shares solely by
+	// collection_shares.updation_time.
 	_, err = tx.ExecContext(ctx, `UPDATE collection_shares
-		SET is_deleted = TRUE, updation_time = $1
+		SET is_deleted = TRUE, updation_time = GREATEST(updation_time + 1, $1)
 		WHERE collection_id = $2 AND to_user_id = $3 AND is_deleted = FALSE`,
-		updationTime, collectionID, toUserID)
+		committedTime, collectionID, toUserID)
 	if err != nil {
-		return "", stacktrace.Propagate(err, "")
-	}
-
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files
-		SET is_deleted = TRUE, updation_time = $1
-		WHERE collection_id = $2 AND f_owner_id = $3 AND is_deleted = FALSE`,
-		updationTime, collectionID, toUserID)
-	if err != nil {
-		return "", stacktrace.Propagate(err, "")
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-		WHERE collection_id = $2`, updationTime, collectionID); err != nil {
 		return "", stacktrace.Propagate(err, "")
 	}
 	if err := tx.Commit(); err != nil {
@@ -924,8 +929,7 @@ func (repo *CollectionRepository) AddFiles(
 		return stacktrace.Propagate(err, "")
 	}
 	finishPhase = dbmetrics.Start(dbmetrics.CollectionAddFiles, "update_collection")
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-		 WHERE collection_id = $2`, updationTime, collectionID)
+	_, err = advanceCollectionsUpdationTime(ctx, tx, []int64{collectionID}, collectionFileKeys(collectionID, fileIDs), updationTime, false)
 	finishPhase(err)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
@@ -1075,13 +1079,22 @@ func (repo *CollectionRepository) RestoreFiles(ctx context.Context, userID int64
 	}
 	// Match SuggestAction's membership-before-collection lock order.
 	var app ente.App
-	if err := tx.QueryRowContext(ctx, `UPDATE collections SET updation_time = $1
+	var committedTime int64
+	if err := tx.QueryRowContext(ctx, `UPDATE collections
+		SET updation_time = GREATEST(updation_time + 1, $1)
 		WHERE collection_id = $2 AND owner_id = $3 AND is_deleted = FALSE
-		RETURNING app`, updationTime, collectionID, userID).Scan(&app); err != nil {
+		RETURNING app, updation_time`, updationTime, collectionID, userID).Scan(&app, &committedTime); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return stacktrace.Propagate(ente.ErrPermissionDenied, "restore destination is not an active owned collection")
 		}
 		return stacktrace.Propagate(err, "")
+	}
+	if committedTime != updationTime && len(fileIDs) > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE collection_files
+			SET updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)`,
+			committedTime, collectionID, pq.Array(fileIDs)); err != nil {
+			return stacktrace.Propagate(err, "failed to reconcile restored collection_files updation_time")
+		}
 	}
 
 	if err := validateFilesForApp(ctx, tx, app, fileIDs); err != nil {
@@ -1122,22 +1135,25 @@ func (repo *CollectionRepository) RemoveFilesV3(context context.Context, collect
 		return stacktrace.Propagate(err, "")
 	}
 	defer tx.Rollback()
-	if err := removeCollectionFiles(context, tx, collectionID, fileIDs, time.Microseconds()); err != nil {
+	if err := removeCollectionFiles(context, tx, collectionID, fileIDs, nil, time.Microseconds()); err != nil {
 		return err
 	}
 	return stacktrace.Propagate(tx.Commit(), "")
 }
 
-func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, updationTime int64) error {
+func removeCollectionFiles(ctx context.Context, tx *sql.Tx, collectionID int64, fileIDs []int64, extraUpdatedFileIDs []int64, updationTime int64) error {
+	updatedFiles := collectionFileKeys(collectionID, extraUpdatedFileIDs)
 	if len(fileIDs) > 0 {
-		_, err := tx.ExecContext(ctx, `UPDATE collection_files
-            SET is_deleted = true, updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)`,
+		removedIDs, err := queryInt64s(ctx, tx, `UPDATE collection_files
+            SET is_deleted = true, updation_time = $1 WHERE collection_id = $2 AND file_id = ANY($3)
+            RETURNING file_id`,
 			updationTime, collectionID, pq.Array(fileIDs))
 		if err != nil {
 			return stacktrace.Propagate(err, "")
 		}
+		updatedFiles = append(updatedFiles, collectionFileKeys(collectionID, removedIDs)...)
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1 WHERE collection_id = $2`, updationTime, collectionID)
+	_, err := advanceCollectionsUpdationTime(ctx, tx, []int64{collectionID}, updatedFiles, updationTime, false)
 	return stacktrace.Propagate(err, "")
 }
 
@@ -1187,15 +1203,16 @@ func (repo *CollectionRepository) MoveFiles(ctx context.Context,
 	if err := upsertCollectionFiles(ctx, tx, toCollectionID, collectionOwner, fileItems, fileOwner, updationTime); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collection_files 
-		SET is_deleted = $1, updation_time = $2 WHERE collection_id = $3 AND file_id = ANY($4)`,
+	updatedFiles := collectionFileKeys(toCollectionID, fileIDs)
+	removedIDs, err := queryInt64s(ctx, tx, `UPDATE collection_files 
+		SET is_deleted = $1, updation_time = $2 WHERE collection_id = $3 AND file_id = ANY($4)
+		RETURNING file_id`,
 		true, updationTime, fromCollectionID, pq.Array(fileIDs))
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE collections SET updation_time = $1
-		 WHERE (collection_id = $2 or collection_id = $3 )`, updationTime, toCollectionID, fromCollectionID)
-	if err != nil {
+	updatedFiles = append(updatedFiles, collectionFileKeys(fromCollectionID, removedIDs)...)
+	if _, err := advanceCollectionsUpdationTime(ctx, tx, []int64{toCollectionID, fromCollectionID}, updatedFiles, updationTime, false); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if filesBecomingActive != 0 {
@@ -1366,7 +1383,13 @@ func convertRowsToFileId(rows *sql.Rows) ([]int64, error) {
 		}
 		fileIDs = append(fileIDs, fileID)
 	}
-	return fileIDs, rows.Err()
+	if err := rows.Err(); err != nil {
+		return fileIDs, stacktrace.Propagate(err, "")
+	}
+	if err := rows.Close(); err != nil {
+		return fileIDs, stacktrace.Propagate(err, "")
+	}
+	return fileIDs, nil
 }
 
 func (repo *CollectionRepository) TrashV3(ctx context.Context, collectionID int64) error {

@@ -50,10 +50,12 @@ func (r *CollectionActionsRepository) RemoveFiles(ctx context.Context, collectio
 
 	app := ente.App(collection.App)
 	now := time.Microseconds()
+	var ownerUpdated []int64
 	if len(ownerFiles) > 0 {
-		_, err = tx.ExecContext(ctx, `UPDATE collection_files
+		ownerUpdated, err = queryInt64s(ctx, tx, `UPDATE collection_files
             SET action_user = $1, action = $2, updation_time = $3
-            WHERE collection_id = $4 AND file_id = ANY($5)`, actorUserID, ente.ActionRemove, now, collection.ID, pq.Array(ownerFiles))
+            WHERE collection_id = $4 AND file_id = ANY($5)
+            RETURNING file_id`, actorUserID, ente.ActionRemove, now, collection.ID, pq.Array(ownerFiles))
 		if err != nil {
 			return stacktrace.Propagate(err, "failed to set remove action for owner's files")
 		}
@@ -61,7 +63,7 @@ func (r *CollectionActionsRepository) RemoveFiles(ctx context.Context, collectio
 			return stacktrace.Propagate(err, "failed to create collection action REMOVE")
 		}
 	}
-	if err := removeCollectionFiles(ctx, tx, collection.ID, others, now); err != nil {
+	if err := removeCollectionFiles(ctx, tx, collection.ID, others, ownerUpdated, now); err != nil {
 		return stacktrace.Propagate(err, "failed to remove files")
 	}
 	if suggestDelete {
