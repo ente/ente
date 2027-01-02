@@ -142,12 +142,12 @@ export const FeedItemRow = ({
                         >
                             <Trans
                                 i18nKey={action}
-                                values={{
-                                    album: item.collectionName,
-                                    count: item.files.length,
-                                }}
+                                values={{ album: "<album/>" }}
                                 count={item.files.length}
-                                components={{ strong: <strong /> }}
+                                components={{
+                                    strong: <strong />,
+                                    album: <>{item.collectionName}</>,
+                                }}
                             />
                         </Typography>
                     </Stack>

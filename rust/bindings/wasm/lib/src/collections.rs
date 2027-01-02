@@ -229,3 +229,63 @@ pub async fn review_pending_files(
     )
     .await?)
 }
+
+#[cfg(feature = "collections-review")]
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct DecryptedPendingShare {
+    #[serde(rename = "collectionID")]
+    collection_id: i64,
+    album_name: String,
+    is_favorites: bool,
+    owner_email: Option<String>,
+    #[serde(rename = "inviterID")]
+    inviter_id: i64,
+    inviter_email: String,
+}
+
+#[cfg(feature = "collections-review")]
+#[wasm_bindgen(js_name = collectionsDecryptPendingShare)]
+pub fn decrypt_pending_share(
+    session: &Session,
+    #[wasm_bindgen(unchecked_param_type = "unknown")] share: JsValue,
+) -> Result<<DecryptedPendingShare as Tsify>::JsType, Error> {
+    let share =
+        ente_collections::client::decrypt_pending_share(session.inner(), swb::from_value(share)?)?;
+    Ok(DecryptedPendingShare {
+        collection_id: share.collection_id,
+        album_name: share.album_name,
+        is_favorites: share.is_favorites,
+        owner_email: share.owner_email,
+        inviter_id: share.inviter_id,
+        inviter_email: share.inviter_email,
+    }
+    .into_js()?)
+}
+
+#[cfg(feature = "collections-review")]
+#[wasm_bindgen(js_name = collectionsRespondToShareRequest)]
+pub async fn respond_to_collection_share_request(
+    session: &Session,
+    inviter_user_id: i64,
+    collection_id: i64,
+    accept: bool,
+    auto_accept_future: bool,
+) -> Result<(), Error> {
+    use ente_collections::client::ShareDecision;
+
+    let decision = if accept {
+        ShareDecision::Accept { auto_accept_future }
+    } else {
+        ShareDecision::Decline
+    };
+    Ok(
+        ente_collections::client::respond_to_collection_share_request(
+            session.inner(),
+            inviter_user_id,
+            collection_id,
+            decision,
+        )
+        .await?,
+    )
+}

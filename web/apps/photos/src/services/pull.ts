@@ -1,10 +1,10 @@
+import { isDesktop } from "ente-base/app";
 import log from "ente-base/log";
 import { resetFileViewerDataSourceOnClose } from "ente-gallery/components/viewer/data-source";
 import {
     videoProcessingSyncIfNeeded,
     videoPrunePermanentlyDeletedFileIDsIfNeeded,
 } from "ente-gallery/services/video";
-import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import {
     movePendingRemovalActionsToUncategorized,
@@ -17,7 +17,10 @@ import {
     pullMLStatus,
 } from "ente-new/photos/services/ml";
 import { searchDataSync } from "ente-new/photos/services/search";
-import { pullSettings } from "ente-new/photos/services/settings";
+import {
+    pullSettings,
+    settingsSnapshot,
+} from "ente-new/photos/services/settings";
 import { pullTrash, type TrashItem } from "ente-new/photos/services/trash";
 import {
     ensureAuthenticatedSession,
@@ -29,7 +32,9 @@ export const prePullFiles = async () => {
 };
 
 interface PullFilesOpts {
-    onSetCollections: (collections: Collection[]) => void;
+    onSetCollections: (
+        result: Awaited<ReturnType<typeof pullCollections>>,
+    ) => void;
     onSetCollectionFiles: (collectionFiles: EnteFile[]) => void;
     onSetTrashedItems: (trashItems: TrashItem[]) => void;
     onDidUpdateCollectionFiles: () => void;
@@ -41,8 +46,11 @@ export const pullFiles = async (opts?: PullFilesOpts) => {
         log.warn("Failed to get the PQ key", e);
         return ensureAuthenticatedSession();
     });
-    const collections = await pullCollections();
-    opts?.onSetCollections(collections);
+    const result = await pullCollections(
+        !isDesktop && settingsSnapshot().isInternalUser,
+    );
+    opts?.onSetCollections(result);
+    const { collections } = result;
     const didUpdateFiles = await pullCollectionFiles(
         collections,
         opts?.onSetCollectionFiles,

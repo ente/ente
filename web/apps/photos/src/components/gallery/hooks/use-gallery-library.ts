@@ -72,8 +72,8 @@ export const useGalleryLibrary = () => {
         () =>
             remoteFilesPullQueue.current.add(() =>
                 pullFiles({
-                    onSetCollections: (collections) =>
-                        dispatch({ type: "setCollections", collections }),
+                    onSetCollections: (result) =>
+                        dispatch({ type: "setCollections", ...result }),
                     onSetCollectionFiles: (collectionFiles) =>
                         dispatch({
                             type: "setCollectionFiles",

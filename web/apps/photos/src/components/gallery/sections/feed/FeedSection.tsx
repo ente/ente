@@ -24,6 +24,7 @@ import { GallerySectionLayout } from "../../navigation/GallerySectionLayout";
 import { usePhotosNavigation } from "../../navigation/PhotosNavigationContext";
 import type { GallerySectionProps } from "../types";
 import { FeedItemRow } from "./FeedItemRow";
+import { ShareRequestRow } from "./ShareRequestRow";
 import { useFeed } from "./use-feed";
 
 interface ViewerTarget {
@@ -169,7 +170,7 @@ export const FeedSection = ({
                             {t("feed_refresh_failed")}
                         </Alert>
                     )}
-                    {feed.items.length === 0 ? (
+                    {!library.pendingShares.length && !feed.items.length ? (
                         feed.refreshing ? (
                             <Stack
                                 role="status"
@@ -256,6 +257,22 @@ export const FeedSection = ({
                             aria-label={t("feed")}
                             sx={{ m: 0, p: 0, gap: "24px" }}
                         >
+                            {library.pendingShares.map((share) => (
+                                <ShareRequestRow
+                                    key={share.collectionID}
+                                    share={share}
+                                    onRemoteFilesPull={
+                                        operations.onRemoteFilesPull
+                                    }
+                                    onResponded={() =>
+                                        operations.dispatch({
+                                            type: "removePendingShare",
+                                            collectionID: share.collectionID,
+                                            inviterID: share.invitedBy.id,
+                                        })
+                                    }
+                                />
+                            ))}
                             {feed.items.map((item) => (
                                 <FeedItemRow
                                     key={item.id}

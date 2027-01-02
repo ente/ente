@@ -3,6 +3,7 @@ import { blobCache } from "ente-base/blob-cache";
 import { encryptBox, generateKey } from "ente-base/crypto";
 import { haveWindow } from "ente-base/env";
 import { authenticatedRequestHeaders, ensureOk } from "ente-base/http";
+import log from "ente-base/log";
 import { apiURL } from "ente-base/origins";
 import { groupFilesByCollectionID } from "ente-gallery/utils/file";
 import {
@@ -33,10 +34,12 @@ import {
     encryptMagicMetadata,
 } from "ente-media/magic-metadata";
 import {
+    decryptPendingShare,
     ensureCollectionKeyShareable as ensureKeyShareable,
     createPhotobookImportLink as importPhotobook,
     lockCollectionKey,
     openCollectionKey,
+    respondToCollectionShareRequest as respondToShareRequest,
     sealCollectionKey,
     type Session,
 } from "ente-photos-wasm";
@@ -63,6 +66,7 @@ const favoritesCollectionName = "Favorites";
 const copyRequestBatchSize = 100;
 
 let boundSession: Session | undefined;
+let shareDecisionRevision = 0;
 
 export const bindCollectionSession = (session: Session) => {
     boundSession = session;
@@ -237,7 +241,16 @@ export const createPhotobookImportLink = async (
 
 const CollectionsResponse = z.object({
     collections: z.array(RemoteCollection),
+    pendingShares: z.array(z.unknown()).optional(),
 });
+
+export interface PendingCollectionShare {
+    collectionID: number;
+    albumName: string;
+    isFavorites: boolean;
+    ownerEmail?: string;
+    invitedBy: { id: number; email: string };
+}
 
 interface CollectionChange {
     id: number;
@@ -245,43 +258,56 @@ interface CollectionChange {
     updationTime: number;
 }
 
-export const pullCollections = async (): Promise<Collection[]> => {
-    const collections = await savedCollections();
+export const pullCollections = async (includePendingShares: boolean) => {
+    let collections = await savedCollections();
     let sinceTime = (await savedCollectionsUpdationTime()) ?? 0;
 
-    const changes = await getCollections(sinceTime);
+    const revision = shareDecisionRevision;
+    const { changes, rawPendingShares } = await getCollections(
+        sinceTime,
+        includePendingShares,
+    );
+    const pendingShares = await decryptPendingShares(rawPendingShares);
 
-    if (!changes.length) return collections;
-
-    const collectionsByID = new Map(collections.map((c) => [c.id, c]));
-    for (const { id, updationTime, collection } of changes) {
-        sinceTime = Math.max(sinceTime, updationTime);
-        if (collection) {
-            collectionsByID.set(id, collection);
-        } else {
-            await removeCollectionIDLastSyncTime(id);
-            collectionsByID.delete(id);
+    if (changes.length) {
+        const collectionsByID = new Map(collections.map((c) => [c.id, c]));
+        for (const { id, updationTime, collection } of changes) {
+            sinceTime = Math.max(sinceTime, updationTime);
+            if (collection) {
+                collectionsByID.set(id, collection);
+            } else {
+                await removeCollectionIDLastSyncTime(id);
+                collectionsByID.delete(id);
+            }
         }
+
+        collections = [...collectionsByID.values()];
+        await saveCollections(collections);
+        await saveCollectionsUpdationTime(sinceTime);
     }
 
-    const updatedCollections = [...collectionsByID.values()];
-
-    await saveCollections(updatedCollections);
-    await saveCollectionsUpdationTime(sinceTime);
-
-    return updatedCollections;
+    return revision === shareDecisionRevision
+        ? { collections, pendingShares }
+        : { collections };
 };
 
 const getCollections = async (
     sinceTime: number,
-): Promise<CollectionChange[]> => {
+    includePendingShares: boolean,
+): Promise<{ changes: CollectionChange[]; rawPendingShares: unknown[] }> => {
     const res = await fetch(
-        await apiURL("/collections/v2", { sinceTime, ...pqMarker() }),
+        await apiURL("/collections/v2", {
+            sinceTime,
+            ...pqMarker(),
+            ...(includePendingShares && { includePendingShares }),
+        }),
         { headers: await authenticatedRequestHeaders() },
     );
     ensureOk(res);
-    const { collections } = CollectionsResponse.parse(await res.json());
-    return Promise.all(
+    const { collections, pendingShares = [] } = CollectionsResponse.parse(
+        await res.json(),
+    );
+    const changes = await Promise.all(
         collections.map(async (c) => ({
             id: c.id,
             updationTime: c.updationTime,
@@ -290,6 +316,29 @@ const getCollections = async (
                 : await decryptRemoteKeyAndCollection(c),
         })),
     );
+    return {
+        changes,
+        rawPendingShares: includePendingShares ? pendingShares : [],
+    };
+};
+
+const decryptPendingShares = async (shares: unknown[]) => {
+    const pending: PendingCollectionShare[] = [];
+    for (const share of shares) {
+        try {
+            const album = await decryptPendingShare(collectionSession(), share);
+            pending.push({
+                collectionID: album.collectionID,
+                albumName: album.albumName,
+                isFavorites: album.isFavorites,
+                ownerEmail: album.ownerEmail,
+                invitedBy: { id: album.inviterID, email: album.inviterEmail },
+            });
+        } catch (e) {
+            log.warn("Failed to read pending album invitation", e);
+        }
+    }
+    return pending;
 };
 
 export const pullCollectionFiles = async (
@@ -1434,6 +1483,21 @@ export const shareCollection = async (
             }),
         }),
     );
+};
+
+export const respondToCollectionShareRequest = async (
+    share: PendingCollectionShare,
+    decision: "accept" | "decline",
+    autoAcceptFuture = false,
+) => {
+    await respondToShareRequest(
+        collectionSession(),
+        share.invitedBy.id,
+        share.collectionID,
+        decision,
+        autoAcceptFuture,
+    );
+    shareDecisionRevision++;
 };
 
 export const unshareCollection = async (collectionID: number, email: string) =>

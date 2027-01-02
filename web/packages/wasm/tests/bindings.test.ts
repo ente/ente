@@ -98,10 +98,12 @@ test("Photos seals an album key only when it opens the album's name", async () =
         const name = Buffer.from("Trip").toString("base64");
         const key = await generateKey();
         const encryptedName = await encryptBox(name, key);
-        const shared = { collectionID: 9, ownerID: 7 };
+        const collectionID = 1_580_559_962_386_443;
+        const inviterID = 1_580_559_962_386_445;
+        const shared = { collectionID, ownerID: 7 };
         const sealed = await photos.sealCollectionKey(
             session,
-            9,
+            collectionID,
             key,
             encryptedName.encryptedData,
             encryptedName.nonce,
@@ -109,13 +111,48 @@ test("Photos seals an album key only when it opens the album's name", async () =
             undefined,
         );
         expect(sealed.pqEncryptedKey).toBeUndefined();
+        const invitation = {
+            id: collectionID,
+            type: "album",
+            owner: { id: 7, email: "owner@example.org" },
+            invitedBy: { id: inviterID, email: "admin@example.org" },
+            updationTime: 1_766_900_000_000_000,
+            encryptedName: encryptedName.encryptedData,
+            nameDecryptionNonce: encryptedName.nonce,
+            ...sealed,
+        };
+        expect(await photos.decryptPendingShare(session, invitation)).toEqual({
+            collectionID,
+            albumName: "Trip",
+            isFavorites: false,
+            ownerEmail: "owner@example.org",
+            inviterID,
+            inviterEmail: "admin@example.org",
+        });
+        const favorites = await photos.decryptPendingShare(session, {
+            ...sealed,
+            id: 10,
+            type: "favorites",
+            name: "Favorites",
+            owner: { id: 7 },
+            invitedBy: invitation.invitedBy,
+            updationTime: 60,
+        });
+        expect(favorites.isFavorites).toBe(true);
+        expect(favorites.albumName).toBe("Favorites");
+        expect(favorites.ownerEmail).toBeUndefined();
+        await expect(photos.decryptPendingShare(session, {})).rejects.toThrow();
         expect(
             await photos.openCollectionKey(session, { ...shared, ...sealed }),
         ).toBe(key);
         expect(
             await photos.openCollectionKey(session, {
                 ...shared,
-                ...(await photos.sealCollectionKeyForSelf(session, 9, key)),
+                ...(await photos.sealCollectionKeyForSelf(
+                    session,
+                    collectionID,
+                    key,
+                )),
             }),
         ).toBe(key);
         const { kekEncryptedKey, ...locked } = await photos.lockCollectionKey(
@@ -162,6 +199,52 @@ test("Photos seals an album key only when it opens the album's name", async () =
         session.free();
     }
 });
+
+test.each([
+    ["accept", false, { autoAcceptFuture: false }],
+    ["accept", true, { autoAcceptFuture: true }],
+    ["decline", true, {}],
+] as const)(
+    "Photos responds to one share request with %s and checkbox %s",
+    async (decision, checked, preference) => {
+        const masterKey = await generateKey();
+        const session = await photos.openSession({
+            baseUrl: "http://localhost",
+            authToken: "test-token",
+            masterKeyB64: masterKey,
+            ...(await sessionKeyAttributes(masterKey)),
+        });
+        const collectionID = 1_580_559_962_386_443;
+        const respond = () =>
+            photos.respondToCollectionShareRequest(
+                session,
+                3,
+                collectionID,
+                decision,
+                checked,
+            );
+        try {
+            mockFetch(async (request) => {
+                expect(request.url).toBe(
+                    `http://localhost/collections/share-requests/${decision}`,
+                );
+                expect(request.method).toBe("POST");
+                expect(request.headers.get("X-Auth-Token")).toBe("test-token");
+                expect(await request.json()).toStrictEqual({
+                    inviterUserID: 3,
+                    collectionIDs: [collectionID],
+                    ...preference,
+                });
+                return new Response();
+            });
+            await respond();
+            mockFetch(() => new Response(null, { status: 403 }));
+            await expect(respond()).rejects.toThrow("HTTP 403");
+        } finally {
+            session.free();
+        }
+    },
+);
 
 test("Photos creates a photobook link that opens the wrapped album key", async () => {
     const masterKey = await generateKey();

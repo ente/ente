@@ -24,6 +24,7 @@ import {
     isArchivedCollection,
     isDefaultHiddenCollection,
     isHiddenCollection,
+    type PendingCollectionShare,
 } from "ente-new/photos/services/collection";
 import {
     CollectionSummarySortPriority,
@@ -51,6 +52,7 @@ export interface GalleryState {
     familyData: FamilyData | undefined;
 
     collections: Collection[];
+    pendingShares: PendingCollectionShare[];
     lastSyncedCollectionFiles: EnteFile[];
     trashItems: TrashItem[];
     peopleState: PeopleState | undefined;
@@ -99,7 +101,12 @@ export type GalleryAction =
           trashItems: TrashItem[];
       }
     | { type: "setUserDetails"; userDetails: UserDetails }
-    | { type: "setCollections"; collections: Collection[] }
+    | {
+          type: "setCollections";
+          collections: Collection[];
+          pendingShares?: PendingCollectionShare[];
+      }
+    | { type: "removePendingShare"; collectionID: number; inviterID: number }
     | { type: "setCollectionFiles"; collectionFiles: EnteFile[] }
     | { type: "uploadFile"; file: EnteFile }
     | { type: "setTrashItems"; trashItems: TrashItem[] }
@@ -124,6 +131,7 @@ export const initialGalleryState: GalleryState = {
     user: undefined,
     familyData: undefined,
     collections: [],
+    pendingShares: [],
     lastSyncedCollectionFiles: [],
     trashItems: [],
     peopleState: undefined,
@@ -267,6 +275,7 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
 
         case "setCollections": {
             const collections = action.collections;
+            const collectionNameByID = createCollectionNameByID(collections);
 
             const {
                 normalCollections,
@@ -311,6 +320,20 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
             return {
                 ...state,
                 collections,
+                pendingShares: (
+                    action.pendingShares?.map((share) =>
+                        share.isFavorites
+                            ? {
+                                  ...share,
+                                  albumName: sharedFavoritesName(
+                                      share.ownerEmail,
+                                  ),
+                              }
+                            : share,
+                    ) ?? state.pendingShares
+                ).filter(
+                    (share) => !collectionNameByID.has(share.collectionID),
+                ),
                 hiddenCollectionIDs,
                 defaultHiddenCollectionIDs:
                     deriveDefaultHiddenCollectionIDs(hiddenCollections),
@@ -323,7 +346,7 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
                     state.collectionFiles,
                     state.unsyncedFavoriteUpdates,
                 ),
-                collectionNameByID: createCollectionNameByID(collections),
+                collectionNameByID,
                 fileNormalCollectionIDs: deriveFileNormalCollectionIDs(
                     state.collectionFiles,
                     hiddenCollectionIDs,
@@ -347,6 +370,16 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
                     ),
             };
         }
+
+        case "removePendingShare":
+            return {
+                ...state,
+                pendingShares: state.pendingShares.filter(
+                    (share) =>
+                        share.collectionID !== action.collectionID ||
+                        share.invitedBy.id !== action.inviterID,
+                ),
+            };
 
         case "setCollectionFiles": {
             const lastSyncedCollectionFiles = sortFiles(action.collectionFiles);
@@ -556,6 +589,13 @@ export const galleryReducer: React.Reducer<GalleryState, GalleryAction> = (
 
 export const useGalleryReducer = () =>
     useReducer(galleryReducer, initialGalleryState);
+
+const sharedFavoritesName = (ownerEmail?: string) => {
+    const initial = ownerEmail?.at(0)?.toUpperCase();
+    return initial
+        ? t("person_favorites", { name: initial })
+        : t("shared_favorites");
+};
 
 const deriveCollectionFiles = (
     lastSyncedCollectionFiles: GalleryState["lastSyncedCollectionFiles"],
@@ -1013,12 +1053,7 @@ const createCollectionSummaries = (
 
         if (type == "sharedIncoming" && collectionType == "favorites") {
             // TODO: Use the person name when avail
-            const initial = collection.owner.email?.at(0)?.toUpperCase();
-            if (initial) {
-                name = t("person_favorites", { name: initial });
-            } else {
-                name = t("shared_favorites");
-            }
+            name = sharedFavoritesName(collection.owner.email);
         }
 
         const collectionFiles = filesByCollection.get(collection.id);
