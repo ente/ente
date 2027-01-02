@@ -64,14 +64,7 @@ const parseEpochMicrosecondsFromFileName = (fileName: string) => {
     if (!date) {
         const [name] = nameAndExtension(fileName);
 
-        if (name.endsWith("_iOS")) {
-            // iOS exports can encode UTC as 20230427_145116000_iOS.jpg.
-            const p = name.split("_");
-            if (p.length == 3) {
-                const dateString = `${p[0]}-${p[1]}`;
-                date = parseDateFromFusedDateString(dateString);
-            }
-        }
+        date = parseUTCDateFromIOSName(name);
     }
 
     if (!date) {
@@ -112,6 +105,22 @@ const parseDateFromFusedDateString = (s: string) =>
         minute: Number(s.slice(11, 13)),
         second: Number(s.slice(13, 15)),
     });
+
+/**
+ * OneDrive names photos from iOS by their UTC time, for example
+ * 20230427_145116000_iOS.jpg.
+ */
+const parseUTCDateFromIOSName = (name: string) => {
+    const m = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\d*_iOS$/.exec(name);
+    if (!m) return undefined;
+
+    const dateTime = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+    const date = new Date(`${dateTime}Z`);
+    // Some browsers roll impossible dates like February 30 over.
+    if (isNaN(date.getTime()) || !date.toISOString().startsWith(dateTime))
+        return undefined;
+    return date.getUTCFullYear() < 1990 ? undefined : date;
+};
 
 export const parseDateFromDigitGroups = (s: string) =>
     parseDateFromLeadingDigitGroups(s) ?? parseDateAfterNumbers(s);
