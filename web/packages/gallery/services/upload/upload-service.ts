@@ -55,7 +55,11 @@ import {
     tryParseEpochMicrosecondsFromFileName,
 } from "./date";
 import { computeMd5Base64 } from "./md5";
-import { matchJSONMetadata, type ParsedMetadataJSON } from "./metadata-json";
+import {
+    legacyMetadataPathPrefix,
+    matchJSONMetadata,
+    type ParsedMetadataJSON,
+} from "./metadata-json";
 import {
     completeMultipartUpload,
     completeMultipartUploadViaWorker,
@@ -318,7 +322,11 @@ export const areLivePhotoAssets = async (
     parsedMetadataJSONMap: Map<string, ParsedMetadataJSON>,
 ) => {
     if (f.collectionID != g.collectionID) return false;
-    if (f.pathPrefix != g.pathPrefix) return false;
+    if (
+        legacyMetadataPathPrefix(f.pathPrefix) !=
+        legacyMetadataPathPrefix(g.pathPrefix)
+    )
+        return false;
 
     const [fName, fExt] = nameAndExtension(f.fileName);
     const [gName, gExt] = nameAndExtension(g.fileName);

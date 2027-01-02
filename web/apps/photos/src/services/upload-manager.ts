@@ -19,8 +19,8 @@ import {
 } from "ente-gallery/services/upload";
 import {
     matchJSONMetadata,
-    metadataJSONMapKeyForJSON,
     metadataJSONMapKeyForXMP,
+    metadataJSONMapKeysForJSON,
     tryParseTakeoutMetadataJSON,
     tryParseXMPSidecar,
     type ParsedMetadataJSON,
@@ -494,9 +494,11 @@ class UploadManager {
             log.info(`Parsing metadata ${item.fileName}`);
             const parsedMetadata = await tryParseMetadataItem(item);
             if (parsedMetadata) {
-                const [key, metadata, isJSON] = parsedMetadata;
-                if (isJSON || !this.parsedMetadataJSONMap.has(key))
-                    this.parsedMetadataJSONMap.set(key, metadata);
+                const [keys, metadata, isJSON] = parsedMetadata;
+                for (const key of keys) {
+                    if (isJSON || !this.parsedMetadataJSONMap.has(key))
+                        this.parsedMetadataJSONMap.set(key, metadata);
+                }
             }
             this.uiService.increaseFileUploaded();
         }
@@ -704,11 +706,11 @@ const tryParseMetadataItem = async (
               : undefined;
     if (!metadata) return undefined;
 
-    const key =
+    const keys =
         extension == "json"
-            ? metadataJSONMapKeyForJSON(pathPrefix, collectionID, fileName)
-            : metadataJSONMapKeyForXMP(pathPrefix, collectionID, fileName);
-    return [key, metadata, extension == "json"] as const;
+            ? metadataJSONMapKeysForJSON(pathPrefix, collectionID, fileName)
+            : [metadataJSONMapKeyForXMP(pathPrefix, collectionID, fileName)];
+    return [keys, metadata, extension == "json"] as const;
 };
 
 const splitMetadataAndMediaItems = (
@@ -815,9 +817,11 @@ export const uploadableMediaCount = async (
     for (const item of metadataItems) {
         const parsedMetadata = await tryParseMetadataItem(item);
         if (parsedMetadata) {
-            const [key, metadata, isJSON] = parsedMetadata;
-            if (isJSON || !parsedMetadataJSONMap.has(key))
-                parsedMetadataJSONMap.set(key, metadata);
+            const [keys, metadata, isJSON] = parsedMetadata;
+            for (const key of keys) {
+                if (isJSON || !parsedMetadataJSONMap.has(key))
+                    parsedMetadataJSONMap.set(key, metadata);
+            }
             if (isJSON) parsedJSONCount++;
             else parsedXMPCount++;
         }
