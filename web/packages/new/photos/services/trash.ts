@@ -10,6 +10,8 @@ import { fileCreationTime } from "ente-media/file-metadata";
 import { z } from "zod";
 import { collectionDecryptionError, getCollectionByID } from "./collection";
 import {
+    saveCollectionFiles,
+    savedCollectionFiles,
     savedTrashItemCollectionKeys,
     savedTrashItems,
     savedTrashLastUpdatedAt,
@@ -39,7 +41,8 @@ export const pullTrash = async (
     collections: Collection[],
     onSetTrashedItems: ((trashItems: TrashItem[]) => void) | undefined,
     onPruneDeletedFileIDs: (deletedFileIDs: Set<number>) => Promise<void>,
-): Promise<void> => {
+    onSetCollectionFiles?: (files: EnteFile[]) => void,
+): Promise<boolean> => {
     // Trash can outlive its collection, so persist every key still in use here.
     const collectionKeyByID = new Map(collections.map((c) => [c.id, c.key]));
     const trashItemCollectionKeys = await savedTrashItemCollectionKeys();
@@ -51,18 +54,25 @@ export const pullTrash = async (
         (await savedTrashItems()).map((t) => [t.file.id, t]),
     );
     let sinceTime = (await savedTrashLastUpdatedAt()) ?? 0;
+    let didPruneCollectionFiles = false;
 
     while (true) {
         const { diff, hasMore } = await getTrashDiff(sinceTime);
         if (!diff.length) break;
 
         const deletedFileIDs = new Set<number>();
+        const staleActiveFileIDs = new Set<number>();
+        const prevSinceTime = sinceTime;
         for (const change of diff) {
             sinceTime = Math.max(sinceTime, change.updatedAt);
             const fileID = change.file.id;
-            if (change.isDeleted) deletedFileIDs.add(fileID);
-            if (change.isDeleted || change.isRestored) {
+            if (change.isDeleted) {
+                deletedFileIDs.add(fileID);
                 trashItemsByID.delete(fileID);
+                staleActiveFileIDs.add(fileID);
+            } else if (change.isRestored) {
+                trashItemsByID.delete(fileID);
+                staleActiveFileIDs.delete(fileID);
             } else {
                 const collectionID = change.file.collectionID;
                 let collectionKey = collectionKeyByID.get(collectionID);
@@ -85,15 +95,28 @@ export const pullTrash = async (
                         throw collectionDecryptionError(collectionID, e);
                     }),
                 });
+                staleActiveFileIDs.add(fileID);
             }
         }
 
         const trashItems = [...trashItemsByID.values()];
-        onSetTrashedItems?.(trashItems);
         await saveTrashItems(trashItems);
-        await saveTrashLastUpdatedAt(sinceTime);
+        if (staleActiveFileIDs.size) {
+            // Self-heal stale active rows if a collection delete tombstone was missed.
+            const savedFiles = await savedCollectionFiles();
+            if (savedFiles.some((f) => staleActiveFileIDs.has(f.id))) {
+                const remaining = savedFiles.filter(
+                    (f) => !staleActiveFileIDs.has(f.id),
+                );
+                await saveCollectionFiles(remaining);
+                onSetCollectionFiles?.(remaining);
+                didPruneCollectionFiles = true;
+            }
+        }
+        onSetTrashedItems?.(trashItems);
         if (deletedFileIDs.size) await onPruneDeletedFileIDs(deletedFileIDs);
-        if (!hasMore) break;
+        await saveTrashLastUpdatedAt(sinceTime);
+        if (!hasMore || sinceTime <= prevSinceTime) break;
     }
 
     const trashCollectionIDs = new Set(
@@ -104,6 +127,7 @@ export const pullTrash = async (
             .filter(([id]) => trashCollectionIDs.has(id))
             .map(([id, key]) => ({ id, key })),
     );
+    return didPruneCollectionFiles;
 };
 
 const TrashDiffResponse = z.object({
