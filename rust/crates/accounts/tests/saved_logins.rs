@@ -145,6 +145,8 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         let recovery = auth::recovery_key_from_mnemonic_or_hex(&restored.recovery_words(second)?)?;
         assert!(recovery.as_ref() == fixture.recovery_key);
         assert!(restored.recovery_words(first).is_err());
+        let first_session = restored.session(first)?;
+        let stale = restored.session(second)?;
         let reader = Reader::new(client(), Box::new(memory.clone()));
         assert!(reader.devices(first).await?.iter().any(|s| s.is_current));
         let current = restored
@@ -166,17 +168,31 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
                 .iter()
                 .any(|l| l.id == second && l.paused)
         );
+        assert!(matches!(stale.while_active(|| ()), Err(Error::Cancelled)));
         restored.select(first)?;
-        let again = restored.auth_flow();
-        if matches!(
-            again.submit(Request::Reauthenticate(second)).await?,
-            Step::EmailCode
-        ) {
-            again.submit(Request::Code(HARDCODED_OTT.into())).await?;
-        }
-        again.submit(Request::Password(fixture.password)).await?;
+        let reauthenticate = async || -> TestResult {
+            let again = restored.auth_flow();
+            if matches!(
+                again.submit(Request::Reauthenticate(second)).await?,
+                Step::EmailCode
+            ) {
+                again.submit(Request::Code(HARDCODED_OTT.into())).await?;
+            }
+            again
+                .submit(Request::Password(fixture.password.clone()))
+                .await?;
+            Ok(())
+        };
+        reauthenticate().await?;
+        let previous = restored.session(second)?;
+        reauthenticate().await?;
+        assert!(matches!(
+            previous.while_active(|| ()),
+            Err(Error::Cancelled)
+        ));
         assert_eq!(restored.snapshot()?.selected, Some(first));
         assert!(restored.devices(second).await?.iter().any(|s| s.is_current));
+        let opened = restored.session(second)?;
         let before = memory.0.lock().unwrap().vault.clone().unwrap();
         memory.0.lock().unwrap().writes_before_failure = Some(0);
         assert!(matches!(restored.logout(second), Err(Error::Storage)));
@@ -184,10 +200,18 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         assert_eq!(memory.open().snapshot()?.logins.len(), 2);
         memory.0.lock().unwrap().writes_before_failure = None;
         assert!(restored.recovery_words(first)? == words);
-        let opened = restored.session(second)?;
         restored.pause_session(uuid::Uuid::new_v4())?;
         assert!(restored.session(second).is_ok());
-        restored.pause_session(opened.revision)?;
+        memory.0.lock().unwrap().locked = true;
+        opened.while_active(|| ())?;
+        assert!(matches!(
+            restored.pause_session(opened.revision),
+            Err(Error::Locked)
+        ));
+        assert!(matches!(opened.while_active(|| ()), Err(Error::Cancelled)));
+        first_session.while_active(|| ())?;
+        memory.0.lock().unwrap().locked = false;
+
         assert!(
             restored
                 .snapshot()?
@@ -204,7 +228,9 @@ fn resume_signup_switch_and_restore_saved_logins() -> TestResult {
         assert_eq!(restored.snapshot()?.logins.len(), 1);
         let reopened = memory.open();
         assert_eq!(reopened.snapshot()?.selected, Some(first));
+        let active = reopened.session(first)?;
         reopened.logout(first)?.unwrap().revoke().await?;
+        assert!(matches!(active.while_active(|| ()), Err(Error::Cancelled)));
         assert!(reader.devices(first).await.is_err());
         assert!(memory.open().snapshot()?.logins.is_empty());
         assert!(memory.0.lock().unwrap().key.as_ref() == Some(&key));

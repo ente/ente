@@ -7,10 +7,21 @@ edition.workspace = true
 name = "photos_lab_unstable"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+museum = []
+
 [dependencies]
 ente-accounts-uniffi.workspace = true
 ente-local-media-uniffi-unstable.workspace = true
+ente-photos-lab-native-unstable.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }
+
+[dev-dependencies]
+ente-core.workspace = true
+ente-test-support.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

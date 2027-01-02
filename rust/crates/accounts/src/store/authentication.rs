@@ -274,7 +274,7 @@ impl Authentication {
             }
             self.check(attempt, vault, writer)?;
             let step = result?;
-            attempt.persist(vault)?;
+            attempt.persist(vault, writer)?;
             Ok(step)
         })
     }
@@ -317,11 +317,11 @@ impl Authentication {
 }
 
 impl Attempt {
-    fn persist(&mut self, vault: &mut Vault) -> Result<()> {
+    fn persist(&mut self, vault: &mut Vault, writer: &mut super::Writer) -> Result<()> {
         let store = &self.store;
         match &self.flow {
             Flow::Save { credentials, .. } => {
-                for old in store.publish(vault, credentials, self.target)? {
+                for old in store.publish(vault, writer, credentials, self.target)? {
                     tokio::spawn(async move {
                         let _ = old.revoke().await;
                     });

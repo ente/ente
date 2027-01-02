@@ -694,7 +694,8 @@ fn sanitize_generated_swift_bindings(swift_file: &Path, crate_name: &str) -> Res
             }
         } else {
             rewritten.push_str(segment);
-            if crate_name == "space" && line == "import Foundation" {
+            if matches!(crate_name, "space" | "photos_lab_unstable") && line == "import Foundation"
+            {
                 rewritten.push_str("import EnteAccounts\n");
             }
         }

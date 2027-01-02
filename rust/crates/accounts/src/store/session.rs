@@ -1,6 +1,7 @@
 use super::{Client, Error, LoginStore, Result, Storage, Vault, credentials};
 use crate::sessions::{self, ActiveSession};
 use ente_core::{Session, http};
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 pub struct Reader {
@@ -35,12 +36,34 @@ impl Reader {
 pub struct OpenedSession {
     pub session: Session,
     pub revision: Uuid,
+    active: Arc<Mutex<bool>>,
+}
+
+impl OpenedSession {
+    // Calling back into LoginStore while holding this lock can deadlock with logout.
+    pub fn while_active<T>(&self, f: impl FnOnce() -> T) -> Result<T> {
+        let active = self.active.lock().map_err(|_| Error::Invalid)?;
+        if !*active {
+            return Err(Error::Cancelled);
+        }
+        Ok(f())
+    }
 }
 
 impl LoginStore {
     pub fn session(&self, id: Uuid) -> Result<OpenedSession> {
-        let (revision, session) = self.access(|vault, _| vault.open(id, &self.client))?;
-        Ok(OpenedSession { session, revision })
+        self.access(|vault, writer| {
+            let (revision, session) = vault.open(id, &self.client)?;
+            let active = writer
+                .active
+                .entry(revision)
+                .or_insert_with(|| Arc::new(Mutex::new(true)));
+            Ok(OpenedSession {
+                session,
+                revision,
+                active: active.clone(),
+            })
+        })
     }
 
     pub fn pause_session(&self, revision: Uuid) -> Result<()> {
@@ -49,12 +72,9 @@ impl LoginStore {
     }
 
     fn queue_pause(&self, revision: Uuid) -> Result<()> {
-        self.writer
-            .lock()
-            .map_err(|_| Error::Invalid)?
-            .pending_pauses
-            .insert(revision);
-        Ok(())
+        let mut writer = self.writer.lock().map_err(|_| Error::Invalid)?;
+        writer.pending_pauses.insert(revision);
+        writer.retire(revision, || Ok(()))
     }
 
     pub async fn devices(&self, id: Uuid) -> Result<Vec<ActiveSession>> {

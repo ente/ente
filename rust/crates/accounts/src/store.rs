@@ -7,7 +7,7 @@ use crate::{AccountsClient, AccountsClientConfig, DEFAULT_API_ORIGIN};
 use authentication::{Checkpoint, Target};
 use credentials::Credentials;
 use ente_core::{b64, urls::normalize_api_origin};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use vault::{Login, Vault};
@@ -82,6 +82,21 @@ impl Revocation {
 struct Writer {
     attempt: Option<Uuid>,
     pending_pauses: HashSet<Uuid>,
+    active: HashMap<Uuid, Arc<Mutex<bool>>>,
+}
+
+impl Writer {
+    fn retire(&mut self, revision: Uuid, save: impl FnOnce() -> Result<()>) -> Result<()> {
+        if let Some(active) = self.active.get(&revision) {
+            let mut active = active.lock().map_err(|_| Error::Invalid)?;
+            save()?;
+            *active = false;
+        } else {
+            return save();
+        }
+        self.active.remove(&revision);
+        Ok(())
+    }
 }
 
 pub struct LoginStore {
@@ -186,6 +201,7 @@ impl LoginStore {
         self.access(|vault, writer| {
             let storage = self.storage.as_ref();
             let revocation = if let Some(s) = vault.signup.take_if(|s| s.id == id) {
+                vault.commit(storage)?;
                 self.revocation(vault, &s.server, s.signup.user_id, s.signup.token())
             } else {
                 let pos = vault
@@ -193,13 +209,14 @@ impl LoginStore {
                     .iter()
                     .position(|l| l.id == id)
                     .ok_or(Error::Invalid)?;
-                let old = vault.logins.remove(pos).credentials;
+                let old = vault.logins.remove(pos);
                 if vault.selected == Some(id) {
                     vault.selected = None;
                 }
-                self.revocation(vault, &old.server, old.user_id, &old.token)
+                writer.retire(old.credential_id, || vault.commit(storage))?;
+                let c = old.credentials;
+                self.revocation(vault, &c.server, c.user_id, &c.token)
             };
-            vault.commit(storage)?;
             writer.attempt = None;
             Ok(revocation)
         })
@@ -208,6 +225,7 @@ impl LoginStore {
     fn publish(
         &self,
         vault: &mut Vault,
+        writer: &mut Writer,
         value: &Credentials,
         target: Target,
     ) -> Result<Vec<Revocation>> {
@@ -229,7 +247,7 @@ impl LoginStore {
             credentials: value.clone(),
         };
         let old = if let Some(previous) = vault.logins.iter_mut().find(|l| l.id == id) {
-            Some(std::mem::replace(previous, login).credentials)
+            Some(std::mem::replace(previous, login))
         } else {
             vault.logins.push(login);
             None
@@ -237,10 +255,13 @@ impl LoginStore {
         if !matches!(target, Target::Login { .. }) {
             vault.selected = Some(id);
         }
-        vault.commit(self.storage.as_ref())?;
         let mut revoke = Vec::new();
         if let Some(old) = old {
-            revoke.extend(self.revocation(vault, &old.server, old.user_id, &old.token));
+            writer.retire(old.credential_id, || vault.commit(self.storage.as_ref()))?;
+            let c = old.credentials;
+            revoke.extend(self.revocation(vault, &c.server, c.user_id, &c.token));
+        } else {
+            vault.commit(self.storage.as_ref())?;
         }
         if let Some(s) = signup {
             revoke.extend(self.revocation(vault, &s.server, s.signup.user_id, s.signup.token()));
