@@ -139,21 +139,16 @@ func (t *TrashRepository) TrashFiles(ctx context.Context, userID int64, trash en
 		}).Error("found cross-app or invalid app memberships while trashing files")
 	}
 	updationTime := time.Microseconds()
-	cIDs, err := queryInt64s(ctx, tx, `SELECT DISTINCT collection_id FROM 
-			collection_files WHERE file_id = ANY($1) AND is_deleted = $2`, pq.Array(fileIDs), false)
-	if err != nil {
-		return stacktrace.Propagate(err, "")
-	}
 	updatedFiles, err := queryCollectionFileKeys(ctx, tx, `UPDATE collection_files 
 			SET is_deleted = $1, updation_time = $2,
 				moderation_status = CASE WHEN moderation_status = $4 THEN $5::collection_file_moderation ELSE moderation_status END
-			WHERE file_id = ANY($3)
+			WHERE file_id = ANY($3) AND is_deleted = FALSE
 			RETURNING collection_id, file_id`,
 		true, updationTime, pq.Array(fileIDs), ente.ModerationPending, pendingStatus)
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if _, err := advanceCollectionsUpdationTime(ctx, tx, cIDs, updatedFiles, updationTime); err != nil {
+	if _, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime, false); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	err = t.InsertItems(ctx, tx, userID, trash.TrashItems)
@@ -212,26 +207,25 @@ func (t *TrashRepository) CleanUpDeletedFilesFromCollection(ctx context.Context,
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
+	defer rows.Close()
 	updatedFiles := make([]collectionFileKey, 0)
 	removedOwnedMembership := false
 	for rows.Next() {
 		var cID, fID int64
 		var owned bool
 		if err := rows.Scan(&cID, &fID, &owned); err != nil {
-			_ = rows.Close()
 			return stacktrace.Propagate(err, "")
 		}
 		updatedFiles = append(updatedFiles, collectionFileKey{collectionID: cID, fileID: fID})
 		removedOwnedMembership = removedOwnedMembership || owned
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return stacktrace.Propagate(err, "")
 	}
 	if err := rows.Close(); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	if _, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime); err != nil {
+	if _, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime, false); err != nil {
 		return stacktrace.Propagate(err, "")
 	}
 	if photosFileDelta != 0 || lockerFileDelta != 0 {

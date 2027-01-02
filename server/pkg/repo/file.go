@@ -126,22 +126,9 @@ func (repo *FileRepository) Create(
 	}
 
 	finishPhase = dbmetrics.Start(dbmetrics.FileCreate, "update_collection")
-	var committedTime int64
-	err = tx.QueryRowContext(ctx, `UPDATE collections
-			SET updation_time = GREATEST(updation_time + 1, $1)
-			WHERE collection_id = $2 AND is_deleted = FALSE
-			RETURNING updation_time`, file.UpdationTime, file.CollectionID).Scan(&committedTime)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = ente.ErrCollectionDeleted
-	}
-	if err == nil && committedTime != file.UpdationTime {
+	committedTime, err := advanceCreatedFileCollectionUpdationTime(ctx, tx, file.CollectionID, file.ID, file.UpdationTime)
+	if err == nil {
 		file.UpdationTime = committedTime
-		_, err = tx.ExecContext(ctx, `WITH _ AS (
-				UPDATE files SET updation_time = $1 WHERE file_id = $2
-			)
-			UPDATE collection_files SET updation_time = $1
-			WHERE collection_id = $3 AND file_id = $2`,
-			file.UpdationTime, file.ID, file.CollectionID)
 	}
 	finishPhase(err)
 	if err != nil {
@@ -204,21 +191,9 @@ func (repo *FileRepository) CreateMetaFile(
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
 	}
-	committedTime, err := advanceCollectionsUpdationTime(
-		ctx,
-		tx,
-		[]int64{metaFile.CollectionID},
-		[]collectionFileKey{{collectionID: metaFile.CollectionID, fileID: fileID}},
-		metaFile.UpdationTime,
-	)
+	committedTime, err := advanceCreatedFileCollectionUpdationTime(ctx, tx, metaFile.CollectionID, fileID, metaFile.UpdationTime)
 	if err != nil {
 		return nil, stacktrace.Propagate(err, "")
-	}
-	if committedTime != metaFile.UpdationTime {
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET updation_time = $1 WHERE file_id = $2`,
-			committedTime, fileID); err != nil {
-			return nil, stacktrace.Propagate(err, "")
-		}
 	}
 	_, err = repo.updateUsageForFileCreation(ctx, tx, metaFile.OwnerID, 0, app)
 	if err != nil {
@@ -296,15 +271,9 @@ func (repo *FileRepository) Update(file ente.File, fileSize int64, thumbnailSize
 	if err != nil {
 		return 0, stacktrace.Propagate(err, "")
 	}
-	maxCommitted, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, file.UpdationTime)
+	maxCommitted, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, file.UpdationTime, true)
 	if err != nil {
 		return 0, stacktrace.Propagate(err, "")
-	}
-	if maxCommitted != file.UpdationTime {
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET updation_time = $1 WHERE file_id = $2`,
-			maxCommitted, file.ID); err != nil {
-			return 0, stacktrace.Propagate(err, "")
-		}
 	}
 	_, err = tx.ExecContext(ctx, `DELETE FROM object_copies WHERE object_key = ANY($1)`,
 		pq.Array(oldObjects))
@@ -438,15 +407,8 @@ func (repo *FileRepository) UpdateMagicAttributes(
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	committedTime, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime)
-	if err != nil {
+	if _, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime, true); err != nil {
 		return stacktrace.Propagate(err, "")
-	}
-	if committedTime != updationTime {
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET updation_time = $1 WHERE file_id = ANY($2)`,
-			committedTime, pq.Array(fileIDs)); err != nil {
-			return stacktrace.Propagate(err, "")
-		}
 	}
 	return tx.Commit()
 }
@@ -472,15 +434,8 @@ func (repo *FileRepository) UpdateThumbnail(ctx context.Context, fileID int64, u
 	if err != nil {
 		return stacktrace.Propagate(err, "")
 	}
-	committedTime, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime)
-	if err != nil {
+	if _, err := advanceUpdatedCollectionFiles(ctx, tx, updatedFiles, updationTime, true); err != nil {
 		return stacktrace.Propagate(err, "")
-	}
-	if committedTime != updationTime {
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET updation_time = $1 WHERE file_id = $2`,
-			committedTime, fileID); err != nil {
-			return stacktrace.Propagate(err, "")
-		}
 	}
 	if oldThumbnailObject != nil {
 		_, err = tx.ExecContext(ctx, `DELETE FROM object_copies WHERE object_key = $1`,
