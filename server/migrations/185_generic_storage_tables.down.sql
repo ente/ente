@@ -1,0 +1,9 @@
+BEGIN;
+
+SET LOCAL lock_timeout = '2s';
+
+DROP TABLE IF EXISTS apps;
+DROP TABLE IF EXISTS app_usage;
+DROP TABLE IF EXISTS file_blobs;
+
+COMMIT;
