@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_files_owner_app_idempotency_key;
