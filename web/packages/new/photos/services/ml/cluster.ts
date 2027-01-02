@@ -369,9 +369,14 @@ export const reconcileClusters = async (
             isRemoteClusterID.add(cluster.id);
     }
 
-    await saveFaceClusters(
-        clusters.filter(({ id }) => !isRemoteClusterID.has(id)),
+    const localClusters = clusters.filter(
+        ({ id }) => !isRemoteClusterID.has(id),
     );
+    if (
+        modifiedClusterIDs.size ||
+        localClusters.length != (await savedFaceClusters()).length
+    )
+        await saveFaceClusters(localClusters);
 
     if (changedCGroups.length) await pullUserEntities("cgroup", masterKey);
 };
