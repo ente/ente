@@ -23,6 +23,11 @@ export const createApplicationMenu = (mainWindow: BrowserWindow) => {
         hideDockIcon = !hideDockIcon;
     };
 
+    const handleOpenSettings = () => {
+        mainWindow.show();
+        mainWindow.webContents.send("openSettings");
+    };
+
     const handleHelp = () =>
         void shell.openExternal("https://ente.com/help/photos/");
 
@@ -43,6 +48,11 @@ export const createApplicationMenu = (mainWindow: BrowserWindow) => {
                 { type: "separator" },
 
                 ...macOSOnly([
+                    {
+                        label: "Settings...",
+                        accelerator: "Cmd+,",
+                        click: handleOpenSettings,
+                    },
                     {
                         label: "Preferences",
                         submenu: [
