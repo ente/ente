@@ -1,0 +1,1 @@
+- Added `--thumbnail` to `ente photos file download` to download and decrypt a file's thumbnail.

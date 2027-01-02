@@ -707,6 +707,7 @@ mod tests {
             visibility: None,
             key: Key::generate(),
             header: Header::try_from_slice(&[0; Header::BYTES]).unwrap(),
+            thumbnail_header: None,
         }
     }
 

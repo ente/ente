@@ -36,6 +36,7 @@ pub struct File {
     pub visibility: Option<Visibility>,
     pub key: Key,
     pub header: Header,
+    pub thumbnail_header: Option<Header>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +72,8 @@ pub enum Error {
         "HTTP 404 at /files/download/v3/{0}\nFile downloads require the v3 API. Update your Ente server or check its proxy configuration."
     )]
     DownloadApiUnavailable(i64),
+    #[error("thumbnail API unavailable")]
+    ThumbnailApiUnavailable,
     #[error(transparent)]
     Crypto(#[from] crypto::Error),
     #[error(transparent)]
@@ -100,22 +103,12 @@ pub async fn download<W: std::io::Write>(
             let output = output();
             async move {
                 let output = output?;
-                let response = session
-                    .api
-                    .get(&format!("/files/download/v3/{id}"))
-                    .send()
-                    .await?;
-                if response.status() == 404 {
-                    return Err(Error::DownloadApiUnavailable(id));
-                }
-                let signed: DownloadUrl = response.error_for_code().await?.json().await?;
-                let response = session
-                    .api
-                    .http()
-                    .get(&signed.url)
-                    .send()
-                    .await?
-                    .error_for_status()?;
+                let response = fetch_v3_object(
+                    session,
+                    &format!("/files/download/v3/{id}"),
+                    Error::DownloadApiUnavailable(id),
+                )
+                .await?;
                 let mut body = std::pin::pin!(response.bytes_stream());
                 let mut decryptor = DecryptingWriter::new(header, key, output);
                 while let Some(chunk) = body.next().await {
@@ -129,7 +122,49 @@ pub async fn download<W: std::io::Write>(
     .await
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+pub async fn download_thumbnail(
+    session: &Session,
+    id: i64,
+    key: &Key,
+    header: &Header,
+) -> Result<Vec<u8>, Error> {
+    http::retry_if(
+        http::RetryProfile::Interactive,
+        || async {
+            let encrypted = fetch_v3_object(
+                session,
+                &format!("/files/thumbnail/v3/{id}"),
+                Error::ThumbnailApiUnavailable,
+            )
+            .await?
+            .bytes()
+            .await?;
+            Ok(blob::decrypt(&encrypted, header, key)?)
+        },
+        |error| matches!(error, Error::Http(error) if error.is_retryable()),
+    )
+    .await
+}
+
+async fn fetch_v3_object(
+    session: &Session,
+    path: &str,
+    unavailable: Error,
+) -> Result<http::SuccessResponse, Error> {
+    let response = session.api.get(path).send().await?;
+    if response.status() == 404 {
+        return Err(unavailable);
+    }
+    let signed: DownloadUrl = response.error_for_code().await?.json().await?;
+    Ok(session
+        .api
+        .http()
+        .get(&signed.url)
+        .send()
+        .await?
+        .error_for_status()?)
+}
+
 #[derive(Deserialize)]
 struct DownloadUrl {
     url: String,
@@ -283,6 +318,9 @@ pub fn interpret(
         },
         key: Key::from_bytes(*key.as_bytes()),
         header: Header::try_from_slice(&b64::decode(&remote.file.decryption_header)?)?,
+        thumbnail_header: remote
+            .thumbnail_decryption_header()
+            .and_then(|header| Header::try_from_slice(&b64::decode(header).ok()?).ok()),
     })
 }
 
