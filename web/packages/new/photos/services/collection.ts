@@ -325,6 +325,7 @@ export const pullCollectionFiles = async (
             thisCollectionFiles.map((f) => [f.id, f]),
         );
 
+        let stalled = false;
         while (true) {
             const { diff, hasMore } = await getCollectionDiff(
                 collection.id,
@@ -359,11 +360,15 @@ export const pullCollectionFiles = async (
             onSetCollectionFiles?.(files);
             didUpdateFiles = true;
 
-            if (!hasMore || sinceTime <= prevSinceTime) break;
+            if (!hasMore) break;
+            if (sinceTime <= prevSinceTime) {
+                stalled = true;
+                break;
+            }
         }
 
         // Collection metadata can advance without producing a file diff.
-        if (collection.updationTime > sinceTime) {
+        if (!stalled && collection.updationTime > sinceTime) {
             await saveCollectionLastSyncTime(
                 collection,
                 collection.updationTime,
@@ -371,7 +376,7 @@ export const pullCollectionFiles = async (
         }
     }
 
-    return didUpdateFiles;
+    return { didUpdateFiles, files };
 };
 
 const getCollectionDiff = async (collectionID: number, sinceTime: number) => {

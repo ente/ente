@@ -42,6 +42,7 @@ export const pullTrash = async (
     onSetTrashedItems: ((trashItems: TrashItem[]) => void) | undefined,
     onPruneDeletedFileIDs: (deletedFileIDs: Set<number>) => Promise<void>,
     onSetCollectionFiles?: (files: EnteFile[]) => void,
+    initialActiveFiles?: EnteFile[],
 ): Promise<boolean> => {
     // Trash can outlive its collection, so persist every key still in use here.
     const collectionKeyByID = new Map(collections.map((c) => [c.id, c.key]));
@@ -54,6 +55,7 @@ export const pullTrash = async (
         (await savedTrashItems()).map((t) => [t.file.id, t]),
     );
     let sinceTime = (await savedTrashLastUpdatedAt()) ?? 0;
+    let activeFiles = initialActiveFiles;
     let didPruneCollectionFiles = false;
 
     while (true) {
@@ -103,12 +105,13 @@ export const pullTrash = async (
         await saveTrashItems(trashItems);
         if (staleActiveFileIDs.size) {
             // Self-heal stale active rows if a collection delete tombstone was missed.
-            const savedFiles = await savedCollectionFiles();
-            const remaining = savedFiles.filter(
-                (f) => !staleActiveFileIDs.has(f.id),
-            );
-            if (remaining.length !== savedFiles.length) {
+            activeFiles ??= await savedCollectionFiles();
+            if (activeFiles.some((f) => staleActiveFileIDs.has(f.id))) {
+                const remaining = activeFiles.filter(
+                    (f) => !staleActiveFileIDs.has(f.id),
+                );
                 await saveCollectionFiles(remaining);
+                activeFiles = remaining;
                 onSetCollectionFiles?.(remaining);
                 didPruneCollectionFiles = true;
             }

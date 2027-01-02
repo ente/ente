@@ -17,14 +17,16 @@ const {
 } = vi.hoisted(() => ({
     savedCollectionFiles: vi.fn<() => Promise<EnteFile[]>>(),
     saveCollectionFiles: vi.fn<(files: EnteFile[]) => Promise<void>>(),
-    savedCollectionLastSyncTime: vi.fn<() => Promise<number | undefined>>(),
-    saveCollectionLastSyncTime: vi.fn(),
-    savedTrashItems: vi.fn(),
-    saveTrashItems: vi.fn(),
+    savedCollectionLastSyncTime:
+        vi.fn<(collection: Collection) => Promise<number | undefined>>(),
+    saveCollectionLastSyncTime:
+        vi.fn<(collection: Collection, time: number) => Promise<void>>(),
+    savedTrashItems: vi.fn<() => Promise<unknown[]>>(),
+    saveTrashItems: vi.fn<(items: unknown[]) => Promise<void>>(),
     savedTrashLastUpdatedAt: vi.fn<() => Promise<number | undefined>>(),
-    saveTrashLastUpdatedAt: vi.fn(),
-    savedTrashItemCollectionKeys: vi.fn(),
-    saveTrashItemCollectionKeys: vi.fn(),
+    saveTrashLastUpdatedAt: vi.fn<(time: number) => Promise<void>>(),
+    savedTrashItemCollectionKeys: vi.fn<() => Promise<unknown[]>>(),
+    saveTrashItemCollectionKeys: vi.fn<(keys: unknown[]) => Promise<void>>(),
     decryptRemoteFile: vi.fn(),
 }));
 
@@ -111,14 +113,67 @@ const remoteFile = (id: number, updationTime: number, isDeleted = false) => ({
     metadata: { encryptedData: "-", decryptionHeader: "mh" },
 });
 
+const trashEntry = (id: number, updatedAt: number, isDeleted = false) => ({
+    file: remoteFile(id, updatedAt),
+    isDeleted,
+    isRestored: false,
+    updatedAt,
+    deleteBy: 999,
+});
+
+const jsonDiffResponse = (diff: unknown[], hasMore = false) =>
+    new Response(JSON.stringify({ diff, hasMore }), { status: 200 });
+
 const fetchMock = vi.fn<typeof fetch>();
+let store: {
+    files: EnteFile[];
+    collectionSyncTimes: Map<number, number>;
+    trashItems: unknown[];
+    trashUpdatedAt: number;
+    trashKeys: unknown[];
+};
 
 beforeEach(() => {
     vi.resetAllMocks();
     vi.stubGlobal("fetch", fetchMock);
-    savedTrashItems.mockResolvedValue([]);
-    savedTrashLastUpdatedAt.mockResolvedValue(0);
-    savedTrashItemCollectionKeys.mockResolvedValue([]);
+    store = {
+        files: [],
+        collectionSyncTimes: new Map(),
+        trashItems: [],
+        trashUpdatedAt: 0,
+        trashKeys: [],
+    };
+    savedCollectionFiles.mockImplementation(() => Promise.resolve(store.files));
+    saveCollectionFiles.mockImplementation((files) => {
+        store.files = files;
+        return Promise.resolve();
+    });
+    savedCollectionLastSyncTime.mockImplementation((col) =>
+        Promise.resolve(store.collectionSyncTimes.get(col.id)),
+    );
+    saveCollectionLastSyncTime.mockImplementation((col, time) => {
+        store.collectionSyncTimes.set(col.id, time);
+        return Promise.resolve();
+    });
+    savedTrashItems.mockImplementation(() => Promise.resolve(store.trashItems));
+    saveTrashItems.mockImplementation((items) => {
+        store.trashItems = items;
+        return Promise.resolve();
+    });
+    savedTrashLastUpdatedAt.mockImplementation(() =>
+        Promise.resolve(store.trashUpdatedAt),
+    );
+    saveTrashLastUpdatedAt.mockImplementation((time) => {
+        store.trashUpdatedAt = time;
+        return Promise.resolve();
+    });
+    savedTrashItemCollectionKeys.mockImplementation(() =>
+        Promise.resolve(store.trashKeys),
+    );
+    saveTrashItemCollectionKeys.mockImplementation((keys) => {
+        store.trashKeys = keys;
+        return Promise.resolve();
+    });
     decryptRemoteFile.mockImplementation((f: { id: number }) =>
         Promise.resolve(makeFile(f.id)),
     );
@@ -128,102 +183,67 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("sync cursor monotonicity and trash self-healing", () => {
     test("pullCollectionFiles does not rewind sync cursor below latest diff updationTime", async () => {
-        savedCollectionFiles.mockResolvedValue([makeFile(1)]);
-        savedCollectionLastSyncTime.mockResolvedValue(100);
+        store.files = [makeFile(1)];
+        store.collectionSyncTimes.set(collection.id, 100);
         fetchMock.mockResolvedValue(
-            new Response(
-                JSON.stringify({
-                    diff: [remoteFile(1, 300, true)],
-                    hasMore: false,
-                }),
-                { status: 200 },
-            ),
+            jsonDiffResponse([remoteFile(1, 300, true)]),
         );
 
-        await pullCollectionFiles([collection], undefined);
+        const result = await pullCollectionFiles([collection], undefined);
 
-        expect(saveCollectionLastSyncTime).toHaveBeenCalledTimes(1);
-        expect(saveCollectionLastSyncTime).toHaveBeenCalledWith(
-            collection,
-            300,
-        );
+        expect(result.didUpdateFiles).toBe(true);
+        expect(result.files).toEqual([]);
+        expect(store.collectionSyncTimes.get(collection.id)).toBe(300);
     });
 
     test("pullCollectionFiles skips collections whose local sync cursor is already ahead", async () => {
-        let storedFiles = [makeFile(1)];
-        let storedSyncTime = 250;
-        savedCollectionFiles.mockImplementation(() =>
-            Promise.resolve(storedFiles),
-        );
-        saveCollectionFiles.mockImplementation((files: typeof storedFiles) => {
-            storedFiles = files;
-            return Promise.resolve();
-        });
-        savedCollectionLastSyncTime.mockImplementation(() =>
-            Promise.resolve(storedSyncTime),
-        );
-        saveCollectionLastSyncTime.mockImplementation(
-            (_collection: typeof collection, time: number) => {
-                storedSyncTime = time;
-                return Promise.resolve();
-            },
-        );
+        store.files = [makeFile(1)];
+        store.collectionSyncTimes.set(collection.id, 250);
 
-        const firstUpdated = await pullCollectionFiles([collection], undefined);
+        const first = await pullCollectionFiles([collection], undefined);
 
-        expect(firstUpdated).toBe(false);
+        expect(first.didUpdateFiles).toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(storedSyncTime).toBe(250);
-        expect(storedFiles.map((f) => f.id)).toEqual([1]);
+        expect(store.collectionSyncTimes.get(collection.id)).toBe(250);
+        expect(store.files.map((f) => f.id)).toEqual([1]);
 
-        fetchMock.mockResolvedValue(
-            new Response(
-                JSON.stringify({ diff: [remoteFile(2, 300)], hasMore: false }),
-                { status: 200 },
-            ),
-        );
+        fetchMock.mockResolvedValue(jsonDiffResponse([remoteFile(2, 300)]));
 
-        const secondUpdated = await pullCollectionFiles(
+        const second = await pullCollectionFiles(
             [{ ...collection, updationTime: 300 }],
             undefined,
         );
 
-        expect(secondUpdated).toBe(true);
+        expect(second.didUpdateFiles).toBe(true);
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock).toHaveBeenCalledWith(
             expect.stringContaining("sinceTime=250"),
             expect.anything(),
         );
-        expect(storedFiles.map((f) => f.id)).toEqual([1, 2]);
-        expect(storedSyncTime).toBe(300);
+        expect(second.files.map((f) => f.id)).toEqual([1, 2]);
+        expect(store.collectionSyncTimes.get(collection.id)).toBe(300);
+    });
+
+    test("pullCollectionFiles does not advance to collection metadata when pagination stalls", async () => {
+        store.files = [makeFile(1)];
+        store.collectionSyncTimes.set(collection.id, 100);
+        fetchMock.mockResolvedValue(
+            jsonDiffResponse([remoteFile(2, 100)], true),
+        );
+
+        const result = await pullCollectionFiles(
+            [{ ...collection, updationTime: 500 }],
+            undefined,
+        );
+
+        expect(result.didUpdateFiles).toBe(true);
+        expect(store.collectionSyncTimes.get(collection.id)).toBe(100);
     });
 
     test("pullTrash prunes active files that are newly trashed or permanently deleted", async () => {
-        const activeFiles = [makeFile(1), makeFile(2), makeFile(3)];
-        savedCollectionFiles.mockResolvedValue(activeFiles);
+        store.files = [makeFile(1), makeFile(2), makeFile(3)];
         fetchMock.mockResolvedValue(
-            new Response(
-                JSON.stringify({
-                    diff: [
-                        {
-                            file: remoteFile(1, 250),
-                            isDeleted: false,
-                            isRestored: false,
-                            updatedAt: 250,
-                            deleteBy: 999,
-                        },
-                        {
-                            file: remoteFile(2, 260),
-                            isDeleted: true,
-                            isRestored: false,
-                            updatedAt: 260,
-                            deleteBy: 999,
-                        },
-                    ],
-                    hasMore: false,
-                }),
-                { status: 200 },
-            ),
+            jsonDiffResponse([trashEntry(1, 250), trashEntry(2, 260, true)]),
         );
         const onSetCollectionFiles = vi.fn();
 
@@ -235,58 +255,49 @@ describe("sync cursor monotonicity and trash self-healing", () => {
         );
 
         expect(pruned).toBe(true);
-        expect(saveCollectionFiles).toHaveBeenCalledWith([activeFiles[2]]);
-        expect(onSetCollectionFiles).toHaveBeenCalledWith([activeFiles[2]]);
+        expect(store.files.map((f) => f.id)).toEqual([3]);
+        expect(onSetCollectionFiles).toHaveBeenCalledWith([
+            expect.objectContaining({ id: 3 }),
+        ]);
+    });
+
+    test("pullTrash reuses initialActiveFiles across pages and skips unnecessary writes", async () => {
+        const activeFiles = [makeFile(1), makeFile(2)];
+        store.files = activeFiles;
+        fetchMock
+            .mockResolvedValueOnce(
+                jsonDiffResponse([trashEntry(99, 210)], true),
+            )
+            .mockResolvedValueOnce(
+                jsonDiffResponse([trashEntry(1, 220, true)]),
+            );
+        const onSetCollectionFiles = vi.fn();
+
+        const pruned = await pullTrash(
+            [collection],
+            vi.fn(),
+            vi.fn(() => Promise.resolve()),
+            onSetCollectionFiles,
+            activeFiles,
+        );
+
+        expect(pruned).toBe(true);
+        expect(savedCollectionFiles).not.toHaveBeenCalled();
+        expect(saveCollectionFiles).toHaveBeenCalledTimes(1);
+        expect(store.files.map((f) => f.id)).toEqual([2]);
+        expect(onSetCollectionFiles).toHaveBeenCalledWith([
+            expect.objectContaining({ id: 2 }),
+        ]);
     });
 
     test("pullTrash recovers on retry after pruning active files fails", async () => {
-        let storedFiles = [makeFile(1), makeFile(2)];
-        let storedTrashItems: unknown[] = [];
-        let storedTrashUpdatedAt = 0;
-
-        savedCollectionFiles.mockImplementation(() =>
-            Promise.resolve(storedFiles),
-        );
+        store.files = [makeFile(1), makeFile(2)];
         saveCollectionFiles.mockRejectedValueOnce(new Error("storage failed"));
-        saveCollectionFiles.mockImplementation((files: typeof storedFiles) => {
-            storedFiles = files;
-            return Promise.resolve();
-        });
-        savedTrashItems.mockImplementation(() =>
-            Promise.resolve(storedTrashItems),
-        );
-        saveTrashItems.mockImplementation((items: unknown[]) => {
-            storedTrashItems = items;
-            return Promise.resolve();
-        });
-        savedTrashLastUpdatedAt.mockImplementation(() =>
-            Promise.resolve(storedTrashUpdatedAt),
-        );
-        saveTrashLastUpdatedAt.mockImplementation((time: number) => {
-            storedTrashUpdatedAt = time;
-            return Promise.resolve();
-        });
         fetchMock.mockImplementation(() =>
-            Promise.resolve(
-                new Response(
-                    JSON.stringify({
-                        diff: [
-                            {
-                                file: remoteFile(1, 250),
-                                isDeleted: false,
-                                isRestored: false,
-                                updatedAt: 250,
-                                deleteBy: 999,
-                            },
-                        ],
-                        hasMore: false,
-                    }),
-                    { status: 200 },
-                ),
-            ),
+            Promise.resolve(jsonDiffResponse([trashEntry(1, 250)])),
         );
-
         const onSetTrashedItems = vi.fn();
+
         await expect(
             pullTrash(
                 [collection],
@@ -294,8 +305,8 @@ describe("sync cursor monotonicity and trash self-healing", () => {
                 vi.fn(() => Promise.resolve()),
             ),
         ).rejects.toThrow("storage failed");
-        expect(storedTrashUpdatedAt).toBe(0);
-        expect(storedFiles.map((f) => f.id)).toEqual([1, 2]);
+        expect(store.trashUpdatedAt).toBe(0);
+        expect(store.files.map((f) => f.id)).toEqual([1, 2]);
         expect(onSetTrashedItems).not.toHaveBeenCalled();
 
         const pruned = await pullTrash(
@@ -305,64 +316,23 @@ describe("sync cursor monotonicity and trash self-healing", () => {
         );
 
         expect(pruned).toBe(true);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(fetchMock).toHaveBeenNthCalledWith(
             2,
             expect.stringContaining("sinceTime=0"),
             expect.anything(),
         );
-        expect(storedFiles.map((f) => f.id)).toEqual([2]);
-        expect(storedTrashUpdatedAt).toBe(250);
+        expect(store.files.map((f) => f.id)).toEqual([2]);
+        expect(store.trashUpdatedAt).toBe(250);
         expect(onSetTrashedItems).toHaveBeenCalledTimes(1);
     });
 
     test("pullTrash notifies gallery immediately after saving pruned files even if cursor save fails", async () => {
-        let storedFiles = [makeFile(1), makeFile(2)];
-        let storedTrashItems: unknown[] = [];
-        let storedTrashUpdatedAt = 0;
-
-        savedCollectionFiles.mockImplementation(() =>
-            Promise.resolve(storedFiles),
-        );
-        saveCollectionFiles.mockImplementation((files: typeof storedFiles) => {
-            storedFiles = files;
-            return Promise.resolve();
-        });
-        savedTrashItems.mockImplementation(() =>
-            Promise.resolve(storedTrashItems),
-        );
-        saveTrashItems.mockImplementation((items: unknown[]) => {
-            storedTrashItems = items;
-            return Promise.resolve();
-        });
-        savedTrashLastUpdatedAt.mockImplementation(() =>
-            Promise.resolve(storedTrashUpdatedAt),
-        );
+        store.files = [makeFile(1), makeFile(2)];
         saveTrashLastUpdatedAt.mockRejectedValueOnce(
             new Error("cursor save failed"),
         );
-        saveTrashLastUpdatedAt.mockImplementation((time: number) => {
-            storedTrashUpdatedAt = time;
-            return Promise.resolve();
-        });
         fetchMock.mockImplementation(() =>
-            Promise.resolve(
-                new Response(
-                    JSON.stringify({
-                        diff: [
-                            {
-                                file: remoteFile(1, 250),
-                                isDeleted: false,
-                                isRestored: false,
-                                updatedAt: 250,
-                                deleteBy: 999,
-                            },
-                        ],
-                        hasMore: false,
-                    }),
-                    { status: 200 },
-                ),
-            ),
+            Promise.resolve(jsonDiffResponse([trashEntry(1, 250)])),
         );
         const onSetCollectionFiles = vi.fn();
 
@@ -374,11 +344,11 @@ describe("sync cursor monotonicity and trash self-healing", () => {
                 onSetCollectionFiles,
             ),
         ).rejects.toThrow("cursor save failed");
-        expect(storedFiles.map((f) => f.id)).toEqual([2]);
+        expect(store.files.map((f) => f.id)).toEqual([2]);
         expect(onSetCollectionFiles).toHaveBeenCalledWith([
             expect.objectContaining({ id: 2 }),
         ]);
-        expect(storedTrashUpdatedAt).toBe(0);
+        expect(store.trashUpdatedAt).toBe(0);
 
         await pullTrash(
             [collection],
@@ -386,6 +356,6 @@ describe("sync cursor monotonicity and trash self-healing", () => {
             vi.fn(() => Promise.resolve()),
             onSetCollectionFiles,
         );
-        expect(storedTrashUpdatedAt).toBe(250);
+        expect(store.trashUpdatedAt).toBe(250);
     });
 });

@@ -1,6 +1,5 @@
 import 'dart:async';
 import "dart:convert";
-import 'dart:io';
 import "dart:math";
 
 import "package:ente_crypto/ente_crypto.dart";
@@ -68,7 +67,7 @@ class TrashSyncService {
     await _updateIgnoredFiles(diff);
     await _removeTrashedFilesFromActiveDB(diff);
 
-    if (diff.lastSyncedTimeStamp > lastSyncTime) {
+    if (diff.lastSyncedTimeStamp > _getSyncTime()) {
       await _setSyncTime(diff.lastSyncedTimeStamp);
     }
     if (isLocalTrashUpdated) {
@@ -103,15 +102,10 @@ class TrashSyncService {
 
   // Self-heal stale active rows if a collection delete tombstone was missed.
   Future<void> _removeTrashedFilesFromActiveDB(TrashDiff diff) async {
-    final restoredIDs = diff.restoredFiles
-        .map((e) => e.uploadedFileID)
-        .nonNulls
-        .toSet();
     final trashedUploadIDs = <int>{
       ...diff.trashedFiles.map((f) => f.uploadedFileID).nonNulls,
       ...diff.deletedUploadIDs,
-    };
-    trashedUploadIDs.removeAll(restoredIDs);
+    }..removeAll(diff.restoredFiles.map((e) => e.uploadedFileID).nonNulls);
     if (trashedUploadIDs.isEmpty) {
       return;
     }
@@ -129,20 +123,15 @@ class TrashSyncService {
       "Pruning ${staleUploadIDs.length} trashed files still present in active DB",
     );
     final ignoredFromStale = <IgnoredFile>[];
+    final seenIgnoreKeys = <(String?, String?, String?)>{};
     for (final file in staleFiles) {
-      final hasLocalID = file.localID?.isNotEmpty ?? false;
-      final hasAndroidKey =
-          (file.title?.isNotEmpty ?? false) &&
-          (file.deviceFolder?.isNotEmpty ?? false);
-      if (hasLocalID && (!Platform.isAndroid || hasAndroidKey)) {
-        ignoredFromStale.add(
-          IgnoredFile(
-            file.localID,
-            file.title ?? '',
-            file.deviceFolder ?? '',
-            kIgnoreReasonTrash,
-          ),
-        );
+      final ignored = IgnoredFile.fromTrashItem(file);
+      if (ignored == null) {
+        continue;
+      }
+      final key = (ignored.localID, ignored.title, ignored.deviceFolder);
+      if (seenIgnoreKeys.add(key)) {
+        ignoredFromStale.add(ignored);
       }
     }
     if (ignoredFromStale.isNotEmpty) {

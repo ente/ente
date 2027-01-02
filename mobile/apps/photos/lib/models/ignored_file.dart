@@ -1,4 +1,6 @@
-import 'package:photos/models/file/trash_file.dart';
+import 'dart:io';
+
+import 'package:photos/models/file/file.dart';
 
 const kIgnoreReasonTrash = "trash";
 
@@ -10,22 +12,17 @@ class IgnoredFile {
 
   IgnoredFile(this.localID, this.title, this.deviceFolder, this.reason);
 
-  static IgnoredFile? fromTrashItem(TrashFile? trashFile) {
-    if (trashFile == null) return null;
-    if (trashFile.localID == null ||
-        trashFile.localID!.isEmpty ||
-        trashFile.title == null ||
-        trashFile.title!.isEmpty ||
-        trashFile.deviceFolder == null ||
-        trashFile.deviceFolder!.isEmpty) {
+  static IgnoredFile? fromTrashItem(EnteFile? file, {bool? isAndroid}) {
+    final localID = file?.localID;
+    if (localID == null || localID.isEmpty) {
       return null;
     }
-
-    return IgnoredFile(
-      trashFile.localID,
-      trashFile.title,
-      trashFile.deviceFolder,
-      kIgnoreReasonTrash,
-    );
+    final title = file?.title ?? '';
+    final deviceFolder = file?.deviceFolder ?? '';
+    if ((isAndroid ?? Platform.isAndroid) &&
+        (title.isEmpty || deviceFolder.isEmpty)) {
+      return null;
+    }
+    return IgnoredFile(localID, title, deviceFolder, kIgnoreReasonTrash);
   }
 }

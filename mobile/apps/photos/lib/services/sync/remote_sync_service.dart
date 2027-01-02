@@ -313,14 +313,16 @@ class RemoteSyncService {
     final Map<int, int> idsToRemoteUpdationTimeMap,
   ) async {
     for (final cid in idsToRemoteUpdationTimeMap.keys) {
-      await _syncCollectionDiff(
+      final completed = await _syncCollectionDiff(
         cid,
         _collectionsService.getCollectionSyncTime(cid),
       );
       // Collection metadata can advance remote time without a file diff.
       final remoteUpdateTime = idsToRemoteUpdationTimeMap[cid];
       final currentSyncTime = _collectionsService.getCollectionSyncTime(cid);
-      if (remoteUpdateTime != null && remoteUpdateTime > currentSyncTime) {
+      if (completed &&
+          remoteUpdateTime != null &&
+          remoteUpdateTime > currentSyncTime) {
         await _collectionsService.setCollectionSyncTime(cid, remoteUpdateTime);
       }
     }
@@ -341,7 +343,7 @@ class RemoteSyncService {
     }
   }
 
-  Future<void> _syncCollectionDiff(int collectionID, int sinceTime) async {
+  Future<bool> _syncCollectionDiff(int collectionID, int sinceTime) async {
     _logger.info(
       "[Collection-$collectionID] fetch diff silently: $_isExistingSyncSilent "
       "since: $sinceTime",
@@ -391,16 +393,25 @@ class RemoteSyncService {
         diff.latestUpdatedAtTime,
       );
     }
-    if (diff.hasMore && diff.latestUpdatedAtTime > sinceTime) {
+    if (diff.hasMore) {
+      if (diff.latestUpdatedAtTime <= sinceTime) {
+        _logger.warning(
+          "[Collection-$collectionID] diff cursor stalled at $sinceTime",
+        );
+        return false;
+      }
       return await _syncCollectionDiff(collectionID, diff.latestUpdatedAtTime);
     }
     _logger.info("[Collection-$collectionID] synced");
+    return true;
   }
 
-  Future<void> syncCollection(int collectionID) => _syncCollectionDiff(
-    collectionID,
-    _collectionsService.getCollectionSyncTime(collectionID),
-  );
+  Future<void> syncCollection(int collectionID) async {
+    await _syncCollectionDiff(
+      collectionID,
+      _collectionsService.getCollectionSyncTime(collectionID),
+    );
+  }
 
   Future<void> joinAndSyncCollection(
     BuildContext context,
