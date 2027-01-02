@@ -12,9 +12,13 @@ pub mod replica;
 mod rewind;
 mod similar;
 
-use std::{cmp::Ordering, io::Seek, path::Path};
+use std::{
+    cmp::Ordering,
+    io::{Seek, Write},
+    path::Path,
+};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use chrono::{DateTime, Local, Offset, TimeZone};
 use ente_core::Session;
 use ente_location::Coordinate;
@@ -70,7 +74,7 @@ pub async fn run(command: PhotosCommand, selected: Option<&str>, options: &Optio
                     ..
                 }
             ),
-        "original files are not stored locally; download requires network access"
+        "download requires network access"
     );
     let (account, home) = home::open_account(selected, !options.offline)?;
     let session = api::session(&account, App::Photos, !options.offline).await?;
@@ -518,7 +522,11 @@ async fn file(
                 output::file(&view)
             }
         }
-        FileCommand::Download { file, output } => {
+        FileCommand::Download {
+            file,
+            output,
+            thumbnail,
+        } => {
             ensure!(
                 !incomplete,
                 "album lookup is incomplete; select an available album with --album before downloading"
@@ -530,23 +538,45 @@ async fn file(
                 .unwrap_or(Path::new("."));
             let mut temporary = tempfile::NamedTempFile::new_in(parent)
                 .with_context(|| format!("cannot prepare download to {}", output.display()))?;
-            files::download(session, file.id, &file.key, &file.header, || {
-                let file = temporary.as_file_mut();
-                file.set_len(0)?;
-                file.rewind()?;
-                file.try_clone()
-            })
-            .await
-            .with_context(|| format!("cannot download file {}", file.id))?;
+            if thumbnail {
+                let header = file
+                    .thumbnail_header
+                    .as_ref()
+                    .with_context(|| format!("file {} has no usable thumbnail", file.id))?;
+                let decrypted = files::download_thumbnail(session, file.id, &file.key, header)
+                    .await
+                    .map_err(|error| match error {
+                        files::Error::ThumbnailApiUnavailable => anyhow!(
+                            "{error}\nThumbnail downloads require the v3 API. Update your Ente server or check its proxy configuration."
+                        ),
+                        other => anyhow::Error::new(other),
+                    })
+                    .with_context(|| format!("cannot download thumbnail for file {}", file.id))?;
+                temporary.as_file_mut().write_all(&decrypted)?;
+            } else {
+                files::download(session, file.id, &file.key, &file.header, || {
+                    let file = temporary.as_file_mut();
+                    file.set_len(0)?;
+                    file.rewind()?;
+                    file.try_clone()
+                })
+                .await
+                .with_context(|| format!("cannot download file {}", file.id))?;
+            }
             let bytes = temporary.as_file().metadata()?.len();
             temporary
                 .persist_noclobber(&output)
                 .map_err(|error| error.error)
                 .with_context(|| format!("cannot save download to {}", output.display()))?;
+            let prefix = if thumbnail { "thumbnail for " } else { "" };
             output::action(
                 options.json,
                 &json!({ "id": file.id.to_string(), "output": output.to_string_lossy(), "bytes": bytes }),
-                &format!("Downloaded {:?} to {}.", file.name, output.display()),
+                &format!(
+                    "Downloaded {prefix}{:?} to {}.",
+                    file.name,
+                    output.display()
+                ),
             )
         }
     }?;

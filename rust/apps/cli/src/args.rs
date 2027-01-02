@@ -745,15 +745,17 @@ pub enum FileCommand {
         #[arg(help = "File ID or exact name")]
         file: String,
     },
-    #[command(about = "Download an original; Live Photos are saved as ZIP archives")]
+    #[command(about = "Download an original or thumbnail")]
     #[command(
-        after_long_help = "Refreshes metadata and downloads to a new --output file; requires network access."
+        after_long_help = "Refreshes metadata and downloads to a new --output file. Requires network access. Live Photo originals are saved as ZIP archives."
     )]
     Download {
         #[arg(help = "File ID or exact name")]
         file: String,
         #[arg(long, value_name = "PATH", help = "Write to this new file")]
         output: PathBuf,
+        #[arg(long, help = "Download the thumbnail instead of the original")]
+        thumbnail: bool,
     },
 }
 

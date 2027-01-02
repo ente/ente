@@ -191,7 +191,13 @@ Downloaded "IMG_0001.jpg" to ./IMG_0001.jpg.
 
 :::
 
-Download refuses to overwrite an existing file. A Live Photo downloads as a ZIP archive.
+A Live Photo original downloads as a ZIP archive. To save only the thumbnail, add `--thumbnail`.
+
+```sh
+ente photos file download 1042 --thumbnail --output ./IMG_0001.thumb.jpg
+```
+
+Download requires network access and refuses to overwrite an existing file.
 
 ## Filter and sort files
 

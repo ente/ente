@@ -86,7 +86,8 @@ fn downloads_publish_only_complete_authenticated_originals() {
         .with_body(json!({"collections": [collection(1, "First", &collection_key)]}).to_string())
         .create();
     let original = vec![37u8; stream::ENCRYPTION_CHUNK_SIZE + 321];
-    let (file, encrypted) = remote_file(10, &collection_key, &original);
+    let (mut file, encrypted) = remote_file(10, &collection_key, &original);
+    file["thumbnail"] = json!({"decryptionHeader": "invalid"});
     page(&mut server, 1, 0, json!([file]), false).create();
     let args = [
         "photos",
@@ -168,6 +169,104 @@ fn downloads_publish_only_complete_authenticated_originals() {
     assert_eq!(fs::read_dir(output_dir.path()).unwrap().count(), 1);
     signed.assert();
     object.assert();
+}
+
+#[test]
+fn thumbnail_downloads_use_v3_and_refresh_cached_headers() {
+    let mut server = mockito::Server::new();
+    let home = TestHome::new();
+    home.seed(&server.url());
+    let output_dir = tempfile::tempdir().unwrap();
+    let path = output_dir.path().join("thumb.jpg");
+    let out = path.to_str().unwrap();
+    let collection_key = Key::generate();
+    let file_key = Key::generate();
+    server
+        .mock("GET", "/collections/v2")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!({"collections": [collection(1, "First", &collection_key)]}).to_string())
+        .create();
+    let plaintext = b"thumbnail";
+    let encrypted = blob::encrypt(plaintext, &file_key).unwrap();
+    let (mut file, _) = remote_file_with_key(
+        10,
+        &collection_key,
+        &file_key,
+        b"original",
+        &json!({"title": "Original.jpg", "creationTime": 10}),
+        &json!({}),
+    );
+    file["thumbnail"] = json!({"decryptionHeader": b64::encode(&[7; Header::BYTES])});
+    let mut refreshed = file.clone();
+    refreshed["updationTime"] = json!(20);
+    refreshed["thumbnail"] = json!({
+        "decryptionHeader": b64::encode(encrypted.decryption_header.as_bytes())
+    });
+    let (missing, _) = remote_file(11, &collection_key, b"no-thumb");
+    page(&mut server, 1, 0, json!([file, missing]), true).create();
+    page(&mut server, 1, 10, json!([refreshed]), false).create();
+
+    let download = |id: &str| {
+        home.run(&[
+            "photos",
+            "file",
+            "download",
+            id,
+            "--thumbnail",
+            "--output",
+            out,
+            "--json",
+        ])
+    };
+    assert!(failure(&download("11")).contains("file 11 has no usable thumbnail"));
+    assert!(!path.exists());
+
+    let endpoint = "/files/thumbnail/v3/10";
+    let unavailable = server.mock("GET", endpoint).with_status(404).create();
+    assert!(failure(&download("10")).contains("Thumbnail downloads require the v3 API"));
+    unavailable.remove();
+
+    let not_found = server
+        .mock("GET", endpoint)
+        .with_status(400)
+        .with_body(r#"{"code":"NOT_FOUND","message":"requested object was not found"}"#)
+        .create();
+    assert!(failure(&download("10")).contains("HTTP 400 NOT_FOUND"));
+    assert!(!path.exists());
+    not_found.remove();
+
+    let signed = server
+        .mock("GET", endpoint)
+        .match_header("x-auth-token", "--8=")
+        .with_body(json!({"url": format!("{}/thumb-object", server.url())}).to_string())
+        .expect(2)
+        .create();
+    let mut damaged = encrypted.encrypted_data.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    let bad_object = server
+        .mock("GET", "/thumb-object")
+        .with_body(damaged)
+        .create();
+    assert!(failure(&download("10")).contains("cannot download thumbnail for file 10:"));
+    assert!(!path.exists());
+    bad_object.assert();
+    bad_object.remove();
+
+    let good_object = server
+        .mock("GET", "/thumb-object")
+        .match_header("x-auth-token", mockito::Matcher::Missing)
+        .match_header("x-client-package", mockito::Matcher::Missing)
+        .with_body(&encrypted.encrypted_data)
+        .expect(1)
+        .create();
+    let result: Value = serde_json::from_slice(&success(download("10")).stdout).unwrap();
+    assert_eq!(
+        result,
+        json!({"id": "10", "output": path, "bytes": plaintext.len()})
+    );
+    assert_eq!(fs::read(&path).unwrap(), plaintext);
+    signed.assert();
+    good_object.assert();
 }
 
 #[test]
