@@ -376,7 +376,7 @@ export const pullCollectionFiles = async (
         }
     }
 
-    return { didUpdateFiles, files };
+    return didUpdateFiles;
 };
 
 const getCollectionDiff = async (collectionID: number, sinceTime: number) => {
