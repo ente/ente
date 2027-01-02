@@ -29,8 +29,14 @@ String formatBytes(int bytes, [int decimals = 2]) {
   if (bytes == 0) return '0 bytes';
   const k = 1024;
   final int dm = decimals < 0 ? 0 : decimals;
-  final int i = (log(bytes) / log(k)).floor();
-  return '${(bytes / pow(k, i)).toStringAsFixed(dm)} ${storageUnits[i]}';
+  int i = 0;
+  num value = bytes;
+  while (i < storageUnits.length - 1 &&
+      double.parse(value.toStringAsFixed(dm)) >= k) {
+    value /= k;
+    i++;
+  }
+  return '${value.toStringAsFixed(dm)} ${storageUnits[i]}';
 }
 
 num roundBytesUsedToGBs(int usedBytes, int freeSpace) {
