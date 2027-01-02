@@ -44,6 +44,10 @@
       }
     }
   },
+  "thenAndNow": "آن‌گاه و اکنون",
+  "@thenAndNow": {
+    "description": "Title of a memory comparing two photos of the same scene taken years apart"
+  },
   "wallpaper": "تصویر زمینه",
   "setWallpaper": "تنظیم تصویر زمینه",
   "wallpaperHome": "صفحه اصلی",
@@ -722,7 +726,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "بعدی",
   "no": "خیر",
   "noDefaultBackupFolder": "ایجاد پوشهٔ پیش‌فرض نسخهٔ پشتیبان با خطا مواجه شد.",
   "noDeviceLimit": "هیچ‌کدام",

@@ -40,6 +40,15 @@
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
+  "thenAndNowYearsApart": "{count, plural, one{im Abstand von einem Jahr} other{im Abstand von {count} Jahren}}",
+  "@thenAndNowYearsApart": {
+    "description": "Time between the two photos in a Then & now memory",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "thenAndNowInPlace": "{place}, damals & heute",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
@@ -416,6 +425,10 @@
       }
     }
   },
+  "authStartupErrorMessage": "Ente Auth ist beim Starten auf einen Fehler gestoßen. Bitte versuche es noch einmal oder kopiere die Fehlerdetails und sende diese an support@ente.com, falls das Problem weiterhin besteht.",
+  "authStartupErrorTitle": "Ente Auth konnte nicht gestartet werden",
+  "authStartupKeyringErrorMessage": "Ente Auth konnte nicht auf deinen System-Schlüsselbund zugreifen. Entsperre oder starte deinen Schlüsselbund-Dienst (etwa GNOME Keyring oder KWallet) oder überprüfe die Anwendung deines Desktop-Geheimnisdienstes und versuche es erneut.",
+  "authStartupRetryFailed": "Konnte immer noch nicht gestartet werden. Bitte versuche es erneut.",
   "authToChangeEmailVerificationSetting": "Bitte authentifiziere dich, um die E-Mail-Verifizierung zu ändern",
   "authToChangeLockscreenSetting": "Bitte authentifiziere dich, um die Sperrbildschirmeinstellung zu ändern",
   "authToChangeYourEmail": "Bitte authentifiziere dich, um deine E-Mail-Adresse zu ändern",
@@ -830,6 +843,7 @@
     "description": "Button to copy email address to clipboard"
   },
   "copyEmbedHtml": "Einzubettendes HTML kopieren",
+  "copyErrorDetails": "Fehlerdetails kopieren",
   "copyLink": "Link kopieren",
   "copyPageText": "Text der Seite kopieren",
   "copyText": "Text kopieren",
@@ -2294,9 +2308,12 @@
   "@keep": {
     "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
   },
-  "keepEnteOpenUntilVideoIsReady": "Halte Ente offen, bis dein Video fertig ist",
   "keepOffline": "Offline behalten",
   "keepPhotos": "Fotos behalten",
+  "keepTheAppOpenUntilVideoIsReady": "Halte die App geöffnet, bis dein Video fertig ist",
+  "@keepTheAppOpenUntilVideoIsReady": {
+    "description": "Shown under 'Creating your video' while a memory is being turned into a video to share. The video is made on the device, so the person needs to stay in the app until it is ready. 'The app' means Ente Photos."
+  },
   "kiloMeterUnit": "km",
   "lakeside": "Ruhe am See",
   "language": "Sprache",
@@ -2648,6 +2665,8 @@
   "@magic": {
     "description": "Section header for magic search results"
   },
+  "makeAPhotobook": "Ein Fotobuch erstellen",
+  "makeYourBook": "Erstelle dein Buch",
   "manageDeviceStorage": "Geräte-Cache verwalten",
   "manageDeviceStorageDesc": "Lokalen Speicher überprüfen und leeren",
   "manageFamily": "Familiengruppe verwalten",
@@ -2890,7 +2909,7 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "Nächster Code",
+  "nextTotpTitle": "Weiter",
   "nHours": "{count} Stunden",
   "@nHours": {
     "placeholders": {
@@ -3086,11 +3105,13 @@
   "openFile": "Datei öffnen",
   "openInAnotherApp": "In einer anderen App öffnen",
   "openLink": "Link öffnen",
+  "openLogsFolder": "Log-Ordner öffnen",
   "openSettings": "Einstellungen öffnen",
   "openstreetmapContributors": "OpenStreetMap-Beitragende",
   "optionalAsShortAsYouLike": "Bei Bedarf auch so kurz wie du willst...",
   "organization": "Organisation",
   "organizationDesc": "Sammlungen, Favoriten, Suche und Möglichkeiten, Elemente geordnet zu halten",
+  "originals": "Originale",
   "orRemoveYourself": "Oder entferne dich als vertrauenswürdigen Kontakt von {email}",
   "@orRemoveYourself": {
     "description": "Text shown before remove contact button in ready state",
@@ -3099,6 +3120,10 @@
         "type": "String"
       }
     }
+  },
+  "orShare": "oder teile",
+  "@orShare": {
+    "description": "Divider label above the buttons that share originals or a video"
   },
   "otherDetectedFaces": "Andere erkannte Gesichter",
   "others": "Sonstige",
@@ -3216,6 +3241,8 @@
     }
   },
   "pets": "Pelzige Begleiter",
+  "photobookPreviewAddPhotos": "Füge Fotos hinzu, um eine Vorschau des Fotobuchs zu sehen",
+  "photobookPreviewCaption": "Deine Lieblingsmomente, in einem Buch",
   "photoGridSize": "Fotorastergröße",
   "photoLibraryAddPermissionRequired": "Ente benötigt die Berechtigung, um Fotos und Videos in Apple Fotos zu speichern. Sie können den Zugriff in den Einstellungen erlauben.",
   "photoLibraryAddPermissionRestricted": "Der Zugriff auf die Fotobibliothek ist auf diesem Gerät eingeschränkt.",
@@ -4401,6 +4428,7 @@
     }
   },
   "shareNotSupportedForSharedFiles": "Freigabe wird für freigegebene Dateien nicht unterstützt",
+  "sharePrivateLink": "Privaten Link teilen",
   "shareStorageWith5Members": "Teile Speicher mit 5 Mitgliedern",
   "shareTextConfirmOthersVerificationID": "Hey, kannst du bestätigen, dass dies deine ente.com Verifizierungs-ID ist: {verificationID}",
   "@shareTextConfirmOthersVerificationID": {
@@ -5126,6 +5154,7 @@
   "@verifyPassword": {
     "description": "Verify password button label"
   },
+  "video": "Video",
   "videoAlreadyInQueue": "Videodatei existiert bereits in der Warteschlange",
   "videoExportFailed": "Erstellung des Videos fehlgeschlagen. Bitte versuche es erneut.",
   "videoExportSuccess": "Video erfolgreich unter {path} erstellt",
@@ -5558,5 +5587,7 @@
     }
   },
   "notEnoughStorageTitle": "Zu wenig Speicherplatz",
-  "notEnoughStorageBody": "Du hast nicht genug freien Speicherplatz auf Ente, um neue Fotos hinzuzufügen. Gib Speicherplatz frei oder führe ein Upgrade durch, um weitere hinzuzufügen."
+  "notEnoughStorageBody": "Du hast nicht genug freien Speicherplatz auf Ente, um neue Fotos hinzuzufügen. Gib Speicherplatz frei oder führe ein Upgrade durch, um weitere hinzuzufügen.",
+  "allowFullPhotoAccess": "Vollständigen Fotozugriff erlauben",
+  "backupPausedAllowFullPhotoAccess": "Sicherung ist pausiert. Wähle \"Alle erlauben\" unter Foto- und Videoberechtigungen aus, um fortzusetzen."
 }

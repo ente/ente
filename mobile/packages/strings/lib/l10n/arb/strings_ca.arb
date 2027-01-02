@@ -48,6 +48,15 @@
   "@thenAndNow": {
     "description": "Title of a memory comparing two photos of the same scene taken years apart"
   },
+  "thenAndNowYearsApart": "{count, plural, one{{count} any de diferència} other{{count} anys de diferència}}",
+  "@thenAndNowYearsApart": {
+    "description": "Time between the two photos in a Then & now memory",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "thenAndNowInPlace": "{place}, abans i ara",
   "@thenAndNowInPlace": {
     "description": "Title of a memory comparing two photos of the same scene in a city, taken years apart",
@@ -86,6 +95,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
+  "accountsWithoutTags": "Comptes sense etiquetes",
   "actionNotSupportedForSharedFiles": "{count, plural, one{L'acció no és compatible amb {count} fitxer compartit} other{L'acció no és compatible amb {count} fitxers compartits}}",
   "@actionNotSupportedForSharedFiles": {
     "description": "Message when action is not supported for shared files",
@@ -423,6 +433,10 @@
       }
     }
   },
+  "authStartupErrorMessage": "S'ha produït un error en iniciar Ente Auth. Torneu-ho a provar o, si el problema continua, copieu els detalls de l'error i envieu-los a support@ente.com.",
+  "authStartupErrorTitle": "No s'ha pogut iniciar Ente Auth",
+  "authStartupKeyringErrorMessage": "Ente Auth no ha pogut accedir al clauer del sistema. Desbloquegeu o inicieu el servei de clauer (com ara GNOME Keyring o KWallet), o comproveu quina aplicació proporciona el servei de secrets de l'escriptori, i torneu-ho a provar.",
+  "authStartupRetryFailed": "Encara no s'ha pogut iniciar. Torneu-ho a provar.",
   "authToChangeEmailVerificationSetting": "Autentiqueu-vos per canviar la verificació del correu electrònic",
   "authToChangeLockscreenSetting": "Si us plau, autentica't per canviar la configuració de la pantalla de bloqueig",
   "authToChangeYourEmail": "Autentiqueu-vos per canviar el vostre correu electrònic",
@@ -676,6 +690,7 @@
   "clearBackupPassword": "Esborra la contrasenya de la còpia de seguretat",
   "clearCaches": "Neteja memòries cau",
   "clearingTrash": "Buidant la paperera...",
+  "clearSearch": "Esborra la cerca",
   "clearSelection": "Neteja selecció",
   "clickToInstallOurBestVersionYet": "Fes clic per instal·lar la nostra millor versió fins ara",
   "close": "Tanca",
@@ -836,7 +851,10 @@
     "description": "Button to copy email address to clipboard"
   },
   "copyEmbedHtml": "Copia HTML incrustat",
+  "copyErrorDetails": "Copia els detalls de l'error",
   "copyLink": "Copia enllaç",
+  "copyPageText": "Copia el text de la pàgina",
+  "copyText": "Copia el text",
   "copypasteThisCodentoYourAuthenticatorApp": "Copia i enganxa aquest codi\na la teva aplicació d'autenticació",
   "couldNotBackUpTryLater": "No hem pogut fer còpia de seguretat de les teves dades.\nHo reintentarem més tard.",
   "couldNotFreeUpSpace": "No s'ha pogut alliberar espai",
@@ -1376,6 +1394,7 @@
   "editsToLocationWillOnlyBeSeenWithinEnte": "Les edicions a la ubicació només es veuran dins d'Ente",
   "editStorageLimit": "Edita el límit d'emmagatzematge",
   "editTag": "Edita l'etiqueta",
+  "editTags": "Edita les etiquetes",
   "editTime": "Edita hora",
   "eligible": "elegible",
   "email": "Correu electrònic",
@@ -2297,9 +2316,12 @@
   "@keep": {
     "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
   },
-  "keepEnteOpenUntilVideoIsReady": "Mantingueu Ente obert fins que el vídeo estigui a punt",
   "keepOffline": "Mantén disponible fora de línia",
   "keepPhotos": "Conserva les fotos",
+  "keepTheAppOpenUntilVideoIsReady": "Manteniu l'aplicació oberta fins que el vídeo estigui a punt",
+  "@keepTheAppOpenUntilVideoIsReady": {
+    "description": "Shown under 'Creating your video' while a memory is being turned into a video to share. The video is made on the device, so the person needs to stay in the app until it is ready. 'The app' means Ente Photos."
+  },
   "kiloMeterUnit": "km",
   "lakeside": "Calma al costat del llac",
   "language": "Idioma",
@@ -2651,6 +2673,8 @@
   "@magic": {
     "description": "Section header for magic search results"
   },
+  "makeAPhotobook": "Fes un llibre de fotos",
+  "makeYourBook": "Fes el teu llibre",
   "manageDeviceStorage": "Gestiona la memòria cau del dispositiu",
   "manageDeviceStorageDesc": "Reviseu i allibereu l'emmagatzematge local",
   "manageFamily": "Gestiona família",
@@ -2693,6 +2717,7 @@
   "memoriesReadyNotificationTitle": "Redescobriu els vostres records ✨",
   "memoriesReadyNotificationBody": "Seleccionats per a vós, al vostre telèfon",
   "memoriesWidgetDesc": "Seleccioneu els tipus de records que voleu veure a la pantalla d'inici.",
+  "memoryCollage": "Collage de records",
   "memoryCount": "{count, plural, =0{sense records} one{{formattedCount} record} other{{formattedCount} records}}",
   "@memoryCount": {
     "description": "The text to display the number of memories",
@@ -3008,6 +3033,7 @@
   "nothingToSeeHere": "Res a veure aquí",
   "nothingToCleanUp": "No hi ha res per netejar",
   "nothingToTidyUpHere": "Res a endreçar aquí",
+  "noUntaggedCodes": "Tots els vostres codis tenen etiquetes.",
   "notifications": "Notificacions",
   "notificationNewActivity": "Activitat nova",
   "notifyMe": "Avisa'm",
@@ -3029,6 +3055,7 @@
   "ocrModelsNetworkRequiredError": "Es requereix connexió a la xarxa per descarregar els models OCR en el primer ús",
   "ocrModelsPrepareFailed": "No s'han pogut preparar els models OCR",
   "ocrNoTextDetected": "No s'ha detectat text",
+  "ocrRecognizingText": "Reconeixent el text…",
   "of_": "de",
   "offlineEnableBackupTagLabel": "10 GB GRATUÏTS!",
   "offlineFacesBannerSubtitle": "Registreu-vos per etiquetar persones i trobar-les fàcilment més endavant.",
@@ -3087,11 +3114,13 @@
   "openFile": "Obre fitxer",
   "openInAnotherApp": "Obre en una altra aplicació",
   "openLink": "Obre l'enllaç",
+  "openLogsFolder": "Obre la carpeta de registres",
   "openSettings": "Obre la configuració",
   "openstreetmapContributors": "Col·laboradors d'OpenStreetMap",
   "optionalAsShortAsYouLike": "Opcional, tan curt com vulguis...",
   "organization": "Organització",
   "organizationDesc": "Col·leccions, favorits, cerca i maneres de mantenir els elements organitzats",
+  "originals": "Originals",
   "orRemoveYourself": "O elimineu-vos com a contacte de confiança de {email}",
   "@orRemoveYourself": {
     "description": "Text shown before remove contact button in ready state",
@@ -3100,6 +3129,10 @@
         "type": "String"
       }
     }
+  },
+  "orShare": "o comparteix",
+  "@orShare": {
+    "description": "Divider label above the buttons that share originals or a video"
   },
   "otherDetectedFaces": "Altres cares detectades",
   "others": "Altres",
@@ -3217,6 +3250,8 @@
     }
   },
   "pets": "Companys peluts",
+  "photobookPreviewAddPhotos": "Afegiu fotos per previsualitzar el vostre llibre de fotos",
+  "photobookPreviewCaption": "Els vostres moments preferits, en un llibre",
   "photoGridSize": "Mida de la graella de fotos",
   "photoLibraryAddPermissionRequired": "Ente necessita permís per desar fotos i vídeos a Apple Photos. Podeu permetre l'accés a Configuració.",
   "photoLibraryAddPermissionRestricted": "L'accés a la fototeca està restringit en aquest dispositiu.",
@@ -4005,6 +4040,7 @@
   "searchAllPeople": "Cerca totes les persones",
   "searchAndDiscovery": "Cerca i descobriment",
   "searchAndDiscoveryDesc": "Cares, ubicacions, descripcions i més",
+  "searchAuthCodes": "Cerca codis",
   "searchByAlbumNameHint": "Nom de l'àlbum",
   "searchDiscoverEmptySection": "Les imatges es mostraran aquí un cop completat el processament i la sincronització",
   "searchEmptyDescription": "Proveu de cercar una altra cosa.",
@@ -4401,6 +4437,7 @@
     }
   },
   "shareNotSupportedForSharedFiles": "No es poden compartir els fitxers que us han compartit",
+  "sharePrivateLink": "Comparteix un enllaç privat",
   "shareStorageWith5Members": "Compartiu l'emmagatzematge amb 5 membres",
   "shareTextConfirmOthersVerificationID": "Hola, pots confirmar que aquest és el teu ID de verificació d'ente.com: {verificationID}",
   "@shareTextConfirmOthersVerificationID": {
@@ -4984,6 +5021,7 @@
   "unsavedNoteChangesDescription": "Teniu canvis sense desar en aquesta nota. Si torneu enrere ara, es perdran.",
   "unsavedNoteChangesTitle": "Voleu descartar els canvis?",
   "unselectAll": "Desselecciona-ho tot",
+  "untagged": "Sense etiquetes",
   "untitled": "Sense títol",
   "updateAvailable": "Actualització disponible",
   "updateBackupPassword": "Actualitza la contrasenya de la còpia de seguretat",
@@ -5125,6 +5163,7 @@
   "@verifyPassword": {
     "description": "Verify password button label"
   },
+  "video": "Vídeo",
   "videoAlreadyInQueue": "El fitxer de vídeo ja és present a la cua",
   "videoExportFailed": "La creació del vídeo ha fallat. Si us plau, torna-ho a provar.",
   "videoExportSuccess": "Vídeo creat amb èxit a {path}",
@@ -5557,5 +5596,7 @@
     }
   },
   "notEnoughStorageTitle": "No hi ha prou emmagatzematge",
-  "notEnoughStorageBody": "No teniu prou espai lliure a Ente per afegir fotos noves. Allibereu espai o milloreu el pla per continuar afegint-ne."
+  "notEnoughStorageBody": "No teniu prou espai lliure a Ente per afegir fotos noves. Allibereu espai o milloreu el pla per continuar afegint-ne.",
+  "allowFullPhotoAccess": "Permet l'accés complet a les fotos",
+  "backupPausedAllowFullPhotoAccess": "La còpia de seguretat està en pausa. Trieu «Permet-ho tot» als permisos de fotos i vídeos per reprendre-la."
 }

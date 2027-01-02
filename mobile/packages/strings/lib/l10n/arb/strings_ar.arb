@@ -1747,7 +1747,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "التالي",
   "no": "لا",
   "noChangesWereMade": "لم يتم إجراء أي تغييرات",
   "noCollections": "لا توجد مجموعات",

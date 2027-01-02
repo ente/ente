@@ -2142,7 +2142,7 @@
       }
     }
   },
-  "legacy": "레거시",
+  "legacy": "기존",
   "legacyAccounts": "레거시 계정",
   "legacyCongratulationsMessage": "레거시 설정을 완료했습니다.\n중요한 정보를 저장해 보세요.",
   "legacyDesc": "신뢰할 수 있는 연락처, 레거시 키트, 계정 복구 계획",
@@ -2682,7 +2682,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "다음",
   "nHours": "{count}시간",
   "@nHours": {
     "placeholders": {

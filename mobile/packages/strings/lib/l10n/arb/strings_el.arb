@@ -919,7 +919,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "Επόμενο",
   "no": "Όχι",
   "noChangesWereMade": "Δεν έγιναν αλλαγές",
   "noCollections": "Καμία συλλογή",

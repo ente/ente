@@ -2208,7 +2208,6 @@
   "@keep": {
     "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
   },
-  "keepEnteOpenUntilVideoIsReady": "保持 Ente 处于打开状态直到视频准备就绪",
   "keepOffline": "保持离线可用",
   "keepPhotos": "保留照片",
   "kiloMeterUnit": "公里",
@@ -2790,7 +2789,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "下一个",
   "nHours": "{count} 小时",
   "@nHours": {
     "placeholders": {

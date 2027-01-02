@@ -1,4 +1,12 @@
 {
+  "wallpaper": "Taustapilt",
+  "setWallpaper": "Määra taustapildiks",
+  "wallpaperHome": "Avaleht",
+  "wallpaperLock": "Lukustusvaade",
+  "wallpaperBoth": "Avaleht ja lukustusvaade",
+  "wallpaperSet": "Taustapilt on lisatud",
+  "wallpaperFailed": "Taustapildi lisamine ei õnnestunud",
+  "wallpaperUnavailable": "Taustapildi muutmine pole selles seadmes lubatud",
   "about": "Rakenduse teave",
   "acceptTrustInvite": "Nõustu kutsega",
   "account": "Kasutajakonto",
@@ -19,6 +27,7 @@
   "@accountSetupIncompleteCreateAccount": {
     "description": "Error shown when account exists but signup is incomplete"
   },
+  "accountsWithoutTags": "Ilma siltideta kasutajakontod",
   "actionNotSupportedOnFavouritesAlbum": "Tegevus pole lemmikute albumis toetatud",
   "activeLinksWillShowUpHere": "Aktiivsed lingid saavad olema nähtavad siin",
   "activeSessions": "Aktiivsed sessioonid",
@@ -212,6 +221,8 @@
     "description": "Button to copy email address to clipboard"
   },
   "copyLink": "Kopeeri link",
+  "copyPageText": "Kopeeri lehe tekst",
+  "copyText": "Kopeeri tekst",
   "crashAndErrorReporting": "Teatamine vigadest ja kokkujooksmistest",
   "create": "Loo",
   "createAccount": "Loo konto",
@@ -220,7 +231,12 @@
   },
   "createNewTag": "Lisa uus silt",
   "creatingLink": "Lingi loomine...",
+  "credentialNameHint": "Teenuse nimi",
+  "credentialNotes": "Lisamärkmed",
+  "credentialNotesHint": "Taastemeetodid, turvaküsimused...",
   "criticalUpdateAvailable": "Saadaval on kriitiline uuendus",
+  "crop": "Kadreeri",
+  "cropAndRotate": "Kadreeri ja pööra",
   "custom": "Kohandatud",
   "@custom": {
     "description": "Label for setting custom value for link expiry"
@@ -235,6 +251,7 @@
       }
     }
   },
+  "darkTheme": "Tume kujundus",
   "data": "Andmed",
   "dayToday": "Täna",
   "dayYesterday": "Eile",
@@ -242,16 +259,51 @@
   "@delete": {
     "description": "Delete button label"
   },
+  "newUploadsAppearHere": "Uued üleslaadimised saavad olema nähtavad siin.",
+  "backToAlbum": "Tagasi albumi juurde",
   "deleteAll": "Kustuta kõik",
   "deleteCodeAuthMessage": "Koodi kustutamiseks tuvasta end",
   "deleteCodeMessage": "Kas sa oled kindel, et soovid selle koodi kustutada? Seda tegevust ei saa tagasi pöörata.",
   "deleteCodeTitle": "Kas kustutame koodi?",
+  "deleteCollectionDialogBody": "„{collectionName}“ kogumik kustutatakse lõplikult.",
+  "@deleteCollectionDialogBody": {
+    "description": "Confirmation message body for deleting a single collection",
+    "placeholders": {
+      "collectionName": {
+        "type": "String",
+        "example": "My Documents"
+      }
+    }
+  },
+  "deleteCollectionFromEverywhere": "Lisaks kustuta objektid kõikjalt",
+  "@deleteCollectionFromEverywhere": {
+    "description": "Checkbox label asking whether to delete collection items everywhere"
+  },
+  "deleteComment": "Kustuta kommentaar",
+  "@deleteComment": {
+    "description": "Delete comment button label"
+  },
+  "deletedComment": "(kustutatud)",
+  "@deletedComment": {
+    "description": "Label for deleted comments"
+  },
+  "deletedFromEnte": "Kustutatud Entest",
+  "deletedItemsStayHereForThirtyDays": "Kustutatud objektid on leitavad siin 30 päeva jooksul",
+  "deleteDuplicates": "Kustuta topeltobjektid",
+  "deleteEmptyAlbums": "Kustuta tühjad albumid",
+  "deleteEmptyAlbumsWithQuestionMark": "Kas kustutad tühjad albumid?",
   "deleteFromBoth": "Kustuta mõlemast",
   "deleteFromDevice": "Kustutage seadmest",
   "deleteLocation": "Kustuta asukoht",
   "deletePhotos": "Kustuta fotod",
   "deleteTagMessage": "Kas sa oled kindel, et soovid selle sildi kustutada? Seda tegevust ei saa tagasi pöörata.",
   "deleteTagTitle": "Kas kustutame sildi?",
+  "deletingDash": "Kustutan - ",
+  "deletingFile": "Kustutan objekti...",
+  "deletingFiles": "Kustutan...",
+  "deletingShareLink": "Kustutan linki...",
+  "description": "Kirjeldus",
+  "deselectAll": "Eemald kogu valik",
   "details": "Üksikasjad",
   "developerSettings": "Seadistused arendajale",
   "@developerSettings": {
@@ -262,15 +314,24 @@
     "description": "Device lock option title"
   },
   "digits": "Numbreid",
+  "discardChanges": "Loobu",
+  "discardEditsQuestion": "Kas loobud muudatustest?",
+  "discardUploadMessage": "Sinu valitud objektid jäävad salvestamata.",
+  "discardUploadTitle": "Kas loobud üleslaadimisest?",
   "discover": "Avasta",
   "@discover": {
     "description": "The text to display for the discover section under which we show receipts, screenshots, sunsets, greenery, etc."
   },
   "discover_babies": "Beebid",
+  "discover_celebrations": "Pidustused ja pühad",
+  "discover_food": "Toit",
+  "discover_greenery": "Rohelus",
+  "discover_hills": "Mäed",
   "discover_identity": "Identiteet",
   "discover_memes": "Meemid",
   "discover_notes": "Märkmed",
   "discover_pets": "Lemmikloomad",
+  "discover_qr_codes": "QR-koodid",
   "discover_receipts": "Kviitungid",
   "discover_screenshots": "Ekraanipildid",
   "discover_visiting_cards": "Visiitkaardid",
@@ -330,6 +391,7 @@
   "@endpointUpdatedMessage": {
     "description": "Success message when endpoint is updated"
   },
+  "enterAnEmailAddress": "Sisesta e-posti aadress",
   "enterAppLockPassword": "Sisesta rakenduse lukustuse salasõna",
   "@enterAppLockPassword": {
     "description": "Enter App lock password prompt for lock screen"
@@ -416,6 +478,7 @@
   "@forgotPassword": {
     "description": "Forgot password link label"
   },
+  "forgotPasswordPrompt": "Kas unustad salasõna?",
   "freeTrial": "Tasuta prooviaeg",
   "general": "Üldine",
   "generatingEncryptionKeys": "Loon krüptovõtmeid...",
@@ -561,7 +624,6 @@
   "@next": {
     "description": "Next button label"
   },
-  "nextTotpTitle": "Järgmine",
   "no": "Ei",
   "noDeviceLimit": "Puudub",
   "@noDeviceLimit": {
@@ -629,6 +691,7 @@
   "@passwordWarning": {
     "description": "Warning about password storage"
   },
+  "pdfNeedsPassword": "See PDF-fail eeldab salasõna sisestamist",
   "pendingSyncs": "Hoiatus",
   "pendingSyncsWarningBody": "Mõned sinu koodid on varundamata.\n\nEnne väljalogimist palun kontrolli, et sa oleksid nad varundanud.",
   "period": "Ajavahemik",

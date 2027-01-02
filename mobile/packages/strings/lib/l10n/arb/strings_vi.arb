@@ -2302,7 +2302,6 @@
   "@keep": {
     "description": "Tooltip for the button that keeps the current photo while reviewing old photos."
   },
-  "keepEnteOpenUntilVideoIsReady": "Giữ Ente mở cho tới khi video của bạn sẵn sàng",
   "keepOffline": "Giữ ngoại tuyến",
   "keepPhotos": "Giữ ảnh",
   "kiloMeterUnit": "km",
