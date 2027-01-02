@@ -309,6 +309,47 @@ fn malformed_preferred_fields_fall_through_without_mixing_date_families() {
 }
 
 #[test]
+fn matching_iptc_time_preserves_exif_subseconds() {
+    use DateTimeSource::{Exif, Iptc};
+    let original = Exif(DateTimeKind::Original);
+    let created = Iptc(55, 60);
+    for (time, offset, photoshop, expected) in [
+        ("001500", None, "", original),
+        ("001500", None, "1970-01-02T00:15:00", original),
+        ("001500", None, "1970-01-02T00:15:00.125", original),
+        ("001500+0030", Some("+00:30"), "", original),
+        ("001501", None, "", created),
+        ("001500+0030", None, "", created),
+        ("001500+0030", Some("-00:30"), "", created),
+        ("001500", None, "1970-01-02T00:15:00.250", created),
+        ("001500", None, "1970-01-03T00:15:00", created),
+    ] {
+        let mut metadata = read(
+            packet(&format!("<p:DateCreated>{photoshop}</p:DateCreated>")).as_bytes(),
+            Mode::Summary,
+        );
+        metadata.iptc = vec![iptc(55, b"19700102"), iptc(60, time.as_bytes())];
+        metadata.tags = vec![
+            tag(Ifd::Exif(0), 0x9003, "1970:01:02 00:15:00"),
+            tag(Ifd::Exif(0), 0x9291, "125"),
+        ];
+        if let Some(offset) = offset {
+            metadata.tags.push(tag(Ifd::Exif(0), 0x9011, offset));
+        }
+        let capture = metadata.capture_date_time().unwrap();
+        assert_eq!(capture.source, expected, "{time} {offset:?} {photoshop}");
+        if expected == original {
+            assert_eq!(capture.date_time, "1970-01-02T00:15:00.125000000");
+            assert_eq!(capture.timestamp_micros, offset.map(|_| 85_500_125_000));
+            let fallback = metadata
+                .capture_date_time_with(|d| d.source != original)
+                .unwrap();
+            assert_eq!(fallback.source, created);
+        }
+    }
+}
+
+#[test]
 fn generated_iptc_dates_pair_only_their_own_time_dataset() {
     for mode in [Mode::Summary, Mode::Details] {
         for (time, offset, timestamp) in [
