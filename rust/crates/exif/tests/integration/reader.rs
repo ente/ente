@@ -131,6 +131,22 @@ fn xmp_namespaces_elements_attributes_arrays_and_entities() {
 }
 
 #[test]
+fn panorama_crop_survives_summary_selection() {
+    let packet = xmp("<p:ProjectionType>equirectangular</p:ProjectionType>
+         <p:CroppedAreaImageWidthPixels>1800</p:CroppedAreaImageWidthPixels>
+         <p:CroppedAreaImageHeightPixels>900</p:CroppedAreaImageHeightPixels>
+         <p:FullPanoWidthPixels>3600</p:FullPanoWidthPixels>
+         <p:FullPanoHeightPixels>1800</p:FullPanoHeightPixels>
+         <p:CroppedAreaLeftPixels>300</p:CroppedAreaLeftPixels>
+         <p:CroppedAreaTopPixels>75</p:CroppedAreaTopPixels>");
+    let bytes = jpeg(&[], &packet);
+    let summary = read(&bytes, Mode::Summary);
+    assert!(summary.is_panorama());
+    assert_eq!(summary.xmp.len(), 7);
+    assert_eq!(summary.xmp, read(&bytes, Mode::Details).xmp);
+}
+
+#[test]
 fn packetless_utf8_bom_xmp() {
     let xml = "\u{feff}  <?xml version=\"1.0\" encoding=\"UTF-8\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><r:Description xmlns:p=\"http://ns.adobe.com/photoshop/1.0/\" p:DateCreated=\"2023-04-27T14:51:16+05:30\"/></r:RDF></x:xmpmeta>";
     assert_eq!(

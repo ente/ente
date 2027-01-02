@@ -331,7 +331,16 @@ fn selected(ns: &str, name: &str) -> bool {
         namespace::XMP => matches!(name, "CreateDate" | "ModifyDate" | "MetadataDate"),
         namespace::PHOTOSHOP => name == "DateCreated",
         namespace::DC => name == "description",
-        namespace::GPANO => name == "ProjectionType",
+        namespace::GPANO => matches!(
+            name,
+            "ProjectionType"
+                | "CroppedAreaImageWidthPixels"
+                | "CroppedAreaImageHeightPixels"
+                | "FullPanoWidthPixels"
+                | "FullPanoHeightPixels"
+                | "CroppedAreaLeftPixels"
+                | "CroppedAreaTopPixels"
+        ),
         namespace::CAMERA => matches!(
             name,
             "MotionPhoto"
