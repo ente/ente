@@ -22,6 +22,11 @@ class WhatsNewHeader extends StatefulWidget {
 
   final Widget child;
 
+  static bool isShowing(BuildContext context) {
+    final header = context.findAncestorStateOfType<_WhatsNewHeaderState>();
+    return header != null && !header._controller.isDismissed;
+  }
+
   @override
   State<WhatsNewHeader> createState() => _WhatsNewHeaderState();
 }

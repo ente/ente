@@ -1,0 +1,1 @@
+- See a celebration in the home screen’s app bar when your memories reach 1,000, 5,000 and every 5,000 after that.

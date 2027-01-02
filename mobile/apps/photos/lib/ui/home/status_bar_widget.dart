@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import "package:intl/intl.dart";
 import "package:logging/logging.dart";
 import 'package:material_ui/material_ui.dart';
+import 'package:photos/core/configuration.dart';
 import 'package:photos/core/event_bus.dart';
 import 'package:photos/db/files_db.dart';
 import 'package:photos/events/christmas_banner_event.dart';
@@ -22,14 +23,17 @@ import 'package:photos/events/tab_changed_event.dart';
 import 'package:photos/models/file/file.dart';
 import 'package:photos/models/home_tab.dart';
 import 'package:photos/models/metadata/common_keys.dart';
+import 'package:photos/models/user_details.dart';
 import "package:photos/service_locator.dart";
 import 'package:photos/services/collections_service.dart';
 import 'package:photos/services/filter/db_filters.dart';
 import "package:photos/services/sync/large_backup_session_tracker.dart";
 import 'package:photos/services/sync/sync_service.dart';
+import 'package:photos/states/user_details_state.dart';
 import "package:photos/theme/ente_theme.dart";
 import 'package:photos/ui/account/verify_recovery_page.dart';
 import 'package:photos/ui/components/home_header_widget.dart';
+import 'package:photos/ui/home/backup_milestone.dart';
 import 'package:photos/ui/home/backup_status_indicator.dart';
 import 'package:photos/ui/home/christmas/christmas_lights_banner.dart';
 import 'package:photos/ui/home/christmas/christmas_utils.dart';
@@ -63,6 +67,27 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
   final LargeBackupSessionTracker _largeBackupSession =
       SyncService.instance.largeBackupSessionTracker;
   Error? _syncError;
+  UserDetails? _lastDetails;
+  int _uploadCount = 0;
+  Timer? _hideStatusTimer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final user = InheritedUserDetails.of(context);
+    final details = user?.userDetails;
+    if (details == null ||
+        identical(details, _lastDetails) ||
+        details.email != Configuration.instance.getEmail()) {
+      return;
+    }
+    final isRefresh = _lastDetails != null;
+    _lastDetails = details;
+    if (isRefresh && _largeBackupSession.isUploading) return;
+    if (details.fileCount > _uploadCount || user?.isCached == false) {
+      _uploadCount = details.fileCount;
+    }
+  }
 
   @override
   void initState() {
@@ -80,14 +105,11 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
           _showErrorBanner = false;
         });
       }
+      _hideStatusTimer?.cancel();
       if (event.status == SyncStatus.completedFirstGalleryImport ||
           event.status == SyncStatus.completedBackup) {
-        Future.delayed(const Duration(milliseconds: 2000), () {
-          if (mounted) {
-            setState(() {
-              _showStatus = false;
-            });
-          }
+        _hideStatusTimer = Timer(const Duration(seconds: 2), () {
+          setState(() => _showStatus = false);
         });
       } else {
         setState(() {
@@ -117,6 +139,7 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
 
   @override
   void dispose() {
+    _hideStatusTimer?.cancel();
     _subscription.cancel();
     _notificationSubscription.cancel();
     _christmasBannerSubscription.cancel();
@@ -141,7 +164,11 @@ class _StatusBarWidgetState extends State<StatusBarWidget> {
                       forceCustomPageRoute: true,
                     ).ignore();
                   },
-                  child: const SyncStatusWidget(),
+                  child: SyncStatusWidget(
+                    onNewUpload: _lastDetails == null
+                        ? null
+                        : () => ++_uploadCount,
+                  ),
                 )
               : SvgPicture.asset(
                   "assets/ente-branding.svg",
@@ -253,16 +280,20 @@ Widget _bannerPadding(Widget child) {
 }
 
 class SyncStatusWidget extends StatefulWidget {
-  const SyncStatusWidget({super.key});
+  const SyncStatusWidget({this.onNewUpload, super.key});
+
+  final int Function()? onNewUpload;
 
   @override
   State<SyncStatusWidget> createState() => _SyncStatusWidgetState();
 }
 
-class _SyncStatusWidgetState extends State<SyncStatusWidget> {
+class _SyncStatusWidgetState extends State<SyncStatusWidget>
+    with WidgetsBindingObserver {
   static const Duration kSleepDuration = Duration(milliseconds: 3000);
 
   SyncStatusUpdate? _event;
+  int? _milestone;
   FileUploadedEvent? _latestUpload;
   FileUploadedEvent? _homeGalleryUpload;
   bool _isCheckingHomeGallery = false;
@@ -273,9 +304,15 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
 
   @override
   void initState() {
+    WidgetsBinding.instance.addObserver(this);
     _subscription = Bus.instance.on<SyncStatusUpdate>().listen((event) {
       setState(() {
         _event = event;
+        if (event.wasStopped ||
+            event.status == SyncStatus.paused ||
+            event.status == SyncStatus.error) {
+          _milestone = null;
+        }
       });
     });
     _fileUploadedSubscription = Bus.instance.on<FileUploadedEvent>().listen((
@@ -285,6 +322,7 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         _latestUpload = event;
         _checkHomeGallery().ignore();
       }
+      _checkMilestone(event);
     });
     _homeGalleryChangeSubscription = Bus.instance
         .on<Event>()
@@ -301,6 +339,42 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
         });
     _event = SyncService.instance.getLastSyncStatusEvent();
     super.initState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) _milestone = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _milestone != null) {
+      setState(() => _milestone = null);
+    }
+  }
+
+  void _checkMilestone(FileUploadedEvent event) {
+    final status = _event?.status;
+    if ((status != SyncStatus.preparingForUpload &&
+            status != SyncStatus.inProgress) ||
+        event.isReupload ||
+        !event.file.isUploaded ||
+        event.file.ownerID == null ||
+        event.file.ownerID != Configuration.instance.getUserID()) {
+      return;
+    }
+    final count = widget.onNewUpload?.call();
+    if (count == null || (count != 1000 && count % 5000 != 0)) return;
+
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) == true &&
+        Scaffold.maybeOf(context)?.isDrawerOpen != true &&
+        BackupMilestone.canShow(context) &&
+        !SyncService.instance.largeBackupSessionTracker.isStandbyScreenActive) {
+      setState(() => _milestone = count);
+    }
   }
 
   bool _isRedundantUploadEvent(Event event, EnteFile latest) {
@@ -370,6 +444,7 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _subscription.cancel();
     _fileUploadedSubscription.cancel();
     _homeGalleryChangeSubscription.cancel();
@@ -395,7 +470,7 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
     final isPaused = event.status == SyncStatus.paused || event.wasStopped;
     final isBackupComplete =
         event.status == SyncStatus.completedBackup && !event.wasStopped;
-    return BackupStatusIndicator(
+    final indicator = BackupStatusIndicator(
       caption: _getRefreshingText(context),
       progress: isBackupComplete
           ? 1
@@ -407,6 +482,15 @@ class _SyncStatusWidgetState extends State<SyncStatusWidget> {
           : null,
       isPaused: isPaused,
       isDone: isBackupComplete,
+    );
+    final milestone = _milestone;
+    if (milestone == null) return indicator;
+    return BackupMilestone(
+      key: ValueKey(milestone),
+      count: milestone,
+      isDone: isBackupComplete,
+      onEnd: () => setState(() => _milestone = null),
+      child: indicator,
     );
   }
 
