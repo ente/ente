@@ -14,8 +14,7 @@ pub(crate) fn read<R: Read + Seek>(
     let mut offset = 13 + color_table_size(data[4]);
     match scan_blocks(reader, state, &mut offset) {
         Err(Error::Limit("entries")) if state.metadata.dimensions.is_some() => {
-            let _ = state.issue(offset, "GIF entry limit exceeded");
-            Ok(())
+            state.issue(offset, "GIF entry limit exceeded")
         }
         result => result,
     }

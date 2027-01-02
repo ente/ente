@@ -553,18 +553,15 @@ fn gif_entry_limit_keeps_dimensions_and_metadata_read_before_it() {
         assert_eq!(partial.issues[0].message, "GIF entry limit exceeded");
         assert!((frames_start..frames_end).contains(&partial.issues[0].offset));
 
-        let header = ente_exif::read(
-            &mut std::io::Cursor::new(&bytes),
-            mode,
-            ente_exif::Limits {
-                entries: 0,
-                output_bytes: 0,
-                ..ente_exif::Limits::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(header.dimensions, complete.dimensions);
-        assert!(header.issues.is_empty());
+        let limits = ente_exif::Limits {
+            entries: 0,
+            output_bytes: std::mem::size_of::<ente_exif::Issue>() - 1,
+            ..ente_exif::Limits::default()
+        };
+        assert!(matches!(
+            ente_exif::read(&mut std::io::Cursor::new(&bytes), mode, limits),
+            Err(ente_exif::Error::Limit("output bytes"))
+        ));
     }
 }
 
