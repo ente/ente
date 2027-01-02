@@ -373,8 +373,12 @@ internal:
     # restoration test, where we want to be able to access data but otherwise
     # minimize external side effects.
     silent: false
-    # Header gin will trust for resolving the original client IP when requests are proxied.
-    # If the header or value is missing, server will default to X-Forwarded-For, X-Real-IP, remote-addr (in that order).
+    # Header gin will trust for resolving the original client IP when the server
+    # sits behind a proxy that sets/overwrites it (e.g. CF-Connecting-IP behind
+    # Cloudflare). Leave empty only when the server is directly exposed: the
+    # server then trusts no proxy headers and uses the remote address, so that
+    # client-supplied X-Forwarded-For / X-Real-IP cannot spoof the client IP
+    # used by rate limiting.
     trusted-client-ip-header:
     # If provided, this external healthcheck url is periodically pinged.
     health-check-url:

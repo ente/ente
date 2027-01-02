@@ -80,6 +80,7 @@ import (
 	"github.com/ente/museum/pkg/utils/billing"
 	"github.com/ente/museum/pkg/utils/config"
 	emailUtil "github.com/ente/museum/pkg/utils/email"
+	"github.com/ente/museum/pkg/utils/network"
 	"github.com/ente/museum/pkg/utils/s3config"
 	timeUtil "github.com/ente/museum/pkg/utils/time"
 	spaceapi "github.com/ente/museum/space/api"
@@ -575,8 +576,8 @@ func main() {
 	server := gin.New()
 
 	clientIPHeader := viper.GetString("internal.trusted-client-ip-header")
-	if clientIPHeader != "" {
-		server.TrustedPlatform = clientIPHeader
+	if err := network.ConfigureTrustedProxies(server, clientIPHeader); err != nil {
+		log.Fatalf("failed to configure trusted proxies: %v", err)
 	}
 
 	server.Use(middleware.RequestMetrics(urlSanitizer))
