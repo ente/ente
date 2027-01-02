@@ -693,7 +693,7 @@ dependencies = [
  "num-traits",
  "pastey",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "v_frame",
  "y4m",
 ]
@@ -1169,7 +1169,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -2338,7 +2338,7 @@ dependencies = [
  "keyring",
  "libc",
  "log",
- "notify 9.0.0",
+ "notify 9.0.1",
  "rustix",
  "serde",
  "serde_json",
@@ -2370,7 +2370,7 @@ dependencies = [
  "sha2 0.11.3",
  "srp",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "urlencoding",
  "uuid",
@@ -2386,7 +2386,7 @@ dependencies = [
  "ente-test-support",
  "mockito",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "uniffi",
  "url",
@@ -2404,7 +2404,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tar",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
 ]
 
@@ -2432,7 +2432,7 @@ dependencies = [
  "sha2 0.11.3",
  "subtle",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "url",
  "urlencoding",
@@ -2446,7 +2446,7 @@ version = "0.0.0"
 dependencies = [
  "ente-auth",
  "ente-lock",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uniffi",
 ]
 
@@ -2473,7 +2473,7 @@ name = "ente-auth-watch-uniffi"
 version = "0.0.0"
 dependencies = [
  "ente-auth",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uniffi",
  "zeroize",
 ]
@@ -2491,7 +2491,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "uuid",
  "zip",
@@ -2504,7 +2504,7 @@ dependencies = [
  "ente-cast",
  "ente-core",
  "ente-uniffi-log",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uniffi",
 ]
 
@@ -2516,7 +2516,7 @@ dependencies = [
  "ente-wasm-lib",
  "serde",
  "serde-wasm-bindgen",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tsify",
  "wasm-bindgen",
 ]
@@ -2553,7 +2553,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "url",
  "uuid",
@@ -2571,7 +2571,7 @@ dependencies = [
  "mockito",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
 ]
 
@@ -2586,7 +2586,7 @@ dependencies = [
  "mockito",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
 ]
 
@@ -2621,7 +2621,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.3",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "webpki-roots",
  "x25519-dalek",
@@ -2647,7 +2647,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "url",
  "uuid",
  "zeroize",
@@ -2661,7 +2661,7 @@ dependencies = [
  "ente-core",
  "hkdf 0.13.0",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -2674,7 +2674,7 @@ dependencies = [
  "ente-uniffi-log",
  "rusqlite",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uniffi",
  "uuid",
 ]
@@ -2687,7 +2687,7 @@ dependencies = [
  "ente-wasm-lib",
  "serde",
  "serde-wasm-bindgen",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tsify",
  "wasm-bindgen",
 ]
@@ -2698,7 +2698,7 @@ version = "0.0.0"
 dependencies = [
  "brotli-decompressor 6.0.1",
  "miniz_oxide 0.9.1",
- "quick-xml 0.42.0",
+ "quick-xml 0.43.0",
  "serde_json",
  "tempfile",
 ]
@@ -2752,7 +2752,7 @@ dependencies = [
  "png",
  "rayon",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tiff",
  "zune-jpeg",
 ]
@@ -2769,7 +2769,7 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "uuid",
  "zeroize",
@@ -2783,7 +2783,7 @@ dependencies = [
  "ente-wasm-lib",
  "serde",
  "serde-wasm-bindgen",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tsify",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -2794,7 +2794,7 @@ name = "ente-live-photo"
 version = "0.0.0"
 dependencies = [
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "zip",
 ]
 
@@ -2806,7 +2806,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uuid",
 ]
 
@@ -2815,7 +2815,7 @@ name = "ente-local-media-uniffi-unstable"
 version = "0.0.0"
 dependencies = [
  "ente-local-media-store-unstable",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uniffi",
 ]
 
@@ -2823,7 +2823,7 @@ dependencies = [
 name = "ente-location"
 version = "0.0.0"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "unicode-normalization",
 ]
 
@@ -2837,7 +2837,7 @@ dependencies = [
  "rusqlite",
  "sha2 0.11.3",
  "shapefile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "zip",
 ]
 
@@ -2848,7 +2848,7 @@ dependencies = [
  "ente-core",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -2862,7 +2862,7 @@ dependencies = [
  "mockito",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
 ]
 
@@ -2912,7 +2912,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "url",
 ]
@@ -2923,7 +2923,7 @@ version = "0.0.0"
 dependencies = [
  "ente-core",
  "ente-push",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uniffi",
 ]
 
@@ -2935,7 +2935,7 @@ dependencies = [
  "mockito",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "url",
 ]
@@ -2949,7 +2949,7 @@ dependencies = [
  "ente-wasm-lib",
  "serde",
  "serde-wasm-bindgen",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tsify",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -2965,7 +2965,7 @@ dependencies = [
  "moxcms 0.9.3",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "url",
 ]
 
@@ -3003,12 +3003,12 @@ dependencies = [
  "futures-util",
  "log",
  "mockito",
- "quick-xml 0.42.0",
+ "quick-xml 0.43.0",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
 ]
 
@@ -3028,7 +3028,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "unicode-normalization",
  "uuid",
@@ -3119,7 +3119,7 @@ dependencies = [
  "mockito",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "thumbhash",
  "tokio",
  "urlencoding",
@@ -3139,7 +3139,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uuid",
  "zeroize",
 ]
@@ -3181,7 +3181,7 @@ dependencies = [
  "log",
  "serde",
  "serde-wasm-bindgen",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "tsify",
  "wasm-bindgen",
@@ -3217,7 +3217,7 @@ dependencies = [
  "ente-core",
  "log",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -3240,7 +3240,7 @@ dependencies = [
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tsify",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -3458,7 +3458,7 @@ dependencies = [
  "image",
  "num-traits",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -3962,7 +3962,7 @@ dependencies = [
  "robust",
  "rstar",
  "sif-itree",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -3975,7 +3975,7 @@ dependencies = [
  "num-traits",
  "rstar",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -5516,7 +5516,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "walkdir",
  "windows-link 0.2.1",
 ]
@@ -5598,7 +5598,7 @@ dependencies = [
  "jsonptr",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -5624,7 +5624,7 @@ dependencies = [
  "jxl_transforms",
  "num-derive",
  "num-traits",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -5763,9 +5763,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libdbus-sys"
@@ -5880,7 +5880,7 @@ checksum = "5a89d1d5c09794689aa6190206dd55499d8153b3669c72f2ef24a4e8ddc5ccbe"
 dependencies = [
  "enumflags2",
  "llama-cpp-sys-2",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tracing",
  "tracing-core",
 ]
@@ -6162,7 +6162,7 @@ dependencies = [
  "objc2-ui-kit",
  "png",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "windows-sys 0.61.2",
 ]
 
@@ -6211,9 +6211,9 @@ dependencies = [
 
 [[package]]
 name = "napi"
-version = "3.17.0"
+version = "3.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6590f9ebfdb0a83d95f51418a2553ddc15351f56777059f63ef4f77f7453aa07"
+checksum = "375610d07c1152da6cb7c174ff8b472da3b0d0704f241ec7b5b249fc33574b92"
 dependencies = [
  "bitflags 2.11.0",
  "ctor",
@@ -6228,15 +6228,15 @@ dependencies = [
 
 [[package]]
 name = "napi-build"
-version = "2.7.0"
+version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "adb4c45ca811160461dba7eccc68b66702ddb5c9f30afb16007caac3c0eb6e2a"
+checksum = "d4a94ab2e0453ba72a1b372760a03b5d39f4b618f55b3e1be1462e9b624adba8"
 
 [[package]]
 name = "napi-derive"
-version = "3.8.0"
+version = "3.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60484ef47346bd235846174aadcafbad82c419d269c77ad61e942bd2eb743897"
+checksum = "466a9ca9b2cda48ad5382a9fcef2d195e6653a0e3b9868b5e09c385020f33035"
 dependencies = [
  "convert_case 0.12.0",
  "napi-derive-backend",
@@ -6415,9 +6415,9 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "9.0.0"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5482d5bd11b91a337521980e5d52fe115bdccfb4c217099daaf0abd69159dc4e"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
 dependencies = [
  "bitflags 2.11.0",
  "inotify 0.11.5",
@@ -6429,7 +6429,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-services",
  "walkdir",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "xxhash-rust",
 ]
 
@@ -6960,7 +6960,7 @@ dependencies = [
  "objc2-osa-kit",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -7467,9 +7467,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.280"
+version = "2.1.284"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81994f2abe983e828d924803ec8acc3b2067d080b48315f7a636315b127075c4"
+checksum = "c1efa97a61df3b3d545f834703de3e5557f9f3669f7795e66c7bbac012a89afe"
 dependencies = [
  "psl-types",
 ]
@@ -7518,9 +7518,9 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.42.0"
+version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -7539,7 +7539,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "tracing",
  "web-time",
@@ -7562,7 +7562,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tinyvec",
  "tracing",
  "web-time",
@@ -7750,7 +7750,7 @@ dependencies = [
  "rand 0.9.4",
  "rand_chacha 0.9.0",
  "simd_helpers",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "v_frame",
  "wasm-bindgen",
 ]
@@ -7855,7 +7855,7 @@ checksum = "a4e608c6638b9c18977b00b475ac1f28d14e84b27d8d42f70e0bf1e3dec127ac"
 dependencies = [
  "getrandom 0.2.17",
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -7958,7 +7958,7 @@ dependencies = [
  "http",
  "reqwest",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tower-service",
 ]
 
@@ -7977,7 +7977,7 @@ dependencies = [
  "reqwest",
  "reqwest-middleware",
  "retry-policies",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "tracing",
  "wasmtimer",
@@ -8067,7 +8067,7 @@ version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
 ]
 
 [[package]]
@@ -8158,15 +8158,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.11.0",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -9021,7 +9021,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -9095,7 +9095,7 @@ dependencies = [
  "smallvec",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tracing",
  "whoami",
 ]
@@ -9456,7 +9456,7 @@ dependencies = [
  "tauri-runtime",
  "tauri-runtime-wry",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "tray-icon",
  "url",
@@ -9505,7 +9505,7 @@ dependencies = [
  "sha2 0.11.3",
  "syn 2.0.117",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "uuid",
  "walkdir",
 ]
@@ -9554,7 +9554,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-plugin-fs",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "url",
 ]
 
@@ -9577,7 +9577,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "toml 1.1.2+spec-1.1.0",
  "url",
 ]
@@ -9598,7 +9598,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-plugin",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "url",
  "windows",
  "zbus 5.15.0",
@@ -9623,7 +9623,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "tokio",
  "tracing",
  "windows-sys 0.61.2",
@@ -9654,7 +9654,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "time",
  "tokio",
  "url",
@@ -9680,7 +9680,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "url",
  "webkit2gtk",
  "webview2-com",
@@ -9741,7 +9741,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "swift-rs",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "toml 1.1.2+spec-1.1.0",
  "url",
  "urlpattern",
@@ -9812,11 +9812,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c1dfcc3ba68cfafb6c61ba4d65260ba1bc77fc3491e9f6f29de85a9f48131259"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.29",
 ]
 
 [[package]]
@@ -9832,13 +9832,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "eadf10195abdb4749cc4199321ffc9da4ec62c481aa6d067817aa9ae5b730a15"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -10222,7 +10223,7 @@ dependencies = [
  "objc2-foundation",
  "png",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "windows-sys 0.61.2",
 ]
 
@@ -10452,7 +10453,7 @@ dependencies = [
  "serde",
  "syn 2.0.117",
  "target-lexicon 0.13.6",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "toml 1.1.2+spec-1.1.0",
  "uniffi_meta",
 ]
@@ -10577,9 +10578,9 @@ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "uuid"
-version = "1.29.3"
+version = "1.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+checksum = "d565c3f46bc4b62bdbff868a5e8625e36af4ec6e6f1d95e4a0a224166335fdb7"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
@@ -10590,9 +10591,9 @@ dependencies = [
 
 [[package]]
 name = "uuid-rng-internal"
-version = "1.29.3"
+version = "1.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "891a3375e8b02e4d8c6f211681910001fdca919f8ab73a3484d2342741cd9c45"
+checksum = "a2c75f4744a3b7d07c79642eee6187eadfda91debb219b8d95d535aff7db91e9"
 dependencies = [
  "getrandom 0.4.4",
 ]
@@ -10902,7 +10903,7 @@ version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "windows",
  "windows-core",
 ]
@@ -11529,7 +11530,7 @@ dependencies = [
  "sha2 0.11.3",
  "soup3",
  "tao-macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.29",
  "url",
  "webkit2gtk",
  "webkit2gtk-sys",
@@ -11934,9 +11935,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.9.0"
+version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq 0.6.1",
  "crc32fast",
@@ -11947,7 +11948,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
 ]
 
@@ -11965,27 +11966,27 @@ checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
 
 [[package]]
 name = "zstd"
-version = "0.14.5"
+version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
+checksum = "d25f36787002b70aac879a442581115c6e081666bcb8c3ed9e84ce39d7808e7f"
 dependencies = [
  "zstd-safe",
 ]
 
 [[package]]
 name = "zstd-safe"
-version = "8.4.0"
+version = "8.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
+checksum = "0f95732a2aa71ff534f91aeeab9563307c63f6cf74e84c6dac899e6bcdec8fcc"
 dependencies = [
  "zstd-sys",
 ]
 
 [[package]]
 name = "zstd-sys"
-version = "2.2.0+zstd.1.6.0"
+version = "2.2.1+zstd.1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
 dependencies = [
  "cc",
  "pkg-config",
@@ -11993,9 +11994,9 @@ dependencies = [
 
 [[package]]
 name = "zune-core"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-inflate"
@@ -12008,9 +12009,9 @@ dependencies = [
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.17"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
 ]
