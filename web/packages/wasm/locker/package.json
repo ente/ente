@@ -26,6 +26,6 @@
         "ente-build-config": "*",
         "vite-plugin-wasm": "3.6.0",
         "vitest": "5.1.2",
-        "wasm-pack": "0.15.1"
+        "wasm-pack": "0.15.2"
     }
 }
