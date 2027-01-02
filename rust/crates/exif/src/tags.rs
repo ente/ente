@@ -139,6 +139,7 @@ pub(crate) fn name(ifd: Ifd, id: u16) -> Option<&'static str> {
             _ => return None,
         },
         Ifd::Image(_) | Ifd::Exif(_) => match id {
+            0xfe => "NewSubfileType",
             0x100 => "ImageWidth",
             0x101 => "ImageLength",
             0x102 => "BitsPerSample",
@@ -234,6 +235,9 @@ pub(crate) fn name(ifd: Ifd, id: u16) -> Option<&'static str> {
             0xa433 => "LensMake",
             0xa434 => "LensModel",
             0xa435 => "LensSerialNumber",
+            0xc612 => "DNGVersion",
+            0xc61e => "DefaultScale",
+            0xc620 => "DefaultCropSize",
             _ => return None,
         },
     })

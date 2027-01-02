@@ -19,6 +19,7 @@ pub enum Transform {
     Rotate(u8),
     Mirror(u8),
     Crop(CleanAperture),
+    RenderSize(Dimensions),
 }
 
 impl Dimensions {

@@ -295,17 +295,23 @@ fn heif_protected_metadata_preserves_image_dimensions() {
 
 #[test]
 fn heif_metadata_prefers_primary_references() {
-    for mime in [
-        None,
-        Some("application/rdf+xml"),
-        Some("application/xml"),
-        Some("text/xml"),
+    let rdf = Some("application/rdf+xml");
+    let xml = Some("application/xml");
+    let text = Some("text/xml");
+    for (mimes, preferred) in [
+        ([None; 2], None),
+        ([rdf; 2], None),
+        ([xml; 2], None),
+        ([text; 2], None),
+        ([xml, text], None),
+        ([rdf, xml], Some(6)),
+        ([text, rdf], Some(3)),
     ] {
         for (targets, expected, ambiguous) in [
             ([Some(1u16), None], Some(6), false),
             ([None, Some(1)], Some(3), false),
-            ([Some(1), Some(1)], None, true),
-            ([None, None], None, true),
+            ([Some(1), Some(1)], preferred, preferred.is_none()),
+            ([None, None], preferred, preferred.is_none()),
             ([Some(4), Some(1)], Some(3), false),
             ([Some(1), Some(4)], Some(6), false),
             ([None, Some(4)], Some(6), false),
@@ -316,7 +322,7 @@ fn heif_metadata_prefers_primary_references() {
             let mut locations = vec![1, 0, 0, 0, 0x44, 0, 0, 2];
             let mut references = vec![0; 4];
             let mut data = Vec::new();
-            for (index, target) in targets.into_iter().enumerate() {
+            for (index, (target, mime)) in targets.into_iter().zip(mimes).enumerate() {
                 let id = index as u16 + 2;
                 let orientation = if index == 0 { 6 } else { 3 };
                 let value = if mime.is_some() {
@@ -361,14 +367,14 @@ fn heif_metadata_prefers_primary_references() {
             .concat();
             for mode in [Mode::Summary, Mode::Details] {
                 let metadata = read(&bytes, mode);
-                let orientation = if mime.is_some() {
+                let orientation = if mimes[0].is_some() {
                     metadata
                         .property(namespace::TIFF, "Orientation")
                         .map(|value| value.parse::<u32>().unwrap())
                 } else {
                     metadata.orientation()
                 };
-                assert_eq!(orientation, expected, "{mime:?} {targets:?} {mode:?}");
+                assert_eq!(orientation, expected, "{mimes:?} {targets:?} {mode:?}");
                 assert_eq!(metadata.issues.len(), usize::from(ambiguous));
                 if ambiguous {
                     assert_eq!(metadata.issues[0].message, "ambiguous primary metadata");
@@ -499,15 +505,72 @@ fn png_summary_skips_text_within_a_small_read_budget() {
 fn gif_xmp_after_image_subblocks() {
     let mut bytes = b"GIF89a\x02\0\x03\0\0\0\0".to_vec();
     bytes.extend([0x2c, 0, 0, 0, 0, 2, 0, 3, 0, 0, 2, 3, 0, 1, 2, 0]);
-    bytes.extend(b"\x21\xff\x0bXMP DataXMP");
-    bytes.extend(xmp("<p:ProjectionType>equirectangular</p:ProjectionType>").as_bytes());
-    bytes.push(1);
-    bytes.extend((0..=255).rev());
-    bytes.extend([0, 0x3b]);
+    append_gif_xmp(
+        &mut bytes,
+        "<p:ProjectionType>equirectangular</p:ProjectionType>",
+    );
+    bytes.push(0x3b);
     let metadata = read(&bytes, Mode::Summary);
     assert_eq!(metadata.dimensions.unwrap().height, 3);
     assert!(metadata.is_panorama());
     assert!(metadata.issues.is_empty());
+}
+
+#[test]
+fn gif_entry_limit_keeps_dimensions_and_metadata_read_before_it() {
+    let mut bytes = b"GIF89a\x02\0\x03\0\x80\0\0\0\0\0\xff\xff\xff".to_vec();
+    append_gif_xmp(
+        &mut bytes,
+        "<e:DateTimeOriginal>2026-01-02T03:04:05Z</e:DateTimeOriginal>",
+    );
+    let frames_start = bytes.len() as u64;
+    let frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+    bytes.extend(frame.repeat(64));
+    let frames_end = bytes.len() as u64;
+    append_gif_xmp(
+        &mut bytes,
+        "<p:ProjectionType>equirectangular</p:ProjectionType>",
+    );
+    bytes.push(0x3b);
+
+    for mode in [Mode::Summary, Mode::Details] {
+        let complete = read(&bytes, mode);
+        assert!(complete.is_panorama());
+        let captured = complete.capture_date_time().unwrap();
+        let partial = ente_exif::read(
+            &mut std::io::Cursor::new(&bytes),
+            mode,
+            ente_exif::Limits {
+                entries: 64,
+                ..ente_exif::Limits::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(partial.dimensions, complete.dimensions);
+        assert_eq!(partial.capture_date_time(), Some(captured));
+        assert!(!partial.is_panorama());
+        assert_eq!(partial.issues.len(), 1);
+        assert_eq!(partial.issues[0].message, "GIF entry limit exceeded");
+        assert!((frames_start..frames_end).contains(&partial.issues[0].offset));
+
+        let limits = ente_exif::Limits {
+            entries: 0,
+            output_bytes: std::mem::size_of::<ente_exif::Issue>() - 1,
+            ..ente_exif::Limits::default()
+        };
+        assert!(matches!(
+            ente_exif::read(&mut std::io::Cursor::new(&bytes), mode, limits),
+            Err(ente_exif::Error::Limit("output bytes"))
+        ));
+    }
+}
+
+fn append_gif_xmp(bytes: &mut Vec<u8>, body: &str) {
+    bytes.extend(b"\x21\xff\x0bXMP DataXMP");
+    bytes.extend(xmp(body).as_bytes());
+    bytes.push(1);
+    bytes.extend((0..=255).rev());
+    bytes.push(0);
 }
 
 #[test]

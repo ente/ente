@@ -18,24 +18,47 @@ pub fn capture_date_time_with(
     metadata: &Metadata,
     mut accept: impl FnMut(&mut CaptureDateTime) -> bool,
 ) -> Option<CaptureDateTime> {
-    use DateTimeKind::{Digitized, Modified, Original};
+    creation_times(metadata)
+        .chain(edit_times(metadata))
+        .find_map(|mut date| accept(&mut date).then_some(date))
+}
+
+pub fn creation_times(metadata: &Metadata) -> impl Iterator<Item = CaptureDateTime> {
+    use DateTimeKind::{Digitized, Original};
     use DateTimeSource::{Exif, Iptc, Xmp};
-    [
-        Xmp(namespace::EXIF, "DateTimeOriginal"),
-        Iptc(55, 60),
-        Exif(Original),
-        Xmp(namespace::PHOTOSHOP, "DateCreated"),
-        Xmp(namespace::EXIF, "DateTimeDigitized"),
-        Iptc(62, 63),
-        Exif(Digitized),
-        Xmp(namespace::XMP, "CreateDate"),
-        Xmp(namespace::XMP, "MetadataDate"),
-        Xmp(namespace::TIFF, "DateTime"),
-        Exif(Modified),
-        Xmp(namespace::XMP, "ModifyDate"),
-    ]
-    .into_iter()
-    .find_map(|source| {
+    date_times(
+        metadata,
+        &[
+            Xmp(namespace::EXIF, "DateTimeOriginal"),
+            Iptc(55, 60),
+            Exif(Original),
+            Xmp(namespace::PHOTOSHOP, "DateCreated"),
+            Xmp(namespace::EXIF, "DateTimeDigitized"),
+            Iptc(62, 63),
+            Exif(Digitized),
+            Xmp(namespace::XMP, "CreateDate"),
+        ],
+    )
+}
+
+pub fn edit_times(metadata: &Metadata) -> impl Iterator<Item = CaptureDateTime> {
+    use DateTimeSource::{Exif, Xmp};
+    date_times(
+        metadata,
+        &[
+            Xmp(namespace::XMP, "MetadataDate"),
+            Xmp(namespace::TIFF, "DateTime"),
+            Exif(DateTimeKind::Modified),
+            Xmp(namespace::XMP, "ModifyDate"),
+        ],
+    )
+}
+
+fn date_times(
+    metadata: &Metadata,
+    sources: &'static [DateTimeSource],
+) -> impl Iterator<Item = CaptureDateTime> {
+    sources.iter().filter_map(move |&source| {
         let value = metadata.date_time(source)?;
         let date = value.date_time;
         let local = DateTime {
@@ -53,7 +76,7 @@ pub fn capture_date_time_with(
         } else {
             date
         };
-        let mut result = CaptureDateTime {
+        Some(CaptureDateTime {
             date_time: local.to_string(),
             offset_time: date.offset_minutes.map(|offset| {
                 let minutes = offset.unsigned_abs();
@@ -67,10 +90,10 @@ pub fn capture_date_time_with(
             timestamp_micros: absolute.unix_micros(),
             precision: value.precision,
             source,
-        };
-        accept(&mut result).then_some(result)
+        })
     })
 }
+
 pub fn display_dimensions(metadata: &Metadata) -> Option<Dimensions> {
     let mut dimensions = metadata.dimensions.or_else(|| metadata.xmp_dimensions())?;
     let mut oriented = false;
@@ -88,6 +111,7 @@ pub fn display_dimensions(metadata: &Metadata) -> Option<Dimensions> {
             }
             Transform::Mirror(0..=1) => oriented = true,
             Transform::Crop(crop) => dimensions = crop.cropped_dimensions(dimensions)?,
+            Transform::RenderSize(size) => dimensions = size,
             _ => return None,
         }
     }

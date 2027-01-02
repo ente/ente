@@ -72,7 +72,7 @@ fn reads_display_dimensions_capture_time_and_xmp_location() -> TestResult {
 }
 
 #[test]
-fn skips_partial_and_sentinel_capture_dates_and_continues_to_fallbacks() -> TestResult {
+fn prefers_full_capture_times_and_skips_incomplete_dates_and_sentinels() -> TestResult {
     for (original, rejected) in [
         ("2004", true),
         ("2004-06", true),
@@ -116,6 +116,35 @@ fn skips_partial_and_sentinel_capture_dates_and_continues_to_fallbacks() -> Test
         .capture_date_time
         .is_none()
     );
+    Ok(())
+}
+
+#[test]
+fn minute_precision_capture_times_take_precedence_over_edits() -> TestResult {
+    for source in ["xmp:CreateDate", "exif:DateTimeOriginal"] {
+        let metadata = read(&format!(
+            r#"{source}="2024-06-15T12:30+02:00" xmp:MetadataDate="2024-06-18T09:05:01+02:00""#
+        ))?;
+        let date = metadata.capture_date_time.ok_or("missing capture time")?;
+        assert_eq!(date.date_time, "2024-06-15T12:30:00");
+        assert_eq!(date.offset_time.as_deref(), Some("+02:00"));
+        assert_eq!(date.precision, ente_exif::DateTimePrecision::Minute);
+    }
+    let local = read(r#"xmp:CreateDate="2024-06-15T12:30""#)?;
+    let date = local.capture_date_time.ok_or("missing local time")?;
+    assert_eq!(date.date_time, "2024-06-15T12:30:00");
+    assert_eq!(date.timestamp_micros, None);
+    Ok(())
+}
+
+#[test]
+fn edit_times_require_seconds_as_a_capture_fallback() -> TestResult {
+    for field in ["xmp:MetadataDate", "tiff:DateTime", "xmp:ModifyDate"] {
+        let minute = read(&format!(r#"{field}="2024-06-15T12:30Z""#))?;
+        assert!(minute.capture_date_time.is_none(), "{field}");
+        let second = read(&format!(r#"{field}="2024-06-15T12:30:01Z""#))?;
+        assert!(second.capture_date_time.is_some(), "{field}");
+    }
     Ok(())
 }
 

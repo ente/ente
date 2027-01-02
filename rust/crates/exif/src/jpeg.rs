@@ -4,18 +4,25 @@ use std::io::{Read, Seek};
 
 const XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const EXTENDED: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
+const MAX_APP_GAP: u64 = 16;
 
 pub(crate) fn read<R: Read + Seek>(
     reader: &mut Reader<'_, R>,
     state: &mut State,
 ) -> Result<(), Error> {
     let mut offset = 2;
+    let mut after_app = false;
     let mut fragments = Vec::new();
     while offset < reader.len {
         state.entries(1)?;
-        if reader.array::<1>(offset)?[0] != 0xff {
-            return Err(Error::Malformed("JPEG marker"));
+        let start = offset;
+        while reader.array::<1>(offset)?[0] != 0xff {
+            if !after_app || offset - start == MAX_APP_GAP {
+                return Err(Error::Malformed("JPEG marker"));
+            }
+            offset += 1;
         }
+        let skipped = offset != start;
         offset += 1;
         let mut marker = reader.array::<1>(offset)?[0];
         while marker == 0xff {
@@ -23,6 +30,13 @@ pub(crate) fn read<R: Read + Seek>(
             marker = reader.array::<1>(offset)?[0];
         }
         offset += 1;
+        if skipped {
+            if marker < 0xc0 {
+                return Err(Error::Malformed("JPEG marker"));
+            }
+            state.issue(start, "extra bytes after JPEG APP segment")?;
+        }
+        after_app = matches!(marker, 0xe0..=0xef);
         if matches!(marker, 0xda | 0xd9) {
             break;
         }

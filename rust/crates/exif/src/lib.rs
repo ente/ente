@@ -61,8 +61,7 @@ fn read_with_structure<R: Read + Seek>(
         jpeg::read(&mut reader, &mut state)?;
         Format::Jpeg
     } else if header.starts_with(b"II") || header.starts_with(b"MM") {
-        let len = reader.len;
-        tiff::read(&mut reader, &mut state, 0, len)?;
+        tiff::read_image(&mut reader, &mut state, &header)?;
         Format::Tiff
     } else if header.starts_with(b"\x89PNG\r\n\x1a\n") {
         png::read(&mut reader, &mut state)?;
@@ -107,7 +106,10 @@ fn read_with_structure<R: Read + Seek>(
         Format::Xmp
     };
     if state.metadata.dimensions.is_none() {
-        state.metadata.dimensions = state.metadata.tiff_dimensions();
+        state.metadata.dimensions = state
+            .metadata
+            .tiff_dimensions(Ifd::Image(0))
+            .or_else(|| state.metadata.tiff_dimensions(Ifd::Exif(0)));
     }
     motion::read(&mut reader, &mut state)?;
     state.metadata.statistics = reader.statistics;
