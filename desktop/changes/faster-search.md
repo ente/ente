@@ -1,0 +1,1 @@
+- Search results now appear much faster while you type in large libraries. (@Wraient)
