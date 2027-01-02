@@ -14,6 +14,7 @@ import "package:photos/ui/tools/editor/image_editor/image_editor_tune_bar.dart";
 import 'package:pro_image_editor/core/mixins/converted_configs.dart';
 import 'package:pro_image_editor/features/crop_rotate_editor/providers/tilt_provider.dart';
 import 'package:pro_image_editor/features/crop_rotate_editor/utils/crop_aspect_ratios.dart';
+import 'package:pro_image_editor/features/crop_rotate_editor/widgets/crop_corner_painter.dart';
 import 'package:pro_image_editor/pro_image_editor.dart';
 
 enum CropAspectRatioType {
@@ -127,8 +128,10 @@ class ImageEditorCropRotateBar extends StatefulWidget with SimpleConfigsAccess {
     required this.configs,
     required this.callbacks,
     required this.editor,
+    required this.straightenGrid,
   });
   final CropRotateEditorState editor;
+  final AnimationController straightenGrid;
 
   @override
   final ProImageEditorConfigs configs;
@@ -144,6 +147,7 @@ class ImageEditorCropRotateBar extends StatefulWidget with SimpleConfigsAccess {
 class _ImageEditorCropRotateBarState extends State<ImageEditorCropRotateBar>
     with ImageEditorConvertedConfigs, SimpleConfigsAccessState {
   _CropControl selectedControl = _CropControl.crop;
+  int _straightenInteractions = 0;
   double? _lastStraightenAngle;
   double? _cachedBarHeight;
   double? _cachedActionWidth;
@@ -240,6 +244,8 @@ class _ImageEditorCropRotateBarState extends State<ImageEditorCropRotateBar>
                     label: context.strings.crop,
                     isSelected: selectedControl == _CropControl.crop,
                     onTap: () => setState(() {
+                      _straightenInteractions = 0;
+                      widget.straightenGrid.reset();
                       selectedControl = selectedControl == _CropControl.crop
                           ? _CropControl.none
                           : _CropControl.crop;
@@ -303,13 +309,23 @@ class _ImageEditorCropRotateBarState extends State<ImageEditorCropRotateBar>
                       tiltConfigs.tiltRotateMin,
                       tiltConfigs.tiltRotateMax,
                     ),
+                    onChangeStart: (_) {
+                      if (++_straightenInteractions == 1) {
+                        widget.straightenGrid.repeat();
+                      }
+                    },
                     onChanged: (value) => widget.editor.tilt(
                       TiltMode.rotate,
                       value * pi / 180,
                       updateStateHistory: false,
                     ),
-                    onChangeEnd: (value) =>
-                        widget.editor.tilt(TiltMode.rotate, value * pi / 180),
+                    onChangeEnd: (value) {
+                      if (_straightenInteractions > 0 &&
+                          --_straightenInteractions == 0) {
+                        widget.straightenGrid.reset();
+                      }
+                      widget.editor.tilt(TiltMode.rotate, value * pi / 180);
+                    },
                   ),
                 )
               else if (selectedControl == _CropControl.crop)
@@ -343,6 +359,65 @@ class _ImageEditorCropRotateBarState extends State<ImageEditorCropRotateBar>
       ),
     );
   }
+}
+
+class StraightenGridPainter extends CustomPainter {
+  StraightenGridPainter(this.editor, this.context, this.repaint)
+    : super(repaint: repaint);
+
+  final CropRotateEditorState editor;
+  final BuildContext context;
+  final AnimationController repaint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!repaint.isAnimating) return;
+    final crop = editor.cropPainterKey.currentState;
+    final painter = crop?.foregroundPainter;
+    if (crop == null || painter is! CropCornerPainter) return;
+
+    final rect = painter.cropRect;
+    final style = painter.style;
+    final scale = painter.rotationScaleFactor;
+    final opacity = painter.fadeInOpacity * painter.frameOpacity;
+    if (rect.isEmpty || !rect.isFinite || opacity <= 0) return;
+    if (style.helperLineWidth <= 0 || scale <= 0 || !scale.isFinite) return;
+
+    final cropBox = crop.context.findRenderObject();
+    final gridBox = context.findRenderObject();
+    if (cropBox is! RenderBox || !cropBox.attached || gridBox is! RenderBox) {
+      return;
+    }
+
+    final length = style.cropCornerLength / scale;
+    final clip = Path();
+    for (final area in [
+      rect.deflate(style.cropCornerThickness / scale),
+      EdgeInsets.symmetric(horizontal: length).deflateRect(rect),
+      EdgeInsets.symmetric(vertical: length).deflateRect(rect),
+    ]) {
+      if (!area.isEmpty) clip.addRect(area);
+    }
+    final color = style.helperLineColor;
+    final line = Paint()
+      ..color = color.withValues(alpha: color.a * opacity)
+      ..strokeWidth = style.helperLineWidth / scale;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.transform(cropBox.getTransformTo(gridBox).storage);
+    canvas.clipPath(clip);
+    for (var i = 1; i < 6; i++) {
+      final x = rect.left + rect.width * i / 6;
+      final y = rect.top + rect.height * i / 6;
+      canvas.drawLine(Offset(x, rect.top), Offset(x, rect.bottom), line);
+      canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), line);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(StraightenGridPainter oldDelegate) =>
+      editor != oldDelegate.editor || repaint != oldDelegate.repaint;
 }
 
 class CropAspectChip extends StatelessWidget {

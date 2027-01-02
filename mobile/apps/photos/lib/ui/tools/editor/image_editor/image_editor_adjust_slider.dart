@@ -8,6 +8,7 @@ class ImageEditorAdjustSlider extends StatelessWidget {
     required this.max,
     required this.value,
     required this.onChanged,
+    this.onChangeStart,
     this.onChangeEnd,
   });
 
@@ -15,6 +16,7 @@ class ImageEditorAdjustSlider extends StatelessWidget {
   final double max;
   final double value;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
 
   @override
@@ -49,42 +51,30 @@ class ImageEditorAdjustSlider extends StatelessWidget {
               child: Slider(
                 value: value,
                 onChanged: onChanged,
+                onChangeStart: onChangeStart,
                 onChangeEnd: onChangeEnd,
                 min: min,
                 max: max,
               ),
             ),
           ),
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 38),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.fillBase.withAlpha(30),
-                  ),
-                ),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.fillBase.withAlpha(30),
-                  ),
-                ),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.fillBase.withAlpha(30),
-                  ),
-                ),
-              ],
+          IgnorePointer(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 38),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors.fillBase.withAlpha(30),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
