@@ -6,6 +6,8 @@ import {
     KnownNonMediaFileExtensions,
     type FileTypeInfo,
 } from "ente-media/file-type";
+import { needsJPEGConversion } from "ente-media/formats";
+import { potentialFileTypeFromExtension } from "ente-media/live-photo";
 import { fileTypeFromBuffer } from "file-type";
 
 export const detectFileTypeInfo = async (file: File): Promise<FileTypeInfo> =>
@@ -21,8 +23,13 @@ export const detectFileTypeInfoFromChunk = async (
     fileSize?: number,
 ): Promise<FileTypeInfo> => {
     try {
+        const chunk = await readInitialChunk();
+        // Only an empty file has no initial chunk.
+        if (!chunk && fileSize !== 0)
+            throw Error("Could not read the file's contents");
+
         const typeResult = await detectFileTypeFromBuffer(
-            (await readInitialChunk())!,
+            chunk ?? new Uint8Array(),
             fileNameOrPath,
             fileSize,
         );
@@ -88,8 +95,69 @@ const detectFileTypeFromBuffer = async (
             return { ext: "tif", mime: "image/tiff" };
     }
 
-    throw Error("Could not deduce file type from the file's contents");
+    const message = "Could not deduce file type from the file's contents";
+    // Watched folders permanently ignore unsupported files, so keep damaged or
+    // partially written media as a failure that can be retried.
+    throw hasMediaExtension(fileNameOrPath)
+        ? Error(message)
+        : fileTypeNotSupportedError(message);
 };
+
+const hasMediaExtension = (fileNameOrPath: string) => {
+    const extension = lowercaseExtension(fileNameOrPath) ?? "";
+    return (
+        potentialFileTypeFromExtension(fileNameOrPath) !== undefined ||
+        needsJPEGConversion(extension) ||
+        otherMediaExtensions.includes(extension)
+    );
+};
+
+// Media extensions that are not in the live photo or JPEG conversion lists.
+//
+// "ts" is left out since it is far more likely to be TypeScript than a video.
+const otherMediaExtensions = [
+    "apng",
+    "avif",
+    "heics",
+    "heifs",
+    "ico",
+    "j2k",
+    "jfif",
+    "jpe",
+    "jpf",
+    "jpm",
+    "jpx",
+    "jxl",
+    "jxr",
+    "svg",
+    "3fr",
+    "dcr",
+    "erf",
+    "iiq",
+    "kdc",
+    "mrw",
+    "raw",
+    "rwl",
+    "sr2",
+    "srf",
+    "x3f",
+    "asf",
+    "divx",
+    "f4v",
+    "m2t",
+    "m2ts",
+    "m2v",
+    "mj2",
+    "mpe",
+    "mpeg",
+    "mts",
+    "mxf",
+    "ogm",
+    "qt",
+    "rm",
+    "rmvb",
+    "vob",
+];
 
 const hasTIFFDirectoryBeyondChunk = (buffer: Uint8Array, fileSize: number) => {
     if (buffer.length < 8) return false;

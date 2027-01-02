@@ -2,6 +2,7 @@ import { streamEncryptionChunkSize } from "ente-base/crypto/types";
 import {
     detectFileTypeInfo,
     detectFileTypeInfoFromChunk,
+    isFileTypeNotSupportedError,
 } from "ente-gallery/utils/detect-type";
 import { FileType } from "ente-media/file-type";
 import { describe, expect, test } from "vitest";
@@ -103,5 +104,73 @@ describe("TIFF and DNG detection", () => {
         await expect(
             detect("camera.dng", [0x49, 0x49, 42, 0, 8, 0, 0, 0]),
         ).resolves.toMatchObject({ mimeType: "image/tiff" });
+    });
+});
+
+describe("undetectable files", () => {
+    const text = Array.from(new TextEncoder().encode("a,b,c\n1,2,3\n"));
+    const detectionError = (promise: Promise<unknown>) =>
+        promise.then(
+            () => undefined,
+            (e: unknown) => e,
+        );
+
+    test.each(["script.js", "data.csv", "VTS_01_0.IFO", "feed.xml", "README"])(
+        "reports %s as unsupported",
+        async (name) => {
+            const e = await detectionError(detect(name, text));
+            expect(isFileTypeNotSupportedError(e)).toBe(true);
+        },
+    );
+
+    test("reports an empty file without an extension as unsupported", async () => {
+        const e = await detectionError(
+            detectFileTypeInfoFromChunk(
+                () => Promise.resolve(undefined),
+                "empty",
+                0,
+            ),
+        );
+        expect(isFileTypeNotSupportedError(e)).toBe(true);
+    });
+
+    test.each([
+        "photo.heic",
+        "photo.PNG",
+        "photo.avif",
+        "video.mkv",
+        "video.mpeg",
+        "video.MTS",
+        "camera.cr2",
+    ])(
+        "does not report damaged media named %s as unsupported",
+        async (name) => {
+            const e = await detectionError(detect(name, []));
+            expect(e).toBeInstanceOf(Error);
+            expect(isFileTypeNotSupportedError(e)).toBe(false);
+        },
+    );
+
+    test("does not report a missing chunk of a non-empty file as unsupported", async () => {
+        const e = await detectionError(
+            detectFileTypeInfoFromChunk(
+                () => Promise.resolve(undefined),
+                "script.js",
+                12,
+            ),
+        );
+        expect(e).toBeInstanceOf(Error);
+        expect(isFileTypeNotSupportedError(e)).toBe(false);
+    });
+
+    test("does not report a read error as unsupported", async () => {
+        const readError = new Error("read failed");
+        const e = await detectionError(
+            detectFileTypeInfoFromChunk(
+                () => Promise.reject(readError),
+                "script.js",
+            ),
+        );
+        expect(e).toBe(readError);
     });
 });
