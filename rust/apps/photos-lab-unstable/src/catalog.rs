@@ -114,18 +114,21 @@ impl Catalog {
     }
 
     pub(super) fn apply_collections(&mut self, page: CollectionPage) -> Result<()> {
+        let user_id = self.login.session.user_id;
         self.write_page(|tx| {
             let mut upsert = tx.prepare(
-                "INSERT INTO collections (id, remote_json) VALUES (?, ?)
-                 ON CONFLICT(id) DO UPDATE SET remote_json = excluded.remote_json, sync_pending = 1"
+                "INSERT INTO collections (id, remote_json, sync_pending) VALUES (?, ?, ?)
+                 ON CONFLICT(id) DO UPDATE SET remote_json = excluded.remote_json, sync_pending = excluded.sync_pending"
             )?;
             let mut delete = tx.prepare("DELETE FROM collections WHERE id = ?")?;
             for album in page.collections {
                 if album.is_deleted() {
                     delete.execute([album.id])?;
-                } else {
-                    upsert.execute(params![album.id, serde_json::to_string(&album)?])?;
+                    if album.owner.id != user_id {
+                        continue;
+                    }
                 }
+                upsert.execute(params![album.id, serde_json::to_string(&album)?, !album.is_deleted()])?;
             }
             tx.execute(
                 "UPDATE sync_state SET collections_cursor = ?",
