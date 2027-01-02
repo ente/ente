@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "apps/cli",
     "apps/ensu/src-tauri",
+    "apps/photos-lab-unstable",
     "apps/space",
     "bindings/frb/auth",
     "bindings/frb/lib",
@@ -100,6 +101,7 @@ ente-paste = { path = "crates/paste" }
 ente-photobook = { path = "crates/photobook", default-features = false }
 ente-photos = { path = "crates/photos" }
 ente-photos-export = { path = "crates/photos-export" }
+ente-photos-lab-native-unstable = { path = "apps/photos-lab-unstable" }
 ente-push = { path = "crates/push" }
 ente-space = { path = "crates/space" }
 ente-space-native = { path = "apps/space" }

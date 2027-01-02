@@ -1,0 +1,16 @@
+[package]
+name = "ente-photos-lab-native-unstable"
+publish = false
+edition.workspace = true
+
+[dependencies]
+ente-accounts.workspace = true
+ente-collections.workspace = true
+ente-core.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

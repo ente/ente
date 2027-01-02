@@ -3060,11 +3060,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ente-photos-lab-native-unstable"
+version = "0.0.0"
+dependencies = [
+ "ente-accounts",
+ "ente-collections",
+ "ente-core",
+ "rusqlite",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "ente-photos-lab-uniffi-unstable"
 version = "0.0.0"
 dependencies = [
  "ente-accounts-uniffi",
+ "ente-core",
  "ente-local-media-uniffi-unstable",
+ "ente-photos-lab-native-unstable",
+ "ente-test-support",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
  "uniffi",
 ]
 
