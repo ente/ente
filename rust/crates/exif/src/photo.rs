@@ -26,13 +26,33 @@ pub fn capture_date_time_with(
 pub fn creation_times(metadata: &Metadata) -> impl Iterator<Item = CaptureDateTime> {
     use DateTimeKind::{Digitized, Original};
     use DateTimeSource::{Exif, Iptc, Xmp};
+    let iptc = Iptc(55, 60);
+    let exif = Exif(Original);
+    let photoshop = Xmp(namespace::PHOTOSHOP, "DateCreated");
+    let (first, second) = if let Some(created) = metadata.date_time(iptc)
+        && created.precision == DateTimePrecision::Second
+        && let Some(original) = metadata.date_time(exif)
+        && original.date_time.nanosecond != 0
+        && created.date_time
+            == (DateTime {
+                nanosecond: 0,
+                ..original.date_time
+            })
+        && metadata
+            .date_time(photoshop)
+            .is_none_or(|date| date == created || date == original)
+    {
+        (exif, iptc)
+    } else {
+        (iptc, exif)
+    };
     date_times(
         metadata,
-        &[
+        [
             Xmp(namespace::EXIF, "DateTimeOriginal"),
-            Iptc(55, 60),
-            Exif(Original),
-            Xmp(namespace::PHOTOSHOP, "DateCreated"),
+            first,
+            second,
+            photoshop,
             Xmp(namespace::EXIF, "DateTimeDigitized"),
             Iptc(62, 63),
             Exif(Digitized),
@@ -45,7 +65,7 @@ pub fn edit_times(metadata: &Metadata) -> impl Iterator<Item = CaptureDateTime> 
     use DateTimeSource::{Exif, Xmp};
     date_times(
         metadata,
-        &[
+        [
             Xmp(namespace::XMP, "MetadataDate"),
             Xmp(namespace::TIFF, "DateTime"),
             Exif(DateTimeKind::Modified),
@@ -56,9 +76,9 @@ pub fn edit_times(metadata: &Metadata) -> impl Iterator<Item = CaptureDateTime> 
 
 fn date_times(
     metadata: &Metadata,
-    sources: &'static [DateTimeSource],
+    sources: impl IntoIterator<Item = DateTimeSource>,
 ) -> impl Iterator<Item = CaptureDateTime> {
-    sources.iter().filter_map(move |&source| {
+    sources.into_iter().filter_map(move |source| {
         let value = metadata.date_time(source)?;
         let date = value.date_time;
         let local = DateTime {
