@@ -482,6 +482,7 @@ Jump to a category:
 - [Why are uploads failing on desktop or web?](/photos/faq/troubleshooting#faster-uploads)
 - [Why can't I save a video from Ente to my iPhone's Photos app?](/photos/faq/troubleshooting#ios-save-unsupported-video)
 - [Why does a video play with sound but a black screen on desktop?](/photos/faq/troubleshooting#video-black-screen)
+- [Why do videos stay blank or white in the Linux desktop app?](/photos/faq/troubleshooting#linux-blank-video)
 - [Why can't the app detect certain file types?](/photos/faq/troubleshooting#file-type-detection)
 
 ### Mobile Backup Issues

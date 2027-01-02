@@ -310,6 +310,18 @@ A black, never-loading window usually means the app can't access its local datab
 
 Your photos are safe in the cloud; uninstalling and clearing local app data only removes the local cache and the app's database. If the issue persists after a clean reinstall, share your logs with [support@ente.com](mailto:support@ente.com) (see [How do I share debug logs?](#sharing-logs)).
 
+### Why do videos stay blank or white in the Linux desktop app? {#linux-blank-video}
+
+On some Linux systems, hardware video decoding fails and videos, including streamed previews, stay blank. For example, this has been seen on an AMD GPU with Mesa 25.2.8.
+
+Quit Ente completely, then start it from a terminal with hardware video decoding turned off:
+
+- **AppImage:** `./ente-<version>-<arch>.AppImage --disable-accelerated-video-decode` (use the name of the file you downloaded)
+- **DEB, RPM or pacman package:** `ente --disable-accelerated-video-decode`
+- **Flatpak:** `flatpak run io.ente.photos --disable-accelerated-video-decode`
+
+The flag applies only to this start. To keep it, add it to the `Exec=` line of the app's `.desktop` file. A downloaded AppImage has no such file until you set up [desktop integration](#appimage-integration). Videos are then decoded on the CPU, so playback uses more processing power.
+
 ### Why are my photo thumbnails missing or incorrect? {#thumbnails}
 
 When photos are uploaded on the web app, the most common cause of thumbnails not generating properly is browser security settings blocking canvas access.
