@@ -71,6 +71,29 @@ fn a_reduced_tiff_root_uses_only_the_primary_raw_subifd() {
 }
 
 #[test]
+fn a_reduced_page_tiff_root_requires_an_explicit_primary_raw_subifd() {
+    let preview = size(160, 120);
+    let stored = size(3904, 2616);
+    for big in [false, true] {
+        for (root_type, child_type, expected) in [
+            (3, Some(0), stored),
+            (3, None, preview),
+            (3, Some(2), preview),
+            (2, Some(0), preview),
+            (5, Some(0), preview),
+            (9, Some(0), preview),
+        ] {
+            let root = image_ifd(Some(root_type), 2, preview, big);
+            let raw = image_ifd(child_type, 32803, stored, big);
+            let bytes = tiff_images(&root, &[&raw], &[], big);
+            for mode in [Mode::Summary, Mode::Details] {
+                assert_eq!(read(&bytes, mode).display_dimensions(), Some(expected));
+            }
+        }
+    }
+}
+
+#[test]
 fn a_grayscale_subifd_needs_a_dng_root_to_qualify_as_raw() {
     let preview = size(180, 120);
     let stored = size(3900, 2600);

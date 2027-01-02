@@ -68,6 +68,7 @@ fn read_tiff<R: Read + Seek>(
         endian,
         standalone,
         dng: false,
+        root_is_reduced_page: false,
         pending: vec![Directory {
             offset: endian.u32(&header[4..]).into(),
             ifd: Ifd::Image(0),
@@ -101,7 +102,7 @@ fn read_tiff<R: Read + Seek>(
         let result = tiff.read_ifd(reader, state, directory);
         state.recover(base, result)?;
         if (raw_candidate || (tiff.dng && ifd == Ifd::Image(0)))
-            && is_primary_raw(&state.metadata, ifd, tiff.dng)
+            && tiff.is_primary_raw(&state.metadata, ifd)
             && let Some(dimensions) = state.metadata.tiff_dimensions(ifd)
         {
             raw_images.push((ifd, dimensions));
@@ -119,6 +120,7 @@ struct Tiff {
     endian: Endian,
     standalone: bool,
     dng: bool,
+    root_is_reduced_page: bool,
     pending: Vec<Directory>,
     seen: Vec<u64>,
     image_index: u16,
@@ -157,18 +159,21 @@ impl Tiff {
         )?;
         let entries = table[..count * 12].as_chunks::<12>().0;
         let standalone_root = self.standalone && ifd == Ifd::Image(0);
-        let entry_for = |id| entries.iter().find(|entry| self.endian.u16(*entry) == id);
-        let reduced_root = standalone_root
-            && entry_for(0xfe).is_some_and(|entry| {
-                self.endian.u16(&entry[2..]) == 4
-                    && self.endian.u32(&entry[4..]) == 1
-                    && matches!(self.endian.u32(&entry[8..]), 1 | 0x10001)
-            });
-        if standalone_root {
+        let reduced_root = if standalone_root {
+            let entry_for = |id| entries.iter().find(|entry| self.endian.u16(*entry) == id);
+            let subfile_type = entry_for(0xfe)
+                .filter(|entry| {
+                    self.endian.u16(&entry[2..]) == 4 && self.endian.u32(&entry[4..]) == 1
+                })
+                .map(|entry| self.endian.u32(&entry[8..]));
             self.dng = entry_for(0xc612).is_some_and(|entry| {
                 self.endian.u16(&entry[2..]) == 1 && self.endian.u32(&entry[4..]) == 4
             });
-        }
+            self.root_is_reduced_page = subfile_type == Some(3);
+            self.root_is_reduced_page || matches!(subfile_type, Some(1 | 0x10001))
+        } else {
+            false
+        };
         let dng_root = standalone_root && self.dng;
         for entry in entries {
             let id = self.endian.u16(entry);
@@ -305,6 +310,22 @@ impl Tiff {
         }
         Ok(())
     }
+
+    fn is_primary_raw(&self, metadata: &Metadata, ifd: Ifd) -> bool {
+        match metadata.tag(ifd, 0xfe) {
+            Some(tag) if tag.field_type == 4 && tag.value.unsigned() == Some(0) => {}
+            None if !self.root_is_reduced_page => {}
+            _ => return false,
+        }
+        match metadata
+            .tag(ifd, 0x106)
+            .and_then(|tag| tag.value.unsigned())
+        {
+            Some(32803 | 34892) => true,
+            Some(1) => self.dng,
+            _ => false,
+        }
+    }
 }
 
 fn raw_dimension_tag(id: u16) -> bool {
@@ -312,23 +333,6 @@ fn raw_dimension_tag(id: u16) -> bool {
         id,
         0xfe | 0x100 | 0x101 | 0x106 | 0x112 | 0xc612 | 0xc61e | 0xc620
     )
-}
-
-fn is_primary_raw(metadata: &Metadata, ifd: Ifd, dng: bool) -> bool {
-    if metadata
-        .tag(ifd, 0xfe)
-        .is_some_and(|tag| tag.field_type != 4 || tag.value.unsigned() != Some(0))
-    {
-        return false;
-    }
-    match metadata
-        .tag(ifd, 0x106)
-        .and_then(|tag| tag.value.unsigned())
-    {
-        Some(32803 | 34892) => true,
-        Some(1) => dng,
-        _ => false,
-    }
 }
 
 fn set_raw_dimensions(
