@@ -151,7 +151,7 @@ func (repo *ReactionsRepository) GetDiff(ctx context.Context, collectionID int64
           )
           AND ($4::text IS NULL OR comment_id = $4::text)
         ORDER BY updated_at ASC
-        LIMIT $5
+        FETCH FIRST ($5) ROWS WITH TIES
     `
 	rows, err := repo.DB.QueryContext(ctx, query, collectionID, since, fileID, commentID, limit+1)
 	if err != nil {
@@ -208,7 +208,20 @@ func (repo *ReactionsRepository) GetDiff(ctx context.Context, collectionID int64
 	hasMore := false
 	if len(reactions) > limit {
 		hasMore = true
-		reactions = reactions[:limit]
+		// Do not split a group of reactions that share an updated_at across
+		// pages. The caller advances `since` to the last row's updated_at, so a
+		// sibling with the same timestamp left on a later page would be skipped
+		// by the `updated_at > $2` filter and never sync. FETCH ... WITH TIES
+		// has already loaded every row with the boundary timestamp, so defer
+		// that whole group to the next page.
+		boundary := reactions[limit].UpdatedAt
+		cut := len(reactions)
+		for cut > 0 && reactions[cut-1].UpdatedAt == boundary {
+			cut--
+		}
+		if cut > 0 {
+			reactions = reactions[:cut]
+		}
 	}
 	return reactions, hasMore, nil
 }

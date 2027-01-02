@@ -147,7 +147,7 @@ func (repo *CommentsRepository) GetDiff(ctx context.Context, collectionID int64,
           AND updated_at > $2
           AND ($3::BIGINT IS NULL OR file_id IS NOT DISTINCT FROM $3::BIGINT)
         ORDER BY updated_at ASC
-        LIMIT $4
+        FETCH FIRST ($4) ROWS WITH TIES
     `
 	rows, err := repo.DB.QueryContext(ctx, query, collectionID, since, fileID, limit+1)
 	if err != nil {
@@ -204,7 +204,20 @@ func (repo *CommentsRepository) GetDiff(ctx context.Context, collectionID int64,
 	hasMore := false
 	if len(comments) > limit {
 		hasMore = true
-		comments = comments[:limit]
+		// Do not split a group of comments that share an updated_at across
+		// pages. The caller advances `since` to the last row's updated_at, so a
+		// sibling with the same timestamp left on a later page would be skipped
+		// by the `updated_at > $2` filter and never sync. FETCH ... WITH TIES
+		// has already loaded every row with the boundary timestamp, so defer
+		// that whole group to the next page.
+		boundary := comments[limit].UpdatedAt
+		cut := len(comments)
+		for cut > 0 && comments[cut-1].UpdatedAt == boundary {
+			cut--
+		}
+		if cut > 0 {
+			comments = comments[:cut]
+		}
 	}
 	return comments, hasMore, nil
 }
