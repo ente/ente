@@ -1,3 +1,6 @@
+import CoreGraphics
+import Foundation
+
 enum Strings {
     static let ente = "Ente"
 
@@ -29,19 +32,101 @@ enum Strings {
     static let noPhotosTitle = "No photos yet"
     static let noPhotosMessage = "Photos you take or save on this iPhone show up here."
     static let galleryFailedTitle = "Couldn't load your photos"
-    static let selectPhotos = "Select photos"
+    static let galleryFailedMessage = "Please try again."
+    static func finding(_ count: Int) -> String {
+        "Finding your photos · \(count.formatted())"
+    }
     static let showingSelected = "Showing selected photos"
-    static let gridSize = "Grid size"
-    static let largeTiles = "Large"
-    static let mediumTiles = "Medium"
-    static let smallTiles = "Small"
-    static let photo = "Photo"
-    static let video = "Video"
-    static let playVideo = "Play video"
-    static let previousPhoto = "Previous"
-    static let nextPhoto = "Next"
-    static let unavailable = "Preview unavailable"
-    static let cloudUnavailable = "Connect to the internet to load this item from iCloud."
+    static let manage = "Manage"
+    static let selectMore = "Select more photos"
+    static let allowAll = "Allow all photos"
+
+    static let photosTab = "Photos"
+    static let collections = "Collections"
+    static let noCollections = "Your albums and favorites will appear here."
+    static let mediaTypes = "Media types"
+    static let more = "More"
+    static let select = "Select"
+    static let selectPhotos = "Select photos"
+    static func selected(_ count: Int) -> String { "\(count) selected" }
+    static let originalShapes = "Original shapes"
+    static let squares = "Squares"
+    static let zoomIn = "Zoom in"
+    static let zoomOut = "Zoom out"
+    static let favorite = "Favorite"
+    static let unfavorite = "Remove from favorites"
+    static let share = "Share"
+    static let delete = "Delete"
+    static let play = "Play"
+    static let pause = "Pause"
+    static let position = "Position"
+    static let couldNotShare = "Couldn't get this ready to share"
+    static let couldNotChange = "Couldn't change this photo"
+    static let couldNotDelete = "Couldn't delete this photo"
+    static let couldNotLoadVideo = "Couldn't load video"
+    static let couldNotLoadLivePhoto = "Couldn't load Live Photo"
+    static let couldNotLoadAnimation = "Couldn't load animation"
+
+    static let details = "Details"
+    static let gif = "GIF"
+    static let type = "Type"
+    static let dimensions = "Dimensions"
+    static let duration = "Duration"
+    static func dimensions(_ size: CGSize) -> String {
+        "\(Int(size.width)) × \(Int(size.height))"
+    }
+    static func type(_ photo: Photo) -> String {
+        switch photo.media {
+        case .video: "Video"
+        case .livePhoto: "Live Photo"
+        default: photo.mark == .animated ? "Animated image" : "Photo"
+        }
+    }
+    static func photo(_ photo: Photo) -> String {
+        [
+            photo.isFavorite ? "Favorite" : nil, type(photo), photo.duration?.clock,
+            photo.date.formatted(date: .abbreviated, time: .shortened),
+        ].compactMap { $0 }.joined(separator: ", ")
+    }
+    static func photos(_ count: Int) -> String {
+        count == 1 ? "1 item" : "\(count.formatted()) items"
+    }
+
+    private static func relativeDay(_ date: Date) -> String? {
+        Calendar.current.isDateInToday(date)
+            ? "Today"
+            : Calendar.current.isDateInYesterday(date) ? "Yesterday" : nil
+    }
+    static func downloading(_ fraction: Double) -> String {
+        "Downloading from iCloud \(Int(fraction * 100))%"
+    }
+    static func day(_ date: Date) -> String {
+        let thisYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+        return relativeDay(date)
+            ?? date.formatted(
+                thisYear
+                    ? .dateTime.day().month(.wide) : .dateTime.day().month(.abbreviated).year())
+    }
+    static func shortDay(_ date: Date) -> String {
+        relativeDay(date) ?? date.formatted(.dateTime.weekday(.abbreviated).day())
+    }
+
+    static func mediaKind(_ kind: MediaKind) -> String {
+        switch kind {
+        case .favorite: "Favorites"
+        case .video: "Videos"
+        case .livePhoto: "Live Photos"
+        case .portrait: "Portrait"
+        case .panorama: "Panoramas"
+        case .slowMotion: "Slo-mo"
+        case .timeLapse: "Time-lapse"
+        case .cinematic: "Cinematic"
+        case .burst: "Bursts"
+        case .screenshot: "Screenshots"
+        case .screenRecording: "Screen recordings"
+        case .animated: "Animated"
+        }
+    }
 
     static let appearance = "Appearance"
     static let systemTheme = "System"

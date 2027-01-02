@@ -12,56 +12,33 @@ struct AccountHome: View {
     @State private var afterSettings: (() -> Void)?
 
     var body: some View {
-        ZStack {
-            home.accessibilityHidden(gallery.selection != nil)
-            if let photo = gallery.selection {
-                PhotoPreview(gallery: gallery, photo: photo).id(photo)
+        GalleryShell(gallery: gallery, email: login.email) { settings = true }
+            .ignoresSafeArea()
+            .onAppear { if phase == .active { gallery.start() } }
+            .onChange(of: phase) { value in
+                if value == .active { gallery.start() }
+                if value == .background { gallery.stop() }
             }
-        }
-        .onAppear { if phase == .active { gallery.start() } }
-        .onChange(of: phase) { value in
-            if value == .active { gallery.start() }
-            if value == .background { gallery.stop() }
-        }
-        .onDisappear { gallery.stop() }
-        .task(id: phase == .active && gallery.access.canRead) {
-            guard phase == .active, gallery.access.canRead else { return }
-            for await _ in gallery.library.observer.changes() {
-                guard !Task.isCancelled else { return }
-                gallery.refresh()
-            }
-        }
-    }
-
-    private var home: some View {
-        NavigationStack {
-            LocalGallery(gallery: gallery)
-                .toolbar {
-                    PlainToolbarItem(placement: .navigationBarLeading) { Wordmark(height: 28) }
-                    PlainToolbarItem(placement: .navigationBarTrailing) {
-                        Button {
-                            settings = true
-                        } label: {
-                            Avatar(login.email, size: .large).padding(6).glassCircle()
-                        }
-                        .accessibilityLabel(Strings.accounts)
-                        .accessibilityValue(login.email)
-                    }
+            .onDisappear { gallery.stop() }
+            .task(id: phase == .active && gallery.access.canRead) {
+                guard phase == .active, gallery.access.canRead else { return }
+                for await _ in gallery.library.observer.changes() {
+                    guard !Task.isCancelled else { return }
+                    gallery.refresh()
                 }
-                .navigationBarTitleDisplayMode(.inline)
-        }
-        .sheet(
-            isPresented: $settings,
-            onDismiss: {
-                afterSettings?()
-                afterSettings = nil
             }
-        ) {
-            AccountSettings(account: account, login: login, theme: $theme) { action in
-                afterSettings = action
-                settings = false
+            .sheet(
+                isPresented: $settings,
+                onDismiss: {
+                    afterSettings?()
+                    afterSettings = nil
+                }
+            ) {
+                AccountSettings(account: account, login: login, theme: $theme) { action in
+                    afterSettings = action
+                    settings = false
+                }
             }
-        }
     }
 }
 

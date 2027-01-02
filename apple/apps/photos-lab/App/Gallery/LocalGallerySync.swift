@@ -2,6 +2,11 @@ import EnteDeviceMedia
 import EnteLocalMediaUnstable
 import Foundation
 
+struct GalleryCollections: Sendable {
+    let albums: [Album]
+    let kinds: [Album]
+}
+
 actor LocalGallerySync {
     static let shared = LocalGallerySync()
 
@@ -31,6 +36,34 @@ actor LocalGallerySync {
         }
     }
 
+    func collections(for photos: [Photo]) throws -> GalleryCollections {
+        try Task.checkCancellation()
+        let rows = try openStore().listAlbums(scopeKey: GalleryScan.scopeKey)
+        let coverIDs = Set(rows.compactMap(\.coverSourceId))
+        var covers: [Int64: Photo] = [:]
+        for photo in photos {
+            if let id = photo.sourceID, coverIDs.contains(id) { covers[id] = photo }
+        }
+        let albums = rows.compactMap { row -> Album? in
+            guard row.visibleCount > 0, let cover = row.coverSourceId.flatMap({ covers[$0] })
+            else { return nil }
+            return Album(
+                filter: .album(row.albumKey), title: row.title, count: Int(row.visibleCount),
+                cover: cover)
+        }
+        return GalleryCollections(albums: albums, kinds: Self.mediaKinds(from: photos))
+    }
+
+    private static func mediaKinds(from photos: [Photo]) -> [Album] {
+        MediaKind.allCases.compactMap { kind in
+            var count = 0
+            for photo in photos where kind.matches(photo) { count += 1 }
+            guard count > 0 else { return nil }
+            return Album(
+                filter: .kind(kind), title: Strings.mediaKind(kind), count: count, cover: nil)
+        }
+    }
+
     private func openStore() throws -> RustLocalGalleryStore {
         if let store { return store }
         let store = try LocalGalleryRoots.openLocalGalleryStore()
@@ -44,7 +77,7 @@ private struct GalleryScan: Sendable {
     let library: DeviceMediaLibrary
     let revision: UInt64
 
-    private let scopeKey = "ios:photo_library"
+    static let scopeKey = "ios:photo_library"
     private let options = LibraryScanOptions()
 
     func run(
@@ -52,14 +85,14 @@ private struct GalleryScan: Sendable {
         onBatch: @escaping @Sendable ([DeviceAsset]) async throws -> Void
     ) async throws -> [Photo] {
         let access = try checkVisibility()
-        let scope = try store.scopeState(scopeKey: scopeKey)
+        let scope = try store.scopeState(scopeKey: Self.scopeKey)
         let needsQuarantine =
             scope.map {
                 $0.visibilityEpoch == 1 || $0.checkpointBlob != nil || $0.activeScanId != nil
             }
         if access != .full, needsQuarantine ?? (access == .limited) {
             _ = try store.notifyPermissionNarrowed(
-                scopeKey: scopeKey, sourceKind: .photoKit, nowUs: nowEpochMicros())
+                scopeKey: Self.scopeKey, sourceKind: .photoKit, nowUs: nowEpochMicros())
         }
         _ = await library.staging.reclaimPriorRunsOnce()
         guard access.canRead else { return [] }
@@ -77,7 +110,7 @@ private struct GalleryScan: Sendable {
             try await scanFull(onAuthorizedIDs: onAuthorizedIDs, onBatch: onBatch)
         }
         try checkVisibility()
-        let page = try store.queryVisiblePage(scopeKey: scopeKey, cursor: nil, limit: .max)
+        let page = try store.queryVisiblePage(scopeKey: Self.scopeKey, cursor: nil, limit: .max)
         return page.items.compactMap(Photo.init)
     }
 
@@ -93,7 +126,7 @@ private struct GalleryScan: Sendable {
 
     private func begin(_ kind: ScanKind) throws -> ScanTicket {
         try store.beginScan(
-            scopeKey: scopeKey, sourceKind: .photoKit, scanId: UUID().uuidString,
+            scopeKey: Self.scopeKey, sourceKind: .photoKit, scanId: UUID().uuidString,
             kind: kind, mediaStoreVersion: nil, nowUs: nowEpochMicros())
     }
 
@@ -199,7 +232,7 @@ private func dateToEpochMicros(_ date: Date?) -> Int64? {
     return Int64(micros.rounded())
 }
 
-private extension DeviceMediaType {
+extension DeviceMediaType {
     var localMediaType: MediaType {
         switch self {
         case .image: return .image

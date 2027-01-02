@@ -53,8 +53,12 @@ internal class AndroidLocalGallerySync(
     private val onVisibilityInvalidated: suspend () -> Unit = {},
 ) {
     private val syncLock = Mutex()
+    @Volatile
+    var storeVersion = 0L
+        private set
 
     private suspend fun invalidateVisibility() {
+        storeVersion++
         library.clearCaches()
         onVisibilityInvalidated()
     }
@@ -76,6 +80,7 @@ internal class AndroidLocalGallerySync(
     suspend fun syncAllVolumes(
         forceFull: Boolean = false,
         runIdentitySweep: Boolean = true,
+        onScanned: (Int) -> Unit = {},
     ): AndroidSyncMetrics = syncLock.withLock {
         withContext(Dispatchers.IO) {
             val startedAt = System.nanoTime()
@@ -108,6 +113,11 @@ internal class AndroidLocalGallerySync(
             var assetsUpserted = 0
             var hardDeleted = 0L
             var hasPartialFailure = false
+            var scannedTotal = 0
+            val onBatch = { count: Int ->
+                scannedTotal += count
+                onScanned(scannedTotal)
+            }
             try {
                 for (inspection in inspections) {
                     val volume = inspection.volumeName
@@ -132,11 +142,23 @@ internal class AndroidLocalGallerySync(
                                 hardDeleted += result.deleted
                                 continue
                             }
-                            assetsUpserted +=
-                                runFullVolume(volume, library.reader.mediaStoreVersion(volume))
+                            val full =
+                                runFullVolume(
+                                    volume,
+                                    library.reader.mediaStoreVersion(volume),
+                                    onBatch,
+                                )
+                            assetsUpserted += full.scanned
+                            hardDeleted += full.unseenMarked
                         } else {
-                            assetsUpserted +=
-                                runFullVolume(volume, inspection.currentMediaStoreVersion)
+                            val full =
+                                runFullVolume(
+                                    volume,
+                                    inspection.currentMediaStoreVersion,
+                                    onBatch,
+                                )
+                            assetsUpserted += full.scanned
+                            hardDeleted += full.unseenMarked
                         }
                         volumesScanned++
                     } catch (_: VolumeVersionUnavailableException) {
@@ -159,6 +181,8 @@ internal class AndroidLocalGallerySync(
     }
 
     private data class IncrementalResult(val changed: Int, val deleted: Long = 0)
+
+    private data class FullVolumeResult(val scanned: Int, val unseenMarked: Long = 0L)
 
     private class VolumeVersionUnavailableException : Exception()
 
@@ -193,6 +217,7 @@ internal class AndroidLocalGallerySync(
             library.scanner.scanVolumeIncremental(checkpoint = checkpoint, filter = filter) { batch
                 ->
                 store.applyAssetBatch(ticket, batch.assets.map { it.toLocalScannedAsset() })
+                storeVersion++
             }
         return when (outcome) {
             is VolumeIncrementalOutcome.Applied -> {
@@ -205,6 +230,7 @@ internal class AndroidLocalGallerySync(
                         completedAtUs = nowEpochMicros(),
                     ),
                 )
+                if (outcome.changedAssetCount > 0) storeVersion++
                 val deleted = if (sweep) runIdentitySweep(volumeName, next) ?: return null else 0L
                 IncrementalResult(outcome.changedAssetCount, deleted)
             }
@@ -223,23 +249,32 @@ internal class AndroidLocalGallerySync(
         }
     }
 
-    private suspend fun runFullVolume(volumeName: String, mediaStoreVersion: String?): Int {
+    private suspend fun runFullVolume(
+        volumeName: String,
+        mediaStoreVersion: String?,
+        onBatch: (Int) -> Unit,
+    ): FullVolumeResult {
         if (mediaStoreVersion == null) {
             store.notifyPermissionNarrowed(volumeName, SourceKind.MEDIA_STORE, nowEpochMicros())
             invalidateVisibility()
             throw VolumeVersionUnavailableException()
         }
-        val count = scanFullVolumeOnce(volumeName, mediaStoreVersion)
-        if (count != null) return count
+        val first = scanFullVolumeOnce(volumeName, mediaStoreVersion, onBatch)
+        if (first != null) return first
 
         currentCoroutineContext().ensureActive()
         val latest =
             library.reader.mediaStoreVersion(volumeName)
                 ?: throw VolumeVersionUnavailableException()
-        return scanFullVolumeOnce(volumeName, latest) ?: throw VolumeVersionUnavailableException()
+        return scanFullVolumeOnce(volumeName, latest, onBatch)
+            ?: throw VolumeVersionUnavailableException()
     }
 
-    private suspend fun scanFullVolumeOnce(volumeName: String, mediaStoreVersion: String): Int? {
+    private suspend fun scanFullVolumeOnce(
+        volumeName: String,
+        mediaStoreVersion: String,
+        onBatch: (Int) -> Unit,
+    ): FullVolumeResult? {
         val ticket = beginScan(volumeName, ScanKind.FULL, mediaStoreVersion)
         if (ticket.mediaStoreVersionChanged) invalidateVisibility()
         val outcome =
@@ -249,6 +284,8 @@ internal class AndroidLocalGallerySync(
                 expectedMediaStoreVersion = mediaStoreVersion,
             ) { batch ->
                 store.applyAssetBatch(ticket, batch.assets.map { it.toLocalScannedAsset() })
+                storeVersion++
+                onBatch(batch.assets.size)
             }
         when (outcome) {
             is VolumeFullScanOutcome.Completed -> {
@@ -258,17 +295,19 @@ internal class AndroidLocalGallerySync(
                             UnseenPolicy.MARK_DELETED_OR_HIDDEN
                         VolumeUnseenPolicy.MARK_ACCESS_LOST -> UnseenPolicy.MARK_ACCESS_LOST
                     }
-                store.completeScan(
-                    ticket,
-                    ScanCompletionOutcome.FullCompleted(
-                        checkpointBlob = outcome.checkpoint.encodeToBytes(),
-                        unseenPolicy = policy,
-                        mediaStoreVersion = outcome.checkpoint.mediaStoreVersion,
-                        androidAlbums = outcome.albums.map { it.toLocalScannedAlbum() },
-                        completedAtUs = nowEpochMicros(),
-                    ),
-                )
-                return outcome.scannedAssetCount
+                val report =
+                    store.completeScan(
+                        ticket,
+                        ScanCompletionOutcome.FullCompleted(
+                            checkpointBlob = outcome.checkpoint.encodeToBytes(),
+                            unseenPolicy = policy,
+                            mediaStoreVersion = outcome.checkpoint.mediaStoreVersion,
+                            androidAlbums = outcome.albums.map { it.toLocalScannedAlbum() },
+                            completedAtUs = nowEpochMicros(),
+                        ),
+                    )
+                if (outcome.scannedAssetCount > 0 || report.unseenMarked > 0uL) storeVersion++
+                return FullVolumeResult(outcome.scannedAssetCount, report.unseenMarked.toLong())
             }
             is VolumeFullScanOutcome.AccessLost ->
                 invalidateScan(ticket, ScanCompletionOutcome.AccessLost(nowEpochMicros()))
@@ -283,7 +322,7 @@ internal class AndroidLocalGallerySync(
                 }
             }
         }
-        return 0
+        return FullVolumeResult(0)
     }
 
     private suspend fun runIdentitySweep(
@@ -320,6 +359,7 @@ internal class AndroidLocalGallerySync(
                             completedAtUs = nowEpochMicros(),
                         ),
                     )
+                if (report.unseenMarked > 0uL) storeVersion++
                 return report.unseenMarked.toLong()
             }
             is IdentitySweepOutcome.RequiresFullRescan -> {

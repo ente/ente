@@ -56,6 +56,9 @@ public data class DeviceAssetIdentity(
 ) {
     public val stableKey: String
         get() = "$volumeName:${mediaStoreVersion.orEmpty()}:$mediaStoreId:$generationAdded"
+
+    public fun contentUri(mediaType: DeviceMediaType): Uri =
+        contentUriFor(volumeName, mediaStoreId, mediaType)
 }
 
 public data class DeviceAsset(
